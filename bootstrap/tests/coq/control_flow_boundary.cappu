@@ -1,0 +1,4 @@
+// M1 source control flow has no translation into the original P1 profile yet.
+fn main() {
+    if true { (); }
+}

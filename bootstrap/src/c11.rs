@@ -279,6 +279,43 @@ impl Emitter<'_> {
         for stmt in body {
             self.tick(stmt.span);
             let normal = match &stmt.kind {
+                StmtKind::AssignName { .. } => unreachable!(),
+                StmtKind::Assign { local, value } => {
+                    if let Some(value) = self.expression(value) {
+                        self.line(format!("v{local} = {value};"));
+                    }
+                    true
+                }
+                StmtKind::If {
+                    condition,
+                    then_body,
+                    else_body,
+                } => {
+                    let value = self.expression(condition).unwrap();
+                    if let Some(truth) = known_bool(condition) {
+                        self.line("{");
+                        let normal = self.block(if truth { then_body } else { else_body });
+                        self.line("}");
+                        normal
+                    } else {
+                        self.line(format!("if ({value}) {{"));
+                        let then_normal = self.block(then_body);
+                        self.line("} else {");
+                        let else_normal = self.block(else_body);
+                        self.line("}");
+                        then_normal || else_normal
+                    }
+                }
+                StmtKind::While { condition, body } => {
+                    self.line("for (;;) {");
+                    let value = self.expression(condition).unwrap();
+                    self.line(format!("if (!{value}) break;"));
+                    if known_bool(condition) != Some(false) {
+                        self.block(body);
+                    }
+                    self.line("}");
+                    known_bool(condition) != Some(true)
+                }
                 StmtKind::Let {
                     name, local, value, ..
                 } => {

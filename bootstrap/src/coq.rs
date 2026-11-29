@@ -90,12 +90,28 @@ impl Shapes<'_> {
     fn block(&mut self, body: &Block) -> Result<bool, Diagnostic> {
         for stmt in body {
             match &stmt.kind {
+                StmtKind::AssignName { .. }
+                | StmtKind::Assign { .. }
+                | StmtKind::If { .. }
+                | StmtKind::While { .. } => {
+                    return Err(outside(
+                        stmt.span,
+                        "M1 control flow is outside this projection",
+                    ))
+                }
                 StmtKind::Let {
                     name,
                     local,
                     annotation,
                     value,
+                    mutable,
                 } => {
+                    if *mutable {
+                        return Err(outside(
+                            stmt.span,
+                            "mutable locals are outside this projection",
+                        ));
+                    }
                     let ty = self.expr(value, annotation.as_ref())?;
                     if name != "_" {
                         self.locals[*local] = Some(ty);
@@ -402,6 +418,15 @@ impl Lower<'_> {
             self.budget -= 1;
             match task {
                 Task::Statement(stmt, frame) => match stmt.kind {
+                    StmtKind::AssignName { .. }
+                    | StmtKind::Assign { .. }
+                    | StmtKind::If { .. }
+                    | StmtKind::While { .. } => {
+                        return Err(outside(
+                            stmt.span,
+                            "M1 control flow is outside this projection",
+                        ))
+                    }
                     StmtKind::Let {
                         name, local, value, ..
                     } => {

@@ -161,6 +161,10 @@ enum Task<'a> {
     Invoke(usize, Span),
     Return,
     MissingReturn(Span),
+    Assign(usize, Span),
+    If(&'a Block, &'a Block),
+    While(&'a Expr, &'a Block),
+    WhileTest(&'a Expr, &'a Block),
 }
 
 fn scalar_result(op: BinaryOp, left: Value, right: Value, span: Span) -> Result<Value, Diagnostic> {
@@ -420,6 +424,22 @@ impl<'a> Vm<'a> {
                 Task::Stmt(stmt) => {
                     self.tick(stmt.span)?;
                     match &stmt.kind {
+                        StmtKind::AssignName { .. } => unreachable!(),
+                        StmtKind::Assign { local, value } => {
+                            tasks.push(Task::Assign(*local, stmt.span));
+                            tasks.push(Task::Eval(value));
+                        }
+                        StmtKind::If {
+                            condition,
+                            then_body,
+                            else_body,
+                        } => {
+                            tasks.push(Task::If(then_body, else_body));
+                            tasks.push(Task::Eval(condition));
+                        }
+                        StmtKind::While { condition, body } => {
+                            tasks.push(Task::While(condition, body))
+                        }
                         StmtKind::Let {
                             name, local, value, ..
                         } => {
@@ -586,6 +606,32 @@ impl<'a> Vm<'a> {
                         span,
                         "checked function did not return",
                     ))
+                }
+                Task::Assign(local, span) => {
+                    let value = values.pop().unwrap();
+                    if let Some(old) = frames.last_mut().unwrap().slots[local].take() {
+                        self.discard(old, span)?;
+                    }
+                    frames.last_mut().unwrap().slots[local] = Some(value);
+                }
+                Task::If(then_body, else_body) => {
+                    let Value::Boolean(truth) = values.pop().unwrap() else {
+                        unreachable!()
+                    };
+                    tasks.push(Task::Block(if truth { then_body } else { else_body }));
+                }
+                Task::While(condition, body) => {
+                    tasks.push(Task::WhileTest(condition, body));
+                    tasks.push(Task::Eval(condition));
+                }
+                Task::WhileTest(condition, body) => {
+                    let Value::Boolean(truth) = values.pop().unwrap() else {
+                        unreachable!()
+                    };
+                    if truth {
+                        tasks.push(Task::While(condition, body));
+                        tasks.push(Task::Block(body));
+                    }
                 }
             }
         }

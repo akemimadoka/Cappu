@@ -64,7 +64,7 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python formal/verify_bootstrap.py
 ```
 
-目前共 67 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。默认使用 O2，另有 O0 构建验收。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [3 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
+目前共 78 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [3 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
 
 该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；数值、引用、字段布局、循环、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
 

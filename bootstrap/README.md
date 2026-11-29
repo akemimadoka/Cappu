@@ -1,6 +1,6 @@
 # Bootstrap 编译器（M0）
 
-当前实现采用 Rust 标准库，除已验证 M0 外，开始实现 M1 的 bool / i32 / u32 / usize、检查算术与逻辑短路；完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR、解释执行与 C11 原生代码生成。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。下一阶段的 [M1 规格与综合正反例](../docs/bootstrap-m1.md)已定义，当前已接入标量与检查算术，综合验收仍待控制流、布局和调用扩展完成。
+当前实现采用 Rust 标准库，除已验证 M0 外，开始实现 M1 的 bool / i32 / u32 / usize、检查算术、逻辑短路及最小分支 / 赋值 / 循环；完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR、解释执行与 C11 原生代码生成。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。下一阶段的 [M1 规格与综合正反例](../docs/bootstrap-m1.md)已定义，当前已接入标量与检查算术，综合验收仍待布局和调用扩展完成。
 
 该原型已可从 Cappu 源码构建独立本机程序，使用与实验性表示见 [原生后端说明](../docs/bootstrap-native.md)。完整自托管仍未完成，尚未完成将 [compiler/](../compiler/) 编译成 stage 1 的任务。已增加 [受限 P1 投影与 Coq 判定对照](../docs/bootstrap-coq-projection.md)，完整库 Option 表示的证明、通用拥有参数转发、引用、泛型、数值精化及源码翻译保持性仍待实现与证明。
 
@@ -65,7 +65,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify_bootstrap.py
 ```
 
-该命令验证 16 份源码投影与 4 项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
+该命令验证 16 份源码投影与 5 项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
 
 ## 代码入口
 
@@ -87,4 +87,4 @@ python formal/verify_bootstrap.py
 | [coq_projection.rs](tests/coq_projection.rs) | 投影命令、未过滤的错误程序与范围边界 |
 | [native.rs](tests/native.rs) | 真实 C11 编译与执行、解释器对照、独立产物及失败路径 |
 
-标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流与一般结构仍在后续实现队列。
+标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；一般结构与调用扩展仍在后续队列。

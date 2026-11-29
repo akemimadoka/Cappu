@@ -218,7 +218,7 @@ fn main() -> bool {{ return false && touch(); }}"
 fn consume(t: Ticket ~Live) -> bool {{ release(t); return true; }}
 fn main() {{ let t = issue(); false && consume(t); }}"
     );
-    assert_eq!(compile(&bad).unwrap_err().code, "E3003");
+    assert_eq!(compile(&bad).unwrap_err().code, "E3002");
 }
 
 #[test]

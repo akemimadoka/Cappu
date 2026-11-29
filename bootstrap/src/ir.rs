@@ -80,6 +80,26 @@ fn block(out: &mut String, body: &Block, depth: usize) {
     let indent = "  ".repeat(depth);
     for stmt in body {
         match &stmt.kind {
+            StmtKind::AssignName { .. } => unreachable!(),
+            StmtKind::Assign { local, value } => {
+                writeln!(out, "{indent}%{local} := {}", expression(value)).unwrap();
+            }
+            StmtKind::If {
+                condition,
+                then_body,
+                else_body,
+            } => {
+                writeln!(out, "{indent}if {} {{", expression(condition)).unwrap();
+                block(out, then_body, depth + 1);
+                writeln!(out, "{indent}}} else {{").unwrap();
+                block(out, else_body, depth + 1);
+                writeln!(out, "{indent}}}").unwrap();
+            }
+            StmtKind::While { condition, body } => {
+                writeln!(out, "{indent}while {} {{", expression(condition)).unwrap();
+                block(out, body, depth + 1);
+                writeln!(out, "{indent}}}").unwrap();
+            }
             StmtKind::Let {
                 name, local, value, ..
             } => {

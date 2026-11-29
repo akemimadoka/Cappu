@@ -257,7 +257,7 @@ fn recursive_and_unimplemented_features_have_a_distinct_category() {
     unsupported("struct XY { x: i32, y: i32 }");
     unsupported("class R {} fn f(r: &R) {}");
     unsupported("fn f<T>() {}");
-    unsupported("fn main() { while true {} }");
+    assert!(compile("fn main() { while true {} }").is_ok());
     assert!(compile("fn number(x: u32) {}").is_ok());
     assert!(compile("fn main() { let flag = true; }").is_ok());
 }

@@ -120,6 +120,7 @@ impl Resolver<'_> {
                     local,
                     annotation,
                     value,
+                    ..
                 } => {
                     if let Some(ty) = annotation {
                         validate_ty(ty, self.types, stmt.span)?;
@@ -130,6 +131,31 @@ impl Resolver<'_> {
                     }
                 }
                 StmtKind::Eval(value) | StmtKind::Return(value) => self.expr(value)?,
+                StmtKind::AssignName { name, value } => {
+                    let local = self.find(name).ok_or_else(|| {
+                        Diagnostic::error("E1002", stmt.span, format!("unknown local '{name}'"))
+                    })?;
+                    self.expr(value)?;
+                    stmt.kind = StmtKind::Assign {
+                        local,
+                        value: value.clone(),
+                    };
+                }
+                StmtKind::Assign { .. } => unreachable!("unresolved assignment"),
+                StmtKind::If {
+                    condition,
+                    then_body,
+                    else_body,
+                } => {
+                    self.expr(condition)?;
+                    self.block(then_body)?;
+                    self.block(else_body)?;
+                }
+                StmtKind::While { condition, body } => {
+                    self.expr(condition)?;
+                    self.block(body)?;
+                }
+
                 StmtKind::Block(body) => self.block(body)?,
                 StmtKind::Match { value, arms } => {
                     self.expr(value)?;

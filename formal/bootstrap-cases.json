@@ -20,6 +20,7 @@
     {"name": "modular_result_boundary", "source": "bootstrap/tests/coq/modular_result_boundary.cappu", "frontend": false, "bindings": {}, "projectable": false},
     {"name": "multiple_capabilities_boundary", "source": "bootstrap/examples/multiple_capabilities.cappu", "frontend": true, "bindings": {"reserve": "issue", "reclaim": "consume"}, "projectable": false},
     {"name": "certain_issue_boundary", "source": "bootstrap/tests/coq/certain_issue_boundary.cappu", "frontend": true, "projectable": false},
-    {"name": "scalar_boundary", "source": "bootstrap/examples/scalar_checks.cappu", "frontend": true, "bindings": {}, "projectable": false}
+    {"name": "scalar_boundary", "source": "bootstrap/examples/scalar_checks.cappu", "frontend": true, "bindings": {}, "projectable": false},
+    {"name": "control_flow_boundary", "source": "bootstrap/tests/coq/control_flow_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false}
   ]
 }

@@ -46,6 +46,12 @@ pub enum Ty {
 }
 
 impl Ty {
+    pub fn widened(&self) -> Self {
+        match self {
+            Self::Option(inner, _) => Self::Option(Box::new(inner.widened()), Cases::BOTH),
+            _ => self.clone(),
+        }
+    }
     pub fn copyable(&self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) => true,
@@ -154,12 +160,30 @@ pub struct Stmt {
 #[derive(Clone, Debug)]
 pub enum StmtKind {
     Let {
+        mutable: bool,
         name: String,
         local: usize,
         annotation: Option<Ty>,
         value: Expr,
     },
     Eval(Expr),
+    AssignName {
+        name: String,
+        value: Expr,
+    },
+    Assign {
+        local: usize,
+        value: Expr,
+    },
+    If {
+        condition: Expr,
+        then_body: Block,
+        else_body: Block,
+    },
+    While {
+        condition: Expr,
+        body: Block,
+    },
     Return(Expr),
     Block(Block),
     Match {
@@ -492,12 +516,7 @@ impl Parser {
     fn stmt(&mut self) -> Result<Stmt, Diagnostic> {
         let span = self.token().span;
         let kind = if self.take("let") {
-            if self.is("mut") {
-                return Err(Diagnostic::unsupported(
-                    self.token().span,
-                    "mutable bindings are not implemented in M0",
-                ));
-            }
+            let mutable = self.take("mut");
             let name = if self.take("_") {
                 "_".to_owned()
             } else {
@@ -512,11 +531,33 @@ impl Parser {
             let value = self.expr()?;
             self.expect(";")?;
             StmtKind::Let {
+                mutable,
                 name,
                 local: usize::MAX,
                 annotation,
                 value,
             }
+        } else if self.take("if") {
+            let condition = self.expr()?;
+            let then_body = self.block()?;
+            let else_body = if self.take("else") {
+                if self.is("if") {
+                    vec![self.stmt()?]
+                } else {
+                    self.block()?
+                }
+            } else {
+                Vec::new()
+            };
+            StmtKind::If {
+                condition,
+                then_body,
+                else_body,
+            }
+        } else if self.take("while") {
+            let condition = self.expr()?;
+            let body = self.block()?;
+            StmtKind::While { condition, body }
         } else if self.take("return") {
             let value = if self.is(";") {
                 Expr {
@@ -583,14 +624,20 @@ impl Parser {
                 ));
             }
             let value = self.expr()?;
-            if self.is("=") {
-                return Err(Diagnostic::unsupported(
-                    self.token().span,
-                    "assignment is not implemented in M0",
-                ));
+            if self.take("=") {
+                let ExprKind::Name(name) = value.kind else {
+                    return Err(Diagnostic::unsupported(
+                        value.span,
+                        "only local assignment is implemented",
+                    ));
+                };
+                let value = self.expr()?;
+                self.expect(";")?;
+                StmtKind::AssignName { name, value }
+            } else {
+                self.expect(";")?;
+                StmtKind::Eval(value)
             }
-            self.expect(";")?;
-            StmtKind::Eval(value)
         };
         Ok(Stmt { kind, span })
     }
@@ -915,4 +962,37 @@ pub fn parse(source: &str) -> Result<Program, Diagnostic> {
         depth: 0,
     }
     .program()
+}
+
+pub(crate) fn known_bool(expr: &Expr) -> Option<bool> {
+    match &expr.kind {
+        ExprKind::Boolean(value) => Some(*value),
+        ExprKind::Unary {
+            op: UnaryOp::Not,
+            value,
+        } => Some(!known_bool(value)?),
+        ExprKind::Binary {
+            op: BinaryOp::And,
+            left,
+            right,
+        } => {
+            if !known_bool(left)? {
+                Some(false)
+            } else {
+                known_bool(right)
+            }
+        }
+        ExprKind::Binary {
+            op: BinaryOp::Or,
+            left,
+            right,
+        } => {
+            if known_bool(left)? {
+                Some(true)
+            } else {
+                known_bool(right)
+            }
+        }
+        _ => None,
+    }
 }

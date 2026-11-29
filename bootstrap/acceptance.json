@@ -300,6 +300,207 @@
           }
         }
       ]
+    },
+    {
+      "name": "counting_resources",
+      "source": "bootstrap/examples/counting_resources.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "traces": [
+        {
+          "choices": "000",
+          "outcome": {
+            "status": "returned",
+            "value": 3,
+            "issued": [],
+            "consumed": [],
+            "choices_used": 3
+          }
+        },
+        {
+          "choices": "001",
+          "outcome": {
+            "status": "returned",
+            "value": 13,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 3
+          }
+        },
+        {
+          "choices": "010",
+          "outcome": {
+            "status": "returned",
+            "value": 13,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 3
+          }
+        },
+        {
+          "choices": "011",
+          "outcome": {
+            "status": "returned",
+            "value": 23,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1
+            ],
+            "choices_used": 3
+          }
+        },
+        {
+          "choices": "100",
+          "outcome": {
+            "status": "returned",
+            "value": 13,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 3
+          }
+        },
+        {
+          "choices": "101",
+          "outcome": {
+            "status": "returned",
+            "value": 23,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1
+            ],
+            "choices_used": 3
+          }
+        },
+        {
+          "choices": "110",
+          "outcome": {
+            "status": "returned",
+            "value": 23,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1
+            ],
+            "choices_used": 3
+          }
+        },
+        {
+          "choices": "111",
+          "outcome": {
+            "status": "returned",
+            "value": 33,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 2,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1,
+              2
+            ],
+            "choices_used": 3
+          }
+        }
+      ]
     }
   ]
 }

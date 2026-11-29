@@ -1,0 +1,24 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Option<Ticket +Live>;
+extern fn release(ticket: Ticket ~Live);
+
+fn main() -> usize {
+    let mut attempts: usize = 0;
+    let mut completed: usize = 0;
+    while attempts < 3 {
+        match issue() {
+            Some(ticket) => {
+                release(ticket);
+                completed = completed + 1;
+            },
+            None => {},
+        }
+        attempts = attempts + 1;
+    }
+    if completed > 0 {
+        return completed * 10 + attempts;
+    } else {
+        return attempts;
+    }
+}

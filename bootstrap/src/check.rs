@@ -11,7 +11,7 @@ struct ValueInfo {
     origin: Option<usize>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 struct Env {
     slots: BTreeMap<usize, Option<ValueInfo>>,
     consumed: BTreeSet<usize>,
@@ -22,6 +22,7 @@ struct Checker<'a> {
     result: &'a Ty,
     locals: &'a [(String, Span)],
     required: BTreeSet<usize>,
+    mutable_storage: BTreeMap<usize, Ty>,
     env: Env,
 }
 
@@ -133,12 +134,17 @@ impl Checker<'_> {
                         .or_else(|| self.hint(left))
                         .or_else(|| self.hint(right))
                 };
+                let truth = known_bool(left);
                 let left = self.expr(left, hint.as_ref())?;
                 let before_right = self.env.clone();
                 let right = self.expr(right, Some(&left.ty))?;
                 if op.logical() {
-                    // A short-circuit path may skip the entire RHS.
-                    self.env = self.join(before_right, self.env.clone(), expr.span)?;
+                    self.env = match (*op, truth) {
+                        (crate::scalar::BinaryOp::And, Some(false))
+                        | (crate::scalar::BinaryOp::Or, Some(true)) => before_right,
+                        (_, Some(_)) => self.env.clone(),
+                        _ => self.join(before_right, self.env.clone(), expr.span)?,
+                    };
                 }
                 let valid = if op.logical() {
                     left.ty == Ty::Bool
@@ -330,12 +336,77 @@ impl Checker<'_> {
                 local,
                 annotation,
                 value,
+                mutable,
             } => {
-                let value = self.expr(value, annotation.as_ref())?;
+                let mut value = self.expr(value, annotation.as_ref())?;
+                if *mutable && name != "_" {
+                    if !value.ty.copyable() || !value.ty.droppable() {
+                        return Err(Diagnostic::unsupported(
+                            stmt.span,
+                            "mutable owning values require the later place/borrow implementation",
+                        ));
+                    }
+                    value.ty = value.ty.widened();
+                    self.mutable_storage.insert(*local, value.ty.clone());
+                }
                 if name == "_" {
                     self.drop_value(&value, stmt.span, "discard binding")?;
                 } else {
                     self.env.slots.insert(*local, Some(value));
+                }
+            }
+            StmtKind::Assign { local, value } => {
+                let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
+                    Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
+                })?;
+                let mut replacement = self.expr(value, Some(&storage))?;
+                if let Some(old) = self.env.slots.get(local).and_then(Option::as_ref) {
+                    self.drop_value(old, stmt.span, "old assignment value")?;
+                }
+                replacement.ty = storage;
+                self.env.slots.insert(*local, Some(replacement));
+            }
+            StmtKind::AssignName { .. } => unreachable!("resolved assignment"),
+            StmtKind::If {
+                condition,
+                then_body,
+                else_body,
+            } => {
+                self.expr(condition, Some(&Ty::Bool))?;
+                if let Some(truth) = known_bool(condition) {
+                    return self.block(if truth { then_body } else { else_body });
+                }
+                let original = self.env.clone();
+                let then_normal = self.block(then_body)?;
+                let then_env = self.env.clone();
+                self.env = original;
+                let else_normal = self.block(else_body)?;
+                match (then_normal, else_normal) {
+                    (true, true) => self.env = self.join(then_env, self.env.clone(), stmt.span)?,
+                    (true, false) => self.env = then_env,
+                    (false, true) => {}
+                    (false, false) => return Ok(false),
+                }
+            }
+            StmtKind::While { condition, body } => {
+                let header = self.env.clone();
+                self.expr(condition, Some(&Ty::Bool))?;
+                let after_condition = self.env.clone();
+                let truth = known_bool(condition);
+                if truth == Some(false) {
+                    return Ok(true);
+                }
+                let body_normal = self.block(body)?;
+                if body_normal && self.env != header {
+                    return Err(Diagnostic::error(
+                        "E3003",
+                        stmt.span,
+                        "loop backedge changes ownership or an input consumption obligation",
+                    ));
+                }
+                self.env = after_condition;
+                if truth == Some(true) {
+                    return Ok(false);
                 }
             }
             StmtKind::Eval(value) => {
@@ -475,6 +546,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             result: &function.result,
             locals: &function.locals,
             required,
+            mutable_storage: BTreeMap::new(),
             env,
         };
         if checker.block(body)? {
