@@ -1,4 +1,8 @@
-use crate::{syntax::*, Diagnostic};
+use crate::{
+    scalar::{IntTy, UnaryOp},
+    syntax::*,
+    Diagnostic,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +26,23 @@ struct Checker<'a> {
 }
 
 impl Checker<'_> {
+    fn hint(&self, expr: &Expr) -> Option<Ty> {
+        match &expr.kind {
+            ExprKind::Read { local, .. } => {
+                self.env.slots.get(local)?.as_ref().map(|v| v.ty.clone())
+            }
+            ExprKind::Call { function, .. } => Some(self.signatures[*function].result.clone()),
+            ExprKind::Integer {
+                suffix: Some(kind), ..
+            } => Some(Ty::Int(*kind)),
+            ExprKind::Boolean(_) => Some(Ty::Bool),
+            ExprKind::Unary { value, .. } => self.hint(value),
+            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
+                self.hint(left).or_else(|| self.hint(right))
+            }
+            _ => None,
+        }
+    }
     fn expect(
         &self,
         value: ValueInfo,
@@ -59,6 +80,92 @@ impl Checker<'_> {
                 ty: Ty::Unit,
                 origin: None,
             },
+            ExprKind::Boolean(_) => ValueInfo {
+                ty: Ty::Bool,
+                origin: None,
+            },
+            ExprKind::Integer { value, suffix } => {
+                let kind = suffix
+                    .or_else(|| match expected {
+                        Some(Ty::Int(kind)) => Some(*kind),
+                        _ => None,
+                    })
+                    .unwrap_or(IntTy::I32);
+                if !kind.contains(*value) {
+                    return Err(Diagnostic::error(
+                        "E2006",
+                        expr.span,
+                        format!("literal {value} is outside {kind}"),
+                    ));
+                }
+                ValueInfo {
+                    ty: Ty::Int(kind),
+                    origin: None,
+                }
+            }
+            ExprKind::Unary { op, value } => {
+                let hint = if *op == UnaryOp::Not {
+                    Some(Ty::Bool)
+                } else {
+                    expected.cloned()
+                };
+                let value = self.expr(value, hint.as_ref())?;
+                let valid = match op {
+                    UnaryOp::Not => value.ty == Ty::Bool,
+                    UnaryOp::Neg => value.ty == Ty::Int(IntTy::I32),
+                };
+                if !valid {
+                    return Err(Diagnostic::error(
+                        "E2005",
+                        expr.span,
+                        "invalid unary operand type",
+                    ));
+                }
+                value
+            }
+            ExprKind::Binary { op, left, right } => {
+                let hint = if op.logical() {
+                    Some(Ty::Bool)
+                } else {
+                    expected
+                        .filter(|t| matches!(t, Ty::Int(_)))
+                        .cloned()
+                        .or_else(|| self.hint(left))
+                        .or_else(|| self.hint(right))
+                };
+                let left = self.expr(left, hint.as_ref())?;
+                let before_right = self.env.clone();
+                let right = self.expr(right, Some(&left.ty))?;
+                if op.logical() {
+                    // A short-circuit path may skip the entire RHS.
+                    self.env = self.join(before_right, self.env.clone(), expr.span)?;
+                }
+                let valid = if op.logical() {
+                    left.ty == Ty::Bool
+                } else if matches!(
+                    op,
+                    crate::scalar::BinaryOp::Eq | crate::scalar::BinaryOp::Ne
+                ) {
+                    matches!(left.ty, Ty::Bool | Ty::Int(_))
+                } else {
+                    matches!(left.ty, Ty::Int(_))
+                };
+                if !valid {
+                    return Err(Diagnostic::error(
+                        "E2005",
+                        expr.span,
+                        "operator requires compatible scalar operands",
+                    ));
+                }
+                ValueInfo {
+                    ty: if op.comparison() || op.logical() {
+                        Ty::Bool
+                    } else {
+                        right.ty
+                    },
+                    origin: None,
+                }
+            }
             ExprKind::Read { local, copy } => {
                 let value = self
                     .env

@@ -21,6 +21,7 @@ fn outside(span: Span, reason: impl AsRef<str>) -> Diagnostic {
 fn coq_ty(ty: &Ty) -> String {
     match ty {
         Ty::Unit => "UnitT".to_owned(),
+        Ty::Bool | Ty::Int(_) => unreachable!("profile excludes scalars"),
         Ty::Resource(_, _) => "Live".to_owned(),
         Ty::Option(inner, _) => format!("(Optional {})", coq_ty(inner)),
     }
@@ -37,6 +38,15 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
+            ExprKind::Boolean(_)
+            | ExprKind::Integer { .. }
+            | ExprKind::Unary { .. }
+            | ExprKind::Binary { .. } => {
+                return Err(outside(
+                    expr.span,
+                    "M1 scalar expressions are outside this projection",
+                ))
+            }
             ExprKind::Unit => Ty::Unit,
             ExprKind::Read { local, .. } => self.locals[*local]
                 .clone()
@@ -423,6 +433,15 @@ impl Lower<'_> {
                     }
                 },
                 Task::Eval(expr, frame) => match expr.kind {
+                    ExprKind::Boolean(_)
+                    | ExprKind::Integer { .. }
+                    | ExprKind::Unary { .. }
+                    | ExprKind::Binary { .. } => {
+                        return Err(outside(
+                            expr.span,
+                            "M1 scalar expressions are outside this projection",
+                        ))
+                    }
                     ExprKind::Unit => {
                         ops.push(Op::PushUnit);
                         stack.insert(
@@ -609,6 +628,9 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Unit => {}
+        Ty::Bool | Ty::Int(_) => {
+            return Err(outside(span, "M1 scalar types are outside this projection"))
+        }
         Ty::Option(inner, _) => resource_profile(inner, resource, span)?,
         Ty::Resource(name, caps) => {
             if caps.len() != 1 {

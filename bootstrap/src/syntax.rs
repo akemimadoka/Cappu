@@ -1,4 +1,7 @@
-use crate::Diagnostic;
+use crate::{
+    scalar::{BinaryOp, IntTy, UnaryOp},
+    Diagnostic,
+};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +39,8 @@ impl Cases {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ty {
     Unit,
+    Bool,
+    Int(IntTy),
     Resource(String, BTreeSet<String>),
     Option(Box<Ty>, Cases),
 }
@@ -43,28 +48,29 @@ pub enum Ty {
 impl Ty {
     pub fn copyable(&self) -> bool {
         match self {
-            Self::Unit => true,
+            Self::Unit | Self::Bool | Self::Int(_) => true,
             Self::Option(t, _) => t.copyable(),
             _ => false,
         }
     }
     pub fn droppable(&self) -> bool {
         match self {
-            Self::Unit => true,
+            Self::Unit | Self::Bool | Self::Int(_) => true,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
         }
     }
     pub fn has_linear(&self) -> bool {
         match self {
-            Self::Unit => false,
+            Self::Unit | Self::Bool | Self::Int(_) => false,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
         }
     }
     pub fn same_shape(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Unit, Self::Unit) => true,
+            (Self::Unit, Self::Unit) | (Self::Bool, Self::Bool) => true,
+            (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
             (Self::Option(a, _), Self::Option(b, _)) => a.same_shape(b),
             _ => false,
@@ -85,6 +91,8 @@ impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Unit => write!(f, "void"),
+            Self::Bool => write!(f, "bool"),
+            Self::Int(kind) => write!(f, "{kind}"),
             Self::Resource(name, caps) => {
                 write!(f, "{name}")?;
                 for cap in caps {
@@ -185,12 +193,35 @@ pub struct Expr {
 #[derive(Clone, Debug)]
 pub enum ExprKind {
     Unit,
+    Boolean(bool),
+    Integer {
+        value: i128,
+        suffix: Option<IntTy>,
+    },
+    Unary {
+        op: UnaryOp,
+        value: Box<Expr>,
+    },
+    Binary {
+        op: BinaryOp,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
     Name(String),
-    Read { local: usize, copy: Option<bool> },
+    Read {
+        local: usize,
+        copy: Option<bool>,
+    },
     Some(Box<Expr>),
     None,
-    CallName { name: String, args: Vec<Expr> },
-    Call { function: usize, args: Vec<Expr> },
+    CallName {
+        name: String,
+        args: Vec<Expr>,
+    },
+    Call {
+        function: usize,
+        args: Vec<Expr>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -266,18 +297,18 @@ fn lex(source: &str) -> Result<Vec<Token>, Diagnostic> {
             ));
         }
         let start = at;
-        if b.is_ascii_alphabetic() || b == b'_' {
+        if b.is_ascii_alphanumeric() || b == b'_' {
             while at < bytes.len() && (bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_') {
                 at += 1;
             }
-        } else if b.is_ascii_digit() {
-            return Err(Diagnostic::unsupported(
-                span,
-                "numeric expressions are not implemented in M0",
-            ));
-        } else if bytes[at..].starts_with(b"->") || bytes[at..].starts_with(b"=>") {
+        } else if [
+            "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+%", "-%", "*%",
+        ]
+        .iter()
+        .any(|op| bytes[at..].starts_with(op.as_bytes()))
+        {
             at += 2;
-        } else if b"{}()<>:;,=+~.".contains(&b) {
+        } else if b"{}()<>:;,=+~.!-*/%".contains(&b) {
             at += 1;
         } else if b"&[]@!|*-/%".contains(&b) || b == b'"' || b == b'\'' {
             return Err(Diagnostic::unsupported(
@@ -374,8 +405,8 @@ impl Parser {
     fn ty(&mut self, consuming: bool) -> Result<(Ty, BTreeSet<String>), Diagnostic> {
         self.enter()?;
         if [
-            "bool", "char", "str", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32",
-            "i64", "i128", "isize", "f32", "f64",
+            "char", "str", "u8", "u16", "u64", "u128", "i8", "i16", "i64", "i128", "isize", "f32",
+            "f64",
         ]
         .contains(&self.token().text.as_str())
         {
@@ -385,7 +416,15 @@ impl Parser {
             ));
         }
         let mut consumed = BTreeSet::new();
-        let ty = if self.take("void") {
+        let ty = if self.take("bool") {
+            Ty::Bool
+        } else if self.take("i32") {
+            Ty::Int(IntTy::I32)
+        } else if self.take("u32") {
+            Ty::Int(IntTy::U32)
+        } else if self.take("usize") {
+            Ty::Int(IntTy::Usize)
+        } else if self.take("void") {
             Ty::Unit
         } else if self.take("Option") {
             self.expect("<")?;
@@ -567,14 +606,34 @@ impl Parser {
         }
     }
     fn expr(&mut self) -> Result<Expr, Diagnostic> {
+        let expr = self.expr_bp(0)?;
+        let mut pending = vec![(&expr, 1)];
+        while let Some((expr, depth)) = pending.pop() {
+            if depth > 128 {
+                return Err(Diagnostic::unsupported(
+                    expr.span,
+                    "expression depth limit exceeded",
+                ));
+            }
+            match &expr.kind {
+                ExprKind::Some(value) | ExprKind::Unary { value, .. } => {
+                    pending.push((value, depth + 1))
+                }
+                ExprKind::Binary { left, right, .. } => {
+                    pending.push((left, depth + 1));
+                    pending.push((right, depth + 1));
+                }
+                ExprKind::CallName { args, .. } => {
+                    pending.extend(args.iter().map(|arg| (arg, depth + 1)))
+                }
+                _ => {}
+            }
+        }
+        Ok(expr)
+    }
+    fn expr_bp(&mut self, minimum: u8) -> Result<Expr, Diagnostic> {
         self.enter()?;
         let span = self.token().span;
-        if ["true", "false", "if", "match"].contains(&self.token().text.as_str()) {
-            return Err(Diagnostic::unsupported(
-                span,
-                "this expression form is not implemented in M0",
-            ));
-        }
         let kind = if self.take("(") {
             if self.take(")") {
                 ExprKind::Unit
@@ -583,12 +642,73 @@ impl Parser {
                 if self.is(",") {
                     return Err(Diagnostic::unsupported(
                         span,
-                        "tuple values are not implemented in M0",
+                        "tuple values are not implemented",
                     ));
                 }
                 self.expect(")")?;
                 value.kind
             }
+        } else if self.take("-") {
+            let value = self.expr_bp(13)?;
+            if let ExprKind::Integer { value, suffix } = value.kind {
+                if value >= 0 {
+                    ExprKind::Integer {
+                        value: -value,
+                        suffix,
+                    }
+                } else {
+                    ExprKind::Unary {
+                        op: UnaryOp::Neg,
+                        value: Box::new(Expr {
+                            kind: ExprKind::Integer { value, suffix },
+                            span,
+                            checked_ty: None,
+                        }),
+                    }
+                }
+            } else {
+                ExprKind::Unary {
+                    op: UnaryOp::Neg,
+                    value: Box::new(value),
+                }
+            }
+        } else if self.take("!") {
+            ExprKind::Unary {
+                op: UnaryOp::Not,
+                value: Box::new(self.expr_bp(13)?),
+            }
+        } else if self.is("true") || self.is("false") {
+            let value = self.take("true");
+            if !value {
+                self.expect("false")?;
+            }
+            ExprKind::Boolean(value)
+        } else if self
+            .token()
+            .text
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_digit())
+        {
+            let text = self.token().text.clone();
+            self.at += 1;
+            let end = text.bytes().take_while(u8::is_ascii_digit).count();
+            let suffix = match &text[end..] {
+                "" => None,
+                "i32" => Some(IntTy::I32),
+                "u32" => Some(IntTy::U32),
+                "usize" => Some(IntTy::Usize),
+                _ => {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "M1 supports decimal literals with i32/u32/usize suffixes",
+                    ))
+                }
+            };
+            let value = text[..end]
+                .parse()
+                .map_err(|_| Diagnostic::error("E2006", span, "integer literal is too large"))?;
+            ExprKind::Integer { value, suffix }
         } else if self.take("Some") || self.qualified("Some")? {
             self.expect("(")?;
             let value = self.expr()?;
@@ -597,16 +717,19 @@ impl Parser {
         } else if self.take("None") || self.qualified("None")? {
             ExprKind::None
         } else {
+            if ["if", "match"].contains(&self.token().text.as_str()) {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "this expression form is not implemented",
+                ));
+            }
             let name = self.name()?;
             if self.take("(") {
                 let mut args = Vec::new();
                 if !self.is(")") {
                     loop {
                         args.push(self.expr()?);
-                        if !self.take(",") {
-                            break;
-                        }
-                        if self.is(")") {
+                        if !self.take(",") || self.is(")") {
                             break;
                         }
                     }
@@ -617,12 +740,70 @@ impl Parser {
                 ExprKind::Name(name)
             }
         };
-        self.depth -= 1;
-        Ok(Expr {
+        let mut left = Expr {
             kind,
             span,
             checked_ty: None,
-        })
+        };
+        let mut chain = 0;
+        loop {
+            let op = match self.token().text.as_str() {
+                "||" => (BinaryOp::Or, 1),
+                "&&" => (BinaryOp::And, 3),
+                "==" => (BinaryOp::Eq, 5),
+                "!=" => (BinaryOp::Ne, 5),
+                "<" => (BinaryOp::Lt, 7),
+                "<=" => (BinaryOp::Le, 7),
+                ">" => (BinaryOp::Gt, 7),
+                ">=" => (BinaryOp::Ge, 7),
+                "+" => (BinaryOp::Add, 9),
+                "-" => (BinaryOp::Sub, 9),
+                "*" => (BinaryOp::Mul, 11),
+                "/" => (BinaryOp::Div, 11),
+                "%" => (BinaryOp::Rem, 11),
+                "+%" | "-%" | "*%" => {
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "wrapping arithmetic is not implemented",
+                    ))
+                }
+                _ => break,
+            };
+            if op.1 < minimum {
+                break;
+            }
+            if (self.is("<") || self.is(">"))
+                && self
+                    .tokens
+                    .get(self.at + 1)
+                    .is_some_and(|t| t.text == self.token().text)
+            {
+                return Err(Diagnostic::unsupported(
+                    self.token().span,
+                    "shifts are not implemented",
+                ));
+            }
+            self.at += 1;
+            let right = self.expr_bp(op.1 + 1)?;
+            left = Expr {
+                kind: ExprKind::Binary {
+                    op: op.0,
+                    left: Box::new(left),
+                    right: Box::new(right),
+                },
+                span,
+                checked_ty: None,
+            };
+            chain += 1;
+            if chain > 128 {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "expression chain limit exceeded",
+                ));
+            }
+        }
+        self.depth -= 1;
+        Ok(left)
     }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {

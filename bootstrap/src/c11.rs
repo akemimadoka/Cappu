@@ -1,10 +1,17 @@
 //! Direct, typed C11 lowering for the checked M0 subset.
-use crate::{runtime::HostOp, syntax::*, CheckedProgram, Diagnostic};
+use crate::{
+    runtime::HostOp,
+    scalar::{BinaryOp, IntTy, UnaryOp},
+    syntax::*,
+    CheckedProgram, Diagnostic,
+};
 use std::{collections::BTreeMap, fmt::Write};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Repr {
     Unit,
+    Bool,
+    Int(IntTy),
     Ticket(String),
     Option(Box<Repr>),
 }
@@ -13,6 +20,8 @@ impl From<&Ty> for Repr {
     fn from(ty: &Ty) -> Self {
         match ty {
             Ty::Unit => Self::Unit,
+            Ty::Bool => Self::Bool,
+            Ty::Int(kind) => Self::Int(*kind),
             Ty::Resource(name, _) => Self::Ticket(name.clone()),
             Ty::Option(inner, _) => Self::Option(Box::new(Self::from(inner.as_ref()))),
         }
@@ -46,6 +55,17 @@ impl Types {
         let mut out = String::new();
         for (id, repr) in self.0.clone().iter().enumerate() {
             match repr {
+                Repr::Bool => writeln!(out, "typedef _Bool cp_t{id};").unwrap(),
+                Repr::Int(kind) => writeln!(
+                    out,
+                    "typedef {} cp_t{id};",
+                    match kind {
+                        IntTy::I32 => "int32_t",
+                        IntTy::U32 => "uint32_t",
+                        IntTy::Usize => "size_t",
+                    }
+                )
+                .unwrap(),
                 Repr::Ticket(_) => {
                     writeln!(out, "typedef struct {{ size_t id; }} cp_t{id};").unwrap()
                 }
@@ -68,6 +88,15 @@ impl Types {
                 )
                 .unwrap();
                 match repr {
+                    Repr::Bool if show => {
+                        out.push_str("fputs(value ? \"true\" : \"false\", stdout);\n")
+                    }
+                    Repr::Int(kind) if show => out.push_str(match kind {
+                        IntTy::I32 => "printf(\"%\" PRId32, value);\n",
+                        IntTy::U32 => "printf(\"%\" PRIu32, value);\n",
+                        IntTy::Usize => "printf(\"%zu\", value);\n",
+                    }),
+                    Repr::Bool | Repr::Int(_) => out.push_str("(void)value;\n"),
                     Repr::Ticket(_) if show => {
                         out.push_str("printf(\"{\\\"resource\\\":%zu}\", value.id);\n");
                     }
@@ -154,6 +183,65 @@ impl Emitter<'_> {
         self.tick(expr.span);
         match &expr.kind {
             ExprKind::Unit => None,
+            ExprKind::Boolean(value) => Some(self.temporary(ty, if *value { "1" } else { "0" })),
+            ExprKind::Integer { value, .. } => {
+                let literal = match ty {
+                    Ty::Int(IntTy::I32) if *value == i32::MIN as i128 => "INT32_MIN".into(),
+                    Ty::Int(IntTy::I32) if *value < 0 => format!("(-INT32_C({}))", -value),
+                    Ty::Int(IntTy::I32) => format!("INT32_C({value})"),
+                    Ty::Int(IntTy::U32) => format!("UINT32_C({value})"),
+                    Ty::Int(IntTy::Usize) => format!("((size_t)UINT64_C({value}))"),
+                    _ => unreachable!("typed integer"),
+                };
+                Some(self.temporary(ty, &literal))
+            }
+            ExprKind::Unary { op, value } => {
+                let value = self.expression(value).unwrap();
+                let expression = match op {
+                    UnaryOp::Not => format!("!{value}"),
+                    UnaryOp::Neg => format!(
+                        "cp_i32_neg(ctx, {value}, {}, {})",
+                        expr.span.line, expr.span.column
+                    ),
+                };
+                Some(self.temporary(ty, &expression))
+            }
+            ExprKind::Binary { op, left, right } => {
+                let left_value = self.expression(left).unwrap();
+                if op.logical() {
+                    let result = self.temporary(ty, &left_value);
+                    self.line(format!(
+                        "if ({}{result}) {{",
+                        if *op == BinaryOp::Or { "!" } else { "" }
+                    ));
+                    let right = self.expression(right).unwrap();
+                    self.line(format!("{result} = {right};\n}}"));
+                    return Some(result);
+                }
+                let right_value = self.expression(right).unwrap();
+                let expression = if op.comparison() {
+                    format!("({left_value} {} {right_value})", op.text())
+                } else {
+                    let Ty::Int(kind) = left.checked_ty.as_ref().unwrap() else {
+                        unreachable!()
+                    };
+                    let operation = match op {
+                        BinaryOp::Add => "add",
+                        BinaryOp::Sub => "sub",
+                        BinaryOp::Mul => "mul",
+                        BinaryOp::Div => "div",
+                        BinaryOp::Rem => "rem",
+                        _ => unreachable!(),
+                    };
+                    format!(
+                        "cp_{}_{operation}(ctx, {left_value}, {right_value}, {}, {})",
+                        kind.name(),
+                        expr.span.line,
+                        expr.span.column
+                    )
+                };
+                Some(self.temporary(ty, &expression))
+            }
             ExprKind::Read { local, .. } => (ty != &Ty::Unit).then(|| format!("v{local}")),
             ExprKind::None => {
                 let name = self.types.name(ty);
@@ -404,6 +492,6 @@ impl CheckedProgram {
             emitter.line(format!("{ty} result = {call};\ncp_hold_{id}(ctx, result);\ncp_validate(ctx);\nfputs(\"{{\\\"status\\\":\\\"returned\\\",\\\"value\\\":\", stdout);\ncp_show_{id}(ctx, result);"));
         }
         emitter.line("cp_outcome_tail(ctx);\nreturn 0;\n}");
-        Ok(format!("/* Generated by Cappu M0. Experimental fixture ABI; no source translation proof. */\n{}\n{}\n{}", include_str!("native_runtime.c"), emitter.types.declarations(), emitter.out))
+        Ok(format!("/* Generated by Cappu. Experimental subset ABI; no source translation proof. */\n{}\n{}\n_Static_assert(sizeof(size_t) * CHAR_BIT == {}, \"Cappu target usize width mismatch\");\n{}\n{}", include_str!("native_runtime.c"), include_str!("native_scalar.c"), usize::BITS, emitter.types.declarations(), emitter.out))
     }
 }

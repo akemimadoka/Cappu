@@ -44,6 +44,7 @@ emit-c 的标准输出仅含生成代码。需要保存时应使用 UTF-8 文本
 
 | M0 值 | C11 表示 |
 | --- | --- |
+| bool / i32 / u32 / usize | C _Bool / int32_t / uint32_t / size_t；usize 宽度在编译时检查，整数运算先检查定义域 |
 | void | C void；单位参数、局部值和载荷不分配存储，表达式效果仍保留 |
 | 空资源 class 签名 | 每个名义类型独立的结构体，内含 size_t 票据身份；表示测试宿主的不透明资源句柄 |
 | Option<void> | 仅含 uint8_t tag 的结构体 |
@@ -63,7 +64,7 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python formal/verify_bootstrap.py
 ```
 
-目前共 56 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。默认使用 O2，另有 O0 构建验收。
+目前共 64 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。默认使用 O2，另有 O0 构建验收。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码。
 
 该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；数值、引用、字段布局、循环、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
 

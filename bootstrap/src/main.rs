@@ -6,7 +6,7 @@ use cappu_bootstrap::{
 };
 use std::{env, fs, path::PathBuf, process::ExitCode};
 
-const USAGE: &str = "Cappu M0 bootstrap\n\
+const USAGE: &str = "Cappu bootstrap (M0 + M1 scalars)\n\
 Usage: cappu check <file.cappu>\n\
        cappu emit-ir <file.cappu>\n\
        cappu emit-c <file.cappu> [--entry main] [--bind name=issue|consume|unit]\n\
@@ -38,7 +38,7 @@ fn run() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     if args == ["--version"] {
-        println!("cappu M0 0.1.0");
+        println!("cappu bootstrap 0.1.0 (M0 + M1 scalars)");
         return Ok(ExitCode::SUCCESS);
     }
     let command = args[0].as_str();

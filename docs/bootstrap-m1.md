@@ -1,8 +1,10 @@
 # M1：数据、布局与模块化资源调用
 
-2026-11-30。R02 的子集规格；**本文定义待实现目标，不表示这些程序已经通过编译**。M0 及其回归继续保留。决策理由见 [D009](design-discussions.md#d009)，排程见 [roadmap](roadmap.md)。
+2026-11-30。R02 的子集规格。**当前已实现 R03 的标量、检查算术与逻辑短路；分支 / 可变局部 / 循环、布局和新调用摘要仍待实现，综合清单尚未通过。**M0 及其回归继续保留。决策理由见 [D009](design-discussions.md#d009)，排程见 [roadmap](roadmap.md)。
 
 M1 的综合验收是：普通数据计算、真实字段存储、有限控制流和拥有资源调用出现在同一份 Cappu 源码中；先检查完整程序，再解释执行或经 C11 构建独立原生程序。返回值中的数据和每张资源身份都能与固定预期核对。
+
+当前标量正反例见 [scalars.rs](../bootstrap/tests/scalars.rs)，实跑示例为 [scalar_checks.cappu](../bootstrap/examples/scalar_checks.cappu)。实现中发现的约束与未闭环问题见 [实现反馈](implementation-findings.md)。
 
 ## 目标与边界
 

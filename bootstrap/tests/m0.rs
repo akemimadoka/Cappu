@@ -258,8 +258,8 @@ fn recursive_and_unimplemented_features_have_a_distinct_category() {
     unsupported("class R {} fn f(r: &R) {}");
     unsupported("fn f<T>() {}");
     unsupported("fn main() { while true {} }");
-    unsupported("fn number(x: u32) {}");
-    unsupported("fn main() { let flag = true; }");
+    assert!(compile("fn number(x: u32) {}").is_ok());
+    assert!(compile("fn main() { let flag = true; }").is_ok());
 }
 
 #[test]

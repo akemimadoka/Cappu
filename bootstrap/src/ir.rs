@@ -46,6 +46,18 @@ impl CheckedProgram {
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
         ExprKind::Unit => "unit".to_owned(),
+        ExprKind::Boolean(value) => value.to_string(),
+        ExprKind::Integer { value, .. } => format!(
+            "{value}:{}",
+            expr.checked_ty
+                .as_ref()
+                .map(ToString::to_string)
+                .unwrap_or_else(|| "unchecked".into())
+        ),
+        ExprKind::Unary { op, value } => format!("{op:?}({})", expression(value)),
+        ExprKind::Binary { op, left, right } => {
+            format!("({} {} {})", expression(left), op.text(), expression(right))
+        }
         ExprKind::None => "none".to_owned(),
         ExprKind::Some(value) => format!("some({})", expression(value)),
         ExprKind::Read { local, copy } => format!(

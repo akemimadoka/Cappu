@@ -1,4 +1,9 @@
-use crate::{ir::CheckedProgram, syntax::*, Diagnostic};
+use crate::{
+    ir::CheckedProgram,
+    scalar::{BinaryOp, IntTy, UnaryOp},
+    syntax::*,
+    Diagnostic,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +33,8 @@ impl Default for Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Unit,
+    Boolean(bool),
+    Integer(i128, IntTy),
     None,
     Some(Box<Value>),
     Resource(usize),
@@ -36,7 +43,7 @@ pub enum Value {
 impl Value {
     fn copyable(&self) -> bool {
         match self {
-            Self::Unit | Self::None => true,
+            Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Some(value) => value.copyable(),
             Self::Resource(_) => false,
         }
@@ -87,6 +94,8 @@ impl Outcome {
         fn render_value(value: &Value) -> String {
             match value {
                 Value::Unit => "null".to_owned(),
+                Value::Boolean(value) => value.to_string(),
+                Value::Integer(value, _) => value.to_string(),
                 Value::None => "{\"None\":true}".to_owned(),
                 Value::Some(inner) => format!("{{\"Some\":{}}}", render_value(inner)),
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
@@ -138,6 +147,10 @@ impl Vm<'_> {
     fn fits(&self, value: &Value, expected: &Ty) -> bool {
         match (value, expected) {
             (Value::Unit, Ty::Unit) => true,
+            (Value::Boolean(_), Ty::Bool) => true,
+            (Value::Integer(value, kind), Ty::Int(expected)) => {
+                kind == expected && kind.contains(*value)
+            }
             (Value::None, Ty::Option(_, cases)) => cases.none(),
             (Value::Some(value), Ty::Option(t, cases)) => cases.some() && self.fits(value, t),
             (Value::Resource(id), Ty::Resource(name, caps)) => self
@@ -186,6 +199,59 @@ impl Vm<'_> {
         self.tick(expr.span)?;
         match &expr.kind {
             ExprKind::Unit => Ok(Value::Unit),
+            ExprKind::Boolean(value) => Ok(Value::Boolean(*value)),
+            ExprKind::Integer { value, .. } => {
+                let Some(Ty::Int(kind)) = expr.checked_ty else {
+                    unreachable!("checked integer literal")
+                };
+                Ok(Value::Integer(*value, kind))
+            }
+            ExprKind::Unary { op, value } => match (op, self.expr(value, frame)?) {
+                (UnaryOp::Not, Value::Boolean(value)) => Ok(Value::Boolean(!value)),
+                (UnaryOp::Neg, Value::Integer(value, kind)) => {
+                    let result = -value;
+                    if kind.contains(result) {
+                        Ok(Value::Integer(result, kind))
+                    } else {
+                        Err(crate::scalar::trap(expr.span))
+                    }
+                }
+                _ => unreachable!("checked unary operand"),
+            },
+            ExprKind::Binary { op, left, right } => {
+                let left = self.expr(left, frame)?;
+                match (&left, op) {
+                    (Value::Boolean(false), BinaryOp::And) => return Ok(Value::Boolean(false)),
+                    (Value::Boolean(true), BinaryOp::Or) => return Ok(Value::Boolean(true)),
+                    _ => {}
+                }
+                let right = self.expr(right, frame)?;
+                if op.comparison() {
+                    let ordering = match (&left, &right) {
+                        (Value::Integer(a, _), Value::Integer(b, _)) => a.cmp(b),
+                        (Value::Boolean(a), Value::Boolean(b)) => a.cmp(b),
+                        _ => unreachable!("checked comparable scalars"),
+                    };
+                    let result = match op {
+                        BinaryOp::Eq => ordering.is_eq(),
+                        BinaryOp::Ne => !ordering.is_eq(),
+                        BinaryOp::Lt => ordering.is_lt(),
+                        BinaryOp::Le => !ordering.is_gt(),
+                        BinaryOp::Gt => ordering.is_gt(),
+                        BinaryOp::Ge => !ordering.is_lt(),
+                        _ => unreachable!(),
+                    };
+                    Ok(Value::Boolean(result))
+                } else {
+                    match (left, right) {
+                        (Value::Integer(a, kind), Value::Integer(b, _)) => {
+                            Ok(Value::Integer(op.integer(kind, a, b, expr.span)?, kind))
+                        }
+                        (Value::Boolean(_), Value::Boolean(right)) => Ok(Value::Boolean(right)),
+                        _ => unreachable!("checked binary scalars"),
+                    }
+                }
+            }
             ExprKind::None => Ok(Value::None),
             ExprKind::Some(inner) => Ok(Value::Some(Box::new(self.expr(inner, frame)?))),
             ExprKind::Read { local, copy } => {

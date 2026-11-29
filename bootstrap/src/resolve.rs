@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 fn validate_ty(ty: &Ty, types: &BTreeMap<String, DeclKind>, span: Span) -> Result<(), Diagnostic> {
     match ty {
-        Ty::Unit => Ok(()),
+        Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
         Ty::Option(t, _) => validate_ty(t, types, span),
         Ty::Resource(name, caps) => {
             match types.get(name) {
@@ -73,6 +73,12 @@ impl Resolver<'_> {
     }
     fn expr(&mut self, expr: &mut Expr) -> Result<(), Diagnostic> {
         match &mut expr.kind {
+            ExprKind::Boolean(_) | ExprKind::Integer { .. } => {}
+            ExprKind::Unary { value, .. } => self.expr(value)?,
+            ExprKind::Binary { left, right, .. } => {
+                self.expr(left)?;
+                self.expr(right)?;
+            }
             ExprKind::Name(name) => {
                 let local = self.find(name).ok_or_else(|| {
                     Diagnostic::error("E1002", expr.span, format!("unknown local '{name}'"))

@@ -7,10 +7,12 @@ mod ir;
 pub mod native;
 mod resolve;
 pub mod runtime;
+mod scalar;
 mod syntax;
 
 pub use coq::emit_coq;
 pub use ir::CheckedProgram;
+pub use scalar::IntTy;
 pub use syntax::Span;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

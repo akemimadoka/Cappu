@@ -1,0 +1,12 @@
+fn twice_next(value: u32) -> u32 {
+    return (value + 1) * 2;
+}
+
+fn main() -> bool {
+    let quotient = -7 / 3;
+    let remainder = -7 % 3;
+    return twice_next(20) == 42
+        && quotient == -2
+        && remainder == -1
+        && (true || 1 / 0 == 0);
+}
