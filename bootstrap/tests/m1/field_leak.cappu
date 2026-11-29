@@ -1,0 +1,8 @@
+linear concept Live {}
+class Ticket {}
+struct Package { count: usize, pending: Option<Ticket +Live> }
+extern fn acquire() -> Option<Ticket +Live>;
+fn main() {
+    let package = Package { count: 1, pending: acquire() };
+    package.count;
+}

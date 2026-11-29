@@ -1,0 +1,46 @@
+linear concept Live {}
+linear concept Reserved {}
+class Ticket {}
+
+struct Counts { attempts: usize, completed: usize }
+struct Batch { counts: Counts, pending: Option<Ticket +Live +Reserved> }
+
+extern fn acquire() -> Option<Ticket +Live +Reserved>;
+extern fn release(ticket: Ticket ~Live ~Reserved);
+
+fn relay(ticket: Ticket +Live +Reserved) -> Ticket +Live +Reserved {
+    return ticket;
+}
+
+fn relay_optional(pending: Option<Ticket +Live +Reserved>) -> Option<Ticket +Live +Reserved> {
+    return pending;
+}
+
+fn produce(limit: usize) -> Batch {
+    let mut count: usize = 0;
+    while count < limit {
+        count = count + 1;
+    }
+    let counts = Counts { attempts: count, completed: count * 2 };
+    if counts.completed >= 2 {
+        return Batch { counts: counts, pending: relay_optional(acquire()) };
+    } else {
+        return Batch { counts: counts, pending: None };
+    }
+}
+
+fn main() -> Batch {
+    let first = produce(2);
+    match first.pending {
+        Some(ticket) => { release(relay(ticket)); },
+        None => {},
+    }
+    let second = produce(2);
+    return Batch {
+        counts: Counts {
+            attempts: first.counts.attempts + second.counts.attempts,
+            completed: first.counts.completed + second.counts.completed
+        },
+        pending: second.pending
+    };
+}

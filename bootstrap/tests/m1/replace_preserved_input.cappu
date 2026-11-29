@@ -1,0 +1,9 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(ticket: Ticket ~Live);
+fn wrong(original: Ticket +Live) -> Ticket +Live {
+    release(original);
+    return issue();
+}
+fn main() {}
