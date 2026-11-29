@@ -1,0 +1,34 @@
+# Cappu 项目纪律
+
+本文件适用于整个仓库。
+
+## 工作单元与提交
+
+- 每完成一个独立、完整的工作单元，在完成相应验证后立即创建一次 Git 提交。此规则适用于代码、形式化证明、设计文档和项目配置。
+- 一个工作单元对应一次提交，保持内容内聚、可独立审阅。不要把多个无关工作积攒到同一次提交中，也不要为尚未完成的零碎步骤创建提交。
+- 用户已授权上述日常本地提交，后续完成工作时无需逐次询问是否提交。
+- 提交前检查工作区和暂存区差异，只暂存本次工作涉及的修改，保留其他已有修改。
+- 按改动范围执行必要检查。文档修改检查内容、引用和链接；修改 Coq 模型或证明时，在仓库根目录运行 `python formal/verify.py`。验证失败或无法执行时，明确说明原因，不把未完成的工作报告为已完成。
+
+## Conventional Commits
+
+提交信息遵循 [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)，标题采用以下格式。
+
+```text
+<type>[optional scope][!]: <description>
+```
+
+- `type` 使用小写。新增功能使用 `feat`，修复使用 `fix`，文档使用 `docs`；其他适用类型包括 `refactor`、`test`、`perf`、`build`、`ci`、`style` 和 `chore`。
+- `scope` 可选，用于标明影响范围，例如 `design`、`formal`、`bootstrap`、`compiler` 或 `repo`。
+- 描述简洁、具体，说明这次提交完成的变更。必要时在正文补充原因、验证结果和限制。
+- 不兼容变更使用标题中的 `!` 或 `BREAKING CHANGE:` 页脚标明，并说明影响。
+
+示例。
+
+```text
+docs(design): define read-only active patterns
+fix(formal): preserve resource ownership across branches
+docs(repo): record commit discipline
+```
+
+完成工作后，向用户报告提交哈希、提交摘要和验证结果。
