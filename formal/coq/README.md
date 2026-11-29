@@ -1,0 +1,243 @@
+# 线性资源、代际区域与能力核心演算（ResourceCore）
+
+本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.5 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 14 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+
+## 模块结构
+
+第一层保留 v0.4.1 建立的最小单类票据核心（P1 投影）；第二层 `Core-Cap` 将线性票据、DMA 环归属品牌、封存校验印章、调用步提交结果、代际区域（`Arena<@r>` / `RegionCap<@r>` / `Ptr<@r, T>`）、词法共享借用（`&local`）、动态向量容器（`Vec<T>`）及结构化分支汇合纳入同一套小步机器语义与可执行检查器中。异步 DMA 由 `CoreDMA` 在这个 CPU 所有权投影上增加设备在途计数和完成事件。涉及真实设备销毁前提的执行使用 `dma_initial` / `dma_advance` / `dma_drive`。
+
+| 层级 | 模块 | 内容 |
+| --- | --- | --- |
+| P1 最小核心 | [Calculus.v](theories/Calculus.v) | 无名指令、控制流、按槽位移动 |
+| P1 最小核心 | [Typing.v](theories/Typing.v) | 指令上下文推导、程序判断与可执行检查器 |
+| P1 最小核心 | [Machine.v](theories/Machine.v) | 无类型小步语义与逐票账本 |
+| P1 最小核心 | [Safety.v](theories/Safety.v) | 进展、保持、正常返回及逐票守恒 |
+| P1 最小核心 | [Examples.v](theories/Examples.v) | P1 可接受程序与原始机器错误轨迹 |
+| Core-Cap 扩展核心 | [CoreSyntax.v](theories/CoreSyntax.v) | 品牌化资源类型、`droppable`/`copyable`/`region_storable`/`borrowable`、分支 `join_ctx`、调用步解析 `resolve_ty`、25 条原子操作与 14 类结构化控制流 |
+| Core-Cap 扩展核心 | [CoreMachine.v](theories/CoreMachine.v) | 含票据/区域/环三账本、代际堆、词法帧槽与调用结果历史的无类型小步机，显式区分 `MTrapped` 与 `MFault` |
+| Core-Cap 扩展核心 | [CoreTyping.v](theories/CoreTyping.v) | 拥有值检查 `check_stmt`、间接存储来源检查 `guard_flow`，以及同时要求两者通过的 `check_prog` 与反射定理 |
+| Core-Cap 扩展核心 | [CoreLemmas.v](theories/CoreLemmas.v) | 栈与续体帧资源质量恒等式、向量拆分重组引理、静态品牌环境单调性与良构性保持 |
+| Core-Cap 扩展核心 | [CoreVal.v](theories/CoreVal.v) | 基于单调幽灵区域表（`g_store`）与品牌赋值（`valuation`）的结构递归值类型关系，以及堆增长与区域/环/借用帧定向退役引理 |
+| Core-Cap 扩展核心 | [CoreSafety.v](theories/CoreSafety.v) | 续体类型系统 `typed_k`、全局堆与借用帧不变量 `heap_wf`、保持性、进展性、无故障、CPU 活票阻止环退役的保证及三维精确守恒定理 |
+| Core-Cap 扩展核心 | [CoreExamples.v](theories/CoreExamples.v) | 硬件非确定性轨迹驱动器 `mdrive` 及覆盖 P1–P3 与 L1/L6/L8/L10/L14/L16/L17/L21/L22/L28/L30 的正反例及 L29 的具体类型分类 |
+| 异步设备状态 | [CoreDMA.v](theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
+| 修复回归 | [CoreRegression.v](theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
+
+在配置好逻辑路径的 Coq 环境中打开 `CoreExamples.v`，可直接计算静态裁决与原始机器轨迹：
+
+```coq
+Compute check_prog p2_bad_prog.                                  (* false: write_payload 摘除校验印章 *)
+Compute mdrive 30 (true :: true :: nil) (minitial p2_bad_prog).  (* MFault *)
+Compute check_prog p3_bad_stale_ptr_prog.                        (* false: reset 刷新代际后旧 Ptr 失效 *)
+Compute check_prog l6_3_stale_res_replay_bad.                    (* false: 旧调用步 Busy 枚举不重放能力 *)
+Compute check_prog l28_vec_while_pop_two_good.                   (* true: while_pop 核销后 into_empty 消费 *)
+```
+
+## 验证命题
+
+v0.4.1 §2.2、§2.3 与 §9.2 P1 要求，一次成功预留引入一项义务，包装和移动传递义务，正常离开作用域时必须能交代它的去向。本模型从空栈、空账本开始，对检查通过的程序证明以下等式。它在**每一个可达的运行状态和正常返回状态**成立。对任意票号 $i$，设 $N$ 为下一个新票号，则
+
+$$
+\operatorname{held}(i)+\operatorname{retired}(i)=
+\begin{cases}
+1 & i<N,\\
+0 & i\ge N.
+\end{cases}
+$$
+
+$\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 逐次统计日志中的核销事件。两项都是自然数，所以一张已签发的票只能有一个活持有者，或者有一次核销记录。正常返回时，机器唯一保留的值是返回值，此时仍活的票一定能在返回值中找到。进程级 Trap 是独立终态，允许带未决票据终止。
+
+## 抽象边界
+
+核心只认识资源类型、容器变体、绑定位置和协议的分支结果。表面语言到以下指令的对应是建模约定。这里没有实现或验证从源码到核心的翻译。
+
+| v0.4.1 操作或事实 | 核心表示 | 模型含义 |
+| --- | --- | --- |
+| 预留可能成功或失败 | `Issue` | 成功时签发新票并装包，失败时产生空变体 |
+| 移动局部绑定，构造或解构可选值 | `Move n`、`Wrap`、`Branch p e` | 移动抽走原绑定，解构消费容器并在有值分支引入负载 |
+| 授权的无条件核销，如回滚 | `Discharge` | 核销栈顶活票，留下可丢弃的空壳 |
+| 尝试提交 | `TryDischarge s k` | 成功时核销，其他结果进入仍持有原票的分支 |
+| 作用域结束，返回一个值 | `Return` | 移出栈顶结果，检查余下所有局部绑定能否丢弃 |
+
+建模时将“是否核销”相同的提交结果合并。表中提交操作只投影其线性效果。v0.4.1 对实际提交另外要求校验印章、归属环和借用状态。当前把发行与核销操作视为受信协议原语。后续的模块系统需要控制谁能实现它们。
+
+## 类型和上下文
+
+$\Gamma$ 是有序的活绑定列表，$A::\Gamma$ 表示栈顶类型为 $A$。$1$ 是单位，$L$ 是活票，$S$ 是已核销的空壳。$0_o$ 表示已知空变体，$J(A)$ 表示已知有负载 $A$，$O(A)$ 表示空和有负载两个变体都可达。包装可以任意嵌套。票号存在于动态所有权与证明中，类型检查器无需猜测下一张票的编号。
+
+记 $D(A)$ 为“可以隐式丢弃”，$C(A)$ 为“可以复制”。规则由可达变体递归决定。
+
+| $A$ | $1$ | $L$ | $S$ | $0_o$ | $J(B)$ | $O(B)$ |
+| --- | --- | --- | --- | --- | --- | --- |
+| $D(A)$ | 真 | 假 | 真 | 真 | $D(B)$ | $D(B)$ |
+| $C(A)$ | 真 | 假 | 假 | 真 | $C(B)$ | $C(B)$ |
+
+空壳可以丢弃、移动、包装和返回。其基底在本核心中未声明可复制。写 $D(\Gamma)$ 表示所有绑定均满足 $D$。$A\preceq R$ 表示返回结果的变体范围可以放宽至 $R$。基本类型匹配自身，$0_o\preceq O(B)$ 对任意 $B$ 成立。若 $A\preceq B$，可推出 $J(A)\preceq J(B)$、$J(A)\preceq O(B)$ 和 $O(A)\preceq O(B)$。对应的可执行函数是 `droppable`、`copyable` 与 `fits`。
+
+## 静态推理规则
+
+$\Gamma\vdash o\Rightarrow\Delta$ 读作“在输入上下文 $\Gamma$ 执行指令 $o$，推得输出上下文 $\Delta$”。Coq 的 `transfer o g = Some d` 实现这个判断。缺少前提时该指令无法推导。
+
+$$
+\frac{}{\Gamma\vdash\mathsf{unit}\Rightarrow 1::\Gamma}
+\qquad
+\frac{}{\Gamma\vdash\mathsf{none}\Rightarrow 0_o::\Gamma}
+$$
+
+$$
+\frac{}{\Gamma\vdash\mathsf{issue}\Rightarrow O(L)::\Gamma}
+\qquad
+\frac{}{A::\Gamma\vdash\mathsf{wrap}\Rightarrow J(A)::\Gamma}
+$$
+
+$$
+\frac{\Gamma=\Gamma_1\,{+\!+}\,[A]\,{+\!+}\,\Gamma_2\qquad |\Gamma_1|=n}
+     {\Gamma\vdash\mathsf{move}(n)\Rightarrow A::(\Gamma_1\,{+\!+}\,\Gamma_2)}
+$$
+
+$$
+\frac{C(A)}{A::\Gamma\vdash\mathsf{copy}\Rightarrow A::A::\Gamma}
+\qquad
+\frac{D(A)}{A::\Gamma\vdash\mathsf{drop}\Rightarrow\Gamma}
+\qquad
+\frac{}{L::\Gamma\vdash\mathsf{discharge}\Rightarrow S::\Gamma}
+$$
+
+$\Gamma\vdash c\Leftarrow R$ 读作“在 $\Gamma$ 下检查程序 $c$，其正常返回值应符合 $R$”。对应 `typed r g c`。检查器从指令推导中间上下文，调用者给定返回类型。该判断不做全程序主类型推断。
+
+$$
+\frac{\Gamma\vdash o\Rightarrow\Delta\qquad\Delta\vdash k\Leftarrow R}
+     {\Gamma\vdash o\,;\,k\Leftarrow R}
+\qquad
+\frac{A\preceq R\qquad D(\Gamma)}
+     {A::\Gamma\vdash\mathsf{return}\Leftarrow R}
+$$
+
+$$
+\frac{A::\Gamma\vdash p\Leftarrow R\qquad\Gamma\vdash e\Leftarrow R}
+     {O(A)::\Gamma\vdash\mathsf{case}(p,e)\Leftarrow R}
+$$
+
+$$
+\frac{A::\Gamma\vdash p\Leftarrow R}
+     {J(A)::\Gamma\vdash\mathsf{case}(p,e)\Leftarrow R}
+\qquad
+\frac{\Gamma\vdash e\Leftarrow R}
+     {0_o::\Gamma\vdash\mathsf{case}(p,e)\Leftarrow R}
+$$
+
+$$
+\frac{S::\Gamma\vdash s\Leftarrow R\qquad L::\Gamma\vdash k\Leftarrow R}
+     {L::\Gamma\vdash\mathsf{try}(s,k)\Leftarrow R}
+\qquad
+\frac{}{\Gamma\vdash\mathsf{trap}\Leftarrow R}
+$$
+
+已知变体的规则只检查动态可达的分支。尝试核销则需检查成功和保留两个分支。无条件核销后的空壳类型 $S$ 无法满足下一次核销所需的 $L$。
+
+## P1 的一次推导
+
+在 `p1_bad` 中，预留后直接返回单位，返回点的栈是 $1::O(L)::[]$。顶端结果符合 $1$，可返回规则还需要 $D(O(L))=D(L)$。该前提为假，故检查器在作用域出口拒绝程序。动态预留恰好失败时，单次执行可以平安返回；静态裁决覆盖成功和失败两种执行。
+
+在 `p1_good` 中，`case` 先移除预留结果，两个分支各自返回单位。下表给出两条推导的中间上下文。
+
+| 分支 | 进入 | 核销后 | 放入返回值后 | 返回规则要检查的局部值 |
+| --- | --- | --- | --- | --- |
+| 有票 | $[L]$ | $[S]$ | $[1,S]$ | $D(S)$ 为真 |
+| 空 | $[]$ | 无核销步骤 | $[1]$ | 空上下文满足 $D$ |
+
+另一个合法出口是直接返回未拆开的 $O(L)$。此时返回规则将整个包移给调用者。结果中的活票仍计入守恒等式。
+
+## 动态语义与机器证明
+
+机器状态含剩余程序、值栈、下一个新票号和已核销票号列表。每一步给一个外部选择位 $b$；仅发行与尝试核销会使用它。定理对**所有选择序列**量化。下面取 $H$ 为栈，$K$ 为核销日志，给出改变账本的两类步骤。
+
+$$
+\frac{b=1}
+ {\langle\mathsf{issue};k,H,N,K\rangle\longrightarrow_b
+  \langle k,J(\mathsf{live}(N))::H,N+1,K\rangle}
+$$
+
+$$
+\frac{}
+ {\langle\mathsf{discharge};k,\mathsf{live}(i)::H,N,K\rangle\longrightarrow_b
+  \langle k,\mathsf{spent}(i)::H,N,i::K\rangle}
+$$
+
+发行失败只压入空变体。尝试核销成功时采用相同的记账更新并进入成功分支，失败时保留原栈和账本。移动、包装、解构维持每张票的身份。原始机器允许复制和遗弃任意值，也允许返回时清空其余局部；若指令形状不匹配则进入 `Fault`。测试中，相同程序可以分别交给 `check` 和 `replay`。
+
+| Coq 定理 | 结论 |
+| --- | --- |
+| `check_spec` | 布尔检查成功当且仅当程序判断 `typed` 可推导，两者共用指令判断 `transfer` |
+| `preservation`、`progress` | 两种外部选择下，良类型且账目平衡的运行状态都能前进一步并维持安全性 |
+| `checked_reachable`、`no_fault` | 从初始空状态出发的任意有限执行前缀均安全，无法到达 `Fault` |
+| `live_accounting`、`return_accounting` | 逐票等式在每个运行状态和正常返回处成立，返回值符合所检查的结果类型 |
+| `issued_exactly_once` | 等式推出每张已发行票恰有一个持有者，或恰有一条核销记录 |
+
+[可执行用例](theories/Examples.v)还演示了三种不同的错误观测。未拆包的义务可以随返回丢失，直接对空壳再次核销会到达 `Fault`，复制活票后分别核销两个副本则能正常返回、却留下同一票号的两条核销记录。最后一种情形说明为何需要单独证明账本守恒。
+
+## Core-Cap 扩展演算与多维守恒证明
+
+`Core-Cap`（`CoreSyntax.v`–`CoreExamples.v`）在保留全部 P1 性质的基础上，将 v0.4.3 规范的核心能力机制整合为单一小步语义模型：
+
+1. **代际区域与幽灵存储表（P3、L8、L17、L30）**：`OpArenaNew` 与 `OpArenaReset` 在静态环境中推进区域品牌计数，在动态堆中退役旧代际并追加新代际；`TPtr r A` 对照单调增长的幽灵区域类型表 `ga` 校验偏移，而 `OpPtrRead` / `OpPtrWrite` 要求栈上同时提供同品牌的活跃 `RegionCap r`（由 `SWithUnique` 词法作用域借出并加锁底层 `Arena`）。`region_storable` 静态排除线性票据、需析构的 `Vec` 以及词法借用 `TRef`，从根源上阻断 `Arena.reset` 抹除线性义务（L17）或逃逸悬垂局部引用（L30）。
+2. **DMA 环归属、封存校验印章与一等调用步结果（P2 协议核、L1、L6①②③、L10、L16）**：每张票据携带归属环品牌 `r` 与状态 `PSLive csum | PSSpent | PSPending step csum`。`OpWritePayload` 保留活票所有权但强制将 `csum` 置为 `false`（P2）；`OpTrySubmit` 要求 `PSLive true` 与同品牌 `TRing r`，分配全新的调用步标记 `step`，压入可复制的 `TRes step` 并将该票据置为 `PSPending step true`。仅当 `SMatchRes` 匹配**同一步标记**的 `TRes step` 时，栈上挂起的票据才按当步动态结果 `outcomes[dstep]` 解析为 `PSSpent`（`Sent`）或恢复 `PSLive true`（`Busy`），从而静态拒绝保存旧 `Busy` 枚举跨次重放能力（L6③）以及 `Sent` 后访问帧头/负载（L16）。
+3. **动态向量容器与分支汇合（L21、L22、L28，以及 L29 的具体类型分类）**：`TVec elem known_empty` 仅在 `droppable elem = true` 时允许隐式丢弃；装载活票的 `Vec` 必须经 `SWhilePop` 或 `SPopBranch` 逐项移出核销，从空分支获得 `known_empty = true` 后由 `OpVecIntoEmpty` 消费（L28）。`SWithElemMut` 将目标槽位前后的元素暂存于续体帧 `KEndElemMut before after` 中，检查器在块出口核对元素类型，并由 `guard_flow` 沿每次栈重排保留该元素的固定存储类型。在每个原子操作后核对所需能力，消费、装入其他拥有值或使必需印章失效都会拒绝，即使后续代码试图恢复类型（L21）。结构化分支通过 `join_ctx` 合并可选变体并求非线性印章交集，拒绝不对称消耗线性资源的分支汇合（L22）。
+
+### Core-Cap 核心定理（`CoreTyping.v`、`CoreSafety.v`）
+
+对任意满足 `check_prog p = true` 的程序 $p$，从初始空状态 `minitial p` 出发的任意小步可达状态（对所有外部硬件非确定性选择序列量化）均满足以下无公理机器定理：
+
+| Coq 定理 | 结论 |
+| --- | --- |
+| `check_stmt_spec`、`check_prog_spec` | `check_stmt` 与 `typed_stmt` 等价；完整 `check_prog` 通过当且仅当 `typed_prog` 成立且 `storage_checked` 为真 |
+| `guard_flow_op_storage`、`guard_op_preserves_count` | 每个通过来源检查的原子操作保持受保护位置的数量，并检查其输出满足固定存储类型 |
+| `core_preservation`、`core_progress` | 任意良构运行状态在所有外部选择位下均可前进一步，维持全局堆与续体不变量且永不踏入 `MFault` |
+| `core_checked_reachable`、`core_no_fault` | 从 `minitial p` 可达的一切状态均安全，非法解引用、跨环归还、篡改后提交或重复核销对应的 `MFault` 不可达 |
+| `core_ticket_conservation` | 栈、活跃续体帧（含 `KEndElemMut` 暂存元素）与核销日志对每张已签发票据精确加和为 $1$ |
+| `core_arena_conservation`、`core_ring_conservation` | 区域句柄与 DMA 环所有权在栈、续体帧与退役日志之间精确守恒 |
+| `core_ring_quiescence` | 只要任意栈槽或容器元素仍持有归属某环的活票，该环必处于活跃态且未决计数 `r_out >= 1`。异步设备的销毁前提由下节的组合定理提供 |
+| `core_return_accounting`、`core_issued_once` | 正常返回时唯一保留的值符合返回类型且完整接管未退役资源；每张已签发票据恰有一个活持有者或恰有一条核销记录 |
+
+### 已验证的验收场景对照（`CoreExamples.v`、`CoreRegression.v`）
+
+| 规范编号 | 场景要点 | `check_prog` 裁决 | 原始机器行为证明 |
+| --- | --- | --- | --- |
+| **P1** | 丢弃 `Option<Pkt>` vs 拆包显式 `abort` | `false` / `true` | 未检查丢弃导致 `~ pkts_balanced` 泄漏；合规路径精确核销 |
+| **P2** | `seal_checksum` 后 `write_payload` 再 `try_submit` vs 重封存 | `false` / `true` | 未重封存直接提交到达 `MFault`；重封存正常发送核销 |
+| **P3** | `Arena.reset` 后持新代际 `RegionCap` 读取旧代际 `Ptr` vs 同代读取 | `false` / `true` | 跨代读取到达 `MFault`；同代读取返回 `VInt 42` |
+| **L1 / L10** | 跨环 `abort`；同环两包仅封存 `a` 却提交 `b` | `false` | 原始机器执行均到达 `MFault` |
+| **L6①②③** | 有界重试循环；`Sent` 后重提；保存旧步 `Busy` 枚举在 `Sent` 后重放 | `true` / `false` / `false` | ① 两种硬件轨迹均守恒；②③ 原始机器均到达 `MFault` |
+| **L8** | 复制 `Ptr<@r, Int>` 形成同槽位别名后顺序写入再读取 | `true` | 顺序执行精确读回新值 `VInt 99` |
+| **L14** | 持有未决活票期间触发 `STrap` | `true` | 立即进入独立终态 `MTrapped` |
+| **L16** | `Sent` 分支内继续调用 `OpReadHeader` 访问报文槽 | `false` | 原始机器到达 `MFault` |
+| **L17 / L30** | 向 `Arena` 存入含活票 `Option` 或局部借用 `&local` | `false` | L17 `reset` 后破坏 `pkts_balanced`；L30 出作用域解引用到达 `MFault` |
+| **L21** | 经 `SWithElemMut`（`&mut v[0]`）核销元素 vs 保持元素类型原地改写 | `false` / `true` | 破坏元素类型后弹出再核销到达 `MFault`；保持类型路径守恒 |
+| **L22** | 分支不对称消耗活票 vs 包装为 `Present`/`Absent` 汇合为 `Optional` | `false` / `true` | 合规汇合后统一拆包清理并正常返回 |
+| **L28** | 隐式丢弃 `Vec<Pkt>` vs `SWhilePop` 逐个回滚后 `OpVecIntoEmpty` | `false` / `true` | 合规路径按 LIFO 顺序核销全部入队票据并释放软件环 |
+
+### 异步 DMA 的组合执行与退役前提
+
+`dma_state` 保存 CPU 状态及每个环的 `dma_inflight`。`CpuStep` 执行一次 CPU 转移，成功的 `OpTrySubmit` 或 `SRetry` 向该环增加一项设备在途义务。`DeviceComplete rid` 表示平台已经观察到该环有一项 DMA 完成，将在途量减一；零计数下的重复通知无状态变化。该事件的真实性、缓存同步和物理页保留仍由规范 §7.1 的可信驱动保证。
+
+在执行任何新增环退役之前，`retirement_allowed` 检查对应环的设备计数。尚有在途项时，`SRingTryDestroy` 进入原有忙分支，环映射继续存活。设备完成事件可以任意穿插 CPU 步，模型不假定提交会同步完成。Trap 终止 CPU 执行后，设备计数仍保存在 `dma_state` 中；终止域的实际映射由平台按规范 §4.1 保留直至静默。
+
+| 定理 | 保证 |
+| --- | --- |
+| `dma_checked_reachable`、`dma_no_fault` | 对检查通过程序的任意 CPU/设备事件前缀，CPU 状态满足核心安全不变量，无法进入 `MFault` |
+| `dma_resource_conservation`、`dma_return_accounting` | 组合执行在每个运行状态及正常返回处保持原有票据、区域与环账目 |
+| `dma_submit_adds_one`、`dma_completion_consumes_one` | 成功提交的设备计数增加一，完成事件逐项减少计数 |
+| `dma_retirement_quiescent` | 每次实际新增环退役的设备计数在该步开始前为零 |
+| `dma_destroy_requires_both_zero` | `SRingTryDestroy` 实际退役时，软件未决量与设备在途量同时为零 |
+
+**L29 的覆盖范围。** `l29_droppable_classification` 只验证具体类型分类。泛型函数的定义期约束、调用实例化，以及完整类型参数的保留仍待机械化。
+
+## v0.4.4–v0.4.5 新增设计的覆盖状态
+
+union、标准库变体表示、有限类型参数包、usize 值参数及 `ValueRepresentation` 方向已写入规范。当前 TOptional / TPresent / TAbsent 等构造验证逻辑变体的所有权与控制流。裸 union 的 active member 与初始化、库标签不变量、显式布局及泛型展开仍需新增表示与翻译证明，L35–L42 目前属于待实现的规范场景。
+
+v0.4.5 §5.3 增加只读 active pattern。完整模式返回有限库变体视图，部分模式返回 Option，共享输入和 Copy / 共享借用载荷服从纯函数契约与来源锁。其解析、顺序展开、读取域与源版本对应、视图引用存活及穷尽检查尚未在当前模型中实现或证明，L43–L48 为待实现规范场景。
+
+## 适用范围与后续边界
+
+当前核心与设备状态层覆盖单线程顺序控制流、词法共享借用帧、代际区域、DMA 环/票据状态机、调用步提交历史枚举及动态向量容器。下一阶段（`Core-Liquid` 与效应/表面层）仍需分别建立证明的部分包括：数值精化算术与按字段版本解释的 `pure fn` 读取域/对象不变量重封闭（L2–L4、L9、L13、L18–L20、L25、L27）、切片描述符重借用存活（L5）、循环头私有身份泛化与一等存在包拆封（L23、L24）、词法效应与 `suspend` 挂起帧限制及固定字段印章恢复（L15、L26、L31–L33）、结构行布局单态化与类覆写写域上界（L7、L11、L12、L34），泛型定义与实例化（L29），以及从表面语法到核心演算的翻译与后端代码生成正确性。

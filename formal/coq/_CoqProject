@@ -1,0 +1,15 @@
+-Q theories ResourceCore
+theories/Calculus.v
+theories/Typing.v
+theories/Machine.v
+theories/Safety.v
+theories/Examples.v
+theories/CoreSyntax.v
+theories/CoreMachine.v
+theories/CoreTyping.v
+theories/CoreLemmas.v
+theories/CoreVal.v
+theories/CoreSafety.v
+theories/CoreExamples.v
+theories/CoreDMA.v
+theories/CoreRegression.v

@@ -1,0 +1,14 @@
+# Private working notes and historical handoffs
+/.local/
+
+# Bootstrap and self-hosted build products
+/build/
+
+# Coq and Python artifacts from local development
+*.vo
+*.vos
+*.vok
+*.glob
+.*.aux
+.lia.cache
+__pycache__/
