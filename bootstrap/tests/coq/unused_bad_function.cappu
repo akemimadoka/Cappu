@@ -1,0 +1,4 @@
+linear concept Live {}
+class Ticket {}
+fn unused(ticket: Ticket ~Live) {}
+fn main() {}

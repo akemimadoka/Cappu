@@ -1,11 +1,13 @@
 //! Experimental Cappu M0 frontend. The source-to-core translation is not proven.
 
 mod check;
+mod coq;
 mod ir;
 mod resolve;
 pub mod runtime;
 mod syntax;
 
+pub use coq::emit_coq;
 pub use ir::CheckedProgram;
 pub use syntax::Span;
 

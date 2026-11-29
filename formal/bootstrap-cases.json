@@ -1,0 +1,24 @@
+{
+  "default_bindings": {"acquire": "issue", "release": "consume"},
+  "cases": [
+    {"name": "p1_cleanup", "source": "bootstrap/examples/p1_cleanup.cappu", "frontend": true},
+    {"name": "p1_return", "source": "bootstrap/examples/p1_return.cappu", "frontend": true, "bindings": {"acquire": "issue"}},
+    {"name": "p1_leak", "source": "bootstrap/examples/p1_leak.cappu", "frontend": false, "bindings": {"acquire": "issue"}},
+    {"name": "p1_double_consume", "source": "bootstrap/examples/p1_double_consume.cappu", "frontend": false},
+    {"name": "nested_cleanup", "source": "bootstrap/tests/coq/nested_cleanup.cappu", "frontend": true},
+    {"name": "nested_leak", "source": "bootstrap/tests/coq/nested_leak.cappu", "frontend": false},
+    {"name": "wildcard_leak", "source": "bootstrap/tests/coq/wildcard_leak.cappu", "frontend": false},
+    {"name": "asymmetric_branch", "source": "bootstrap/tests/coq/asymmetric_branch.cappu", "frontend": false},
+    {"name": "alias_after_move", "source": "bootstrap/tests/coq/alias_after_move.cappu", "frontend": false},
+    {"name": "known_none", "source": "bootstrap/tests/coq/known_none.cappu", "frontend": true},
+    {"name": "two_acquisitions", "source": "bootstrap/tests/coq/two_acquisitions.cappu", "frontend": true},
+    {"name": "early_return", "source": "bootstrap/tests/coq/early_return.cappu", "frontend": true},
+    {"name": "scope_leak", "source": "bootstrap/tests/coq/scope_leak.cappu", "frontend": false},
+    {"name": "unused_bad_function", "source": "bootstrap/tests/coq/unused_bad_function.cappu", "frontend": false, "bindings": {}},
+    {"name": "unit_copy", "source": "bootstrap/tests/coq/unit_copy.cappu", "frontend": true, "bindings": {}},
+    {"name": "discard_leak", "source": "bootstrap/tests/coq/discard_leak.cappu", "frontend": false},
+    {"name": "modular_result_boundary", "source": "bootstrap/tests/coq/modular_result_boundary.cappu", "frontend": false, "bindings": {}, "projectable": false},
+    {"name": "multiple_capabilities_boundary", "source": "bootstrap/examples/multiple_capabilities.cappu", "frontend": true, "bindings": {"reserve": "issue", "reclaim": "consume"}, "projectable": false},
+    {"name": "certain_issue_boundary", "source": "bootstrap/tests/coq/certain_issue_boundary.cappu", "frontend": true, "projectable": false}
+  ]
+}

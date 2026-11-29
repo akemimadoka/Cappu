@@ -322,7 +322,7 @@ impl Checker<'_> {
     }
 }
 
-pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
+pub(crate) fn validate_signatures(program: &Program) -> Result<(), Diagnostic> {
     for function in &program.functions {
         for param in &function.params {
             match &param.ty {
@@ -334,6 +334,11 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             }
         }
     }
+    Ok(())
+}
+
+pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
+    validate_signatures(program)?;
     let signatures = program.functions.clone();
     for function in &mut program.functions {
         let Some(body) = &mut function.body else {

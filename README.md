@@ -13,7 +13,7 @@ cargo test --workspace --offline
 cargo run --bin cappu -- run bootstrap/examples/p1_cleanup.cappu --bind acquire=issue --bind release=consume --choices 1
 ```
 
-M0 尚不生成本机代码，也没有完成自举或源码翻译证明。Coq 模型独立验证如下。
+M0 尚不生成本机代码，也没有完成自举或源码翻译证明。已实现 [受限 P1 源码投影与 Coq 对照](docs/bootstrap-coq-projection.md)，可运行 `python formal/verify_bootstrap.py` 验证生成目标；范围不支持会单独诊断。完整 Coq 模型验证如下。
 
 需要 Python 3 和提供 `coqc`、`coqchk` 的 Coq 环境。已在 Coq 8.20.1 上验证。在仓库根目录执行：
 
@@ -21,7 +21,7 @@ M0 尚不生成本机代码，也没有完成自举或源码翻译证明。Coq �
 python formal/verify.py
 ```
 
-脚本在临时目录编译全部 14 个模块和正反例，再调用 `coqchk` 复核无公理证明。要看既可计算又有机器证明的例子，可以从最小票据模型或扩展能力模型的验收轨迹读起：[P1 最小用例](formal/coq/theories/Examples.v) · [Core-Cap 综合用例](formal/coq/theories/CoreExamples.v) · [修复与 DMA 回归用例](formal/coq/theories/CoreRegression.v)
+脚本在临时目录编译全部 15 个模块和正反例，再调用 `coqchk` 复核无公理证明。要看既可计算又有机器证明的例子，可以从最小票据模型或扩展能力模型的验收轨迹读起：[P1 最小用例](formal/coq/theories/Examples.v) · [Core-Cap 综合用例](formal/coq/theories/CoreExamples.v) · [修复与 DMA 回归用例](formal/coq/theories/CoreRegression.v)
 
 ## 仓库布局
 

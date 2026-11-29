@@ -1,0 +1,4 @@
+linear concept Live {}
+class Ticket {}
+fn always_none() -> Option<Ticket +Live> { return None; }
+fn main() { let pending = always_none(); }

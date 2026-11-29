@@ -1,0 +1,9 @@
+fn use_unit(value: Option<void>) {
+    match value { Some(item) => { item; }, None => {}, }
+}
+fn main() {
+    let a = Some(());
+    let b = a;
+    use_unit(a);
+    use_unit(b);
+}

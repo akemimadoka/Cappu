@@ -389,55 +389,62 @@ impl Vm<'_> {
     }
 }
 
+pub(crate) fn validate_bindings(
+    program: &Program,
+    bindings: &BTreeMap<String, HostOp>,
+) -> Result<(), Diagnostic> {
+    for name in bindings.keys() {
+        if !program
+            .functions
+            .iter()
+            .any(|f| f.name == *name && f.body.is_none())
+        {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("binding '{name}' is not an extern declaration"),
+            ));
+        }
+    }
+    for function in program.functions.iter().filter(|f| f.body.is_none()) {
+        let op = bindings.get(&function.name).ok_or_else(|| {
+            Diagnostic::runtime(
+                "E4001",
+                function.span,
+                format!("extern '{}' needs an explicit host binding", function.name),
+            )
+        })?;
+        let is_resource = |ty: &Ty| matches!(ty, Ty::Resource(_, caps) if !caps.is_empty());
+        let valid = match op {
+            HostOp::Issue => {
+                function.params.is_empty()
+                    && (is_resource(&function.result)
+                        || matches!(&function.result, Ty::Option(inner, _) if is_resource(inner)))
+            }
+            HostOp::Consume => {
+                function.params.len() == 1
+                    && function.result == Ty::Unit
+                    && matches!(&function.params[0].ty, Ty::Resource(_, caps) if !caps.is_empty() && &function.params[0].consumed == caps)
+            }
+            HostOp::Unit => function.params.is_empty() && function.result == Ty::Unit,
+        };
+        if !valid {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                function.span,
+                format!(
+                    "host binding {op:?} does not match extern '{}' signature",
+                    function.name
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl CheckedProgram {
     pub fn run(&self, entry: &str, config: Config) -> Result<Outcome, Diagnostic> {
-        for name in config.bindings.keys() {
-            if !self
-                .program
-                .functions
-                .iter()
-                .any(|f| f.name == *name && f.body.is_none())
-            {
-                return Err(Diagnostic::runtime(
-                    "E4001",
-                    Span::default(),
-                    format!("binding '{name}' is not an extern declaration"),
-                ));
-            }
-        }
-        for function in self.program.functions.iter().filter(|f| f.body.is_none()) {
-            let op = config.bindings.get(&function.name).ok_or_else(|| {
-                Diagnostic::runtime(
-                    "E4001",
-                    function.span,
-                    format!("extern '{}' needs an explicit host binding", function.name),
-                )
-            })?;
-            let is_resource = |ty: &Ty| matches!(ty, Ty::Resource(_, caps) if !caps.is_empty());
-            let valid = match op {
-                HostOp::Issue => {
-                    function.params.is_empty()
-                        && (is_resource(&function.result)
-                            || matches!(&function.result, Ty::Option(inner, _) if is_resource(inner)))
-                }
-                HostOp::Consume => {
-                    function.params.len() == 1
-                        && function.result == Ty::Unit
-                        && matches!(&function.params[0].ty, Ty::Resource(_, caps) if !caps.is_empty() && &function.params[0].consumed == caps)
-                }
-                HostOp::Unit => function.params.is_empty() && function.result == Ty::Unit,
-            };
-            if !valid {
-                return Err(Diagnostic::runtime(
-                    "E4001",
-                    function.span,
-                    format!(
-                        "host binding {op:?} does not match extern '{}' signature",
-                        function.name
-                    ),
-                ));
-            }
-        }
+        validate_bindings(&self.program, &config.bindings)?;
         let id = self
             .program
             .functions

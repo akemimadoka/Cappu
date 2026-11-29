@@ -1,0 +1,10 @@
+linear concept Live {}
+class Ticket {}
+extern fn acquire() -> Option<Ticket +Live>;
+extern fn release(ticket: Ticket ~Live);
+fn main() {
+    match acquire() {
+        Some(t) => { let moved = t; release(t); release(moved); },
+        None => {},
+    }
+}

@@ -1,5 +1,5 @@
 use cappu_bootstrap::{
-    compile,
+    compile, emit_coq,
     runtime::{Config, HostOp},
     Category, Diagnostic,
 };
@@ -8,6 +8,7 @@ use std::{env, fs, process::ExitCode};
 const USAGE: &str = "Cappu M0 bootstrap\n\
 Usage: cappu check <file.cappu>\n\
        cappu emit-ir <file.cappu>\n\
+       cappu emit-coq <file.cappu> [--bind name=issue|consume|unit]\n\
        cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit] [--choices 01...] [--fuel N]";
 
 fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
@@ -37,7 +38,7 @@ fn run() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     let command = args[0].as_str();
-    if !["check", "emit-ir", "run"].contains(&command) {
+    if !["check", "emit-ir", "emit-coq", "run"].contains(&command) {
         return Err(format!("unknown command '{}'\n{USAGE}", args[0]));
     }
     let path = args.get(1).ok_or_else(|| USAGE.to_owned())?;
@@ -45,13 +46,16 @@ fn run() -> Result<ExitCode, String> {
     let mut entry = "main".to_owned();
     let mut at = 2;
     while at < args.len() {
-        if command != "run" {
+        if command != "run" && command != "emit-coq" {
             return Err(format!("unexpected option '{}'", args[at]));
         }
         let option = &args[at];
         let value = args
             .get(at + 1)
             .ok_or_else(|| format!("missing value for '{option}'"))?;
+        if command == "emit-coq" && option != "--bind" {
+            return Err(format!("emit-coq does not accept '{option}'"));
+        }
         match option.as_str() {
             "--entry" => entry = value.clone(),
             "--choices" => {
@@ -88,6 +92,15 @@ fn run() -> Result<ExitCode, String> {
         at += 2;
     }
     let source = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    if command == "emit-coq" {
+        return match emit_coq(&source, &config.bindings) {
+            Ok(coq) => {
+                print!("{coq}");
+                Ok(ExitCode::SUCCESS)
+            }
+            Err(error) => Ok(report(path, &source, &error)),
+        };
+    }
     let program = match compile(&source) {
         Ok(program) => program,
         Err(error) => return Ok(report(path, &source, &error)),

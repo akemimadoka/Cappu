@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.6 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 14 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.6 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 15 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | P1 最小核心 | [Calculus.v](theories/Calculus.v) | 无名指令、控制流、按槽位移动 |
 | P1 最小核心 | [Typing.v](theories/Typing.v) | 指令上下文推导、程序判断与可执行检查器 |
+| 源码投影目标桥接 | [BootstrapBridge.v](theories/BootstrapBridge.v) | 目标函数集合、逐函数检查与整体类型化的等价定理；不定义源码翻译 |
 | P1 最小核心 | [Machine.v](theories/Machine.v) | 无类型小步语义与逐票账本 |
 | P1 最小核心 | [Safety.v](theories/Safety.v) | 进展、保持、正常返回及逐票守恒 |
 | P1 最小核心 | [Examples.v](theories/Examples.v) | P1 可接受程序与原始机器错误轨迹 |
@@ -49,7 +50,7 @@ $\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 
 
 ## 抽象边界
 
-核心只认识资源类型、容器变体、绑定位置和协议的分支结果。表面语言到以下指令的对应是建模约定。这里没有实现或验证从源码到核心的翻译。 [bootstrap M0](../../bootstrap/README.md) 已有独立的 Rust 源码前端与 IR 解释器，但其 IR 尚未翻译成本文的 Coq 指令。M0 源码测试和运行账本不能计入下述定理的证明范围。
+核心只认识资源类型、容器变体、绑定位置和协议的分支结果。[bootstrap M0](../../bootstrap/README.md) 已有独立的 Rust 源码前端与 IR 解释器，并增加了 [受限 P1 源码投影](../../docs/bootstrap-coq-projection.md)。该投影只覆盖单种单能力资源、可选签发和 void 源码调用等共同范围，不是完整 M0 或 Core-Cap 翻译。尚未证明源码与目标执行的模拟关系。M0 源码测试和运行账本不能直接计入下述核心定理的证明范围。
 
 | v0.4.1 操作或事实 | 核心表示 | 模型含义 |
 | --- | --- | --- |
@@ -60,6 +61,14 @@ $\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 
 | 作用域结束，返回一个值 | `Return` | 移出栈顶结果，检查余下所有局部绑定能否丢弃 |
 
 建模时将“是否核销”相同的提交结果合并。表中提交操作只投影其线性效果。v0.4.1 对实际提交另外要求校验印章、归属环和借用状态。当前把发行与核销操作视为受信协议原语。后续的模块系统需要控制谁能实现它们。
+
+## M0 源码投影的机检范围
+
+在仓库根目录运行 `python formal/verify_bootstrap.py`，按 [固定清单](../bootstrap-cases.json) 分别检查 Rust 与 Coq 的预期裁决。导出器位于 Rust 所有权检查之前，错误资源程序也会进入 Coq 目标判定；不支持的投影范围另报 E0002。
+
+`check_bundle_spec` 证明目标函数集合的布尔检查成功当且仅当每个函数满足已有的 typed 判断。脚本为每个生成文件证明清单中的布尔结果，随后导出目标集合可类型化或不可整体类型化的闭合定理，并用 coqchk 复核。当前有 16 份源码对照与 3 项范围边界。
+
+这不证明投影器正确，也不证明所有 Cappu / M0 源码程序与 Coq 等价。特别是返回值的私有实现事实不能替代模块化签名，因此源码调用目前只展开 void 结果；多个能力、必成功签发和更一般的身份关系仍不在此投影范围。
 
 ## 类型和上下文
 

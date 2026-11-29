@@ -1,6 +1,7 @@
 -Q theories ResourceCore
 theories/Calculus.v
 theories/Typing.v
+theories/BootstrapBridge.v
 theories/Machine.v
 theories/Safety.v
 theories/Examples.v

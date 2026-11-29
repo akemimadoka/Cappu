@@ -1,0 +1,147 @@
+"""Cross-check a bounded source projection against the existing Coq P1 checker.
+
+The fixture manifest supplies expected decisions independently of both checkers.
+Generated target typing lemmas do not prove source-to-target preservation.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from verify import coq_environment
+
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "formal" / "bootstrap-cases.json"
+
+
+def checked(args, *, cwd=ROOT, env=None):
+    return subprocess.run(
+        [str(arg) for arg in args], cwd=cwd, env=env,
+        text=True, encoding="utf-8", errors="replace",
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True,
+    ).stdout
+
+
+def proof(expected):
+    literal = "true" if expected else "false"
+    result = (
+        f"\nExample cappu_expected_decision : cappu_all_checked = {literal}.\n"
+        "Proof. vm_compute. reflexivity. Qed.\n"
+    )
+    if expected:
+        result += (
+            "Example cappu_generated_typing : Forall projected_typed cappu_functions.\n"
+            "Proof. apply (proj1 (check_bundle_spec cappu_functions)).\n"
+            "  exact cappu_expected_decision. Qed.\n"
+            "Print Assumptions cappu_expected_decision.\n"
+            "Print Assumptions cappu_generated_typing.\n"
+        )
+    else:
+        result += (
+            "Example cappu_generated_rejection : ~ Forall projected_typed cappu_functions.\n"
+            "Proof. intro H.\n"
+            "  apply (proj2 (check_bundle_spec cappu_functions)) in H.\n"
+            "  change (cappu_all_checked = true) in H.\n"
+            "  rewrite cappu_expected_decision in H. discriminate. Qed.\n"
+            "Print Assumptions cappu_expected_decision.\n"
+            "Print Assumptions cappu_generated_rejection.\n"
+        )
+    return result
+
+
+def verify(binary=None, selected=()):
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    cases = manifest["cases"]
+    names = [case["name"] for case in cases]
+    if len(set(names)) != len(names):
+        raise RuntimeError("duplicate fixture names")
+    if set(selected) - set(names):
+        raise RuntimeError(f"unknown cases: {sorted(set(selected) - set(names))}")
+    if selected:
+        cases = [case for case in cases if case["name"] in selected]
+    if binary is None:
+        checked(["cargo", "build", "--offline", "--bin", "cappu"])
+        binary = ROOT / "build" / "stage0" / "debug" / ("cappu.exe" if os.name == "nt" else "cappu")
+    binary = Path(binary).resolve()
+    if not binary.is_file():
+        raise RuntimeError(f"missing Cappu binary: {binary}")
+    with tempfile.TemporaryDirectory(prefix="cappu-coq-") as directory:
+        build = Path(directory)
+        env = coq_environment(build)
+        (build / "theories").mkdir()
+        mapping = ["-Q", "theories", "ResourceCore"]
+        core = ["Calculus", "Typing", "BootstrapBridge"]
+        for name in core:
+            source = ROOT / "formal" / "coq" / "theories" / f"{name}.v"
+            target = build / "theories" / source.name
+            shutil.copyfile(source, target)
+            checked(["coqc", "-q", *mapping, target.relative_to(build)], cwd=build, env=env)
+        modules = [f"ResourceCore.{name}" for name in core]
+        projected = unsupported = 0
+        for index, case in enumerate(cases):
+            source = (ROOT / case["source"]).resolve()
+            if not source.is_relative_to(ROOT) or not source.is_file():
+                raise RuntimeError(f"invalid fixture path: {source}")
+            expected = case["frontend"]
+            if not isinstance(expected, bool):
+                raise RuntimeError("fixture frontend decision must be a boolean")
+            frontend = subprocess.run(
+                [str(binary), "check", str(source)], cwd=ROOT,
+                text=True, encoding="utf-8", capture_output=True,
+            )
+            wanted = 0 if expected else 1
+            if frontend.returncode != wanted:
+                raise RuntimeError(
+                    f"{case['name']}: expected frontend exit {wanted}, got {frontend.returncode}\n"
+                    f"{frontend.stdout}{frontend.stderr}"
+                )
+            bindings = case.get("bindings", manifest["default_bindings"])
+            args = [binary, "emit-coq", source]
+            for name, operation in sorted(bindings.items()):
+                args.extend(["--bind", f"{name}={operation}"])
+            exported = subprocess.run(
+                [str(arg) for arg in args], cwd=ROOT,
+                text=True, encoding="utf-8", capture_output=True,
+            )
+            if not case.get("projectable", True):
+                if exported.returncode != 2 or "E0002" not in exported.stderr or exported.stdout:
+                    raise RuntimeError(f"{case['name']}: expected an explicit unsupported-profile diagnostic\n{exported.stderr}")
+                unsupported += 1
+                print(f"{case['name']}: frontend={expected}, projection=unsupported", flush=True)
+                continue
+            if exported.returncode != 0:
+                raise RuntimeError(f"{case['name']}: projection failed\n{exported.stderr}")
+            module = f"BootstrapCase{index}"
+            target = build / "theories" / f"{module}.v"
+            target.write_text(exported.stdout + proof(expected), encoding="utf-8", newline="\n")
+            assumptions = checked(["coqc", "-q", *mapping, target.relative_to(build)], cwd=build, env=env)
+            if assumptions.count("Closed under the global context") < 2:
+                raise RuntimeError(f"{case['name']}: expected closed target lemmas\n{assumptions}")
+            modules.append(f"ResourceCore.{module}")
+            projected += 1
+            print(f"{case['name']}: frontend={expected}, Coq={expected}, target lemma closed", flush=True)
+        checked(["coqchk", "-silent", *mapping, *modules], cwd=build, env=env)
+    print(f"{projected} source projections matched Coq; {unsupported} profile boundaries checked; coqchk passed.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cappu", type=Path, help="use an already built Cappu binary")
+    parser.add_argument("--case", action="append", default=[], help="select a named fixture (repeatable)")
+    args = parser.parse_args()
+    try:
+        verify(args.cappu, args.case)
+    except subprocess.CalledProcessError as error:
+        print(error.stdout, end="")
+        raise SystemExit(f"command failed: {error.cmd}")
+    except (OSError, RuntimeError, ValueError) as error:
+        raise SystemExit(str(error))
+
+
+if __name__ == "__main__":
+    main()
