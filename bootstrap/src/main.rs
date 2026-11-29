@@ -1,13 +1,16 @@
 use cappu_bootstrap::{
     compile, emit_coq,
+    native::BuildConfig,
     runtime::{Config, HostOp},
     Category, Diagnostic,
 };
-use std::{env, fs, process::ExitCode};
+use std::{env, fs, path::PathBuf, process::ExitCode};
 
 const USAGE: &str = "Cappu M0 bootstrap\n\
 Usage: cappu check <file.cappu>\n\
        cappu emit-ir <file.cappu>\n\
+       cappu emit-c <file.cappu> [--entry main] [--bind name=issue|consume|unit]\n\
+       cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit] [--cc path] [--cc-arg arg]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit]\n\
        cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit] [--choices 01...] [--fuel N]";
 
@@ -24,6 +27,7 @@ fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
         Category::InvalidProgram => 1,
         Category::Unsupported => 2,
         Category::Runtime => 3,
+        Category::Build => 4,
     })
 }
 
@@ -38,15 +42,17 @@ fn run() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     let command = args[0].as_str();
-    if !["check", "emit-ir", "emit-coq", "run"].contains(&command) {
+    if !["check", "emit-ir", "emit-coq", "emit-c", "build", "run"].contains(&command) {
         return Err(format!("unknown command '{}'\n{USAGE}", args[0]));
     }
     let path = args.get(1).ok_or_else(|| USAGE.to_owned())?;
     let mut config = Config::default();
     let mut entry = "main".to_owned();
+    let mut native = BuildConfig::default();
+    let mut output = None;
     let mut at = 2;
     while at < args.len() {
-        if command != "run" && command != "emit-coq" {
+        if !["run", "emit-coq", "emit-c", "build"].contains(&command) {
             return Err(format!("unexpected option '{}'", args[at]));
         }
         let option = &args[at];
@@ -56,8 +62,21 @@ fn run() -> Result<ExitCode, String> {
         if command == "emit-coq" && option != "--bind" {
             return Err(format!("emit-coq does not accept '{option}'"));
         }
+        let allowed = match option.as_str() {
+            "--bind" => true,
+            "--entry" => command != "emit-coq",
+            "--choices" | "--fuel" => command == "run",
+            "-o" | "--cc" | "--cc-arg" => command == "build",
+            _ => false,
+        };
+        if !allowed {
+            return Err(format!("{command} does not accept '{option}'"));
+        }
         match option.as_str() {
             "--entry" => entry = value.clone(),
+            "-o" => output = Some(PathBuf::from(value)),
+            "--cc" => native.cc = value.into(),
+            "--cc-arg" => native.cc_args.push(value.into()),
             "--choices" => {
                 config.choices = value
                     .chars()
@@ -91,6 +110,9 @@ fn run() -> Result<ExitCode, String> {
         }
         at += 2;
     }
+    if command == "build" && output.is_none() {
+        return Err("build requires -o <executable>".into());
+    }
     let source = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     if command == "emit-coq" {
         return match emit_coq(&source, &config.bindings) {
@@ -108,6 +130,29 @@ fn run() -> Result<ExitCode, String> {
     match command {
         "check" => println!("checked {} functions", program.function_count()),
         "emit-ir" => print!("{}", program.emit_ir()),
+        "emit-c" => match program.emit_c11(&entry, &config.bindings, path) {
+            Ok(c) => print!("{c}"),
+            Err(error) => return Ok(report(path, &source, &error)),
+        },
+        "build" => {
+            let output = output.unwrap();
+            let input = fs::canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
+            for artifact in [&output, &output.with_extension("c")] {
+                if fs::canonicalize(artifact).is_ok_and(|artifact| artifact == input) {
+                    return Err("build output would overwrite the Cappu input file".into());
+                }
+            }
+            native.entry = entry;
+            native.bindings = config.bindings;
+            match program.build_native(path, &output, &native) {
+                Ok(output) => println!(
+                    "built {}\ngenerated {}",
+                    output.executable.display(),
+                    output.c_source.display()
+                ),
+                Err(error) => return Ok(report(path, &source, &error)),
+            }
+        }
         "run" => match program.run(&entry, config) {
             Ok(outcome) => println!("{}", outcome.to_json()),
             Err(error) => return Ok(report(path, &source, &error)),

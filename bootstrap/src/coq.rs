@@ -269,6 +269,7 @@ impl Lower<'_> {
             Task::Finish(frame.clone()),
             Task::Eval(
                 Expr {
+                    checked_ty: None,
                     kind: ExprKind::Unit,
                     span: function.span,
                 },

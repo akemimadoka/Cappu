@@ -177,6 +177,7 @@ pub enum Pattern {
 
 #[derive(Clone, Debug)]
 pub struct Expr {
+    pub checked_ty: Option<Ty>,
     pub kind: ExprKind,
     pub span: Span,
 }
@@ -480,6 +481,7 @@ impl Parser {
         } else if self.take("return") {
             let value = if self.is(";") {
                 Expr {
+                    checked_ty: None,
                     kind: ExprKind::Unit,
                     span,
                 }
@@ -616,7 +618,11 @@ impl Parser {
             }
         };
         self.depth -= 1;
-        Ok(Expr { kind, span })
+        Ok(Expr {
+            kind,
+            span,
+            checked_ty: None,
+        })
     }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {

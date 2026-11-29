@@ -1,12 +1,12 @@
-# Bootstrap 前端原型（M0）
+# Bootstrap 编译器（M0）
 
-当前实现采用 Rust 标准库，完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR 生成与解释执行。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。
+当前实现采用 Rust 标准库，完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR、解释执行与 C11 原生代码生成。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。
 
-该原型尚不生成本机代码，也没有完成将 [compiler/](../compiler/) 编译成 stage 1 的任务。已增加 [受限 P1 投影与 Coq 判定对照](../docs/bootstrap-coq-projection.md)，物理 Option 布局、通用拥有参数转发、引用、泛型、数值精化及源码翻译保持性仍待实现与证明。
+该原型已可从 Cappu 源码构建独立本机程序，使用与实验性表示见 [原生后端说明](../docs/bootstrap-native.md)。完整自托管仍未完成，尚未完成将 [compiler/](../compiler/) 编译成 stage 1 的任务。已增加 [受限 P1 投影与 Coq 判定对照](../docs/bootstrap-coq-projection.md)，完整库 Option 表示的证明、通用拥有参数转发、引用、泛型、数值精化及源码翻译保持性仍待实现与证明。
 
 ## 构建与测试
 
-在仓库根目录执行以下命令，产物位于 `build/stage0/`。
+需要 Rust 及 GCC 或兼容 C11 编译器；原生测试会真实编译和运行产物，不在缺少工具链时跳过。在仓库根目录执行以下命令，Rust 产物位于 `build/stage0/`。
 
 ```sh
 cargo test --workspace --offline
@@ -35,13 +35,25 @@ cargo run --bin cappu -- check bootstrap/examples/p1_double_consume.cappu
 
 这两项应分别以 `E3002` 和 `E3001` 拒绝，进程退出码为 1。运行前会检查所有源码函数，不能用某次成功轨迹跳过失败分支的所有权检查。
 
+## 构建本机程序
+
+```powershell
+cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/native/p1_cleanup.exe --bind acquire=issue --bind release=consume
+& ./build/native/p1_cleanup.exe --choices 1
+& ./build/native/p1_cleanup.exe --choices 0
+```
+
+同目录保留生成的 .c 文件，二进制不需要源码或 Cappu 解释器即可运行。[native_pipeline.cappu](examples/native_pipeline.cappu) 展示两种资源、多个能力、源码辅助函数和返回票据，四条轨迹及完整构建命令见 [原生验收](../docs/bootstrap-native.md)。后端表示限于不透明测试票据及显式标签 Option，不冻结完整语言 ABI。
+
 ## 命令与诊断
 
 - `check <file>` 检查整个程序，不执行宿主操作。
 - `emit-ir <file>` 输出检查后的实验性文本 IR，可见解析后的调用、局部编号、移动 / 复制及不可达臂。该文本用于审阅，尚非可独立加载的稳定字节码格式。
+- `emit-c <file> --bind ...` 完成前端检查并输出完整 C11 翻译单元，支持 `--entry`。
+- `build <file> -o <executable> --bind ...` 调用 C11 工具链，支持 `--entry`、`--cc` 和重复 `--cc-arg`。Windows 默认 gcc，其他平台默认 cc，亦可设置 CC 环境变量。
 - `emit-coq <file> --bind ...` 在 Rust 所有权检查之前导出受限 P1 栈指令，供 Coq 独立判定。它允许导出错误资源程序，成功生成文件不表示接受源码；超出投影范围会给出 `E0002`。
 - `run <file>` 检查后解释执行，支持 `--entry`、重复的 `--bind`、`--choices` 和 `--fuel`。所有 extern 声明均须提供显式且签名匹配的宿主绑定。
-- 退出码 0 表示成功，1 表示无效源码，2 表示 M0 未实现的特性或命令行 / I/O 错误，3 表示宿主配置或执行失败。源码和运行诊断包含文件、行、列及错误码。
+- 退出码 0 表示成功，1 表示无效源码，2 表示 M0 未实现的特性或命令行 / I/O 错误，3 表示宿主配置或执行失败，4 表示 C 工具链或产物发布失败（E5001）。源码和运行诊断包含文件、行、列及错误码。
 
 能力 / 类型名称和外部函数名均由源码决定。签发、核销与单位操作由命令显式绑定；宿主签名真实性、解释器及前端实现均在当前可信基内。测试和运行账本断言不等于 Coq 证明。
 
@@ -63,6 +75,10 @@ python formal/verify_bootstrap.py
 | [ir.rs](src/ir.rs) | 已检查程序与可审阅 IR |
 | [coq.rs](src/coq.rs) | 独立于 Rust 所有权裁决的受限 P1 目标投影 |
 | [runtime.rs](src/runtime.rs) | 核心解释器、显式宿主绑定和资源账本 |
+| [c11.rs](src/c11.rs) | 带类型的直接 C11 生成、标签与载荷分支、单位擦除 |
+| [native_runtime.c](src/native_runtime.c) | 原生测试宿主票据、账本与 JSON 输出 |
+| [native.rs](src/native.rs) | 外部工具链调用、临时产物及发布 |
 | [main.rs](src/main.rs) | 命令行与诊断 |
 | [m0.rs](tests/m0.rs) | 源码正反例、全选择轨迹、账本和 CLI 验收 |
 | [coq_projection.rs](tests/coq_projection.rs) | 投影命令、未过滤的错误程序与范围边界 |
+| [native.rs](tests/native.rs) | 真实 C11 编译与执行、解释器对照、独立产物及失败路径 |

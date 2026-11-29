@@ -1,8 +1,10 @@
 //! Experimental Cappu M0 frontend. The source-to-core translation is not proven.
 
+mod c11;
 mod check;
 mod coq;
 mod ir;
+pub mod native;
 mod resolve;
 pub mod runtime;
 mod syntax;
@@ -16,6 +18,7 @@ pub enum Category {
     InvalidProgram,
     Unsupported,
     Runtime,
+    Build,
 }
 
 #[derive(Clone, Debug)]
@@ -27,6 +30,15 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+    pub(crate) fn build(message: impl Into<String>) -> Self {
+        Self {
+            category: Category::Build,
+            code: "E5001",
+            span: Span::default(),
+            message: message.into(),
+        }
+    }
+
     pub(crate) fn error(code: &'static str, span: Span, message: impl Into<String>) -> Self {
         Self {
             category: Category::InvalidProgram,

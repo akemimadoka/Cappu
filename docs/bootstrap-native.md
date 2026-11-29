@@ -1,0 +1,70 @@
+# M0 原生代码生成
+
+2026-11-30，M0 已完成可行性验证链路：Cappu 源码 → 解析与名称解析 → 类型 / 线性所有权检查 → 带类型的检查后 IR → C11 → 本机可执行文件。后端直接生成函数、局部值、调用及分支；产物不包含源码解析器或字节码解释器。
+
+## 构建与运行
+
+需要 Rust 工具链及支持 C11 的 GCC 或兼容编译器。Rust 部分只有标准库依赖。Windows 默认使用 PATH 上的 gcc，其他平台默认 cc；可用 CC 环境变量或 --cc 指定编译器的可执行文件路径，路径与额外参数分开传递。当前实际验证平台为 Windows x86-64 / MinGW GCC 16.2.0；其他平台仍需各自运行验收。
+
+在仓库根目录运行以下 PowerShell 命令。
+
+```powershell
+cargo build --release --offline
+& ./build/stage0/release/cappu.exe build bootstrap/examples/native_pipeline.cappu -o build/native/native_pipeline.exe --bind acquire=issue --bind release=consume --bind open_session=issue --bind close_session=consume
+& ./build/native/native_pipeline.exe --choices 11
+```
+
+示例先签发 Session，再独立获取两张带 Live / Reserved 能力的 Ticket；第一张在源码辅助函数中核销，Session 随后关闭，第二张由 main 返回。11 轨迹输出如下，资源身份 2 由返回值持有。
+
+```json
+{"status":"returned","value":{"Some":{"resource":2}},"issued":[{"id":0,"type":"Session","capabilities":["Live"]},{"id":1,"type":"Ticket","capabilities":["Live","Reserved"]},{"id":2,"type":"Ticket","capabilities":["Live","Reserved"]}],"consumed":[1, 0],"choices_used":2}
+```
+
+00 / 01 / 10 / 11 四条轨迹均已与解释器逐项对照。构建会同时保留 build/native/native_pipeline.c，便于审阅、调试和交给 C 工具链处理。也可仅导出 C：
+
+```powershell
+& ./build/stage0/release/cappu.exe emit-c bootstrap/examples/p1_cleanup.cappu --bind acquire=issue --bind release=consume
+```
+
+emit-c 的标准输出仅含生成代码。需要保存时应使用 UTF-8 文本写入方式。生成文件只依赖标准 C11 头文件及 C 运行库。Windows 产物是 PE 可执行文件，复制后不需要 Cappu 编译器、C 编译器、源码或生成 C 文件即可运行；操作系统的标准 C 运行库依赖仍由宿主工具链决定。
+
+## 命令契约
+
+- build <source> -o <executable>：检查完整源码后构建，旁路输出为可执行文件路径替换扩展名所得的 .c 文件。既有产物会在成功构建时替换；不会覆盖输入源码。
+- emit-c <source>：完成同样的前端检查后输出一个完整 C11 翻译单元。
+- 两者均接受 --entry（默认 main）及重复 --bind；所有 extern 都须绑定且签名匹配。入口不得有参数，允许有返回值，返回结果输出为 JSON。
+- build 额外接受 --cc <path> 和重复 --cc-arg <argument>。默认 C 编译参数为 -std=c11 -O2 -Wall -Wextra -Werror -pedantic；额外参数排在其后，例如 --cc-arg -O0。参数经进程 API 传递，不拼接 shell 命令。相对编译器路径相对于调用目录解析，编译器参数中的相对文件路径相对于产物目录解析。
+- 原生程序接受 --choices 01... 和 --fuel N，与解释器的测试宿主选择及默认 100000 步预算一致。静态检查和宿主绑定在构建时完成。
+
+编译器使用同目录临时文件，C 编译失败或成功却没有输出时不替换既有可执行文件；临时文件会清理。两个最终文件各自发布，不承诺 .c 与二进制之间的双文件事务。CLI 错误或 I/O 读取失败返回 2，源码错误返回 1，宿主配置 / 执行错误返回 3，C 工具链启动、编译或产物发布失败报告 E5001 并返回 4。源码错误在调用 C 编译器前拒绝。
+
+## 实验性表示
+
+本轮只定义 M0 测试宿主的后端表示，不冻结完整语言 ABI。
+
+| M0 值 | C11 表示 |
+| --- | --- |
+| void | C void；单位参数、局部值和载荷不分配存储，表达式效果仍保留 |
+| 空资源 class 签名 | 每个名义类型独立的结构体，内含 size_t 票据身份；表示测试宿主的不透明资源句柄 |
+| Option<void> | 仅含 uint8_t tag 的结构体 |
+| Option<T>，T 非 void | uint8_t tag 加显式 union，其中 Some 成员保存 T |
+| 能力集合 | 静态类型和所有权检查信息；不加入资源值字段，测试账本另存能力名称 |
+
+Option 的 0 / 1 分别表示 None / Some。只在标签为 Some 的分支读取载荷；嵌套 Option 递归表示。当前不进行 niche 压缩。C 编译器决定该实验性表示的对齐与填充；资源票据字段并不代表语言中空 class 的最终物理布局，也不提供一般 class 字段、FFI 或用户 union 构造能力。完整库变体与语核 union 的表示正确性仍有单独义务。
+
+每个源码函数生成独立的 C 函数，单位参数擦除后仍按从左到右的源码顺序计算全部实参。match 的标签分支、提前返回、词法作用域和静态不可达臂直接展开。后端读取前端保存的表达式类型，仅翻译已检查的可达表达式；不会重新推测所有权裁决，也不会把返回后的未检查代码翻译成可执行代码。
+
+## 验收与边界
+
+```powershell
+cargo test --workspace --offline
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --offline -- -D warnings
+python formal/verify_bootstrap.py
+```
+
+目前共 56 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。默认使用 O2，另有 O0 构建验收。
+
+该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；数值、引用、字段布局、循环、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
+
+Rust 前端、C11 翻译、测试宿主运行库及外部 C 工具链均属于当前可信基。测试账本验证每个签发身份恰有一个返回持有者或一次核销，可检查执行结果，但不替代翻译证明。[受限 Coq 投影](bootstrap-coq-projection.md)仍只证明其目标程序的裁决；它不覆盖 C11 后端或原生二进制的语义保持性。

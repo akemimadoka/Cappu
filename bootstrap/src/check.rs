@@ -138,7 +138,9 @@ impl Checker<'_> {
                 unreachable!("name resolution must precede checking")
             }
         };
-        self.expect(value, expected, expr.span)
+        let value = self.expect(value, expected, expr.span)?;
+        expr.checked_ty = Some(value.ty.clone());
+        Ok(value)
     }
     fn finish_return(&self, span: Span) -> Result<(), Diagnostic> {
         for (local, value) in &self.env.slots {
@@ -382,6 +384,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             checker.finish_return(function.span)?;
             body.push(Stmt {
                 kind: StmtKind::Return(Expr {
+                    checked_ty: Some(Ty::Unit),
                     kind: ExprKind::Unit,
                     span: function.span,
                 }),

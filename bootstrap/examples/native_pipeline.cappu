@@ -1,0 +1,32 @@
+// Compile this file to a native executable; two independent acquisition bits
+// exercise all four paths. The second ticket is returned to the caller.
+linear concept Live {}
+linear concept Reserved {}
+class Ticket {}
+class Session {}
+
+extern fn acquire() -> Option<Ticket +Live +Reserved>;
+extern fn release(ticket: Ticket ~Live ~Reserved);
+extern fn open_session() -> Session +Live;
+extern fn close_session(session: Session ~Live);
+
+fn finish(ticket: Ticket ~Live ~Reserved) {
+    release(ticket);
+}
+
+fn batch() -> Option<Ticket +Live +Reserved> {
+    let first = acquire();
+    let second = acquire();
+    match first {
+        Some(ticket) => { finish(ticket); },
+        None => {},
+    }
+    return second;
+}
+
+fn main() -> Option<Ticket +Live +Reserved> {
+    let session = open_session();
+    let pending = batch();
+    close_session(session);
+    return pending;
+}
