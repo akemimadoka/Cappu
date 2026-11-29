@@ -76,7 +76,7 @@ python formal/verify_bootstrap.py
 | [check.rs](src/check.rs) | 移动、清理、变体可达性、分支汇合和输入核销承诺 |
 | [ir.rs](src/ir.rs) | 已检查程序与可审阅 IR |
 | [coq.rs](src/coq.rs) | 独立于 Rust 所有权裁决的受限 P1 目标投影 |
-| [runtime.rs](src/runtime.rs) | 核心解释器、显式宿主绑定和资源账本 |
+| [runtime.rs](src/runtime.rs) | 显式任务 / 调用帧解释器、宿主绑定和资源账本 |
 | [scalar.rs](src/scalar.rs) | 标量类型、整数定义域和解释器运算 |
 | [native_scalar.c](src/native_scalar.c) | 在执行危险运算前检查边界的 C11 整数操作 |
 | [c11.rs](src/c11.rs) | 带类型的直接 C11 生成、标签与载荷分支、单位擦除 |

@@ -132,7 +132,65 @@ struct Vm<'a> {
     choices_used: usize,
 }
 
-impl Vm<'_> {
+struct Frame {
+    function: usize,
+    slots: Vec<Option<Value>>,
+    value_base: usize,
+    task_base: usize,
+    required: Vec<usize>,
+    span: Span,
+}
+
+enum Task<'a> {
+    Eval(&'a Expr),
+    Stmt(&'a Stmt),
+    Block(&'a Block),
+    ScopeEnd(Vec<bool>),
+    Bind {
+        local: usize,
+        discard: bool,
+        span: Span,
+    },
+    Drop(Span),
+    Wrap,
+    Unary(UnaryOp, Span),
+    BinaryLeft(BinaryOp, &'a Expr, Span),
+    BinaryRight(BinaryOp, Value, Span),
+    Match(&'a [Arm], Span),
+    ArmEnd(Option<usize>, Span),
+    Invoke(usize, Span),
+    Return,
+    MissingReturn(Span),
+}
+
+fn scalar_result(op: BinaryOp, left: Value, right: Value, span: Span) -> Result<Value, Diagnostic> {
+    if op.comparison() {
+        let ordering = match (&left, &right) {
+            (Value::Integer(a, _), Value::Integer(b, _)) => a.cmp(b),
+            (Value::Boolean(a), Value::Boolean(b)) => a.cmp(b),
+            _ => unreachable!("checked comparable scalars"),
+        };
+        Ok(Value::Boolean(match op {
+            BinaryOp::Eq => ordering.is_eq(),
+            BinaryOp::Ne => !ordering.is_eq(),
+            BinaryOp::Lt => ordering.is_lt(),
+            BinaryOp::Le => !ordering.is_gt(),
+            BinaryOp::Gt => ordering.is_gt(),
+            BinaryOp::Ge => !ordering.is_lt(),
+            _ => unreachable!(),
+        }))
+    } else {
+        match (left, right) {
+            (Value::Integer(a, kind), Value::Integer(b, _)) => {
+                Ok(Value::Integer(op.integer(kind, a, b, span)?, kind))
+            }
+            (Value::Boolean(_), Value::Boolean(right)) => Ok(Value::Boolean(right)),
+            _ => unreachable!("checked binary scalars"),
+        }
+    }
+}
+
+impl<'a> Vm<'a> {
     fn tick(&mut self, span: Span) -> Result<(), Diagnostic> {
         if self.config.fuel == 0 {
             return Err(Diagnostic::runtime(
@@ -195,132 +253,233 @@ impl Vm<'_> {
         });
         Ok(Value::Resource(id))
     }
-    fn expr(&mut self, expr: &Expr, frame: &mut [Option<Value>]) -> Result<Value, Diagnostic> {
-        self.tick(expr.span)?;
-        match &expr.kind {
-            ExprKind::Unit => Ok(Value::Unit),
-            ExprKind::Boolean(value) => Ok(Value::Boolean(*value)),
-            ExprKind::Integer { value, .. } => {
-                let Some(Ty::Int(kind)) = expr.checked_ty else {
-                    unreachable!("checked integer literal")
-                };
-                Ok(Value::Integer(*value, kind))
-            }
-            ExprKind::Unary { op, value } => match (op, self.expr(value, frame)?) {
-                (UnaryOp::Not, Value::Boolean(value)) => Ok(Value::Boolean(!value)),
-                (UnaryOp::Neg, Value::Integer(value, kind)) => {
-                    let result = -value;
-                    if kind.contains(result) {
-                        Ok(Value::Integer(result, kind))
-                    } else {
-                        Err(crate::scalar::trap(expr.span))
-                    }
-                }
-                _ => unreachable!("checked unary operand"),
-            },
-            ExprKind::Binary { op, left, right } => {
-                let left = self.expr(left, frame)?;
-                match (&left, op) {
-                    (Value::Boolean(false), BinaryOp::And) => return Ok(Value::Boolean(false)),
-                    (Value::Boolean(true), BinaryOp::Or) => return Ok(Value::Boolean(true)),
-                    _ => {}
-                }
-                let right = self.expr(right, frame)?;
-                if op.comparison() {
-                    let ordering = match (&left, &right) {
-                        (Value::Integer(a, _), Value::Integer(b, _)) => a.cmp(b),
-                        (Value::Boolean(a), Value::Boolean(b)) => a.cmp(b),
-                        _ => unreachable!("checked comparable scalars"),
-                    };
-                    let result = match op {
-                        BinaryOp::Eq => ordering.is_eq(),
-                        BinaryOp::Ne => !ordering.is_eq(),
-                        BinaryOp::Lt => ordering.is_lt(),
-                        BinaryOp::Le => !ordering.is_gt(),
-                        BinaryOp::Gt => ordering.is_gt(),
-                        BinaryOp::Ge => !ordering.is_lt(),
-                        _ => unreachable!(),
-                    };
-                    Ok(Value::Boolean(result))
+    fn check_result(
+        &self,
+        function: usize,
+        required: &[usize],
+        result: &Value,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        if !required
+            .iter()
+            .all(|resource| self.consumed.contains(resource))
+        {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "owned input consumption contract was not fulfilled",
+            ));
+        }
+        if !self.fits(result, &self.program.functions[function].result) {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "runtime result does not match the checked signature",
+            ));
+        }
+        Ok(())
+    }
+    fn host(&mut self, function: usize, args: Vec<Value>, span: Span) -> Result<Value, Diagnostic> {
+        let signature = &self.program.functions[function];
+        match self.config.bindings[&signature.name] {
+            HostOp::Issue => {
+                let ty = signature.result.clone();
+                let value = self.issue(&ty, span)?;
+                if matches!(ty, Ty::Option(_, _)) && value != Value::None {
+                    Ok(Value::Some(Box::new(value)))
                 } else {
-                    match (left, right) {
-                        (Value::Integer(a, kind), Value::Integer(b, _)) => {
-                            Ok(Value::Integer(op.integer(kind, a, b, expr.span)?, kind))
-                        }
-                        (Value::Boolean(_), Value::Boolean(right)) => Ok(Value::Boolean(right)),
-                        _ => unreachable!("checked binary scalars"),
-                    }
+                    Ok(value)
                 }
             }
-            ExprKind::None => Ok(Value::None),
-            ExprKind::Some(inner) => Ok(Value::Some(Box::new(self.expr(inner, frame)?))),
-            ExprKind::Read { local, copy } => {
-                let slot = &mut frame[*local];
-                match copy {
-                    Some(true) => {
-                        let value = slot.as_ref().ok_or_else(|| {
-                            Diagnostic::runtime("E4003", expr.span, "copy from a moved local")
-                        })?;
-                        if !value.copyable() {
-                            return Err(Diagnostic::runtime(
-                                "E4003",
-                                expr.span,
-                                "runtime attempted to copy a resource",
-                            ));
-                        }
-                        Ok(value.clone())
-                    }
-                    Some(false) => slot.take().ok_or_else(|| {
-                        Diagnostic::runtime("E4003", expr.span, "move from a moved local")
-                    }),
-                    None => Err(Diagnostic::runtime(
+            HostOp::Consume => {
+                let Value::Resource(resource) = args.into_iter().next().unwrap() else {
+                    unreachable!()
+                };
+                if !self.consumed.insert(resource) {
+                    return Err(Diagnostic::runtime(
                         "E4003",
-                        expr.span,
-                        "executed an unchecked, unreachable expression",
-                    )),
+                        span,
+                        "resource was consumed twice",
+                    ));
                 }
+                self.consumption_order.push(resource);
+                Ok(Value::Unit)
             }
-            ExprKind::Call { function, args } => {
-                let mut values = Vec::new();
-                for arg in args {
-                    values.push(self.expr(arg, frame)?);
-                }
-                self.call(*function, values, expr.span)
-            }
-            ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+            HostOp::Unit => Ok(Value::Unit),
         }
     }
-    fn block(
-        &mut self,
-        body: &Block,
-        frame: &mut [Option<Value>],
-    ) -> Result<Option<Value>, Diagnostic> {
-        let before: Vec<_> = frame.iter().map(Option::is_some).collect();
-        for stmt in body {
-            self.tick(stmt.span)?;
-            match &stmt.kind {
-                StmtKind::Let {
-                    name, local, value, ..
-                } => {
-                    let value = self.expr(value, frame)?;
-                    if name == "_" {
-                        self.discard(value, stmt.span)?;
+    fn execute(&mut self, entry: usize, span: Span) -> Result<Value, Diagnostic> {
+        let program = self.program;
+        let mut tasks = vec![Task::Invoke(entry, span)];
+        let mut values: Vec<Value> = Vec::new();
+        let mut frames: Vec<Frame> = Vec::new();
+        while let Some(task) = tasks.pop() {
+            match task {
+                Task::Eval(expr) => {
+                    self.tick(expr.span)?;
+                    match &expr.kind {
+                        ExprKind::Unit => values.push(Value::Unit),
+                        ExprKind::Boolean(value) => values.push(Value::Boolean(*value)),
+                        ExprKind::Integer { value, .. } => {
+                            let Some(Ty::Int(kind)) = expr.checked_ty else {
+                                unreachable!()
+                            };
+                            values.push(Value::Integer(*value, kind));
+                        }
+                        ExprKind::None => values.push(Value::None),
+                        ExprKind::Some(inner) => {
+                            tasks.push(Task::Wrap);
+                            tasks.push(Task::Eval(inner));
+                        }
+                        ExprKind::Unary { op, value } => {
+                            tasks.push(Task::Unary(*op, expr.span));
+                            tasks.push(Task::Eval(value));
+                        }
+                        ExprKind::Binary { op, left, right } => {
+                            tasks.push(Task::BinaryLeft(*op, right, expr.span));
+                            tasks.push(Task::Eval(left));
+                        }
+                        ExprKind::Read { local, copy } => {
+                            let slot = &mut frames.last_mut().unwrap().slots[*local];
+                            let value = match copy {
+                                Some(true) => {
+                                    let value = slot.as_ref().ok_or_else(|| {
+                                        Diagnostic::runtime(
+                                            "E4003",
+                                            expr.span,
+                                            "copy from a moved local",
+                                        )
+                                    })?;
+                                    if !value.copyable() {
+                                        return Err(Diagnostic::runtime(
+                                            "E4003",
+                                            expr.span,
+                                            "runtime attempted to copy a resource",
+                                        ));
+                                    }
+                                    value.clone()
+                                }
+                                Some(false) => slot.take().ok_or_else(|| {
+                                    Diagnostic::runtime(
+                                        "E4003",
+                                        expr.span,
+                                        "move from a moved local",
+                                    )
+                                })?,
+                                None => {
+                                    return Err(Diagnostic::runtime(
+                                        "E4003",
+                                        expr.span,
+                                        "executed an unchecked, unreachable expression",
+                                    ))
+                                }
+                            };
+                            values.push(value);
+                        }
+                        ExprKind::Call { function, args } => {
+                            tasks.push(Task::Invoke(*function, expr.span));
+                            tasks.extend(args.iter().rev().map(Task::Eval));
+                        }
+                        ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+                    }
+                }
+                Task::Wrap => {
+                    let value = values.pop().unwrap();
+                    values.push(Value::Some(Box::new(value)));
+                }
+                Task::Unary(op, span) => {
+                    let value = match (op, values.pop().unwrap()) {
+                        (UnaryOp::Not, Value::Boolean(value)) => Value::Boolean(!value),
+                        (UnaryOp::Neg, Value::Integer(value, kind)) => {
+                            if !kind.contains(-value) {
+                                return Err(crate::scalar::trap(span));
+                            }
+                            Value::Integer(-value, kind)
+                        }
+                        _ => unreachable!(),
+                    };
+                    values.push(value);
+                }
+                Task::BinaryLeft(op, right, span) => {
+                    let left = values.pop().unwrap();
+                    if matches!(
+                        (&left, op),
+                        (Value::Boolean(false), BinaryOp::And)
+                            | (Value::Boolean(true), BinaryOp::Or)
+                    ) {
+                        values.push(left);
                     } else {
-                        frame[*local] = Some(value);
+                        tasks.push(Task::BinaryRight(op, left, span));
+                        tasks.push(Task::Eval(right));
                     }
                 }
-                StmtKind::Eval(value) => {
-                    let value = self.expr(value, frame)?;
-                    self.discard(value, stmt.span)?;
+                Task::BinaryRight(op, left, span) => {
+                    let right = values.pop().unwrap();
+                    values.push(scalar_result(op, left, right, span)?);
                 }
-                StmtKind::Return(value) => return Ok(Some(self.expr(value, frame)?)),
-                StmtKind::Block(body) => {
-                    if let Some(value) = self.block(body, frame)? {
-                        return Ok(Some(value));
+                Task::Stmt(stmt) => {
+                    self.tick(stmt.span)?;
+                    match &stmt.kind {
+                        StmtKind::Let {
+                            name, local, value, ..
+                        } => {
+                            tasks.push(Task::Bind {
+                                local: *local,
+                                discard: name == "_",
+                                span: stmt.span,
+                            });
+                            tasks.push(Task::Eval(value));
+                        }
+                        StmtKind::Eval(value) => {
+                            tasks.push(Task::Drop(stmt.span));
+                            tasks.push(Task::Eval(value));
+                        }
+                        StmtKind::Return(value) => {
+                            tasks.push(Task::Return);
+                            tasks.push(Task::Eval(value));
+                        }
+                        StmtKind::Block(body) => tasks.push(Task::Block(body)),
+                        StmtKind::Match { value, arms } => {
+                            tasks.push(Task::Match(arms, stmt.span));
+                            tasks.push(Task::Eval(value));
+                        }
                     }
                 }
-                StmtKind::Match { value, arms } => {
-                    let value = self.expr(value, frame)?;
+                Task::Block(body) => {
+                    let before = frames
+                        .last()
+                        .unwrap()
+                        .slots
+                        .iter()
+                        .map(Option::is_some)
+                        .collect();
+                    tasks.push(Task::ScopeEnd(before));
+                    tasks.extend(body.iter().rev().map(Task::Stmt));
+                }
+                Task::ScopeEnd(before) => {
+                    for (local, existed) in before.into_iter().enumerate() {
+                        if !existed {
+                            if let Some(value) = frames.last_mut().unwrap().slots[local].take() {
+                                self.discard(value, Span::default())?;
+                            }
+                        }
+                    }
+                }
+                Task::Bind {
+                    local,
+                    discard,
+                    span,
+                } => {
+                    let value = values.pop().unwrap();
+                    if discard {
+                        self.discard(value, span)?;
+                    } else {
+                        frames.last_mut().unwrap().slots[local] = Some(value);
+                    }
+                }
+                Task::Drop(span) => self.discard(values.pop().unwrap(), span)?,
+                Task::Match(arms, span) => {
+                    let value = values.pop().unwrap();
                     let some = matches!(value, Value::Some(_));
                     let arm = arms
                         .iter()
@@ -330,7 +489,7 @@ impl Vm<'_> {
                             Pattern::Wildcard => true,
                         })
                         .ok_or_else(|| {
-                            Diagnostic::runtime("E4003", stmt.span, "non-exhaustive checked match")
+                            Diagnostic::runtime("E4003", span, "non-exhaustive checked match")
                         })?;
                     if !arm.reachable {
                         return Err(Diagnostic::runtime(
@@ -346,112 +505,98 @@ impl Vm<'_> {
                             local,
                         } = arm.pattern
                         {
-                            frame[local] = Some(*payload);
+                            frames.last_mut().unwrap().slots[local] = Some(*payload);
                             bound = Some(local);
                         } else {
                             self.discard(*payload, arm.span)?;
                         }
                     }
-                    if let Some(value) = self.block(&arm.body, frame)? {
-                        return Ok(Some(value));
-                    }
-                    if let Some(local) = bound {
-                        if let Some(payload) = frame[local].take() {
-                            self.discard(payload, arm.span)?;
+                    tasks.push(Task::ArmEnd(bound, arm.span));
+                    tasks.push(Task::Block(&arm.body));
+                }
+                Task::ArmEnd(local, span) => {
+                    if let Some(local) = local {
+                        if let Some(value) = frames.last_mut().unwrap().slots[local].take() {
+                            self.discard(value, span)?;
                         }
                     }
                 }
-            }
-        }
-        for (local, existed) in before.into_iter().enumerate() {
-            if !existed {
-                if let Some(value) = frame[local].take() {
-                    self.discard(value, Span::default())?;
-                }
-            }
-        }
-        Ok(None)
-    }
-    fn call(&mut self, id: usize, args: Vec<Value>, span: Span) -> Result<Value, Diagnostic> {
-        self.tick(span)?;
-        let function = self.program.functions[id].clone();
-        if args.len() != function.params.len()
-            || !args
-                .iter()
-                .zip(&function.params)
-                .all(|(v, p)| self.fits(v, &p.ty))
-        {
-            return Err(Diagnostic::runtime(
-                "E4003",
-                span,
-                "runtime argument does not match the checked signature",
-            ));
-        }
-        let mut required = Vec::new();
-        for (value, param) in args.iter().zip(&function.params) {
-            if !param.consumed.is_empty() {
-                value.resources(&mut required);
-            }
-        }
-        let result = if let Some(body) = &function.body {
-            let mut frame = vec![None; function.locals.len()];
-            for (param, value) in function.params.iter().zip(args) {
-                frame[param.local] = Some(value);
-            }
-            let result = self.block(body, &mut frame)?.ok_or_else(|| {
-                Diagnostic::runtime("E4003", span, "checked function did not return")
-            })?;
-            for value in frame.into_iter().flatten() {
-                self.discard(value, span)?;
-            }
-            result
-        } else {
-            let binding = self.config.bindings[&function.name];
-            match binding {
-                HostOp::Issue => {
-                    let value = self.issue(&function.result, span)?;
-                    if matches!(function.result, Ty::Option(_, _)) && !matches!(value, Value::None)
+                Task::Invoke(function, span) => {
+                    self.tick(span)?;
+                    let signature = &program.functions[function];
+                    let base = values
+                        .len()
+                        .checked_sub(signature.params.len())
+                        .ok_or_else(|| {
+                            Diagnostic::runtime("E4003", span, "runtime argument count mismatch")
+                        })?;
+                    let args = values.split_off(base);
+                    if !args
+                        .iter()
+                        .zip(&signature.params)
+                        .all(|(v, p)| self.fits(v, &p.ty))
                     {
-                        Value::Some(Box::new(value))
-                    } else {
-                        value
-                    }
-                }
-                HostOp::Consume => {
-                    let Value::Resource(resource) = args.into_iter().next().unwrap() else {
-                        unreachable!()
-                    };
-                    if !self.consumed.insert(resource) {
                         return Err(Diagnostic::runtime(
                             "E4003",
                             span,
-                            "resource was consumed twice",
+                            "runtime argument does not match the checked signature",
                         ));
                     }
-                    self.consumption_order.push(resource);
-                    Value::Unit
+                    let mut required = Vec::new();
+                    for (value, param) in args.iter().zip(&signature.params) {
+                        if !param.consumed.is_empty() {
+                            value.resources(&mut required);
+                        }
+                    }
+                    if let Some(body) = &signature.body {
+                        let mut slots = vec![None; signature.locals.len()];
+                        for (param, value) in signature.params.iter().zip(args) {
+                            slots[param.local] = Some(value);
+                        }
+                        frames.push(Frame {
+                            function,
+                            slots,
+                            value_base: base,
+                            task_base: tasks.len(),
+                            required,
+                            span,
+                        });
+                        tasks.push(Task::MissingReturn(span));
+                        tasks.push(Task::Block(body));
+                    } else {
+                        let result = self.host(function, args, span)?;
+                        self.check_result(function, &required, &result, span)?;
+                        values.push(result);
+                    }
                 }
-                HostOp::Unit => Value::Unit,
+                Task::Return => {
+                    let result = values.pop().unwrap();
+                    let frame = frames.pop().unwrap();
+                    for value in frame.slots.into_iter().flatten() {
+                        self.discard(value, frame.span)?;
+                    }
+                    self.check_result(frame.function, &frame.required, &result, frame.span)?;
+                    tasks.truncate(frame.task_base);
+                    values.truncate(frame.value_base);
+                    values.push(result);
+                }
+                Task::MissingReturn(span) => {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "checked function did not return",
+                    ))
+                }
             }
-        };
-        if !required
-            .iter()
-            .all(|resource| self.consumed.contains(resource))
-        {
+        }
+        if values.len() != 1 || !frames.is_empty() {
             return Err(Diagnostic::runtime(
                 "E4003",
                 span,
-                "owned input consumption contract was not fulfilled",
+                "unbalanced execution stack",
             ));
         }
-        if !self.fits(&result, &function.result) {
-            return Err(Diagnostic::runtime(
-                "E4003",
-                span,
-                "runtime result does not match the checked signature",
-            ));
-        }
-        Ok(result)
+        Ok(values.pop().unwrap())
     }
 }
 
@@ -538,7 +683,7 @@ impl CheckedProgram {
             consumption_order: Vec::new(),
             choices_used: 0,
         };
-        let value = vm.call(id, Vec::new(), self.program.functions[id].span)?;
+        let value = vm.execute(id, self.program.functions[id].span)?;
         let mut held = Vec::new();
         value.resources(&mut held);
         for resource in &vm.issued {

@@ -159,15 +159,13 @@ fn visit(
     functions: &[Function],
     colors: &mut [u8],
     depth: usize,
-) -> Result<(), Diagnostic> {
+    heights: &mut [usize],
+) -> Result<usize, Diagnostic> {
     if colors[node] == 1 {
         return Err(Diagnostic::unsupported(
             functions[node].span,
             "recursive function calls are not implemented in M0",
         ));
-    }
-    if colors[node] == 2 {
-        return Ok(());
     }
     if depth > 128 {
         return Err(Diagnostic::unsupported(
@@ -175,12 +173,23 @@ fn visit(
             "M0 call graph depth limit exceeded",
         ));
     }
-    colors[node] = 1;
-    for next in &graph[node] {
-        visit(*next, graph, functions, colors, depth + 1)?;
+    if colors[node] == 2 {
+        return Ok(heights[node]);
     }
+    colors[node] = 1;
+    let mut height = 0;
+    for next in &graph[node] {
+        height = height.max(1 + visit(*next, graph, functions, colors, depth + 1, heights)?);
+    }
+    if height > 128 {
+        return Err(Diagnostic::unsupported(
+            functions[node].span,
+            "M0 call graph depth limit exceeded",
+        ));
+    }
+    heights[node] = height;
     colors[node] = 2;
-    Ok(())
+    Ok(height)
 }
 
 pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
@@ -247,8 +256,16 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         graph.push(resolver.calls);
     }
     let mut colors = vec![0; program.functions.len()];
+    let mut heights = vec![0; program.functions.len()];
     for node in 0..colors.len() {
-        visit(node, &graph, &program.functions, &mut colors, 0)?;
+        visit(
+            node,
+            &graph,
+            &program.functions,
+            &mut colors,
+            0,
+            &mut heights,
+        )?;
     }
     Ok(())
 }
