@@ -6,6 +6,8 @@
 
 ## 构建与测试
 
+全量入口为 `python verify.py`，包含原生固定轨迹及 Coq 门槛；详见 [统一验收与证据](../docs/verification.md)。
+
 需要 Rust 及 GCC 或兼容 C11 编译器；原生测试会真实编译和运行产物，不在缺少工具链时跳过。在仓库根目录执行以下命令，Rust 产物位于 `build/stage0/`。
 
 ```sh

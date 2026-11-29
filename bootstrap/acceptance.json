@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "name": "p1_cleanup",
+      "source": "bootstrap/examples/p1_cleanup.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "acquire": "issue",
+        "release": "consume"
+      },
+      "traces": [
+        {
+          "choices": "0",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [],
+            "consumed": [],
+            "choices_used": 1
+          }
+        },
+        {
+          "choices": "1",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "p1_return",
+      "source": "bootstrap/examples/p1_return.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "acquire": "issue"
+      },
+      "traces": [
+        {
+          "choices": "0",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "None": true
+            },
+            "issued": [],
+            "consumed": [],
+            "choices_used": 1
+          }
+        },
+        {
+          "choices": "1",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "Some": {
+                "resource": 0
+              }
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [],
+            "choices_used": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "multiple_capabilities",
+      "source": "bootstrap/examples/multiple_capabilities.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "reserve": "issue",
+        "reclaim": "consume"
+      },
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Lease",
+                "capabilities": [
+                  "Mapping",
+                  "Slot"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "native_pipeline",
+      "source": "bootstrap/examples/native_pipeline.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "acquire": "issue",
+        "release": "consume",
+        "open_session": "issue",
+        "close_session": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "00",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "None": true
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Session",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 2
+          }
+        },
+        {
+          "choices": "01",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "Some": {
+                "resource": 1
+              }
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Session",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 2
+          }
+        },
+        {
+          "choices": "10",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "None": true
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Session",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              }
+            ],
+            "consumed": [
+              1,
+              0
+            ],
+            "choices_used": 2
+          }
+        },
+        {
+          "choices": "11",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "Some": {
+                "resource": 2
+              }
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Session",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              },
+              {
+                "id": 2,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              }
+            ],
+            "consumed": [
+              1,
+              0
+            ],
+            "choices_used": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "p1_leak",
+      "source": "bootstrap/examples/p1_leak.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3002",
+      "bindings": {
+        "acquire": "issue"
+      }
+    },
+    {
+      "name": "p1_double_consume",
+      "source": "bootstrap/examples/p1_double_consume.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3001",
+      "bindings": {
+        "acquire": "issue",
+        "release": "consume"
+      }
+    },
+    {
+      "name": "unsupported_recursion",
+      "source": "bootstrap/tests/acceptance/unsupported_recursion.cappu",
+      "decision": "unsupported",
+      "diagnostic": "E0002"
+    }
+  ]
+}

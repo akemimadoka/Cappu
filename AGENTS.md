@@ -15,6 +15,7 @@
 - 提交前检查工作区和暂存区差异，只暂存本次工作涉及的修改，保留其他已有修改。
 - 按改动范围执行必要检查。文档修改检查内容、引用和链接；修改 Coq 模型或证明时，在仓库根目录运行 `python formal/verify.py`。验证失败或无法执行时，明确说明原因，不把未完成的工作报告为已完成。
 - C11 原生后端的验收须实际编译并执行 Cappu 生成的本机二进制，和解释器对照；缺少 C 编译器时报告验证未完成，不静默跳过。产物使用 build/ 下的隔离目录。
+- 全量验收统一运行 `python verify.py`，保留 build/verification/ 中的报告与日志；工具缺失、超时及未执行门槛不能报告为通过。单项工作仍按变更范围执行检查，详见 [统一验收](docs/verification.md)。
 - 修改 bootstrap 时执行相应 Rust 测试、格式检查及 Clippy；涉及 P1 投影、共享调用接口或桥接证明时，另运行 `python formal/verify_bootstrap.py`，区分范围不支持、判定不一致和证明失败。
 
 ## Conventional Commits

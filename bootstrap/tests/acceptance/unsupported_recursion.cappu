@@ -1,0 +1,2 @@
+// Ordinary recursion is outside the M0/M1 acyclic call subset.
+fn main() { main(); }

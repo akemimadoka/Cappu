@@ -18,6 +18,11 @@ from verify import coq_environment
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "formal" / "bootstrap-cases.json"
 
+class VerificationError(RuntimeError):
+    def __init__(self, kind, message):
+        super().__init__(message)
+        self.kind = kind
+
 
 def checked(args, *, cwd=ROOT, env=None):
     return subprocess.run(
@@ -96,7 +101,7 @@ def verify(binary=None, selected=()):
             )
             wanted = 0 if expected else 1
             if frontend.returncode != wanted:
-                raise RuntimeError(
+                raise VerificationError("decision_mismatch",
                     f"{case['name']}: expected frontend exit {wanted}, got {frontend.returncode}\n"
                     f"{frontend.stdout}{frontend.stderr}"
                 )
@@ -110,7 +115,7 @@ def verify(binary=None, selected=()):
             )
             if not case.get("projectable", True):
                 if exported.returncode != 2 or "E0002" not in exported.stderr or exported.stdout:
-                    raise RuntimeError(f"{case['name']}: expected an explicit unsupported-profile diagnostic\n{exported.stderr}")
+                    raise VerificationError("profile_mismatch", f"{case['name']}: expected an explicit unsupported-profile diagnostic\n{exported.stderr}")
                 unsupported += 1
                 print(f"{case['name']}: frontend={expected}, projection=unsupported", flush=True)
                 continue
@@ -138,9 +143,14 @@ def main():
         verify(args.cappu, args.case)
     except subprocess.CalledProcessError as error:
         print(error.stdout, end="")
-        raise SystemExit(f"command failed: {error.cmd}")
-    except (OSError, RuntimeError, ValueError) as error:
-        raise SystemExit(str(error))
+        kind = "proof_failure" if str(error.cmd[0]) in {"coqc", "coqchk"} else "command_failure"
+        raise SystemExit(f"verification[{kind}]: command failed: {error.cmd}")
+    except VerificationError as error:
+        raise SystemExit(f"verification[{error.kind}]: {error}")
+    except OSError as error:
+        raise SystemExit(f"verification[tool_or_io_failure]: {error}")
+    except (RuntimeError, ValueError) as error:
+        raise SystemExit(f"verification[profile_or_configuration_failure]: {error}")
 
 
 if __name__ == "__main__":
