@@ -1,0 +1,388 @@
+use crate::{syntax::*, Diagnostic};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ValueInfo {
+    ty: Ty,
+    origin: Option<usize>,
+}
+
+#[derive(Clone, Default)]
+struct Env {
+    slots: BTreeMap<usize, Option<ValueInfo>>,
+    consumed: BTreeSet<usize>,
+}
+
+struct Checker<'a> {
+    signatures: &'a [Function],
+    result: &'a Ty,
+    locals: &'a [(String, Span)],
+    required: BTreeSet<usize>,
+    env: Env,
+}
+
+impl Checker<'_> {
+    fn expect(
+        &self,
+        value: ValueInfo,
+        expected: Option<&Ty>,
+        span: Span,
+    ) -> Result<ValueInfo, Diagnostic> {
+        if let Some(expected) = expected {
+            if !value.ty.fits(expected) {
+                return Err(Diagnostic::error(
+                    "E2001",
+                    span,
+                    format!("expected {expected}, found {}", value.ty),
+                ));
+            }
+        }
+        Ok(value)
+    }
+    fn drop_value(&self, value: &ValueInfo, span: Span, name: &str) -> Result<(), Diagnostic> {
+        if value.ty.droppable() {
+            Ok(())
+        } else {
+            Err(Diagnostic::error(
+                "E3002",
+                span,
+                format!(
+                    "cannot discard {name}: {} still carries a linear obligation",
+                    value.ty
+                ),
+            ))
+        }
+    }
+    fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
+        let value = match &mut expr.kind {
+            ExprKind::Unit => ValueInfo {
+                ty: Ty::Unit,
+                origin: None,
+            },
+            ExprKind::Read { local, copy } => {
+                let value = self
+                    .env
+                    .slots
+                    .get(local)
+                    .and_then(|slot| slot.as_ref())
+                    .cloned()
+                    .ok_or_else(|| {
+                        Diagnostic::error(
+                            "E3001",
+                            expr.span,
+                            format!("'{}' was already moved", self.locals[*local].0),
+                        )
+                    })?;
+                let is_copy = value.ty.copyable();
+                *copy = Some(is_copy);
+                if !is_copy {
+                    self.env.slots.insert(*local, None);
+                }
+                value
+            }
+            ExprKind::Some(inner) => {
+                let hint = match expected {
+                    Some(Ty::Option(t, _)) => Some(t.as_ref()),
+                    _ => None,
+                };
+                let value = self.expr(inner, hint)?;
+                ValueInfo {
+                    ty: Ty::Option(Box::new(value.ty), Cases::SOME),
+                    origin: value.origin,
+                }
+            }
+            ExprKind::None => {
+                let inner = match expected {
+                    Some(Ty::Option(t, _)) => t.clone(),
+                    _ => {
+                        return Err(Diagnostic::error(
+                            "E2003",
+                            expr.span,
+                            "None needs an Option type annotation or return/argument context",
+                        ))
+                    }
+                };
+                ValueInfo {
+                    ty: Ty::Option(inner, Cases::NONE),
+                    origin: None,
+                }
+            }
+            ExprKind::Call { function, args } => {
+                let signature = &self.signatures[*function];
+                if signature.params.len() != args.len() {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        expr.span,
+                        format!(
+                            "'{}' expects {} arguments, found {}",
+                            signature.name,
+                            signature.params.len(),
+                            args.len()
+                        ),
+                    ));
+                }
+                for (arg, param) in args.iter_mut().zip(&signature.params) {
+                    let value = self.expr(arg, Some(&param.ty))?;
+                    if !param.consumed.is_empty() {
+                        if let Some(origin) = value.origin {
+                            self.env.consumed.insert(origin);
+                        }
+                    }
+                }
+                ValueInfo {
+                    ty: signature.result.clone(),
+                    origin: None,
+                }
+            }
+            ExprKind::Name(_) | ExprKind::CallName { .. } => {
+                unreachable!("name resolution must precede checking")
+            }
+        };
+        self.expect(value, expected, expr.span)
+    }
+    fn finish_return(&self, span: Span) -> Result<(), Diagnostic> {
+        for (local, value) in &self.env.slots {
+            if let Some(value) = value {
+                self.drop_value(value, span, &format!("'{}'", self.locals[*local].0))?;
+            }
+        }
+        for origin in &self.required {
+            if !self.env.consumed.contains(origin) {
+                return Err(Diagnostic::error("E3004", span, format!("owned parameter '{}' must be consumed as promised by ~C; returning it is not consumption", self.locals[*origin].0)));
+            }
+        }
+        Ok(())
+    }
+    fn join(&self, a: Env, b: Env, span: Span) -> Result<Env, Diagnostic> {
+        if a.consumed != b.consumed {
+            return Err(Diagnostic::error(
+                "E3003",
+                span,
+                "branches consume different owned input obligations",
+            ));
+        }
+        let mut joined = a.clone();
+        for (local, left) in &a.slots {
+            let right = b.slots.get(local).expect("same lexical environment");
+            if left == right {
+                continue;
+            }
+            match (left, right) {
+                (Some(value), None) | (None, Some(value)) if value.ty.droppable() => {
+                    joined.slots.insert(*local, None);
+                }
+                _ => {
+                    return Err(Diagnostic::error(
+                        "E3003",
+                        span,
+                        format!(
+                            "branches disagree about ownership of '{}'",
+                            self.locals[*local].0
+                        ),
+                    ))
+                }
+            }
+        }
+        Ok(joined)
+    }
+    fn block(&mut self, body: &mut Block) -> Result<bool, Diagnostic> {
+        let before: BTreeSet<_> = self.env.slots.keys().copied().collect();
+        let mut normal = true;
+        for stmt in body {
+            if !normal {
+                break;
+            }
+            normal = self.stmt(stmt)?;
+        }
+        if normal {
+            let introduced: Vec<_> = self
+                .env
+                .slots
+                .keys()
+                .filter(|id| !before.contains(id))
+                .copied()
+                .collect();
+            for local in introduced {
+                if let Some(value) = self.env.slots.remove(&local).flatten() {
+                    self.drop_value(
+                        &value,
+                        self.locals[local].1,
+                        &format!("'{}' at scope exit", self.locals[local].0),
+                    )?;
+                }
+            }
+        }
+        Ok(normal)
+    }
+    fn stmt(&mut self, stmt: &mut Stmt) -> Result<bool, Diagnostic> {
+        match &mut stmt.kind {
+            StmtKind::Let {
+                name,
+                local,
+                annotation,
+                value,
+            } => {
+                let value = self.expr(value, annotation.as_ref())?;
+                if name == "_" {
+                    self.drop_value(&value, stmt.span, "discard binding")?;
+                } else {
+                    self.env.slots.insert(*local, Some(value));
+                }
+            }
+            StmtKind::Eval(value) => {
+                let value = self.expr(value, None)?;
+                self.drop_value(&value, stmt.span, "expression result")?;
+            }
+            StmtKind::Return(value) => {
+                self.expr(value, Some(self.result))?;
+                self.finish_return(stmt.span)?;
+                return Ok(false);
+            }
+            StmtKind::Block(body) => return self.block(body),
+            StmtKind::Match { value, arms } => {
+                let value = self.expr(value, None)?;
+                let (inner, cases) = match value.ty {
+                    Ty::Option(inner, cases) => (*inner, cases),
+                    other => {
+                        return Err(Diagnostic::error(
+                            "E2001",
+                            stmt.span,
+                            format!("match requires Option, found {other}"),
+                        ))
+                    }
+                };
+                let original = self.env.clone();
+                let mut remaining = cases.0;
+                let mut normal_envs = Vec::new();
+                for arm in arms {
+                    let selected = remaining
+                        & match arm.pattern {
+                            Pattern::Some { .. } => 1,
+                            Pattern::None => 2,
+                            Pattern::Wildcard => 3,
+                        };
+                    remaining &= !selected;
+                    arm.reachable = selected != 0;
+                    for tag in [1, 2] {
+                        if selected & tag == 0 {
+                            continue;
+                        }
+                        self.env = original.clone();
+                        let mut payload_local = None;
+                        if tag == 1 {
+                            let payload = ValueInfo {
+                                ty: inner.clone(),
+                                origin: value.origin,
+                            };
+                            if let Pattern::Some {
+                                name: Some(_),
+                                local,
+                            } = &arm.pattern
+                            {
+                                self.env.slots.insert(*local, Some(payload));
+                                payload_local = Some(*local);
+                            } else {
+                                self.drop_value(&payload, arm.span, "unbound Some payload")?;
+                            }
+                        }
+                        let normal = self.block(&mut arm.body)?;
+                        if normal {
+                            if let Some(local) = payload_local {
+                                if let Some(payload) = self.env.slots.remove(&local).flatten() {
+                                    self.drop_value(
+                                        &payload,
+                                        arm.span,
+                                        "Some payload at arm exit",
+                                    )?;
+                                }
+                            }
+                            normal_envs.push(self.env.clone());
+                        }
+                    }
+                }
+                if remaining != 0 {
+                    return Err(Diagnostic::error(
+                        "E2004",
+                        stmt.span,
+                        "match does not cover all reachable Option cases",
+                    ));
+                }
+                let mut iter = normal_envs.into_iter();
+                if let Some(mut joined) = iter.next() {
+                    for other in iter {
+                        joined = self.join(joined, other, stmt.span)?;
+                    }
+                    self.env = joined;
+                } else {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+}
+
+pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
+    for function in &program.functions {
+        for param in &function.params {
+            match &param.ty {
+                Ty::Resource(_, caps) if !caps.is_empty() && &param.consumed != caps =>
+                    return Err(Diagnostic::unsupported(param.span, "M0 owned resource parameters must consume every input capability with ~C; forwarding signatures are not implemented")),
+                Ty::Option(_, _) if param.ty.has_linear() =>
+                    return Err(Diagnostic::unsupported(param.span, "owned Option parameters with linear payloads are not implemented in M0")),
+                _ => {}
+            }
+        }
+    }
+    let signatures = program.functions.clone();
+    for function in &mut program.functions {
+        let Some(body) = &mut function.body else {
+            continue;
+        };
+        let mut env = Env::default();
+        let mut required = BTreeSet::new();
+        for param in &function.params {
+            let origin = if param.consumed.is_empty() {
+                None
+            } else {
+                required.insert(param.local);
+                Some(param.local)
+            };
+            env.slots.insert(
+                param.local,
+                Some(ValueInfo {
+                    ty: param.ty.clone(),
+                    origin,
+                }),
+            );
+        }
+        let mut checker = Checker {
+            signatures: &signatures,
+            result: &function.result,
+            locals: &function.locals,
+            required,
+            env,
+        };
+        if checker.block(body)? {
+            if function.result != Ty::Unit {
+                return Err(Diagnostic::error(
+                    "E2001",
+                    function.span,
+                    format!(
+                        "'{}' can reach its end without returning {}",
+                        function.name, function.result
+                    ),
+                ));
+            }
+            checker.finish_return(function.span)?;
+            body.push(Stmt {
+                kind: StmtKind::Return(Expr {
+                    kind: ExprKind::Unit,
+                    span: function.span,
+                }),
+                span: function.span,
+            });
+        }
+    }
+    Ok(())
+}

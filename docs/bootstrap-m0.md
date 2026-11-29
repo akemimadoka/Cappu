@@ -23,25 +23,27 @@ program = { "linear", "concept", name, "{", "}"
           | [ "extern" ], "fn", name, "(", [ parameters ], ")",
             [ "->", type ], ( ";" | block ) } ;
 parameters = parameter, { ",", parameter } ;
-parameter = name, ":", resource_type ;
+parameter = name, ":", type ;
 type = "void" | resource_type | "Option", "<", type, ">" ;
 resource_type = name, { ( "+" | "~" ), capability } ;
 block = "{", { statement }, "}" ;
 statement = "let", name, [ ":", type ], "=", expression, ";"
           | "return", [ expression ], ";"
-          | "match", expression, "{", arm, { [ "," ], arm }, [ "," ], "}"
+          | "match", expression, "{", arm, { ",", arm }, [ "," ], "}"
           | block | expression, ";" ;
 arm = ( "Some", "(", name, ")" | "None" | "_" ), "=>", block ;
-expression = "(", ")" | name | "None"
+expression = "(", ")" | "(", expression, ")" | name | "None"
            | "Some", "(", expression, ")"
            | name, "(", [ expression, { ",", expression } ], ")" ;
 ```
 
-`~C` 仅允许在拥有参数的最外层资源类型上出现。M0 不支持用户类型参数，Option 是内建的逻辑变体模板。外部函数以分号结尾，源码函数须有函数体。注释使用 `//` 或 `/* ... */`。
+`~C` 仅允许在拥有参数的最外层资源类型上出现。M0 不支持用户类型参数，Option 是内建的逻辑变体模板。外部函数以分号结尾，源码函数须有函数体。支持 `Option.Some` / `Option.None` 限定构造器、`Some(_)` 和 `let _ = ...`，遗忘绑定仍须检查义务。注释使用 `//` 或可嵌套的 `/* ... */`。标识符限 ASCII 字母、下划线和数字，首字符不能是数字；单独的 `_` 用于遗忘绑定或模式。
+
+解析嵌套及调用图深度的原型上限为 128，超出时报告实现不支持。解释执行默认提供 100000 步预算，可用 `--fuel` 调整；预算耗尽是工具执行错误，不作为语言 Trap 或静态拒绝。
 
 ## 宿主接口与可信边界
 
-extern 声明仅提供受信的调用签名，实现由运行命令显式绑定。检查器不通过猜测函数名决定资源行为。首批测试宿主操作如下。
+extern 声明仅提供受信的调用签名，实现由运行命令显式绑定。`check` 不需要绑定，`run` 要求为所有 extern 声明提供绑定并在执行前验证签名。检查器不通过猜测函数名决定资源行为。首批测试宿主操作如下。
 
 | 绑定 | 签名要求 | 解释执行行为 |
 | --- | --- | --- |

@@ -1,0 +1,115 @@
+use crate::syntax::*;
+use std::fmt::Write;
+
+#[derive(Clone, Debug)]
+pub struct CheckedProgram {
+    pub(crate) program: Program,
+}
+
+impl CheckedProgram {
+    pub fn function_count(&self) -> usize {
+        self.program.functions.len()
+    }
+    pub fn emit_ir(&self) -> String {
+        let mut out = String::from("; Cappu M0 checked IR v0 (experimental)\n");
+        for (id, function) in self.program.functions.iter().enumerate() {
+            write!(
+                out,
+                "{} @{}[{}](",
+                if function.body.is_some() {
+                    "fn"
+                } else {
+                    "extern"
+                },
+                function.name,
+                id
+            )
+            .unwrap();
+            for (i, param) in function.params.iter().enumerate() {
+                if i != 0 {
+                    out.push_str(", ");
+                }
+                write!(out, "%{}: {}", param.local, param.ty).unwrap();
+                if !param.consumed.is_empty() {
+                    write!(out, " consume {:?}", param.consumed).unwrap();
+                }
+            }
+            writeln!(out, ") -> {}", function.result).unwrap();
+            if let Some(body) = &function.body {
+                block(&mut out, body, 1);
+            }
+        }
+        out
+    }
+}
+
+fn expression(expr: &Expr) -> String {
+    match &expr.kind {
+        ExprKind::Unit => "unit".to_owned(),
+        ExprKind::None => "none".to_owned(),
+        ExprKind::Some(value) => format!("some({})", expression(value)),
+        ExprKind::Read { local, copy } => format!(
+            "{} %{local}",
+            match copy {
+                Some(true) => "copy",
+                Some(false) => "move",
+                None => "unreachable-read",
+            }
+        ),
+        ExprKind::Call { function, args } => format!(
+            "call @{function}({})",
+            args.iter().map(expression).collect::<Vec<_>>().join(", ")
+        ),
+        ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+    }
+}
+
+fn block(out: &mut String, body: &Block, depth: usize) {
+    let indent = "  ".repeat(depth);
+    for stmt in body {
+        match &stmt.kind {
+            StmtKind::Let {
+                name, local, value, ..
+            } => {
+                if name == "_" {
+                    writeln!(out, "{indent}discard {}", expression(value)).unwrap();
+                } else {
+                    writeln!(out, "{indent}%{local} = {}", expression(value)).unwrap();
+                }
+            }
+            StmtKind::Eval(value) => {
+                writeln!(out, "{indent}discard {}", expression(value)).unwrap();
+            }
+            StmtKind::Return(value) => {
+                writeln!(out, "{indent}return {}", expression(value)).unwrap();
+            }
+            StmtKind::Block(body) => {
+                writeln!(out, "{indent}scope {{").unwrap();
+                block(out, body, depth + 1);
+                writeln!(out, "{indent}}}").unwrap();
+            }
+            StmtKind::Match { value, arms } => {
+                writeln!(out, "{indent}match {} {{", expression(value)).unwrap();
+                for arm in arms {
+                    let label = match &arm.pattern {
+                        Pattern::Some {
+                            name: Some(_),
+                            local,
+                        } => format!("some %{local}"),
+                        Pattern::Some { name: None, .. } => "some _".to_owned(),
+                        Pattern::None => "none".to_owned(),
+                        Pattern::Wildcard => "_".to_owned(),
+                    };
+                    writeln!(
+                        out,
+                        "{indent}  {label}{}:",
+                        if arm.reachable { "" } else { " [unreachable]" }
+                    )
+                    .unwrap();
+                    block(out, &arm.body, depth + 2);
+                }
+                writeln!(out, "{indent}}}").unwrap();
+            }
+        }
+    }
+}

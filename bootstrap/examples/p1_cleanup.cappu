@@ -1,0 +1,17 @@
+linear concept Live {}
+class Ticket {}
+
+extern fn acquire() -> Option<Ticket +Live>;
+extern fn release(ticket: Ticket ~Live);
+
+fn finish(ticket: Ticket ~Live) {
+    release(ticket);
+}
+
+fn main() {
+    let pending = acquire();
+    match pending {
+        Some(ticket) => { finish(ticket); },
+        None => {},
+    }
+}

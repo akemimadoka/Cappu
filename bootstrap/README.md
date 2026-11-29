@@ -1,5 +1,57 @@
-# 种子编译器（stage 0）
+# Bootstrap 前端原型（M0）
 
-此目录预留给用宿主语言编写的首个编译器。它的任务是把 [compiler/](../compiler/) 中的源码编译成可运行的 stage 1。宿主语言、后端和构建工具均待选择。
+当前实现采用 Rust 标准库，完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR 生成与解释执行。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。
 
-首版需要支持的语言子集取决于自托管编译器实际使用的构造。遇到该子集之外的程序时应给出诊断。对已经支持的构造，接受、拒绝和运行行为以[语言规范](../docs/language-design.md)为准。
+该原型尚不生成本机代码，也没有完成将 [compiler/](../compiler/) 编译成 stage 1 的任务。物理 Option 布局、通用拥有参数转发、引用、泛型、数值精化和源码到 Coq 核心的对应均待后续实现。
+
+## 构建与测试
+
+在仓库根目录执行以下命令，产物位于 `build/stage0/`。
+
+```sh
+cargo test --workspace --offline
+cargo build --release --offline
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --offline -- -D warnings
+```
+
+没有第三方 crate 依赖。命令行程序名为 `cappu`，Windows 发布产物为 `build/stage0/release/cappu.exe`。
+
+## 运行 P1
+
+```sh
+cargo run --bin cappu -- check bootstrap/examples/p1_cleanup.cappu
+cargo run --bin cappu -- emit-ir bootstrap/examples/p1_cleanup.cappu
+cargo run --bin cappu -- run bootstrap/examples/p1_cleanup.cappu --bind acquire=issue --bind release=consume --choices 1
+cargo run --bin cappu -- run bootstrap/examples/p1_cleanup.cappu --bind acquire=issue --bind release=consume --choices 0
+```
+
+成功选择签发一张票并核销；空选择不签发票。运行结果为 JSON，列出返回值、签发记录、核销记录及实际使用的选择位数量。`p1_return.cappu` 展示把带资源的 Option 交给调用者，运行时只需 `--bind acquire=issue`。`multiple_capabilities.cappu` 展示同一资源上的两个线性能力，绑定为 `--bind reserve=issue --bind reclaim=consume`。
+
+```sh
+cargo run --bin cappu -- check bootstrap/examples/p1_leak.cappu
+cargo run --bin cappu -- check bootstrap/examples/p1_double_consume.cappu
+```
+
+这两项应分别以 `E3002` 和 `E3001` 拒绝，进程退出码为 1。运行前会检查所有源码函数，不能用某次成功轨迹跳过失败分支的所有权检查。
+
+## 命令与诊断
+
+- `check <file>` 检查整个程序，不执行宿主操作。
+- `emit-ir <file>` 输出检查后的实验性文本 IR，可见解析后的调用、局部编号、移动 / 复制及不可达臂。该文本用于审阅，尚非可独立加载的稳定字节码格式。
+- `run <file>` 检查后解释执行，支持 `--entry`、重复的 `--bind`、`--choices` 和 `--fuel`。所有 extern 声明均须提供显式且签名匹配的宿主绑定。
+- 退出码 0 表示成功，1 表示无效源码，2 表示 M0 未实现的特性或命令行 / I/O 错误，3 表示宿主配置或执行失败。源码和运行诊断包含文件、行、列及错误码。
+
+能力 / 类型名称和外部函数名均由源码决定。签发、核销与单位操作由命令显式绑定；宿主签名真实性、解释器及前端实现均在当前可信基内。测试和运行账本断言不等于 Coq 证明。
+
+## 代码入口
+
+| 文件 | 职责 |
+| --- | --- |
+| [syntax.rs](src/syntax.rs) | 带位置的 token、源码结构和解析器 |
+| [resolve.rs](src/resolve.rs) | 类型 / 能力类别、词法局部、函数调用解析与调用图检查 |
+| [check.rs](src/check.rs) | 移动、清理、变体可达性、分支汇合和输入核销承诺 |
+| [ir.rs](src/ir.rs) | 已检查程序与可审阅 IR |
+| [runtime.rs](src/runtime.rs) | 核心解释器、显式宿主绑定和资源账本 |
+| [main.rs](src/main.rs) | 命令行与诊断 |
+| [m0.rs](tests/m0.rs) | 源码正反例、全选择轨迹、账本和 CLI 验收 |

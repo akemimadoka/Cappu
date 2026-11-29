@@ -1,0 +1,248 @@
+use crate::{syntax::*, Diagnostic};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn validate_ty(ty: &Ty, types: &BTreeMap<String, DeclKind>, span: Span) -> Result<(), Diagnostic> {
+    match ty {
+        Ty::Unit => Ok(()),
+        Ty::Option(t, _) => validate_ty(t, types, span),
+        Ty::Resource(name, caps) => {
+            match types.get(name) {
+                Some(DeclKind::Class) => {}
+                Some(DeclKind::Linear) => {
+                    return Err(Diagnostic::error(
+                        "E1003",
+                        span,
+                        format!("'{name}' is a capability, not a value type"),
+                    ))
+                }
+                None => {
+                    return Err(Diagnostic::error(
+                        "E1002",
+                        span,
+                        format!("unknown type '{name}'"),
+                    ))
+                }
+            }
+            for cap in caps {
+                match types.get(cap) {
+                    Some(DeclKind::Linear) => {}
+                    Some(DeclKind::Class) => {
+                        return Err(Diagnostic::error(
+                            "E1003",
+                            span,
+                            format!("'{cap}' is a type, not a capability"),
+                        ))
+                    }
+                    None => {
+                        return Err(Diagnostic::error(
+                            "E1002",
+                            span,
+                            format!("unknown capability '{cap}'"),
+                        ))
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+struct Resolver<'a> {
+    functions: &'a BTreeMap<String, usize>,
+    types: &'a BTreeMap<String, DeclKind>,
+    scopes: Vec<BTreeMap<String, usize>>,
+    locals: Vec<(String, Span)>,
+    calls: BTreeSet<usize>,
+}
+
+impl Resolver<'_> {
+    fn find(&self, name: &str) -> Option<usize> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name).copied())
+    }
+    fn bind(&mut self, name: &str, span: Span) -> usize {
+        let local = self.locals.len();
+        self.locals.push((name.to_owned(), span));
+        self.scopes
+            .last_mut()
+            .unwrap()
+            .insert(name.to_owned(), local);
+        local
+    }
+    fn expr(&mut self, expr: &mut Expr) -> Result<(), Diagnostic> {
+        match &mut expr.kind {
+            ExprKind::Name(name) => {
+                let local = self.find(name).ok_or_else(|| {
+                    Diagnostic::error("E1002", expr.span, format!("unknown local '{name}'"))
+                })?;
+                expr.kind = ExprKind::Read { local, copy: None };
+            }
+            ExprKind::CallName { name, args } => {
+                if self.find(name).is_some() {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        expr.span,
+                        format!("local '{name}' is not callable"),
+                    ));
+                }
+                let function = *self.functions.get(name).ok_or_else(|| {
+                    Diagnostic::error("E1002", expr.span, format!("unknown function '{name}'"))
+                })?;
+                for arg in args.iter_mut() {
+                    self.expr(arg)?;
+                }
+                self.calls.insert(function);
+                expr.kind = ExprKind::Call {
+                    function,
+                    args: std::mem::take(args),
+                };
+            }
+            ExprKind::Some(value) => self.expr(value)?,
+            ExprKind::Unit | ExprKind::None => {}
+            ExprKind::Read { .. } | ExprKind::Call { .. } => unreachable!(),
+        }
+        Ok(())
+    }
+    fn block(&mut self, body: &mut Block) -> Result<(), Diagnostic> {
+        self.scopes.push(BTreeMap::new());
+        for stmt in body {
+            match &mut stmt.kind {
+                StmtKind::Let {
+                    name,
+                    local,
+                    annotation,
+                    value,
+                } => {
+                    if let Some(ty) = annotation {
+                        validate_ty(ty, self.types, stmt.span)?;
+                    }
+                    self.expr(value)?;
+                    if name != "_" {
+                        *local = self.bind(name, stmt.span);
+                    }
+                }
+                StmtKind::Eval(value) | StmtKind::Return(value) => self.expr(value)?,
+                StmtKind::Block(body) => self.block(body)?,
+                StmtKind::Match { value, arms } => {
+                    self.expr(value)?;
+                    for arm in arms {
+                        self.scopes.push(BTreeMap::new());
+                        if let Pattern::Some {
+                            name: Some(name),
+                            local,
+                        } = &mut arm.pattern
+                        {
+                            *local = self.bind(name, arm.span);
+                        }
+                        self.block(&mut arm.body)?;
+                        self.scopes.pop();
+                    }
+                }
+            }
+        }
+        self.scopes.pop();
+        Ok(())
+    }
+}
+
+fn visit(
+    node: usize,
+    graph: &[BTreeSet<usize>],
+    functions: &[Function],
+    colors: &mut [u8],
+    depth: usize,
+) -> Result<(), Diagnostic> {
+    if colors[node] == 1 {
+        return Err(Diagnostic::unsupported(
+            functions[node].span,
+            "recursive function calls are not implemented in M0",
+        ));
+    }
+    if colors[node] == 2 {
+        return Ok(());
+    }
+    if depth > 128 {
+        return Err(Diagnostic::unsupported(
+            functions[node].span,
+            "M0 call graph depth limit exceeded",
+        ));
+    }
+    colors[node] = 1;
+    for next in &graph[node] {
+        visit(*next, graph, functions, colors, depth + 1)?;
+    }
+    colors[node] = 2;
+    Ok(())
+}
+
+pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
+    let mut types = BTreeMap::new();
+    for decl in &program.types {
+        if [
+            "bool", "char", "str", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32",
+            "i64", "i128", "isize", "f32", "f64",
+        ]
+        .contains(&decl.name.as_str())
+        {
+            return Err(Diagnostic::error(
+                "E1001",
+                decl.span,
+                format!("'{}' is a reserved built-in type", decl.name),
+            ));
+        }
+        if types.insert(decl.name.clone(), decl.kind).is_some() {
+            return Err(Diagnostic::error(
+                "E1001",
+                decl.span,
+                format!("duplicate type-level name '{}'", decl.name),
+            ));
+        }
+    }
+    let mut functions = BTreeMap::new();
+    for (id, function) in program.functions.iter().enumerate() {
+        if functions.insert(function.name.clone(), id).is_some() {
+            return Err(Diagnostic::error(
+                "E1001",
+                function.span,
+                format!("duplicate function '{}'", function.name),
+            ));
+        }
+        validate_ty(&function.result, &types, function.span)?;
+        let mut params = BTreeSet::new();
+        for param in &function.params {
+            validate_ty(&param.ty, &types, param.span)?;
+            if !params.insert(&param.name) {
+                return Err(Diagnostic::error(
+                    "E1001",
+                    param.span,
+                    format!("duplicate parameter '{}'", param.name),
+                ));
+            }
+        }
+    }
+    let mut graph = Vec::new();
+    for function in program.functions.iter_mut() {
+        let mut resolver = Resolver {
+            functions: &functions,
+            types: &types,
+            scopes: vec![BTreeMap::new()],
+            locals: Vec::new(),
+            calls: BTreeSet::new(),
+        };
+        for param in &mut function.params {
+            param.local = resolver.bind(&param.name, param.span);
+        }
+        if let Some(body) = &mut function.body {
+            resolver.block(body)?;
+        }
+        function.locals = resolver.locals;
+        graph.push(resolver.calls);
+    }
+    let mut colors = vec![0; program.functions.len()];
+    for node in 0..colors.len() {
+        visit(node, &graph, &program.functions, &mut colors, 0)?;
+    }
+    Ok(())
+}

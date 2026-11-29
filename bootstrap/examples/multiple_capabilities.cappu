@@ -1,0 +1,11 @@
+linear concept Slot {}
+linear concept Mapping {}
+class Lease {}
+
+extern fn reserve() -> Lease +Slot +Mapping;
+extern fn reclaim(lease: Lease ~Slot ~Mapping);
+
+fn main() {
+    let lease = reserve();
+    reclaim(lease);
+}
