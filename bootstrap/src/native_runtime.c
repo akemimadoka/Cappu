@@ -73,6 +73,17 @@ void cp_hold(cp_context *ctx, size_t id) {
     ctx->issued[id].held = 1;
 }
 
+void cp_require_consumed(cp_context *ctx, size_t id, size_t line, size_t column) {
+    if (id >= ctx->count || !ctx->issued[id].consumed)
+        cp_fail(ctx, line, column, "E4003", "owned input consumption contract was not fulfilled");
+}
+
+void cp_require_preserved(cp_context *ctx, size_t expected, size_t actual,
+                         size_t line, size_t column) {
+    if (expected != actual || expected >= ctx->count || ctx->issued[expected].consumed)
+        cp_fail(ctx, line, column, "E4003", "owned input identity was not preserved in the return value");
+}
+
 void cp_validate(cp_context *ctx) {
     for (size_t i = 0; i < ctx->count; ++i) {
         if (ctx->issued[i].held + ctx->issued[i].consumed != 1)

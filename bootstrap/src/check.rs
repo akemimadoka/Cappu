@@ -15,6 +15,7 @@ struct ValueInfo {
 struct Env {
     slots: BTreeMap<usize, Option<ValueInfo>>,
     consumed: BTreeSet<usize>,
+    absent: BTreeSet<usize>,
 }
 
 struct Checker<'a> {
@@ -22,6 +23,7 @@ struct Checker<'a> {
     result: &'a Ty,
     locals: &'a [(String, Span)],
     required: BTreeSet<usize>,
+    preserved: BTreeSet<usize>,
     mutable_storage: BTreeMap<usize, Ty>,
     env: Env,
 }
@@ -234,17 +236,28 @@ impl Checker<'_> {
                         ),
                     ));
                 }
+                let mut forwarded = None;
+                let mut forwards_resource = false;
                 for (arg, param) in args.iter_mut().zip(&signature.params) {
                     let value = self.expr(arg, Some(&param.ty))?;
                     if !param.consumed.is_empty() {
                         if let Some(origin) = value.origin {
                             self.env.consumed.insert(origin);
                         }
+                    } else if param.ty.has_linear() {
+                        forwarded = value.origin.filter(|origin| {
+                            !self.env.absent.contains(origin) && value.ty.may_hold_linear()
+                        });
+                        forwards_resource = value.ty.must_hold_linear();
                     }
                 }
                 ValueInfo {
-                    ty: signature.result.clone(),
-                    origin: None,
+                    ty: if forwards_resource {
+                        signature.result.present()
+                    } else {
+                        signature.result.clone()
+                    },
+                    origin: forwarded,
                 }
             }
             ExprKind::Name(_) | ExprKind::CallName { .. } => {
@@ -255,10 +268,20 @@ impl Checker<'_> {
         expr.checked_ty = Some(value.ty.clone());
         Ok(value)
     }
-    fn finish_return(&self, span: Span) -> Result<(), Diagnostic> {
+    fn finish_return(&self, span: Span, result: Option<&ValueInfo>) -> Result<(), Diagnostic> {
         for (local, value) in &self.env.slots {
             if let Some(value) = value {
                 self.drop_value(value, span, &format!("'{}'", self.locals[*local].0))?;
+            }
+        }
+        for origin in &self.preserved {
+            if self.env.absent.contains(origin) {
+                continue;
+            }
+            if result.and_then(|value| value.origin) != Some(*origin)
+                || self.env.consumed.contains(origin)
+            {
+                return Err(Diagnostic::error("E3004", span, format!("owned parameter '{}' must retain its original identity in the return value", self.locals[*origin].0)));
             }
         }
         for origin in &self.required {
@@ -277,6 +300,7 @@ impl Checker<'_> {
             ));
         }
         let mut joined = a.clone();
+        joined.absent = a.absent.intersection(&b.absent).copied().collect();
         for (local, left) in &a.slots {
             let right = b.slots.get(local).expect("same lexical environment");
             if left == right {
@@ -414,8 +438,8 @@ impl Checker<'_> {
                 self.drop_value(&value, stmt.span, "expression result")?;
             }
             StmtKind::Return(value) => {
-                self.expr(value, Some(self.result))?;
-                self.finish_return(stmt.span)?;
+                let value = self.expr(value, Some(self.result))?;
+                self.finish_return(stmt.span, Some(&value))?;
                 return Ok(false);
             }
             StmtKind::Block(body) => return self.block(body),
@@ -465,6 +489,11 @@ impl Checker<'_> {
                                 self.drop_value(&payload, arm.span, "unbound Some payload")?;
                             }
                         }
+                        if tag == 2 {
+                            if let Some(origin) = value.origin {
+                                self.env.absent.insert(origin);
+                            }
+                        }
                         let normal = self.block(&mut arm.body)?;
                         if normal {
                             if let Some(local) = payload_local {
@@ -504,12 +533,39 @@ impl Checker<'_> {
 
 pub(crate) fn validate_signatures(program: &Program) -> Result<(), Diagnostic> {
     for function in &program.functions {
+        if function
+            .params
+            .iter()
+            .filter(|param| param.ty.has_linear() && param.consumed.is_empty())
+            .count()
+            > 1
+        {
+            return Err(Diagnostic::unsupported(
+                function.span,
+                "multiple preserved inputs require aggregate return routes",
+            ));
+        }
         for param in &function.params {
             match &param.ty {
-                Ty::Resource(_, caps) if !caps.is_empty() && &param.consumed != caps =>
-                    return Err(Diagnostic::unsupported(param.span, "M0 owned resource parameters must consume every input capability with ~C; forwarding signatures are not implemented")),
-                Ty::Option(_, _) if param.ty.has_linear() =>
-                    return Err(Diagnostic::unsupported(param.span, "owned Option parameters with linear payloads are not implemented in M0")),
+                Ty::Resource(_, caps) if !caps.is_empty() => {
+                    if !param.consumed.is_empty() && &param.consumed != caps {
+                        return Err(Diagnostic::unsupported(
+                            param.span,
+                            "partial capability consumption is not implemented",
+                        ));
+                    }
+                    if param.consumed.is_empty() && !function.result.has_return_leaf(&param.ty) {
+                        return Err(Diagnostic::unsupported(param.span, "preserving owned parameters need a compatible return path in this subset"));
+                    }
+                }
+                Ty::Option(_, _)
+                    if param.ty.has_linear() && !function.result.has_return_leaf(&param.ty) =>
+                {
+                    return Err(Diagnostic::unsupported(
+                        param.span,
+                        "preserving optional inputs need a compatible return path",
+                    ));
+                }
                 _ => {}
             }
         }
@@ -526,12 +582,17 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         };
         let mut env = Env::default();
         let mut required = BTreeSet::new();
+        let mut preserved = BTreeSet::new();
         for param in &function.params {
-            let origin = if param.consumed.is_empty() {
-                None
-            } else {
-                required.insert(param.local);
+            let origin = if param.ty.has_linear() {
+                if param.consumed.is_empty() {
+                    preserved.insert(param.local);
+                } else {
+                    required.insert(param.local);
+                }
                 Some(param.local)
+            } else {
+                None
             };
             env.slots.insert(
                 param.local,
@@ -546,6 +607,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             result: &function.result,
             locals: &function.locals,
             required,
+            preserved,
             mutable_storage: BTreeMap::new(),
             env,
         };
@@ -560,7 +622,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                     ),
                 ));
             }
-            checker.finish_return(function.span)?;
+            checker.finish_return(function.span, None)?;
             body.push(Stmt {
                 kind: StmtKind::Return(Expr {
                     checked_ty: Some(Ty::Unit),

@@ -1,0 +1,23 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(ticket: Ticket ~Live);
+
+fn relay(ticket: Ticket +Live) -> Ticket +Live {
+    return ticket;
+}
+
+fn discard_and_forward(old: Ticket ~Live, kept: Ticket +Live) -> Option<Ticket +Live> {
+    release(old);
+    return Some(relay(kept));
+}
+
+fn main() -> Ticket +Live {
+    let first = issue();
+    let second = issue();
+    let pending = discard_and_forward(first, second);
+    // The preserving input contract guarantees a present return payload.
+    match pending {
+        Some(ticket) => { return ticket; }
+    }
+}

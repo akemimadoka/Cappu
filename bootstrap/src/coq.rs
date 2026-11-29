@@ -692,6 +692,12 @@ pub fn emit_coq(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Str
     for function in &program.functions {
         resource_profile(&function.result, &mut resource, function.span)?;
         for param in &function.params {
+            if param.ty.has_linear() && param.consumed.is_empty() {
+                return Err(outside(
+                    param.span,
+                    "preserving owned input summaries are outside this projection",
+                ));
+            }
             resource_profile(&param.ty, &mut resource, param.span)?;
         }
         if function.params.iter().any(|p| p.ty.has_linear()) && function.result.has_linear() {

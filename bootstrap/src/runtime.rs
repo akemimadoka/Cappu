@@ -138,6 +138,7 @@ struct Frame {
     value_base: usize,
     task_base: usize,
     required: Vec<usize>,
+    preserved: Vec<usize>,
     span: Span,
 }
 
@@ -261,6 +262,7 @@ impl<'a> Vm<'a> {
         &self,
         function: usize,
         required: &[usize],
+        preserved: &[usize],
         result: &Value,
         span: Span,
     ) -> Result<(), Diagnostic> {
@@ -272,6 +274,18 @@ impl<'a> Vm<'a> {
                 "E4003",
                 span,
                 "owned input consumption contract was not fulfilled",
+            ));
+        }
+        let mut returned = Vec::new();
+        result.resources(&mut returned);
+        if !preserved.iter().all(|id| {
+            returned.iter().filter(|returned| *returned == id).count() == 1
+                && !self.consumed.contains(id)
+        }) {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "owned input identity was not preserved in the return value",
             ));
         }
         if !self.fits(result, &self.program.functions[function].result) {
@@ -563,9 +577,12 @@ impl<'a> Vm<'a> {
                         ));
                     }
                     let mut required = Vec::new();
+                    let mut preserved = Vec::new();
                     for (value, param) in args.iter().zip(&signature.params) {
                         if !param.consumed.is_empty() {
                             value.resources(&mut required);
+                        } else if param.ty.has_linear() {
+                            value.resources(&mut preserved);
                         }
                     }
                     if let Some(body) = &signature.body {
@@ -579,13 +596,14 @@ impl<'a> Vm<'a> {
                             value_base: base,
                             task_base: tasks.len(),
                             required,
+                            preserved,
                             span,
                         });
                         tasks.push(Task::MissingReturn(span));
                         tasks.push(Task::Block(body));
                     } else {
                         let result = self.host(function, args, span)?;
-                        self.check_result(function, &required, &result, span)?;
+                        self.check_result(function, &required, &preserved, &result, span)?;
                         values.push(result);
                     }
                 }
@@ -595,7 +613,13 @@ impl<'a> Vm<'a> {
                     for value in frame.slots.into_iter().flatten() {
                         self.discard(value, frame.span)?;
                     }
-                    self.check_result(frame.function, &frame.required, &result, frame.span)?;
+                    self.check_result(
+                        frame.function,
+                        &frame.required,
+                        &frame.preserved,
+                        &result,
+                        frame.span,
+                    )?;
                     tasks.truncate(frame.task_base);
                     values.truncate(frame.value_base);
                     values.push(result);

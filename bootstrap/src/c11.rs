@@ -155,9 +155,48 @@ struct Emitter<'a> {
     types: Types,
     out: String,
     temporary: usize,
+    function: usize,
 }
 
 impl Emitter<'_> {
+    fn return_contract(&mut self, value: Option<&str>) {
+        let function = &self.program.functions[self.function];
+        for param in &function.params {
+            if !param.consumed.is_empty() {
+                self.line(format!(
+                    "cp_require_consumed(ctx, v{}.id, line, column);",
+                    param.local
+                ));
+            } else if param.ty.has_linear() {
+                let mut input = format!("v{}", param.local);
+                let mut input_ty = &param.ty;
+                let mut conditions = Vec::new();
+                while let Ty::Option(inner, _) = input_ty {
+                    conditions.push(format!("{input}.tag == 1"));
+                    input.push_str(".payload.some");
+                    input_ty = inner;
+                }
+                if !conditions.is_empty() {
+                    self.line(format!("if ({}) {{", conditions.join(" && ")));
+                }
+                let mut result = value
+                    .expect("preserving input has a return path")
+                    .to_owned();
+                let mut ty = &function.result;
+                while let Ty::Option(inner, _) = ty {
+                    self.line(format!("if ({result}.tag != 1) cp_fail(ctx, line, column, \"E4003\", \"preserved input was not returned\");"));
+                    result.push_str(".payload.some");
+                    ty = inner;
+                }
+                self.line(format!(
+                    "cp_require_preserved(ctx, {input}.id, {result}.id, line, column);"
+                ));
+                if !conditions.is_empty() {
+                    self.line("}");
+                }
+            }
+        }
+    }
     fn line(&mut self, line: impl AsRef<str>) {
         self.out.push_str(line.as_ref());
         self.out.push('\n');
@@ -333,6 +372,7 @@ impl Emitter<'_> {
                 }
                 StmtKind::Return(value) => {
                     let value = self.expression(value);
+                    self.return_contract(value.as_deref());
                     self.line(match value {
                         Some(value) => format!("return {value};"),
                         None => "return;".into(),
@@ -492,12 +532,14 @@ impl CheckedProgram {
             types: Types::default(),
             out: String::new(),
             temporary: 0,
+            function: 0,
         };
         for id in 0..self.program.functions.len() {
             let signature = emitter.signature(id);
             emitter.line(format!("{signature};"));
         }
         for (id, function) in self.program.functions.iter().enumerate() {
+            emitter.function = id;
             emitter.line(format!("\n/* Cappu function {} */", function.name));
             let signature = emitter.signature(id);
             emitter.line(format!("{signature} {{\ncp_tick(ctx, line, column);"));

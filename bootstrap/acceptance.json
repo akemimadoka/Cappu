@@ -501,6 +501,46 @@
           }
         }
       ]
+    },
+    {
+      "name": "owned_forwarding",
+      "source": "bootstrap/examples/owned_forwarding.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "resource": 1
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

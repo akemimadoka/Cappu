@@ -46,6 +46,39 @@ pub enum Ty {
 }
 
 impl Ty {
+    pub fn linear_leaf(&self) -> Option<&Self> {
+        match self {
+            Self::Resource(_, caps) if !caps.is_empty() => Some(self),
+            Self::Option(inner, _) => inner.linear_leaf(),
+            _ => None,
+        }
+    }
+    pub fn has_return_leaf(&self, input: &Self) -> bool {
+        match (self.linear_leaf(), input.linear_leaf()) {
+            (Some(output), Some(input)) => output.same_shape(input),
+            _ => false,
+        }
+    }
+    pub fn must_hold_linear(&self) -> bool {
+        match self {
+            Self::Resource(_, caps) => !caps.is_empty(),
+            Self::Option(inner, cases) => cases.0 == Cases::SOME.0 && inner.must_hold_linear(),
+            _ => false,
+        }
+    }
+    pub fn may_hold_linear(&self) -> bool {
+        match self {
+            Self::Resource(_, caps) => !caps.is_empty(),
+            Self::Option(inner, cases) => cases.some() && inner.may_hold_linear(),
+            _ => false,
+        }
+    }
+    pub fn present(&self) -> Self {
+        match self {
+            Self::Option(inner, _) => Self::Option(Box::new(inner.present()), Cases::SOME),
+            _ => self.clone(),
+        }
+    }
     pub fn widened(&self) -> Self {
         match self {
             Self::Option(inner, _) => Self::Option(Box::new(inner.widened()), Cases::BOTH),
