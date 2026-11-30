@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "implementation_status": "planned",
+  "scope": "External source input for future Cappu lexer and parser components; not implemented or executed.",
+  "cases": [
+    {
+      "id": "C01",
+      "component": "lexer",
+      "source": "fn main() -> i32 { return 1 + 2 * 3; }\n",
+      "expected": {
+        "tokens": ["fn", "main", "(", ")", "->", "i32", "{", "return", "1", "+", "2", "*", "3", ";", "}"],
+        "eof_byte_offset": 39
+      }
+    },
+    {
+      "id": "C02",
+      "component": "lexer",
+      "source": "a<=b && c!=d || e>=f; x <- y; z => q;",
+      "expected": {
+        "tokens": ["a", "<=", "b", "&&", "c", "!=", "d", "||", "e", ">=", "f", ";", "x", "<-", "y", ";", "z", "=>", "q", ";"],
+        "eof_byte_offset": 37
+      }
+    },
+    {
+      "id": "C03",
+      "component": "lexer",
+      "source": "/*夏*/x\r\n/* a /* b */ c */ y",
+      "expected": {
+        "tokens": ["x", "y"],
+        "positions": [
+          {"text": "x", "byte_offset": 7, "line": 1, "column": 6},
+          {"text": "y", "byte_offset": 28, "line": 2, "column": 19}
+        ],
+        "eof_byte_offset": 29
+      }
+    },
+    {
+      "id": "C04",
+      "component": "lexer",
+      "source": "fn main() { /* open",
+      "expected": {
+        "diagnostic": "unterminated_block_comment",
+        "byte_offset": 12,
+        "line": 1,
+        "column": 13
+      }
+    },
+    {
+      "id": "C05",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 1 + 2 * 3; }",
+      "expected": {
+        "functions": [
+          {"name": "main", "params": [], "result": "i32", "body": [
+            {"return": {"binary": "+", "left": {"integer": 1}, "right": {
+              "binary": "*", "left": {"integer": 2}, "right": {"integer": 3}
+            }}}
+          ]}
+        ]
+      }
+    },
+    {
+      "id": "C06",
+      "component": "parser",
+      "source": "fn sum(a: i32, b: i32) -> i32 { return a + b; }\nfn main() -> i32 { return sum((1 + 2), 3); }",
+      "expected": {
+        "functions": [
+          {"name": "sum", "params": [{"name": "a", "type": "i32"}, {"name": "b", "type": "i32"}], "result": "i32", "body": [
+            {"return": {"binary": "+", "left": {"name": "a"}, "right": {"name": "b"}}}
+          ]},
+          {"name": "main", "params": [], "result": "i32", "body": [
+            {"return": {"call": "sum", "args": [
+              {"binary": "+", "left": {"integer": 1}, "right": {"integer": 2}}, {"integer": 3}
+            ]}}
+          ]}
+        ]
+      }
+    },
+    {
+      "id": "C07",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 1 + ; }",
+      "expected": {
+        "diagnostic": "expected_expression",
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C08",
+      "component": "parser",
+      "source": "fn main() {} 0",
+      "expected": {
+        "diagnostic": "expected_declaration",
+        "byte_offset": 13
+      }
+    }
+  ]
+}
