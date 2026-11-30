@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.13 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.14 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -309,3 +309,5 @@ Rust 的[析构入口检查](../../docs/bootstrap-destruction.md#入口检查的
 解释器已执行一组 D025 清理轨迹。两份 Coq 源码 profile 仍排除这些析构形式，清理调度、析构 Trap 与实际分配清理的源码模拟仍待建立。
 
 C11 和解释器已对照执行 D025 的受支持清理轨迹。新增固定析构示例在两份源码 profile 中均列为超出证明范围，当前清理执行、析构 Trap 和实际释放均未机械化。[析构证据](../../docs/bootstrap-destruction.md)
+
+§3.6 的 [Owned 单元素堆所有权契约](../../docs/bootstrap-owned.md)与 L73–L76 已定义。实际分配、失败时原值归宿、后备存储释放及其借用关系尚未纳入 Coq 模型。
