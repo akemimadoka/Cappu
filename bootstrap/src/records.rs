@@ -34,7 +34,7 @@ impl DerefMut for Aliases {
 }
 
 fn data_declaration(d: &TypeDecl) -> bool {
-    d.kind == DeclKind::Struct
+    matches!(d.kind, DeclKind::Struct | DeclKind::Union)
         || (d.kind == DeclKind::Class && (!d.fields.is_empty() || d.destructor.is_some()))
 }
 
@@ -45,6 +45,19 @@ pub(crate) fn nominal_instance(
     span: Span,
 ) -> Result<Arc<RecordTy>, Diagnostic> {
     context.lock().unwrap().instantiate(name, args, span)
+}
+
+pub(crate) fn contains_untagged_union(ty: &Ty) -> bool {
+    fn visit(ty: &Ty, seen: &mut BTreeSet<usize>) -> bool {
+        match ty {
+            Ty::Record(record) if seen.insert(record.id) => {
+                record.is_union || record.fields.iter().any(|field| visit(&field.ty, seen))
+            }
+            Ty::Option(inner, _) | Ty::Owned(inner) => visit(inner, seen),
+            _ => false,
+        }
+    }
+    visit(ty, &mut BTreeSet::new())
 }
 
 fn same_nominal(a: &Option<NominalIdentity>, b: &Option<NominalIdentity>) -> bool {
@@ -248,7 +261,13 @@ impl Context {
         } else {
             None
         };
-        let record = self.intern(name, fields, nominal, span)?;
+        let record = self.intern(
+            name,
+            fields,
+            nominal,
+            declaration.kind == DeclKind::Union,
+            span,
+        )?;
         self.active.remove(name);
         self.instances
             .push((name.into(), args.to_vec(), record.clone()));
@@ -259,10 +278,30 @@ impl Context {
         name: &str,
         fields: Vec<Field>,
         nominal: Option<NominalIdentity>,
+        is_union: bool,
         span: Span,
     ) -> Result<Arc<RecordTy>, Diagnostic> {
+        if is_union && fields.is_empty() {
+            return Err(Diagnostic::error(
+                "E2008",
+                span,
+                "a union requires at least one member",
+            ));
+        }
         let mut projections = BTreeMap::new();
         for (index, field) in fields.iter().enumerate() {
+            if is_union && field.embedded {
+                return Err(Diagnostic::unsupported(
+                    field.span,
+                    "union members must be declared explicitly in this subset",
+                ));
+            }
+            if is_union && crate::destruction::needs_cleanup(&field.ty) {
+                return Err(Diagnostic::unsupported(
+                    field.span,
+                    "an untagged union member with cleanup requires a proven cleanup path",
+                ));
+            }
             if projections
                 .insert(field.name.clone(), vec![index])
                 .is_some()
@@ -285,6 +324,12 @@ impl Context {
                     "only struct subobjects can be embedded in this subset",
                 ));
             };
+            if inner.is_union {
+                return Err(Diagnostic::unsupported(
+                    field.span,
+                    "an overlapping union is not an embedded struct subobject",
+                ));
+            }
             for (name, path) in &inner.projections {
                 let mut promoted = vec![index];
                 promoted.extend(path);
@@ -303,8 +348,13 @@ impl Context {
                 Diagnostic::unsupported(field.span, "field layout exceeds the target address space")
             })?);
         }
-        let layout = Layout::record(layouts).ok_or_else(|| {
-            Diagnostic::unsupported(span, "record layout exceeds the target address space")
+        let layout = if is_union {
+            Layout::union(layouts)
+        } else {
+            Layout::record(layouts)
+        }
+        .ok_or_else(|| {
+            Diagnostic::unsupported(span, "aggregate layout exceeds the target address space")
         })?;
         let argument_depth = nominal
             .as_ref()
@@ -323,7 +373,8 @@ impl Context {
             ));
         }
         let equivalent = self.canonical.iter().find(|candidate| {
-            same_nominal(&candidate.nominal, &nominal)
+            candidate.is_union == is_union
+                && same_nominal(&candidate.nominal, &nominal)
                 && candidate.fields.len() == fields.len()
                 && candidate.fields.iter().zip(&fields).all(|(a, b)| {
                     a.name == b.name && a.embedded == b.embedded && a.ty.same_shape(&b.ty)
@@ -350,6 +401,7 @@ impl Context {
             let droppable = fields.iter().all(|f| f.ty.droppable())
                 && destructor.as_ref().is_none_or(|d| d.enabled);
             let record = Arc::new(RecordTy {
+                is_union,
                 destructor,
                 parameter: None,
                 nominal: nominal.clone(),
@@ -521,7 +573,7 @@ pub fn substitute(
                 let record = context
                     .lock()
                     .unwrap()
-                    .intern(&r.name, fields, nominal, span)?;
+                    .intern(&r.name, fields, nominal, r.is_union, span)?;
                 memo.insert(r.id, record.clone());
                 Ty::Record(record)
             }

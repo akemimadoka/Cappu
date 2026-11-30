@@ -45,7 +45,45 @@ struct Checker<'a> {
 }
 
 impl Checker<'_> {
-    fn stored(&self, reference: &Reference, span: Span) -> Result<ValueInfo, Diagnostic> {
+    fn project(
+        &self,
+        root: &ValueInfo,
+        path: &[Step],
+        span: Span,
+    ) -> Result<ValueInfo, Diagnostic> {
+        let mut selected = root.clone();
+        for step in path {
+            let union = matches!(&selected.ty, Ty::Record(record) if record.is_union);
+            if self.types_only && union {
+                let (Ty::Record(record), Step::Field(index)) = (&selected.ty, step) else {
+                    unreachable!("resolved union projection");
+                };
+                selected = ValueInfo::new(record.fields[*index].ty.clone());
+            } else {
+                selected = selected
+                    .owned_projected(std::slice::from_ref(step))
+                    .map(|(value, _)| value)
+                    .ok_or_else(|| {
+                        if union {
+                            Diagnostic::error(
+                                "E3013",
+                                span,
+                                "union member is not proven active and initialized",
+                            )
+                        } else {
+                            Diagnostic::error(
+                                "E3001",
+                                span,
+                                "projected storage is unavailable or uninitialized",
+                            )
+                        }
+                    })?;
+            }
+        }
+        Ok(selected)
+    }
+
+    fn stored_unchecked(&self, reference: &Reference, span: Span) -> Result<ValueInfo, Diagnostic> {
         let root = if reference.indirect {
             self.env.storage.get(&reference.local)
         } else {
@@ -53,18 +91,24 @@ impl Checker<'_> {
                 .slots
                 .get(&reference.local)
                 .and_then(Option::as_ref)
-        };
-        root.and_then(|root| root.owned_projected(&reference.path))
-            .map(|(value, _)| value)
-            .filter(ValueInfo::initialized)
-            .ok_or_else(|| {
-                Diagnostic::error(
-                    "E3001",
-                    span,
-                    "borrowed storage is unavailable or uninitialized",
-                )
-            })
+        }
+        .ok_or_else(|| Diagnostic::error("E3001", span, "borrowed storage is unavailable"))?;
+        self.project(root, &reference.path, span)
     }
+
+    fn stored(&self, reference: &Reference, span: Span) -> Result<ValueInfo, Diagnostic> {
+        let value = self.stored_unchecked(reference, span)?;
+        if value.initialized() {
+            Ok(value)
+        } else {
+            Err(Diagnostic::error(
+                "E3001",
+                span,
+                "borrowed storage is not fully initialized",
+            ))
+        }
+    }
+
     fn write_stored(&mut self, reference: &Reference, value: ValueInfo) {
         let root = if reference.indirect {
             self.env.storage.get_mut(&reference.local)
@@ -172,7 +216,7 @@ impl Checker<'_> {
         }
         ids.iter().filter_map(|id| self.origins.get(id)).collect()
     }
-    fn invalidate(&mut self, reference: &Reference) {
+    fn invalidate(&mut self, reference: &Reference, opaque_write: bool) {
         if self.types_only || !reference.exclusive {
             return;
         }
@@ -191,10 +235,43 @@ impl Checker<'_> {
         let (mut selected, _) = root
             .owned_projected(&reference.path)
             .expect("borrowed place");
-        selected.forget_copy_facts();
+        if opaque_write {
+            selected.forget_mutation_facts();
+        } else {
+            selected.forget_copy_facts();
+        }
         root.set_owned(&reference.path, selected, true);
         root.forget_copy_facts();
     }
+    fn overlap_extent<'a>(&self, reference: &'a Reference) -> &'a [Step] {
+        let Some(root) = self
+            .env
+            .slots
+            .get(&reference.local)
+            .and_then(Option::as_ref)
+        else {
+            return &reference.path;
+        };
+        let mut ty = &root.ty;
+        if reference.indirect {
+            let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = ty else {
+                unreachable!()
+            };
+            ty = inner;
+        }
+        for (offset, step) in reference.path.iter().enumerate() {
+            ty = match (ty, step) {
+                (Ty::Record(record), Step::Field(_)) if record.is_union => {
+                    return &reference.path[..offset];
+                }
+                (Ty::Record(record), Step::Field(index)) => &record.fields[*index].ty,
+                (Ty::Owned(item), Step::HeapPayload) => item,
+                _ => unreachable!("resolved borrow path"),
+            };
+        }
+        &reference.path
+    }
+
     fn access(
         &self,
         local: usize,
@@ -207,13 +284,17 @@ impl Checker<'_> {
             return Ok(());
         }
         let target = self.canonical(local, path, indirect);
+        let extent = self.overlap_extent(&target);
         if self.active_loans().iter().any(|loan| {
             loan.id != target.id
                 && !target.parents.contains(&loan.id)
                 && loan.local == target.local
                 && loan.indirect == target.indirect
                 && (write || loan.exclusive)
-                && (loan.path.starts_with(&target.path) || target.path.starts_with(&loan.path))
+                && {
+                    let loan_extent = self.overlap_extent(loan);
+                    loan_extent.starts_with(extent) || extent.starts_with(loan_extent)
+                }
         }) {
             return Err(Diagnostic::error(
                 "E3006",
@@ -274,7 +355,8 @@ impl Checker<'_> {
             .get(&local)
             .and_then(Option::as_ref)
             .ok_or_else(|| Diagnostic::error("E3001", span, "borrow or read after move"))?;
-        if indirect {
+        let steps: Path = path.iter().copied().map(Step::Field).collect();
+        let selected = if indirect {
             let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &root.ty else {
                 unreachable!()
             };
@@ -284,20 +366,18 @@ impl Checker<'_> {
                     return self.stored(&reference, span);
                 }
             }
-            let mut ty = inner.as_ref();
-            for index in path {
-                let Ty::Record(record) = ty else {
-                    unreachable!()
-                };
-                ty = &record.fields[*index].ty;
-            }
-            Ok(ValueInfo::new(ty.clone()))
+            self.project(&ValueInfo::new(*inner.clone()), &steps, span)?
         } else {
-            root.projected(path)
-                .filter(ValueInfo::initialized)
-                .ok_or_else(|| {
-                    Diagnostic::error("E3001", span, "borrow or read of an uninitialized place")
-                })
+            self.project(root, &steps, span)?
+        };
+        if selected.initialized() {
+            Ok(selected)
+        } else {
+            Err(Diagnostic::error(
+                "E3001",
+                span,
+                "borrow or read of an uninitialized place",
+            ))
         }
     }
     fn hint(&self, expr: &Expr) -> Option<Ty> {
@@ -681,7 +761,7 @@ impl Checker<'_> {
                     let mut reference = owner.reference.expect("borrowed heap owner provenance");
                     reference.path.push(Step::HeapPayload);
                     let reference = self.register_loan(reference, *mutable);
-                    self.invalidate(&reference);
+                    self.invalidate(&reference, false);
                     result.reference = Some(reference);
                 }
                 result
@@ -751,7 +831,7 @@ impl Checker<'_> {
                 if !self.types_only {
                     let reference = self.canonical(*local, path, *indirect);
                     let reference = self.register_loan(reference, *mutable);
-                    self.invalidate(&reference);
+                    self.invalidate(&reference, false);
                     value.reference = Some(reference);
                 }
                 value
@@ -793,7 +873,8 @@ impl Checker<'_> {
             ExprKind::ReadPlace {
                 local, path, copy, ..
             } => {
-                let moving = !self.selected(*local, path, false, expr.span)?.ty.copyable();
+                let selected = self.selected(*local, path, false, expr.span)?;
+                let moving = !selected.ty.copyable();
                 let root_ty = &self.env.slots[local].as_ref().unwrap().ty;
                 crate::destruction::partial_move(root_ty, path, moving, expr.span)?;
                 self.access(*local, path, false, moving, expr.span)?;
@@ -804,16 +885,6 @@ impl Checker<'_> {
                     .and_then(Option::as_mut)
                     .ok_or_else(|| {
                         Diagnostic::error("E3001", expr.span, "field access after whole-value move")
-                    })?;
-                let selected = root
-                    .projected(path)
-                    .filter(ValueInfo::initialized)
-                    .ok_or_else(|| {
-                        Diagnostic::error(
-                            "E3001",
-                            expr.span,
-                            "field was moved or contains moved members",
-                        )
                     })?;
                 *copy = selected.ty.copyable();
                 if !*copy && !self.types_only {
@@ -848,14 +919,26 @@ impl Checker<'_> {
                         })?;
                     members.insert(index, Some(self.expr(value, Some(&field.ty))?));
                 }
-                if seen.len() != record.fields.len() {
-                    return Err(Diagnostic::error(
-                        "E2008",
-                        expr.span,
-                        "missing constructor fields",
-                    ));
+                if record.is_union {
+                    if members.len() != 1 {
+                        return Err(Diagnostic::error(
+                            "E2008",
+                            expr.span,
+                            "a union constructor initializes exactly one member",
+                        ));
+                    }
+                    let (index, member) = members.into_iter().next().unwrap();
+                    ValueInfo::union(record.clone(), index, member.unwrap())
+                } else {
+                    if seen.len() != record.fields.len() {
+                        return Err(Diagnostic::error(
+                            "E2008",
+                            expr.span,
+                            "missing constructor fields",
+                        ));
+                    }
+                    ValueInfo::record(record.clone(), members)
                 }
-                ValueInfo::record(record.clone(), members)
             }
             ExprKind::Field { value, name, path } => {
                 let loans_before = self.loans.len();
@@ -871,7 +954,20 @@ impl Checker<'_> {
                     *path = record.projections.get(name).cloned().ok_or_else(|| {
                         Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
                     })?;
-                    let selected = record.projected_type(path).clone();
+                    let steps: Path = path.iter().copied().map(Step::Field).collect();
+                    let selected = if let Some(reference) = &value.reference {
+                        let mut projected = reference.clone();
+                        projected.path.extend_from_slice(&steps);
+                        if !projected.indirect || self.env.storage.contains_key(&projected.local) {
+                            self.stored(&projected, expr.span)?.ty
+                        } else {
+                            self.project(&ValueInfo::new(*inner.clone()), &steps, expr.span)?
+                                .ty
+                        }
+                    } else {
+                        self.project(&ValueInfo::new(*inner.clone()), &steps, expr.span)?
+                            .ty
+                    };
                     crate::destruction::partial_move(inner, path, !selected.copyable(), expr.span)?;
                     self.read_borrowed(&selected, matches!(value.ty, Ty::MutRef(_)), expr.span)?;
                     self.loans.truncate(loans_before);
@@ -887,14 +983,22 @@ impl Checker<'_> {
                     *path = record.projections.get(name).cloned().ok_or_else(|| {
                         Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
                     })?;
-                    let selected = value.projected(path).expect("initialized temporary field");
+                    let steps: Path = path.iter().copied().map(Step::Field).collect();
+                    let selected = self.project(&value, &steps, expr.span)?;
+                    if !selected.initialized() {
+                        return Err(Diagnostic::error(
+                            "E3001",
+                            expr.span,
+                            "temporary field is not fully initialized",
+                        ));
+                    }
                     crate::destruction::partial_move(
                         &value.ty,
                         path,
                         !selected.ty.copyable(),
                         expr.span,
                     )?;
-                    if !selected.ty.copyable() {
+                    if !selected.ty.copyable() && !self.types_only {
                         value.take(path).expect("initialized temporary field");
                     }
                     self.drop_value(&value, expr.span, "remaining temporary fields")?;
@@ -1120,7 +1224,7 @@ impl Checker<'_> {
                     .collect::<Result<Vec<_>, Diagnostic>>()?;
                 let completed = self.loans.split_off(loans_before);
                 for loan in &completed {
-                    self.invalidate(loan);
+                    self.invalidate(loan, true);
                 }
                 let mut result = ValueInfo::new(signature.result.clone());
                 let mut storage_outputs: BTreeMap<_, _> = signature
@@ -1373,6 +1477,12 @@ impl Checker<'_> {
                     "assignment requires a local, field or reference place",
                 )
             })?;
+            let union_member = place.path.split_last().is_some_and(|(_, prefix)| {
+                matches!(
+                    self.storage_type(place.local, prefix, place.indirect),
+                    Ty::Record(record) if record.is_union
+                )
+            });
             let mut spans = place.spans;
             spans.reverse();
             stmt.kind = StmtKind::Store {
@@ -1380,6 +1490,7 @@ impl Checker<'_> {
                 path: place.path,
                 indirect: place.indirect,
                 base_spans: spans,
+                union_member,
                 value: value.clone(),
             };
         }
@@ -1435,9 +1546,44 @@ impl Checker<'_> {
                 local,
                 path,
                 indirect,
+                union_member,
                 value,
                 ..
             } => {
+                if *union_member {
+                    self.writable(*local, *indirect, stmt.span)?;
+                    let (member, prefix) = path.split_last().unwrap();
+                    if self.env.slots.get(local).and_then(Option::as_ref).is_none() {
+                        return Err(Diagnostic::error(
+                            "E3001",
+                            stmt.span,
+                            "union storage has moved",
+                        ));
+                    }
+                    let Ty::Record(record) = self.storage_type(*local, prefix, *indirect) else {
+                        unreachable!("checked union assignment");
+                    };
+                    let replacement = self.expr(value, Some(&record.fields[*member].ty))?;
+                    if !self.types_only {
+                        self.access(*local, prefix, *indirect, true, stmt.span)?;
+                        let target = self.canonical(*local, prefix, *indirect);
+                        let tracked =
+                            !target.indirect || self.env.storage.contains_key(&target.local);
+                        let old = if tracked {
+                            self.stored_unchecked(&target, stmt.span)?
+                        } else {
+                            ValueInfo::new(Ty::Record(record.clone()))
+                        };
+                        self.drop_value(&old, stmt.span, "previous union member")?;
+                        if tracked {
+                            self.write_stored(
+                                &target,
+                                ValueInfo::union(record, *member, replacement),
+                            );
+                        }
+                    }
+                    return Ok(true);
+                }
                 self.selected(*local, path, *indirect, stmt.span)?;
                 self.writable(*local, *indirect, stmt.span)?;
                 let storage = self.storage_type(*local, path, *indirect);
@@ -1641,6 +1787,14 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         for param in &function.params {
             env.slots
                 .insert(param.local, Some(ValueInfo::new(param.ty.clone())));
+            if let Ty::MutRef(inner) = &param.ty {
+                if crate::records::contains_untagged_union(inner) {
+                    // A write in this body can establish an active member
+                    // without publishing that fact at an opaque call site.
+                    env.storage
+                        .insert(param.local, ValueInfo::new(*inner.clone()));
+                }
+            }
         }
         for param in &function.storage_params {
             let Ty::MutRef(inner) = &function.params[*param].ty else {

@@ -1,0 +1,26 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(ticket: Ticket ~Live);
+
+union Word { integer: u32, other: u32 }
+union Slot { ticket: Ticket +Live, integer: usize }
+struct Holder { word: Word, slot: Slot }
+
+fn main() -> usize {
+    let mut value = Holder {
+        word: Word { integer: 7 },
+        slot: Slot { ticket: issue() },
+    };
+    let first = &value.word.integer;
+    let original = *first;
+    value.word.other = original + 5;
+    let selected = value.word.other;
+    let ticket = value.slot.ticket;
+    release(ticket);
+    value.slot.integer = 42;
+    if selected == 12 {
+        return value.slot.integer;
+    }
+    return 0;
+}

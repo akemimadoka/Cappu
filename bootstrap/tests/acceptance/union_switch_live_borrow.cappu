@@ -1,0 +1,7 @@
+union Word { first: u32, second: u32 }
+fn main() -> u32 {
+    let mut word = Word { first: 5 };
+    let view = &word.first;
+    word.second = 7;
+    return *view;
+}

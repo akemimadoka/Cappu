@@ -761,6 +761,12 @@ pub fn emit_coq(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Str
 }
 fn emit_coq_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<String, Diagnostic> {
     let mut program = parse(source)?;
+    if let Some(union) = program.types.iter().find(|d| d.kind == DeclKind::Union) {
+        return Err(outside(
+            union.span,
+            "untagged unions are outside this projection",
+        ));
+    }
     if let Some(declaration) = program.types.iter().find(|d| !d.generics.is_empty()) {
         return Err(outside(
             declaration.span,

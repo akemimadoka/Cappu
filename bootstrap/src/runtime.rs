@@ -70,6 +70,10 @@ pub enum Value {
     },
     Unit,
     Record(Vec<(String, Option<Value>)>),
+    Union {
+        active: usize,
+        member: Box<Option<Value>>,
+    },
     Boolean(bool),
     Integer(i128, IntTy),
     None,
@@ -80,13 +84,26 @@ pub enum Value {
 }
 
 impl Value {
+    fn member(&self, index: usize) -> Option<&Self> {
+        match self {
+            Self::Record(fields) => fields.get(index)?.1.as_ref(),
+            Self::Union { active, member } if *active == index => member.as_ref().as_ref(),
+            _ => None,
+        }
+    }
+
+    fn member_slot(&mut self, index: usize) -> Option<&mut Option<Self>> {
+        match self {
+            Self::Record(fields) => Some(&mut fields.get_mut(index)?.1),
+            Self::Union { active, member } if *active == index => Some(member),
+            _ => None,
+        }
+    }
+
     fn projected(&self, path: &[usize]) -> Option<&Self> {
         let mut value = self;
         for index in path {
-            let Self::Record(fields) = value else {
-                return None;
-            };
-            value = fields.get(*index)?.1.as_ref()?;
+            value = value.member(*index)?;
         }
         value.initialized().then_some(value)
     }
@@ -95,6 +112,7 @@ impl Value {
             Self::Record(fields) => fields
                 .iter()
                 .all(|(_, value)| value.as_ref().is_some_and(Self::initialized)),
+            Self::Union { member, .. } => member.as_ref().as_ref().is_some_and(Self::initialized),
             Self::Some(inner) => inner.initialized(),
             _ => true,
         }
@@ -107,14 +125,16 @@ impl Value {
     ) -> Result<Self, Diagnostic> {
         let mut slot = slot;
         for index in path {
-            let Some(Self::Record(fields)) = slot else {
-                return Err(Diagnostic::runtime(
-                    "E4003",
-                    span,
-                    "projection from a moved place",
-                ));
-            };
-            slot = &mut fields[*index].1;
+            slot = slot
+                .as_mut()
+                .and_then(|value| value.member_slot(*index))
+                .ok_or_else(|| {
+                    Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "projection from a moved place or inactive union member",
+                    )
+                })?;
         }
         let value = slot
             .as_ref()
@@ -143,6 +163,7 @@ impl Value {
             Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Reference { mutable, .. } => !mutable,
             Self::Some(value) => value.copyable(),
+            Self::Union { member, .. } => member.as_ref().as_ref().is_some_and(Self::copyable),
             Self::Resource(_) | Self::HeapSlot(_) | Self::HeapOwned(_) => false,
         }
     }
@@ -205,6 +226,9 @@ impl Outcome {
                 Value::Integer(value, _) => value.to_string(),
                 Value::None => "{\"None\":true}".to_owned(),
                 Value::Some(inner) => format!("{{\"Some\":{}}}", render_value(inner)),
+                Value::Union { .. } => {
+                    unreachable!("untagged unions cannot escape the entry result")
+                }
                 Value::HeapSlot(_) | Value::HeapOwned(_) => {
                     unreachable!("private heap owners cannot escape the entry result")
                 }
@@ -431,7 +455,7 @@ impl<'a> Vm<'a> {
     fn reference_path<'f>(&'f self, mut value: &'f Value, path: &[Step]) -> Option<&'f Value> {
         for step in path {
             value = match (step, value) {
-                (Step::Field(index), Value::Record(fields)) => fields.get(*index)?.1.as_ref()?,
+                (Step::Field(index), place) => place.member(*index)?,
                 (Step::HeapPayload, Value::HeapOwned(id)) => {
                     self.heap_slots.get(id)?.payload.as_ref()?
                 }
@@ -447,6 +471,7 @@ impl<'a> Vm<'a> {
         owner: usize,
         local: usize,
         path: &[Step],
+        require_initialized: bool,
     ) -> Option<&'f mut Value> {
         let root = frames
             .iter_mut()
@@ -469,12 +494,12 @@ impl<'a> Vm<'a> {
                 (root, path)
             };
         for step in fields {
-            let (Step::Field(index), Value::Record(fields)) = (step, value) else {
+            let Step::Field(index) = step else {
                 return None;
             };
-            value = fields.get_mut(*index)?.1.as_mut()?;
+            value = value.member_slot(*index)?.as_mut()?;
         }
-        value.initialized().then_some(value)
+        (!require_initialized || value.initialized()).then_some(value)
     }
 
     fn tick(&mut self, span: Span) -> Result<(), Diagnostic> {
@@ -603,6 +628,11 @@ impl<'a> Vm<'a> {
                 .for_each(|value| self.resources(value, out)),
             Value::Resource(id) => out.push(*id),
             Value::Some(value) => self.resources(value, out),
+            Value::Union { member, .. } => {
+                if let Some(value) = member.as_ref() {
+                    self.resources(value, out);
+                }
+            }
             Value::HeapOwned(id) => {
                 if let Some(payload) = self
                     .heap_slots
@@ -635,7 +665,15 @@ impl<'a> Vm<'a> {
                     }
                 })
             }
-            (Value::Record(values), Ty::Record(record)) => {
+            (Value::Union { active, member }, Ty::Record(record)) if record.is_union => {
+                record.fields.get(*active).is_some_and(|field| {
+                    member
+                        .as_ref()
+                        .as_ref()
+                        .is_some_and(|value| self.fits(value, &field.ty, frames))
+                })
+            }
+            (Value::Record(values), Ty::Record(record)) if !record.is_union => {
                 values.len() == record.fields.len()
                     && values
                         .iter()
@@ -1034,6 +1072,12 @@ impl<'a> Vm<'a> {
                     values.push(Value::Some(Box::new(value)));
                 }
                 Task::BuildRecord(record, fields) => {
+                    if record.is_union {
+                        let active = record.projections[&fields[0].0][0];
+                        let member = Box::new(Some(values.pop().unwrap()));
+                        values.push(Value::Union { active, member });
+                        continue;
+                    }
                     let base = values.len() - fields.len();
                     let mut inputs: Vec<_> = values.split_off(base).into_iter().map(Some).collect();
                     let result = record
@@ -1083,7 +1127,7 @@ impl<'a> Vm<'a> {
                         ));
                     };
                     let slot = self
-                        .reference_mut(&mut frames, frame, local, &path)
+                        .reference_mut(&mut frames, frame, local, &path, true)
                         .ok_or_else(|| {
                             Diagnostic::runtime("E4003", span, "replace target is uninitialized")
                         })?;
@@ -1595,6 +1639,7 @@ impl<'a> Vm<'a> {
                         path,
                         indirect,
                         base_spans,
+                        union_member,
                         ..
                     } = &stmt.kind
                     else {
@@ -1621,9 +1666,28 @@ impl<'a> Vm<'a> {
                     } else {
                         (frames.last().unwrap().id, *local, Vec::new())
                     };
+                    let value = values.pop().unwrap();
+                    if *union_member {
+                        let (active, prefix) = path.split_last().unwrap();
+                        selected_path.extend(prefix.iter().copied().map(Step::Field));
+                        let selected = self
+                            .reference_mut(&mut frames, owner, slot, &selected_path, false)
+                            .ok_or_else(|| {
+                                Diagnostic::runtime("E4003", stmt.span, "invalid union storage")
+                            })?;
+                        let old = std::mem::replace(
+                            selected,
+                            Value::Union {
+                                active: *active,
+                                member: Box::new(Some(value)),
+                            },
+                        );
+                        self.discard(old, stmt.span)?;
+                        continue;
+                    }
                     selected_path.extend(path.iter().copied().map(Step::Field));
                     let selected = self
-                        .reference_mut(&mut frames, owner, slot, &selected_path)
+                        .reference_mut(&mut frames, owner, slot, &selected_path, true)
                         .ok_or_else(|| {
                             Diagnostic::runtime(
                                 "E4003",
@@ -1638,7 +1702,7 @@ impl<'a> Vm<'a> {
                             "replacement of a non-Copy borrowed value",
                         ));
                     }
-                    let old = std::mem::replace(selected, values.pop().unwrap());
+                    let old = std::mem::replace(selected, value);
                     self.discard(old, stmt.span)?;
                 }
                 Task::If(then_body, else_body) => {

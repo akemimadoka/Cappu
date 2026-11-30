@@ -48,7 +48,9 @@ fn validate_ty_once(
         Ty::Resource(name, caps) => {
             match types.get(name) {
                 Some(DeclKind::Class) => {}
-                Some(DeclKind::Struct) => unreachable!("aliases expanded before validation"),
+                Some(DeclKind::Struct | DeclKind::Union) => {
+                    unreachable!("aliases expanded before validation")
+                }
                 Some(DeclKind::Linear) => {
                     return Err(Diagnostic::error(
                         "E1003",
@@ -67,7 +69,7 @@ fn validate_ty_once(
             for cap in caps {
                 match types.get(cap) {
                     Some(DeclKind::Linear) => {}
-                    Some(DeclKind::Class | DeclKind::Struct) => {
+                    Some(DeclKind::Class | DeclKind::Struct | DeclKind::Union) => {
                         return Err(Diagnostic::error(
                             "E1003",
                             span,

@@ -100,6 +100,12 @@ pub(crate) fn leaves(
             leaves(item, path, out, span)?;
             path.pop();
         }
+        Ty::Record(record) if record.is_union => {
+            return Err(Diagnostic::unsupported(
+                span,
+                "linear union parameters need a public active-member ownership summary",
+            ));
+        }
         Ty::Record(record) => {
             for (index, field) in record.fields.iter().enumerate() {
                 path.push(Step::Field(index));
@@ -124,6 +130,12 @@ fn path(ty: &Ty, named: &NamedPath) -> Result<(Path, Ty), Diagnostic> {
             Ty::Owned(item) if segment == "payload" => {
                 resolved.push(Step::HeapPayload);
                 ty = item;
+            }
+            Ty::Record(record) if record.is_union => {
+                return Err(Diagnostic::unsupported(
+                    named.span,
+                    "linear union routes need a public active-member ownership summary",
+                ));
             }
             Ty::Record(record) => {
                 let indices = record.projections.get(segment).ok_or_else(|| {

@@ -56,6 +56,7 @@ pub fn validate_parameters(parameters: &[GenericParam]) -> Result<(), Diagnostic
 pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
     let linear = p.bound == Bound::Any;
     Arc::new(RecordTy {
+        is_union: false,
         destructor: None,
         nominal: None,
         parameter: Some(p.clone()),
@@ -119,6 +120,7 @@ fn unify(
         (Ty::Record(p), Ty::Record(a))
             if p.nominal.is_none()
                 && a.nominal.is_none()
+                && p.is_union == a.is_union
                 && p.fields.len() == a.fields.len()
                 && seen.insert((p.id, a.id)) =>
         {

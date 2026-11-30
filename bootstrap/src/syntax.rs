@@ -194,6 +194,7 @@ impl std::fmt::Display for Ty {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeclKind {
     Struct,
+    Union,
     Class,
     Linear,
 }
@@ -208,6 +209,7 @@ pub struct Field {
 
 #[derive(Clone, Debug)]
 pub struct RecordTy {
+    pub is_union: bool,
     pub destructor: Option<DestructorInstance>,
     pub nominal: Option<NominalIdentity>,
     pub parameter: Option<GenericParam>,
@@ -360,6 +362,7 @@ pub enum StmtKind {
         path: Vec<usize>,
         indirect: bool,
         base_spans: Vec<Span>,
+        union_member: bool,
         value: Expr,
     },
     If {
@@ -1521,7 +1524,13 @@ impl Parser {
         };
         while !self.is("") {
             let span = self.token().span;
-            if self.take("struct") {
+            if self.is("struct") || self.is("union") {
+                let kind = if self.take("union") {
+                    DeclKind::Union
+                } else {
+                    self.expect("struct")?;
+                    DeclKind::Struct
+                };
                 let name = self.name()?;
                 let generics = self.generic_params(false, span)?;
                 let (fields, _) = self.fields(false)?;
@@ -1529,7 +1538,7 @@ impl Parser {
                 program.types.push(TypeDecl {
                     destructor: None,
                     name,
-                    kind: DeclKind::Struct,
+                    kind,
                     generics,
                     fields,
                     span,
@@ -1645,8 +1654,8 @@ impl Parser {
                 continue;
             }
             if [
-                "struct", "union", "enum", "concept", "state", "pure", "ghost", "mixin", "using",
-                "pub", "unsafe", "module", "import",
+                "enum", "concept", "state", "pure", "ghost", "mixin", "using", "pub", "unsafe",
+                "module", "import",
             ]
             .contains(&self.token().text.as_str())
             {

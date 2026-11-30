@@ -57,7 +57,10 @@ impl Emitter<'_> {
     // Keep checked source types distinct from capability-erased physical types.
     // Sharing one helper per type avoids expanding shared record DAGs.
     fn check_name(&mut self, ty: &Ty) -> Option<String> {
-        if !ty.has_storage() || (ty.copyable() && !matches!(ty, Ty::SharedRef(_) | Ty::MutRef(_))) {
+        if matches!(ty, Ty::Record(record) if record.is_union)
+            || !ty.has_storage()
+            || (ty.copyable() && !matches!(ty, Ty::SharedRef(_) | Ty::MutRef(_)))
+        {
             return None;
         }
         if let Some(id) = self.cap_checks.iter().position(|(known, _)| known == ty) {
@@ -429,11 +432,15 @@ impl Emitter<'_> {
                         .fields
                         .iter()
                         .enumerate()
-                        .filter(|(_, field)| field.ty.has_storage())
-                        .map(|(index, field)| format!(".f{index} = {}", values[&field.name]))
+                        .filter_map(|(index, field)| {
+                            values
+                                .get(&field.name)
+                                .map(|value| format!(".f{index} = {value}"))
+                        })
                         .collect::<Vec<_>>()
                         .join(", ");
-                    Some(self.temporary(ty, &format!("({name}){{{fields}}}")))
+                    let initializer = if fields.is_empty() { "0" } else { &fields };
+                    Some(self.temporary(ty, &format!("({name}){{{initializer}}}")))
                 }
             }
             ExprKind::Field { value, path, .. } => {
@@ -596,6 +603,7 @@ impl Emitter<'_> {
                     indirect,
                     base_spans,
                     value,
+                    ..
                 } => {
                     let (value, cleanup) = self.full_expression(value);
                     self.finish_expression(&cleanup);

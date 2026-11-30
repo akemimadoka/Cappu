@@ -36,6 +36,13 @@ pub(crate) fn owns_heap(ty: &Ty) -> bool {
 /// An entry result is rendered and the execution context then ends. A live
 /// heap owner cannot be transferred through that observation-only interface.
 pub(crate) fn check_entry_result(ty: &Ty, span: Span) -> Result<(), Diagnostic> {
+    if crate::records::contains_untagged_union(ty) {
+        return Err(Diagnostic::runtime(
+            "E4001",
+            span,
+            "entry result cannot display an untagged union without an active-member contract",
+        ));
+    }
     if owns_heap(ty) {
         return Err(Diagnostic::runtime(
             "E4001",

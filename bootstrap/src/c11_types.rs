@@ -19,10 +19,11 @@ enum Repr {
     MutRef(String),
     Option { inner: String, stored: bool },
     Record(Vec<CField>),
+    Union(Vec<CField>),
 }
 impl Repr {
     fn stored(&self) -> bool {
-        !matches!(self, Self::Record(fields) if fields.iter().all(|field| !field.stored))
+        !matches!(self, Self::Record(fields) | Self::Union(fields) if fields.iter().all(|field| !field.stored))
     }
 }
 
@@ -60,7 +61,12 @@ impl Types {
                         stored: field.ty.has_storage(),
                     })
                     .collect();
-                let name = self.intern(Repr::Record(fields));
+                let repr = if record.is_union {
+                    Repr::Union(fields)
+                } else {
+                    Repr::Record(fields)
+                };
+                let name = self.intern(repr);
                 self.records.insert(record.id, name.clone());
                 self.layouts
                     .insert(record.id, (name.clone(), record.clone()));
@@ -115,10 +121,11 @@ impl Types {
                 Repr::Option { stored: false, .. } => writeln!(out, "typedef struct {{ uint8_t tag; }} cp_t{id};").unwrap(),
                 Repr::Option { inner, stored: true } =>
                     writeln!(out, "typedef struct {{ uint8_t tag; union {{ {inner} some; }} payload; }} cp_t{id};").unwrap(),
-                Repr::Record(fields) => {
+                Repr::Record(fields) | Repr::Union(fields) => {
                     if !repr.stored() { writeln!(out, "typedef void cp_t{id};").unwrap(); }
                     else {
-                        writeln!(out, "typedef struct {{").unwrap();
+                        let kind = if matches!(repr, Repr::Union(_)) { "union" } else { "struct" };
+                        writeln!(out, "typedef {kind} {{").unwrap();
                         for (field, member) in fields.iter().enumerate().filter(|(_, member)| member.stored) {
                             writeln!(out, "{} f{field};", member.ty).unwrap();
                         }
@@ -132,15 +139,16 @@ impl Types {
             .values()
             .filter(|(_, record)| record.layout.size != 0)
         {
+            let kind = if record.is_union { "union" } else { "struct" };
             writeln!(
                 out,
-                "_Static_assert(sizeof({name}) == {}, \"Cappu struct size mismatch\");",
+                "_Static_assert(sizeof({name}) == {}, \"Cappu {kind} size mismatch\");",
                 record.layout.size
             )
             .unwrap();
             writeln!(
                 out,
-                "_Static_assert(_Alignof({name}) == {}, \"Cappu struct alignment mismatch\");",
+                "_Static_assert(_Alignof({name}) == {}, \"Cappu {kind} alignment mismatch\");",
                 record.layout.align
             )
             .unwrap();
@@ -198,6 +206,12 @@ impl Types {
                         out.push_str(
                             "} else cp_fail(ctx, 1, 1, \"E4003\", \"invalid Option tag\");\n",
                         );
+                    }
+                    Repr::Union(_) => {
+                        if repr.stored() {
+                            out.push_str("(void)value;\n");
+                        }
+                        out.push_str("cp_fail(ctx, 1, 1, \"E4003\", \"untagged union cannot escape the entry result\");\n");
                     }
                     Repr::Record(fields) => {
                         if repr.stored() {

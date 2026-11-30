@@ -1,0 +1,5 @@
+union Word { first: u32, second: u32 }
+fn main() -> u32 {
+    let word = Word { first: 5 };
+    return word.second;
+}

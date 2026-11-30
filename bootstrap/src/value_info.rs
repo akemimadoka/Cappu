@@ -15,6 +15,10 @@ enum Content {
     #[default]
     Declared,
     Fields(BTreeMap<usize, Option<ValueInfo>>),
+    Union {
+        members: BTreeMap<usize, ValueInfo>,
+        maybe_uninitialized: bool,
+    },
     Payload(Box<ValueInfo>),
 }
 
@@ -46,6 +50,24 @@ impl ValueInfo {
             content: Content::Fields(fields),
         }
     }
+    pub fn union(record: Arc<RecordTy>, index: usize, member: Self) -> Self {
+        let content =
+            if record.fields.len() == 1 && member == Self::new(record.fields[0].ty.clone()) {
+                Content::Declared
+            } else {
+                Content::Union {
+                    members: BTreeMap::from([(index, member)]),
+                    maybe_uninitialized: false,
+                }
+            };
+        Self {
+            ty: Ty::Record(record),
+            origin: None,
+            reference: None,
+            content,
+        }
+    }
+
     pub fn some(inner: Self) -> Self {
         Self {
             ty: Ty::Option(Box::new(inner.ty.clone()), Cases::SOME),
@@ -79,7 +101,7 @@ impl ValueInfo {
         match &self.content {
             Content::Payload(value) => *value.clone(),
             Content::Declared => Self::with_origin(*inner.clone(), self.origin),
-            Content::Fields(_) => unreachable!(),
+            Content::Fields(_) | Content::Union { .. } => unreachable!(),
         }
     }
     pub fn owned_projected(&self, path: &[Step]) -> Option<(Self, bool)> {
@@ -124,6 +146,12 @@ impl ValueInfo {
             Step::Field(index) => {
                 let mut field = self.field(*index).expect("initialized input field");
                 field.set_owned(tail, value, present);
+                if let Ty::Record(record) = &self.ty {
+                    if record.is_union {
+                        *self = Self::union(record.clone(), *index, field);
+                        return;
+                    }
+                }
                 if !matches!(self.content, Content::Fields(_)) {
                     self.content = Content::Fields(BTreeMap::new());
                 }
@@ -145,6 +173,11 @@ impl ValueInfo {
                     origins.extend(field.origins());
                 }
             }
+            Content::Union { members, .. } => {
+                for member in members.values() {
+                    origins.extend(member.origins());
+                }
+            }
             Content::Payload(inner) => origins.extend(inner.origins()),
             Content::Declared => {}
         }
@@ -156,6 +189,10 @@ impl ValueInfo {
             Content::Fields(fields) => fields
                 .values()
                 .all(|field| field.as_ref().is_some_and(Self::initialized)),
+            Content::Union {
+                members,
+                maybe_uninitialized,
+            } => !maybe_uninitialized && members.values().all(Self::initialized),
             Content::Payload(inner) => inner.initialized(),
         }
     }
@@ -181,6 +218,7 @@ impl ValueInfo {
                     )
                 })
             }
+            Content::Union { members, .. } => members.values().all(Self::droppable),
             Content::Payload(inner) => inner.droppable(),
         }
     }
@@ -188,6 +226,18 @@ impl ValueInfo {
         let Ty::Record(record) = &self.ty else {
             unreachable!("checked field path")
         };
+        if record.is_union {
+            return match &self.content {
+                Content::Union {
+                    members,
+                    maybe_uninitialized: false,
+                } if members.len() == 1 => members.get(&index).cloned(),
+                Content::Declared if record.fields.len() == 1 && index == 0 => {
+                    Some(Self::new(record.fields[index].ty.clone()))
+                }
+                _ => None,
+            };
+        }
         if let Content::Fields(fields) = &self.content {
             if let Some(value) = fields.get(&index) {
                 return value.clone();
@@ -204,46 +254,72 @@ impl ValueInfo {
     /// A mutable call may change Copy data, but cannot erase the identity or
     /// known absence of resource-bearing fields in this fixed-storage subset.
     pub fn forget_copy_facts(&mut self) {
-        if self.ty.copyable() {
-            *self = Self::new(self.ty.widened());
-        } else {
-            match &mut self.content {
-                Content::Fields(fields) => {
-                    for field in fields.values_mut().flatten() {
-                        field.forget_copy_facts();
+        self.forget_facts(false);
+    }
+
+    pub fn forget_mutation_facts(&mut self) {
+        self.forget_facts(true);
+    }
+
+    fn forget_facts(&mut self, opaque_write: bool) {
+        match &mut self.content {
+            Content::Union { members, .. } => {
+                if opaque_write && !self.ty.has_linear() {
+                    self.content = Content::Declared;
+                } else {
+                    for member in members.values_mut() {
+                        member.forget_facts(opaque_write);
                     }
-                    let Ty::Record(record) = &self.ty else {
-                        unreachable!()
-                    };
-                    // Explicit default fields and lazy defaults denote the
-                    // same storage state. Keep moved slots, resource origins
-                    // and known optional payloads, but canonicalize defaults
-                    // so a Copy field store does not change a loop's shape.
-                    fields.retain(|index, field| {
-                        field.as_ref().is_none_or(|field| {
-                            *field != Self::new(record.fields[*index].ty.clone())
-                        })
-                    });
-                    if fields.is_empty() {
+                }
+            }
+            Content::Fields(fields) => {
+                for field in fields.values_mut().flatten() {
+                    field.forget_facts(opaque_write);
+                }
+                let Ty::Record(record) = &self.ty else {
+                    unreachable!()
+                };
+                // Explicit default fields and lazy defaults denote the same
+                // storage, so normalize after updates and at loop backedges.
+                fields.retain(|index, field| {
+                    field
+                        .as_ref()
+                        .is_none_or(|field| *field != Self::new(record.fields[*index].ty.clone()))
+                });
+                if fields.is_empty() {
+                    self.content = Content::Declared;
+                }
+            }
+            _ if self.ty.copyable() => *self = Self::new(self.ty.widened()),
+            Content::Payload(payload) => {
+                payload.forget_facts(opaque_write);
+                if let Ty::Owned(item) = &self.ty {
+                    if **payload == Self::new(*item.clone()) {
                         self.content = Content::Declared;
                     }
                 }
-                Content::Payload(payload) => {
-                    payload.forget_copy_facts();
-                    if let Ty::Owned(item) = &self.ty {
-                        if **payload == Self::new(*item.clone()) {
-                            self.content = Content::Declared;
-                        }
-                    }
-                }
-                Content::Declared => {}
             }
+            Content::Declared => {}
         }
     }
     /// Remove only the selected member. Ancestors and siblings remain owned.
     pub fn take(&mut self, path: &[usize]) -> Option<Self> {
         let (index, tail) = path.split_first()?;
         let mut value = self.field(*index)?;
+        if let Ty::Record(record) = &self.ty {
+            if record.is_union {
+                if tail.is_empty() {
+                    self.content = Content::Union {
+                        members: BTreeMap::new(),
+                        maybe_uninitialized: true,
+                    };
+                    return Some(value);
+                }
+                let selected = value.take(tail)?;
+                *self = Self::union(record.clone(), *index, value);
+                return Some(selected);
+            }
+        }
         let (selected, replacement) = if tail.is_empty() {
             (value, None)
         } else {
@@ -259,6 +335,25 @@ impl ValueInfo {
         fields.insert(*index, replacement);
         Some(selected)
     }
+    fn union_choices(&self, record: &RecordTy) -> (BTreeMap<usize, Self>, bool) {
+        match &self.content {
+            Content::Union {
+                members,
+                maybe_uninitialized,
+            } => (members.clone(), *maybe_uninitialized),
+            Content::Declared => (
+                record
+                    .fields
+                    .iter()
+                    .enumerate()
+                    .map(|(index, field)| (index, Self::new(field.ty.clone())))
+                    .collect(),
+                false,
+            ),
+            _ => unreachable!("union storage"),
+        }
+    }
+
     pub fn join_slot(a: &Option<Self>, b: &Option<Self>) -> Option<Option<Self>> {
         if a == b {
             return Some(a.clone());
@@ -269,6 +364,27 @@ impl ValueInfo {
                 let Ty::Record(record) = &a.ty else {
                     return None;
                 };
+                if record.is_union {
+                    let (mut members, a_uninitialized) = a.union_choices(record);
+                    let (other, b_uninitialized) = b.union_choices(record);
+                    for (index, value) in other {
+                        if let Some(previous) = members.remove(&index) {
+                            let merged = Self::join_slot(&Some(previous), &Some(value))??;
+                            members.insert(index, merged);
+                        } else {
+                            members.insert(index, value);
+                        }
+                    }
+                    return Some(Some(Self {
+                        ty: a.ty.clone(),
+                        origin: None,
+                        reference: None,
+                        content: Content::Union {
+                            members,
+                            maybe_uninitialized: a_uninitialized || b_uninitialized,
+                        },
+                    }));
+                }
                 let keys: std::collections::BTreeSet<_> = [&a.content, &b.content]
                     .into_iter()
                     .filter_map(|content| match content {

@@ -47,6 +47,16 @@ impl Layout {
             }
         }
     }
+    pub fn union(fields: impl IntoIterator<Item = Layout>) -> Option<Self> {
+        let mut result = Self::scalar(0, 1);
+        for field in fields {
+            result.align = result.align.max(field.align);
+            result.size = result.size.max(field.size);
+            result.offsets.push(0);
+        }
+        result.size = round(result.size, result.align)?;
+        Some(result)
+    }
     pub fn record(fields: impl IntoIterator<Item = Layout>) -> Option<Self> {
         let mut result = Self::scalar(0, 1);
         for field in fields {

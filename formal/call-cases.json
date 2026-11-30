@@ -22,6 +22,7 @@
     {"name": "deterministic_destruction_boundary", "source": "bootstrap/examples/destruction.cappu", "frontend": true, "bindings": {"issue_outer": "issue", "issue_inner": "issue", "release_outer": "consume", "release_inner": "consume"}, "projectable": false},
     {"name": "heap_storage_boundary", "source": "bootstrap/tests/coq/heap_storage_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
     {"name": "heap_owned_boundary", "source": "bootstrap/tests/coq/heap_owned_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
-    {"name": "owned_borrow_boundary", "source": "bootstrap/tests/coq/owned_borrow_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false}
+    {"name": "owned_borrow_boundary", "source": "bootstrap/tests/coq/owned_borrow_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
+    {"name": "untagged_union_boundary", "source": "bootstrap/tests/coq/untagged_union_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false}
   ]
 }

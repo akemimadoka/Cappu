@@ -1684,6 +1684,56 @@
       "source": "bootstrap/tests/acceptance/owned_borrow_live_take.cappu",
       "decision": "invalid",
       "diagnostic": "E3006"
+    },
+    {
+      "name": "untagged_union_take_and_switch",
+      "source": "bootstrap/examples/untagged_union.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "untagged_union_wrong_member",
+      "source": "bootstrap/tests/acceptance/union_wrong_member.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3013"
+    },
+    {
+      "name": "untagged_union_switch_live_borrow",
+      "source": "bootstrap/tests/acceptance/union_switch_live_borrow.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3006"
     }
   ]
 }
