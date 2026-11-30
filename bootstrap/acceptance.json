@@ -1734,6 +1734,26 @@
       "source": "bootstrap/tests/acceptance/union_switch_live_borrow.cappu",
       "decision": "invalid",
       "diagnostic": "E3006"
+    },
+    {
+      "name": "closed_module_project",
+      "source": "bootstrap/examples/module_project/cappu.toml",
+      "decision": "accepted",
+      "bindings": {},
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

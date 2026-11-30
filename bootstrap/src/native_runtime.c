@@ -28,10 +28,14 @@ typedef struct {
     size_t cap_event_count, cap_event_capacity;
 } cp_context;
 
+void cp_source_at(const char **source, size_t *line);
+
 _Noreturn void cp_fail(cp_context *ctx, size_t line, size_t column,
                        const char *code, const char *message) {
+    const char *source = ctx->source;
+    cp_source_at(&source, &line);
     fprintf(stderr, "%s:%zu:%zu: error[%s]: %s\n",
-            ctx->source, line, column, code, message);
+            source, line, column, code, message);
     exit(3);
 }
 

@@ -1830,18 +1830,13 @@ impl CheckedProgram {
         events: &mut Vec<RuntimeEvent>,
     ) -> Result<Outcome, Diagnostic> {
         validate_bindings(&self.program, &config.bindings)?;
-        let id = self
-            .program
-            .functions
-            .iter()
-            .position(|f| f.name == entry)
-            .ok_or_else(|| {
-                Diagnostic::runtime(
-                    "E4001",
-                    Span::default(),
-                    format!("unknown entry function '{entry}'"),
-                )
-            })?;
+        let id = self.entry_index(entry).ok_or_else(|| {
+            Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("unknown entry function '{entry}'"),
+            )
+        })?;
         if !self.program.functions[id].params.is_empty() {
             return Err(Diagnostic::runtime(
                 "E4001",

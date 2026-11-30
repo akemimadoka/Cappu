@@ -1,13 +1,18 @@
 use cappu_bootstrap::{
     compile, emit_call_coq, emit_coq,
     native::BuildConfig,
+    project::compile_project,
     runtime::{Config, HeapOptions, HostOp},
     Category, Diagnostic,
 };
-use std::{env, fs, path::PathBuf, process::ExitCode};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 const USAGE: &str = "Cappu bootstrap (M0 + M1 data/control)\n\
-Usage: cappu check <file.cappu>\n\
+Usage: cappu check <file.cappu | cappu.toml>\n\
        cappu emit-ir <file.cappu>\n\
        cappu emit-c <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe]\n\
        cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit|observe] [--cc path] [--cc-arg arg]\n\
@@ -142,7 +147,40 @@ fn run() -> Result<ExitCode, String> {
     if command == "build" && output.is_none() {
         return Err("build requires -o <executable>".into());
     }
-    let source = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let project_input = Path::new(path)
+        .file_name()
+        .is_some_and(|name| name == "cappu.toml");
+    if project_input && ["emit-coq", "emit-coq-calls"].contains(&command) {
+        return Ok(report(
+            path,
+            "",
+            &Diagnostic {
+                category: Category::Unsupported,
+                code: "E0002",
+                span: Default::default(),
+                message: "project modules are outside the single-source Coq profiles".into(),
+            },
+        ));
+    }
+    let project = if project_input {
+        match compile_project(Path::new(path)) {
+            Ok(project) => Some(project),
+            Err(error) => {
+                return Ok(report(
+                    &error.path.to_string_lossy(),
+                    &error.text,
+                    &error.diagnostic,
+                ))
+            }
+        }
+    } else {
+        None
+    };
+    let source = if project_input {
+        String::new()
+    } else {
+        fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?
+    };
     if ["emit-coq", "emit-coq-calls"].contains(&command) {
         let exported = if command == "emit-coq" {
             emit_coq(&source, &config.bindings)
@@ -157,26 +195,62 @@ fn run() -> Result<ExitCode, String> {
             Err(error) => Ok(report(path, &source, &error)),
         };
     }
-    let program = match compile(&source) {
-        Ok(program) => program,
-        Err(error) => return Ok(report(path, &source, &error)),
+    let single;
+    let program = if let Some(project) = &project {
+        &project.program
+    } else {
+        single = match compile(&source) {
+            Ok(program) => program,
+            Err(error) => return Ok(report(path, &source, &error)),
+        };
+        &single
+    };
+    let diagnostic = |error: Diagnostic| {
+        if let Some(location) = project
+            .as_ref()
+            .and_then(|project| project.location(error.clone()))
+        {
+            report(
+                &location.path.to_string_lossy(),
+                &location.text,
+                &location.diagnostic,
+            )
+        } else {
+            report(path, &source, &error)
+        }
     };
     match command {
-        "check" => println!("checked {} functions", program.function_count()),
+        "check" => {
+            if let Some(project) = &project {
+                println!(
+                    "checked {} functions in {} modules",
+                    program.function_count(),
+                    project.module_count()
+                );
+            } else {
+                println!("checked {} functions", program.function_count());
+            }
+        }
         "emit-ir" => match program.emit_ir() {
             Ok(ir) => print!("{ir}"),
-            Err(error) => return Ok(report(path, &source, &error)),
+            Err(error) => return Ok(diagnostic(error)),
         },
         "emit-c" => match program.emit_c11(&entry, &config.bindings, path) {
             Ok(c) => print!("{c}"),
-            Err(error) => return Ok(report(path, &source, &error)),
+            Err(error) => return Ok(diagnostic(error)),
         },
         "build" => {
             let output = output.unwrap();
-            let input = fs::canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
-            for artifact in [&output, &output.with_extension("c")] {
-                if fs::canonicalize(artifact).is_ok_and(|artifact| artifact == input) {
-                    return Err("build output would overwrite the Cappu input file".into());
+            if let Some(project) = &project {
+                if let Err(error) = project.check_output(&output) {
+                    return Ok(diagnostic(error));
+                }
+            } else {
+                let input = fs::canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
+                for artifact in [&output, &output.with_extension("c")] {
+                    if fs::canonicalize(artifact).is_ok_and(|artifact| artifact == input) {
+                        return Err("build output would overwrite the Cappu input file".into());
+                    }
                 }
             }
             native.entry = entry;
@@ -187,7 +261,7 @@ fn run() -> Result<ExitCode, String> {
                     output.executable.display(),
                     output.c_source.display()
                 ),
-                Err(error) => return Ok(report(path, &source, &error)),
+                Err(error) => return Ok(diagnostic(error)),
             }
         }
         "run" => {
@@ -198,7 +272,7 @@ fn run() -> Result<ExitCode, String> {
             }
             match result {
                 Ok(outcome) => println!("{}", outcome.to_json()),
-                Err(error) => return Ok(report(path, &source, &error)),
+                Err(error) => return Ok(diagnostic(error)),
             }
         }
         _ => unreachable!(),

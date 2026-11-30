@@ -874,18 +874,13 @@ impl CheckedProgram {
         source_name: &str,
     ) -> Result<String, Diagnostic> {
         crate::runtime::validate_bindings(&self.program, bindings)?;
-        let entry_id = self
-            .program
-            .functions
-            .iter()
-            .position(|f| f.name == entry)
-            .ok_or_else(|| {
-                Diagnostic::runtime(
-                    "E4001",
-                    Span::default(),
-                    format!("unknown entry function '{entry}'"),
-                )
-            })?;
+        let entry_id = self.entry_index(entry).ok_or_else(|| {
+            Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("unknown entry function '{entry}'"),
+            )
+        })?;
         let function = &self.program.functions[entry_id];
         if !function.params.is_empty() {
             return Err(Diagnostic::runtime(
@@ -988,7 +983,19 @@ impl CheckedProgram {
             emitter.cap_names.len().max(1),
             if cap_names.is_empty() { "\"\"" } else { &cap_names }
         );
-        let mut checks = String::new();
+        let mut checks = String::from(
+            "void cp_source_at(const char **source, size_t *line) {\n(void)source; (void)line;\n",
+        );
+        for (start, path) in self.source_map.iter().rev() {
+            writeln!(
+                checks,
+                "if (*line >= {start}) {{ *source = {}; *line -= {}; return; }}",
+                quoted(path),
+                start - 1
+            )
+            .unwrap();
+        }
+        checks.push_str("}\n");
         for (id, (ty, _)) in emitter.cap_checks.iter().enumerate() {
             writeln!(
                 checks,

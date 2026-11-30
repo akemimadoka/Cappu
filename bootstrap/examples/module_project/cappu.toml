@@ -1,0 +1,4 @@
+[modules]
+main = "main.cappu"
+lexer = "lexer.cappu"
+parser = "parser.cappu"

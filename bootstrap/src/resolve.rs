@@ -91,6 +91,8 @@ fn validate_ty_once(
 }
 
 struct Resolver<'a> {
+    modules: Option<&'a crate::project::Scopes>,
+    generics: &'a [GenericParam],
     functions: &'a BTreeMap<String, usize>,
     type_parameter_counts: &'a [usize],
     types: &'a BTreeMap<String, DeclKind>,
@@ -116,6 +118,14 @@ impl Resolver<'_> {
             .insert(name.to_owned(), local);
         local
     }
+    fn prepare_ty(&self, ty: &mut Ty, span: Span) -> Result<(), Diagnostic> {
+        if let Some(modules) = self.modules {
+            modules.ty(ty, self.generics, span)?;
+        }
+        records::expand(ty, self.aliases, span)?;
+        validate_ty(ty, self.types, span)
+    }
+
     fn expr(&mut self, expr: &mut Expr) -> Result<(), Diagnostic> {
         match &mut expr.kind {
             ExprKind::Construct {
@@ -124,8 +134,10 @@ impl Resolver<'_> {
                 fields,
             } => {
                 for ty in types.iter_mut() {
-                    records::expand(ty, self.aliases, expr.span)?;
-                    validate_ty(ty, self.types, expr.span)?;
+                    self.prepare_ty(ty, expr.span)?;
+                }
+                if let Some(modules) = self.modules {
+                    modules.constructor(name, self.generics, expr.span)?;
                 }
                 let record = records::construct(name, types, self.aliases, expr.span)?;
                 for (_, value) in fields.iter_mut() {
@@ -155,8 +167,7 @@ impl Resolver<'_> {
             }
             ExprKind::CallName { name, types, args } => {
                 for ty in types.iter_mut() {
-                    records::expand(ty, self.aliases, expr.span)?;
-                    validate_ty(ty, self.types, expr.span)?;
+                    self.prepare_ty(ty, expr.span)?;
                 }
                 if self.find(name).is_some() {
                     return Err(Diagnostic::error(
@@ -164,6 +175,9 @@ impl Resolver<'_> {
                         expr.span,
                         format!("local '{name}' is not callable"),
                     ));
+                }
+                if let Some(modules) = self.modules {
+                    modules.function(name, expr.span)?;
                 }
                 if name == "heap_reserve" && !self.functions.contains_key(name) {
                     if types.len() != 1 || !args.is_empty() {
@@ -286,8 +300,7 @@ impl Resolver<'_> {
                     ..
                 } => {
                     if let Some(ty) = annotation {
-                        records::expand(ty, self.aliases, stmt.span)?;
-                        validate_ty(ty, self.types, stmt.span)?;
+                        self.prepare_ty(ty, stmt.span)?;
                     }
                     self.expr(value)?;
                     if name != "_" {
@@ -388,21 +401,33 @@ fn visit(
     Ok(height)
 }
 
+pub(crate) fn validate_type_name(name: &str, span: Span) -> Result<(), Diagnostic> {
+    if [
+        "bool", "char", "str", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32",
+        "i64", "i128", "isize", "f32", "f64", "HeapSlot",
+    ]
+    .contains(&name)
+    {
+        return Err(Diagnostic::error(
+            "E1001",
+            span,
+            format!("'{name}' is a reserved built-in type"),
+        ));
+    }
+    Ok(())
+}
+
 pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
+    resolve_with_scopes(program, None)
+}
+
+pub(crate) fn resolve_with_scopes(
+    program: &mut Program,
+    modules: Option<&crate::project::Scopes>,
+) -> Result<(), Diagnostic> {
     let mut types = BTreeMap::new();
     for decl in &program.types {
-        if [
-            "bool", "char", "str", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32",
-            "i64", "i128", "isize", "f32", "f64", "HeapSlot",
-        ]
-        .contains(&decl.name.as_str())
-        {
-            return Err(Diagnostic::error(
-                "E1001",
-                decl.span,
-                format!("'{}' is a reserved built-in type", decl.name),
-            ));
-        }
+        validate_type_name(&decl.name, decl.span)?;
         if types.insert(decl.name.clone(), decl.kind).is_some() {
             return Err(Diagnostic::error(
                 "E1001",
@@ -479,6 +504,8 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
             local_aliases.insert(p.name.clone(), crate::generics::parameter(p));
         }
         let mut resolver = Resolver {
+            modules,
+            generics: &function.generics,
             functions: &functions,
             type_parameter_counts: &type_parameter_counts,
             types: &types,

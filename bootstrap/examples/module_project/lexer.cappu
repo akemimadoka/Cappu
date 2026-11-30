@@ -1,0 +1,7 @@
+pub struct Token<T> { code: T, width: usize }
+
+fn digit_code() -> u32 { return 7; }
+
+pub fn digit() -> Token<u32> {
+    return Token::<u32> { code: digit_code(), width: 1 };
+}

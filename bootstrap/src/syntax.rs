@@ -271,6 +271,7 @@ struct ParsedDestructor {
 
 #[derive(Clone, Debug)]
 pub struct TypeDecl {
+    pub public: bool,
     pub destructor: Option<DestructorDecl>,
     pub generics: Vec<GenericParam>,
     pub fields: Vec<Field>,
@@ -305,6 +306,7 @@ pub struct GenericParam {
 
 #[derive(Clone, Debug)]
 pub struct Function {
+    pub public: bool,
     pub destructor: Option<String>,
     pub generics: Vec<GenericParam>,
     pub name: String,
@@ -321,7 +323,16 @@ pub struct Function {
 }
 
 #[derive(Clone, Debug)]
+pub struct Import {
+    pub package: String,
+    pub module: String,
+    pub alias: String,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
 pub struct Program {
+    pub imports: Vec<Import>,
     pub records: crate::records::SharedContext,
     pub types: Vec<TypeDecl>,
     pub functions: Vec<Function>,
@@ -495,9 +506,9 @@ struct Token {
     span: Span,
 }
 
-fn lex(source: &str) -> Result<Vec<Token>, Diagnostic> {
+fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
     let bytes = source.as_bytes();
-    let (mut at, mut line, mut column) = (0, 1, 1);
+    let (mut at, mut line, mut column) = (0, first_line, 1);
     let mut tokens = Vec::new();
     while at < bytes.len() {
         let span = Span {
@@ -605,6 +616,7 @@ fn lex(source: &str) -> Result<Vec<Token>, Diagnostic> {
 }
 
 struct Parser {
+    project: bool,
     next_parameter: usize,
     tokens: Vec<Token>,
     at: usize,
@@ -677,6 +689,51 @@ impl Parser {
             Err(self.syntax("expected an identifier"))
         }
     }
+    fn qualification(&self) -> bool {
+        self.is(":")
+            && self
+                .tokens
+                .get(self.at + 1)
+                .is_some_and(|token| token.text == ":")
+    }
+
+    fn item_name(&mut self) -> Result<String, Diagnostic> {
+        let mut name = self.name()?;
+        if self.project
+            && self.qualification()
+            && self
+                .tokens
+                .get(self.at + 2)
+                .is_some_and(|token| token.text != "<")
+        {
+            self.at += 2;
+            name.push_str("::");
+            name.push_str(&self.name()?);
+        }
+        Ok(name)
+    }
+
+    fn import(&mut self, span: Span) -> Result<Import, Diagnostic> {
+        let package = self.name()?;
+        self.expect(":")?;
+        self.expect(":")?;
+        let mut module = self.name()?;
+        while self.qualification() {
+            self.at += 2;
+            module.push_str("::");
+            module.push_str(&self.name()?);
+        }
+        self.expect("as")?;
+        let alias = self.name()?;
+        self.expect(";")?;
+        Ok(Import {
+            package,
+            module,
+            alias,
+            span,
+        })
+    }
+
     fn ownership_path(&mut self, output: bool) -> Result<crate::ownership::NamedPath, Diagnostic> {
         let span = self.token().span;
         let root = if output {
@@ -719,7 +776,7 @@ impl Parser {
                 let input = self.ownership_path(false)?;
                 let mut caps = BTreeSet::new();
                 while self.take("~") {
-                    let cap = self.name()?;
+                    let cap = self.item_name()?;
                     if !caps.insert(cap) {
                         return Err(Diagnostic::error(
                             "E2009",
@@ -797,7 +854,7 @@ impl Parser {
                     "this type form is not implemented in M0",
                 ));
             }
-            let name = self.name()?;
+            let name = self.item_name()?;
             if self.take("<") {
                 let mut args = Vec::new();
                 if self.is(">") {
@@ -833,7 +890,7 @@ impl Parser {
                         "~C is only valid on an owned resource parameter",
                     ));
                 }
-                let cap = self.name()?;
+                let cap = self.item_name()?;
                 if !caps.insert(cap.clone()) {
                     return Err(Diagnostic::error(
                         "E2002",
@@ -1278,7 +1335,7 @@ impl Parser {
         Ok(ExprKind::Integer { value, suffix })
     }
     fn expr_named(&mut self) -> Result<ExprKind, Diagnostic> {
-        let name = self.name()?;
+        let name = self.item_name()?;
         let mut types = Vec::new();
         if self.take(":") {
             self.expect(":")?;
@@ -1470,6 +1527,11 @@ impl Parser {
             }
             if nominal {
                 let public = self.take("pub");
+                if self.project && !public {
+                    return Err(Diagnostic::unsupported(
+                        span, "project class fields require explicit pub until private fields are implemented",
+                    ));
+                }
                 if (public && self.is("read"))
                     || ["priv", "fn", "pure", "invariant"].contains(&self.token().text.as_str())
                 {
@@ -1482,7 +1544,7 @@ impl Parser {
             let embedded = self.take(".");
             let (field, ty) = if embedded {
                 self.expect(".")?;
-                let alias = self.name()?;
+                let alias = self.item_name()?;
                 let ty = if self.take("<") {
                     let mut args = Vec::new();
                     loop {
@@ -1496,7 +1558,7 @@ impl Parser {
                 } else {
                     Ty::Resource(alias.clone(), BTreeSet::new())
                 };
-                (alias, ty)
+                (alias.rsplit("::").next().unwrap().to_owned(), ty)
             } else {
                 let field = self.name()?;
                 self.expect(":")?;
@@ -1518,12 +1580,18 @@ impl Parser {
     }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {
+            imports: Vec::new(),
             records: Default::default(),
             types: Vec::new(),
             functions: Vec::new(),
         };
         while !self.is("") {
             let span = self.token().span;
+            if self.project && self.take("import") {
+                program.imports.push(self.import(span)?);
+                continue;
+            }
+            let public = self.project && self.take("pub");
             if self.is("struct") || self.is("union") {
                 let kind = if self.take("union") {
                     DeclKind::Union
@@ -1536,6 +1604,7 @@ impl Parser {
                 let (fields, _) = self.fields(false)?;
                 self.take(";");
                 program.types.push(TypeDecl {
+                    public,
                     destructor: None,
                     name,
                     kind,
@@ -1614,6 +1683,7 @@ impl Parser {
                     }
                     let function = program.functions.len();
                     program.functions.push(Function {
+                        public: false,
                         destructor: Some(name.clone()),
                         generics: effective,
                         name: format!("$drop{}{}", "$", name),
@@ -1644,6 +1714,7 @@ impl Parser {
                     None
                 };
                 program.types.push(TypeDecl {
+                    public,
                     destructor,
                     generics,
                     name,
@@ -1654,8 +1725,8 @@ impl Parser {
                 continue;
             }
             if [
-                "enum", "concept", "state", "pure", "ghost", "mixin", "using", "pub", "unsafe",
-                "module", "import",
+                "enum", "concept", "state", "sealed", "pure", "ghost", "mixin", "using", "pub",
+                "unsafe", "module", "import",
             ]
             .contains(&self.token().text.as_str())
             {
@@ -1665,6 +1736,12 @@ impl Parser {
                 ));
             }
             let external = self.take("extern");
+            if self.project && external {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "project extern declarations require the module trust interface",
+                ));
+            }
             self.expect("fn")?;
             let name = self.name()?;
             let generics = self.generic_params(external, span)?;
@@ -1757,6 +1834,7 @@ impl Parser {
                 Some(self.block()?)
             };
             program.functions.push(Function {
+                public,
                 destructor: None,
                 generics,
                 name,
@@ -1777,14 +1855,34 @@ impl Parser {
 }
 
 pub fn parse(source: &str) -> Result<Program, Diagnostic> {
-    Parser {
-        next_parameter: 0,
-        tokens: lex(source)?,
+    parse_with_scope(source, 1, false, &mut 0)
+}
+
+pub(crate) fn parse_module(
+    source: &str,
+    first_line: usize,
+    next_parameter: &mut usize,
+) -> Result<Program, Diagnostic> {
+    parse_with_scope(source, first_line, true, next_parameter)
+}
+
+fn parse_with_scope(
+    source: &str,
+    first_line: usize,
+    project: bool,
+    next_parameter: &mut usize,
+) -> Result<Program, Diagnostic> {
+    let mut parser = Parser {
+        project,
+        next_parameter: *next_parameter,
+        tokens: lex(source, first_line)?,
         at: 0,
         depth: 0,
         record_literals: true,
-    }
-    .program()
+    };
+    let program = parser.program()?;
+    *next_parameter = parser.next_parameter;
+    Ok(program)
 }
 
 pub(crate) fn known_bool(expr: &Expr) -> Option<bool> {

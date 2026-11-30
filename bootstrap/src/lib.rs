@@ -15,6 +15,7 @@ mod layout;
 mod liveness;
 pub mod native;
 mod ownership;
+pub mod project;
 mod records;
 mod resolve;
 pub mod runtime;
@@ -88,8 +89,14 @@ pub fn compile(source: &str) -> Result<CheckedProgram, Diagnostic> {
 }
 
 fn compile_inner(source: &str) -> Result<CheckedProgram, Diagnostic> {
-    let mut program = syntax::parse(source)?;
-    resolve::resolve(&mut program)?;
+    check_program(syntax::parse(source)?, None)
+}
+
+fn check_program(
+    mut program: syntax::Program,
+    scopes: Option<&project::Scopes>,
+) -> Result<CheckedProgram, Diagnostic> {
+    resolve::resolve_with_scopes(&mut program, scopes)?;
     check::check(&mut program)?;
     let mut destructors = Default::default();
     if program
@@ -109,5 +116,7 @@ fn compile_inner(source: &str) -> Result<CheckedProgram, Diagnostic> {
         program,
         destructors,
         cleanup_locals,
+        source_map: Vec::new(),
+        project_entries: None,
     })
 }

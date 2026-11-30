@@ -1,0 +1,7 @@
+import root::lexer as lex;
+
+fn adjustment() -> u32 { return 5; }
+
+pub fn evaluate(token: lex::Token<u32>) -> u32 {
+    return token.code + adjustment();
+}

@@ -6,9 +6,23 @@ pub struct CheckedProgram {
     pub(crate) program: Program,
     pub(crate) destructors: std::collections::BTreeMap<usize, usize>,
     pub(crate) cleanup_locals: Vec<Vec<Option<Ty>>>,
+    pub(crate) source_map: Vec<(usize, String)>,
+    pub(crate) project_entries: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl CheckedProgram {
+    pub(crate) fn entry_index(&self, entry: &str) -> Option<usize> {
+        let name = if let Some(entries) = &self.project_entries {
+            entries.get(entry)?.as_str()
+        } else {
+            entry
+        };
+        self.program
+            .functions
+            .iter()
+            .position(|function| function.name == name)
+    }
+
     pub fn function_count(&self) -> usize {
         self.program.functions.len()
     }

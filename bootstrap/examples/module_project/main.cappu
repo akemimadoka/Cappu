@@ -1,0 +1,8 @@
+import root::lexer as lex;
+import root::parser as parse;
+
+fn adjustment() -> u32 { return 30; }
+
+fn main() -> u32 {
+    return parse::evaluate(lex::digit()) + adjustment();
+}
