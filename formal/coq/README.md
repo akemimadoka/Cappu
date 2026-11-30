@@ -193,14 +193,18 @@ $$
 2. **DMA 环归属、封存校验印章与一等调用步结果（P2 协议核、L1、L6①②③、L10、L16）**：每张票据携带归属环品牌 `r` 与状态 `PSLive csum | PSSpent | PSPending step csum`。`OpWritePayload` 保留活票所有权但强制将 `csum` 置为 `false`（P2）；`OpTrySubmit` 要求 `PSLive true` 与同品牌 `TRing r`，分配全新的调用步标记 `step`，压入可复制的 `TRes step` 并将该票据置为 `PSPending step true`。仅当 `SMatchRes` 匹配**同一步标记**的 `TRes step` 时，栈上挂起的票据才按当步动态结果 `outcomes[dstep]` 解析为 `PSSpent`（`Sent`）或恢复 `PSLive true`（`Busy`），从而静态拒绝保存旧 `Busy` 枚举跨次重放能力（L6③）以及 `Sent` 后访问帧头/负载（L16）。
 3. **动态向量容器与分支汇合（L21、L22、L28，以及 L29 的具体类型分类）**：`TVec elem known_empty` 仅在 `droppable elem = true` 时允许隐式丢弃；装载活票的 `Vec` 必须经 `SWhilePop` 或 `SPopBranch` 逐项移出核销，从空分支获得 `known_empty = true` 后由 `OpVecIntoEmpty` 消费（L28）。`SWithElemMut` 将目标槽位前后的元素暂存于续体帧 `KEndElemMut before after` 中，检查器在块出口核对元素类型，并由 `guard_flow` 沿每次栈重排保留该元素的固定存储类型。在每个原子操作后核对所需能力，消费、装入其他拥有值或使必需印章失效都会拒绝，即使后续代码试图恢复类型（L21）。结构化分支通过 `join_ctx` 合并可选变体并求非线性印章交集，拒绝不对称消耗线性资源的分支汇合（L22）。
 
+**L21 的证明层次。** check_prog 将 ownership_check_prog 与 storage_checked 合取；core_checked_reachable 在安全归纳中只使用 typed_prog，将 storage_checked 分量丢弃。guard_flow_op_storage 等已有定理描述检查器的一步静态来源 / 类型约束，不等于机器执行在所有可观察点维持固定元素类型的语义定理。当前 guard_flow 的加强规则有裁决回归，但其必要性和完整的观察者不变量尚未证明。
+
+CoreRegression.v 的 review_elem_replace_rejects 证明加强检查器拒绝换票；review_elem_replace_runs 同时证明同一原始程序可正常返回并配平账本。l21_raw_elem_mut_consumption_causes_fault 是另一个真实出错反例，不能拿它证明 guard_flow 所有额外拒绝都对应机器错误。R10 放宽或复用规则前须先加入能观察借用期间存储类型的语义和不变量；当前保留规范规则，不以原始机器能运行便放宽。
+
 ### Core-Cap 核心定理（`CoreTyping.v`、`CoreSafety.v`）
 
-对任意满足 `check_prog p = true` 的程序 $p$，从初始空状态 `minitial p` 出发的任意小步可达状态（对所有外部硬件非确定性选择序列量化）均满足以下无公理机器定理：
+下表分别列出判定对应、局部静态属性和机器语义定理。CoreSafety 的机器性质适用于 check_prog 通过后从 minitial 出发的任意小步前缀（量化所有外部非确定性选择），但不额外推出 storage_checked 的完整可观察点不变量：
 
 | Coq 定理 | 结论 |
 | --- | --- |
 | `check_stmt_spec`、`check_prog_spec` | `check_stmt` 与 `typed_stmt` 等价；完整 `check_prog` 通过当且仅当 `typed_prog` 成立且 `storage_checked` 为真 |
-| `guard_flow_op_storage`、`guard_op_preserves_count` | 每个通过来源检查的原子操作保持受保护位置的数量，并检查其输出满足固定存储类型 |
+| `guard_flow_op_storage`、`guard_op_preserves_count` | 检查器局部静态性质：受保护位置数量及输出固定类型；尚非借用期间所有可观察点的机器语义不变量 |
 | `core_preservation`、`core_progress` | 任意良构运行状态在所有外部选择位下均可前进一步，维持全局堆与续体不变量且永不踏入 `MFault` |
 | `core_checked_reachable`、`core_no_fault` | 从 `minitial p` 可达的一切状态均安全，非法解引用、跨环归还、篡改后提交或重复核销对应的 `MFault` 不可达 |
 | `core_ticket_conservation` | 栈、活跃续体帧（含 `KEndElemMut` 暂存元素）与核销日志对每张已签发票据精确加和为 $1$ |
@@ -221,7 +225,7 @@ $$
 | **L14** | 持有未决活票期间触发 `STrap` | `true` | 立即进入独立终态 `MTrapped` |
 | **L16** | `Sent` 分支内继续调用 `OpReadHeader` 访问报文槽 | `false` | 原始机器到达 `MFault` |
 | **L17 / L30** | 向 `Arena` 存入含活票 `Option` 或局部借用 `&local` | `false` | L17 `reset` 后破坏 `pkts_balanced`；L30 出作用域解引用到达 `MFault` |
-| **L21** | 经 `SWithElemMut`（`&mut v[0]`）核销元素 vs 保持元素类型原地改写 | `false` / `true` | 破坏元素类型后弹出再核销到达 `MFault`；保持类型路径守恒 |
+| **L21** | 经 `SWithElemMut` 核销 / 换票 / 失印章后恢复 vs 保持元素类型 | `false` / `true` | 加强规则为裁决一致性回归；部分原始反例确实 MFault，换票反例也有正常配平轨迹。完整可观察点存储类型安全尚待证明 |
 | **L22** | 分支不对称消耗活票 vs 包装为 `Present`/`Absent` 汇合为 `Optional` | `false` / `true` | 合规汇合后统一拆包清理并正常返回 |
 | **L28** | 隐式丢弃 `Vec<Pkt>` vs `SWhilePop` 逐个回滚后 `OpVecIntoEmpty` | `false` / `true` | 合规路径按 LIFO 顺序核销全部入队票据并释放软件环 |
 
@@ -238,6 +242,8 @@ $$
 | `dma_submit_adds_one`、`dma_completion_consumes_one` | 成功提交的设备计数增加一，完成事件逐项减少计数 |
 | `dma_retirement_quiescent` | 每次实际新增环退役的设备计数在该步开始前为零 |
 | `dma_destroy_requires_both_zero` | `SRingTryDestroy` 实际退役时，软件未决量与设备在途量同时为零 |
+
+**DMA 的观察范围。** CoreDMA 的退役判断在组合层显式检查软件未决量与设备计数，相关定理证明该销毁门控。模型没有具体槽位、容量或复用状态，不证明槽位复用安全或真实缓存 / 设备内存序；DeviceComplete 仍是抽象外部事件。平台对真实完成及复用的义务继续属于 §7.1 的可信边界。
 
 **L29 的覆盖范围。** `l29_droppable_classification` 只验证具体类型分类。泛型函数的定义期约束、调用实例化，以及完整类型参数的保留仍待机械化。
 
