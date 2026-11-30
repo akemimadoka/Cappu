@@ -113,3 +113,11 @@ check_prog = ownership_check_prog && storage_checked，但 core_checked_reachabl
 带 Ticket 的 Cursor 可在调用前保存 pending = Some(7)，经 &mut Cursor 调用后变为 None。若只保留 D018 的借用锁而沿用调用前 Copy 载荷事实，match 会把实际需要的 None 臂标为不可达，形成误编译。调用后须失效可能改变的 Copy 数据事实；声明可变局部时也归一这部分状态，使循环头比较资源形状而不依赖可变 Copy 标签；显式默认字段与惰性默认字段也须归一，避免仅写入一个整数子字段就改变抽象状态的表示。否则在带票游标中循环更新 Copy Option 会被 E3003 误拒绝；补充探针已复现并加入回归。清空整个 Cursor 状态又会丢失原资源身份或把未改动的 Option<Ticket> 已知 None 变成虚构义务，因此只递归失效 Copy 部分。
 
 另一个赋值反例是 owner.field = wipe(owner)：右侧可合法核销并移走整个宿主。位置计算不能只在右侧求值前验证；写入前要再次检查目标存活并拒绝失效位置。固定 Copy 更新仍保留非 Copy 字段、部分移动和核销义务。见[独占引用验收](../bootstrap/tests/exclusive_references.rs)与 [D019](design-discussions.md#d019)；尚未从这些执行回归得到共享存储的源码模拟证明。
+
+## I015：最后使用须包含控制流、派生来源与实参临时值
+
+状态：局部来源与活跃性检查已接通，18 项专项测试及[统一验收](../build/verification/524ccc2c87f8499db8e312ff7e1a6090/report.json)八项门槛全部通过，含 208 项 Rust 与实际本机执行。
+
+引用变量的最后一次读取不总是借用结束点：observe(view, release(ticket)) 的第一个实参已经持有引用值，必须锁住 ticket 到整个调用结束；对照 finish(inspect(view), ticket) 在内层调用结束后可移动原票。只按变量名或源文件最后出现位置解锁，会漏掉复制、派生引用、分支后继和循环回边。
+
+检查器反向计算已解析控制流的局部活跃集合；引用来源保留原位置和祖先授权，已求值实参另保留临时借用。循环固定点复用已求得的内层结果，避免深度叠加反复从空集开始；40 层动态循环回归实际构建执行。不存在未来读取的局部描述符可以仍留在物理槽内，但不得再用于访问已恢复的所有者。见 [D020](design-discussions.md#d020) 与[局部验收](../bootstrap/tests/local_references.rs)。本单元仍没有公开返回来源、聚合引用或共享存储的源码模拟。

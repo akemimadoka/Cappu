@@ -305,7 +305,7 @@ fn noncopy_replacement_and_escaping_exclusive_references_remain_explicit_boundar
         format!("{RESOURCE} fn replace(p: &mut Ticket +A) {{ *p = issue(); }}"),
         format!("{RESOURCE} fn take(p: &mut Ticket +A) -> Ticket +A {{ return *p; }}"),
         "fn escape(p: &mut i32) -> &mut i32 { return p; }".into(),
-        "fn main() { let mut x = 1; let stored = &mut x; }".into(),
+        "fn main() { let mut x = 1; let mut stored = &mut x; }".into(),
         "fn f(p: &mut void) {}".into(),
         "extern fn f(p: &mut i32);".into(),
     ] {

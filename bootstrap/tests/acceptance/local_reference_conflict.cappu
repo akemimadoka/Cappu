@@ -1,0 +1,11 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(t: Ticket ~Live);
+fn inspect(p: &Ticket +Live) {}
+fn main() {
+    let ticket = issue();
+    let view = &ticket;
+    release(ticket);
+    inspect(view);
+}

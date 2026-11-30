@@ -1,0 +1,22 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(t: Ticket ~Live);
+struct Cursor { position: usize, ticket: Ticket +Live }
+
+fn inspect(p: &Ticket +Live) -> usize { return 1; }
+fn main() -> usize {
+    let mut cursor = Cursor { position: 0, ticket: issue() };
+    let parser = &mut cursor;
+    let mut index: usize = 0;
+    while index < 3 {
+        let position = &mut parser.position;
+        *position = *position + 2;
+        index = index + 1;
+    }
+    let view = &parser.ticket;
+    let seen = inspect(view);
+    parser.position = parser.position + seen;
+    release(cursor.ticket);
+    return cursor.position;
+}

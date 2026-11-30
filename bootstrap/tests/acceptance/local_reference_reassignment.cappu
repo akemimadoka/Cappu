@@ -1,0 +1,6 @@
+fn main() {
+    let first = 1;
+    let second = 2;
+    let mut view = &first;
+    view = &second;
+}

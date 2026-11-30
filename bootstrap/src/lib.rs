@@ -1,5 +1,6 @@
 //! Experimental Cappu M0 frontend. The source-to-core translation is not proven.
 
+mod borrow;
 mod c11;
 mod c11_types;
 mod check;
@@ -8,6 +9,7 @@ mod coq;
 mod coq_calls;
 mod ir;
 mod layout;
+mod liveness;
 pub mod native;
 mod ownership;
 mod records;

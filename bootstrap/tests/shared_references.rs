@@ -315,14 +315,14 @@ fn main() {{ let p = Pair {{ left: issue(), right: issue() }}; release(p.left); 
 }
 
 #[test]
-fn references_cannot_escape_the_implemented_call_lifetime() {
+fn unimplemented_reference_storage_forms_have_a_distinct_category() {
     for source in [
         "fn escape(p: &i32) -> &i32 { return p; }",
-        "fn main() { let x = 1; let p = &x; }",
+        "fn main() { let x = 1; let mut p = &x; }",
         "struct Bad { value: &i32 } fn main() {}",
         "fn main() { let x = 1; let p = Some(&x); }",
         "fn read(p: &i32) -> i32 { return *p; } fn main() -> i32 { return read(&(1 + 2)); }",
-        "fn f(p: &mut i32) { let stored = p; }",
+        "fn f(p: &mut i32) { let mut stored = p; }",
         "struct Empty {} fn f(p: &Empty) {}",
     ] {
         assert_eq!(

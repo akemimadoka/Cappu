@@ -1,4 +1,6 @@
 use crate::{
+    borrow::Reference,
+    liveness::{self, Liveness},
     scalar::{IntTy, UnaryOp},
     syntax::*,
     value_info::ValueInfo,
@@ -21,14 +23,6 @@ struct Place {
     indirect: bool,
 }
 
-#[derive(Clone)]
-struct Loan {
-    local: usize,
-    path: Vec<usize>,
-    indirect: bool,
-    exclusive: bool,
-}
-
 struct Checker<'a> {
     signatures: &'a [Function],
     result: &'a Ty,
@@ -36,11 +30,67 @@ struct Checker<'a> {
     contract: &'a [crate::ownership::Leaf],
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
-    loans: Vec<Loan>,
+    loans: Vec<Reference>,
+    origins: BTreeMap<usize, Reference>,
+    next_loan: usize,
+    liveness: Liveness,
+    live: BTreeSet<usize>,
     env: Env,
 }
 
 impl Checker<'_> {
+    fn canonical(&self, local: usize, path: &[usize], indirect: bool) -> Reference {
+        if indirect {
+            let root = self.env.slots[&local].as_ref().unwrap();
+            let mut result = root.reference.clone().expect("reference provenance");
+            result.path.extend(path);
+            result
+        } else {
+            Reference {
+                local,
+                path: path.to_vec(),
+                indirect: false,
+                exclusive: false,
+                id: usize::MAX,
+                parents: BTreeSet::new(),
+            }
+        }
+    }
+    fn active_loans(&self) -> Vec<&Reference> {
+        let mut ids = BTreeSet::new();
+        for local in &self.live {
+            if let Some(reference) = self
+                .env
+                .slots
+                .get(local)
+                .and_then(Option::as_ref)
+                .and_then(|value| value.reference.as_ref())
+            {
+                ids.insert(reference.id);
+                ids.extend(&reference.parents);
+            }
+        }
+        for reference in &self.loans {
+            ids.insert(reference.id);
+            ids.extend(&reference.parents);
+        }
+        ids.iter().filter_map(|id| self.origins.get(id)).collect()
+    }
+    fn invalidate(&mut self, reference: &Reference) {
+        if self.types_only || reference.indirect || !reference.exclusive {
+            return;
+        }
+        let root = self
+            .env
+            .slots
+            .get_mut(&reference.local)
+            .and_then(Option::as_mut)
+            .expect("borrowed owner");
+        let mut selected = root.projected(&reference.path).expect("borrowed place");
+        selected.forget_copy_facts();
+        root.replace(&reference.path, selected);
+        root.forget_copy_facts();
+    }
     fn access(
         &self,
         local: usize,
@@ -49,18 +99,22 @@ impl Checker<'_> {
         write: bool,
         span: Span,
     ) -> Result<(), Diagnostic> {
-        if !self.types_only
-            && self.loans.iter().any(|loan| {
-                loan.local == local
-                    && loan.indirect == indirect
-                    && (write || loan.exclusive)
-                    && (loan.path.starts_with(path) || path.starts_with(&loan.path))
-            })
-        {
+        if self.types_only {
+            return Ok(());
+        }
+        let target = self.canonical(local, path, indirect);
+        if self.active_loans().iter().any(|loan| {
+            loan.id != target.id
+                && !target.parents.contains(&loan.id)
+                && loan.local == target.local
+                && loan.indirect == target.indirect
+                && (write || loan.exclusive)
+                && (loan.path.starts_with(&target.path) || target.path.starts_with(&loan.path))
+        }) {
             return Err(Diagnostic::error(
                 "E3006",
                 span,
-                "access conflicts with an active call-argument borrow",
+                "access conflicts with an active borrow or reborrow",
             ));
         }
         Ok(())
@@ -282,6 +336,10 @@ impl Checker<'_> {
         }
     }
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
+        let point = liveness::key(expr);
+        if !self.types_only {
+            self.live = self.liveness.before_expr[&point].clone();
+        }
         // Passing an exclusive parameter to another reference parameter creates
         // a short reborrow. It never copies or transfers the parent descriptor.
         if let ExprKind::Read { local, .. } = &expr.kind {
@@ -364,24 +422,30 @@ impl Checker<'_> {
                     self.writable(*local, *indirect, expr.span)?;
                 }
                 self.access(*local, path, *indirect, *mutable, expr.span)?;
-                if !self.types_only {
-                    self.loans.push(Loan {
-                        local: *local,
-                        path: path.clone(),
-                        indirect: *indirect,
-                        exclusive: *mutable,
-                    });
-                }
                 let ty = if *mutable {
                     self.storage_type(*local, path, *indirect)
                 } else {
                     selected.ty
                 };
-                ValueInfo::new(if *mutable {
+                let mut value = ValueInfo::new(if *mutable {
                     Ty::MutRef(Box::new(ty))
                 } else {
                     Ty::SharedRef(Box::new(ty))
-                })
+                });
+                if !self.types_only {
+                    let mut reference = self.canonical(*local, path, *indirect);
+                    if *indirect {
+                        reference.parents.insert(reference.id);
+                    }
+                    reference.id = self.next_loan;
+                    self.next_loan += 1;
+                    reference.exclusive = *mutable;
+                    self.invalidate(&reference);
+                    self.origins.insert(reference.id, reference.clone());
+                    self.loans.push(reference.clone());
+                    value.reference = Some(reference);
+                }
+                value
             }
             ExprKind::ReadRef { local, path, .. } => {
                 let value = self.selected(*local, path, true, expr.span)?;
@@ -607,7 +671,14 @@ impl Checker<'_> {
                 }
                 let is_copy = value.ty.copyable();
                 *copy = Some(is_copy);
-                self.access(*local, &[], false, !is_copy, expr.span)?;
+                if value.reference.is_some() {
+                    self.access(*local, &[], true, !is_copy, expr.span)?;
+                    if !self.types_only {
+                        self.loans.push(value.reference.clone().unwrap());
+                    }
+                } else {
+                    self.access(*local, &[], false, !is_copy, expr.span)?;
+                }
                 if !is_copy && !self.types_only {
                     self.env.slots.insert(*local, None);
                 }
@@ -654,22 +725,10 @@ impl Checker<'_> {
                     .zip(&signature.params)
                     .map(|(arg, param)| self.expr(arg, Some(&param.ty)))
                     .collect::<Result<Vec<_>, _>>()?;
-                for loan in self.loans[loans_before..]
-                    .iter()
-                    .filter(|l| l.exclusive && !l.indirect)
-                {
-                    let root = self
-                        .env
-                        .slots
-                        .get_mut(&loan.local)
-                        .and_then(Option::as_mut)
-                        .expect("borrowed owner");
-                    let mut selected = root.projected(&loan.path).expect("borrowed place");
-                    selected.forget_copy_facts();
-                    root.replace(&loan.path, selected);
-                    root.forget_copy_facts();
+                let completed = self.loans.split_off(loans_before);
+                for loan in &completed {
+                    self.invalidate(loan);
                 }
-                self.loans.truncate(loans_before);
                 let mut result = ValueInfo::new(signature.result.clone());
                 for leaf in signature.contract.iter().filter(|_| !self.types_only) {
                     let Some((mut value, present)) = values[leaf.param].owned_projected(&leaf.path)
@@ -697,6 +756,9 @@ impl Checker<'_> {
         };
         let value = self.expect(value, expected, expr.span)?;
         expr.checked_ty = Some(value.ty.clone());
+        if !self.types_only {
+            self.live = self.liveness.after_expr[&point].clone();
+        }
         Ok(value)
     }
     fn finish_return(&self, span: Span, result: Option<&ValueInfo>) -> Result<(), Diagnostic> {
@@ -810,6 +872,19 @@ impl Checker<'_> {
         Ok(normal)
     }
     fn stmt(&mut self, stmt: &mut Stmt) -> Result<bool, Diagnostic> {
+        let point = liveness::key(stmt);
+        let before = self.loans.len();
+        if !self.types_only {
+            self.live = self.liveness.before_stmt[&point].clone();
+        }
+        let normal = self.statement(stmt)?;
+        self.loans.truncate(before);
+        if !self.types_only {
+            self.live = self.liveness.after_stmt[&point].clone();
+        }
+        Ok(normal)
+    }
+    fn statement(&mut self, stmt: &mut Stmt) -> Result<bool, Diagnostic> {
         if let StmtKind::AssignPlace { target, value } = &stmt.kind {
             let place = self.place(target)?.ok_or_else(|| {
                 Diagnostic::unsupported(
@@ -836,10 +911,12 @@ impl Checker<'_> {
                 mutable,
             } => {
                 let mut value = self.expr(value, annotation.as_ref())?;
-                if value.ty.contains_reference() {
+                if value.ty.contains_reference()
+                    && (!matches!(value.ty, Ty::SharedRef(_) | Ty::MutRef(_)) || *mutable)
+                {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
-                        "named or stored references require the later lifetime-aware local subset",
+                        "aggregate and reassignable reference storage require a later lifetime subset",
                     ));
                 }
                 if *mutable && name != "_" {
@@ -1108,6 +1185,10 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             mutable_storage: BTreeMap::new(),
             types_only: true,
             loans: Vec::new(),
+            origins: BTreeMap::new(),
+            next_loan: function.locals.len(),
+            liveness: Liveness::default(),
+            live: BTreeSet::new(),
             env: env.clone(),
         };
         // Check every ordinary type before selecting ownership paths. Reuse
@@ -1117,6 +1198,28 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         checker.mutable_storage.clear();
         checker.loans.clear();
         checker.env = env;
+        for param in &function.params {
+            if matches!(param.ty, Ty::SharedRef(_) | Ty::MutRef(_)) {
+                let reference = Reference {
+                    local: param.local,
+                    path: Vec::new(),
+                    indirect: true,
+                    exclusive: matches!(param.ty, Ty::MutRef(_)),
+                    id: param.local,
+                    parents: BTreeSet::new(),
+                };
+                checker.origins.insert(reference.id, reference.clone());
+                checker
+                    .env
+                    .slots
+                    .get_mut(&param.local)
+                    .unwrap()
+                    .as_mut()
+                    .unwrap()
+                    .reference = Some(reference);
+            }
+        }
+        checker.liveness = Liveness::analyze(body);
         if checker.block(body)? {
             if function.result != Ty::Unit {
                 return Err(Diagnostic::error(

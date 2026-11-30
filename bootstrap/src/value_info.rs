@@ -22,6 +22,7 @@ enum Content {
 pub(crate) struct ValueInfo {
     pub ty: Ty,
     pub origin: Option<usize>,
+    pub reference: Option<crate::borrow::Reference>,
     content: Content,
 }
 
@@ -33,6 +34,7 @@ impl ValueInfo {
         Self {
             ty,
             origin,
+            reference: None,
             content: Content::Declared,
         }
     }
@@ -40,6 +42,7 @@ impl ValueInfo {
         Self {
             ty: Ty::Record(record),
             origin: None,
+            reference: None,
             content: Content::Fields(fields),
         }
     }
@@ -47,6 +50,7 @@ impl ValueInfo {
         Self {
             ty: Ty::Option(Box::new(inner.ty.clone()), Cases::SOME),
             origin: inner.origin,
+            reference: None,
             content: Content::Payload(Box::new(inner)),
         }
     }

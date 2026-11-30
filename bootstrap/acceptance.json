@@ -952,6 +952,60 @@
       "source": "bootstrap/tests/acceptance/exclusive_reference_transfer.cappu",
       "decision": "unsupported",
       "diagnostic": "E0002"
+    },
+    {
+      "name": "local_references",
+      "source": "bootstrap/examples/local_references.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 7,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "local_reference_conflict",
+      "source": "bootstrap/tests/acceptance/local_reference_conflict.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3006",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      }
+    },
+    {
+      "name": "local_reference_reassignment",
+      "source": "bootstrap/tests/acceptance/local_reference_reassignment.cappu",
+      "decision": "unsupported",
+      "diagnostic": "E0002"
     }
   ]
 }
