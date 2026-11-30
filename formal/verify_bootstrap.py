@@ -63,6 +63,8 @@ def proof(expected):
 def call_proof(expected):
     literal = "true" if expected else "false"
     result = (
+        "From ResourceCore Require Import Safety CallSimulation.\n"
+        "Import ResourceCore.CallSimulation.CallSimulation.\n"
         f"\nExample cappu_call_expected_decision : cappu_calls_checked = {literal}.\n"
         "Proof. vm_compute. reflexivity. Qed.\n"
         "Print Assumptions cappu_call_expected_decision.\n"
@@ -77,6 +79,28 @@ def call_proof(expected):
             "Proof. apply checked_program_total. exact cappu_call_expected_decision. Qed.\n"
             "Print Assumptions cappu_call_modules.\n"
             "Print Assumptions cappu_call_total.\n"
+            "Theorem cappu_call_p1_simulation : forall cap, simulation_table cap\n"
+            "  (program_signatures cappu_call_program) (program_bodies cappu_call_program)\n"
+            "  (lower_program cappu_call_program cap).\n"
+            "Proof. intro cap. apply checked_program_simulation.\n"
+            "  exact cappu_call_expected_decision. Qed.\n"
+            "Theorem cappu_call_p1_checked : forall function s cap,\n"
+            "  program_signatures cappu_call_program function = Some s ->\n"
+            "  check (result_type cap s) [project_type cap (entry_caps s)]\n"
+            "    (lower_program cappu_call_program cap function Return) = true.\n"
+            "Proof. intros. eapply compiled_function_checked;\n"
+            "  eauto using cappu_call_expected_decision. Qed.\n"
+            "Theorem cappu_call_p1_returns : forall function s input,\n"
+            "  program_signatures cappu_call_program function = Some s -> accepts s input ->\n"
+            "  exists output spent, program_bodies cappu_call_program function input output spent /\\\n"
+            "    forall cap l, reaches\n"
+            "      (Running (lower_program cappu_call_program cap function Return) [project_owned cap input] l)\n"
+            "      (Returned (project_result cap output) (extend_log cap spent l)).\n"
+            "Proof. intros. eapply checked_program_returns;\n"
+            "  eauto using cappu_call_expected_decision. Qed.\n"
+            "Print Assumptions cappu_call_p1_simulation.\n"
+            "Print Assumptions cappu_call_p1_checked.\n"
+            "Print Assumptions cappu_call_p1_returns.\n"
         )
     else:
         result += (
@@ -124,7 +148,7 @@ def verify_call_profile(binary, build, mapping, env, modules):
         target = build / "theories" / f"{module}.v"
         target.write_text(exported.stdout + call_proof(expected), encoding="utf-8", newline="\n")
         assumptions = checked(["coqc", "-q", *mapping, target.relative_to(build)], cwd=build, env=env)
-        if assumptions.count("Closed under the global context") < (3 if expected else 2):
+        if assumptions.count("Closed under the global context") < (6 if expected else 2):
             raise VerificationError("proof_failure", f"calls/{case['name']}: missing closed lemmas")
         modules.append(f"ResourceCore.{module}")
         projected += 1
@@ -153,7 +177,8 @@ def verify(binary=None, selected=()):
         env = coq_environment(build)
         (build / "theories").mkdir()
         mapping = ["-Q", "theories", "ResourceCore"]
-        core = ["Calculus", "Typing", "BootstrapBridge", "CallContracts"]
+        core = ["Calculus", "Typing", "BootstrapBridge", "Machine", "Safety",
+                "CallContracts", "CallSimulation"]
         for name in core:
             source = ROOT / "formal" / "coq" / "theories" / f"{name}.v"
             target = build / "theories" / source.name

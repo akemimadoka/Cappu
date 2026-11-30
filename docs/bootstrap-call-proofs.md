@@ -1,6 +1,6 @@
 # R06：直接拥有调用的源码模型
 
-2026-11-30，R06 的首个工作单元。形式化定义位于 [CallContracts.v](../formal/coq/theories/CallContracts.v)，实际 Cappu 导出器位于 [coq_calls.rs](../bootstrap/src/coq_calls.rs)。本子集把真实函数定义导出为 Coq 中的有签名源码函数，而非展开私有函数体生成既有 P1 指令。源码到 P1 / Core-Cap 的模拟、Rust 导出器的正确性及 C11 翻译仍未证明，不能据此把 R06 / V1 标为完成。
+2026-11-30，R06 的直接拥有子集。函数层位于 [CallContracts.v](../formal/coq/theories/CallContracts.v)，到 P1 的逐能力模拟位于 [CallSimulation.v](../formal/coq/theories/CallSimulation.v)，实际 Cappu 导出器位于 [coq_calls.rs](../bootstrap/src/coq_calls.rs)。调用者只按公开摘要检查；Coq 内已证明这个函数层到 P1 执行的投影与类型保持。Rust 解析 / 导出器、实际解释器与 C11 后端仍未验证；聚合、可选和借用等更广范围不由此推定完成。
 
 ## 范围与示例
 
@@ -40,6 +40,24 @@ TrustedDefinition 与 SourceDefinition 分开。前者的模型实现保留原�
 
 类、能力与身份是逻辑编号，不是物理地址、布局或 ABI。调用片段的逻辑 store 只用于 frame，源码函数体层单列。
 
+## 到既有 P1 核心的逐能力模拟
+
+旧 P1 的一个 VLive 只代表一项义务，不能用它代表整个多能力对象。新桥接对每个能力 c 生成一份 P1 程序：源对象携带 c 时映射为 VLive(id)，否则为 VSpent(id)；void 映射为 VUnit。各投影保留同一个原身份，只筛选该能力的核销日志，P1 的前插日志与源码顺序用反转关系对应。未出现的能力不凭空产生核销。
+
+lower_program / lower_body 在 Coq 内以 continuation-passing 形式降低实际源码体，并按无环环境展开调用。caller 的 infer_body 仍只用签名，目标投影的展开不会增强调用者可用事实；这与用私有实现事实替代公开摘要的做法不同。选择背景见 [D017](design-discussions.md#d017)。
+
+| 定理 | 已证明的对应 |
+| --- | --- |
+| checked_program_simulation | 任一合法函数的源码执行，在每个能力的 P1 投影上到达同一续体；结果、核销日志及调用者 frame 对应 |
+| checked_program_returns | 先选定同一次源码执行的结果 / 日志，再对所有能力建立目标正常返回；不能为不同能力拼接不同源结果 |
+| checked_program_typed / compiled_function_checked | 所有投影通过既有 P1 类型规则 / 可执行检查器，不靠仅比较执行终值 |
+| compiled_function_no_fault | 从类型匹配且账本平衡的入口出发，所有可达 P1 执行均不 Fault；复用既有 Safety 保持性 |
+| compiled_function_no_trap | 检查通过且存在的函数只降低为顺序指令，不以 Trap 替代源码正常执行 |
+
+回归覆盖 A 核销而 B 保留、组合清理各一次、不存在的能力、空壳返回，以及删核销、误核销和重复核销的目标对照。重复核销确实到达 Fault；Trap 虽可通过 P1 类型检查，却不满足这组源码正常返回对应，因此只证明目标类型化不足以替代执行模拟。
+
+这是**Coq 内的语义投影族**，不是把同一原生对象复制成多个值，也不是当前 Rust / C11 编译器的新后端。它不定义 class / union 布局、一般堆、平台回收或全语言的前后端正确性。
+
 ## 导出与独立验收
 
 ```powershell
@@ -51,15 +69,17 @@ python formal/verify.py
 
 emit-coq-calls 在 parse / resolve 后、Rust 所有权检查前导出，不调用 compile，也不写入预计算裁决。普通类型不匹配、遗漏核销等子集内错误也交给 Coq。解析、名称解析、摘要规范化、编号、排序及源码体缩约仍属于未验证的 Rust 导出器。
 
-[固定清单](../formal/call-cases.json)的七项裁决和三项边界独立于两个检查器。正例含部分核销链、空壳及前向调用；反例含假部分 / 全核销、不同名义输入及未清理剩余能力。正例生成程序履约与执行存在性定理；反例证明模型的布尔检查拒绝，不强化为错误源码必然故障。Coq 另有原身份替换、重复 / 缺失能力和 frame 回归。
+[固定清单](../formal/call-cases.json)的七项裁决和三项边界独立于两个检查器。正例含部分核销链、空壳及前向调用；反例含假部分 / 全核销、不同名义输入及未清理剩余能力。每个正例生成履约、执行存在性、P1 模拟 / 类型化，以及同一源码结果对应整个投影族的定理；反例证明模型的布尔检查拒绝，不强化为错误源码必然故障。Coq 另有原身份替换、重复 / 缺失能力和 frame 回归。
 
 新清单与旧 [P1 投影](bootstrap-coq-projection.md)分开统计，默认 formal/verify_bootstrap.py 同时执行；--case 仅选择旧投影专项范围。全部生成模块进入同一 coqchk -o 无假设 / 无不安全检查标记审计。
 
-## 尚未完成的 R06 义务
+## 尚未覆盖的对应与后续范围
 
-1. 建立源码函数层与 P1 / Core-Cap 的表示关系和执行模拟，不能只增加模型内部定理。
-2. 按选定范围纳入局部 / 移动状态、多个输入、聚合字段与可选路径，保留独立拒绝和身份反例。
+1. 直接拥有子集到 P1 的 Coq 内模拟已接通；到 Core-Cap 和完整 M1 的对应尚未建立。
+2. 后续纳入局部 / 移动状态、多个输入、聚合字段与可选路径时，须保留独立拒绝和身份反例；当前模型 / 导出器仍明确排除这些构造。
 3. 明确 Rust elaboration / 导出器与实际解释器的对应；源码对照是回归证据，不是所有程序的检查器等价证明。
 4. 数值、引用、存储和 C11 后端继续各自建立义务，不从本子集守恒推出其正确性。
 
-2026-11-30，[统一验收报告](../build/verification/dcbda7b1819d4a468ed03d7e037a2b70/report.json)八项门槛通过：158 项 Rust 测试、两份实际原生清单、旧 P1 的 17 / 10 项与新调用层的 7 / 3 项裁决 / 边界，以及全部 16 个 Coq 模块的无假设审计。报告 / 编译器哈希见 [roadmap](roadmap.md)，本次运行后只补文档证据，不改已验证源码。
+2026-11-30，[调用层首轮报告](../build/verification/dcbda7b1819d4a468ed03d7e037a2b70/report.json)八项门槛通过：158 项 Rust 测试、两份实际原生清单、旧 P1 的 17 / 10 项与新调用层的 7 / 3 项裁决 / 边界，以及当时 16 个 Coq 模块的无假设审计。新增模拟模块的验收另行记录，不以该旧报告证明新模块。
+
+2026-11-30，[模拟单元统一报告](../build/verification/eb52589c184a4cc8898aeb6aa4493ff2/report.json)八项门槛通过，包含 158 项 Rust、两份实际原生清单、旧 P1 的 17 / 10 项与调用层的 7 / 3 项裁决 / 边界，以及全部 17 个 Coq 模块。接受的源码用例均生成 P1 模拟、目标类型化及同源结果投影族定理。报告 / 编译器哈希见 [roadmap](roadmap.md)；验收后仅补文档证据，不改已验证源码。

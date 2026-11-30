@@ -30,7 +30,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify.py
 ```
 
-脚本在临时目录编译全部 16 个模块和正反例，再调用 `coqchk` 复核无公理证明。要看既可计算又有机器证明的例子，可以从最小票据模型或扩展能力模型的验收轨迹读起：[P1 最小用例](formal/coq/theories/Examples.v) · [Core-Cap 综合用例](formal/coq/theories/CoreExamples.v) · [修复与 DMA 回归用例](formal/coq/theories/CoreRegression.v)
+脚本在临时目录编译全部 17 个模块和正反例，再调用 `coqchk` 复核无公理证明。要看既可计算又有机器证明的例子，可以从最小票据模型或扩展能力模型的验收轨迹读起：[P1 最小用例](formal/coq/theories/Examples.v) · [Core-Cap 综合用例](formal/coq/theories/CoreExamples.v) · [修复与 DMA 回归用例](formal/coq/theories/CoreRegression.v)
 
 ## 仓库布局
 
@@ -41,4 +41,4 @@ python formal/verify.py
 | [bootstrap/](bootstrap/) | Rust M0 前端、线性检查、解释器、C11 后端与原生验收 | M0 种子编译器可运行，自托管子集待实现 |
 | [compiler/](compiler/) | 用目标语言编写、可编译自身的编译器源码 | 规划中 |
 
-下一阶段按 [开发与验证路线](docs/roadmap.md#优先级总览)的 P0–P3 队列推进：数据计算、闭合结构与部分移动、固定聚合调用已接通，逐能力跃迁与 M1 固定综合正反例也已接通；[编译器需求盘点](docs/compiler-f0-requirements.md)已完成，直接拥有函数 / 摘要层已有模块化定理，下一步补源码到核心的模拟。盘点用于选择引用、普通泛型、显式变体、最小容器、模块 / I/O 的必要子集，目标是正式编译器初版 F0。完整规范合规、自托管与端到端证明各自验收；P3 扩展仅在明确依赖出现时重排。
+下一阶段按 [开发与验证路线](docs/roadmap.md#优先级总览)的 P0–P3 队列推进：数据计算、闭合结构与部分移动、固定聚合调用已接通，逐能力跃迁与 M1 固定综合正反例也已接通；[编译器需求盘点](docs/compiler-f0-requirements.md)已完成，直接拥有函数 / 摘要层已有模块化定理及 Coq 内逐能力 P1 模拟，后续接通引用 / 存储并随范围扩大保持源码对应。盘点用于选择引用、普通泛型、显式变体、最小容器、模块 / I/O 的必要子集，目标是正式编译器初版 F0。完整规范合规、自托管与端到端证明各自验收；P3 扩展仅在明确依赖出现时重排。

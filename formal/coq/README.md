@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.7 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 16 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.7 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -24,7 +24,8 @@
 | 异步设备状态 | [CoreDMA.v](theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
 | 修复回归 | [CoreRegression.v](theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
 
-| R06 源码调用 | [CallContracts.v](theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒；尚无到既有核心的模拟 |
+| R06 源码调用 | [CallContracts.v](theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
+| R06 核心模拟 | [CallSimulation.v](theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
 
 在配置好逻辑路径的 Coq 环境中打开 `CoreExamples.v`，可直接计算静态裁决与原始机器轨迹：
 
@@ -52,7 +53,7 @@ $\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 
 
 ## 抽象边界
 
-核心只认识资源类型、容器变体、绑定位置和协议的分支结果。[bootstrap M0](../../bootstrap/README.md) 已有独立的 Rust 源码前端与 IR 解释器，并增加了 [受限 P1 源码投影](../../docs/bootstrap-coq-projection.md)。该投影只覆盖单种单能力资源、可选签发和 void 源码调用等共同范围，不是完整 M0 或 Core-Cap 翻译。尚未证明源码与目标执行的模拟关系。M0 源码测试和运行账本不能直接计入下述核心定理的证明范围。
+核心只认识资源类型、容器变体、绑定位置和协议的分支结果。[bootstrap M0](../../bootstrap/README.md) 已有独立的 Rust 源码前端与 IR 解释器，并增加了 [受限 P1 源码投影](../../docs/bootstrap-coq-projection.md)。该投影只覆盖单种单能力资源、可选签发和 void 源码调用等共同范围，不是完整 M0 或 Core-Cap 翻译。旧 Rust P1 导出器尚未证明源码与目标执行的模拟；新增直接调用层的 Coq 内逐能力 P1 模拟单列于下文。M0 源码测试和运行账本不能直接计入下述核心定理的证明范围。
 
 | v0.4.1 操作或事实 | 核心表示 | 模型含义 |
 | --- | --- | --- |
@@ -269,7 +270,7 @@ v0.4.6 §2.1 / §2.9 明确精确结构引用、名称类别、class 双重视�
 
 ## v0.4.7 拥有聚合摘要的覆盖边界
 
-[规范](../../docs/language-design.md) §3.5 / L55–L58 增加固定字段身份归宿、条件载荷核销和逐能力履约。现有核心的票据守恒不能替代这些源签名规则；聚合精确返回位置及条件路径尚未机械化；[R06 直接拥有子集](../../docs/bootstrap-call-proofs.md)已证明单输入部分跃迁及源码函数层的模块化履约 / 守恒，尚无到既有核心的模拟。R05 的执行验收和 R06 的源码模拟分别推进，既有受限导出器继续显式排除新增摘要。
+[规范](../../docs/language-design.md) §3.5 / L55–L58 增加固定字段身份归宿、条件载荷核销和逐能力履约。现有核心的票据守恒不能替代这些源签名规则；聚合精确返回位置及条件路径尚未机械化；[R06 直接拥有子集](../../docs/bootstrap-call-proofs.md)已证明单输入部分跃迁、源码函数层的模块化履约 / 守恒与逐能力 P1 模拟；更广源码范围仍未覆盖。R05 的执行验收和 R06 的源码模拟分别推进，既有受限导出器继续显式排除新增摘要。
 
 L59 的普通类型 / 可达性分离已有 Rust / 原生回归；普通类型不一致源码在受限投影外，另对类型正确的不可达拥有转移导出目标定理。现有核心没有完整源码普通类型系统，不以新增目标用例替代 R06 的模拟证明。
 

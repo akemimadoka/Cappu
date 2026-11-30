@@ -5,6 +5,7 @@ theories/BootstrapBridge.v
 theories/CallContracts.v
 theories/Machine.v
 theories/Safety.v
+theories/CallSimulation.v
 theories/Examples.v
 theories/CoreSyntax.v
 theories/CoreMachine.v
