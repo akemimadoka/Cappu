@@ -65,7 +65,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify_bootstrap.py
 ```
 
-该命令验证 16 份源码投影与 6 项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
+该命令验证 16 份源码投影与 7 项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
 
 ## 代码入口
 
@@ -74,7 +74,11 @@ python formal/verify_bootstrap.py
 | [syntax.rs](src/syntax.rs) | 带位置的 token、源码结构和解析器 |
 | [resolve.rs](src/resolve.rs) | 类型 / 能力类别、词法局部、函数调用解析与调用图检查 |
 | [check.rs](src/check.rs) | 移动、清理、变体可达性、分支汇合和输入核销承诺 |
-| [ir.rs](src/ir.rs) | 已检查程序与可审阅 IR |
+| [ir.rs](src/ir.rs) | 已检查程序与可审阅 IR；emit_ir 返回 Result，保留工具失败诊断 |
+| [records.rs](src/records.rs) | 透明别名、共享规范形状、子对象与字段路径 |
+| [layout.rs](src/layout.rs) | 宿主布局及 checked size / align / offset |
+| [c11_types.rs](src/c11_types.rs) | C 存储类型、零存储擦除与布局复核 |
+| [compiler_stack.rs](src/compiler_stack.rs) | 有界递归编译阶段的独立工作栈 |
 | [coq.rs](src/coq.rs) | 独立于 Rust 所有权裁决的受限 P1 目标投影 |
 | [runtime.rs](src/runtime.rs) | 显式任务 / 调用帧解释器、宿主绑定和资源账本 |
 | [scalar.rs](src/scalar.rs) | 标量类型、整数定义域和解释器运算 |
@@ -87,4 +91,4 @@ python formal/verify_bootstrap.py
 | [coq_projection.rs](tests/coq_projection.rs) | 投影命令、未过滤的错误程序与范围边界 |
 | [native.rs](tests/native.rs) | 真实 C11 编译与执行、解释器对照、独立产物及失败路径 |
 
-标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；拥有 / 可选参数保持已实现，见 [owned_calls.rs](tests/owned_calls.rs)；聚合结构与部分能力跃迁仍在后续队列。
+标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；拥有 / 可选参数保持已实现，见 [owned_calls.rs](tests/owned_calls.rs)；Copy 结构与真实子对象布局已接入，见 [records.rs](tests/records.rs)；部分移动和聚合能力路由仍在后续队列。

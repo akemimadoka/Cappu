@@ -1,0 +1,17 @@
+struct Counts { attempts: usize, completed: usize }
+struct Report { ready: bool, counts: Counts }
+
+fn compute(limit: usize) -> Counts {
+    let mut index: usize = 0;
+    let mut completed: usize = 0;
+    while index < limit {
+        completed = completed + index;
+        index = index + 1;
+    }
+    return Counts { completed: completed, attempts: index };
+}
+
+fn main() -> Report {
+    let counts = compute(5);
+    return Report { counts: counts, ready: counts.completed == 10 };
+}

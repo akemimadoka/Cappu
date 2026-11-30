@@ -1,6 +1,7 @@
 /* Cappu M0 fixture runtime: host tickets, diagnostics and outcome reporting.
  * Source functions and branches are emitted separately as direct C code. */
 #include <stdio.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>

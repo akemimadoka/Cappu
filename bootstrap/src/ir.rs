@@ -10,7 +10,10 @@ impl CheckedProgram {
     pub fn function_count(&self) -> usize {
         self.program.functions.len()
     }
-    pub fn emit_ir(&self) -> String {
+    pub fn emit_ir(&self) -> Result<String, crate::Diagnostic> {
+        crate::compiler_stack::run(|| Ok(self.emit_ir_inner()))
+    }
+    fn emit_ir_inner(&self) -> String {
         let mut out = String::from("; Cappu M0 checked IR v0 (experimental)\n");
         for (id, function) in self.program.functions.iter().enumerate() {
             write!(
@@ -45,6 +48,17 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
+        ExprKind::Construct { .. } => unreachable!(),
+        ExprKind::Record { record, fields } => format!(
+            "{} {{ {} }}",
+            record.name,
+            fields
+                .iter()
+                .map(|(name, value)| format!("{name}: {}", expression(value)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        ExprKind::Field { value, name, .. } => format!("{}.{}", expression(value), name),
         ExprKind::Unit => "unit".to_owned(),
         ExprKind::Boolean(value) => value.to_string(),
         ExprKind::Integer { value, .. } => format!(

@@ -129,7 +129,10 @@ fn run() -> Result<ExitCode, String> {
     };
     match command {
         "check" => println!("checked {} functions", program.function_count()),
-        "emit-ir" => print!("{}", program.emit_ir()),
+        "emit-ir" => match program.emit_ir() {
+            Ok(ir) => print!("{ir}"),
+            Err(error) => return Ok(report(path, &source, &error)),
+        },
         "emit-c" => match program.emit_c11(&entry, &config.bindings, path) {
             Ok(c) => print!("{c}"),
             Err(error) => return Ok(report(path, &source, &error)),

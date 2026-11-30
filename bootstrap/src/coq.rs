@@ -21,7 +21,9 @@ fn outside(span: Span, reason: impl AsRef<str>) -> Diagnostic {
 fn coq_ty(ty: &Ty) -> String {
     match ty {
         Ty::Unit => "UnitT".to_owned(),
-        Ty::Bool | Ty::Int(_) => unreachable!("profile excludes scalars"),
+        Ty::Bool | Ty::Int(_) | Ty::Record(_) => {
+            unreachable!("profile excludes scalar/record types")
+        }
         Ty::Resource(_, _) => "Live".to_owned(),
         Ty::Option(inner, _) => format!("(Optional {})", coq_ty(inner)),
     }
@@ -38,6 +40,9 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
+            ExprKind::Construct { .. } | ExprKind::Record { .. } | ExprKind::Field { .. } => {
+                return Err(outside(expr.span, "records are outside this projection"))
+            }
             ExprKind::Boolean(_)
             | ExprKind::Integer { .. }
             | ExprKind::Unary { .. }
@@ -458,6 +463,11 @@ impl Lower<'_> {
                     }
                 },
                 Task::Eval(expr, frame) => match expr.kind {
+                    ExprKind::Construct { .. }
+                    | ExprKind::Record { .. }
+                    | ExprKind::Field { .. } => {
+                        return Err(outside(expr.span, "records are outside this projection"))
+                    }
                     ExprKind::Boolean(_)
                     | ExprKind::Integer { .. }
                     | ExprKind::Unary { .. }
@@ -652,6 +662,7 @@ fn resource_profile(
     span: Span,
 ) -> Result<(), Diagnostic> {
     match ty {
+        Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
         Ty::Unit => {}
         Ty::Bool | Ty::Int(_) => {
             return Err(outside(span, "M1 scalar types are outside this projection"))
@@ -683,6 +694,9 @@ fn resource_profile(
 /// Export raw, name-resolved programs, including ownership-invalid programs.
 /// The generated Coq file defines independent checks for every source function.
 pub fn emit_coq(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<String, Diagnostic> {
+    crate::compiler_stack::run(|| emit_coq_inner(source, bindings))
+}
+fn emit_coq_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<String, Diagnostic> {
     let mut program = parse(source)?;
     resolve::resolve(&mut program)?;
     check::validate_signatures(&program)?;

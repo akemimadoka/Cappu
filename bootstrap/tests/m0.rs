@@ -256,7 +256,7 @@ fn duplicate_capabilities_are_not_multiple_tickets() {
 #[test]
 fn recursive_and_unimplemented_features_have_a_distinct_category() {
     unsupported("fn recurse() { recurse(); }");
-    unsupported("struct XY { x: i32, y: i32 }");
+    assert!(compile("struct XY { x: i32, y: i32 }").is_ok());
     unsupported("class R {} fn f(r: &R) {}");
     unsupported("fn f<T>() {}");
     assert!(compile("fn main() { while true {} }").is_ok());
@@ -376,7 +376,8 @@ fn runtime_requires_explicit_well_typed_bindings_and_choices() {
 fn ir_exposes_resolved_calls_and_move_operations() {
     let ir = compile(include_str!("../examples/p1_cleanup.cappu"))
         .unwrap()
-        .emit_ir();
+        .emit_ir()
+        .unwrap();
     assert!(ir.contains("move %"));
     assert!(ir.contains("call @"));
     assert!(ir.contains("consume"));

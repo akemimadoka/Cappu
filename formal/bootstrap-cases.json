@@ -22,6 +22,7 @@
     {"name": "certain_issue_boundary", "source": "bootstrap/tests/coq/certain_issue_boundary.cappu", "frontend": true, "projectable": false},
     {"name": "scalar_boundary", "source": "bootstrap/examples/scalar_checks.cappu", "frontend": true, "bindings": {}, "projectable": false},
     {"name": "control_flow_boundary", "source": "bootstrap/tests/coq/control_flow_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
-    {"name": "owned_inputs_boundary", "source": "bootstrap/examples/owned_forwarding.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false}
+    {"name": "owned_inputs_boundary", "source": "bootstrap/examples/owned_forwarding.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
+    {"name": "record_boundary", "source": "bootstrap/examples/empty_record.cappu", "frontend": true, "bindings": {}, "projectable": false}
   ]
 }

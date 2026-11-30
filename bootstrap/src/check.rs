@@ -31,6 +31,13 @@ struct Checker<'a> {
 impl Checker<'_> {
     fn hint(&self, expr: &Expr) -> Option<Ty> {
         match &expr.kind {
+            ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
+            ExprKind::Field { value, name, .. } => {
+                let Ty::Record(record) = self.hint(value)? else {
+                    return None;
+                };
+                Some(record.projected_type(record.projections.get(name)?).clone())
+            }
             ExprKind::Read { local, .. } => {
                 self.env.slots.get(local)?.as_ref().map(|v| v.ty.clone())
             }
@@ -79,6 +86,65 @@ impl Checker<'_> {
     }
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
         let value = match &mut expr.kind {
+            ExprKind::Construct { .. } => unreachable!("resolved record"),
+            ExprKind::Record { record, fields } => {
+                if !record.copyable {
+                    return Err(Diagnostic::unsupported(
+                        expr.span,
+                        "non-Copy record construction needs partial-place ownership support",
+                    ));
+                }
+                let mut seen = BTreeSet::new();
+                for (name, value) in fields {
+                    if !seen.insert(name.clone()) {
+                        return Err(Diagnostic::error(
+                            "E2008",
+                            value.span,
+                            format!("duplicate constructor field '{name}'"),
+                        ));
+                    }
+                    let field = record
+                        .fields
+                        .iter()
+                        .find(|field| field.name == *name)
+                        .ok_or_else(|| {
+                            Diagnostic::error(
+                                "E2008",
+                                value.span,
+                                format!("unknown constructor field '{name}'"),
+                            )
+                        })?;
+                    self.expr(value, Some(&field.ty))?;
+                }
+                if seen.len() != record.fields.len() {
+                    return Err(Diagnostic::error(
+                        "E2008",
+                        expr.span,
+                        "missing constructor fields",
+                    ));
+                }
+                ValueInfo {
+                    ty: Ty::Record(record.clone()),
+                    origin: None,
+                }
+            }
+            ExprKind::Field { value, name, path } => {
+                let value = self.expr(value, None)?;
+                let Ty::Record(record) = value.ty else {
+                    return Err(Diagnostic::error(
+                        "E2008",
+                        expr.span,
+                        "field access requires a record",
+                    ));
+                };
+                *path = record.projections.get(name).cloned().ok_or_else(|| {
+                    Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
+                })?;
+                ValueInfo {
+                    ty: record.projected_type(path).clone(),
+                    origin: None,
+                }
+            }
             ExprKind::Unit => ValueInfo {
                 ty: Ty::Unit,
                 origin: None,
@@ -531,8 +597,24 @@ impl Checker<'_> {
     }
 }
 
+fn contains_noncopy_record(ty: &Ty) -> bool {
+    match ty {
+        Ty::Record(record) => !record.copyable,
+        Ty::Option(inner, _) => contains_noncopy_record(inner),
+        _ => false,
+    }
+}
+
 pub(crate) fn validate_signatures(program: &Program) -> Result<(), Diagnostic> {
     for function in &program.functions {
+        for ty in std::iter::once(&function.result).chain(function.params.iter().map(|p| &p.ty)) {
+            if contains_noncopy_record(ty) {
+                return Err(Diagnostic::unsupported(
+                    function.span,
+                    "non-Copy aggregate signatures need partial-place ownership support",
+                ));
+            }
+        }
         if function
             .params
             .iter()

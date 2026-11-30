@@ -33,6 +33,7 @@ impl Default for Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Unit,
+    Record(Vec<(String, Value)>),
     Boolean(bool),
     Integer(i128, IntTy),
     None,
@@ -43,6 +44,7 @@ pub enum Value {
 impl Value {
     fn copyable(&self) -> bool {
         match self {
+            Self::Record(fields) => fields.iter().all(|(_, value)| value.copyable()),
             Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Some(value) => value.copyable(),
             Self::Resource(_) => false,
@@ -50,6 +52,7 @@ impl Value {
     }
     fn resources(&self, out: &mut Vec<usize>) {
         match self {
+            Self::Record(fields) => fields.iter().for_each(|(_, value)| value.resources(out)),
             Self::Resource(id) => out.push(*id),
             Self::Some(value) => value.resources(out),
             _ => {}
@@ -93,6 +96,14 @@ impl Outcome {
     pub fn to_json(&self) -> String {
         fn render_value(value: &Value) -> String {
             match value {
+                Value::Record(fields) => format!(
+                    "{{{}}}",
+                    fields
+                        .iter()
+                        .map(|(name, value)| format!("{}:{}", quoted(name), render_value(value)))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ),
                 Value::Unit => "null".to_owned(),
                 Value::Boolean(value) => value.to_string(),
                 Value::Integer(value, _) => value.to_string(),
@@ -143,6 +154,8 @@ struct Frame {
 }
 
 enum Task<'a> {
+    BuildRecord(&'a RecordTy, &'a [(String, Expr)]),
+    Field(&'a [usize], Span),
     Eval(&'a Expr),
     Stmt(&'a Stmt),
     Block(&'a Block),
@@ -209,6 +222,15 @@ impl<'a> Vm<'a> {
     }
     fn fits(&self, value: &Value, expected: &Ty) -> bool {
         match (value, expected) {
+            (Value::Record(values), Ty::Record(record)) => {
+                values.len() == record.fields.len()
+                    && values
+                        .iter()
+                        .zip(&record.fields)
+                        .all(|((name, value), field)| {
+                            *name == field.name && self.fits(value, &field.ty)
+                        })
+            }
             (Value::Unit, Ty::Unit) => true,
             (Value::Boolean(_), Ty::Bool) => true,
             (Value::Integer(value, kind), Ty::Int(expected)) => {
@@ -336,6 +358,15 @@ impl<'a> Vm<'a> {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
+                        ExprKind::Construct { .. } => unreachable!(),
+                        ExprKind::Record { record, fields } => {
+                            tasks.push(Task::BuildRecord(record, fields));
+                            tasks.extend(fields.iter().rev().map(|(_, value)| Task::Eval(value)));
+                        }
+                        ExprKind::Field { value, path, .. } => {
+                            tasks.push(Task::Field(path, expr.span));
+                            tasks.push(Task::Eval(value));
+                        }
                         ExprKind::Unit => values.push(Value::Unit),
                         ExprKind::Boolean(value) => values.push(Value::Boolean(*value)),
                         ExprKind::Integer { value, .. } => {
@@ -404,6 +435,40 @@ impl<'a> Vm<'a> {
                 Task::Wrap => {
                     let value = values.pop().unwrap();
                     values.push(Value::Some(Box::new(value)));
+                }
+                Task::BuildRecord(record, fields) => {
+                    let base = values.len() - fields.len();
+                    let mut inputs: Vec<_> = values.split_off(base).into_iter().map(Some).collect();
+                    let result = record
+                        .fields
+                        .iter()
+                        .map(|field| {
+                            let index = fields
+                                .iter()
+                                .position(|(name, _)| *name == field.name)
+                                .unwrap();
+                            (field.name.clone(), inputs[index].take().unwrap())
+                        })
+                        .collect();
+                    values.push(Value::Record(result));
+                }
+                Task::Field(path, span) => {
+                    let mut value = values.pop().unwrap();
+                    for index in path {
+                        let Value::Record(fields) = value else {
+                            unreachable!("checked record projection")
+                        };
+                        let mut selected = None;
+                        for (field, (_, value)) in fields.into_iter().enumerate() {
+                            if field == *index {
+                                selected = Some(value);
+                            } else {
+                                self.discard(value, span)?;
+                            }
+                        }
+                        value = selected.unwrap();
+                    }
+                    values.push(value);
                 }
                 Task::Unary(op, span) => {
                     let value = match (op, values.pop().unwrap()) {

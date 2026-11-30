@@ -2,7 +2,10 @@ use crate::{
     scalar::{BinaryOp, IntTy, UnaryOp},
     Diagnostic,
 };
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -42,10 +45,15 @@ pub enum Ty {
     Bool,
     Int(IntTy),
     Resource(String, BTreeSet<String>),
+    Record(Arc<RecordTy>),
     Option(Box<Ty>, Cases),
 }
 
 impl Ty {
+    pub fn has_storage(&self) -> bool {
+        !matches!(self, Self::Unit)
+            && !matches!(self, Self::Record(record) if record.layout.size == 0)
+    }
     pub fn linear_leaf(&self) -> Option<&Self> {
         match self {
             Self::Resource(_, caps) if !caps.is_empty() => Some(self),
@@ -88,6 +96,7 @@ impl Ty {
     pub fn copyable(&self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) => true,
+            Self::Record(record) => record.copyable,
             Self::Option(t, _) => t.copyable(),
             _ => false,
         }
@@ -95,6 +104,7 @@ impl Ty {
     pub fn droppable(&self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) => true,
+            Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
         }
@@ -102,6 +112,7 @@ impl Ty {
     pub fn has_linear(&self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) => false,
+            Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
         }
@@ -110,6 +121,7 @@ impl Ty {
         match (self, other) {
             (Self::Unit, Self::Unit) | (Self::Bool, Self::Bool) => true,
             (Self::Int(a), Self::Int(b)) => a == b,
+            (Self::Record(a), Self::Record(b)) => a.id == b.id,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
             (Self::Option(a, _), Self::Option(b, _)) => a.same_shape(b),
             _ => false,
@@ -132,6 +144,7 @@ impl std::fmt::Display for Ty {
             Self::Unit => write!(f, "void"),
             Self::Bool => write!(f, "bool"),
             Self::Int(kind) => write!(f, "{kind}"),
+            Self::Record(record) => write!(f, "{}", record.name),
             Self::Resource(name, caps) => {
                 write!(f, "{name}")?;
                 for cap in caps {
@@ -146,12 +159,54 @@ impl std::fmt::Display for Ty {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeclKind {
+    Struct,
     Class,
     Linear,
 }
 
 #[derive(Clone, Debug)]
+pub struct Field {
+    pub name: String,
+    pub ty: Ty,
+    pub embedded: bool,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+pub struct RecordTy {
+    pub id: usize,
+    pub name: String,
+    pub fields: Vec<Field>,
+    pub projections: BTreeMap<String, Vec<usize>>,
+    pub copyable: bool,
+    pub droppable: bool,
+    pub has_linear: bool,
+    pub depth: usize,
+    pub layout: crate::layout::Layout,
+}
+impl PartialEq for RecordTy {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+impl Eq for RecordTy {}
+impl RecordTy {
+    pub fn projected_type(&self, path: &[usize]) -> &Ty {
+        let ty = &self.fields[path[0]].ty;
+        if path.len() == 1 {
+            ty
+        } else {
+            let Ty::Record(inner) = ty else {
+                unreachable!("resolved record projection")
+            };
+            inner.projected_type(&path[1..])
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct TypeDecl {
+    pub fields: Vec<Field>,
     pub name: String,
     pub kind: DeclKind,
     pub span: Span,
@@ -249,6 +304,19 @@ pub struct Expr {
 
 #[derive(Clone, Debug)]
 pub enum ExprKind {
+    Construct {
+        name: String,
+        fields: Vec<(String, Expr)>,
+    },
+    Record {
+        record: Arc<RecordTy>,
+        fields: Vec<(String, Expr)>,
+    },
+    Field {
+        value: Box<Expr>,
+        name: String,
+        path: Vec<usize>,
+    },
     Unit,
     Boolean(bool),
     Integer {
@@ -400,6 +468,7 @@ struct Parser {
     tokens: Vec<Token>,
     at: usize,
     depth: usize,
+    record_literals: bool,
 }
 
 impl Parser {
@@ -571,7 +640,7 @@ impl Parser {
                 value,
             }
         } else if self.take("if") {
-            let condition = self.expr()?;
+            let condition = self.condition()?;
             let then_body = self.block()?;
             let else_body = if self.take("else") {
                 if self.is("if") {
@@ -588,7 +657,7 @@ impl Parser {
                 else_body,
             }
         } else if self.take("while") {
-            let condition = self.expr()?;
+            let condition = self.condition()?;
             let body = self.block()?;
             StmtKind::While { condition, body }
         } else if self.take("return") {
@@ -604,7 +673,7 @@ impl Parser {
             self.expect(";")?;
             StmtKind::Return(value)
         } else if self.take("match") {
-            let value = self.expr()?;
+            let value = self.condition()?;
             self.expect("{")?;
             let mut arms = Vec::new();
             while !self.take("}") {
@@ -674,6 +743,13 @@ impl Parser {
         };
         Ok(Stmt { kind, span })
     }
+    fn condition(&mut self) -> Result<Expr, Diagnostic> {
+        let previous = self.record_literals;
+        self.record_literals = false;
+        let result = self.expr();
+        self.record_literals = previous;
+        result
+    }
     fn qualified(&mut self, case: &str) -> Result<bool, Diagnostic> {
         if self.is("Option")
             && self.tokens.get(self.at + 1).map(|t| t.text.as_str()) == Some(".")
@@ -703,6 +779,10 @@ impl Parser {
                     pending.push((left, depth + 1));
                     pending.push((right, depth + 1));
                 }
+                ExprKind::Construct { fields, .. } => {
+                    pending.extend(fields.iter().map(|(_, value)| (value, depth + 1)))
+                }
+                ExprKind::Field { value, .. } => pending.push((value, depth + 1)),
                 ExprKind::CallName { args, .. } => {
                     pending.extend(args.iter().map(|arg| (arg, depth + 1)))
                 }
@@ -713,118 +793,8 @@ impl Parser {
     }
     fn expr_bp(&mut self, minimum: u8) -> Result<Expr, Diagnostic> {
         self.enter()?;
-        let span = self.token().span;
-        let kind = if self.take("(") {
-            if self.take(")") {
-                ExprKind::Unit
-            } else {
-                let value = self.expr()?;
-                if self.is(",") {
-                    return Err(Diagnostic::unsupported(
-                        span,
-                        "tuple values are not implemented",
-                    ));
-                }
-                self.expect(")")?;
-                value.kind
-            }
-        } else if self.take("-") {
-            let value = self.expr_bp(13)?;
-            if let ExprKind::Integer { value, suffix } = value.kind {
-                if value >= 0 {
-                    ExprKind::Integer {
-                        value: -value,
-                        suffix,
-                    }
-                } else {
-                    ExprKind::Unary {
-                        op: UnaryOp::Neg,
-                        value: Box::new(Expr {
-                            kind: ExprKind::Integer { value, suffix },
-                            span,
-                            checked_ty: None,
-                        }),
-                    }
-                }
-            } else {
-                ExprKind::Unary {
-                    op: UnaryOp::Neg,
-                    value: Box::new(value),
-                }
-            }
-        } else if self.take("!") {
-            ExprKind::Unary {
-                op: UnaryOp::Not,
-                value: Box::new(self.expr_bp(13)?),
-            }
-        } else if self.is("true") || self.is("false") {
-            let value = self.take("true");
-            if !value {
-                self.expect("false")?;
-            }
-            ExprKind::Boolean(value)
-        } else if self
-            .token()
-            .text
-            .bytes()
-            .next()
-            .is_some_and(|b| b.is_ascii_digit())
-        {
-            let text = self.token().text.clone();
-            self.at += 1;
-            let end = text.bytes().take_while(u8::is_ascii_digit).count();
-            let suffix = match &text[end..] {
-                "" => None,
-                "i32" => Some(IntTy::I32),
-                "u32" => Some(IntTy::U32),
-                "usize" => Some(IntTy::Usize),
-                _ => {
-                    return Err(Diagnostic::unsupported(
-                        span,
-                        "M1 supports decimal literals with i32/u32/usize suffixes",
-                    ))
-                }
-            };
-            let value = text[..end]
-                .parse()
-                .map_err(|_| Diagnostic::error("E2006", span, "integer literal is too large"))?;
-            ExprKind::Integer { value, suffix }
-        } else if self.take("Some") || self.qualified("Some")? {
-            self.expect("(")?;
-            let value = self.expr()?;
-            self.expect(")")?;
-            ExprKind::Some(Box::new(value))
-        } else if self.take("None") || self.qualified("None")? {
-            ExprKind::None
-        } else {
-            if ["if", "match"].contains(&self.token().text.as_str()) {
-                return Err(Diagnostic::unsupported(
-                    span,
-                    "this expression form is not implemented",
-                ));
-            }
-            let name = self.name()?;
-            if self.take("(") {
-                let mut args = Vec::new();
-                if !self.is(")") {
-                    loop {
-                        args.push(self.expr()?);
-                        if !self.take(",") || self.is(")") {
-                            break;
-                        }
-                    }
-                }
-                self.expect(")")?;
-                ExprKind::CallName { name, args }
-            } else {
-                ExprKind::Name(name)
-            }
-        };
-        let mut left = Expr {
-            kind,
-            span,
-            checked_ty: None,
-        };
+        let mut left = self.expr_prefix()?;
+        let span = left.span;
         let mut chain = 0;
         loop {
             let op = match self.token().text.as_str() {
@@ -885,6 +855,198 @@ impl Parser {
         self.depth -= 1;
         Ok(left)
     }
+
+    fn expr_prefix(&mut self) -> Result<Expr, Diagnostic> {
+        let mut operators = Vec::new();
+        while self.is("-") || self.is("!") {
+            let span = self.token().span;
+            let op = if self.take("-") {
+                UnaryOp::Neg
+            } else {
+                self.expect("!")?;
+                UnaryOp::Not
+            };
+            operators.push((op, span));
+            if operators.len() > 128 {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "expression depth limit exceeded",
+                ));
+            }
+        }
+        let mut value = self.expr_atom()?;
+        let mut projections = 0;
+        while self.take(".") {
+            let name = self.name()?;
+            let span = value.span;
+            value = Expr {
+                kind: ExprKind::Field {
+                    value: Box::new(value),
+                    name,
+                    path: Vec::new(),
+                },
+                span,
+                checked_ty: None,
+            };
+            projections += 1;
+            if projections > 128 {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "projection depth limit exceeded",
+                ));
+            }
+        }
+        for (op, span) in operators.into_iter().rev() {
+            if op == UnaryOp::Neg {
+                if let ExprKind::Integer {
+                    value: literal,
+                    suffix,
+                } = value.kind
+                {
+                    if literal >= 0 {
+                        value = Expr {
+                            kind: ExprKind::Integer {
+                                value: -literal,
+                                suffix,
+                            },
+                            span,
+                            checked_ty: None,
+                        };
+                        continue;
+                    }
+                    value.kind = ExprKind::Integer {
+                        value: literal,
+                        suffix,
+                    };
+                }
+            }
+            value = Expr {
+                kind: ExprKind::Unary {
+                    op,
+                    value: Box::new(value),
+                },
+                span,
+                checked_ty: None,
+            };
+        }
+        Ok(value)
+    }
+    fn expr_atom(&mut self) -> Result<Expr, Diagnostic> {
+        let span = self.token().span;
+        let kind = if self.take("(") {
+            self.expr_group()?
+        } else if self.is("true") || self.is("false") {
+            let value = self.take("true");
+            if !value {
+                self.expect("false")?;
+            }
+            ExprKind::Boolean(value)
+        } else if self
+            .token()
+            .text
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_digit())
+        {
+            self.expr_integer(span)?
+        } else if self.take("Some") || self.qualified("Some")? {
+            self.expect("(")?;
+            let previous = self.record_literals;
+            self.record_literals = true;
+            let value = self.expr()?;
+            self.record_literals = previous;
+            self.expect(")")?;
+            ExprKind::Some(Box::new(value))
+        } else if self.take("None") || self.qualified("None")? {
+            ExprKind::None
+        } else {
+            if ["if", "match"].contains(&self.token().text.as_str()) {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "this expression form is not implemented",
+                ));
+            }
+            self.expr_named()?
+        };
+        Ok(Expr {
+            kind,
+            span,
+            checked_ty: None,
+        })
+    }
+    fn expr_group(&mut self) -> Result<ExprKind, Diagnostic> {
+        if self.take(")") {
+            return Ok(ExprKind::Unit);
+        }
+        let previous = self.record_literals;
+        self.record_literals = true;
+        let value = self.expr()?;
+        self.record_literals = previous;
+        if self.is(",") {
+            return Err(Diagnostic::unsupported(
+                self.token().span,
+                "tuple values are not implemented",
+            ));
+        }
+        self.expect(")")?;
+        Ok(value.kind)
+    }
+    fn expr_integer(&mut self, span: Span) -> Result<ExprKind, Diagnostic> {
+        let text = self.token().text.clone();
+        self.at += 1;
+        let end = text.bytes().take_while(u8::is_ascii_digit).count();
+        let suffix = match &text[end..] {
+            "" => None,
+            "i32" => Some(IntTy::I32),
+            "u32" => Some(IntTy::U32),
+            "usize" => Some(IntTy::Usize),
+            _ => {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "M1 supports decimal literals with i32/u32/usize suffixes",
+                ))
+            }
+        };
+        let value = text[..end]
+            .parse()
+            .map_err(|_| Diagnostic::error("E2006", span, "integer literal is too large"))?;
+        Ok(ExprKind::Integer { value, suffix })
+    }
+    fn expr_named(&mut self) -> Result<ExprKind, Diagnostic> {
+        let name = self.name()?;
+        if self.record_literals && self.take("{") {
+            let mut fields = Vec::new();
+            while !self.take("}") {
+                let field = self.name()?;
+                self.expect(":")?;
+                let value = self.expr()?;
+                fields.push((field, value));
+                if !self.is("}") {
+                    self.expect(",")?;
+                } else {
+                    self.take(",");
+                }
+            }
+            Ok(ExprKind::Construct { name, fields })
+        } else if self.take("(") {
+            let previous = self.record_literals;
+            self.record_literals = true;
+            let mut args = Vec::new();
+            if !self.is(")") {
+                loop {
+                    args.push(self.expr()?);
+                    if !self.take(",") || self.is(")") {
+                        break;
+                    }
+                }
+            }
+            self.expect(")")?;
+            self.record_literals = previous;
+            Ok(ExprKind::CallName { name, args })
+        } else {
+            Ok(ExprKind::Name(name))
+        }
+    }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {
             types: Vec::new(),
@@ -892,6 +1054,43 @@ impl Parser {
         };
         while !self.is("") {
             let span = self.token().span;
+            if self.take("struct") {
+                let name = self.name()?;
+                self.expect("{")?;
+                let mut fields = Vec::new();
+                while !self.take("}") {
+                    let span = self.token().span;
+                    let embedded = self.take(".");
+                    let (field, ty) = if embedded {
+                        self.expect(".")?;
+                        let alias = self.name()?;
+                        (alias.clone(), Ty::Resource(alias, BTreeSet::new()))
+                    } else {
+                        let field = self.name()?;
+                        self.expect(":")?;
+                        (field, self.ty(false)?.0)
+                    };
+                    fields.push(Field {
+                        name: field,
+                        ty,
+                        embedded,
+                        span,
+                    });
+                    if !self.is("}") {
+                        self.expect(",")?;
+                    } else {
+                        self.take(",");
+                    }
+                }
+                self.take(";");
+                program.types.push(TypeDecl {
+                    name,
+                    kind: DeclKind::Struct,
+                    fields,
+                    span,
+                });
+                continue;
+            }
             if self.is("class") || self.is("linear") {
                 let kind = if self.take("class") {
                     DeclKind::Class
@@ -909,7 +1108,12 @@ impl Parser {
                     ));
                 }
                 self.take(";");
-                program.types.push(TypeDecl { name, kind, span });
+                program.types.push(TypeDecl {
+                    name,
+                    kind,
+                    span,
+                    fields: Vec::new(),
+                });
                 continue;
             }
             if [
@@ -993,6 +1197,7 @@ pub fn parse(source: &str) -> Result<Program, Diagnostic> {
         tokens: lex(source)?,
         at: 0,
         depth: 0,
+        record_literals: true,
     }
     .program()
 }

@@ -541,6 +541,50 @@
           }
         }
       ]
+    },
+    {
+      "name": "record_statistics",
+      "source": "bootstrap/examples/record_statistics.cappu",
+      "decision": "accepted",
+      "bindings": {},
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "ready": true,
+              "counts": {
+                "attempts": 5,
+                "completed": 10
+              }
+            },
+            "issued": [],
+            "consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "empty_record",
+      "source": "bootstrap/examples/empty_record.cappu",
+      "decision": "accepted",
+      "bindings": {},
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "Some": {}
+            },
+            "issued": [],
+            "consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

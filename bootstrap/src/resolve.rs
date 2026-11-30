@@ -1,13 +1,32 @@
-use crate::{syntax::*, Diagnostic};
+use crate::{records, syntax::*, Diagnostic};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn validate_ty(ty: &Ty, types: &BTreeMap<String, DeclKind>, span: Span) -> Result<(), Diagnostic> {
+    validate_ty_once(ty, types, span, &mut BTreeSet::new())
+}
+
+fn validate_ty_once(
+    ty: &Ty,
+    types: &BTreeMap<String, DeclKind>,
+    span: Span,
+    visited: &mut BTreeSet<usize>,
+) -> Result<(), Diagnostic> {
     match ty {
         Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
-        Ty::Option(t, _) => validate_ty(t, types, span),
+        Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
+        Ty::Record(record) => {
+            if !visited.insert(record.id) {
+                return Ok(());
+            }
+            for field in &record.fields {
+                validate_ty_once(&field.ty, types, field.span, visited)?;
+            }
+            Ok(())
+        }
         Ty::Resource(name, caps) => {
             match types.get(name) {
                 Some(DeclKind::Class) => {}
+                Some(DeclKind::Struct) => unreachable!("aliases expanded before validation"),
                 Some(DeclKind::Linear) => {
                     return Err(Diagnostic::error(
                         "E1003",
@@ -26,7 +45,7 @@ fn validate_ty(ty: &Ty, types: &BTreeMap<String, DeclKind>, span: Span) -> Resul
             for cap in caps {
                 match types.get(cap) {
                     Some(DeclKind::Linear) => {}
-                    Some(DeclKind::Class) => {
+                    Some(DeclKind::Class | DeclKind::Struct) => {
                         return Err(Diagnostic::error(
                             "E1003",
                             span,
@@ -50,6 +69,7 @@ fn validate_ty(ty: &Ty, types: &BTreeMap<String, DeclKind>, span: Span) -> Resul
 struct Resolver<'a> {
     functions: &'a BTreeMap<String, usize>,
     types: &'a BTreeMap<String, DeclKind>,
+    aliases: &'a records::Aliases,
     scopes: Vec<BTreeMap<String, usize>>,
     locals: Vec<(String, Span)>,
     calls: BTreeSet<usize>,
@@ -73,6 +93,24 @@ impl Resolver<'_> {
     }
     fn expr(&mut self, expr: &mut Expr) -> Result<(), Diagnostic> {
         match &mut expr.kind {
+            ExprKind::Construct { name, fields } => {
+                let record = self.aliases.get(name).cloned().ok_or_else(|| {
+                    Diagnostic::error(
+                        "E1003",
+                        expr.span,
+                        format!("'{name}' is not a struct constructor"),
+                    )
+                })?;
+                for (_, value) in fields.iter_mut() {
+                    self.expr(value)?;
+                }
+                expr.kind = ExprKind::Record {
+                    record,
+                    fields: std::mem::take(fields),
+                };
+            }
+            ExprKind::Field { value, .. } => self.expr(value)?,
+            ExprKind::Record { .. } => unreachable!("record constructor already resolved"),
             ExprKind::Boolean(_) | ExprKind::Integer { .. } => {}
             ExprKind::Unary { value, .. } => self.expr(value)?,
             ExprKind::Binary { left, right, .. } => {
@@ -123,6 +161,7 @@ impl Resolver<'_> {
                     ..
                 } => {
                     if let Some(ty) = annotation {
+                        records::expand(ty, self.aliases, stmt.span)?;
                         validate_ty(ty, self.types, stmt.span)?;
                     }
                     self.expr(value)?;
@@ -241,6 +280,16 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
             ));
         }
     }
+    let aliases = records::aliases(program)?;
+    for record in aliases.values() {
+        validate_ty(&Ty::Record(record.clone()), &types, Span::default())?;
+    }
+    for function in &mut program.functions {
+        records::expand(&mut function.result, &aliases, function.span)?;
+        for param in &mut function.params {
+            records::expand(&mut param.ty, &aliases, param.span)?;
+        }
+    }
     let mut functions = BTreeMap::new();
     for (id, function) in program.functions.iter().enumerate() {
         if functions.insert(function.name.clone(), id).is_some() {
@@ -268,6 +317,7 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         let mut resolver = Resolver {
             functions: &functions,
             types: &types,
+            aliases: &aliases,
             scopes: vec![BTreeMap::new()],
             locals: Vec::new(),
             calls: BTreeSet::new(),

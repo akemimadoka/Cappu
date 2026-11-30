@@ -1,10 +1,14 @@
 //! Experimental Cappu M0 frontend. The source-to-core translation is not proven.
 
 mod c11;
+mod c11_types;
 mod check;
+mod compiler_stack;
 mod coq;
 mod ir;
+mod layout;
 pub mod native;
+mod records;
 mod resolve;
 pub mod runtime;
 mod scalar;
@@ -70,6 +74,10 @@ impl Diagnostic {
 }
 
 pub fn compile(source: &str) -> Result<CheckedProgram, Diagnostic> {
+    compiler_stack::run(|| compile_inner(source))
+}
+
+fn compile_inner(source: &str) -> Result<CheckedProgram, Diagnostic> {
     let mut program = syntax::parse(source)?;
     resolve::resolve(&mut program)?;
     check::check(&mut program)?;

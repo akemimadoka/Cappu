@@ -58,7 +58,7 @@ python formal/verify.py
 
 可用 `--case p1_cleanup` 选择单个对照场景，或用 `--cappu <path>` 指定已经构建的二进制。脚本以 UTF-8 在临时目录生成证明文件，完成后清理。
 
-[固定清单](../formal/bootstrap-cases.json) 为每份源码单独记录预期裁决。脚本分别验证 Rust 裁决和 Coq 计算结果，预期值不由其中任何一方生成。当前包含 16 份可投影正反例，以及模块化返回值、多能力、必成功签发和 M1 标量、控制流及保持输入这 6 项范围边界。
+[固定清单](../formal/bootstrap-cases.json) 为每份源码单独记录预期裁决。脚本分别验证 Rust 裁决和 Coq 计算结果，预期值不由其中任何一方生成。当前包含 16 份可投影正反例，以及模块化返回值、多能力、必成功签发和 M1 标量、控制流及保持输入和结构这 7 项范围边界。
 
 [BootstrapBridge.v](../formal/coq/theories/BootstrapBridge.v) 定义目标函数集合与 `check_bundle_spec`，证明集合检查成功当且仅当每个目标函数均满足既有 `typed` 判断。对于每份生成目标，脚本通过计算证明固定清单要求的布尔值，再证明目标函数集合可类型化或不可整体类型化，并用 coqchk 复核闭合定理。
 

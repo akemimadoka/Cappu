@@ -139,3 +139,63 @@ fn call_depth_limit_is_independent_of_declaration_order() {
         Category::Unsupported
     );
 }
+
+#[test]
+fn legal_expression_boundaries_work_across_all_cli_phases() {
+    let cases = [
+        format!("fn main() -> bool {{ return {}true; }}", "!".repeat(127)),
+        format!(
+            "fn main() -> bool {{ return {}true{}; }}",
+            "(".repeat(120),
+            ")".repeat(120)
+        ),
+        format!(
+            "fn main() {{ let value = {}(){}; }}",
+            "Some(".repeat(100),
+            ")".repeat(100)
+        ),
+        format!(
+            "fn main() -> i32 {{ return {}; }}",
+            vec!["1"; 126].join(" + ")
+        ),
+    ];
+    for (index, source) in cases.iter().enumerate() {
+        let input = directory().join(format!("boundary{index}.cappu"));
+        fs::write(&input, source).unwrap();
+        for command in ["check", "emit-ir", "emit-c", "run"] {
+            let output = Command::new(env!("CARGO_BIN_EXE_cappu"))
+                .arg(command)
+                .arg(&input)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{command}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+}
+
+#[test]
+fn compiler_passes_do_not_depend_on_the_embedding_threads_stack_size() {
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let source = format!("fn main() -> bool {{ return {}true; }}", "!".repeat(127));
+            let program = compile(&source).unwrap();
+            assert!(program.emit_ir().unwrap().contains("return"));
+            assert!(program
+                .emit_c11("main", &Default::default(), "small-stack.cappu")
+                .unwrap()
+                .contains("int main"));
+            assert!(program
+                .run("main", Default::default())
+                .unwrap()
+                .to_json()
+                .contains(r#""value":false"#));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}

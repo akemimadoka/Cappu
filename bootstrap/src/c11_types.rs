@@ -1,0 +1,220 @@
+//! Intern native storage types separately from source aliases and ghost fields.
+use crate::{c11::quoted, scalar::IntTy, syntax::*};
+use std::{collections::BTreeMap, fmt::Write, sync::Arc};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CField {
+    name: String,
+    ty: String,
+    stored: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Repr {
+    Bool,
+    Int(IntTy),
+    Ticket(String),
+    Option { inner: String, stored: bool },
+    Record(Vec<CField>),
+}
+impl Repr {
+    fn stored(&self) -> bool {
+        !matches!(self, Self::Record(fields) if fields.iter().all(|field| !field.stored))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Types {
+    reprs: Vec<Repr>,
+    records: BTreeMap<usize, String>,
+    layouts: BTreeMap<usize, (String, Arc<RecordTy>)>,
+}
+impl Types {
+    pub fn name(&mut self, ty: &Ty) -> String {
+        let repr = match ty {
+            Ty::Unit => return "void".into(),
+            Ty::Bool => Repr::Bool,
+            Ty::Int(kind) => Repr::Int(*kind),
+            Ty::Resource(name, _) => Repr::Ticket(name.clone()),
+            Ty::Option(inner, _) => Repr::Option {
+                inner: self.name(inner),
+                stored: inner.has_storage(),
+            },
+            Ty::Record(record) => {
+                if let Some(name) = self.records.get(&record.id) {
+                    return name.clone();
+                }
+                let fields = record
+                    .fields
+                    .iter()
+                    .map(|field| CField {
+                        name: field.name.clone(),
+                        ty: self.name(&field.ty),
+                        stored: field.ty.has_storage(),
+                    })
+                    .collect();
+                let name = self.intern(Repr::Record(fields));
+                self.records.insert(record.id, name.clone());
+                self.layouts
+                    .insert(record.id, (name.clone(), record.clone()));
+                return name;
+            }
+        };
+        self.intern(repr)
+    }
+    fn intern(&mut self, repr: Repr) -> String {
+        if let Some(id) = self.reprs.iter().position(|r| *r == repr) {
+            return format!("cp_t{id}");
+        }
+        let id = self.reprs.len();
+        self.reprs.push(repr);
+        format!("cp_t{id}")
+    }
+    fn child(out: &mut String, show: bool, ty: &str, stored: bool, value: &str) {
+        if ty == "void" {
+            if show {
+                out.push_str("fputs(\"null\", stdout);\n");
+            }
+        } else {
+            let operation = if show { "show" } else { "hold" };
+            let id = ty.trim_start_matches("cp_t");
+            let argument = if stored {
+                format!(", {value}")
+            } else {
+                String::new()
+            };
+            writeln!(out, "cp_{operation}_{id}(ctx{argument});").unwrap();
+        }
+    }
+    pub fn declarations(&self) -> String {
+        let mut out = String::new();
+        for (id, repr) in self.reprs.iter().enumerate() {
+            match repr {
+                Repr::Bool => writeln!(out, "typedef _Bool cp_t{id};").unwrap(),
+                Repr::Int(kind) => writeln!(out, "typedef {} cp_t{id};", match kind {
+                    IntTy::I32 => "int32_t", IntTy::U32 => "uint32_t", IntTy::Usize => "size_t",
+                }).unwrap(),
+                Repr::Ticket(_) => writeln!(out, "typedef struct {{ size_t id; }} cp_t{id};").unwrap(),
+                Repr::Option { stored: false, .. } => writeln!(out, "typedef struct {{ uint8_t tag; }} cp_t{id};").unwrap(),
+                Repr::Option { inner, stored: true } =>
+                    writeln!(out, "typedef struct {{ uint8_t tag; union {{ {inner} some; }} payload; }} cp_t{id};").unwrap(),
+                Repr::Record(fields) => {
+                    if !repr.stored() { writeln!(out, "typedef void cp_t{id};").unwrap(); }
+                    else {
+                        writeln!(out, "typedef struct {{").unwrap();
+                        for (field, member) in fields.iter().enumerate().filter(|(_, member)| member.stored) {
+                            writeln!(out, "{} f{field};", member.ty).unwrap();
+                        }
+                        writeln!(out, "}} cp_t{id};").unwrap();
+                    }
+                }
+            }
+        }
+        for (name, record) in self
+            .layouts
+            .values()
+            .filter(|(_, record)| record.layout.size != 0)
+        {
+            writeln!(
+                out,
+                "_Static_assert(sizeof({name}) == {}, \"Cappu struct size mismatch\");",
+                record.layout.size
+            )
+            .unwrap();
+            writeln!(
+                out,
+                "_Static_assert(_Alignof({name}) == {}, \"Cappu struct alignment mismatch\");",
+                record.layout.align
+            )
+            .unwrap();
+            for (index, _) in record
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| field.ty.has_storage())
+            {
+                writeln!(out, "_Static_assert(offsetof({name}, f{index}) == {}, \"Cappu field offset mismatch\");", record.layout.offsets[index]).unwrap();
+            }
+        }
+        for (id, repr) in self.reprs.iter().enumerate() {
+            for show in [false, true] {
+                let operation = if show { "show" } else { "hold" };
+                let parameter = if repr.stored() {
+                    format!(", cp_t{id} value")
+                } else {
+                    String::new()
+                };
+                writeln!(
+                    out,
+                    "void cp_{operation}_{id}(cp_context *ctx{parameter}) {{\n(void)ctx;"
+                )
+                .unwrap();
+                match repr {
+                    Repr::Bool if show => {
+                        out.push_str("fputs(value ? \"true\" : \"false\", stdout);\n")
+                    }
+                    Repr::Int(kind) if show => out.push_str(match kind {
+                        IntTy::I32 => "printf(\"%\" PRId32, value);\n",
+                        IntTy::U32 => "printf(\"%\" PRIu32, value);\n",
+                        IntTy::Usize => "printf(\"%zu\", value);\n",
+                    }),
+                    Repr::Bool | Repr::Int(_) => out.push_str("(void)value;\n"),
+                    Repr::Ticket(_) if show => {
+                        out.push_str("printf(\"{\\\"resource\\\":%zu}\", value.id);\n")
+                    }
+                    Repr::Ticket(_) => out.push_str("cp_hold(ctx, value.id);\n"),
+                    Repr::Option { inner, stored } => {
+                        out.push_str("if (value.tag == 1) {\n");
+                        if show {
+                            out.push_str("fputs(\"{\\\"Some\\\":\", stdout);\n");
+                        }
+                        Self::child(&mut out, show, inner, *stored, "value.payload.some");
+                        if show {
+                            out.push_str("putchar('}');\n");
+                        }
+                        out.push_str("} else if (value.tag == 0) {\n");
+                        if show {
+                            out.push_str("fputs(\"{\\\"None\\\":true}\", stdout);\n");
+                        }
+                        out.push_str(
+                            "} else cp_fail(ctx, 1, 1, \"E4003\", \"invalid Option tag\");\n",
+                        );
+                    }
+                    Repr::Record(fields) => {
+                        if repr.stored() {
+                            out.push_str("(void)value;\n");
+                        }
+                        if show {
+                            out.push_str("putchar('{');\n");
+                        }
+                        for (index, field) in fields.iter().enumerate() {
+                            if show {
+                                if index != 0 {
+                                    out.push_str("putchar(',');\n");
+                                }
+                                writeln!(
+                                    out,
+                                    "fputs({}, stdout);",
+                                    quoted(&format!("\"{}\":", field.name))
+                                )
+                                .unwrap();
+                            }
+                            Self::child(
+                                &mut out,
+                                show,
+                                &field.ty,
+                                field.stored,
+                                &format!("value.f{index}"),
+                            );
+                        }
+                        if show {
+                            out.push_str("putchar('}');\n");
+                        }
+                    }
+                }
+                out.push_str("}\n");
+            }
+        }
+        out
+    }
+}

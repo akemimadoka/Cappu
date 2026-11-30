@@ -7,136 +7,9 @@ use crate::{
 };
 use std::{collections::BTreeMap, fmt::Write};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Repr {
-    Unit,
-    Bool,
-    Int(IntTy),
-    Ticket(String),
-    Option(Box<Repr>),
-}
+use crate::c11_types::Types;
 
-impl From<&Ty> for Repr {
-    fn from(ty: &Ty) -> Self {
-        match ty {
-            Ty::Unit => Self::Unit,
-            Ty::Bool => Self::Bool,
-            Ty::Int(kind) => Self::Int(*kind),
-            Ty::Resource(name, _) => Self::Ticket(name.clone()),
-            Ty::Option(inner, _) => Self::Option(Box::new(Self::from(inner.as_ref()))),
-        }
-    }
-}
-
-#[derive(Default)]
-struct Types(Vec<Repr>);
-
-impl Types {
-    fn name(&mut self, ty: &Ty) -> String {
-        self.intern(&Repr::from(ty))
-    }
-
-    fn intern(&mut self, repr: &Repr) -> String {
-        if *repr == Repr::Unit {
-            return "void".into();
-        }
-        if let Some(id) = self.0.iter().position(|r| r == repr) {
-            return format!("cp_t{id}");
-        }
-        if let Repr::Option(inner) = repr {
-            self.intern(inner);
-        }
-        let id = self.0.len();
-        self.0.push(repr.clone());
-        format!("cp_t{id}")
-    }
-
-    fn declarations(&mut self) -> String {
-        let mut out = String::new();
-        for (id, repr) in self.0.clone().iter().enumerate() {
-            match repr {
-                Repr::Bool => writeln!(out, "typedef _Bool cp_t{id};").unwrap(),
-                Repr::Int(kind) => writeln!(
-                    out,
-                    "typedef {} cp_t{id};",
-                    match kind {
-                        IntTy::I32 => "int32_t",
-                        IntTy::U32 => "uint32_t",
-                        IntTy::Usize => "size_t",
-                    }
-                )
-                .unwrap(),
-                Repr::Ticket(_) => {
-                    writeln!(out, "typedef struct {{ size_t id; }} cp_t{id};").unwrap()
-                }
-                Repr::Option(inner) if **inner == Repr::Unit => {
-                    writeln!(out, "typedef struct {{ uint8_t tag; }} cp_t{id};").unwrap();
-                }
-                Repr::Option(inner) => {
-                    let name = self.intern(inner);
-                    writeln!(out, "typedef struct {{ uint8_t tag; union {{ {name} some; }} payload; }} cp_t{id};").unwrap();
-                }
-                Repr::Unit => unreachable!(),
-            }
-        }
-        for (id, repr) in self.0.clone().iter().enumerate() {
-            for show in [false, true] {
-                let operation = if show { "show" } else { "hold" };
-                writeln!(
-                    out,
-                    "void cp_{operation}_{id}(cp_context *ctx, cp_t{id} value) {{\n(void)ctx;"
-                )
-                .unwrap();
-                match repr {
-                    Repr::Bool if show => {
-                        out.push_str("fputs(value ? \"true\" : \"false\", stdout);\n")
-                    }
-                    Repr::Int(kind) if show => out.push_str(match kind {
-                        IntTy::I32 => "printf(\"%\" PRId32, value);\n",
-                        IntTy::U32 => "printf(\"%\" PRIu32, value);\n",
-                        IntTy::Usize => "printf(\"%zu\", value);\n",
-                    }),
-                    Repr::Bool | Repr::Int(_) => out.push_str("(void)value;\n"),
-                    Repr::Ticket(_) if show => {
-                        out.push_str("printf(\"{\\\"resource\\\":%zu}\", value.id);\n");
-                    }
-                    Repr::Ticket(_) => out.push_str("cp_hold(ctx, value.id);\n"),
-                    Repr::Option(inner) => {
-                        out.push_str("if (value.tag == 1) {\n");
-                        if show {
-                            out.push_str("fputs(\"{\\\"Some\\\":\", stdout);\n");
-                        }
-                        if **inner == Repr::Unit {
-                            if show {
-                                out.push_str("fputs(\"null\", stdout);\n");
-                            }
-                        } else {
-                            let name = self.intern(inner);
-                            let inner_id = name.trim_start_matches("cp_t");
-                            writeln!(out, "cp_{operation}_{inner_id}(ctx, value.payload.some);")
-                                .unwrap();
-                        }
-                        if show {
-                            out.push_str("putchar('}');\n");
-                        }
-                        out.push_str("} else if (value.tag == 0) {\n");
-                        if show {
-                            out.push_str("fputs(\"{\\\"None\\\":true}\", stdout);\n");
-                        }
-                        out.push_str(
-                            "} else cp_fail(ctx, 1, 1, \"E4003\", \"invalid Option tag\");\n",
-                        );
-                    }
-                    Repr::Unit => unreachable!(),
-                }
-                out.push_str("}\n");
-            }
-        }
-        out
-    }
-}
-
-fn quoted(value: &str) -> String {
+pub(crate) fn quoted(value: &str) -> String {
     let mut out = String::from("\"");
     for byte in value.bytes() {
         match byte {
@@ -221,6 +94,41 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
+            ExprKind::Construct { .. } => unreachable!(),
+            ExprKind::Record { record, fields } => {
+                let mut values = BTreeMap::new();
+                for (name, value) in fields {
+                    if let Some(value) = self.expression(value) {
+                        values.insert(name, value);
+                    }
+                }
+                if !ty.has_storage() {
+                    None
+                } else {
+                    let name = self.types.name(ty);
+                    let fields = record
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, field)| field.ty.has_storage())
+                        .map(|(index, field)| format!(".f{index} = {}", values[&field.name]))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    Some(self.temporary(ty, &format!("({name}){{{fields}}}")))
+                }
+            }
+            ExprKind::Field { value, path, .. } => {
+                let base = self.expression(value);
+                if !ty.has_storage() {
+                    None
+                } else {
+                    let projection = path
+                        .iter()
+                        .map(|index| format!(".f{index}"))
+                        .collect::<String>();
+                    Some(self.temporary(ty, &format!("{}{projection}", base.unwrap())))
+                }
+            }
             ExprKind::Unit => None,
             ExprKind::Boolean(value) => Some(self.temporary(ty, if *value { "1" } else { "0" })),
             ExprKind::Integer { value, .. } => {
@@ -281,7 +189,7 @@ impl Emitter<'_> {
                 };
                 Some(self.temporary(ty, &expression))
             }
-            ExprKind::Read { local, .. } => (ty != &Ty::Unit).then(|| format!("v{local}")),
+            ExprKind::Read { local, .. } => ty.has_storage().then(|| format!("v{local}")),
             ExprKind::None => {
                 let name = self.types.name(ty);
                 Some(self.temporary(ty, &format!("({name}){{.tag = 0}}")))
@@ -303,7 +211,7 @@ impl Emitter<'_> {
                     "cp_fn_{function}(ctx, {}, {}{suffix})",
                     expr.span.line, expr.span.column
                 );
-                if ty == &Ty::Unit {
+                if !ty.has_storage() {
                     self.line(format!("{call};"));
                     None
                 } else {
@@ -411,7 +319,7 @@ impl Emitter<'_> {
                                     local,
                                 } = &arm.pattern
                                 {
-                                    if **inner != Ty::Unit {
+                                    if inner.has_storage() {
                                         let ty = self.types.name(inner);
                                         self.line(format!(
                                             "{ty} v{local} = {name}.payload.some;\n(void)v{local};"
@@ -440,7 +348,7 @@ impl Emitter<'_> {
         let result = self.types.name(&function.result);
         let mut out = format!("{result} cp_fn_{id}(cp_context *ctx, size_t line, size_t column");
         for param in &function.params {
-            if param.ty != Ty::Unit {
+            if param.ty.has_storage() {
                 let ty = self.types.name(&param.ty);
                 write!(out, ", {ty} v{}", param.local).unwrap();
             }
@@ -506,6 +414,14 @@ impl CheckedProgram {
         bindings: &BTreeMap<String, HostOp>,
         source_name: &str,
     ) -> Result<String, Diagnostic> {
+        crate::compiler_stack::run(|| self.emit_c11_inner(entry, bindings, source_name))
+    }
+    fn emit_c11_inner(
+        &self,
+        entry: &str,
+        bindings: &BTreeMap<String, HostOp>,
+        source_name: &str,
+    ) -> Result<String, Diagnostic> {
         crate::runtime::validate_bindings(&self.program, bindings)?;
         let entry_id = self
             .program
@@ -544,7 +460,7 @@ impl CheckedProgram {
             let signature = emitter.signature(id);
             emitter.line(format!("{signature} {{\ncp_tick(ctx, line, column);"));
             for param in &function.params {
-                if param.ty != Ty::Unit {
+                if param.ty.has_storage() {
                     emitter.line(format!("(void)v{};", param.local));
                 }
             }
@@ -563,8 +479,15 @@ impl CheckedProgram {
             "cp_fn_{entry_id}(ctx, {}, {})",
             function.span.line, function.span.column
         );
-        if function.result == Ty::Unit {
-            emitter.line(format!("{call};\ncp_validate(ctx);\nfputs(\"{{\\\"status\\\":\\\"returned\\\",\\\"value\\\":null\", stdout);"));
+        if !function.result.has_storage() {
+            emitter.line(format!("{call};\ncp_validate(ctx);\nfputs(\"{{\\\"status\\\":\\\"returned\\\",\\\"value\\\":\", stdout);"));
+            if function.result == Ty::Unit {
+                emitter.line("fputs(\"null\", stdout);");
+            } else {
+                let name = emitter.types.name(&function.result);
+                let id = name.trim_start_matches("cp_t");
+                emitter.line(format!("cp_show_{id}(ctx);"));
+            }
         } else {
             let ty = emitter.types.name(&function.result);
             let id = ty.trim_start_matches("cp_t");
