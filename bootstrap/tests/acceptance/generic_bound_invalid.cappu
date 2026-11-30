@@ -1,0 +1,5 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+fn discard<T: allow drop>(value: T) {}
+fn main() { discard(issue()); }

@@ -126,6 +126,7 @@ impl Builder<'_> {
             record.clone()
         } else {
             let record = Arc::new(RecordTy {
+                parameter: None,
                 id: self.canonical.len(),
                 name: name.into(),
                 copyable: fields.iter().all(|f| f.ty.copyable()),

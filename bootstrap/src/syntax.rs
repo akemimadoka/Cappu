@@ -164,6 +164,7 @@ pub struct Field {
 
 #[derive(Clone, Debug)]
 pub struct RecordTy {
+    pub parameter: Option<GenericParam>,
     pub id: usize,
     pub name: String,
     pub fields: Vec<Field>,
@@ -211,8 +212,24 @@ pub struct Param {
     pub span: Span,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bound {
+    Any,
+    Drop,
+    Copy,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GenericParam {
+    pub id: usize,
+    pub name: String,
+    pub bound: Bound,
+    pub span: Span,
+}
+
 #[derive(Clone, Debug)]
 pub struct Function {
+    pub generics: Vec<GenericParam>,
     pub name: String,
     pub params: Vec<Param>,
     pub ownership: Option<Vec<crate::ownership::Clause>>,
@@ -372,10 +389,12 @@ pub enum ExprKind {
     None,
     CallName {
         name: String,
+        types: Vec<Ty>,
         args: Vec<Expr>,
     },
     Call {
         function: usize,
+        types: Vec<Ty>,
         args: Vec<Expr>,
     },
 }
@@ -496,6 +515,7 @@ fn lex(source: &str) -> Result<Vec<Token>, Diagnostic> {
 }
 
 struct Parser {
+    next_parameter: usize,
     tokens: Vec<Token>,
     at: usize,
     depth: usize,
@@ -518,6 +538,14 @@ impl Parser {
         }
     }
     fn expect(&mut self, text: &str) -> Result<(), Diagnostic> {
+        // A type-closing `>` can be immediately followed by assignment. The
+        // expression lexer still recognizes `>=` as one comparison token.
+        if text == ">" && self.is(">=") {
+            self.tokens[self.at].text = "=".into();
+            self.tokens[self.at].span.offset += 1;
+            self.tokens[self.at].span.column += 1;
+            return Ok(());
+        }
         if self.take(text) {
             Ok(())
         } else {
@@ -1146,6 +1174,24 @@ impl Parser {
     }
     fn expr_named(&mut self) -> Result<ExprKind, Diagnostic> {
         let name = self.name()?;
+        let mut types = Vec::new();
+        if self.take(":") {
+            self.expect(":")?;
+            self.expect("<")?;
+            if self.is(">") {
+                return Err(self.syntax("explicit type argument list must not be empty"));
+            }
+            loop {
+                types.push(self.ty(false)?.0);
+                if !self.take(",") || self.is(">") {
+                    break;
+                }
+            }
+            self.expect(">")?;
+            if !self.is("(") {
+                return Err(self.syntax("type arguments require a function call"));
+            }
+        }
         if self.record_literals && self.take("{") {
             let mut fields = Vec::new();
             while !self.take("}") {
@@ -1174,7 +1220,7 @@ impl Parser {
             }
             self.expect(")")?;
             self.record_literals = previous;
-            Ok(ExprKind::CallName { name, args })
+            Ok(ExprKind::CallName { name, types, args })
         } else {
             Ok(ExprKind::Name(name))
         }
@@ -1188,6 +1234,12 @@ impl Parser {
             let span = self.token().span;
             if self.take("struct") {
                 let name = self.name()?;
+                if self.is("<") {
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "generic struct declarations are the next R08 subset",
+                    ));
+                }
                 self.expect("{")?;
                 let mut fields = Vec::new();
                 while !self.take("}") {
@@ -1232,6 +1284,12 @@ impl Parser {
                     DeclKind::Linear
                 };
                 let name = self.name()?;
+                if self.is("<") {
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "generic nominal type declarations are not implemented yet",
+                    ));
+                }
                 self.expect("{")?;
                 if !self.take("}") {
                     return Err(Diagnostic::unsupported(
@@ -1262,11 +1320,66 @@ impl Parser {
             let external = self.take("extern");
             self.expect("fn")?;
             let name = self.name()?;
-            if self.is("<") {
-                return Err(Diagnostic::unsupported(
-                    self.token().span,
-                    "generic functions are not implemented in M0",
-                ));
+            let mut generics = Vec::new();
+            if self.take("<") {
+                if external {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "generic extern declarations require a later FFI interface",
+                    ));
+                }
+                if self.is(">") {
+                    return Err(self.syntax("type parameter list must not be empty"));
+                }
+                loop {
+                    let parameter_span = self.token().span;
+                    if self.is("const") {
+                        return Err(Diagnostic::unsupported(
+                            parameter_span,
+                            "value parameters belong to the later R11 subset",
+                        ));
+                    }
+                    let parameter = self.name()?;
+                    if generics.iter().any(|p: &GenericParam| p.name == parameter) {
+                        return Err(Diagnostic::error(
+                            "E1001",
+                            parameter_span,
+                            "duplicate type parameter",
+                        ));
+                    }
+                    if self.is(".") {
+                        return Err(Diagnostic::unsupported(
+                            parameter_span,
+                            "type parameter packs belong to the later R11 subset",
+                        ));
+                    }
+                    let bound = if self.take(":") {
+                        if self.take("Copy") {
+                            Bound::Copy
+                        } else if self.take("allow") {
+                            self.expect("drop")?;
+                            Bound::Drop
+                        } else {
+                            return Err(Diagnostic::unsupported(
+                                self.token().span,
+                                "only Copy and allow drop bounds are implemented",
+                            ));
+                        }
+                    } else {
+                        Bound::Any
+                    };
+                    generics.push(GenericParam {
+                        id: self.next_parameter,
+                        name: parameter,
+                        bound,
+                        span: parameter_span,
+                    });
+                    self.next_parameter += 1;
+                    if !self.take(",") || self.is(">") {
+                        break;
+                    }
+                }
+                self.expect(">")?;
             }
             self.expect("(")?;
             let mut params = Vec::new();
@@ -1357,6 +1470,7 @@ impl Parser {
                 Some(self.block()?)
             };
             program.functions.push(Function {
+                generics,
                 name,
                 params,
                 ownership,
@@ -1376,6 +1490,7 @@ impl Parser {
 
 pub fn parse(source: &str) -> Result<Program, Diagnostic> {
     Parser {
+        next_parameter: 0,
         tokens: lex(source)?,
         at: 0,
         depth: 0,

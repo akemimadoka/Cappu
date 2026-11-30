@@ -76,7 +76,7 @@ impl Shapes<'_> {
                 };
                 Ty::Option(Box::new(self.expr(inner, inner_hint)?), Cases::SOME)
             }
-            ExprKind::Call { function, args } => {
+            ExprKind::Call { function, args, .. } => {
                 let signature = &self.program.functions[*function];
                 if signature.body.is_some() && signature.result != Ty::Unit {
                     return Err(outside(expr.span, "source calls must return void; inlining value results would expose private body facts instead of a modular signature"));
@@ -547,7 +547,7 @@ impl Lower<'_> {
                             },
                         );
                     }
-                    ExprKind::Call { function, args } => {
+                    ExprKind::Call { function, args, .. } => {
                         let keys: Vec<_> = args.iter().map(|_| self.key()).collect();
                         tasks.push(Task::Call(function, keys.clone()));
                         for (arg, key) in args.into_iter().zip(keys).rev() {
@@ -720,6 +720,12 @@ pub fn emit_coq(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Str
 }
 fn emit_coq_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<String, Diagnostic> {
     let mut program = parse(source)?;
+    if let Some(function) = program.functions.iter().find(|f| !f.generics.is_empty()) {
+        return Err(outside(
+            function.span,
+            "ordinary type parameters and specialization are outside this projection",
+        ));
+    }
     if let Some(function) = program
         .functions
         .iter()

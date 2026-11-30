@@ -420,7 +420,7 @@ impl Emitter<'_> {
                 };
                 Some(self.temporary(ty, &initializer))
             }
-            ExprKind::Call { function, args } => {
+            ExprKind::Call { function, args, .. } => {
                 // C11 leaves argument evaluation order unspecified; lower effects first.
                 let values: Vec<_> = args.iter().filter_map(|arg| self.expression(arg)).collect();
                 let suffix = values.iter().map(|v| format!(", {v}")).collect::<String>();

@@ -1,0 +1,4 @@
+fn invalid<T: Copy>(value: T) -> T {
+    return value + 1;
+}
+fn main() -> i32 { return 0; }

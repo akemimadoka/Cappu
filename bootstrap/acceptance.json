@@ -1242,6 +1242,89 @@
       "source": "bootstrap/tests/acceptance/storage_partial_view.cappu",
       "decision": "invalid",
       "diagnostic": "E2011"
+    },
+    {
+      "name": "generic_functions",
+      "source": "bootstrap/examples/generic_functions.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 16,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 2,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              1,
+              0,
+              2
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 1,
+                "capability": "Live"
+              },
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 2,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "generic_definition_invalid",
+      "source": "bootstrap/tests/acceptance/generic_definition_invalid.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2001"
+    },
+    {
+      "name": "generic_bound_invalid",
+      "source": "bootstrap/tests/acceptance/generic_bound_invalid.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2013",
+      "bindings": {
+        "issue": "issue"
+      }
+    },
+    {
+      "name": "generic_struct_boundary",
+      "source": "bootstrap/tests/acceptance/generic_struct_boundary.cappu",
+      "decision": "unsupported",
+      "diagnostic": "E0002"
     }
   ]
 }

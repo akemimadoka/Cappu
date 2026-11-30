@@ -66,7 +66,7 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python formal/verify_bootstrap.py
 ```
 
-目前共 243 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
+目前共 263 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
 
 该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；标量、闭合字段布局、部分移动和最小循环已有 M1 子集；调用期共享引用已有[首个子集](bootstrap-references.md)；其余借用、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
 
@@ -87,3 +87,5 @@ Rust 前端、C11 翻译、测试宿主运行库及外部 C 工具链均属于�
 [18 项借用存储验收](../bootstrap/tests/borrowed_storage.rs)实际执行固定槽 / 字段交换、双借用根、可选四轨迹、转发与部分核销；C11 先快照入口身份，再核对出口固定类型和路径。原生故障注入把新槽故意写成旧票，守卫须报 E4003。replace 生成真实临时值和原位置赋值，不添加标记位或隐式资源核销；源码 / 目标存储模拟仍待完成。
 
 本轮固定借用存储的[统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)八项门槛全部通过，含 243 项 Rust、两份实际原生清单及 Coq 两个源码范围 / 核心审计。157 份验收输入哈希已在补充文档证据前逐项复核；报告与编译器 / 清单哈希见 [roadmap](roadmap.md)。借用存储仍不在现有源码模拟证明范围内。
+
+[20 项普通泛型验收](../bootstrap/tests/generic_functions.rs)实际执行完整资源 / Option 路由、泛型交换、Copy 读取、零大小实例及逐步燃料，区分字段重排和能力集合的缓存键。类型模板、析构及单态化源码模拟仍待完成，详见 [R08 子集](bootstrap-generics.md)。[本单元统一报告](../build/verification/77139e9eee324e55b6b1194e14be5a8e/report.json)八项门槛全部通过，含 263 项 Rust、43 份固定源码的裁决验收及正例实际本机执行；泛型专项还逐步核对燃料位置。

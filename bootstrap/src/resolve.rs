@@ -25,6 +25,9 @@ fn validate_ty_once(
         }
         Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
         Ty::Record(record) => {
+            if record.parameter.is_some() {
+                return Ok(());
+            }
             if !visited.insert(record.id) {
                 return Ok(());
             }
@@ -78,6 +81,7 @@ fn validate_ty_once(
 
 struct Resolver<'a> {
     functions: &'a BTreeMap<String, usize>,
+    type_parameter_counts: &'a [usize],
     types: &'a BTreeMap<String, DeclKind>,
     aliases: &'a records::Aliases,
     scopes: Vec<BTreeMap<String, usize>>,
@@ -111,6 +115,13 @@ impl Resolver<'_> {
                         format!("'{name}' is not a struct constructor"),
                     )
                 })?;
+                if record.parameter.is_some() {
+                    return Err(Diagnostic::error(
+                        "E2013",
+                        expr.span,
+                        "an opaque type parameter has no constructor or visible fields",
+                    ));
+                }
                 for (_, value) in fields.iter_mut() {
                     self.expr(value)?;
                 }
@@ -136,7 +147,11 @@ impl Resolver<'_> {
                 })?;
                 expr.kind = ExprKind::Read { local, copy: None };
             }
-            ExprKind::CallName { name, args } => {
+            ExprKind::CallName { name, types, args } => {
+                for ty in types.iter_mut() {
+                    records::expand(ty, self.aliases, expr.span)?;
+                    validate_ty(ty, self.types, expr.span)?;
+                }
                 if self.find(name).is_some() {
                     return Err(Diagnostic::error(
                         "E2001",
@@ -145,6 +160,9 @@ impl Resolver<'_> {
                     ));
                 }
                 if name == "replace" && !self.functions.contains_key(name) {
+                    if !types.is_empty() {
+                        return Err(Diagnostic::unsupported(expr.span, "explicit type arguments on the temporary replace intrinsic require its later library definition"));
+                    }
                     if args.len() != 2 {
                         return Err(Diagnostic::error(
                             "E2001",
@@ -164,12 +182,20 @@ impl Resolver<'_> {
                 let function = *self.functions.get(name).ok_or_else(|| {
                     Diagnostic::error("E1002", expr.span, format!("unknown function '{name}'"))
                 })?;
+                if !types.is_empty() && types.len() != self.type_parameter_counts[function] {
+                    return Err(Diagnostic::error(
+                        "E2012",
+                        expr.span,
+                        "explicit type arguments must match the function's type parameter count",
+                    ));
+                }
                 for arg in args.iter_mut() {
                     self.expr(arg)?;
                 }
                 self.calls.insert(function);
                 expr.kind = ExprKind::Call {
                     function,
+                    types: std::mem::take(types),
                     args: std::mem::take(args),
                 };
             }
@@ -328,9 +354,21 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         validate_ty(&Ty::Record(record.clone()), &types, Span::default())?;
     }
     for function in &mut program.functions {
-        records::expand(&mut function.result, &aliases, function.span)?;
+        let mut local_aliases = aliases.clone();
+        for p in &function.generics {
+            if ["bool", "void", "i32", "u32", "usize", "Copy", "Option"].contains(&p.name.as_str())
+            {
+                return Err(Diagnostic::error(
+                    "E1001",
+                    p.span,
+                    "type parameter cannot shadow a built-in type or bound",
+                ));
+            }
+            local_aliases.insert(p.name.clone(), crate::generics::parameter(p));
+        }
+        records::expand(&mut function.result, &local_aliases, function.span)?;
         for param in &mut function.params {
-            records::expand(&mut param.ty, &aliases, param.span)?;
+            records::expand(&mut param.ty, &local_aliases, param.span)?;
         }
     }
     let mut functions = BTreeMap::new();
@@ -365,11 +403,18 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         }
     }
     let mut graph = Vec::new();
+    let type_parameter_counts: Vec<_> =
+        program.functions.iter().map(|f| f.generics.len()).collect();
     for function in program.functions.iter_mut() {
+        let mut local_aliases = aliases.clone();
+        for p in &function.generics {
+            local_aliases.insert(p.name.clone(), crate::generics::parameter(p));
+        }
         let mut resolver = Resolver {
             functions: &functions,
+            type_parameter_counts: &type_parameter_counts,
             types: &types,
-            aliases: &aliases,
+            aliases: &local_aliases,
             scopes: vec![BTreeMap::new()],
             locals: Vec::new(),
             calls: BTreeSet::new(),

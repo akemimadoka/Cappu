@@ -13,7 +13,7 @@ fn outside(span: Span, reason: &str) -> Diagnostic {
 fn calls(expr: &Expr, parameter: usize, out: &mut Vec<usize>) -> Result<(), Diagnostic> {
     match &expr.kind {
         ExprKind::Read { local, .. } if *local == parameter => Ok(()),
-        ExprKind::Call { function, args } if args.len() == 1 => {
+        ExprKind::Call { function, args, .. } if args.len() == 1 => {
             calls(&args[0], parameter, out)?;
             out.push(*function);
             Ok(())
@@ -34,6 +34,12 @@ pub fn emit_call_coq(
 
 fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<String, Diagnostic> {
     let mut program = parse(source)?;
+    if let Some(function) = program.functions.iter().find(|f| !f.generics.is_empty()) {
+        return Err(outside(
+            function.span,
+            "ordinary type parameters and specialization are outside this source-call profile",
+        ));
+    }
     resolve::resolve(&mut program)?;
     if program.functions.len() > 256 {
         return Err(outside(

@@ -1,0 +1,32 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(value: Ticket ~Live);
+
+struct Pair { left: Ticket +Live, right: Ticket +Live }
+
+fn relay<T>(value: T) -> T { return value; }
+fn wrap<T>(value: T) -> Option<T> { return Some(relay(value)); }
+fn discard<T: allow drop>(value: T) {}
+fn read<T: Copy>(value: &T) -> T { return *value; }
+fn exchange<T>(slot: &mut T, incoming: T) -> T
+ensures ownership { return <- slot; slot <- incoming; }
+{ return replace(slot, incoming); }
+
+fn main() -> usize {
+    let pair = relay(Pair { left: issue(), right: issue() });
+    match wrap(pair) {
+        Some(pair) => {
+            let mut slot = pair.left;
+            let old = exchange(&mut slot, pair.right);
+            release(slot);
+            release(old);
+            let mut n: usize = 4;
+            let prior = exchange(&mut n, 9);
+            discard(relay(()));
+            release(relay(issue()));
+            return n + read(&prior) + relay::<usize>(3);
+        },
+        None => { return 0; },
+    }
+}

@@ -274,6 +274,7 @@ impl Checker<'_> {
     }
     fn hint(&self, expr: &Expr) -> Option<Ty> {
         match &expr.kind {
+            ExprKind::Unit => Some(Ty::Unit),
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
                 let mut ty = self.hint(value)?;
@@ -303,7 +304,50 @@ impl Checker<'_> {
                 Ty::SharedRef(inner) | Ty::MutRef(inner) => Some(*inner),
                 _ => None,
             },
-            ExprKind::Call { function, .. } => Some(self.signatures[*function].result.clone()),
+            ExprKind::Call {
+                function,
+                types,
+                args,
+            } => {
+                let f = &self.signatures[*function];
+                if f.generics.is_empty() {
+                    return Some(f.result.clone());
+                }
+                let hints: Vec<_> = args.iter().map(|a| self.hint(a)).collect();
+                let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
+                let types =
+                    crate::generics::infer(f, types, &hints, &defaults, None, expr.span).ok()?;
+                Some(
+                    crate::generics::signature(f, &types, expr.span)
+                        .ok()?
+                        .result,
+                )
+            }
+            ExprKind::Some(e) => Some(Ty::Option(Box::new(self.hint(e)?), Cases::SOME)),
+            ExprKind::Borrow(e) => Some(Ty::SharedRef(Box::new(self.hint(e)?))),
+            ExprKind::BorrowMut(e) => {
+                let place = self.place(e).ok()??;
+                self.env.slots.get(&place.local)?.as_ref()?;
+                Some(Ty::MutRef(Box::new(self.storage_type(
+                    place.local,
+                    &place.path,
+                    place.indirect,
+                ))))
+            }
+            ExprKind::BorrowPlace {
+                local,
+                path,
+                indirect,
+                mutable,
+                ..
+            } => {
+                let selected = self.selected(*local, path, *indirect, expr.span).ok()?;
+                Some(if *mutable {
+                    Ty::MutRef(Box::new(self.storage_type(*local, path, *indirect)))
+                } else {
+                    Ty::SharedRef(Box::new(selected.ty))
+                })
+            }
             ExprKind::Integer {
                 suffix: Some(kind), ..
             } => Some(Ty::Int(*kind)),
@@ -311,6 +355,21 @@ impl Checker<'_> {
             ExprKind::Unary { value, .. } => self.hint(value),
             ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
                 self.hint(left).or_else(|| self.hint(right))
+            }
+            ExprKind::Binary { .. } => Some(Ty::Bool),
+            _ => None,
+        }
+    }
+    fn default_hint(expr: &Expr) -> Option<Ty> {
+        match &expr.kind {
+            ExprKind::Integer { suffix: None, .. } => Some(Ty::Int(IntTy::I32)),
+            ExprKind::Unary { value, .. } => Self::default_hint(value),
+            ExprKind::Some(value) => Some(Ty::Option(
+                Box::new(Self::default_hint(value)?),
+                Cases::SOME,
+            )),
+            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
+                Self::default_hint(left).or_else(|| Self::default_hint(right))
             }
             _ => None,
         }
@@ -874,9 +933,26 @@ impl Checker<'_> {
                 };
                 ValueInfo::new(Ty::Option(inner, Cases::NONE))
             }
-            ExprKind::Call { function, args } => {
+            ExprKind::Call {
+                function,
+                types,
+                args,
+            } => {
                 let loans_before = self.loans.len();
-                let signature = &self.signatures[*function];
+                let template = &self.signatures[*function];
+                let hints: Vec<_> = args.iter().map(|a| self.hint(a)).collect();
+                let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
+                let inferred = crate::generics::infer(
+                    template, types, &hints, &defaults, expected, expr.span,
+                )?;
+                let instantiated;
+                let signature = if template.generics.is_empty() {
+                    template
+                } else {
+                    *types = inferred;
+                    instantiated = crate::generics::signature(template, types, expr.span)?;
+                    &instantiated
+                };
                 if signature.params.len() != args.len() {
                     return Err(Diagnostic::error(
                         "E2001",
@@ -1446,6 +1522,15 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         for param in &function.params {
             env.slots
                 .insert(param.local, Some(ValueInfo::new(param.ty.clone())));
+        }
+        for param in &function.storage_params {
+            let Ty::MutRef(inner) = &function.params[*param].ty else {
+                unreachable!()
+            };
+            env.storage.insert(
+                function.params[*param].local,
+                ValueInfo::new(*inner.clone()),
+            );
         }
         for (origin, leaf) in function.contract.iter().enumerate() {
             if leaf.borrowed {

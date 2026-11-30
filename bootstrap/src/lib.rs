@@ -7,6 +7,7 @@ mod check;
 mod compiler_stack;
 mod coq;
 mod coq_calls;
+mod generics;
 mod ir;
 mod layout;
 mod liveness;
@@ -87,5 +88,9 @@ fn compile_inner(source: &str) -> Result<CheckedProgram, Diagnostic> {
     let mut program = syntax::parse(source)?;
     resolve::resolve(&mut program)?;
     check::check(&mut program)?;
+    if program.functions.iter().any(|f| !f.generics.is_empty()) {
+        generics::monomorphize(&mut program)?;
+        check::check(&mut program)?;
+    }
     Ok(CheckedProgram { program })
 }

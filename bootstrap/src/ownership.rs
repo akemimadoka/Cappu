@@ -68,7 +68,7 @@ fn invalid(span: Span, message: impl Into<String>) -> Diagnostic {
     Diagnostic::error("E2009", span, message)
 }
 
-fn leaves(
+pub(crate) fn leaves(
     ty: &Ty,
     path: &mut Path,
     out: &mut Vec<(Path, Ty)>,
@@ -128,6 +128,16 @@ fn path(ty: &Ty, named: &NamedPath) -> Result<(Path, Ty), Diagnostic> {
             }
         }
     }
+    if let Ty::Record(record) = ty {
+        if record
+            .parameter
+            .as_ref()
+            .is_some_and(|p| p.bound == Bound::Any)
+        {
+            resolved.push(Step::Field(0));
+            ty = &record.fields[0].ty;
+        }
+    }
     if !matches!(ty, Ty::Resource(_, caps) if !caps.is_empty()) {
         return Err(invalid(
             named.span,
@@ -182,6 +192,13 @@ pub(crate) fn output_type<'a>(function: &'a Function, destination: &Destination)
 }
 
 pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
+    // A type variable denotes its complete instantiation, unlike a concrete
+    // capability-subset view. This witness is preserved by specialization.
+    for (index, param) in function.params.iter().enumerate() {
+        if matches!(&param.ty, Ty::MutRef(inner) if crate::generics::contains_parameter(inner)) {
+            function.storage_params.insert(index);
+        }
+    }
     if let Some(clauses) = &function.ownership {
         for clause in clauses {
             let mut names = Vec::new();
@@ -287,10 +304,9 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
                 }
             }
         }
-    } else if inputs
-        .iter()
-        .any(|leaf| matches!(&leaf.ty, Ty::Resource(_, caps) if caps != &leaf.consumed))
-    {
+    } else if inputs.iter().any(|leaf| {
+        !leaf.borrowed && matches!(&leaf.ty, Ty::Resource(_, caps) if caps != &leaf.consumed)
+    }) {
         let mut outputs = Vec::new();
         leaves(
             &function.result,
@@ -298,7 +314,7 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
             &mut outputs,
             function.span,
         )?;
-        for leaf in &mut inputs {
+        for leaf in inputs.iter_mut().filter(|leaf| !leaf.borrowed) {
             let Ty::Resource(name, caps) = &leaf.ty else {
                 unreachable!()
             };

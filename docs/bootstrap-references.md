@@ -1,6 +1,6 @@
 # R07：精确引用、局部存活与固定存储更新
 
-2026-11-30，R07 已接通共享 / 独占参数、直接局部引用及最后使用、固定 Copy 存储更新、公开固定来源的直接引用返回和固定非 Copy 存储交换。[本单元统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)八项门槛全部通过，含 243 项 Rust 测试与实际本机执行；[17 项返回专项](../bootstrap/tests/returned_references.rs)与[18 项存储专项](../bootstrap/tests/borrowed_storage.rs)覆盖来源 / 身份和原生故障注入。本页记录 v0.4.9 的已实现范围，取舍见 [D018](design-discussions.md#d018)、[D019](design-discussions.md#d019)、[D020](design-discussions.md#d020)、[D021](design-discussions.md#d021) 与 [D022](design-discussions.md#d022)，存储规则见[存储摘要](bootstrap-ownership.md#借用存储与完整类型)。一般来源 / 聚合引用、动态 / 泛型存储、共享存储源码模拟、完整 R07 和 F0 仍未完成。
+2026-11-30，R07 已接通共享 / 独占参数、直接局部引用及最后使用、固定 Copy 存储更新、公开固定来源的直接引用返回和固定非 Copy 存储交换。[本单元统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)八项门槛全部通过，含 243 项 Rust 测试与实际本机执行；[17 项返回专项](../bootstrap/tests/returned_references.rs)与[18 项存储专项](../bootstrap/tests/borrowed_storage.rs)覆盖来源 / 身份和原生故障注入。本页记录 v0.4.9 的已实现范围，取舍见 [D018](design-discussions.md#d018)、[D019](design-discussions.md#d019)、[D020](design-discussions.md#d020)、[D021](design-discussions.md#d021) 与 [D022](design-discussions.md#d022)，存储规则见[存储摘要](bootstrap-ownership.md#借用存储与完整类型)。一般来源 / 聚合引用、动态存储、泛型类型、共享存储源码模拟、完整 R07 和 F0 仍未完成。
 
 ## 可运行的写法
 
@@ -155,3 +155,5 @@ v0.4.8 §3.3 / L61 已定义固定来源的直接引用结果。右侧为一个�
 固定来源返回单元的[统一报告](../build/verification/0c31ca1b713644829a1f7533f31b1dcf/report.json)包含 225 项 Rust、两份实际原生清单、旧 P1 的 17 / 14 项、调用层的 7 / 7 项裁决 / 边界和全部 17 个 Coq 模块无假设审计。152 份验收输入哈希逐项复核一致；之后只补本文、原生说明、实现反馈和 roadmap 的验收记录 / 覆盖表述，规范、源码与固定清单未改。报告、编译器及清单哈希见 [roadmap](roadmap.md)。本次不把引用范围边界检查计作 L61 的来源模拟证明。
 
 固定借用存储单元的[统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)包含 243 项 Rust、两份实际原生清单、旧 P1 的 17 / 15 项、调用层的 7 / 8 项裁决 / 边界和 17 个 Coq 模块无假设审计。157 份输入哈希已逐项复核；验收后仅补七份文档的证据 / 当前覆盖计数，规范、源码与固定清单未变，具体文件和哈希见 [roadmap](roadmap.md)。L62–L63 的源码存储模拟仍待建立，范围边界通过不计作语义证明。
+
+R08 [普通泛型函数](bootstrap-generics.md)扩展了完整 T 的独占存储见证及借用来源组合，固定类型参数交换已接通；类型模板、动态存储和共享存储源码模拟仍待完成。该扩展与上述 R07 历史报告分开验收。

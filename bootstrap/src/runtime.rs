@@ -724,7 +724,7 @@ impl<'a> Vm<'a> {
                             let value = Value::read_place(slot, &[], copy, expr.span)?;
                             values.push(value);
                         }
-                        ExprKind::Call { function, args } => {
+                        ExprKind::Call { function, args, .. } => {
                             tasks.push(Task::Invoke(*function, expr.span));
                             tasks.extend(args.iter().rev().map(Task::Eval));
                         }

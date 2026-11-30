@@ -130,7 +130,7 @@ fn expression(expr: &Expr) -> String {
                 None => "unreachable-read",
             }
         ),
-        ExprKind::Call { function, args } => format!(
+        ExprKind::Call { function, args, .. } => format!(
             "call @{function}({})",
             args.iter().map(expression).collect::<Vec<_>>().join(", ")
         ),
