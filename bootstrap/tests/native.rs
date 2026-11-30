@@ -141,8 +141,8 @@ fn main() -> Option<Ticket +Live> {{
         }},
         None => {{ return None; }},
     }}
-    // Resolved, but not type/ownership checked after a guaranteed return.
-    let unreachable = None;
+    // Type checked, with no runtime or ownership effect after a guaranteed return.
+    let unreachable: Option<void> = None;
 }}"
     );
     parity(
@@ -214,13 +214,13 @@ fn main() -> Option<Other +A> { return replace(issue()); }";
 }
 
 #[test]
-fn known_none_and_wildcard_arms_do_not_require_unchecked_expression_types() {
+fn known_none_and_wildcard_arms_typecheck_without_runtime_effects() {
     let source = "class Ticket {}
 fn main() -> Option<Option<void>> {
     let none: Option<Ticket> = None;
-    match none { Some(t) => { let dead = None; }, None => {}, }
+    match none { Some(t) => { let dead: Option<void> = None; }, None => {}, }
     let some = Some(());
-    match some { _ => {}, None => { let dead = None; }, }
+    match some { _ => {}, None => { let dead: Option<void> = None; }, }
     return Some(None);
 }";
     parity(source, &BuildConfig::default(), &[""]);

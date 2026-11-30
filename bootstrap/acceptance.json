@@ -645,6 +645,56 @@
           }
         }
       ]
+    },
+    {
+      "name": "unreachable_ownership",
+      "source": "bootstrap/tests/coq/unreachable_ownership.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "acquire": "issue",
+        "release": "consume"
+      },
+      "traces": [
+        {
+          "choices": "0",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [],
+            "consumed": [],
+            "choices_used": 1
+          }
+        },
+        {
+          "choices": "1",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "choices_used": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "unreachable_type_error",
+      "source": "bootstrap/tests/coq/unreachable_type_boundary.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2001",
+      "bindings": {
+        "release": "consume"
+      }
     }
   ]
 }

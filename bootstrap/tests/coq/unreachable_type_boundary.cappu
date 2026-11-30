@@ -1,0 +1,7 @@
+linear concept Live {}
+class Ticket {}
+extern fn release(t: Ticket ~Live);
+fn main() {
+    return;
+    release(());
+}

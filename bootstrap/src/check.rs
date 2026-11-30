@@ -25,6 +25,7 @@ struct Checker<'a> {
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     mutable_storage: BTreeMap<usize, Ty>,
+    types_only: bool,
     env: Env,
 }
 
@@ -78,7 +79,7 @@ impl Checker<'_> {
         Ok(value)
     }
     fn drop_value(&self, value: &ValueInfo, span: Span, name: &str) -> Result<(), Diagnostic> {
-        if value.droppable() {
+        if self.types_only || value.droppable() {
             Ok(())
         } else {
             Err(Diagnostic::error(
@@ -170,7 +171,7 @@ impl Checker<'_> {
                         )
                     })?;
                 *copy = selected.ty.copyable();
-                if !*copy {
+                if !*copy && !self.types_only {
                     root.take(path).expect("initialized place")
                 } else {
                     selected
@@ -278,8 +279,20 @@ impl Checker<'_> {
                 let truth = known_bool(left);
                 let left = self.expr(left, hint.as_ref())?;
                 let before_right = self.env.clone();
-                let right = self.expr(right, Some(&left.ty))?;
-                if op.logical() {
+                let skipped = !self.types_only
+                    && matches!(
+                        (*op, truth),
+                        (crate::scalar::BinaryOp::And, Some(false))
+                            | (crate::scalar::BinaryOp::Or, Some(true))
+                    );
+                // The first pass has checked the skipped operand's ordinary
+                // type; no ownership or runtime transfer occurs on this edge.
+                let right = if skipped {
+                    ValueInfo::new(left.ty.clone())
+                } else {
+                    self.expr(right, Some(&left.ty))?
+                };
+                if op.logical() && !self.types_only {
                     self.env = match (*op, truth) {
                         (crate::scalar::BinaryOp::And, Some(false))
                         | (crate::scalar::BinaryOp::Or, Some(true)) => before_right,
@@ -333,7 +346,7 @@ impl Checker<'_> {
                 }
                 let is_copy = value.ty.copyable();
                 *copy = Some(is_copy);
-                if !is_copy {
+                if !is_copy && !self.types_only {
                     self.env.slots.insert(*local, None);
                 }
                 value
@@ -379,7 +392,7 @@ impl Checker<'_> {
                     .map(|(arg, param)| self.expr(arg, Some(&param.ty)))
                     .collect::<Result<Vec<_>, _>>()?;
                 let mut result = ValueInfo::new(signature.result.clone());
-                for leaf in &signature.contract {
+                for leaf in signature.contract.iter().filter(|_| !self.types_only) {
                     let Some((mut value, present)) = values[leaf.param].owned_projected(&leaf.path)
                     else {
                         continue;
@@ -408,6 +421,9 @@ impl Checker<'_> {
         Ok(value)
     }
     fn finish_return(&self, span: Span, result: Option<&ValueInfo>) -> Result<(), Diagnostic> {
+        if self.types_only {
+            return Ok(());
+        }
         for (local, value) in &self.env.slots {
             if let Some(value) = value {
                 self.drop_value(value, span, &format!("'{}'", self.locals[*local].0))?;
@@ -468,10 +484,11 @@ impl Checker<'_> {
         let before: BTreeSet<_> = self.env.slots.keys().copied().collect();
         let mut normal = true;
         for stmt in body {
-            if !normal {
+            if !normal && !self.types_only {
                 break;
             }
-            normal = self.stmt(stmt)?;
+            let next = self.stmt(stmt)?;
+            normal = self.types_only || next;
         }
         if normal {
             let introduced: Vec<_> = self
@@ -537,6 +554,14 @@ impl Checker<'_> {
                 else_body,
             } => {
                 self.expr(condition, Some(&Ty::Bool))?;
+                if self.types_only {
+                    let original = self.env.clone();
+                    self.block(then_body)?;
+                    self.env = original.clone();
+                    self.block(else_body)?;
+                    self.env = original;
+                    return Ok(true);
+                }
                 if let Some(truth) = known_bool(condition) {
                     return self.block(if truth { then_body } else { else_body });
                 }
@@ -555,6 +580,11 @@ impl Checker<'_> {
             StmtKind::While { condition, body } => {
                 let header = self.env.clone();
                 self.expr(condition, Some(&Ty::Bool))?;
+                if self.types_only {
+                    self.block(body)?;
+                    self.env = header;
+                    return Ok(true);
+                }
                 let after_condition = self.env.clone();
                 let truth = known_bool(condition);
                 if truth == Some(false) {
@@ -596,6 +626,25 @@ impl Checker<'_> {
                     }
                 };
                 let original = self.env.clone();
+                if self.types_only {
+                    // All arms have ordinary types, even when tags or earlier
+                    // patterns make them unreachable. No linear payload is made.
+                    for arm in arms {
+                        self.env = original.clone();
+                        if let Pattern::Some {
+                            name: Some(_),
+                            local,
+                        } = arm.pattern
+                        {
+                            self.env
+                                .slots
+                                .insert(local, Some(ValueInfo::new(value.payload().ty.widened())));
+                        }
+                        self.block(&mut arm.body)?;
+                    }
+                    self.env = original;
+                    return Ok(true);
+                }
                 let mut remaining = cases.0;
                 let mut normal_envs = Vec::new();
                 for arm in arms {
@@ -695,8 +744,15 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             locals: &function.locals,
             contract: &function.contract,
             mutable_storage: BTreeMap::new(),
-            env,
+            types_only: true,
+            env: env.clone(),
         };
+        // Check every ordinary type before selecting ownership paths. Reuse
+        // the same expression rules, but keep all values available in this pass.
+        checker.block(body)?;
+        checker.types_only = false;
+        checker.mutable_storage.clear();
+        checker.env = env;
         if checker.block(body)? {
             if function.result != Ty::Unit {
                 return Err(Diagnostic::error(

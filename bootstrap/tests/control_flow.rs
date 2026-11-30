@@ -108,11 +108,11 @@ fn assignment_checks_mutability_types_and_local_shadowing() {
 }
 
 #[test]
-fn constant_dead_blocks_are_resolved_but_not_lowered_as_checked_code() {
+fn constant_dead_blocks_are_typechecked_but_not_executed() {
     let result = parity(
         "fn main() -> i32 {
-        while false { let unchecked = None; }
-        if !false { return 7; } else { let unchecked = None; }
+        while false { let unchecked: Option<void> = None; }
+        if !false { return 7; } else { let unchecked: Option<void> = None; }
     }",
         Config::default(),
     );

@@ -96,8 +96,9 @@ impl Shapes<'_> {
         Ok(ty)
     }
     fn block(&mut self, body: &Block) -> Result<bool, Diagnostic> {
+        let mut normal = true;
         for stmt in body {
-            match &stmt.kind {
+            let statement_normal = match &stmt.kind {
                 StmtKind::AssignName { .. }
                 | StmtKind::Assign { .. }
                 | StmtKind::If { .. }
@@ -124,25 +125,23 @@ impl Shapes<'_> {
                     if name != "_" {
                         self.locals[*local] = Some(ty);
                     }
+                    true
                 }
                 StmtKind::Eval(value) => {
                     self.expr(value, None)?;
+                    true
                 }
                 StmtKind::Return(value) => {
                     self.expr(value, Some(self.result))?;
-                    return Ok(false);
+                    false
                 }
-                StmtKind::Block(body) => {
-                    if !self.block(body)? {
-                        return Ok(false);
-                    }
-                }
+                StmtKind::Block(body) => self.block(body)?,
                 StmtKind::Match { value, arms } => {
                     let Ty::Option(inner, cases) = self.expr(value, None)? else {
                         return Err(outside(stmt.span, "match must inspect Option"));
                     };
                     let mut remaining = cases.0;
-                    let mut normal = false;
+                    let mut any_normal = false;
                     for arm in arms {
                         let mask = match arm.pattern {
                             Pattern::Some { .. } => 1,
@@ -151,9 +150,6 @@ impl Shapes<'_> {
                         };
                         let selected = remaining & mask;
                         remaining &= !selected;
-                        if selected == 0 {
-                            continue;
-                        }
                         if let Pattern::Some {
                             name: Some(_),
                             local,
@@ -161,16 +157,19 @@ impl Shapes<'_> {
                         {
                             self.locals[local] = Some(*inner.clone());
                         }
-                        normal |= self.block(&arm.body)?;
+                        // Ordinary type membership includes unreachable arms
+                        // and suffixes. Ownership rejection is still left to Coq.
+                        let arm_normal = self.block(&arm.body)?;
+                        if selected != 0 {
+                            any_normal |= arm_normal;
+                        }
                     }
-                    // Missing arms remain explicit invalid paths in the projection.
-                    if !normal && remaining == 0 {
-                        return Ok(false);
-                    }
+                    any_normal || remaining != 0
                 }
-            }
+            };
+            normal &= statement_normal;
         }
-        Ok(true)
+        Ok(normal)
     }
 }
 
