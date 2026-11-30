@@ -33,6 +33,20 @@ impl DerefMut for Aliases {
     }
 }
 
+fn data_declaration(d: &TypeDecl) -> bool {
+    d.kind == DeclKind::Struct
+        || (d.kind == DeclKind::Class && (!d.fields.is_empty() || d.destructor.is_some()))
+}
+
+pub(crate) fn nominal_instance(
+    name: &str,
+    args: &[Ty],
+    context: &SharedContext,
+    span: Span,
+) -> Result<Arc<RecordTy>, Diagnostic> {
+    context.lock().unwrap().instantiate(name, args, span)
+}
+
 fn same_nominal(a: &Option<NominalIdentity>, b: &Option<NominalIdentity>) -> bool {
     match (a, b) {
         (None, None) => true,
@@ -81,10 +95,7 @@ impl Context {
                         return Err(Diagnostic::unsupported(span,"capabilities on a structural alias or type parameter are not implemented"));
                     }
                     *ty = Ty::Record(record.clone());
-                } else if self.declarations.get(name).is_some_and(|d| {
-                    d.kind == DeclKind::Struct
-                        || (d.kind == DeclKind::Class && !d.fields.is_empty())
-                }) {
+                } else if self.declarations.get(name).is_some_and(data_declaration) {
                     if !caps.is_empty() {
                         return Err(Diagnostic::unsupported(
                             span,
@@ -119,9 +130,7 @@ impl Context {
         let declaration = self.declarations.get(name).cloned().ok_or_else(|| {
             Diagnostic::error("E1002", span, format!("unknown type template '{name}'"))
         })?;
-        if declaration.kind != DeclKind::Struct
-            && !(declaration.kind == DeclKind::Class && !declaration.fields.is_empty())
-        {
+        if !data_declaration(&declaration) {
             return Err(Diagnostic::error(
                 "E1003",
                 span,
@@ -296,13 +305,31 @@ impl Context {
         let record = if let Some(record) = equivalent {
             record.clone()
         } else {
+            let destructor = nominal.as_ref().and_then(|n| {
+                self.declarations
+                    .get(&n.name)?
+                    .destructor
+                    .as_ref()
+                    .map(|d| DestructorInstance {
+                        function: d.function,
+                        types: n.args.clone(),
+                        enabled: d.conditions.iter().all(|(index, bound)| match bound {
+                            Bound::Copy => n.args[*index].copyable(),
+                            Bound::Drop => n.args[*index].droppable(),
+                            Bound::Any => true,
+                        }),
+                    })
+            });
+            let droppable = fields.iter().all(|f| f.ty.droppable())
+                && destructor.as_ref().is_none_or(|d| d.enabled);
             let record = Arc::new(RecordTy {
+                destructor,
                 parameter: None,
                 nominal: nominal.clone(),
                 id: self.canonical.len(),
                 name: name.into(),
                 copyable: nominal.is_none() && fields.iter().all(|f| f.ty.copyable()),
-                droppable: fields.iter().all(|f| f.ty.droppable()),
+                droppable,
                 has_linear: fields.iter().any(|f| f.ty.has_linear()),
                 fields,
                 projections,
@@ -366,9 +393,7 @@ pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
     }));
     program.records = context.clone();
     let mut names = BTreeMap::new();
-    for declaration in program.types.iter().filter(|d| {
-        d.kind == DeclKind::Struct || (d.kind == DeclKind::Class && !d.fields.is_empty())
-    }) {
+    for declaration in program.types.iter().filter(|d| data_declaration(d)) {
         crate::generics::validate_parameters(&declaration.generics)?;
         let arguments: Vec<_> = declaration
             .generics
@@ -417,9 +442,7 @@ pub fn construct(
         ));
     }
     let mut context = aliases.context.lock().unwrap();
-    if !context.declarations.get(name).is_some_and(|d| {
-        d.kind == DeclKind::Struct || (d.kind == DeclKind::Class && !d.fields.is_empty())
-    }) {
+    if !context.declarations.get(name).is_some_and(data_declaration) {
         return Err(Diagnostic::error(
             "E1003",
             span,

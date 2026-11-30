@@ -353,6 +353,7 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
     for record in aliases.values() {
         validate_ty(&Ty::Record(record.clone()), &types, Span::default())?;
     }
+    crate::destruction::bind_receivers(program)?;
     for function in &mut program.functions {
         let mut local_aliases = aliases.clone();
         crate::generics::validate_parameters(&function.generics)?;
@@ -364,6 +365,7 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
             records::expand(&mut param.ty, &local_aliases, param.span)?;
         }
     }
+    crate::destruction::validate_definitions(program)?;
     let mut functions = BTreeMap::new();
     for (id, function) in program.functions.iter().enumerate() {
         if functions.insert(function.name.clone(), id).is_some() {
@@ -376,7 +378,18 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         validate_ty(&function.result, &types, function.span)?;
         let mut params = BTreeSet::new();
         for param in &function.params {
-            validate_ty(&param.ty, &types, param.span)?;
+            // The compiler binds a destructor receiver even for a zero-size
+            // class. This checks its body without granting source code a
+            // zero-storage address; cleanup execution is still gated.
+            if let Ty::MutRef(inner) = &param.ty {
+                if function.destructor.is_some() && !inner.has_storage() {
+                    validate_ty(inner, &types, param.span)?;
+                } else {
+                    validate_ty(&param.ty, &types, param.span)?;
+                }
+            } else {
+                validate_ty(&param.ty, &types, param.span)?;
+            }
             if param.ty.contains_reference()
                 && (!matches!(param.ty, Ty::SharedRef(_) | Ty::MutRef(_))
                     || function.body.is_none())

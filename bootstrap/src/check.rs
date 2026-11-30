@@ -640,6 +640,11 @@ impl Checker<'_> {
             }
             ExprKind::ReadRef { local, path, .. } => {
                 let value = self.selected(*local, path, true, expr.span)?;
+                let root_ty = &self.env.slots[local].as_ref().unwrap().ty;
+                let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = root_ty else {
+                    unreachable!("resolved borrowed field")
+                };
+                crate::destruction::partial_move(inner, path, !value.ty.copyable(), expr.span)?;
                 self.access(*local, path, true, false, expr.span)?;
                 let exclusive = self
                     .env
@@ -671,6 +676,8 @@ impl Checker<'_> {
                 local, path, copy, ..
             } => {
                 let moving = !self.selected(*local, path, false, expr.span)?.ty.copyable();
+                let root_ty = &self.env.slots[local].as_ref().unwrap().ty;
+                crate::destruction::partial_move(root_ty, path, moving, expr.span)?;
                 self.access(*local, path, false, moving, expr.span)?;
                 let root = self
                     .env
@@ -747,6 +754,7 @@ impl Checker<'_> {
                         Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
                     })?;
                     let selected = record.projected_type(path).clone();
+                    crate::destruction::partial_move(inner, path, !selected.copyable(), expr.span)?;
                     self.read_borrowed(&selected, matches!(value.ty, Ty::MutRef(_)), expr.span)?;
                     self.loans.truncate(loans_before);
                     ValueInfo::new(selected)
@@ -761,7 +769,16 @@ impl Checker<'_> {
                     *path = record.projections.get(name).cloned().ok_or_else(|| {
                         Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
                     })?;
-                    let selected = value.take(path).expect("initialized temporary field");
+                    let selected = value.projected(path).expect("initialized temporary field");
+                    crate::destruction::partial_move(
+                        &value.ty,
+                        path,
+                        !selected.ty.copyable(),
+                        expr.span,
+                    )?;
+                    if !selected.ty.copyable() {
+                        value.take(path).expect("initialized temporary field");
+                    }
                     self.drop_value(&value, expr.span, "remaining temporary fields")?;
                     selected
                 }

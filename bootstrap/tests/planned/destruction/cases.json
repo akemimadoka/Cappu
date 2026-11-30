@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "implementation_status": "planned",
-  "scope": "Normative destruction/cleanup scenarios, not executed semantic evidence and not part of bootstrap/acceptance.json.",
+  "implementation_status": "partial_static",
+  "scope": "Normative cleanup scenarios. D04-D06 have implemented static rejection checks in bootstrap/acceptance.json; all cleanup execution and event traces remain planned.",
   "observer": "The future test-only observe(tag: usize) binding records destructor calls. It grants no resource/allocator authority; the fixtures do not delegate algorithms to the host.",
   "cases": [
     {
@@ -61,7 +61,7 @@
       "name": "partial_custom",
       "litmus": "L68",
       "source": "bootstrap/tests/planned/destruction/partial_custom.cappu",
-      "implementation_status": "planned",
+      "implementation_status": "static_checked",
       "expected": {
         "decision": "invalid",
         "reason": "partial_move_from_type_with_custom_destructor"
@@ -72,7 +72,7 @@
       "name": "conditional_empty",
       "litmus": "L66",
       "source": "bootstrap/tests/planned/destruction/conditional_empty.cappu",
-      "implementation_status": "planned",
+      "implementation_status": "static_checked",
       "expected": {
         "decision": "invalid",
         "reason": "conditional_destructor_requires_a_type_bound_even_for_a_known_empty_value"
@@ -83,7 +83,7 @@
       "name": "linear_destructor",
       "litmus": "L66",
       "source": "bootstrap/tests/planned/destruction/linear_destructor.cappu",
-      "implementation_status": "planned",
+      "implementation_status": "static_checked",
       "expected": {
         "decision": "invalid",
         "reason": "destructor_declaration_cannot_assume_linear_fields_are_droppable"

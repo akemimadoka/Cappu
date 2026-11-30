@@ -48,6 +48,7 @@ pub fn validate_parameters(parameters: &[GenericParam]) -> Result<(), Diagnostic
 pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
     let linear = p.bound == Bound::Any;
     Arc::new(RecordTy {
+        destructor: None,
         nominal: None,
         parameter: Some(p.clone()),
         id: usize::MAX - p.id,
@@ -250,6 +251,7 @@ pub fn signature(
     // Callers only need a header. Clone a body once, when materializing an
     // actual instance, rather than on every inference/checking traversal.
     let mut result = Function {
+        destructor: function.destructor.clone(),
         generics: Vec::new(),
         name: function.name.clone(),
         params: function.params.clone(),

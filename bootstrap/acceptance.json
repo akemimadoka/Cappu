@@ -1455,6 +1455,24 @@
       "source": "bootstrap/tests/acceptance/nominal_destructor_boundary.cappu",
       "decision": "unsupported",
       "diagnostic": "E0002"
+    },
+    {
+      "name": "destructor_partial_move",
+      "source": "bootstrap/tests/planned/destruction/partial_custom.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3012"
+    },
+    {
+      "name": "destructor_conditional_empty",
+      "source": "bootstrap/tests/planned/destruction/conditional_empty.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3002"
+    },
+    {
+      "name": "destructor_linear_definition",
+      "source": "bootstrap/tests/planned/destruction/linear_destructor.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2014"
     }
   ]
 }

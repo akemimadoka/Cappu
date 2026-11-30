@@ -7,6 +7,7 @@ mod check;
 mod compiler_stack;
 mod coq;
 mod coq_calls;
+mod destruction;
 mod generics;
 mod ir;
 mod layout;
@@ -88,6 +89,7 @@ fn compile_inner(source: &str) -> Result<CheckedProgram, Diagnostic> {
     let mut program = syntax::parse(source)?;
     resolve::resolve(&mut program)?;
     check::check(&mut program)?;
+    destruction::require_cleanup_lowering(&program)?;
     if program.functions.iter().any(|f| !f.generics.is_empty()) {
         generics::monomorphize(&mut program)?;
         check::check(&mut program)?;

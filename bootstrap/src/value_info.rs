@@ -138,6 +138,11 @@ impl ValueInfo {
         }
     }
     pub fn droppable(&self) -> bool {
+        // A value fact such as a currently empty Option cannot enable a
+        // type-conditional custom destructor or skip its body.
+        if matches!(&self.ty, Ty::Record(r) if r.destructor.is_some() && !r.droppable) {
+            return false;
+        }
         match &self.content {
             Content::Declared => self.ty.droppable(),
             Content::Fields(fields) => {

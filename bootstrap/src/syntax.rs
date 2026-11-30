@@ -194,6 +194,7 @@ pub struct Field {
 
 #[derive(Clone, Debug)]
 pub struct RecordTy {
+    pub destructor: Option<DestructorInstance>,
     pub nominal: Option<NominalIdentity>,
     pub parameter: Option<GenericParam>,
     pub id: usize,
@@ -233,7 +234,28 @@ impl RecordTy {
 }
 
 #[derive(Clone, Debug)]
+pub struct DestructorInstance {
+    pub function: usize,
+    pub types: Vec<Ty>,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct DestructorDecl {
+    pub function: usize,
+    pub conditions: Vec<(usize, Bound)>,
+}
+
+#[derive(Clone, Debug)]
+struct ParsedDestructor {
+    body: Block,
+    conditions: Vec<(String, Bound)>,
+    span: Span,
+}
+
+#[derive(Clone, Debug)]
 pub struct TypeDecl {
+    pub destructor: Option<DestructorDecl>,
     pub generics: Vec<GenericParam>,
     pub fields: Vec<Field>,
     pub name: String,
@@ -267,6 +289,7 @@ pub struct GenericParam {
 
 #[derive(Clone, Debug)]
 pub struct Function {
+    pub destructor: Option<String>,
     pub generics: Vec<GenericParam>,
     pub name: String,
     pub params: Vec<Param>,
@@ -1354,19 +1377,79 @@ impl Parser {
         }
         Ok(generics)
     }
-    fn fields(&mut self, nominal: bool) -> Result<Vec<Field>, Diagnostic> {
+    fn destructor(&mut self) -> Result<ParsedDestructor, Diagnostic> {
+        let span = self.token().span;
+        self.expect("drop")?;
+        self.expect("(")?;
+        self.expect("&")?;
+        self.expect("mut")?;
+        self.expect("self")?;
+        self.expect(")")?;
+        let mut conditions = Vec::new();
+        if self.take("where") {
+            loop {
+                let name = self.name()?;
+                self.expect(":")?;
+                let bound = if self.take("Copy") {
+                    Bound::Copy
+                } else if self.take("allow") {
+                    self.expect("drop")?;
+                    Bound::Drop
+                } else {
+                    return Err(Diagnostic::error(
+                        "E2014",
+                        span,
+                        "destructor conditions allow only Copy or allow drop type bounds",
+                    ));
+                };
+                if conditions.iter().any(|(known, _)| known == &name) {
+                    return Err(Diagnostic::error(
+                        "E2014",
+                        span,
+                        "duplicate destructor type condition",
+                    ));
+                }
+                conditions.push((name, bound));
+                if !self.take("&&") {
+                    break;
+                }
+            }
+        }
+        if !self.is("{") {
+            return Err(Diagnostic::error("E2014",self.token().span,"a destructor has only an exclusive self receiver, optional type bounds and a void body"));
+        }
+        Ok(ParsedDestructor {
+            body: self.block()?,
+            conditions,
+            span,
+        })
+    }
+    fn fields(
+        &mut self,
+        nominal: bool,
+    ) -> Result<(Vec<Field>, Option<ParsedDestructor>), Diagnostic> {
         self.expect("{")?;
         let mut fields = Vec::new();
+        let mut destructor = None;
         while !self.take("}") {
             let span = self.token().span;
+            if self.is("drop") && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "(") {
+                if !nominal || destructor.is_some() {
+                    return Err(Diagnostic::error("E2014",span,"a class can declare exactly one destructor; transparent structs cannot declare one"));
+                }
+                destructor = Some(self.destructor()?);
+                self.take(",");
+                continue;
+            }
             if nominal {
                 let public = self.take("pub");
                 if (public && self.is("read"))
                     || ["priv", "fn", "pure", "invariant"].contains(&self.token().text.as_str())
-                    || (self.is("drop")
-                        && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "("))
                 {
-                    return Err(Diagnostic::unsupported(self.token().span,"class methods, destructors, protected fields and invariants are not implemented yet"));
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "class methods, protected fields and invariants are not implemented yet",
+                    ));
                 }
             }
             let embedded = self.take(".");
@@ -1404,7 +1487,7 @@ impl Parser {
                 self.take(",");
             }
         }
-        Ok(fields)
+        Ok((fields, destructor))
     }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {
@@ -1417,9 +1500,10 @@ impl Parser {
             if self.take("struct") {
                 let name = self.name()?;
                 let generics = self.generic_params(false, span)?;
-                let fields = self.fields(false)?;
+                let (fields, _) = self.fields(false)?;
                 self.take(";");
                 program.types.push(TypeDecl {
+                    destructor: None,
                     name,
                     kind: DeclKind::Struct,
                     generics,
@@ -1456,7 +1540,7 @@ impl Parser {
                         "class inheritance and concept implementation are not implemented yet",
                     ));
                 }
-                let fields = if kind == DeclKind::Class {
+                let (fields, parsed_destructor) = if kind == DeclKind::Class {
                     self.fields(true)?
                 } else {
                     self.expect("{")?;
@@ -1466,13 +1550,68 @@ impl Parser {
                             "capability declarations must be empty in this subset",
                         ));
                     }
-                    Vec::new()
+                    (Vec::new(), None)
                 };
-                if fields.is_empty() && !generics.is_empty() {
+                if fields.is_empty() && parsed_destructor.is_none() && !generics.is_empty() {
                     return Err(Diagnostic::unsupported(span,"empty nominal templates need a later ordinary zero-storage class interface"));
                 }
                 self.take(";");
+                let destructor = if let Some(parsed) = parsed_destructor {
+                    let mut conditions = Vec::new();
+                    for (name, bound) in &parsed.conditions {
+                        let Some((index, _)) =
+                            generics.iter().enumerate().find(|(_, p)| &p.name == name)
+                        else {
+                            return Err(Diagnostic::error("E2014", parsed.span,"destructor conditions must name an already-bound class type parameter"));
+                        };
+                        conditions.push((index, *bound));
+                    }
+                    // Refined bounds use fresh witnesses. Reusing the class
+                    // parameter IDs would alias the unrefined instance cache.
+                    let mut effective = generics.clone();
+                    for (index, bound) in &conditions {
+                        effective[*index].bound = match (effective[*index].bound, bound) {
+                            (Bound::Copy, _) | (_, Bound::Copy) => Bound::Copy,
+                            _ => Bound::Drop,
+                        };
+                    }
+                    for p in &mut effective {
+                        p.id = self.next_parameter;
+                        self.next_parameter += 1;
+                    }
+                    let function = program.functions.len();
+                    program.functions.push(Function {
+                        destructor: Some(name.clone()),
+                        generics: effective,
+                        name: format!("$drop{}{}", "$", name),
+                        params: vec![Param {
+                            name: "self".into(),
+                            // Resolve the owner by its declaration binding,
+                            // even if a class parameter shadows its name.
+                            ty: Ty::Unit,
+                            consumed: BTreeSet::new(),
+                            local: usize::MAX,
+                            span: parsed.span,
+                        }],
+                        ownership: None,
+                        contract: Vec::new(),
+                        storage_params: BTreeSet::new(),
+                        borrow_return: None,
+                        borrow_contract: None,
+                        result: Ty::Unit,
+                        body: Some(parsed.body),
+                        locals: Vec::new(),
+                        span: parsed.span,
+                    });
+                    Some(DestructorDecl {
+                        function,
+                        conditions,
+                    })
+                } else {
+                    None
+                };
                 program.types.push(TypeDecl {
+                    destructor,
                     generics,
                     name,
                     kind,
@@ -1585,6 +1724,7 @@ impl Parser {
                 Some(self.block()?)
             };
             program.functions.push(Function {
+                destructor: None,
                 generics,
                 name,
                 params,
