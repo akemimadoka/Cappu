@@ -1,6 +1,6 @@
 # Cappu 开发与验证路线
 
-更新于 **2026-11-30**，已提交基线为 `3822fb4`，其后 R04 字段状态的实现与验收见 [M1 子集](bootstrap-m1.md)。本路线按重要度、紧急度、依赖、工作量及风险排程；目标编号保持稳定，完成后更新状态和证据。它安排实现与证明工作，不改变 [v0.4.6 规范](language-design.md)的语言裁决；后续子集仍须明确支持范围。排序理由见 [D008](design-discussions.md#d008)。
+更新于 **2026-11-30**，已提交基线为 `3822fb4`，其后 R04 字段状态的实现与验收见 [M1 子集](bootstrap-m1.md)。本路线按重要度、紧急度、依赖、工作量及风险排程；目标编号保持稳定，完成后更新状态和证据。它安排实现与证明工作，不改变 [v0.4.7 规范](language-design.md)的语言裁决；后续子集仍须明确支持范围。排序理由见 [D008](design-discussions.md#d008)。
 
 当前目标是完成 **P0 / P1 及 P2 的必要子集，形成正式编译器初版 F0**：能处理真实源码、普通数据和资源组合，并用编译器组件检验设计及工程需求。P3 只有成为明确依赖才启动。完整规范合规、自托管和端到端证明分别设验收点。
 
@@ -137,7 +137,7 @@ P3 不表示永不实现。尤其并发与设备内存模型只是当前原型�
 
 ## 现有证明覆盖与未完成义务
 
-[v0.4.6 规范](language-design.md)第 9 节给出 L1–L54 与 P1–P3 的裁决。这里保留原 roadmap 的覆盖细节，避免优先级整理丢失证明边界；模型中的构造已存在不表示相应源码功能已经实现。
+[v0.4.7 规范](language-design.md)第 9 节给出 L1–L58 与 P1–P3 的裁决。这里保留原 roadmap 的覆盖细节，避免优先级整理丢失证明边界；模型中的构造已存在不表示相应源码功能已经实现。
 
 | 已有模型 | 证明与验收范围 |
 | --- | --- |
@@ -153,3 +153,5 @@ P3 不表示永不实现。尤其并发与设备内存模型只是当前原型�
 首版变体布局仍按 §2.6 采用显式库字段。TOptional / TPresent / TAbsent 等现有逻辑构造与实际标签 / union 存储之间，需要 R09 的表示关系。静态行视图还须保持完整实参类型、字段布局、原所有权、能力与借用来源；空行尾不表示完整类型相等。active pattern 须在共享读取域、版本契约与普通变体匹配基础上验证展开。
 
 全量验收入口为 `python verify.py`（[门槛与报告](verification.md)）；单项入口为 `cargo test --workspace --offline`、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`python formal/verify_bootstrap.py` 及 `python formal/verify.py`；具体依赖和当前可信基见 [bootstrap 说明](../bootstrap/README.md)、[投影说明](bootstrap-coq-projection.md)与[形式化说明](../formal/coq/README.md)。
+
+R05 的公开归宿与条件核销规格见 [D011](design-discussions.md#d011)及[摘要子集](bootstrap-ownership.md)；L55–L58 的源码验收与证明尚须分别接通。
