@@ -19,6 +19,8 @@ typedef struct {
     const char *source;
     const char *choices;
     size_t choices_used, fuel, cleanup_depth, call_depth;
+    size_t heap_live, heap_budget;
+    int heap_limited, trace_heap;
     cp_record *issued;
     size_t *consumed;
     size_t count, capacity, consumed_count;
@@ -36,6 +38,37 @@ _Noreturn void cp_fail(cp_context *ctx, size_t line, size_t column,
 void cp_tick(cp_context *ctx, size_t line, size_t column) {
     if (ctx->fuel == 0) cp_fail(ctx, line, column, "E4004", "execution fuel exhausted");
     --ctx->fuel;
+}
+
+/* Generated typed heap slots own this allocation. Zero storage uses a
+ * distinguished non-null value that is never passed to malloc or free. */
+void *cp_heap_reserve(cp_context *ctx, size_t size, size_t align) {
+    if (size == 0) {
+        ++ctx->heap_live;
+        return ctx;
+    }
+    void *address = NULL;
+    if (size <= PTRDIFF_MAX && align <= _Alignof(max_align_t) &&
+        (!ctx->heap_limited || ctx->heap_budget != 0))
+        address = malloc(size);
+    if (!address) {
+        if (ctx->trace_heap) fprintf(stderr, "heap[failed:%zu:%zu]\n", size, align);
+        return NULL;
+    }
+    if (ctx->heap_limited) --ctx->heap_budget;
+    ++ctx->heap_live;
+    if (ctx->trace_heap) fprintf(stderr, "heap[allocated:%zu:%zu]\n", size, align);
+    return address;
+}
+
+void cp_heap_release(cp_context *ctx, void *address, size_t line, size_t column) {
+    if (!address || ctx->heap_live == 0)
+        cp_fail(ctx, line, column, "E4003", "invalid heap release");
+    --ctx->heap_live;
+    if (address != (void *)ctx) {
+        free(address);
+        if (ctx->trace_heap) fputs("heap[released]\n", stderr);
+    }
 }
 
 int cp_choice(cp_context *ctx, size_t line, size_t column) {
@@ -165,6 +198,8 @@ void cp_require_preserved(cp_context *ctx, size_t expected, size_t actual,
 }
 
 void cp_validate(cp_context *ctx) {
+    if (ctx->heap_live != 0)
+        cp_fail(ctx, 1, 1, "E4003", "normal exit retains private heap storage");
     for (size_t i = 0; i < ctx->count; ++i) {
         const cp_record *record = &ctx->issued[i];
         for (size_t k = 0; k != CP_CAP_COUNT; ++k)
@@ -199,7 +234,7 @@ void cp_outcome_tail(cp_context *ctx) {
 }
 
 _Noreturn void cp_usage(const char *message) {
-    fprintf(stderr, "cappu native: %s\nUsage: program [--choices 01...] [--fuel N]\n", message);
+    fprintf(stderr, "cappu native: %s\nUsage: program [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no]\n", message);
     exit(2);
 }
 
@@ -211,15 +246,25 @@ void cp_arguments(cp_context *ctx, int argc, char **argv) {
             for (const char *p = value; *p; ++p)
                 if (*p != '0' && *p != '1') cp_usage("--choices accepts only 0 and 1");
             ctx->choices = value;
-        } else if (strcmp(argv[i], "--fuel") == 0) {
-            if (!*value) cp_usage("--fuel needs a nonnegative integer");
-            size_t fuel = 0;
+        } else if (strcmp(argv[i], "--fuel") == 0 || strcmp(argv[i], "--heap-budget") == 0) {
+            const int fuel_option = strcmp(argv[i], "--fuel") == 0;
+            const char *error = fuel_option ? "--fuel needs a nonnegative integer" : "--heap-budget needs a nonnegative integer";
+            if (!*value) cp_usage(error);
+            size_t number = 0;
             for (const char *p = value; *p; ++p) {
-                if (*p < '0' || *p > '9' || fuel > (SIZE_MAX - (size_t)(*p - '0')) / 10)
-                    cp_usage("--fuel needs a nonnegative integer");
-                fuel = fuel * 10 + (size_t)(*p - '0');
+                if (*p < '0' || *p > '9' || number > (SIZE_MAX - (size_t)(*p - '0')) / 10)
+                    cp_usage(error);
+                number = number * 10 + (size_t)(*p - '0');
             }
-            ctx->fuel = fuel;
+            if (fuel_option) ctx->fuel = number;
+            else {
+                ctx->heap_limited = 1;
+                ctx->heap_budget = number;
+            }
+        } else if (strcmp(argv[i], "--trace-heap") == 0) {
+            if (strcmp(value, "yes") == 0) ctx->trace_heap = 1;
+            else if (strcmp(value, "no") == 0) ctx->trace_heap = 0;
+            else cp_usage("--trace-heap accepts yes or no");
         } else cp_usage("unknown option");
     }
 }

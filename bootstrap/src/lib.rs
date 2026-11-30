@@ -9,6 +9,7 @@ mod coq;
 mod coq_calls;
 mod destruction;
 mod generics;
+mod heap;
 mod ir;
 mod layout;
 mod liveness;

@@ -62,7 +62,7 @@ fn same_nominal(a: &Option<NominalIdentity>, b: &Option<NominalIdentity>) -> boo
 pub fn depth(ty: &Ty) -> usize {
     match ty {
         Ty::Record(r) => r.depth,
-        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => 1 + depth(t),
+        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) | Ty::HeapSlot(t) => 1 + depth(t),
         Ty::Apply(_, args) => 1 + args.iter().map(depth).max().unwrap_or(0),
         _ => 1,
     }
@@ -75,7 +75,21 @@ impl Context {
         span: Span,
     ) -> Result<(), Diagnostic> {
         match ty {
-            Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => self.expand(t, scope, span)?,
+            Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) | Ty::HeapSlot(t) => {
+                self.expand(t, scope, span)?
+            }
+            Ty::Apply(name, args) if name == "HeapSlot" => {
+                if args.len() != 1 {
+                    return Err(Diagnostic::error(
+                        "E2012",
+                        span,
+                        "HeapSlot requires one element type",
+                    ));
+                }
+                let mut item = args.pop().unwrap();
+                self.expand(&mut item, scope, span)?;
+                *ty = Ty::HeapSlot(Box::new(item));
+            }
             Ty::Apply(name, args) => {
                 if scope.get(name).is_some_and(|r| r.parameter.is_some()) {
                     return Err(Diagnostic::error(
@@ -358,7 +372,9 @@ fn replace_parameters(
             }
             *ty = scope[name].clone();
         }
-        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => replace_parameters(t, scope, span)?,
+        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) | Ty::HeapSlot(t) => {
+            replace_parameters(t, scope, span)?
+        }
         Ty::Apply(name, args) => {
             if scope.contains_key(name) {
                 return Err(Diagnostic::error(
@@ -497,6 +513,7 @@ pub fn substitute(
                 Ty::Record(record)
             }
             Ty::Option(t, c) => Ty::Option(Box::new(go(t, map, context, span, memo)?), *c),
+            Ty::HeapSlot(t) => Ty::HeapSlot(Box::new(go(t, map, context, span, memo)?)),
             Ty::SharedRef(t) => Ty::SharedRef(Box::new(go(t, map, context, span, memo)?)),
             Ty::MutRef(t) => Ty::MutRef(Box::new(go(t, map, context, span, memo)?)),
             Ty::Apply(_, _) => unreachable!("unexpanded type application"),

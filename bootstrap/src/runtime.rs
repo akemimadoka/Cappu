@@ -33,6 +33,33 @@ impl Default for Config {
     }
 }
 
+/// Controls test observation and deterministic allocation failure. By
+/// default execution uses the platform allocator without an injected limit.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeapOptions {
+    pub budget: Option<usize>,
+    pub trace: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuntimeEvent {
+    Observed(usize),
+    HeapAllocated { size: usize, align: usize },
+    HeapFailed { size: usize, align: usize },
+    HeapReleased,
+}
+
+impl std::fmt::Display for RuntimeEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Observed(tag) => write!(f, "observe[{tag}]"),
+            Self::HeapAllocated { size, align } => write!(f, "heap[allocated:{size}:{align}]"),
+            Self::HeapFailed { size, align } => write!(f, "heap[failed:{size}:{align}]"),
+            Self::HeapReleased => f.write_str("heap[released]"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Reference {
@@ -48,6 +75,7 @@ pub enum Value {
     None,
     Some(Box<Value>),
     Resource(usize),
+    HeapSlot(usize),
 }
 
 impl Value {
@@ -139,7 +167,7 @@ impl Value {
             Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Reference { mutable, .. } => !mutable,
             Self::Some(value) => value.copyable(),
-            Self::Resource(_) => false,
+            Self::Resource(_) | Self::HeapSlot(_) => false,
         }
     }
     fn resources(&self, out: &mut Vec<usize>) {
@@ -212,6 +240,9 @@ impl Outcome {
                 Value::Integer(value, _) => value.to_string(),
                 Value::None => "{\"None\":true}".to_owned(),
                 Value::Some(inner) => format!("{{\"Some\":{}}}", render_value(inner)),
+                Value::HeapSlot(_) => {
+                    unreachable!("private heap owners cannot escape the entry result")
+                }
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
             }
         }
@@ -246,7 +277,10 @@ impl Outcome {
 struct Vm<'a> {
     checked: &'a CheckedProgram,
     config: Config,
-    observations: &'a mut Vec<usize>,
+    events: &'a mut Vec<RuntimeEvent>,
+    heap: HeapOptions,
+    heap_slots: BTreeMap<usize, ReservedSlot>,
+    next_heap_id: usize,
     issued: Vec<Resource>,
     active: Vec<BTreeSet<String>>,
     cap_consumed: BTreeSet<(usize, String)>,
@@ -254,6 +288,11 @@ struct Vm<'a> {
     consumed: BTreeSet<usize>,
     consumption_order: Vec<usize>,
     choices_used: usize,
+}
+
+struct ReservedSlot {
+    item: Ty,
+    allocation: Option<crate::heap::Allocation>,
 }
 
 struct Frame {
@@ -420,6 +459,62 @@ impl<'a> Vm<'a> {
         self.config.fuel -= 1;
         Ok(())
     }
+    fn reserve_heap(&mut self, item: &Ty, span: Span) -> Result<Value, Diagnostic> {
+        let layout = crate::layout::Layout::of(item).expect("checked heap element layout");
+        let allocation = if layout.size == 0 {
+            None
+        } else {
+            let allocation = (self.heap.budget != Some(0))
+                .then(|| crate::heap::Allocation::reserve(&layout))
+                .flatten();
+            let Some(allocation) = allocation else {
+                if self.heap.trace {
+                    self.events.push(RuntimeEvent::HeapFailed {
+                        size: layout.size,
+                        align: layout.align,
+                    });
+                }
+                return Ok(Value::None);
+            };
+            if let Some(budget) = &mut self.heap.budget {
+                *budget -= 1;
+            }
+            if self.heap.trace {
+                self.events.push(RuntimeEvent::HeapAllocated {
+                    size: layout.size,
+                    align: layout.align,
+                });
+            }
+            Some(allocation)
+        };
+        let id = self.next_heap_id;
+        self.next_heap_id = id
+            .checked_add(1)
+            .ok_or_else(|| Diagnostic::runtime("E4005", span, "heap identity limit exceeded"))?;
+        self.heap_slots.insert(
+            id,
+            ReservedSlot {
+                item: item.clone(),
+                allocation,
+            },
+        );
+        Ok(Value::Some(Box::new(Value::HeapSlot(id))))
+    }
+
+    fn release_heap(&mut self, id: usize, item: &Ty, span: Span) -> Result<(), Diagnostic> {
+        let slot = self
+            .heap_slots
+            .remove(&id)
+            .filter(|slot| slot.item.same_shape(item))
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid heap release"))?;
+        let physical = slot.allocation.is_some();
+        drop(slot);
+        if physical && self.heap.trace {
+            self.events.push(RuntimeEvent::HeapReleased);
+        }
+        Ok(())
+    }
+
     fn fits(&self, value: &Value, expected: &Ty, frames: &[Frame]) -> bool {
         match (value, expected) {
             (Value::Reference { mutable, .. }, Ty::SharedRef(inner) | Ty::MutRef(inner))
@@ -460,6 +555,10 @@ impl<'a> Vm<'a> {
             (Value::Some(value), Ty::Option(t, cases)) => {
                 cases.some() && self.fits(value, t, frames)
             }
+            (Value::HeapSlot(id), Ty::HeapSlot(item)) => self
+                .heap_slots
+                .get(id)
+                .is_some_and(|slot| slot.item.same_shape(item)),
             (Value::Resource(id), Ty::Resource(name, caps)) => self
                 .issued
                 .get(*id)
@@ -618,7 +717,7 @@ impl<'a> Vm<'a> {
                 let Value::Integer(tag, IntTy::Usize) = args[0] else {
                     unreachable!("checked observer argument");
                 };
-                self.observations.push(tag as usize);
+                self.events.push(RuntimeEvent::Observed(tag as usize));
                 Ok(Value::Unit)
             }
         }
@@ -637,6 +736,9 @@ impl<'a> Vm<'a> {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
+                        ExprKind::HeapReserve(item) => {
+                            values.push(self.reserve_heap(item, expr.span)?)
+                        }
                         ExprKind::Replace { target, value } => {
                             tasks.push(Task::Replace(expr.span));
                             tasks.push(Task::Eval(value));
@@ -993,6 +1095,9 @@ impl<'a> Vm<'a> {
                     span,
                 }),
                 Task::DropValue { value, ty, span } => match (&ty, value) {
+                    (Ty::HeapSlot(item), Value::HeapSlot(id)) => {
+                        self.release_heap(id, item, span)?
+                    }
                     (Ty::Record(record), value @ Value::Record(_)) => {
                         if let Some(drop) = &record.destructor {
                             let function = self
@@ -1429,7 +1534,7 @@ pub(crate) fn validate_bindings(
 
 impl CheckedProgram {
     pub fn run(&self, entry: &str, config: Config) -> Result<Outcome, Diagnostic> {
-        self.run_with_observations(entry, config, &mut Vec::new())
+        self.run_with_events(entry, config, HeapOptions::default(), &mut Vec::new())
     }
 
     /// Run with an explicit test observer that retains events even on Trap.
@@ -1438,6 +1543,23 @@ impl CheckedProgram {
         entry: &str,
         config: Config,
         observations: &mut Vec<usize>,
+    ) -> Result<Outcome, Diagnostic> {
+        let mut events = Vec::new();
+        let outcome = self.run_with_events(entry, config, HeapOptions::default(), &mut events);
+        observations.extend(events.into_iter().filter_map(|event| match event {
+            RuntimeEvent::Observed(tag) => Some(tag),
+            _ => None,
+        }));
+        outcome
+    }
+
+    /// Retain explicit observer and heap events even when execution traps.
+    pub fn run_with_events(
+        &self,
+        entry: &str,
+        config: Config,
+        heap: HeapOptions,
+        events: &mut Vec<RuntimeEvent>,
     ) -> Result<Outcome, Diagnostic> {
         validate_bindings(&self.program, &config.bindings)?;
         let id = self
@@ -1459,10 +1581,15 @@ impl CheckedProgram {
                 "entry function must have no parameters",
             ));
         }
+        let header = &self.program.functions[id];
+        crate::heap::check_entry_result(&header.result, header.span)?;
         let mut vm = Vm {
             checked: self,
             config,
-            observations,
+            events,
+            heap,
+            heap_slots: BTreeMap::new(),
+            next_heap_id: 0,
             issued: Vec::new(),
             active: Vec::new(),
             cap_consumed: BTreeSet::new(),
@@ -1472,6 +1599,14 @@ impl CheckedProgram {
             choices_used: 0,
         };
         let value = vm.execute(id, self.program.functions[id].span)?;
+        if !vm.heap_slots.is_empty() {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                Span::default(),
+                "normal exit retains private heap storage",
+            ));
+        }
+
         let mut held = Vec::new();
         value.resources(&mut held);
         for resource in &vm.issued {

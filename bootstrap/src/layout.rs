@@ -27,6 +27,7 @@ impl Layout {
             Ty::Bool => Some(Self::scalar(1, 1)),
             Ty::Int(crate::IntTy::I32 | crate::IntTy::U32) => Some(Self::scalar(4, 4)),
             Ty::Int(crate::IntTy::Usize)
+            | Ty::HeapSlot(_)
             | Ty::Resource(_, _)
             | Ty::SharedRef(_)
             | Ty::MutRef(_) => Some(Self::scalar(size_of::<usize>(), align_of::<usize>())),

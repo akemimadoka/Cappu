@@ -1,7 +1,7 @@
 use cappu_bootstrap::{
     compile, emit_call_coq, emit_coq,
     native::BuildConfig,
-    runtime::{Config, HostOp},
+    runtime::{Config, HeapOptions, HostOp},
     Category, Diagnostic,
 };
 use std::{env, fs, path::PathBuf, process::ExitCode};
@@ -13,7 +13,7 @@ Usage: cappu check <file.cappu>\n\
        cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit|observe] [--cc path] [--cc-arg arg]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
-       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N]";
+       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no]";
 
 fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
     eprintln!(
@@ -58,6 +58,7 @@ fn run() -> Result<ExitCode, String> {
     }
     let path = args.get(1).ok_or_else(|| USAGE.to_owned())?;
     let mut config = Config::default();
+    let mut heap = HeapOptions::default();
     let mut entry = "main".to_owned();
     let mut native = BuildConfig::default();
     let mut output = None;
@@ -76,7 +77,7 @@ fn run() -> Result<ExitCode, String> {
         let allowed = match option.as_str() {
             "--bind" => true,
             "--entry" => command != "emit-coq",
-            "--choices" | "--fuel" => command == "run",
+            "--choices" | "--fuel" | "--heap-budget" | "--trace-heap" => command == "run",
             "-o" | "--cc" | "--cc-arg" => command == "build",
             _ => false,
         };
@@ -102,6 +103,22 @@ fn run() -> Result<ExitCode, String> {
                 config.fuel = value
                     .parse()
                     .map_err(|_| "--fuel needs a nonnegative integer".to_owned())?
+            }
+            "--heap-budget" => {
+                let budget = value
+                    .bytes()
+                    .all(|b| b.is_ascii_digit())
+                    .then(|| value.parse::<usize>().ok())
+                    .flatten()
+                    .ok_or("--heap-budget needs a nonnegative integer")?;
+                heap.budget = Some(budget);
+            }
+            "--trace-heap" => {
+                heap.trace = match value.as_str() {
+                    "yes" => true,
+                    "no" => false,
+                    _ => return Err("--trace-heap accepts yes or no".into()),
+                }
             }
             "--bind" => {
                 let (name, op) = value
@@ -174,10 +191,10 @@ fn run() -> Result<ExitCode, String> {
             }
         }
         "run" => {
-            let mut observations = Vec::new();
-            let result = program.run_with_observations(&entry, config, &mut observations);
-            for tag in observations {
-                eprintln!("observe[{tag}]");
+            let mut events = Vec::new();
+            let result = program.run_with_events(&entry, config, heap, &mut events);
+            for event in events {
+                eprintln!("{event}");
             }
             match result {
                 Ok(outcome) => println!("{}", outcome.to_json()),

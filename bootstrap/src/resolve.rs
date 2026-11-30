@@ -29,6 +29,10 @@ fn validate_ty_once(
             Ok(())
         }
         Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
+        Ty::HeapSlot(item) => {
+            crate::heap::validate_item(item, span)?;
+            validate_ty_once(item, types, span, visited)
+        }
         Ty::Record(record) => {
             if record.parameter.is_some() {
                 return Ok(());
@@ -159,6 +163,16 @@ impl Resolver<'_> {
                         format!("local '{name}' is not callable"),
                     ));
                 }
+                if name == "heap_reserve" && !self.functions.contains_key(name) {
+                    if types.len() != 1 || !args.is_empty() {
+                        return Err(Diagnostic::error("E2012", expr.span,
+                            "heap_reserve requires one explicit element type and no value arguments"));
+                    }
+                    let item = types.pop().unwrap().widened();
+                    crate::heap::validate_item(&item, expr.span)?;
+                    expr.kind = ExprKind::HeapReserve(item);
+                    return Ok(());
+                }
                 if name == "replace" && !self.functions.contains_key(name) {
                     if !types.is_empty() {
                         return Err(Diagnostic::unsupported(expr.span, "explicit type arguments on the temporary replace intrinsic require its later library definition"));
@@ -203,6 +217,7 @@ impl Resolver<'_> {
             ExprKind::Unit | ExprKind::None => {}
             ExprKind::Read { .. }
             | ExprKind::Replace { .. }
+            | ExprKind::HeapReserve(_)
             | ExprKind::ReadPlace { .. }
             | ExprKind::Call { .. }
             | ExprKind::BorrowPlace { .. }
@@ -331,7 +346,7 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
     for decl in &program.types {
         if [
             "bool", "char", "str", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32",
-            "i64", "i128", "isize", "f32", "f64",
+            "i64", "i128", "isize", "f32", "f64", "HeapSlot",
         ]
         .contains(&decl.name.as_str())
         {

@@ -66,7 +66,8 @@ impl Liveness {
             | ExprKind::Deref(value) => {
                 before = self.expr(value, before);
             }
-            ExprKind::Unit
+            ExprKind::HeapReserve(_)
+            | ExprKind::Unit
             | ExprKind::Boolean(_)
             | ExprKind::Integer { .. }
             | ExprKind::None

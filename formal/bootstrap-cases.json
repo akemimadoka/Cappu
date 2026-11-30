@@ -36,6 +36,7 @@
     {"name": "generic_functions_boundary", "source": "bootstrap/examples/generic_functions.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
     {"name": "generic_records_boundary", "source": "bootstrap/examples/generic_records.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
     {"name": "nominal_data_boundary", "source": "bootstrap/examples/nominal_data.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
-    {"name": "deterministic_destruction_boundary", "source": "bootstrap/examples/destruction.cappu", "frontend": true, "bindings": {"issue_outer": "issue", "issue_inner": "issue", "release_outer": "consume", "release_inner": "consume"}, "projectable": false}
+    {"name": "deterministic_destruction_boundary", "source": "bootstrap/examples/destruction.cappu", "frontend": true, "bindings": {"issue_outer": "issue", "issue_inner": "issue", "release_outer": "consume", "release_inner": "consume"}, "projectable": false},
+    {"name": "heap_storage_boundary", "source": "bootstrap/tests/coq/heap_storage_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false}
   ]
 }

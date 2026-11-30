@@ -1,6 +1,6 @@
 //! Direct, typed C11 lowering for the checked M0 subset.
 use crate::{
-    destruction::{has_custom, CALL_DEPTH_LIMIT},
+    destruction::{needs_cleanup, CALL_DEPTH_LIMIT},
     ownership::{Path, Step},
     runtime::HostOp,
     scalar::{BinaryOp, IntTy, UnaryOp},
@@ -67,6 +67,9 @@ impl Emitter<'_> {
         self.cap_checks.push((ty.clone(), String::new()));
         let mut body = String::new();
         match ty {
+            Ty::HeapSlot(_) => body.push_str(
+                "if (!value) cp_fail(ctx, line, column, \"E4003\", \"null heap owner\");\n",
+            ),
             Ty::SharedRef(inner) | Ty::MutRef(inner) => {
                 writeln!(
                     body,
@@ -236,6 +239,27 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
+            ExprKind::HeapReserve(item) => {
+                let layout = crate::layout::Layout::of(item).expect("checked heap element layout");
+                let size = layout.size;
+                let align = layout.align;
+                if size != 0 && size <= isize::MAX as usize {
+                    let name = self.types.name(item);
+                    self.line(format!("_Static_assert(sizeof({name}) == {size} && _Alignof({name}) == {align}, \"Cappu heap payload layout mismatch\");"));
+                }
+                let pointer = format!("cp_reserved{}", self.temporary);
+                self.temporary += 1;
+                self.line(format!(
+                    "void *{pointer} = cp_heap_reserve(ctx, (size_t)UINT64_C({size}), {align});"
+                ));
+                let result = self.types.name(ty);
+                Some(self.temporary(
+                    ty,
+                    &format!(
+                        "({result}){{.tag = {pointer} != NULL, .payload = {{.some = {pointer}}}}}"
+                    ),
+                ))
+            }
             ExprKind::Replace { target, value } => {
                 let target = self.expression(target).unwrap();
                 let value = self.expression(value);
@@ -336,7 +360,7 @@ impl Emitter<'_> {
             ExprKind::Field { value, path, .. } => {
                 let base = self.expression(value);
                 let owner = value.checked_ty.as_ref().unwrap();
-                if has_custom(owner) {
+                if needs_cleanup(owner) {
                     self.defer_projection(
                         owner,
                         base.as_deref(),
@@ -783,6 +807,7 @@ impl CheckedProgram {
                 "entry function must have no parameters",
             ));
         }
+        crate::heap::check_entry_result(&function.result, function.span)?;
         let mut emitter = Emitter {
             program: &self.program,
             checked: self,

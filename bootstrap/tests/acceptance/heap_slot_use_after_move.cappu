@@ -1,0 +1,5 @@
+fn main() {
+    let reserved = heap_reserve::<u32>();
+    reserved;
+    reserved;
+}

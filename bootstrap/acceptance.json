@@ -1543,6 +1543,55 @@
           }
         }
       ]
+    },
+    {
+      "name": "typed_heap_reservation",
+      "source": "bootstrap/examples/heap_reservation.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 1,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "A",
+                  "B"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "A"
+              },
+              {
+                "resource": 0,
+                "capability": "B"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "heap_slot_use_after_move",
+      "source": "bootstrap/tests/acceptance/heap_slot_use_after_move.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3001"
     }
   ]
 }

@@ -1,0 +1,17 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+extern fn issue() -> Ticket +A +B;
+extern fn release(ticket: Ticket ~A ~B);
+
+fn reserve<T>() -> Option<HeapSlot<T>> { return heap_reserve::<T>(); }
+
+fn attempt(ticket: Ticket ~A ~B) -> usize {
+    let reserved = reserve::<Ticket +A +B>();
+    match reserved {
+        Some(slot) => { release(ticket); return 1; },
+        None => { release(ticket); return 0; },
+    }
+}
+
+fn main() -> usize { return attempt(issue()); }

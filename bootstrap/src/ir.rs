@@ -70,6 +70,7 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
+        ExprKind::HeapReserve(item) => format!("heap_reserve::<{item}>()"),
         ExprKind::Replace { target, value } => {
             format!("replace({}, {})", expression(target), expression(value))
         }

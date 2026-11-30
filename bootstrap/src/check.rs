@@ -287,6 +287,7 @@ impl Checker<'_> {
     fn hint(&self, expr: &Expr) -> Option<Ty> {
         match &expr.kind {
             ExprKind::Unit => Some(Ty::Unit),
+            ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
                 let mut ty = self.hint(value)?;
@@ -572,6 +573,10 @@ impl Checker<'_> {
             }
         }
         let value = match &mut expr.kind {
+            ExprKind::HeapReserve(item) => {
+                crate::heap::validate_item(item, expr.span)?;
+                ValueInfo::new(crate::heap::reserve_type(item))
+            }
             ExprKind::Replace { target, value } => {
                 let before = self.loans.len();
                 let hint = self.hint(target);
@@ -1312,7 +1317,7 @@ impl Checker<'_> {
                 let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
                     Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
                 })?;
-                if !storage.copyable() && !crate::destruction::has_custom(&storage) {
+                if !storage.copyable() && !crate::destruction::needs_cleanup(&storage) {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
                         "non-Copy replacement requires owned storage summaries",

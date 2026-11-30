@@ -121,14 +121,15 @@ pub(crate) fn local_types(function: &Function) -> Vec<Option<Ty>> {
     locals
 }
 
-/// Detect cleanup obligations without expanding shared record graphs.
-pub(crate) fn has_custom(ty: &Ty) -> bool {
+/// Detect observable cleanup without expanding shared record graphs.
+pub(crate) fn needs_cleanup(ty: &Ty) -> bool {
     fn visit(ty: &Ty, seen: &mut std::collections::BTreeSet<usize>) -> bool {
         match ty {
             Ty::Record(record) if seen.insert(record.id) => {
                 record.destructor.is_some() || record.fields.iter().any(|f| visit(&f.ty, seen))
             }
             Ty::Option(inner, _) => visit(inner, seen),
+            Ty::HeapSlot(_) => true,
             _ => false,
         }
     }

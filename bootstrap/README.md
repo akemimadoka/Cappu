@@ -107,3 +107,5 @@ R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式�
 [15 项名义数据类验收](tests/nominal_data.rs)覆盖默认移动、独立类型身份、泛型 / phantom 参数、真实字段 / 子对象、线性路由、固定 affine 交换、深度及零存储。当前只有普通成员和同单元访问，方法 / 不变量 / 继承 / 对象级能力 / 实际析构与模块权限仍待接通。空非泛型 class 的旧宿主票据接口继续隔离，不代表普通数据对象或最终空类 ABI。
 
 [析构入口检查](../docs/bootstrap-destruction.md#入口检查的当前实现)已接通声明、条件类型约束、字段可丢弃性及非 Copy 部分移动限制，[9 项专项](tests/destructor_contracts.rs)包含未使用 / 死路径本体、空值反例、类型见证及名称遮蔽。解释器和 C11 已执行析构本体、逆序清理及 Trap 轨迹。命令行测试观察者可用 --bind observe=observe，事件写到 stderr。实际 Owned 释放仍待实现。
+
+[类型化空槽](../docs/bootstrap-owned.md)已支持真实分配 / 释放和受控失败。暂用 heap_reserve::<T>() 得到 Option<HeapSlot<T>>，没有初始化载荷接口。解释器及生成的程序接受 --heap-budget N 与 --trace-heap yes，默认不注入分配失败。固定样例和专项对照保留原票据身份。

@@ -25,7 +25,7 @@ pub fn contains_parameter(ty: &Ty) -> bool {
                                 .as_ref()
                                 .is_some_and(|n| n.args.iter().any(|a| go(a, seen)))))
             }
-            Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => go(t, seen),
+            Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) | Ty::HeapSlot(t) => go(t, seen),
             _ => false,
         }
     }
@@ -34,7 +34,11 @@ pub fn contains_parameter(ty: &Ty) -> bool {
 
 pub fn validate_parameters(parameters: &[GenericParam]) -> Result<(), Diagnostic> {
     for p in parameters {
-        if ["bool", "void", "i32", "u32", "usize", "Copy", "Option"].contains(&p.name.as_str()) {
+        if [
+            "bool", "void", "i32", "u32", "usize", "Copy", "Option", "HeapSlot",
+        ]
+        .contains(&p.name.as_str())
+        {
             return Err(Diagnostic::error(
                 "E1001",
                 p.span,
@@ -121,6 +125,7 @@ fn unify(
             }
         }
         (Ty::Option(p, _), Ty::Option(a, _))
+        | (Ty::HeapSlot(p), Ty::HeapSlot(a))
         | (Ty::SharedRef(p), Ty::SharedRef(a) | Ty::MutRef(a))
         | (Ty::MutRef(p), Ty::MutRef(a)) => unify(p, a, map, span, weak, seen)?,
         _ => {}
@@ -330,6 +335,9 @@ fn expr_types(
         *ty = crate::records::substitute(ty, map, context, Span::default())?;
     }
     match &mut expr.kind {
+        ExprKind::HeapReserve(item) => {
+            *item = crate::records::substitute(item, map, context, expr.span)?;
+        }
         ExprKind::Call { types, args, .. } => {
             for ty in types {
                 *ty = crate::records::substitute(ty, map, context, Span::default())?;

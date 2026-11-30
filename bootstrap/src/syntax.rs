@@ -48,6 +48,7 @@ pub enum Ty {
     SharedRef(Box<Ty>),
     MutRef(Box<Ty>),
     Record(Arc<RecordTy>),
+    HeapSlot(Box<Ty>),
     Option(Box<Ty>, Cases),
     Apply(String, Vec<Ty>),
 }
@@ -56,7 +57,7 @@ impl Ty {
     pub fn contains_reference(&self) -> bool {
         match self {
             Self::SharedRef(_) | Self::MutRef(_) => true,
-            Self::Option(inner, _) => inner.contains_reference(),
+            Self::Option(inner, _) | Self::HeapSlot(inner) => inner.contains_reference(),
             Self::Apply(_, args) => args.iter().any(Self::contains_reference),
             // Reference-bearing records are rejected before shape expansion.
             _ => false,
@@ -69,6 +70,7 @@ impl Ty {
     pub fn widened(&self) -> Self {
         match self {
             Self::Option(inner, _) => Self::Option(Box::new(inner.widened()), Cases::BOTH),
+            Self::HeapSlot(inner) => Self::HeapSlot(Box::new(inner.widened())),
             _ => self.clone(),
         }
     }
@@ -84,6 +86,7 @@ impl Ty {
     pub fn droppable(&self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => true,
+            Self::HeapSlot(_) => true,
             Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
@@ -93,6 +96,7 @@ impl Ty {
     pub fn has_linear(&self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => false,
+            Self::HeapSlot(_) => false,
             Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
@@ -107,7 +111,9 @@ impl Ty {
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
             (Self::SharedRef(a), Self::SharedRef(b)) => a.same_shape(b),
             (Self::MutRef(a), Self::MutRef(b)) => a.same_shape(b),
-            (Self::Option(a, _), Self::Option(b, _)) => a.same_shape(b),
+            (Self::Option(a, _), Self::Option(b, _)) | (Self::HeapSlot(a), Self::HeapSlot(b)) => {
+                a.same_shape(b)
+            }
             (Self::Apply(a, aa), Self::Apply(b, ba)) => a == b && aa == ba,
             _ => false,
         }
@@ -163,6 +169,7 @@ impl std::fmt::Display for Ty {
                 Ok(())
             }
             Self::Option(t, _) => write!(f, "Option<{t}>"),
+            Self::HeapSlot(t) => write!(f, "HeapSlot<{t}>"),
             Self::Apply(name, args) => {
                 write!(f, "{name}<")?;
                 for (i, arg) in args.iter().enumerate() {
@@ -389,6 +396,7 @@ pub struct Expr {
 
 #[derive(Clone, Debug)]
 pub enum ExprKind {
+    HeapReserve(Ty),
     Replace {
         target: Box<Expr>,
         value: Box<Expr>,

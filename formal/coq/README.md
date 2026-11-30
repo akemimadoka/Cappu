@@ -311,3 +311,5 @@ Rust 的[析构入口检查](../../docs/bootstrap-destruction.md#入口检查的
 C11 和解释器已对照执行 D025 的受支持清理轨迹。新增固定析构示例在两份源码 profile 中均列为超出证明范围，当前清理执行、析构 Trap 和实际释放均未机械化。[析构证据](../../docs/bootstrap-destruction.md)
 
 §3.6 的 [Owned 单元素堆所有权契约](../../docs/bootstrap-owned.md)与 L73–L76 已定义。实际分配、失败时原值归宿、后备存储释放及其借用关系尚未纳入 Coq 模型。
+
+已接通的空槽申请与释放列入两份源码 profile 的范围边界。Coq 仍未覆盖真实分配、分配失败、未初始化槽或后备存储释放。[空槽证据](../../docs/bootstrap-owned.md)

@@ -1,7 +1,7 @@
 //! Native destructor glue and initialization flags for owned storage.
 use super::Emitter;
 use crate::{
-    destruction::{has_custom, CLEANUP_DEPTH_LIMIT},
+    destruction::{needs_cleanup, CLEANUP_DEPTH_LIMIT},
     syntax::{Expr, Span, Ty},
     Diagnostic,
 };
@@ -50,8 +50,8 @@ impl Cleanup {
                 self.roots.insert(record.id, result.clone());
                 return result;
             }
-            Ty::Record(_) => true,
-            Ty::Option(inner, _) => has_custom(inner),
+            Ty::Record(_) | Ty::HeapSlot(_) => true,
+            Ty::Option(inner, _) => needs_cleanup(inner),
             _ => false,
         };
         Some(if result {
@@ -158,7 +158,7 @@ impl Emitter<'_> {
                     }
                 }
                 for (index, field) in record.fields.iter().enumerate().rev() {
-                    if has_custom(&field.ty) {
+                    if needs_cleanup(&field.ty) {
                         let place = format!("value->f{index}");
                         writeln!(
                             body,
@@ -173,7 +173,8 @@ impl Emitter<'_> {
                 let call = self.drop_call(inner, "value->payload.some", "line, column");
                 writeln!(body, "if (value->tag == 1) {{ {call} }}").unwrap();
             }
-            _ => unreachable!("type with custom cleanup"),
+            Ty::HeapSlot(_) => body.push_str("cp_heap_release(ctx, *value, line, column);\n"),
+            _ => unreachable!("type requiring cleanup"),
         }
         self.cleanup.helpers[id].1 = body;
         id
@@ -200,7 +201,7 @@ impl Emitter<'_> {
     }
 
     pub(super) fn drop_expression(&mut self, ty: &Ty, place: Option<&str>, span: Span) {
-        if has_custom(ty) {
+        if needs_cleanup(ty) {
             let location = format!("{}, {}", span.line, span.column);
             let call = self.drop_call(ty, place.unwrap_or(""), &location);
             self.line(call);

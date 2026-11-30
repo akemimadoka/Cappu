@@ -22,7 +22,12 @@ fn coq_ty(ty: &Ty) -> String {
     match ty {
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::Unit => "UnitT".to_owned(),
-        Ty::Bool | Ty::Int(_) | Ty::Record(_) | Ty::SharedRef(_) | Ty::MutRef(_) => {
+        Ty::HeapSlot(_)
+        | Ty::Bool
+        | Ty::Int(_)
+        | Ty::Record(_)
+        | Ty::SharedRef(_)
+        | Ty::MutRef(_) => {
             unreachable!("profile excludes scalar/record types")
         }
         Ty::Resource(_, _) => "Live".to_owned(),
@@ -41,6 +46,12 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
+            ExprKind::HeapReserve(_) => {
+                return Err(outside(
+                    expr.span,
+                    "heap allocation is outside this projection",
+                ))
+            }
             ExprKind::Replace { .. }
             | ExprKind::Borrow(_)
             | ExprKind::BorrowMut(_)
@@ -92,6 +103,12 @@ impl Shapes<'_> {
             }
             ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
         };
+        if crate::heap::owns_slot(&ty) {
+            return Err(outside(
+                expr.span,
+                "heap storage is outside this projection",
+            ));
+        }
         if let Some(hint) = hint {
             if !ty.fits(hint) {
                 return Err(outside(
@@ -476,6 +493,12 @@ impl Lower<'_> {
                     }
                 },
                 Task::Eval(expr, frame) => match expr.kind {
+                    ExprKind::HeapReserve(_) => {
+                        return Err(outside(
+                            expr.span,
+                            "heap allocation is outside this projection",
+                        ))
+                    }
                     ExprKind::Replace { .. }
                     | ExprKind::Borrow(_)
                     | ExprKind::BorrowMut(_)
@@ -689,6 +712,7 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
+        Ty::HeapSlot(_) => return Err(outside(span, "heap storage is outside this projection")),
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::SharedRef(_) | Ty::MutRef(_) => {
             return Err(outside(span, "references are outside this projection"))
