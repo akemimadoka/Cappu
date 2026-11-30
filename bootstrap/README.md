@@ -65,7 +65,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify_bootstrap.py
 ```
 
-该命令验证 17 份源码投影与 10 项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
+该命令验证旧 P1 的 17 份源码投影与 10 项范围边界，并默认执行新增 [R06 直接拥有调用](../docs/bootstrap-call-proofs.md)的七项源码裁决 / 三项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
 
 ## 代码入口
 
@@ -74,6 +74,7 @@ python formal/verify_bootstrap.py
 | [syntax.rs](src/syntax.rs) | 带位置的 token、源码结构和解析器 |
 | [resolve.rs](src/resolve.rs) | 类型 / 能力类别、词法局部、函数调用解析与调用图检查 |
 | [ownership.rs](src/ownership.rs) | 公开字段 / 可选路径、规范归宿与逐资源叶调用摘要 |
+| [coq_calls.rs](src/coq_calls.rs) | R06 直接拥有源码函数、签名及无环调用环境导出；不调用 Rust 所有权裁决 |
 | [value_info.rs](src/value_info.rs) | 按需字段状态、部分移动、构造 / 可选载荷与逐字段汇合 |
 | [check.rs](src/check.rs) | 全部普通类型、可达移动 / 清理、分支汇合和公开输入履约 |
 | [ir.rs](src/ir.rs) | 已检查程序与可审阅 IR；emit_ir 返回 Result，保留工具失败诊断 |

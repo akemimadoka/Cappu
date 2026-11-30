@@ -1,0 +1,5 @@
+linear concept A {}
+class First {}
+class Second {}
+extern fn release(t: Second ~A);
+fn wrong(t: First ~A) { return release(t); }

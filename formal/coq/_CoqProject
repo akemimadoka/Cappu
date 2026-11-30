@@ -2,6 +2,7 @@
 theories/Calculus.v
 theories/Typing.v
 theories/BootstrapBridge.v
+theories/CallContracts.v
 theories/Machine.v
 theories/Safety.v
 theories/Examples.v

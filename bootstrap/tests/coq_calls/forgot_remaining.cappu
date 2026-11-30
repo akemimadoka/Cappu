@@ -1,0 +1,5 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+extern fn strip(t: Ticket ~A +B) -> Ticket +B;
+fn wrong(t: Ticket ~A ~B) { return strip(t); }

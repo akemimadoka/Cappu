@@ -5,6 +5,7 @@ mod c11_types;
 mod check;
 mod compiler_stack;
 mod coq;
+mod coq_calls;
 mod ir;
 mod layout;
 pub mod native;
@@ -17,6 +18,7 @@ mod syntax;
 mod value_info;
 
 pub use coq::emit_coq;
+pub use coq_calls::emit_call_coq;
 pub use ir::CheckedProgram;
 pub use scalar::IntTy;
 pub use syntax::Span;

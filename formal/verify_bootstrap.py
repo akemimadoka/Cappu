@@ -17,6 +17,7 @@ from verify import AssumptionFailure, audit_modules, coq_environment
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "formal" / "bootstrap-cases.json"
+CALL_MANIFEST = ROOT / "formal" / "call-cases.json"
 
 class VerificationError(RuntimeError):
     def __init__(self, kind, message):
@@ -59,6 +60,78 @@ def proof(expected):
     return result
 
 
+def call_proof(expected):
+    literal = "true" if expected else "false"
+    result = (
+        f"\nExample cappu_call_expected_decision : cappu_calls_checked = {literal}.\n"
+        "Proof. vm_compute. reflexivity. Qed.\n"
+        "Print Assumptions cappu_call_expected_decision.\n"
+    )
+    if expected:
+        result += (
+            "Theorem cappu_call_modules : table_implements\n"
+            "  (program_signatures cappu_call_program) (program_bodies cappu_call_program).\n"
+            "Proof. apply checked_program_implements. exact cappu_call_expected_decision. Qed.\n"
+            "Theorem cappu_call_total : table_total\n"
+            "  (program_signatures cappu_call_program) (program_bodies cappu_call_program).\n"
+            "Proof. apply checked_program_total. exact cappu_call_expected_decision. Qed.\n"
+            "Print Assumptions cappu_call_modules.\n"
+            "Print Assumptions cappu_call_total.\n"
+        )
+    else:
+        result += (
+            "Example cappu_call_rejected : check_program cappu_call_program <> true.\n"
+            "Proof. change (cappu_calls_checked <> true).\n"
+            "  rewrite cappu_call_expected_decision. discriminate. Qed.\n"
+            "Print Assumptions cappu_call_rejected.\n"
+        )
+    return result
+
+
+def verify_call_profile(binary, build, mapping, env, modules):
+    """R06 source-call checking, separate from the legacy target projection."""
+    cases = json.loads(CALL_MANIFEST.read_text(encoding="utf-8"))["cases"]
+    if len({case["name"] for case in cases}) != len(cases):
+        raise RuntimeError("duplicate call-profile fixture names")
+    projected = unsupported = 0
+    for index, case in enumerate(cases):
+        source = (ROOT / case["source"]).resolve()
+        if not source.is_relative_to(ROOT) or not source.is_file():
+            raise RuntimeError(f"invalid call fixture path: {source}")
+        expected = case["frontend"]
+        if not isinstance(expected, bool):
+            raise RuntimeError("call frontend decision must be a boolean")
+        frontend = subprocess.run([str(binary), "check", str(source)], cwd=ROOT,
+                                  text=True, encoding="utf-8", capture_output=True)
+        if frontend.returncode != (0 if expected else 1):
+            raise VerificationError("decision_mismatch",
+                f"calls/{case['name']}: unexpected frontend result\n{frontend.stdout}{frontend.stderr}")
+        args = [str(binary), "emit-coq-calls", str(source)]
+        for name, op in sorted(case["bindings"].items()):
+            args.extend(["--bind", f"{name}={op}"])
+        exported = subprocess.run(args, cwd=ROOT, text=True, encoding="utf-8", capture_output=True)
+        if not case.get("projectable", True):
+            if exported.returncode != 2 or "E0002" not in exported.stderr or exported.stdout:
+                raise VerificationError("profile_mismatch",
+                    f"calls/{case['name']}: expected unsupported\n{exported.stderr}")
+            unsupported += 1
+            print(f"calls/{case['name']}: profile=unsupported", flush=True)
+            continue
+        if exported.returncode != 0:
+            raise VerificationError("profile_mismatch",
+                f"calls/{case['name']}: export failed\n{exported.stderr}")
+        module = f"SourceCallCase{index}"
+        target = build / "theories" / f"{module}.v"
+        target.write_text(exported.stdout + call_proof(expected), encoding="utf-8", newline="\n")
+        assumptions = checked(["coqc", "-q", *mapping, target.relative_to(build)], cwd=build, env=env)
+        if assumptions.count("Closed under the global context") < (3 if expected else 2):
+            raise VerificationError("proof_failure", f"calls/{case['name']}: missing closed lemmas")
+        modules.append(f"ResourceCore.{module}")
+        projected += 1
+        print(f"calls/{case['name']}: frontend={expected}, Coq={expected}, source-call lemmas closed", flush=True)
+    return projected, unsupported
+
+
 def verify(binary=None, selected=()):
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     cases = manifest["cases"]
@@ -80,7 +153,7 @@ def verify(binary=None, selected=()):
         env = coq_environment(build)
         (build / "theories").mkdir()
         mapping = ["-Q", "theories", "ResourceCore"]
-        core = ["Calculus", "Typing", "BootstrapBridge"]
+        core = ["Calculus", "Typing", "BootstrapBridge", "CallContracts"]
         for name in core:
             source = ROOT / "formal" / "coq" / "theories" / f"{name}.v"
             target = build / "theories" / source.name
@@ -130,8 +203,11 @@ def verify(binary=None, selected=()):
             modules.append(f"ResourceCore.{module}")
             projected += 1
             print(f"{case['name']}: frontend={expected}, Coq={expected}, target lemma closed", flush=True)
+        calls = verify_call_profile(binary, build, mapping, env, modules) if not selected else None
         audit_modules(mapping, modules, cwd=build, env=env)
     print(f"{projected} source projections matched Coq; {unsupported} profile boundaries checked; coqchk passed.", flush=True)
+    if calls is not None:
+        print(f"{calls[0]} source-call cases matched Coq; {calls[1]} call-profile boundaries checked; modular source-body theorems passed.", flush=True)
 
 
 def main():

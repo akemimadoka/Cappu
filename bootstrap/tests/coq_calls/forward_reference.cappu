@@ -1,0 +1,5 @@
+linear concept Live {}
+class Ticket {}
+fn outer(t: Ticket ~Live) { return inner(t); }
+fn inner(t: Ticket ~Live) { return release(t); }
+extern fn release(t: Ticket ~Live);

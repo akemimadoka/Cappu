@@ -1,5 +1,5 @@
 use cappu_bootstrap::{
-    compile, emit_coq,
+    compile, emit_call_coq, emit_coq,
     native::BuildConfig,
     runtime::{Config, HostOp},
     Category, Diagnostic,
@@ -12,6 +12,7 @@ Usage: cappu check <file.cappu>\n\
        cappu emit-c <file.cappu> [--entry main] [--bind name=issue|consume|unit]\n\
        cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit] [--cc path] [--cc-arg arg]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit]\n\
+       cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
        cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit] [--choices 01...] [--fuel N]";
 
 fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
@@ -42,7 +43,17 @@ fn run() -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     let command = args[0].as_str();
-    if !["check", "emit-ir", "emit-coq", "emit-c", "build", "run"].contains(&command) {
+    if ![
+        "check",
+        "emit-ir",
+        "emit-coq",
+        "emit-coq-calls",
+        "emit-c",
+        "build",
+        "run",
+    ]
+    .contains(&command)
+    {
         return Err(format!("unknown command '{}'\n{USAGE}", args[0]));
     }
     let path = args.get(1).ok_or_else(|| USAGE.to_owned())?;
@@ -52,15 +63,15 @@ fn run() -> Result<ExitCode, String> {
     let mut output = None;
     let mut at = 2;
     while at < args.len() {
-        if !["run", "emit-coq", "emit-c", "build"].contains(&command) {
+        if !["run", "emit-coq", "emit-coq-calls", "emit-c", "build"].contains(&command) {
             return Err(format!("unexpected option '{}'", args[at]));
         }
         let option = &args[at];
         let value = args
             .get(at + 1)
             .ok_or_else(|| format!("missing value for '{option}'"))?;
-        if command == "emit-coq" && option != "--bind" {
-            return Err(format!("emit-coq does not accept '{option}'"));
+        if ["emit-coq", "emit-coq-calls"].contains(&command) && option != "--bind" {
+            return Err(format!("{command} does not accept '{option}'"));
         }
         let allowed = match option.as_str() {
             "--bind" => true,
@@ -114,8 +125,13 @@ fn run() -> Result<ExitCode, String> {
         return Err("build requires -o <executable>".into());
     }
     let source = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-    if command == "emit-coq" {
-        return match emit_coq(&source, &config.bindings) {
+    if ["emit-coq", "emit-coq-calls"].contains(&command) {
+        let exported = if command == "emit-coq" {
+            emit_coq(&source, &config.bindings)
+        } else {
+            emit_call_coq(&source, &config.bindings)
+        };
+        return match exported {
             Ok(coq) => {
                 print!("{coq}");
                 Ok(ExitCode::SUCCESS)

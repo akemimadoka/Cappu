@@ -1,0 +1,3 @@
+linear concept A {}
+class Ticket {}
+fn wrong(t: Ticket ~A) {}

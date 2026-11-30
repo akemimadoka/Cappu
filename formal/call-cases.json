@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "cases": [
+    {"name": "partial_chain", "source": "bootstrap/tests/coq_calls/partial.cappu", "frontend": true, "bindings": {"strip": "consume", "release": "consume"}},
+    {"name": "capless_shell", "source": "bootstrap/tests/coq_calls/shell.cappu", "frontend": true, "bindings": {"strip": "consume", "shell": "consume"}},
+    {"name": "forward_reference", "source": "bootstrap/tests/coq_calls/forward_reference.cappu", "frontend": true, "bindings": {"release": "consume"}},
+    {"name": "fake_partial", "source": "bootstrap/tests/coq_calls/fake_partial.cappu", "frontend": false, "bindings": {}},
+    {"name": "fake_full", "source": "bootstrap/tests/coq_calls/fake_full.cappu", "frontend": false, "bindings": {}},
+    {"name": "wrong_callee_shape", "source": "bootstrap/tests/coq_calls/wrong_callee_shape.cappu", "frontend": false, "bindings": {"release": "consume"}},
+    {"name": "forgot_remaining", "source": "bootstrap/tests/coq_calls/forgot_remaining.cappu", "frontend": false, "bindings": {"strip": "consume"}},
+    {"name": "optional_boundary", "source": "bootstrap/examples/owned_forwarding.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
+    {"name": "aggregate_boundary", "source": "bootstrap/examples/owned_aggregates.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
+    {"name": "scalar_boundary", "source": "bootstrap/examples/scalar_checks.cappu", "frontend": true, "bindings": {}, "projectable": false}
+  ]
+}
