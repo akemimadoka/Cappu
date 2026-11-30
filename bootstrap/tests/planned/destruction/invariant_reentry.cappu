@@ -1,0 +1,10 @@
+class Closed {
+    pub read state: usize,
+    invariant(self.state == 0)
+    pub pure fn query(&self) -> usize reads(self.state) { return self.state; }
+    drop(&mut self) writes(self.state) {
+        self.state = 1;
+        self.query();
+    }
+}
+fn main() {}

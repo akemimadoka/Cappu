@@ -1,0 +1,3 @@
+extern fn observe(tag: usize);
+class Marker { drop(&mut self) { observe(0); } }
+fn main() { let marker = Marker {}; }

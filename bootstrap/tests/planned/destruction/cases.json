@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "implementation_status": "planned",
+  "scope": "Normative destruction/cleanup scenarios, not executed semantic evidence and not part of bootstrap/acceptance.json.",
+  "observer": "The future test-only observe(tag: usize) binding records destructor calls. It grants no resource/allocator authority; the fixtures do not delegate algorithms to the host.",
+  "cases": [
+    {
+      "id": "D01",
+      "name": "scope_order",
+      "litmus": "L67",
+      "source": "bootstrap/tests/planned/destruction/scope_order.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": 6,
+        "drop_events": [
+          4,
+          5,
+          3,
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "D02",
+      "name": "return_parameters",
+      "litmus": "L67",
+      "source": "bootstrap/tests/planned/destruction/return_parameters.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": null,
+        "drop_events": [
+          3,
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "D03",
+      "name": "partial_struct",
+      "litmus": "L68",
+      "source": "bootstrap/tests/planned/destruction/partial_struct.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": null,
+        "drop_events": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": "D04",
+      "name": "partial_custom",
+      "litmus": "L68",
+      "source": "bootstrap/tests/planned/destruction/partial_custom.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "invalid",
+        "reason": "partial_move_from_type_with_custom_destructor"
+      }
+    },
+    {
+      "id": "D05",
+      "name": "conditional_empty",
+      "litmus": "L66",
+      "source": "bootstrap/tests/planned/destruction/conditional_empty.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "invalid",
+        "reason": "conditional_destructor_requires_a_type_bound_even_for_a_known_empty_value"
+      }
+    },
+    {
+      "id": "D06",
+      "name": "linear_destructor",
+      "litmus": "L66",
+      "source": "bootstrap/tests/planned/destruction/linear_destructor.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "invalid",
+        "reason": "destructor_declaration_cannot_assume_linear_fields_are_droppable"
+      }
+    },
+    {
+      "id": "D07",
+      "name": "trap_expression",
+      "litmus": "L69",
+      "source": "bootstrap/tests/planned/destruction/trap_expression.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "trap",
+        "cause": "division_by_zero",
+        "drop_events": []
+      }
+    },
+    {
+      "id": "D08",
+      "name": "trap_destructor",
+      "litmus": "L69",
+      "source": "bootstrap/tests/planned/destruction/trap_destructor.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "trap",
+        "cause": "division_by_zero",
+        "drop_events": [
+          9
+        ]
+      }
+    },
+    {
+      "id": "D09",
+      "name": "temporaries_assignment",
+      "litmus": "L67",
+      "source": "bootstrap/tests/planned/destruction/temporaries_assignment.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": null,
+        "drop_events": [
+          1,
+          2,
+          8,
+          3
+        ]
+      }
+    },
+    {
+      "id": "D10",
+      "name": "invariant_finalization",
+      "litmus": "L70",
+      "source": "bootstrap/tests/planned/destruction/invariant_finalization.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": null,
+        "note": "finalized owner need not re-establish its class invariant",
+        "drop_events": []
+      }
+    },
+    {
+      "id": "D11",
+      "name": "invariant_reentry",
+      "litmus": "L70",
+      "source": "bootstrap/tests/planned/destruction/invariant_reentry.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "invalid",
+        "reason": "destructor_cannot_reenter_a_method_with_an_open_invariant"
+      }
+    },
+    {
+      "id": "D12",
+      "name": "zero_storage",
+      "litmus": "L71",
+      "source": "bootstrap/tests/planned/destruction/zero_storage.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": null,
+        "drop_events": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "D13",
+      "name": "variant_decomposition",
+      "litmus": "L68",
+      "source": "bootstrap/tests/planned/destruction/variant_decomposition.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": null,
+        "drop_events": [
+          1
+        ]
+      }
+    },
+    {
+      "id": "D14",
+      "name": "conditional_enabled",
+      "litmus": "L66",
+      "source": "bootstrap/tests/planned/destruction/conditional_enabled.cappu",
+      "implementation_status": "planned",
+      "expected": {
+        "decision": "accepted",
+        "outcome": "returned",
+        "value": null,
+        "drop_events": [
+          10
+        ]
+      }
+    }
+  ]
+}

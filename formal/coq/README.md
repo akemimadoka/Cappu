@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.11 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.12 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -295,3 +295,7 @@ R06 新增 [直接拥有源码函数层](../../docs/bootstrap-call-proofs.md)，
 ## v0.4.11 透明结构模板的覆盖边界
 
 §2.7 / L65 的结构模板、字段替换、完整形状、布局和 phantom 参数已有 Rust / 实际原生专项，两份 Coq profile 明确不支持，即使模板未被使用。现有具体类型分类和直接拥有模拟没有证明符号结构替换、规范化图共享、布局实例化或 phantom 参数的对应；源投影边界通过仍不是泛型语义定理。动态容器、真实析构、名义模板和端到端验证继续另行推进，见 [D024](../../docs/design-discussions.md#d024)。
+
+## v0.4.12 确定性清理的覆盖边界
+
+§2.3.1 / L66–L71 已定义析构声明、资格、顺序、部分移动及 Trap / 最终不变量。14 份源码均 planned，bootstrap 仍报不支持；本目录没有用户本体、隐式调度、析构借用使用、堆释放或生命周期终结关系。具体类型 droppable 分类、资源守恒和 Trap 终态定理不能替代这些义务，旧 17 个模块通过不代表新增析构已机械化。实现与证明按[析构计划](../../docs/bootstrap-destruction.md)分别推进。

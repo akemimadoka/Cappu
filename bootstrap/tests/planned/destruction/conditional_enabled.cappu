@@ -1,0 +1,6 @@
+extern fn observe(tag: usize);
+class Guard<T> {
+    pub value: T,
+    drop(&mut self) where T: allow drop { observe(10); }
+}
+fn main() { let guarded = Guard::<usize> { value: 4 }; }

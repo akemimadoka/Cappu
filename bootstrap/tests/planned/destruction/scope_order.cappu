@@ -1,0 +1,15 @@
+extern fn observe(tag: usize);
+class Note {
+    pub tag: usize,
+    drop(&mut self) { observe(self.tag); }
+}
+fn note(tag: usize) -> Note { return Note { tag: tag }; }
+fn discard<T: allow drop>(value: T) {}
+struct Pair { left: Note, right: Note }
+fn main() -> usize {
+    let first = note(1);
+    let pair = Pair { right: note(3), left: note(2) };
+    { let inner = note(4); }
+    discard(note(5));
+    return 6;
+}

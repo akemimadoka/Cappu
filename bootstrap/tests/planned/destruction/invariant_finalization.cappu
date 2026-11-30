@@ -1,0 +1,6 @@
+class Closed {
+    pub read state: usize,
+    invariant(self.state == 0)
+    drop(&mut self) writes(self.state) { self.state = 1; }
+}
+fn main() { let owner = Closed { state: 0 }; }

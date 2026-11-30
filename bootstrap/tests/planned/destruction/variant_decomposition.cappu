@@ -1,0 +1,13 @@
+extern fn observe(tag: usize);
+class Note {
+    pub tag: usize,
+    drop(&mut self) { observe(self.tag); }
+}
+fn discard<T: allow drop>(value: T) {}
+fn main() {
+    let pending: Option<Note> = Some(Note { tag: 1 });
+    match pending {
+        Some(value) => { discard(value); },
+        None => {},
+    }
+}

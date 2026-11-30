@@ -1,0 +1,12 @@
+extern fn observe(tag: usize);
+class Note {
+    pub tag: usize,
+    drop(&mut self) { observe(self.tag); }
+}
+fn note(tag: usize) -> Note { return Note { tag: tag }; }
+fn discard<T: allow drop>(value: T) {}
+fn main() -> i32 {
+    let local = note(1);
+    let zero: i32 = 0;
+    return 1 / zero;
+}

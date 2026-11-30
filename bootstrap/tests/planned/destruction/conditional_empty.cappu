@@ -1,0 +1,10 @@
+extern fn observe(tag: usize);
+linear concept Live {}
+class Ticket {}
+class Guard<T> {
+    pub value: T,
+    drop(&mut self) where T: allow drop { observe(10); }
+}
+fn main() {
+    let guarded = Guard::<Option<Ticket +Live>> { value: None };
+}

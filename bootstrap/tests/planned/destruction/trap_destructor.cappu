@@ -1,0 +1,20 @@
+extern fn observe(tag: usize);
+class Note {
+    pub tag: usize,
+    drop(&mut self) { observe(self.tag); }
+}
+fn note(tag: usize) -> Note { return Note { tag: tag }; }
+fn discard<T: allow drop>(value: T) {}
+class Bomb {
+    pub child: Note,
+    drop(&mut self) {
+        observe(9);
+        let zero: i32 = 0;
+        let invalid = 1 / zero;
+    }
+}
+fn main() -> i32 {
+    let first = note(1);
+    let bomb = Bomb { child: note(2) };
+    return 7;
+}

@@ -1,0 +1,8 @@
+linear concept Live {}
+class Ticket {}
+extern fn release(ticket: Ticket ~Live);
+class Bad {
+    pub ticket: Ticket +Live,
+    drop(&mut self) { release(self.ticket); }
+}
+fn main() {}
