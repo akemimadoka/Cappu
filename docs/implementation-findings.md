@@ -81,3 +81,11 @@ D011 / v0.4.7 已明确固定路径的 ensures ownership 摘要；检查器现�
 增加结构语法后，LLDB 显示调试版 Parser::expr_bp 每层约占 0x3500 字节，原有合法组合深度用例在解析阶段触发 0xc00000fd。解释器的显式任务栈并未回退；这是编译阶段的宿主栈问题。
 
 解析器已拆分并迭代处理连续一元运算；parse / resolve / check、IR、C11 和 Coq 导出在独立的 16 MiB 编译工作栈运行，原有深度上限保持不变。编译工作线程创建失败以工具错误返回；Rust emit_ir API 因而改为 Result<String, Diagnostic>，CLI 继续报告失败。[回归](../bootstrap/tests/execution_depth.rs)覆盖合法边界的全部 CLI 阶段和 256 KiB 调用方栈，运行期仍采用显式任务 / 调用帧。
+
+## I011：coqchk 退出成功不等于无假设闭合
+
+状态：已复现并修复，真实反例和加强后的完整项目验收均通过。
+
+真实 Coq 8.20 探针中，含未使用 Axiom hidden_axiom : False 或 Admitted 引理的模块，coqc / coqchk 都退出 0；coqchk -o 仅在 CONTEXT SUMMARY 列出假设，不自动失败。只检查退出码或几个 Print Assumptions 的闭合输出，会让其他未完成证明遗漏在门槛外。
+
+两条形式化入口现共用完整上下文审计：无假设且无 type-in-type、不安全递归和假定正性才通过；缺失 / 未知报告类别也失败。实际编译的反例覆盖未使用 Axiom / Admitted、依赖模块假设与关闭 Guard Checking 的递归，不扫描源码字符串来代替语义审计。此修复不把现有源码投影升级为模拟证明，也不改变 L21 等额外检查规则的语义覆盖。

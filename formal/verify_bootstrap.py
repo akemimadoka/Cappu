@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import tempfile
 
-from verify import coq_environment
+from verify import AssumptionFailure, audit_modules, coq_environment
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -130,7 +130,7 @@ def verify(binary=None, selected=()):
             modules.append(f"ResourceCore.{module}")
             projected += 1
             print(f"{case['name']}: frontend={expected}, Coq={expected}, target lemma closed", flush=True)
-        checked(["coqchk", "-silent", *mapping, *modules], cwd=build, env=env)
+        audit_modules(mapping, modules, cwd=build, env=env)
     print(f"{projected} source projections matched Coq; {unsupported} profile boundaries checked; coqchk passed.", flush=True)
 
 
@@ -141,6 +141,8 @@ def main():
     args = parser.parse_args()
     try:
         verify(args.cappu, args.case)
+    except AssumptionFailure as error:
+        raise SystemExit(f"verification[proof_failure]: {error}") from error
     except subprocess.CalledProcessError as error:
         print(error.stdout, end="")
         kind = "proof_failure" if str(error.cmd[0]) in {"coqc", "coqchk"} else "command_failure"
