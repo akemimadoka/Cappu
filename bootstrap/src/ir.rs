@@ -4,6 +4,8 @@ use std::fmt::Write;
 #[derive(Clone, Debug)]
 pub struct CheckedProgram {
     pub(crate) program: Program,
+    pub(crate) destructors: std::collections::BTreeMap<usize, usize>,
+    pub(crate) cleanup_locals: Vec<Vec<Option<Ty>>>,
 }
 
 impl CheckedProgram {

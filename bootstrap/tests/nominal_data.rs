@@ -165,7 +165,7 @@ fn data_classes_do_not_use_legacy_issue_bindings_as_constructors() {
 #[test]
 fn unsupported_class_features_keep_explicit_scope_diagnostics() {
     for src in [
-        "class C{value:usize,drop(&mut self){}}",
+        "class C{value:usize,invariant(true)}",
         "class C{pub read value:usize}",
         "class C{priv value:usize}",
         "class C extends B{value:usize}",

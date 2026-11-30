@@ -609,6 +609,7 @@ impl Emitter<'_> {
         let function = &self.program.functions[id];
         match op {
             HostOp::Unit => self.line("return;"),
+            HostOp::Observe => unreachable!("observer rejected before native lowering"),
             HostOp::Consume => {
                 self.line(format!(
                     "cp_consume(ctx, v{}.id, {}, line, column);",
@@ -681,6 +682,13 @@ impl CheckedProgram {
         bindings: &BTreeMap<String, HostOp>,
         source_name: &str,
     ) -> Result<String, Diagnostic> {
+        crate::destruction::require_native_cleanup(&self.program)?;
+        if bindings.values().any(|op| *op == HostOp::Observe) {
+            return Err(Diagnostic::unsupported(
+                Span::default(),
+                "test observer not yet supported by C11",
+            ));
+        }
         crate::runtime::validate_bindings(&self.program, bindings)?;
         let entry_id = self
             .program

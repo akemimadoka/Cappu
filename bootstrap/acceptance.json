@@ -1451,8 +1451,8 @@
       "diagnostic": "E2001"
     },
     {
-      "name": "nominal_destructor_boundary",
-      "source": "bootstrap/tests/acceptance/nominal_destructor_boundary.cappu",
+      "name": "nominal_invariant_boundary",
+      "source": "bootstrap/tests/acceptance/nominal_invariant_boundary.cappu",
       "decision": "unsupported",
       "diagnostic": "E0002"
     },

@@ -12,6 +12,8 @@ pub enum HostOp {
     Issue,
     Consume,
     Unit,
+    /// Test observer with signature fn(usize) -> void.
+    Observe,
 }
 
 #[derive(Clone, Debug)]
@@ -242,8 +244,9 @@ impl Outcome {
 }
 
 struct Vm<'a> {
-    program: &'a Program,
+    checked: &'a CheckedProgram,
     config: Config,
+    observations: &'a mut Vec<usize>,
     issued: Vec<Resource>,
     active: Vec<BTreeSet<String>>,
     cap_consumed: BTreeSet<(usize, String)>,
@@ -273,33 +276,74 @@ struct CallAudit {
 
 enum Task<'a> {
     BuildRecord(&'a RecordTy, &'a [(String, Expr)]),
-    Field(&'a [usize], Span),
+    Field(&'a [usize], &'a Ty, &'a Ty, Span),
     Deref(Span),
     Replace(Span),
     Eval(&'a Expr),
     Stmt(&'a Stmt),
     Block(&'a Block),
-    ScopeEnd(Vec<bool>),
+    ScopeEnd(&'a Block),
+    EndExpression(usize),
+    DropValue {
+        value: Value,
+        ty: Ty,
+        span: Span,
+    },
+    AfterDestructor(Ty, Span),
     Bind {
         local: usize,
         discard: bool,
+        ty: &'a Ty,
         span: Span,
     },
-    Drop(Span),
+    Drop(&'a Ty, Span),
     Wrap,
     Unary(UnaryOp, Span),
     BinaryLeft(BinaryOp, &'a Expr, Span),
     BinaryRight(BinaryOp, Value, Span),
-    Match(&'a [Arm], Span),
+    Match(&'a [Arm], &'a Ty, usize, Span),
     ArmEnd(Option<usize>, Span),
     Invoke(usize, Span),
     Return,
+    FinishReturn(Value),
     MissingReturn(Span),
     Assign(usize, Span),
+    Install(usize, Value),
     Store(&'a Stmt),
     If(&'a Block, &'a Block),
     While(&'a Expr, &'a Block),
     WhileTest(&'a Expr, &'a Block),
+}
+
+fn drop_slot<'a>(
+    frame: &mut Frame,
+    types: &[Option<Ty>],
+    tasks: &mut Vec<Task<'a>>,
+    local: usize,
+    span: Span,
+) {
+    if let Some(value) = frame.slots[local].take() {
+        let ty = types[local]
+            .clone()
+            .expect("initialized slot has a checked type");
+        tasks.push(Task::DropValue { value, ty, span });
+    }
+}
+
+fn drop_members<'a>(value: Value, ty: &Ty, tasks: &mut Vec<Task<'a>>, span: Span) {
+    let (Value::Record(fields), Ty::Record(record)) = (value, ty) else {
+        unreachable!("checked destructor receiver shape");
+    };
+    // A stack reverses this declaration order; moved fields are absent.
+    for ((_, value), field) in fields.into_iter().zip(&record.fields) {
+        if let Some(value) = value {
+            tasks.push(Task::DropValue {
+                value,
+                ty: field.ty.clone(),
+                span,
+            });
+        }
+    }
 }
 
 fn scalar_result(op: BinaryOp, left: Value, right: Value, span: Span) -> Result<Value, Diagnostic> {
@@ -483,7 +527,8 @@ impl<'a> Vm<'a> {
         let mut returned = Vec::new();
         result.resources(&mut returned);
         for (param, reference) in &audit.storage {
-            let Ty::MutRef(inner) = &self.program.functions[function].params[*param].ty else {
+            let Ty::MutRef(inner) = &self.checked.program.functions[function].params[*param].ty
+            else {
                 unreachable!()
             };
             let referent = Self::reference(reference, frames).ok_or_else(|| {
@@ -516,7 +561,11 @@ impl<'a> Vm<'a> {
                 "owned input identity was not preserved at its declared output location",
             ));
         }
-        if !self.fits(result, &self.program.functions[function].result, frames) {
+        if !self.fits(
+            result,
+            &self.checked.program.functions[function].result,
+            frames,
+        ) {
             return Err(Diagnostic::runtime(
                 "E4003",
                 span,
@@ -526,7 +575,7 @@ impl<'a> Vm<'a> {
         Ok(())
     }
     fn host(&mut self, function: usize, args: Vec<Value>, span: Span) -> Result<Value, Diagnostic> {
-        let signature = &self.program.functions[function];
+        let signature = &self.checked.program.functions[function];
         match self.config.bindings[&signature.name] {
             HostOp::Issue => {
                 let ty = signature.result.clone();
@@ -565,14 +614,22 @@ impl<'a> Vm<'a> {
                 }
             }
             HostOp::Unit => Ok(Value::Unit),
+            HostOp::Observe => {
+                let Value::Integer(tag, IntTy::Usize) = args[0] else {
+                    unreachable!("checked observer argument");
+                };
+                self.observations.push(tag as usize);
+                Ok(Value::Unit)
+            }
         }
     }
     fn execute(&mut self, entry: usize, span: Span) -> Result<Value, Diagnostic> {
-        let program = self.program;
+        let program = &self.checked.program;
         let mut tasks = vec![Task::Invoke(entry, span)];
         let mut values: Vec<Value> = Vec::new();
         let mut frames: Vec<Frame> = Vec::new();
         let mut next_frame = 0usize;
+        let mut temporaries = Vec::new();
         while let Some(task) = tasks.pop() {
             match task {
                 Task::Eval(expr) => {
@@ -684,7 +741,12 @@ impl<'a> Vm<'a> {
                             tasks.extend(fields.iter().rev().map(|(_, value)| Task::Eval(value)));
                         }
                         ExprKind::Field { value, path, .. } => {
-                            tasks.push(Task::Field(path, expr.span));
+                            tasks.push(Task::Field(
+                                path,
+                                value.checked_ty.as_ref().unwrap(),
+                                expr.checked_ty.as_ref().unwrap(),
+                                expr.span,
+                            ));
                             tasks.push(Task::Eval(value));
                         }
                         ExprKind::Deref(value) => {
@@ -751,27 +813,22 @@ impl<'a> Vm<'a> {
                         .collect();
                     values.push(Value::Record(result));
                 }
-                Task::Field(path, span) => {
-                    let mut value = values.pop().unwrap();
+                Task::Field(path, owner_ty, field_ty, span) => {
+                    let value = values.pop().unwrap();
                     if matches!(value, Value::Reference { .. }) {
                         values.push(Self::read_reference(&value, path, &frames, span)?);
-                        continue;
-                    }
-                    for index in path {
-                        let Value::Record(fields) = value else {
-                            unreachable!("checked record projection")
-                        };
-                        let mut selected = None;
-                        for (field, (_, value)) in fields.into_iter().enumerate() {
-                            if field == *index {
-                                selected = value;
-                            } else if let Some(value) = value {
-                                self.discard(value, span)?;
-                            }
+                    } else {
+                        let mut owner = Some(value);
+                        let field = Value::read_place(&mut owner, path, field_ty.copyable(), span)?;
+                        if let Some(value) = owner {
+                            temporaries.push(Task::DropValue {
+                                value,
+                                ty: owner_ty.clone(),
+                                span,
+                            });
                         }
-                        value = selected.unwrap();
+                        values.push(field);
                     }
-                    values.push(value);
                 }
                 Task::Replace(span) => {
                     let replacement = values.pop().unwrap();
@@ -836,16 +893,19 @@ impl<'a> Vm<'a> {
                 }
                 Task::Stmt(stmt) => {
                     self.tick(stmt.span)?;
+                    let base = temporaries.len();
                     match &stmt.kind {
                         StmtKind::AssignName { .. } | StmtKind::AssignPlace { .. } => {
                             unreachable!()
                         }
                         StmtKind::Store { value, .. } => {
                             tasks.push(Task::Store(stmt));
+                            tasks.push(Task::EndExpression(base));
                             tasks.push(Task::Eval(value));
                         }
                         StmtKind::Assign { local, value } => {
                             tasks.push(Task::Assign(*local, stmt.span));
+                            tasks.push(Task::EndExpression(base));
                             tasks.push(Task::Eval(value));
                         }
                         StmtKind::If {
@@ -854,6 +914,7 @@ impl<'a> Vm<'a> {
                             else_body,
                         } => {
                             tasks.push(Task::If(then_body, else_body));
+                            tasks.push(Task::EndExpression(base));
                             tasks.push(Task::Eval(condition));
                         }
                         StmtKind::While { condition, body } => {
@@ -862,62 +923,136 @@ impl<'a> Vm<'a> {
                         StmtKind::Let {
                             name, local, value, ..
                         } => {
+                            tasks.push(Task::EndExpression(base));
                             tasks.push(Task::Bind {
                                 local: *local,
                                 discard: name == "_",
+                                ty: value.checked_ty.as_ref().unwrap(),
                                 span: stmt.span,
                             });
                             tasks.push(Task::Eval(value));
                         }
                         StmtKind::Eval(value) => {
-                            tasks.push(Task::Drop(stmt.span));
+                            tasks.push(Task::EndExpression(base));
+                            tasks.push(Task::Drop(value.checked_ty.as_ref().unwrap(), stmt.span));
                             tasks.push(Task::Eval(value));
                         }
                         StmtKind::Return(value) => {
                             tasks.push(Task::Return);
+                            tasks.push(Task::EndExpression(base));
                             tasks.push(Task::Eval(value));
                         }
                         StmtKind::Block(body) => tasks.push(Task::Block(body)),
                         StmtKind::Match { value, arms } => {
-                            tasks.push(Task::Match(arms, stmt.span));
+                            let Some(Ty::Option(inner, _)) = &value.checked_ty else {
+                                unreachable!()
+                            };
+                            tasks.push(Task::Match(arms, inner, base, stmt.span));
                             tasks.push(Task::Eval(value));
                         }
                     }
                 }
                 Task::Block(body) => {
-                    let before = frames
-                        .last()
-                        .unwrap()
-                        .slots
-                        .iter()
-                        .map(Option::is_some)
-                        .collect();
-                    tasks.push(Task::ScopeEnd(before));
+                    tasks.push(Task::ScopeEnd(body));
                     tasks.extend(body.iter().rev().map(Task::Stmt));
                 }
-                Task::ScopeEnd(before) => {
-                    for (local, existed) in before.into_iter().enumerate() {
-                        if !existed {
-                            if let Some(value) = frames.last_mut().unwrap().slots[local].take() {
-                                self.discard(value, Span::default())?;
+                Task::ScopeEnd(body) => {
+                    let frame = frames.last_mut().unwrap();
+                    let types = &self.checked.cleanup_locals[frame.function];
+                    for statement in body {
+                        if let StmtKind::Let { name, local, .. } = &statement.kind {
+                            if name != "_" {
+                                drop_slot(frame, types, &mut tasks, *local, statement.span);
                             }
                         }
                     }
                 }
+                Task::EndExpression(base) => tasks.extend(temporaries.drain(base..)),
                 Task::Bind {
                     local,
                     discard,
+                    ty,
                     span,
                 } => {
                     let value = values.pop().unwrap();
                     if discard {
-                        self.discard(value, span)?;
+                        tasks.push(Task::DropValue {
+                            value,
+                            ty: ty.clone(),
+                            span,
+                        });
                     } else {
                         frames.last_mut().unwrap().slots[local] = Some(value);
                     }
                 }
-                Task::Drop(span) => self.discard(values.pop().unwrap(), span)?,
-                Task::Match(arms, span) => {
+                Task::Drop(ty, span) => tasks.push(Task::DropValue {
+                    value: values.pop().unwrap(),
+                    ty: ty.clone(),
+                    span,
+                }),
+                Task::DropValue { value, ty, span } => match (&ty, value) {
+                    (Ty::Record(record), value @ Value::Record(_)) => {
+                        if let Some(drop) = &record.destructor {
+                            let function = self
+                                .checked
+                                .destructors
+                                .get(&record.id)
+                                .copied()
+                                .filter(|_| drop.enabled)
+                                .ok_or_else(|| {
+                                    Diagnostic::runtime(
+                                        "E4003",
+                                        span,
+                                        "cleanup has no enabled destructor instance",
+                                    )
+                                })?;
+                            let owner = next_frame;
+                            next_frame = next_frame.checked_add(1).ok_or_else(|| {
+                                Diagnostic::runtime(
+                                    "E4005",
+                                    span,
+                                    "reference frame identity limit exceeded",
+                                )
+                            })?;
+                            // The scratch frame owns the dying value until the
+                            // exclusive receiver has returned. Its fields may
+                            // have changed and are read back for member cleanup.
+                            frames.push(Frame {
+                                id: owner,
+                                function,
+                                slots: vec![Some(value)],
+                                value_base: values.len(),
+                                task_base: tasks.len(),
+                                audit: CallAudit::default(),
+                                span,
+                            });
+                            tasks.push(Task::AfterDestructor(ty, span));
+                            values.push(Value::Reference {
+                                mutable: true,
+                                frame: owner,
+                                local: 0,
+                                path: Vec::new(),
+                            });
+                            tasks.push(Task::Invoke(function, span));
+                        } else {
+                            drop_members(value, &ty, &mut tasks, span);
+                        }
+                    }
+                    (Ty::Option(inner, _), Value::Some(payload)) => tasks.push(Task::DropValue {
+                        value: *payload,
+                        ty: *inner.clone(),
+                        span,
+                    }),
+                    (_, value) => self.discard(value, span)?,
+                },
+                Task::AfterDestructor(ty, span) => {
+                    let result = values.pop().unwrap();
+                    debug_assert_eq!(result, Value::Unit);
+                    let mut owner = frames.pop().unwrap();
+                    let value = owner.slots[0].take().expect("destructor receiver retained");
+                    drop_members(value, &ty, &mut tasks, span);
+                }
+                Task::Match(arms, inner, base, span) => {
                     let value = values.pop().unwrap();
                     let some = matches!(value, Value::Some(_));
                     let arm = arms
@@ -938,6 +1073,7 @@ impl<'a> Vm<'a> {
                         ));
                     }
                     let mut bound = None;
+                    let mut unbound = None;
                     if let Value::Some(payload) = value {
                         if let Pattern::Some {
                             name: Some(_),
@@ -947,17 +1083,25 @@ impl<'a> Vm<'a> {
                             frames.last_mut().unwrap().slots[local] = Some(*payload);
                             bound = Some(local);
                         } else {
-                            self.discard(*payload, arm.span)?;
+                            unbound = Some(*payload);
                         }
                     }
                     tasks.push(Task::ArmEnd(bound, arm.span));
                     tasks.push(Task::Block(&arm.body));
+                    tasks.extend(temporaries.drain(base..));
+                    if let Some(value) = unbound {
+                        tasks.push(Task::DropValue {
+                            value,
+                            ty: inner.clone(),
+                            span: arm.span,
+                        });
+                    }
                 }
                 Task::ArmEnd(local, span) => {
                     if let Some(local) = local {
-                        if let Some(value) = frames.last_mut().unwrap().slots[local].take() {
-                            self.discard(value, span)?;
-                        }
+                        let frame = frames.last_mut().unwrap();
+                        let types = &self.checked.cleanup_locals[frame.function];
+                        drop_slot(frame, types, &mut tasks, local, span);
                     }
                 }
                 Task::Invoke(function, span) => {
@@ -1060,7 +1204,17 @@ impl<'a> Vm<'a> {
                     }
                 }
                 Task::Return => {
-                    let mut result = values.pop().unwrap();
+                    let result = values.pop().unwrap();
+                    let frame = frames.last_mut().unwrap();
+                    tasks.truncate(frame.task_base);
+                    values.truncate(frame.value_base);
+                    tasks.push(Task::FinishReturn(result));
+                    let types = &self.checked.cleanup_locals[frame.function];
+                    for local in 0..frame.slots.len() {
+                        drop_slot(frame, types, &mut tasks, local, frame.span);
+                    }
+                }
+                Task::FinishReturn(mut result) => {
                     let frame = frames.pop().unwrap();
                     if matches!(program.functions[frame.function].result, Ty::SharedRef(_)) {
                         let Value::Reference { mutable, .. } = &mut result else {
@@ -1080,12 +1234,7 @@ impl<'a> Vm<'a> {
                             "returned reference does not match the public source path",
                         ));
                     }
-                    for value in frame.slots.into_iter().flatten() {
-                        self.discard(value, frame.span)?;
-                    }
                     self.check_result(frame.function, &frame.audit, &result, frame.span, &frames)?;
-                    tasks.truncate(frame.task_base);
-                    values.truncate(frame.value_base);
                     values.push(result);
                 }
                 Task::MissingReturn(span) => {
@@ -1096,11 +1245,13 @@ impl<'a> Vm<'a> {
                     ))
                 }
                 Task::Assign(local, span) => {
-                    let value = values.pop().unwrap();
-                    if let Some(old) = frames.last_mut().unwrap().slots[local].take() {
-                        self.discard(old, span)?;
-                    }
-                    frames.last_mut().unwrap().slots[local] = Some(value);
+                    tasks.push(Task::Install(local, values.pop().unwrap()));
+                    let frame = frames.last_mut().unwrap();
+                    let types = &self.checked.cleanup_locals[frame.function];
+                    drop_slot(frame, types, &mut tasks, local, span);
+                }
+                Task::Install(local, value) => {
+                    frames.last_mut().unwrap().slots[local] = Some(value)
                 }
                 Task::Store(stmt) => {
                     let StmtKind::Store {
@@ -1166,6 +1317,7 @@ impl<'a> Vm<'a> {
                 }
                 Task::While(condition, body) => {
                     tasks.push(Task::WhileTest(condition, body));
+                    tasks.push(Task::EndExpression(temporaries.len()));
                     tasks.push(Task::Eval(condition));
                 }
                 Task::WhileTest(condition, body) => {
@@ -1232,6 +1384,11 @@ pub(crate) fn validate_bindings(
                         || function.result == function.contract[0].remaining_ty())
             }
             HostOp::Unit => function.params.is_empty() && function.result == Ty::Unit,
+            HostOp::Observe => {
+                function.params.len() == 1
+                    && function.params[0].ty == Ty::Int(IntTy::Usize)
+                    && function.result == Ty::Unit
+            }
         };
         if !valid {
             return Err(Diagnostic::runtime(
@@ -1249,6 +1406,16 @@ pub(crate) fn validate_bindings(
 
 impl CheckedProgram {
     pub fn run(&self, entry: &str, config: Config) -> Result<Outcome, Diagnostic> {
+        self.run_with_observations(entry, config, &mut Vec::new())
+    }
+
+    /// Run with an explicit test observer that retains events even on Trap.
+    pub fn run_with_observations(
+        &self,
+        entry: &str,
+        config: Config,
+        observations: &mut Vec<usize>,
+    ) -> Result<Outcome, Diagnostic> {
         validate_bindings(&self.program, &config.bindings)?;
         let id = self
             .program
@@ -1270,8 +1437,9 @@ impl CheckedProgram {
             ));
         }
         let mut vm = Vm {
-            program: &self.program,
+            checked: self,
             config,
+            observations,
             issued: Vec::new(),
             active: Vec::new(),
             cap_consumed: BTreeSet::new(),

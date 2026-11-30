@@ -12,10 +12,13 @@ fn rejects(source: &str, code: &str) {
     assert_eq!(error.code, code, "{source}: {error:?}");
 }
 fn checked_boundary(source: &str) {
-    let error = compile(source).unwrap_err();
+    let program = compile(source).unwrap();
+    let error = program
+        .emit_c11("main", &BTreeMap::new(), "destructor.cappu")
+        .unwrap_err();
     assert_eq!(error.category, Category::Unsupported, "{source}: {error:?}");
     assert!(
-        error.message.contains("destructor contracts were checked"),
+        error.message.contains("C11 destructor cleanup"),
         "{source}: {error:?}"
     );
 }
@@ -113,7 +116,7 @@ fn whole_moves_copy_projections_and_atomic_replacements_remain_legal() {
     checked_boundary("class Item{tag:usize,drop(&mut self){}} class C{value:Item,drop(&mut self){let old=replace(&mut self.value,Item{tag:9});}} fn main(){}");
 }
 #[test]
-fn planned_invalid_cases_are_rejected_and_valid_declarations_are_not_executed() {
+fn planned_invalid_cases_are_rejected_and_native_lowering_is_gated() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/planned/destruction");
     for (file, code) in [
         ("partial_custom", "E3012"),

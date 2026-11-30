@@ -429,6 +429,8 @@ struct Instances<'a> {
     functions: Vec<Function>,
     ordinary: BTreeMap<usize, usize>,
     cache: Vec<(usize, Vec<Ty>, usize)>,
+    visited_cleanup: BTreeSet<usize>,
+    destructors: BTreeMap<usize, usize>,
 }
 impl Instances<'_> {
     fn function(&mut self, original: usize, types: &[Ty], span: Span) -> Result<usize, Diagnostic> {
@@ -460,7 +462,26 @@ impl Instances<'_> {
         self.functions.push(instance);
         Ok(id)
     }
+    fn cleanup_type(&mut self, ty: &Ty, span: Span) -> Result<(), Diagnostic> {
+        match ty {
+            Ty::Record(record) if self.visited_cleanup.insert(record.id) => {
+                if let Some(drop) = record.destructor.as_ref().filter(|drop| drop.enabled) {
+                    let id = self.function(drop.function, &drop.types, span)?;
+                    self.destructors.insert(record.id, id);
+                }
+                for field in &record.fields {
+                    self.cleanup_type(&field.ty, span)?;
+                }
+            }
+            Ty::Option(inner, _) => self.cleanup_type(inner, span)?,
+            _ => {}
+        }
+        Ok(())
+    }
     fn expr(&mut self, expr: &mut Expr) -> Result<(), Diagnostic> {
+        if let Some(ty) = &expr.checked_ty {
+            self.cleanup_type(ty, expr.span)?;
+        }
         match &mut expr.kind {
             ExprKind::Call {
                 function,
@@ -536,7 +557,7 @@ impl Instances<'_> {
     }
 }
 
-pub fn monomorphize(program: &mut Program) -> Result<(), Diagnostic> {
+pub fn monomorphize(program: &mut Program) -> Result<BTreeMap<usize, usize>, Diagnostic> {
     let templates = program.functions.clone();
     let mut instances = Instances {
         templates: &templates,
@@ -544,6 +565,8 @@ pub fn monomorphize(program: &mut Program) -> Result<(), Diagnostic> {
         functions: Vec::new(),
         ordinary: BTreeMap::new(),
         cache: Vec::new(),
+        visited_cleanup: BTreeSet::new(),
+        destructors: BTreeMap::new(),
     };
     for (id, f) in templates
         .iter()
@@ -555,6 +578,15 @@ pub fn monomorphize(program: &mut Program) -> Result<(), Diagnostic> {
     }
     let mut at = 0;
     while at < instances.functions.len() {
+        let header = &instances.functions[at];
+        let owned: Vec<_> = header
+            .params
+            .iter()
+            .map(|p| (p.ty.clone(), p.span))
+            .collect();
+        for (ty, span) in owned {
+            instances.cleanup_type(&ty, span)?;
+        }
         let mut body = instances.functions[at].body.take();
         if let Some(b) = &mut body {
             instances.block(b)?;
@@ -563,5 +595,5 @@ pub fn monomorphize(program: &mut Program) -> Result<(), Diagnostic> {
         at += 1;
     }
     program.functions = instances.functions;
-    Ok(())
+    Ok(instances.destructors)
 }

@@ -635,6 +635,12 @@ impl Lower<'_> {
                                     },
                                 );
                             }
+                            HostOp::Observe => {
+                                return Err(Diagnostic::unsupported(
+                                    callee.span,
+                                    "test observer is outside the Coq source profile",
+                                ));
+                            }
                             HostOp::Unit => {
                                 ops.push(Op::PushUnit);
                                 stack.insert(

@@ -34,6 +34,7 @@ struct Checker<'a> {
     storage_params: BTreeMap<usize, Ty>,
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
+    destructor_receiver: Option<usize>,
     loans: Vec<Reference>,
     origins: BTreeMap<usize, Reference>,
     next_loan: usize,
@@ -81,6 +82,16 @@ impl Checker<'_> {
         expected: &Ty,
         span: Span,
     ) -> Result<(), Diagnostic> {
+        if reference.indirect
+            && reference.path.is_empty()
+            && self.destructor_receiver == Some(reference.local)
+        {
+            return Err(Diagnostic::error(
+                "E3012",
+                span,
+                "a destructor cannot transfer its whole receiver out of storage",
+            ));
+        }
         if expected.copyable()
             && reference.indirect
             && !self.env.storage.contains_key(&reference.local)
@@ -1301,18 +1312,18 @@ impl Checker<'_> {
                 let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
                     Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
                 })?;
-                if !storage.copyable() {
+                if !storage.copyable() && !crate::destruction::has_custom(&storage) {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
                         "non-Copy replacement requires owned storage summaries",
                     ));
                 }
-                self.expr(value, Some(&storage))?;
+                let mut replacement = self.expr(value, Some(&storage))?;
                 self.access(*local, &[], false, true, stmt.span)?;
                 if let Some(old) = self.env.slots.get(local).and_then(Option::as_ref) {
                     self.drop_value(old, stmt.span, "old assignment value")?;
                 }
-                let replacement = ValueInfo::new(storage);
+                replacement.forget_copy_facts();
                 self.env.slots.insert(*local, Some(replacement));
             }
             StmtKind::Store {
@@ -1590,6 +1601,10 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                 .collect(),
             mutable_storage: BTreeMap::new(),
             types_only: true,
+            destructor_receiver: function
+                .destructor
+                .as_ref()
+                .map(|_| function.params[0].local),
             loans: Vec::new(),
             origins: BTreeMap::new(),
             next_loan: function.locals.len(),

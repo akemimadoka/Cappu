@@ -89,10 +89,23 @@ fn compile_inner(source: &str) -> Result<CheckedProgram, Diagnostic> {
     let mut program = syntax::parse(source)?;
     resolve::resolve(&mut program)?;
     check::check(&mut program)?;
-    destruction::require_cleanup_lowering(&program)?;
-    if program.functions.iter().any(|f| !f.generics.is_empty()) {
-        generics::monomorphize(&mut program)?;
+    let mut destructors = Default::default();
+    if program
+        .functions
+        .iter()
+        .any(|f| !f.generics.is_empty() || f.destructor.is_some())
+    {
+        destructors = generics::monomorphize(&mut program)?;
         check::check(&mut program)?;
     }
-    Ok(CheckedProgram { program })
+    let cleanup_locals = program
+        .functions
+        .iter()
+        .map(destruction::local_types)
+        .collect();
+    Ok(CheckedProgram {
+        program,
+        destructors,
+        cleanup_locals,
+    })
 }
