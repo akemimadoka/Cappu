@@ -1056,6 +1056,192 @@
       "source": "bootstrap/tests/acceptance/reference_return_missing_summary.cappu",
       "decision": "unsupported",
       "diagnostic": "E0002"
+    },
+    {
+      "name": "borrowed_storage",
+      "source": "bootstrap/examples/borrowed_storage.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 2,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1,
+              2
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              },
+              {
+                "resource": 2,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "borrowed_option",
+      "source": "bootstrap/examples/borrowed_option.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "optional": "issue",
+        "release": "consume"
+      },
+      "traces": [
+        {
+          "choices": "00",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 2
+          }
+        },
+        {
+          "choices": "01",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 2
+          }
+        },
+        {
+          "choices": "10",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 2
+          }
+        },
+        {
+          "choices": "11",
+          "outcome": {
+            "status": "returned",
+            "value": null,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "storage_missing_old_route",
+      "source": "bootstrap/tests/acceptance/storage_missing_old_route.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2009"
+    },
+    {
+      "name": "storage_partial_view",
+      "source": "bootstrap/tests/acceptance/storage_partial_view.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2011"
     }
   ]
 }

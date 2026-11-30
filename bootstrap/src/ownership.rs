@@ -10,6 +10,12 @@ pub(crate) enum Step {
 }
 pub(crate) type Path = Vec<Step>;
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Destination {
+    Return(Path),
+    Storage { param: usize, path: Path },
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct NamedPath {
     pub root: String,
@@ -32,10 +38,11 @@ pub(crate) enum Clause {
 #[derive(Clone, Debug)]
 pub(crate) struct Leaf {
     pub param: usize,
+    pub borrowed: bool,
     pub path: Path,
     pub ty: Ty,
     pub consumed: BTreeSet<String>,
-    pub output: Option<Path>,
+    pub output: Option<Destination>,
 }
 
 impl Leaf {
@@ -141,19 +148,72 @@ fn input_path(function: &Function, named: &NamedPath) -> Result<(usize, Path), D
                 format!("unknown ownership parameter '{}'", named.root),
             )
         })?;
-    Ok((param, path(&function.params[param].ty, named)?.0))
+    let ty = match &function.params[param].ty {
+        Ty::MutRef(inner) => inner.as_ref(),
+        Ty::SharedRef(_) => {
+            return Err(invalid(
+                named.span,
+                "ownership transfer requires exclusive storage",
+            ))
+        }
+        ty => ty,
+    };
+    Ok((param, path(ty, named)?.0))
+}
+
+pub(crate) fn output_type<'a>(function: &'a Function, destination: &Destination) -> &'a Ty {
+    let (mut ty, path) = match destination {
+        Destination::Return(path) => (&function.result, path),
+        Destination::Storage { param, path } => {
+            let Ty::MutRef(inner) = &function.params[*param].ty else {
+                unreachable!()
+            };
+            (inner.as_ref(), path)
+        }
+    };
+    for step in path {
+        ty = match (step, ty) {
+            (Step::Some, Ty::Option(inner, _)) => inner,
+            (Step::Field(index), Ty::Record(record)) => &record.fields[*index].ty,
+            _ => unreachable!("resolved output path"),
+        };
+    }
+    ty
 }
 
 pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
+    if let Some(clauses) = &function.ownership {
+        for clause in clauses {
+            let mut names = Vec::new();
+            match clause {
+                Clause::Route { input, output } => {
+                    names.push(input);
+                    names.push(output);
+                }
+                Clause::Consume { input, .. } => names.push(input),
+            }
+            for name in names {
+                if let Some(param) = function.params.iter().position(|p| p.name == name.root) {
+                    if matches!(function.params[param].ty, Ty::MutRef(_)) {
+                        function.storage_params.insert(param);
+                    }
+                }
+            }
+        }
+    }
     let mut inputs = Vec::new();
     for (param, declaration) in function.params.iter().enumerate() {
+        let borrowed = function.storage_params.contains(&param);
+        let ty = if borrowed {
+            let Ty::MutRef(inner) = &declaration.ty else {
+                unreachable!()
+            };
+            inner.as_ref()
+        } else {
+            &declaration.ty
+        };
         let mut found = Vec::new();
-        leaves(
-            &declaration.ty,
-            &mut Vec::new(),
-            &mut found,
-            declaration.span,
-        )?;
+        leaves(ty, &mut Vec::new(), &mut found, declaration.span)?;
         if inputs.len() + found.len() > 256 {
             return Err(Diagnostic::unsupported(
                 function.span,
@@ -163,6 +223,7 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
         for (path, ty) in found {
             inputs.push(Leaf {
                 param,
+                borrowed,
                 path,
                 ty,
                 consumed: declaration.consumed.clone(),
@@ -171,6 +232,7 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
         }
     }
     let mut outputs_used = BTreeSet::new();
+    let mut routed = BTreeSet::new();
     if let Some(clauses) = &function.ownership {
         for clause in clauses {
             let input = match clause {
@@ -180,17 +242,29 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
             let leaf = inputs
                 .iter_mut()
                 .find(|leaf| leaf.param == param && leaf.path == selected)
-                .expect("resolved resource leaf");
+                .ok_or_else(|| {
+                    invalid(input.span, "ownership input is not a tracked resource leaf")
+                })?;
             match clause {
                 Clause::Route { output, .. } => {
-                    if output.root != "return" {
-                        return Err(invalid(
-                            output.span,
-                            "ownership destination must start with return",
-                        ));
-                    }
-                    let destination = path(&function.result, output)?.0;
-                    if leaf.output.is_some() || !outputs_used.insert(destination.clone()) {
+                    let destination = if output.root == "return" {
+                        Destination::Return(path(&function.result, output)?.0)
+                    } else {
+                        let (param, selected) = input_path(function, output)?;
+                        if !function.storage_params.contains(&param) {
+                            return Err(invalid(
+                                output.span,
+                                "ownership destination requires an exclusive borrowed parameter",
+                            ));
+                        }
+                        Destination::Storage {
+                            param,
+                            path: selected,
+                        }
+                    };
+                    if !routed.insert((param, selected.clone()))
+                        || !outputs_used.insert(destination.clone())
+                    {
                         return Err(invalid(
                             output.span,
                             "ownership routes must have distinct input and output leaves",
@@ -237,16 +311,30 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
                 .iter()
                 .filter(|(_, ty)| ty.same_shape(&expected))
                 .collect();
-            if candidates.len() != 1 || !outputs_used.insert(candidates[0].0.clone()) {
+            if candidates.len() != 1
+                || !outputs_used.insert(Destination::Return(candidates[0].0.clone()))
+            {
                 return Err(invalid(
                     function.span,
                     "owned inputs need unique return leaves; write an explicit ownership summary",
                 ));
             }
-            leaf.output = Some(candidates[0].0.clone());
+            leaf.output = Some(Destination::Return(candidates[0].0.clone()));
         }
     }
-    for leaf in &inputs {
+    // Borrowed leaves that have no explicit route preserve their original
+    // identity at the same storage location. Explicit routes can replace them.
+    for leaf in &mut inputs {
+        if leaf.borrowed && leaf.output.is_none() && leaf.capabilities() != &leaf.consumed {
+            let destination = Destination::Storage {
+                param: leaf.param,
+                path: leaf.path.clone(),
+            };
+            if !outputs_used.insert(destination.clone()) {
+                return Err(invalid(function.span, "storage destination still owes its original resource; route or consume it first"));
+            }
+            leaf.output = Some(destination);
+        }
         let Ty::Resource(name, caps) = &leaf.ty else {
             unreachable!()
         };
@@ -265,14 +353,7 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
                     "unconsumed input capabilities need a return route",
                 )
             })?;
-            let mut ty = &function.result;
-            for step in output {
-                ty = match (step, ty) {
-                    (Step::Some, Ty::Option(inner, _)) => inner,
-                    (Step::Field(index), Ty::Record(record)) => &record.fields[*index].ty,
-                    _ => unreachable!("resolved output path"),
-                };
-            }
+            let ty = output_type(function, output);
             if *ty != Ty::Resource(name.clone(), remaining) {
                 return Err(invalid(function.span, "return route must preserve the original resource type and remaining capabilities"));
             }

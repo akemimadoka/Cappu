@@ -160,7 +160,7 @@ void cp_require_preserved(cp_context *ctx, size_t expected, size_t actual,
                          const char *name, const unsigned char *caps,
                          size_t line, size_t column) {
     if (expected != actual)
-        cp_fail(ctx, line, column, "E4003", "owned input identity was not preserved in the return value");
+        cp_fail(ctx, line, column, "E4003", "owned input identity was not preserved at its declared output location");
     cp_require_caps(ctx, actual, name, caps, line, column);
 }
 

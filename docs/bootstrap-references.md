@@ -1,6 +1,6 @@
 # R07：精确引用、局部存活与固定存储更新
 
-2026-11-30，R07 已接通共享 / 独占参数、直接局部引用及最后使用、固定 Copy 存储更新和公开固定来源的直接引用返回。[本单元统一报告](../build/verification/0c31ca1b713644829a1f7533f31b1dcf/report.json)八项门槛全部通过，含 225 项 Rust 测试与实际本机执行；[17 项返回专项](../bootstrap/tests/returned_references.rs)另覆盖错误来源和原生故障注入。本页记录 v0.4.8 的已实现范围，取舍见 [D018](design-discussions.md#d018)、[D019](design-discussions.md#d019)、[D020](design-discussions.md#d020) 与 [D021](design-discussions.md#d021)。一般来源 / 聚合引用、非 Copy 借用存储摘要、共享存储源码模拟、完整 R07 和 F0 仍未完成。
+2026-11-30，R07 已接通共享 / 独占参数、直接局部引用及最后使用、固定 Copy 存储更新、公开固定来源的直接引用返回和固定非 Copy 存储交换。[本单元统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)八项门槛全部通过，含 243 项 Rust 测试与实际本机执行；[17 项返回专项](../bootstrap/tests/returned_references.rs)与[18 项存储专项](../bootstrap/tests/borrowed_storage.rs)覆盖来源 / 身份和原生故障注入。本页记录 v0.4.9 的已实现范围，取舍见 [D018](design-discussions.md#d018)、[D019](design-discussions.md#d019)、[D020](design-discussions.md#d020)、[D021](design-discussions.md#d021) 与 [D022](design-discussions.md#d022)，存储规则见[存储摘要](bootstrap-ownership.md#借用存储与完整类型)。一般来源 / 聚合引用、动态 / 泛型存储、共享存储源码模拟、完整 R07 和 F0 仍未完成。
 
 ## 可运行的写法
 
@@ -57,7 +57,7 @@ fn twice(cursor: &mut Cursor) {
 
 字段路径归一化后允许互不重叠的可变 / 共享重借用。独占子借用存活时，父描述符的重叠访问冻结；不能用父参数转发、提升字段名或显式子对象路径绕过。实参求值采用立即生效的借用，没有两阶段借用：f(&mut value, value) 拒绝，需要先读取普通数据再建立独占实参。
 
-let mut 可用于非 Copy 所有者，以更新其中的 Copy 数据；它不允许遗忘资源。可变局部声明时归一 Copy 数据的抽象状态，循环回边仍只比较资源形状；可变调用保留非 Copy 位置的原身份、能力及已知空载荷，只失效可能被修改的 Copy 数据事实。因而调用前某个 Copy Option 已知 Some，不代表调用后仍为 Some。函数体仍不能移出或替换借用目标中的非 Copy 载荷；stash / enqueue 等需求按 D011 另行扩展，报告 E0002，不判为全语言错误。
+let mut 可用于非 Copy 所有者，以更新其中的 Copy 数据；它不允许遗忘资源。可变局部声明时归一 Copy 数据的抽象状态，循环回边仍只比较资源形状；可变调用保留非 Copy 位置的原身份、能力及已知空载荷，只失效可能被修改的 Copy 数据事实。因而调用前某个 Copy Option 已知 Some，不代表调用后仍为 Some。函数体可通过 replace 与完整存储摘要原子交换非 Copy 载荷；任意移出缺洞和普通非 Copy 赋值仍不支持。stash 的空槽状态、动态 enqueue 等继续按 D011 / D022 扩展，报告 E0002，不判为全语言错误。
 
 [独占引用示例](../bootstrap/examples/exclusive_references.cappu)在循环里更新带资源的 Cursor，把 pending 从 Some 改为 None，再由所有者核销原票。固定预期返回 7；这一轨迹同时验证调用后匹配不能沿用旧 Some 事实。独占借用、重借用与写入尚无本实现的源码模拟，两个 Coq profile 各有明确范围边界。
 
@@ -129,7 +129,7 @@ v0.4.8 §3.3 / L61 已定义固定来源的直接引用结果。右侧为一个�
 | 尚未实现的形式 | 诊断与后续义务 |
 | --- | --- |
 | 可重新赋值的引用绑定、结构 / Option 内存储引用、非固定来源的引用返回 | E0002；须先实现位置更新、聚合 / 多来源规则 |
-| 经独占借用移出、移入或替换非 Copy 值 | E0002；须定义后置状态及借用存储归宿，保留 [D011](design-discussions.md#d011) 的 stash / enqueue 需求 |
+| 任意借用缺洞、普通非 Copy 赋值及动态存储 | E0002；固定路径已通过 replace 与[完整存储摘要](bootstrap-ownership.md#借用存储与完整类型)接通，通用初始化 / 状态仍待做 |
 | 借用临时值、嵌套引用、显式来源语法 | E0002；本轮只接受直接存储位置以及引用参数 / 局部的重借用 |
 | extern 引用参数、行视图、切片、Ptr / 区域凭证 | E0002；分别需要接口、布局 / 来源及 [D013](design-discussions.md#d013) 的凭证借用帧 |
 | 对 void 或零存储结构取引用 | E0002；[D010](design-discussions.md#d010) 擦除这类物理存储，地址 / 对象身份规则尚未冻结 |
@@ -153,3 +153,5 @@ v0.4.8 §3.3 / L61 已定义固定来源的直接引用结果。右侧为一个�
 局部引用 / 最后使用单元的[统一报告](../build/verification/524ccc2c87f8499db8e312ff7e1a6090/report.json)八项门槛全部通过，包含 208 项 Rust、两份实际原生清单、旧 P1 的 17 / 13 项、调用层的 7 / 6 项裁决 / 边界和全部 17 个 Coq 模块。148 份验收输入哈希全部复核一致；之后仅补本文、原生说明、实现反馈和 roadmap 的验收记录 / 覆盖表述，已验证源码与清单未改。哈希和可信边界见 [roadmap](roadmap.md)。
 
 固定来源返回单元的[统一报告](../build/verification/0c31ca1b713644829a1f7533f31b1dcf/report.json)包含 225 项 Rust、两份实际原生清单、旧 P1 的 17 / 14 项、调用层的 7 / 7 项裁决 / 边界和全部 17 个 Coq 模块无假设审计。152 份验收输入哈希逐项复核一致；之后只补本文、原生说明、实现反馈和 roadmap 的验收记录 / 覆盖表述，规范、源码与固定清单未改。报告、编译器及清单哈希见 [roadmap](roadmap.md)。本次不把引用范围边界检查计作 L61 的来源模拟证明。
+
+固定借用存储单元的[统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)包含 243 项 Rust、两份实际原生清单、旧 P1 的 17 / 15 项、调用层的 7 / 8 项裁决 / 边界和 17 个 Coq 模块无假设审计。157 份输入哈希已逐项复核；验收后仅补七份文档的证据 / 当前覆盖计数，规范、源码与固定清单未变，具体文件和哈希见 [roadmap](roadmap.md)。L62–L63 的源码存储模拟仍待建立，范围边界通过不计作语义证明。

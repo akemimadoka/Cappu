@@ -1,6 +1,6 @@
 # Bootstrap 编译器（M0）
 
-当前实现采用 Rust 标准库，M1 的标量 / 控制流、闭合字段布局 / 部分移动、公开归宿摘要及逐能力跃迁已通过综合验收；完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR、解释执行与 C11 原生代码生成。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。[M1 规格与综合正反例](../docs/bootstrap-m1.md)记录冻结范围；当前 R07 已接入[调用期精确共享引用](../docs/bootstrap-references.md)，独占引用与 Copy 字段更新已接通，直接局部引用及最后使用已接通，固定来源返回已接通，一般 / 聚合来源及非 Copy 存储归宿仍待推进。
+当前实现采用 Rust 标准库，M1 的标量 / 控制流、闭合字段布局 / 部分移动、公开归宿摘要及逐能力跃迁已通过综合验收；完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR、解释执行与 C11 原生代码生成。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。[M1 规格与综合正反例](../docs/bootstrap-m1.md)记录冻结范围；当前 R07 已接入[调用期精确共享引用](../docs/bootstrap-references.md)，独占引用与 Copy 字段更新已接通，直接局部引用及最后使用已接通，固定来源返回已接通，固定存储交换已接通，一般 / 聚合来源及动态 / 泛型存储仍待推进。
 
 该原型已可从 Cappu 源码构建独立本机程序，使用与实验性表示见 [原生后端说明](../docs/bootstrap-native.md)。完整自托管仍未完成，尚未完成将 [compiler/](../compiler/) 编译成 stage 1 的任务。已增加 [受限 P1 投影与 Coq 判定对照](../docs/bootstrap-coq-projection.md)，完整库 Option 表示的证明、通用拥有参数转发、完整引用 / 借用、泛型、数值精化及源码翻译保持性仍待实现与证明。
 
@@ -65,7 +65,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify_bootstrap.py
 ```
 
-该命令验证旧 P1 的 17 份源码投影与 14 项范围边界，并默认执行新增 [R06 直接拥有调用](../docs/bootstrap-call-proofs.md)的七项源码裁决 / 七项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。旧 Rust 投影器尚未证明翻译保持性；新增直接调用层在 Coq 内已有逐能力 P1 模拟，仍不验证 Rust 导出器或 C11 后端。
+该命令验证旧 P1 的 17 份源码投影与 15 项范围边界，并默认执行新增 [R06 直接拥有调用](../docs/bootstrap-call-proofs.md)的七项源码裁决 / 八项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。旧 Rust 投影器尚未证明翻译保持性；新增直接调用层在 Coq 内已有逐能力 P1 模拟，仍不验证 Rust 导出器或 C11 后端。
 
 ## 代码入口
 
@@ -98,4 +98,4 @@ python formal/verify_bootstrap.py
 
 不可达路径的普通类型检查及运行期隔离见 [unreachable_types.rs](tests/unreachable_types.rs)；全函数类型检查先于可达所有权检查，不跳过错误返回或无上下文 None。
 
-R07 的[16 项共享引用验收](tests/shared_references.rs)实际编译并执行标量 / 结构 / 资源借用、真实子对象及深调用转发；覆盖重叠移动拒绝、部分移动、引用逃逸和燃料诊断。另有[16 项独占引用验收](tests/exclusive_references.rs)接通可变参数、真实字段写入与父引用恢复。[18 项局部引用验收](tests/local_references.rs)另覆盖命名 / 复制 / 移动、来源与最后使用、分支及循环回边。当前不开放可重新赋值的引用绑定、聚合 / 一般返回引用和非 Copy 借用存储转移；[17 项引用返回验收](tests/returned_references.rs)已接通公开固定来源和执行守卫。这些边界与零存储引用均报告 E0002。
+R07 的[16 项共享引用验收](tests/shared_references.rs)实际编译并执行标量 / 结构 / 资源借用、真实子对象及深调用转发；覆盖重叠移动拒绝、部分移动、引用逃逸和燃料诊断。另有[16 项独占引用验收](tests/exclusive_references.rs)接通可变参数、真实字段写入与父引用恢复。[18 项局部引用验收](tests/local_references.rs)另覆盖命名 / 复制 / 移动、来源与最后使用、分支及循环回边。当前不开放可重新赋值的引用绑定、聚合 / 一般返回引用和动态借用存储转移；[18 项存储验收](tests/borrowed_storage.rs)已接通固定双向摘要和 replace。[17 项引用返回验收](tests/returned_references.rs)已接通公开固定来源和执行守卫。这些边界与零存储引用均报告 E0002。

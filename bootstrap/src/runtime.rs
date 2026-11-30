@@ -1,6 +1,6 @@
 use crate::{
     ir::CheckedProgram,
-    ownership::{Path, Step},
+    ownership::Step,
     scalar::{BinaryOp, IntTy, UnaryOp},
     syntax::*,
     Diagnostic,
@@ -259,16 +259,23 @@ struct Frame {
     slots: Vec<Option<Value>>,
     value_base: usize,
     task_base: usize,
-    required: Vec<(usize, BTreeSet<String>)>,
-    preserved: Vec<(usize, Path)>,
-    return_reference: Option<Value>,
+    audit: CallAudit,
     span: Span,
+}
+
+#[derive(Default)]
+struct CallAudit {
+    required: Vec<(usize, BTreeSet<String>)>,
+    preserved: Vec<(usize, crate::ownership::Destination)>,
+    storage: BTreeMap<usize, Value>,
+    return_reference: Option<Value>,
 }
 
 enum Task<'a> {
     BuildRecord(&'a RecordTy, &'a [(String, Expr)]),
     Field(&'a [usize], Span),
     Deref(Span),
+    Replace(Span),
     Eval(&'a Expr),
     Stmt(&'a Stmt),
     Block(&'a Block),
@@ -458,13 +465,12 @@ impl<'a> Vm<'a> {
     fn check_result(
         &self,
         function: usize,
-        required: &[(usize, BTreeSet<String>)],
-        preserved: &[(usize, Path)],
+        audit: &CallAudit,
         result: &Value,
         span: Span,
         frames: &[Frame],
     ) -> Result<(), Diagnostic> {
-        if !required.iter().all(|(resource, caps)| {
+        if !audit.required.iter().all(|(resource, caps)| {
             caps.iter()
                 .all(|cap| self.cap_consumed.contains(&(*resource, cap.clone())))
         }) {
@@ -476,15 +482,38 @@ impl<'a> Vm<'a> {
         }
         let mut returned = Vec::new();
         result.resources(&mut returned);
-        if !preserved.iter().all(|(id, path)| {
-            result.owned_resource(path) == Some(*id)
+        for (param, reference) in &audit.storage {
+            let Ty::MutRef(inner) = &self.program.functions[function].params[*param].ty else {
+                unreachable!()
+            };
+            let referent = Self::reference(reference, frames).ok_or_else(|| {
+                Diagnostic::runtime("E4003", span, "borrowed storage is no longer alive")
+            })?;
+            if !self.fits(referent, inner, frames) {
+                return Err(Diagnostic::runtime(
+                    "E4003",
+                    span,
+                    "borrowed storage did not restore its fixed type",
+                ));
+            }
+            referent.resources(&mut returned);
+        }
+        if !audit.preserved.iter().all(|(id, destination)| {
+            let selected = match destination {
+                crate::ownership::Destination::Return(path) => result.owned_resource(path),
+                crate::ownership::Destination::Storage { param, path } => {
+                    Self::reference(&audit.storage[param], frames)
+                        .and_then(|value| value.owned_resource(path))
+                }
+            };
+            selected == Some(*id)
                 && returned.iter().filter(|returned| *returned == id).count() == 1
                 && !self.consumed.contains(id)
         }) {
             return Err(Diagnostic::runtime(
                 "E4003",
                 span,
-                "owned input identity was not preserved in the return value",
+                "owned input identity was not preserved at its declared output location",
             ));
         }
         if !self.fits(result, &self.program.functions[function].result, frames) {
@@ -549,6 +578,11 @@ impl<'a> Vm<'a> {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
+                        ExprKind::Replace { target, value } => {
+                            tasks.push(Task::Replace(expr.span));
+                            tasks.push(Task::Eval(value));
+                            tasks.push(Task::Eval(target));
+                        }
                         ExprKind::Borrow(_) | ExprKind::BorrowMut(_) => {
                             unreachable!("checked reference places")
                         }
@@ -739,6 +773,33 @@ impl<'a> Vm<'a> {
                     }
                     values.push(value);
                 }
+                Task::Replace(span) => {
+                    let replacement = values.pop().unwrap();
+                    let reference = values.pop().unwrap();
+                    let Value::Reference {
+                        mutable: true,
+                        frame,
+                        local,
+                        path,
+                    } = reference
+                    else {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            span,
+                            "replace requires exclusive storage",
+                        ));
+                    };
+                    let slot = frames
+                        .iter_mut()
+                        .find(|f| f.id == frame)
+                        .and_then(|f| f.slots.get_mut(local))
+                        .and_then(Option::as_mut)
+                        .and_then(|value| value.projected_mut(&path))
+                        .ok_or_else(|| {
+                            Diagnostic::runtime("E4003", span, "replace target is uninitialized")
+                        })?;
+                    values.push(std::mem::replace(slot, replacement));
+                }
                 Task::Deref(span) => {
                     let value = values.pop().unwrap();
                     values.push(Self::read_reference(&value, &[], &frames, span)?);
@@ -928,19 +989,39 @@ impl<'a> Vm<'a> {
                             *mutable = false;
                         }
                     }
-                    let mut required = Vec::new();
-                    let mut preserved = Vec::new();
+                    let mut audit = CallAudit::default();
+                    for param in &signature.storage_params {
+                        let reference = args[*param].clone();
+                        let Ty::MutRef(inner) = &signature.params[*param].ty else {
+                            unreachable!()
+                        };
+                        if !Self::reference(&reference, &frames)
+                            .is_some_and(|value| self.fits(value, inner, &frames))
+                        {
+                            return Err(Diagnostic::runtime(
+                                "E4003",
+                                span,
+                                "storage transfer requires the complete input type",
+                            ));
+                        }
+                        audit.storage.insert(*param, reference);
+                    }
                     for leaf in &signature.contract {
-                        if let Some(id) = args[leaf.param].owned_resource(&leaf.path) {
+                        let input = if leaf.borrowed {
+                            Self::reference(&args[leaf.param], &frames)
+                        } else {
+                            Some(&args[leaf.param])
+                        };
+                        if let Some(id) = input.and_then(|value| value.owned_resource(&leaf.path)) {
                             if let Some(output) = &leaf.output {
-                                preserved.push((id, output.clone()));
+                                audit.preserved.push((id, output.clone()));
                             }
                             if !leaf.consumed.is_empty() {
-                                required.push((id, leaf.consumed.clone()));
+                                audit.required.push((id, leaf.consumed.clone()));
                             }
                         }
                     }
-                    let return_reference = signature.borrow_contract.as_ref().map(|source| {
+                    audit.return_reference = signature.borrow_contract.as_ref().map(|source| {
                         let mut reference = args[source.param].clone();
                         let Value::Reference { path, mutable, .. } = &mut reference else {
                             unreachable!()
@@ -960,9 +1041,7 @@ impl<'a> Vm<'a> {
                             slots,
                             value_base: base,
                             task_base: tasks.len(),
-                            required,
-                            preserved,
-                            return_reference,
+                            audit,
                             span,
                         });
                         next_frame = next_frame.checked_add(1).ok_or_else(|| {
@@ -976,7 +1055,7 @@ impl<'a> Vm<'a> {
                         tasks.push(Task::Block(body));
                     } else {
                         let result = self.host(function, args, span)?;
-                        self.check_result(function, &required, &preserved, &result, span, &frames)?;
+                        self.check_result(function, &audit, &result, span, &frames)?;
                         values.push(result);
                     }
                 }
@@ -990,6 +1069,7 @@ impl<'a> Vm<'a> {
                         *mutable = false;
                     }
                     if frame
+                        .audit
                         .return_reference
                         .as_ref()
                         .is_some_and(|expected| expected != &result)
@@ -1003,14 +1083,7 @@ impl<'a> Vm<'a> {
                     for value in frame.slots.into_iter().flatten() {
                         self.discard(value, frame.span)?;
                     }
-                    self.check_result(
-                        frame.function,
-                        &frame.required,
-                        &frame.preserved,
-                        &result,
-                        frame.span,
-                        &frames,
-                    )?;
+                    self.check_result(frame.function, &frame.audit, &result, frame.span, &frames)?;
                     tasks.truncate(frame.task_base);
                     values.truncate(frame.value_base);
                     values.push(result);

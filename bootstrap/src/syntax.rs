@@ -217,6 +217,7 @@ pub struct Function {
     pub params: Vec<Param>,
     pub ownership: Option<Vec<crate::ownership::Clause>>,
     pub contract: Vec<crate::ownership::Leaf>,
+    pub storage_params: BTreeSet<usize>,
     pub borrow_return: Option<crate::ownership::NamedPath>,
     pub borrow_contract: Option<crate::borrow::ReturnSource>,
     pub result: Ty,
@@ -309,6 +310,10 @@ pub struct Expr {
 
 #[derive(Clone, Debug)]
 pub enum ExprKind {
+    Replace {
+        target: Box<Expr>,
+        value: Box<Expr>,
+    },
     Borrow(Box<Expr>),
     BorrowMut(Box<Expr>),
     Deref(Box<Expr>),
@@ -610,7 +615,7 @@ impl Parser {
                 }
                 clauses.push(crate::ownership::Clause::Consume { input, caps });
             } else {
-                let output = self.ownership_path(true)?;
+                let output = self.ownership_path(self.is("return"))?;
                 self.expect("<-")?;
                 let input = self.ownership_path(false)?;
                 clauses.push(crate::ownership::Clause::Route { output, input });
@@ -1356,6 +1361,7 @@ impl Parser {
                 params,
                 ownership,
                 contract: Vec::new(),
+                storage_params: BTreeSet::new(),
                 borrow_return,
                 borrow_contract: None,
                 result,

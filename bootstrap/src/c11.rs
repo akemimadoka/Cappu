@@ -148,27 +148,45 @@ impl Emitter<'_> {
                 "cp_require_reference(ctx, {returned}, {expected}, line, column);"
             ));
         }
-        for leaf in &function.contract {
-            let (input, conditions) = Self::ownership_path(
+        for param in &function.storage_params {
+            let Ty::MutRef(inner) = &function.params[*param].ty else {
+                unreachable!()
+            };
+            self.check_value(inner, &format!("(*v{})", function.params[*param].local));
+        }
+        for (index, leaf) in function.contract.iter().enumerate() {
+            let (input, mut conditions) = Self::ownership_path(
                 format!("v{}", function.params[leaf.param].local),
                 &leaf.path,
             );
+            let input_id = if leaf.borrowed {
+                conditions = vec![format!("cp_in_present{index}")];
+                format!("cp_in_id{index}")
+            } else {
+                format!("{input}.id")
+            };
             if !conditions.is_empty() {
                 self.line(format!("if ({}) {{", conditions.join(" && ")));
             }
             if !leaf.consumed.is_empty() {
                 self.line(format!(
-                    "cp_require_consumed(ctx, {input}.id, {}, line, column);",
+                    "cp_require_consumed(ctx, {input_id}, {}, line, column);",
                     self.cap_mask(&leaf.consumed)
                 ));
             }
             if let Some(output) = &leaf.output {
-                let (result, result_conditions) = Self::ownership_path(
-                    value
-                        .expect("preserved input has a return route")
-                        .to_owned(),
-                    output,
-                );
+                let (base, path) = match output {
+                    crate::ownership::Destination::Return(path) => (
+                        value
+                            .expect("preserved input has a return route")
+                            .to_owned(),
+                        path,
+                    ),
+                    crate::ownership::Destination::Storage { param, path } => {
+                        (format!("(*v{})", function.params[*param].local), path)
+                    }
+                };
+                let (result, result_conditions) = Self::ownership_path(base, path);
                 if !result_conditions.is_empty() {
                     self.line(format!("if (!({})) cp_fail(ctx, line, column, \"E4003\", \"preserved return path is absent\");", result_conditions.join(" && ")));
                 }
@@ -176,7 +194,7 @@ impl Emitter<'_> {
                     unreachable!()
                 };
                 self.line(format!(
-                    "cp_require_preserved(ctx, {input}.id, {result}.id, {}, {}, line, column);",
+                    "cp_require_preserved(ctx, {input_id}, {result}.id, {}, {}, line, column);",
                     quoted(&name),
                     self.cap_mask(&caps)
                 ));
@@ -210,6 +228,16 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
+            ExprKind::Replace { target, value } => {
+                let target = self.expression(target).unwrap();
+                let value = self.expression(value);
+                if !ty.has_storage() {
+                    return None;
+                }
+                let old = self.temporary(ty, &format!("(*{target})"));
+                self.line(format!("*{target} = {};", value.unwrap()));
+                Some(old)
+            }
             ExprKind::Borrow(_) | ExprKind::BorrowMut(_) => {
                 unreachable!("checked reference places")
             }
@@ -702,6 +730,29 @@ impl CheckedProgram {
                 if param.ty.has_storage() {
                     emitter.line(format!("(void)v{};", param.local));
                 }
+            }
+            for param in &function.storage_params {
+                let Ty::MutRef(inner) = &function.params[*param].ty else {
+                    unreachable!()
+                };
+                emitter.check_value(inner, &format!("(*v{})", function.params[*param].local));
+            }
+            for (index, leaf) in function
+                .contract
+                .iter()
+                .enumerate()
+                .filter(|(_, leaf)| leaf.borrowed)
+            {
+                let (input, conditions) = Emitter::ownership_path(
+                    format!("(*v{})", function.params[leaf.param].local),
+                    &leaf.path,
+                );
+                let present = if conditions.is_empty() {
+                    "1".to_owned()
+                } else {
+                    conditions.join(" && ")
+                };
+                emitter.line(format!("int cp_in_present{index} = {present};\nsize_t cp_in_id{index} = 0;\nif (cp_in_present{index}) cp_in_id{index} = {input}.id;\n(void)cp_in_id{index};"));
             }
             if let Some(body) = &function.body {
                 emitter.block(body);

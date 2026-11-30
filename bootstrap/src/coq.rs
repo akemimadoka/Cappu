@@ -40,7 +40,8 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
-            ExprKind::Borrow(_)
+            ExprKind::Replace { .. }
+            | ExprKind::Borrow(_)
             | ExprKind::BorrowMut(_)
             | ExprKind::Deref(_)
             | ExprKind::BorrowPlace { .. }
@@ -474,7 +475,8 @@ impl Lower<'_> {
                     }
                 },
                 Task::Eval(expr, frame) => match expr.kind {
-                    ExprKind::Borrow(_)
+                    ExprKind::Replace { .. }
+                    | ExprKind::Borrow(_)
                     | ExprKind::BorrowMut(_)
                     | ExprKind::Deref(_)
                     | ExprKind::BorrowPlace { .. }

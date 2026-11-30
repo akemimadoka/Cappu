@@ -1,0 +1,25 @@
+linear concept Live {}
+class Ticket {}
+extern fn optional() -> Option<Ticket +Live>;
+extern fn release(t: Ticket ~Live);
+
+fn exchange(p: &mut Option<Ticket +Live>, incoming: Option<Ticket +Live>) -> Option<Ticket +Live>
+ensures ownership {
+    return.Some <- p.Some;
+    p.Some <- incoming.Some;
+} {
+    return replace(p, incoming);
+}
+fn clean(value: Option<Ticket +Live>)
+ensures ownership { consume value.Some ~Live; } {
+    match value {
+        Some(t) => { release(t); },
+        None => {},
+    }
+}
+fn main() {
+    let mut slot = optional();
+    let old = exchange(&mut slot, optional());
+    clean(old);
+    clean(slot);
+}

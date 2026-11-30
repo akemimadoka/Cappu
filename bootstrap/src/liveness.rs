@@ -26,6 +26,10 @@ impl Liveness {
         self.after_expr.insert(key(expr), after.clone());
         let mut before = after;
         match &expr.kind {
+            ExprKind::Replace { target, value } => {
+                let next = self.expr(value, before);
+                before = self.expr(target, next);
+            }
             ExprKind::Read { local, .. }
             | ExprKind::ReadPlace { local, .. }
             | ExprKind::ReadRef { local, .. }

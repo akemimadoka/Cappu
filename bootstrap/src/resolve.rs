@@ -144,6 +144,23 @@ impl Resolver<'_> {
                         format!("local '{name}' is not callable"),
                     ));
                 }
+                if name == "replace" && !self.functions.contains_key(name) {
+                    if args.len() != 2 {
+                        return Err(Diagnostic::error(
+                            "E2001",
+                            expr.span,
+                            "replace expects an exclusive reference and a replacement value",
+                        ));
+                    }
+                    for arg in args.iter_mut() {
+                        self.expr(arg)?;
+                    }
+                    let mut args = std::mem::take(args);
+                    let value = Box::new(args.pop().unwrap());
+                    let target = Box::new(args.pop().unwrap());
+                    expr.kind = ExprKind::Replace { target, value };
+                    return Ok(());
+                }
                 let function = *self.functions.get(name).ok_or_else(|| {
                     Diagnostic::error("E1002", expr.span, format!("unknown function '{name}'"))
                 })?;
@@ -159,6 +176,7 @@ impl Resolver<'_> {
             ExprKind::Some(value) => self.expr(value)?,
             ExprKind::Unit | ExprKind::None => {}
             ExprKind::Read { .. }
+            | ExprKind::Replace { .. }
             | ExprKind::ReadPlace { .. }
             | ExprKind::Call { .. }
             | ExprKind::BorrowPlace { .. }

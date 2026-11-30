@@ -49,8 +49,12 @@ impl CheckedProgram {
             for leaf in &function.contract {
                 writeln!(
                     out,
-                    "; ownership param{} {:?} consume {:?} return {:?}",
-                    leaf.param, leaf.path, leaf.consumed, leaf.output
+                    "; ownership {}param{} {:?} consume {:?} output {:?}",
+                    if leaf.borrowed { "storage " } else { "" },
+                    leaf.param,
+                    leaf.path,
+                    leaf.consumed,
+                    leaf.output
                 )
                 .unwrap();
             }
@@ -64,6 +68,9 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
+        ExprKind::Replace { target, value } => {
+            format!("replace({}, {})", expression(target), expression(value))
+        }
         ExprKind::Borrow(_) | ExprKind::BorrowMut(_) => {
             unreachable!("resolved borrow")
         }

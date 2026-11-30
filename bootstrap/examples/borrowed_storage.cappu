@@ -1,0 +1,27 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(t: Ticket ~Live);
+struct Storage { slot: Ticket +Live, keep: Ticket +Live }
+
+fn exchange(storage: &mut Storage, incoming: Ticket +Live) -> Ticket +Live
+ensures ownership {
+    return <- storage.slot;
+    storage.slot <- incoming;
+} {
+    return replace(&mut storage.slot, incoming);
+}
+fn install(storage: &mut Storage, incoming: Ticket +Live) -> Ticket +Live
+ensures ownership {
+    return <- storage.slot;
+    storage.slot <- incoming;
+} {
+    return exchange(storage, incoming);
+}
+fn main() {
+    let mut storage = Storage { slot: issue(), keep: issue() };
+    let old = install(&mut storage, issue());
+    release(old);
+    release(storage.keep);
+    release(storage.slot);
+}

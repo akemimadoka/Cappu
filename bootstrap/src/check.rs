@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Env {
     slots: BTreeMap<usize, Option<ValueInfo>>,
+    storage: BTreeMap<usize, ValueInfo>,
     consumed: BTreeSet<(usize, String)>,
     absent: BTreeSet<usize>,
 }
@@ -29,6 +30,7 @@ struct Checker<'a> {
     return_source: Option<(usize, Vec<usize>)>,
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
+    storage_params: BTreeMap<usize, Ty>,
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
     loans: Vec<Reference>,
@@ -40,6 +42,73 @@ struct Checker<'a> {
 }
 
 impl Checker<'_> {
+    fn stored(&self, reference: &Reference, span: Span) -> Result<ValueInfo, Diagnostic> {
+        let root = if reference.indirect {
+            self.env.storage.get(&reference.local)
+        } else {
+            self.env
+                .slots
+                .get(&reference.local)
+                .and_then(Option::as_ref)
+        };
+        root.and_then(|root| root.projected(&reference.path))
+            .filter(ValueInfo::initialized)
+            .ok_or_else(|| {
+                Diagnostic::error(
+                    "E3001",
+                    span,
+                    "borrowed storage is unavailable or uninitialized",
+                )
+            })
+    }
+    fn write_stored(&mut self, reference: &Reference, value: ValueInfo) {
+        let root = if reference.indirect {
+            self.env.storage.get_mut(&reference.local)
+        } else {
+            self.env
+                .slots
+                .get_mut(&reference.local)
+                .and_then(Option::as_mut)
+        }
+        .expect("initialized storage");
+        root.replace(&reference.path, value);
+        root.forget_copy_facts();
+    }
+    fn complete_storage(
+        &self,
+        reference: &Reference,
+        expected: &Ty,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        if expected.copyable()
+            && reference.indirect
+            && !self.env.storage.contains_key(&reference.local)
+        {
+            return Ok(());
+        }
+        if !expected.copyable()
+            && reference.indirect
+            && !self.storage_params.contains_key(&reference.local)
+        {
+            if !expected.has_linear() {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "opaque affine borrowed storage needs a later complete-type interface",
+                ));
+            }
+            return Err(Diagnostic::error("E2011", span,
+                "whole-storage transfer requires an ownership summary for the enclosing borrowed parameter"));
+        }
+        let actual = self.stored(reference, span)?;
+        if !actual.ty.widened().same_shape(&expected.widened()) {
+            return Err(Diagnostic::error(
+                "E2001",
+                span,
+                "whole-storage transfer requires the complete referent type and capabilities",
+            ));
+        }
+        Ok(())
+    }
     fn canonical(&self, local: usize, path: &[usize], indirect: bool) -> Reference {
         if indirect {
             let root = self.env.slots[&local].as_ref().unwrap();
@@ -78,15 +147,21 @@ impl Checker<'_> {
         ids.iter().filter_map(|id| self.origins.get(id)).collect()
     }
     fn invalidate(&mut self, reference: &Reference) {
-        if self.types_only || reference.indirect || !reference.exclusive {
+        if self.types_only || !reference.exclusive {
             return;
         }
-        let root = self
-            .env
-            .slots
-            .get_mut(&reference.local)
-            .and_then(Option::as_mut)
-            .expect("borrowed owner");
+        if reference.indirect && !self.env.storage.contains_key(&reference.local) {
+            return;
+        }
+        let root = if reference.indirect {
+            self.env.storage.get_mut(&reference.local)
+        } else {
+            self.env
+                .slots
+                .get_mut(&reference.local)
+                .and_then(Option::as_mut)
+        }
+        .expect("borrowed owner");
         let mut selected = root.projected(&reference.path).expect("borrowed place");
         selected.forget_copy_facts();
         root.replace(&reference.path, selected);
@@ -175,6 +250,12 @@ impl Checker<'_> {
             let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &root.ty else {
                 unreachable!()
             };
+            if !self.types_only {
+                let reference = self.canonical(local, path, true);
+                if !reference.indirect || self.env.storage.contains_key(&reference.local) {
+                    return self.stored(&reference, span);
+                }
+            }
             let mut ty = inner.as_ref();
             for index in path {
                 let Ty::Record(record) = ty else {
@@ -400,6 +481,40 @@ impl Checker<'_> {
             }
         }
         let value = match &mut expr.kind {
+            ExprKind::Replace { target, value } => {
+                let before = self.loans.len();
+                let hint = self.hint(target);
+                let reference = self.expr(target, hint.as_ref())?;
+                let Ty::MutRef(inner) = &reference.ty else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        expr.span,
+                        "replace requires an exclusive reference",
+                    ));
+                };
+                let replacement = self.expr(value, Some(inner))?;
+                if inner.contains_reference() {
+                    return Err(Diagnostic::unsupported(
+                        expr.span,
+                        "replace of reference-bearing storage needs aggregate sources",
+                    ));
+                }
+                let result = if self.types_only {
+                    ValueInfo::new(*inner.clone())
+                } else {
+                    let source = reference.reference.as_ref().expect("reference provenance");
+                    self.complete_storage(source, inner, expr.span)?;
+                    if source.indirect && !self.env.storage.contains_key(&source.local) {
+                        ValueInfo::new(*inner.clone())
+                    } else {
+                        let old = self.stored(source, expr.span)?;
+                        self.write_stored(source, replacement);
+                        old
+                    }
+                };
+                self.loans.truncate(before);
+                result
+            }
             ExprKind::BorrowPlace {
                 local,
                 path,
@@ -779,11 +894,48 @@ impl Checker<'_> {
                     .zip(&signature.params)
                     .map(|(arg, param)| self.expr(arg, Some(&param.ty)))
                     .collect::<Result<Vec<_>, _>>()?;
+                if !self.types_only {
+                    for param in &signature.storage_params {
+                        let Ty::MutRef(inner) = &signature.params[*param].ty else {
+                            unreachable!()
+                        };
+                        self.complete_storage(
+                            values[*param].reference.as_ref().unwrap(),
+                            inner,
+                            expr.span,
+                        )?;
+                    }
+                }
+                let snapshots: Vec<_> = signature
+                    .contract
+                    .iter()
+                    .map(|leaf| {
+                        if self.types_only {
+                            return Ok(None);
+                        }
+                        let value = if leaf.borrowed {
+                            self.stored(values[leaf.param].reference.as_ref().unwrap(), expr.span)?
+                        } else {
+                            values[leaf.param].clone()
+                        };
+                        Ok(value.owned_projected(&leaf.path))
+                    })
+                    .collect::<Result<Vec<_>, Diagnostic>>()?;
                 let completed = self.loans.split_off(loans_before);
                 for loan in &completed {
                     self.invalidate(loan);
                 }
                 let mut result = ValueInfo::new(signature.result.clone());
+                let mut storage_outputs: BTreeMap<_, _> = signature
+                    .storage_params
+                    .iter()
+                    .map(|param| {
+                        let Ty::MutRef(inner) = &signature.params[*param].ty else {
+                            unreachable!()
+                        };
+                        (*param, ValueInfo::new(*inner.clone()))
+                    })
+                    .collect();
                 if let Some(source) = &signature.borrow_contract {
                     if !self.types_only {
                         let mut reference = values[source.param]
@@ -800,9 +952,13 @@ impl Checker<'_> {
                         result.reference = Some(reference);
                     }
                 }
-                for leaf in signature.contract.iter().filter(|_| !self.types_only) {
-                    let Some((mut value, present)) = values[leaf.param].owned_projected(&leaf.path)
-                    else {
+                for (leaf, snapshot) in signature
+                    .contract
+                    .iter()
+                    .zip(snapshots)
+                    .filter(|_| !self.types_only)
+                {
+                    let Some((mut value, present)) = snapshot else {
                         continue;
                     };
                     value.origin = value
@@ -815,7 +971,22 @@ impl Checker<'_> {
                     }
                     if let Some(output) = &leaf.output {
                         value.ty = leaf.remaining_ty();
-                        result.set_owned(output, value, present);
+                        match output {
+                            crate::ownership::Destination::Return(path) => {
+                                result.set_owned(path, value, present)
+                            }
+                            crate::ownership::Destination::Storage { param, path } => {
+                                storage_outputs
+                                    .get_mut(param)
+                                    .unwrap()
+                                    .set_owned(path, value, present)
+                            }
+                        }
+                    }
+                }
+                if !self.types_only {
+                    for (param, output) in storage_outputs {
+                        self.write_stored(values[param].reference.as_ref().unwrap(), output);
                     }
                 }
                 result
@@ -859,8 +1030,13 @@ impl Checker<'_> {
                 continue;
             }
             let routed = if let Some(output) = &leaf.output {
-                result
-                    .and_then(|value| value.owned_projected(output))
+                let (base, path) = match output {
+                    crate::ownership::Destination::Return(path) => (result, path),
+                    crate::ownership::Destination::Storage { param, path } => {
+                        (self.env.storage.get(param), path)
+                    }
+                };
+                base.and_then(|value| value.owned_projected(path))
                     .is_some_and(|(value, _)| {
                         value.origin == Some(origin) && value.ty == leaf.remaining_ty()
                     })
@@ -873,6 +1049,20 @@ impl Checker<'_> {
             if !routed || !consumed {
                 return Err(Diagnostic::error("E3004", span,
                     "owned input must fulfill its declared consumption or exact original-identity return route"));
+            }
+        }
+        for (local, ty) in &self.storage_params {
+            if !self
+                .env
+                .storage
+                .get(local)
+                .is_some_and(|value| value.initialized() && value.ty.fits(ty))
+            {
+                return Err(Diagnostic::error(
+                    "E3011",
+                    span,
+                    "borrowed storage must return initialized with its fixed storage type",
+                ));
             }
         }
         Ok(())
@@ -922,6 +1112,18 @@ impl Checker<'_> {
                 )
             })?;
             joined.slots.insert(*local, value);
+        }
+        for (local, left) in &a.storage {
+            let right = &b.storage[local];
+            let Some(Some(value)) = ValueInfo::join_slot(&Some(left.clone()), &Some(right.clone()))
+            else {
+                return Err(Diagnostic::error(
+                    "E3003",
+                    span,
+                    "branches disagree about borrowed storage identities",
+                ));
+            };
+            joined.storage.insert(*local, value);
         }
         Ok(joined)
     }
@@ -1055,15 +1257,11 @@ impl Checker<'_> {
                 // a Copy replacement; the target must still exist afterwards.
                 self.selected(*local, path, *indirect, stmt.span)?;
                 self.access(*local, path, *indirect, true, stmt.span)?;
-                if !*indirect {
-                    let root = self
-                        .env
-                        .slots
-                        .get_mut(local)
-                        .and_then(Option::as_mut)
-                        .unwrap();
-                    root.replace(path, ValueInfo::new(storage.widened()));
-                    root.forget_copy_facts();
+                if !self.types_only {
+                    let reference = self.canonical(*local, path, *indirect);
+                    if !reference.indirect || self.env.storage.contains_key(&reference.local) {
+                        self.write_stored(&reference, ValueInfo::new(storage.widened()));
+                    }
                 }
             }
             StmtKind::AssignName { .. } | StmtKind::AssignPlace { .. } => {
@@ -1250,16 +1448,37 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                 .insert(param.local, Some(ValueInfo::new(param.ty.clone())));
         }
         for (origin, leaf) in function.contract.iter().enumerate() {
-            env.slots
-                .get_mut(&function.params[leaf.param].local)
-                .unwrap()
-                .as_mut()
-                .unwrap()
-                .set_owned(
-                    &leaf.path,
-                    ValueInfo::with_origin(leaf.ty.clone(), Some(origin)),
-                    false,
-                );
+            if leaf.borrowed {
+                let local = function.params[leaf.param].local;
+                let Ty::MutRef(inner) = &function.params[leaf.param].ty else {
+                    unreachable!()
+                };
+                env.storage
+                    .entry(local)
+                    .or_insert_with(|| ValueInfo::new(*inner.clone()))
+                    .set_owned(
+                        &leaf.path,
+                        ValueInfo::with_origin(leaf.ty.clone(), Some(origin)),
+                        false,
+                    );
+            } else {
+                env.slots
+                    .get_mut(&function.params[leaf.param].local)
+                    .unwrap()
+                    .as_mut()
+                    .unwrap()
+                    .set_owned(
+                        &leaf.path,
+                        ValueInfo::with_origin(leaf.ty.clone(), Some(origin)),
+                        false,
+                    );
+            }
+        }
+        let mut contract = function.contract.clone();
+        for leaf in &mut contract {
+            if let Some(crate::ownership::Destination::Storage { param, .. }) = &mut leaf.output {
+                *param = function.params[*param].local;
+            }
         }
         let mut checker = Checker {
             signatures: &signatures,
@@ -1269,7 +1488,17 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                 .as_ref()
                 .map(|source| (function.params[source.param].local, source.path.clone())),
             locals: &function.locals,
-            contract: &function.contract,
+            contract: &contract,
+            storage_params: function
+                .storage_params
+                .iter()
+                .map(|param| {
+                    let Ty::MutRef(inner) = &function.params[*param].ty else {
+                        unreachable!()
+                    };
+                    (function.params[*param].local, *inner.clone())
+                })
+                .collect(),
             mutable_storage: BTreeMap::new(),
             types_only: true,
             loans: Vec::new(),

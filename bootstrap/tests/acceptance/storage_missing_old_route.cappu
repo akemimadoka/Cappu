@@ -1,0 +1,6 @@
+linear concept Live {}
+class Ticket {}
+fn install(slot: &mut Ticket +Live, incoming: Ticket +Live)
+ensures ownership { slot <- incoming; } {
+    let old = replace(slot, incoming);
+}

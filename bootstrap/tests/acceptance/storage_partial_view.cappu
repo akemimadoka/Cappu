@@ -1,0 +1,9 @@
+linear concept Live {}
+class Ticket {}
+fn exchange(slot: &mut Ticket +Live, incoming: Ticket +Live) -> Ticket +Live
+ensures ownership { return <- slot; slot <- incoming; } {
+    return replace(slot, incoming);
+}
+fn partial_view(slot: &mut Ticket +Live, incoming: Ticket +Live) -> Ticket +Live {
+    return exchange(slot, incoming);
+}
