@@ -1,21 +1,22 @@
 use crate::{
     scalar::{IntTy, UnaryOp},
     syntax::*,
+    value_info::ValueInfo,
     Diagnostic,
 };
 use std::collections::{BTreeMap, BTreeSet};
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct ValueInfo {
-    ty: Ty,
-    origin: Option<usize>,
-}
 
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Env {
     slots: BTreeMap<usize, Option<ValueInfo>>,
     consumed: BTreeSet<usize>,
     absent: BTreeSet<usize>,
+}
+
+struct Place {
+    local: usize,
+    path: Vec<usize>,
+    spans: Vec<Span>,
 }
 
 struct Checker<'a> {
@@ -38,6 +39,13 @@ impl Checker<'_> {
                 };
                 Some(record.projected_type(record.projections.get(name)?).clone())
             }
+            ExprKind::ReadPlace { local, path, .. } => self
+                .env
+                .slots
+                .get(local)?
+                .as_ref()?
+                .projected(path)
+                .map(|value| value.ty),
             ExprKind::Read { local, .. } => {
                 self.env.slots.get(local)?.as_ref().map(|v| v.ty.clone())
             }
@@ -71,7 +79,7 @@ impl Checker<'_> {
         Ok(value)
     }
     fn drop_value(&self, value: &ValueInfo, span: Span, name: &str) -> Result<(), Diagnostic> {
-        if value.ty.droppable() {
+        if value.droppable() {
             Ok(())
         } else {
             Err(Diagnostic::error(
@@ -84,17 +92,95 @@ impl Checker<'_> {
             ))
         }
     }
+    fn place(&self, expr: &Expr) -> Result<Option<Place>, Diagnostic> {
+        match &expr.kind {
+            ExprKind::Read { local, .. } => Ok(Some(Place {
+                local: *local,
+                path: Vec::new(),
+                spans: vec![expr.span],
+            })),
+            ExprKind::Field { value, name, .. } => {
+                let Some(mut place) = self.place(value)? else {
+                    return Ok(None);
+                };
+                let root = self
+                    .env
+                    .slots
+                    .get(&place.local)
+                    .and_then(Option::as_ref)
+                    .ok_or_else(|| {
+                        Diagnostic::error("E3001", expr.span, "field access after whole-value move")
+                    })?;
+                let mut ty = &root.ty;
+                for index in &place.path {
+                    let Ty::Record(record) = ty else {
+                        unreachable!()
+                    };
+                    ty = &record.fields[*index].ty;
+                }
+                let Ty::Record(record) = ty else {
+                    return Err(Diagnostic::error(
+                        "E2008",
+                        expr.span,
+                        "field access requires a record",
+                    ));
+                };
+                let extension = record.projections.get(name).ok_or_else(|| {
+                    Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
+                })?;
+                place.path.extend(extension);
+                place.spans.push(expr.span);
+                Ok(Some(place))
+            }
+            _ => Ok(None),
+        }
+    }
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
+        if matches!(expr.kind, ExprKind::Field { .. }) {
+            if let Some(mut place) = self.place(expr)? {
+                place.spans.pop();
+                place.spans.reverse();
+                expr.kind = ExprKind::ReadPlace {
+                    local: place.local,
+                    path: place.path,
+                    copy: false,
+                    base_spans: place.spans,
+                };
+            }
+        }
         let value = match &mut expr.kind {
+            ExprKind::ReadPlace {
+                local, path, copy, ..
+            } => {
+                let root = self
+                    .env
+                    .slots
+                    .get_mut(local)
+                    .and_then(Option::as_mut)
+                    .ok_or_else(|| {
+                        Diagnostic::error("E3001", expr.span, "field access after whole-value move")
+                    })?;
+                let selected = root
+                    .projected(path)
+                    .filter(ValueInfo::initialized)
+                    .ok_or_else(|| {
+                        Diagnostic::error(
+                            "E3001",
+                            expr.span,
+                            "field was moved or contains moved members",
+                        )
+                    })?;
+                *copy = selected.ty.copyable();
+                if !*copy {
+                    root.take(path).expect("initialized place")
+                } else {
+                    selected
+                }
+            }
             ExprKind::Construct { .. } => unreachable!("resolved record"),
             ExprKind::Record { record, fields } => {
-                if !record.copyable {
-                    return Err(Diagnostic::unsupported(
-                        expr.span,
-                        "non-Copy record construction needs partial-place ownership support",
-                    ));
-                }
                 let mut seen = BTreeSet::new();
+                let mut members = BTreeMap::new();
                 for (name, value) in fields {
                     if !seen.insert(name.clone()) {
                         return Err(Diagnostic::error(
@@ -103,10 +189,11 @@ impl Checker<'_> {
                             format!("duplicate constructor field '{name}'"),
                         ));
                     }
-                    let field = record
+                    let (index, field) = record
                         .fields
                         .iter()
-                        .find(|field| field.name == *name)
+                        .enumerate()
+                        .find(|(_, field)| field.name == *name)
                         .ok_or_else(|| {
                             Diagnostic::error(
                                 "E2008",
@@ -114,7 +201,7 @@ impl Checker<'_> {
                                 format!("unknown constructor field '{name}'"),
                             )
                         })?;
-                    self.expr(value, Some(&field.ty))?;
+                    members.insert(index, Some(self.expr(value, Some(&field.ty))?));
                 }
                 if seen.len() != record.fields.len() {
                     return Err(Diagnostic::error(
@@ -123,14 +210,11 @@ impl Checker<'_> {
                         "missing constructor fields",
                     ));
                 }
-                ValueInfo {
-                    ty: Ty::Record(record.clone()),
-                    origin: None,
-                }
+                ValueInfo::record(record.clone(), members)
             }
             ExprKind::Field { value, name, path } => {
-                let value = self.expr(value, None)?;
-                let Ty::Record(record) = value.ty else {
+                let mut value = self.expr(value, None)?;
+                let Ty::Record(record) = &value.ty else {
                     return Err(Diagnostic::error(
                         "E2008",
                         expr.span,
@@ -140,19 +224,12 @@ impl Checker<'_> {
                 *path = record.projections.get(name).cloned().ok_or_else(|| {
                     Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
                 })?;
-                ValueInfo {
-                    ty: record.projected_type(path).clone(),
-                    origin: None,
-                }
+                let selected = value.take(path).expect("initialized temporary field");
+                self.drop_value(&value, expr.span, "remaining temporary fields")?;
+                selected
             }
-            ExprKind::Unit => ValueInfo {
-                ty: Ty::Unit,
-                origin: None,
-            },
-            ExprKind::Boolean(_) => ValueInfo {
-                ty: Ty::Bool,
-                origin: None,
-            },
+            ExprKind::Unit => ValueInfo::new(Ty::Unit),
+            ExprKind::Boolean(_) => ValueInfo::new(Ty::Bool),
             ExprKind::Integer { value, suffix } => {
                 let kind = suffix
                     .or_else(|| match expected {
@@ -167,10 +244,7 @@ impl Checker<'_> {
                         format!("literal {value} is outside {kind}"),
                     ));
                 }
-                ValueInfo {
-                    ty: Ty::Int(kind),
-                    origin: None,
-                }
+                ValueInfo::new(Ty::Int(kind))
             }
             ExprKind::Unary { op, value } => {
                 let hint = if *op == UnaryOp::Not {
@@ -231,14 +305,11 @@ impl Checker<'_> {
                         "operator requires compatible scalar operands",
                     ));
                 }
-                ValueInfo {
-                    ty: if op.comparison() || op.logical() {
-                        Ty::Bool
-                    } else {
-                        right.ty
-                    },
-                    origin: None,
-                }
+                ValueInfo::new(if op.comparison() || op.logical() {
+                    Ty::Bool
+                } else {
+                    right.ty
+                })
             }
             ExprKind::Read { local, copy } => {
                 let value = self
@@ -254,6 +325,13 @@ impl Checker<'_> {
                             format!("'{}' was already moved", self.locals[*local].0),
                         )
                     })?;
+                if !value.initialized() {
+                    return Err(Diagnostic::error(
+                        "E3001",
+                        expr.span,
+                        "cannot read a whole value with moved fields",
+                    ));
+                }
                 let is_copy = value.ty.copyable();
                 *copy = Some(is_copy);
                 if !is_copy {
@@ -267,10 +345,7 @@ impl Checker<'_> {
                     _ => None,
                 };
                 let value = self.expr(inner, hint)?;
-                ValueInfo {
-                    ty: Ty::Option(Box::new(value.ty), Cases::SOME),
-                    origin: value.origin,
-                }
+                ValueInfo::some(value)
             }
             ExprKind::None => {
                 let inner = match expected {
@@ -283,10 +358,7 @@ impl Checker<'_> {
                         ))
                     }
                 };
-                ValueInfo {
-                    ty: Ty::Option(inner, Cases::NONE),
-                    origin: None,
-                }
+                ValueInfo::new(Ty::Option(inner, Cases::NONE))
             }
             ExprKind::Call { function, args } => {
                 let signature = &self.signatures[*function];
@@ -317,14 +389,14 @@ impl Checker<'_> {
                         forwards_resource = value.ty.must_hold_linear();
                     }
                 }
-                ValueInfo {
-                    ty: if forwards_resource {
+                ValueInfo::with_origin(
+                    if forwards_resource {
                         signature.result.present()
                     } else {
                         signature.result.clone()
                     },
-                    origin: forwarded,
-                }
+                    forwarded,
+                )
             }
             ExprKind::Name(_) | ExprKind::CallName { .. } => {
                 unreachable!("name resolution must precede checking")
@@ -372,21 +444,17 @@ impl Checker<'_> {
             if left == right {
                 continue;
             }
-            match (left, right) {
-                (Some(value), None) | (None, Some(value)) if value.ty.droppable() => {
-                    joined.slots.insert(*local, None);
-                }
-                _ => {
-                    return Err(Diagnostic::error(
-                        "E3003",
-                        span,
-                        format!(
-                            "branches disagree about ownership of '{}'",
-                            self.locals[*local].0
-                        ),
-                    ))
-                }
-            }
+            let value = ValueInfo::join_slot(left, right).ok_or_else(|| {
+                Diagnostic::error(
+                    "E3003",
+                    span,
+                    format!(
+                        "branches disagree about ownership of '{}'",
+                        self.locals[*local].0
+                    ),
+                )
+            })?;
+            joined.slots.insert(*local, value);
         }
         Ok(joined)
     }
@@ -436,7 +504,7 @@ impl Checker<'_> {
                             "mutable owning values require the later place/borrow implementation",
                         ));
                     }
-                    value.ty = value.ty.widened();
+                    value = ValueInfo::new(value.ty.widened());
                     self.mutable_storage.insert(*local, value.ty.clone());
                 }
                 if name == "_" {
@@ -449,11 +517,11 @@ impl Checker<'_> {
                 let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
                     Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
                 })?;
-                let mut replacement = self.expr(value, Some(&storage))?;
+                self.expr(value, Some(&storage))?;
                 if let Some(old) = self.env.slots.get(local).and_then(Option::as_ref) {
                     self.drop_value(old, stmt.span, "old assignment value")?;
                 }
-                replacement.ty = storage;
+                let replacement = ValueInfo::new(storage);
                 self.env.slots.insert(*local, Some(replacement));
             }
             StmtKind::AssignName { .. } => unreachable!("resolved assignment"),
@@ -511,8 +579,8 @@ impl Checker<'_> {
             StmtKind::Block(body) => return self.block(body),
             StmtKind::Match { value, arms } => {
                 let value = self.expr(value, None)?;
-                let (inner, cases) = match value.ty {
-                    Ty::Option(inner, cases) => (*inner, cases),
+                let cases = match &value.ty {
+                    Ty::Option(_, cases) => *cases,
                     other => {
                         return Err(Diagnostic::error(
                             "E2001",
@@ -540,10 +608,7 @@ impl Checker<'_> {
                         self.env = original.clone();
                         let mut payload_local = None;
                         if tag == 1 {
-                            let payload = ValueInfo {
-                                ty: inner.clone(),
-                                origin: value.origin,
-                            };
+                            let payload = value.payload();
                             if let Pattern::Some {
                                 name: Some(_),
                                 local,
@@ -607,11 +672,11 @@ fn contains_noncopy_record(ty: &Ty) -> bool {
 
 pub(crate) fn validate_signatures(program: &Program) -> Result<(), Diagnostic> {
     for function in &program.functions {
-        for ty in std::iter::once(&function.result).chain(function.params.iter().map(|p| &p.ty)) {
-            if contains_noncopy_record(ty) {
+        for param in &function.params {
+            if contains_noncopy_record(&param.ty) && param.ty.has_linear() {
                 return Err(Diagnostic::unsupported(
                     function.span,
-                    "non-Copy aggregate signatures need partial-place ownership support",
+                    "linear aggregate inputs need public per-field identity routes",
                 ));
             }
         }
@@ -678,10 +743,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             };
             env.slots.insert(
                 param.local,
-                Some(ValueInfo {
-                    ty: param.ty.clone(),
-                    origin,
-                }),
+                Some(ValueInfo::with_origin(param.ty.clone(), origin)),
             );
         }
         let mut checker = Checker {

@@ -73,6 +73,7 @@ python formal/verify_bootstrap.py
 | --- | --- |
 | [syntax.rs](src/syntax.rs) | 带位置的 token、源码结构和解析器 |
 | [resolve.rs](src/resolve.rs) | 类型 / 能力类别、词法局部、函数调用解析与调用图检查 |
+| [value_info.rs](src/value_info.rs) | 按需字段状态、部分移动、构造 / 可选载荷与逐字段汇合 |
 | [check.rs](src/check.rs) | 移动、清理、变体可达性、分支汇合和输入核销承诺 |
 | [ir.rs](src/ir.rs) | 已检查程序与可审阅 IR；emit_ir 返回 Result，保留工具失败诊断 |
 | [records.rs](src/records.rs) | 透明别名、共享规范形状、子对象与字段路径 |
@@ -91,4 +92,4 @@ python formal/verify_bootstrap.py
 | [coq_projection.rs](tests/coq_projection.rs) | 投影命令、未过滤的错误程序与范围边界 |
 | [native.rs](tests/native.rs) | 真实 C11 编译与执行、解释器对照、独立产物及失败路径 |
 
-标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；拥有 / 可选参数保持已实现，见 [owned_calls.rs](tests/owned_calls.rs)；Copy 结构与真实子对象布局已接入，见 [records.rs](tests/records.rs)；部分移动和聚合能力路由仍在后续队列。
+标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；拥有 / 可选参数保持已实现，见 [owned_calls.rs](tests/owned_calls.rs)；闭合结构与真实子对象布局已接入，见 [records.rs](tests/records.rs)；带资源字段的部分移动、剩余字段清理及 M1 综合轨迹见 [partial_records.rs](tests/partial_records.rs)。聚合输入身份路由、嵌套核销及部分能力跃迁仍在 R05 队列。Rust API 的 Value::Record 字段现为 Option<Value>，None 表示内部已移动槽；正常返回的记录必须全部初始化，JSON 形状保持普通字段对象。

@@ -94,6 +94,25 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
+            ExprKind::ReadPlace {
+                local,
+                path,
+                base_spans,
+                ..
+            } => {
+                for span in base_spans {
+                    self.tick(*span);
+                }
+                if !ty.has_storage() {
+                    None
+                } else {
+                    let suffix = path
+                        .iter()
+                        .map(|index| format!(".f{index}"))
+                        .collect::<String>();
+                    Some(self.temporary(ty, &format!("v{local}{suffix}")))
+                }
+            }
             ExprKind::Construct { .. } => unreachable!(),
             ExprKind::Record { record, fields } => {
                 let mut values = BTreeMap::new();

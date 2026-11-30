@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "profile": "M1",
-  "implementation_status": "planned",
+  "implementation_status": "fixtures_integrated",
   "cases": [
     {
       "name": "m1_pipeline",
@@ -157,5 +157,10 @@
         "release": "consume"
       }
     }
+  ],
+  "remaining_scope": [
+    "aggregate input identity routes",
+    "nested consumption positions",
+    "partial capability transitions"
   ]
 }

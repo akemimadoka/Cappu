@@ -13,6 +13,7 @@ mod resolve;
 pub mod runtime;
 mod scalar;
 mod syntax;
+mod value_info;
 
 pub use coq::emit_coq;
 pub use ir::CheckedProgram;

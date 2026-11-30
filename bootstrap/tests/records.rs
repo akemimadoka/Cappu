@@ -201,7 +201,7 @@ fn main() -> Padded { return Padded { flag: true, number: 7 }; }";
 }
 
 #[test]
-fn record_proofs_and_noncopy_places_remain_explicit_scope_boundaries() {
+fn record_proofs_remain_outside_the_projection_while_field_leaks_are_rejected() {
     assert_eq!(
         emit_coq(
             "struct Empty {} fn main() -> Empty { return Empty {}; }",
@@ -214,8 +214,8 @@ fn record_proofs_and_noncopy_places_remain_explicit_scope_boundaries() {
     assert_eq!(
         compile(include_str!("m1/field_leak.cappu"))
             .unwrap_err()
-            .category,
-        Category::Unsupported
+            .code,
+        "E3002"
     );
 }
 

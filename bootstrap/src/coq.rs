@@ -40,7 +40,10 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
-            ExprKind::Construct { .. } | ExprKind::Record { .. } | ExprKind::Field { .. } => {
+            ExprKind::Construct { .. }
+            | ExprKind::Record { .. }
+            | ExprKind::Field { .. }
+            | ExprKind::ReadPlace { .. } => {
                 return Err(outside(expr.span, "records are outside this projection"))
             }
             ExprKind::Boolean(_)
@@ -465,7 +468,8 @@ impl Lower<'_> {
                 Task::Eval(expr, frame) => match expr.kind {
                     ExprKind::Construct { .. }
                     | ExprKind::Record { .. }
-                    | ExprKind::Field { .. } => {
+                    | ExprKind::Field { .. }
+                    | ExprKind::ReadPlace { .. } => {
                         return Err(outside(expr.span, "records are outside this projection"))
                     }
                     ExprKind::Boolean(_)

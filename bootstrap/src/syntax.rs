@@ -317,6 +317,12 @@ pub enum ExprKind {
         name: String,
         path: Vec<usize>,
     },
+    ReadPlace {
+        local: usize,
+        path: Vec<usize>,
+        copy: bool,
+        base_spans: Vec<Span>,
+    },
     Unit,
     Boolean(bool),
     Integer {

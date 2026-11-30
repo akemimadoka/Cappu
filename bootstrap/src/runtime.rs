@@ -33,7 +33,7 @@ impl Default for Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Unit,
-    Record(Vec<(String, Value)>),
+    Record(Vec<(String, Option<Value>)>),
     Boolean(bool),
     Integer(i128, IntTy),
     None,
@@ -42,9 +42,56 @@ pub enum Value {
 }
 
 impl Value {
+    fn initialized(&self) -> bool {
+        match self {
+            Self::Record(fields) => fields
+                .iter()
+                .all(|(_, value)| value.as_ref().is_some_and(Self::initialized)),
+            Self::Some(inner) => inner.initialized(),
+            _ => true,
+        }
+    }
+    fn read_place(
+        slot: &mut Option<Self>,
+        path: &[usize],
+        copy: bool,
+        span: Span,
+    ) -> Result<Self, Diagnostic> {
+        let mut slot = slot;
+        for index in path {
+            let Some(Self::Record(fields)) = slot else {
+                return Err(Diagnostic::runtime(
+                    "E4003",
+                    span,
+                    "projection from a moved place",
+                ));
+            };
+            slot = &mut fields[*index].1;
+        }
+        let value = slot
+            .as_ref()
+            .filter(|value| value.initialized())
+            .ok_or_else(|| {
+                Diagnostic::runtime("E4003", span, "read from an uninitialized place")
+            })?;
+        if copy {
+            if !value.copyable() {
+                return Err(Diagnostic::runtime(
+                    "E4003",
+                    span,
+                    "runtime attempted to copy a resource",
+                ));
+            }
+            Ok(value.clone())
+        } else {
+            Ok(slot.take().unwrap())
+        }
+    }
     fn copyable(&self) -> bool {
         match self {
-            Self::Record(fields) => fields.iter().all(|(_, value)| value.copyable()),
+            Self::Record(fields) => fields
+                .iter()
+                .all(|(_, value)| value.as_ref().is_some_and(Self::copyable)),
             Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Some(value) => value.copyable(),
             Self::Resource(_) => false,
@@ -52,7 +99,10 @@ impl Value {
     }
     fn resources(&self, out: &mut Vec<usize>) {
         match self {
-            Self::Record(fields) => fields.iter().for_each(|(_, value)| value.resources(out)),
+            Self::Record(fields) => fields
+                .iter()
+                .filter_map(|(_, value)| value.as_ref())
+                .for_each(|value| value.resources(out)),
             Self::Resource(id) => out.push(*id),
             Self::Some(value) => value.resources(out),
             _ => {}
@@ -100,7 +150,11 @@ impl Outcome {
                     "{{{}}}",
                     fields
                         .iter()
-                        .map(|(name, value)| format!("{}:{}", quoted(name), render_value(value)))
+                        .map(|(name, value)| format!(
+                            "{}:{}",
+                            quoted(name),
+                            render_value(value.as_ref().expect("initialized returned field"))
+                        ))
                         .collect::<Vec<_>>()
                         .join(",")
                 ),
@@ -228,7 +282,10 @@ impl<'a> Vm<'a> {
                         .iter()
                         .zip(&record.fields)
                         .all(|((name, value), field)| {
-                            *name == field.name && self.fits(value, &field.ty)
+                            *name == field.name
+                                && value
+                                    .as_ref()
+                                    .is_some_and(|value| self.fits(value, &field.ty))
                         })
             }
             (Value::Unit, Ty::Unit) => true,
@@ -358,6 +415,18 @@ impl<'a> Vm<'a> {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
+                        ExprKind::ReadPlace {
+                            local,
+                            path,
+                            copy,
+                            base_spans,
+                        } => {
+                            for span in base_spans {
+                                self.tick(*span)?;
+                            }
+                            let slot = &mut frames.last_mut().unwrap().slots[*local];
+                            values.push(Value::read_place(slot, path, *copy, expr.span)?);
+                        }
                         ExprKind::Construct { .. } => unreachable!(),
                         ExprKind::Record { record, fields } => {
                             tasks.push(Task::BuildRecord(record, fields));
@@ -390,39 +459,14 @@ impl<'a> Vm<'a> {
                         }
                         ExprKind::Read { local, copy } => {
                             let slot = &mut frames.last_mut().unwrap().slots[*local];
-                            let value = match copy {
-                                Some(true) => {
-                                    let value = slot.as_ref().ok_or_else(|| {
-                                        Diagnostic::runtime(
-                                            "E4003",
-                                            expr.span,
-                                            "copy from a moved local",
-                                        )
-                                    })?;
-                                    if !value.copyable() {
-                                        return Err(Diagnostic::runtime(
-                                            "E4003",
-                                            expr.span,
-                                            "runtime attempted to copy a resource",
-                                        ));
-                                    }
-                                    value.clone()
-                                }
-                                Some(false) => slot.take().ok_or_else(|| {
-                                    Diagnostic::runtime(
-                                        "E4003",
-                                        expr.span,
-                                        "move from a moved local",
-                                    )
-                                })?,
-                                None => {
-                                    return Err(Diagnostic::runtime(
-                                        "E4003",
-                                        expr.span,
-                                        "executed an unchecked, unreachable expression",
-                                    ))
-                                }
-                            };
+                            let copy = copy.ok_or_else(|| {
+                                Diagnostic::runtime(
+                                    "E4003",
+                                    expr.span,
+                                    "executed an unchecked, unreachable expression",
+                                )
+                            })?;
+                            let value = Value::read_place(slot, &[], copy, expr.span)?;
                             values.push(value);
                         }
                         ExprKind::Call { function, args } => {
@@ -447,7 +491,7 @@ impl<'a> Vm<'a> {
                                 .iter()
                                 .position(|(name, _)| *name == field.name)
                                 .unwrap();
-                            (field.name.clone(), inputs[index].take().unwrap())
+                            (field.name.clone(), inputs[index].take())
                         })
                         .collect();
                     values.push(Value::Record(result));
@@ -461,8 +505,8 @@ impl<'a> Vm<'a> {
                         let mut selected = None;
                         for (field, (_, value)) in fields.into_iter().enumerate() {
                             if field == *index {
-                                selected = Some(value);
-                            } else {
+                                selected = value;
+                            } else if let Some(value) = value {
                                 self.discard(value, span)?;
                             }
                         }

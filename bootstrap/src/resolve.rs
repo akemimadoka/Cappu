@@ -145,7 +145,9 @@ impl Resolver<'_> {
             }
             ExprKind::Some(value) => self.expr(value)?,
             ExprKind::Unit | ExprKind::None => {}
-            ExprKind::Read { .. } | ExprKind::Call { .. } => unreachable!(),
+            ExprKind::Read { .. } | ExprKind::ReadPlace { .. } | ExprKind::Call { .. } => {
+                unreachable!()
+            }
         }
         Ok(())
     }

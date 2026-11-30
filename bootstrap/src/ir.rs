@@ -48,6 +48,15 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
+        ExprKind::ReadPlace {
+            local, path, copy, ..
+        } => format!(
+            "{} %{local}{}",
+            if *copy { "copy" } else { "move" },
+            path.iter()
+                .map(|index| format!(".f{index}"))
+                .collect::<String>()
+        ),
         ExprKind::Construct { .. } => unreachable!(),
         ExprKind::Record { record, fields } => format!(
             "{} {{ {} }}",

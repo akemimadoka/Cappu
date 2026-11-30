@@ -19,6 +19,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "bootstrap" / "acceptance.json"
+M1_MANIFEST = ROOT / "bootstrap" / "m1-cases.json"
 
 
 class Failure(Exception):
@@ -71,10 +72,13 @@ class Recorder:
 
 
 def native_acceptance(recorder, binary, cc):
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    cases = []
+    for path in (MANIFEST, M1_MANIFEST):
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        cases.extend(manifest["cases"])
     records = []
     names = set()
-    for case in manifest["cases"]:
+    for case in cases:
         name = case["name"]
         if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in names:
             raise Failure("manifest_error", f"invalid or duplicate fixture name: {name}")
@@ -143,6 +147,7 @@ def verify(directory, timeout=600):
     cc = os.environ.get("CC", "gcc" if os.name == "nt" else "cc")
     report = {"schema": 1, "started_utc": datetime.now(timezone.utc).isoformat(),
               "status": "incomplete", "manifest_sha256": digest(MANIFEST),
+              "m1_manifest_sha256": digest(M1_MANIFEST),
               "stages": [], "commands": recorder.commands}
     try:
         tools = ["cargo", "rustc", "coqc", "coqchk", cc]
