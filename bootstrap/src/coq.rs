@@ -2,7 +2,7 @@
 //! This module never asks the bootstrap ownership checker for its verdict.
 
 use crate::{
-    check, resolve,
+    resolve,
     runtime::{validate_bindings, HostOp},
     syntax::*,
     Diagnostic,
@@ -702,8 +702,17 @@ pub fn emit_coq(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Str
 }
 fn emit_coq_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<String, Diagnostic> {
     let mut program = parse(source)?;
+    if let Some(function) = program
+        .functions
+        .iter()
+        .find(|function| function.ownership.is_some())
+    {
+        return Err(outside(
+            function.span,
+            "explicit ownership summaries are outside this projection",
+        ));
+    }
     resolve::resolve(&mut program)?;
-    check::validate_signatures(&program)?;
     validate_bindings(&program, bindings)?;
     let mut resource = None;
     let mut all_shapes = Vec::new();

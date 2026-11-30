@@ -1,8 +1,14 @@
 //! Flow-sensitive owned values. Constructors retain actual member states;
 //! otherwise unobserved members keep their declared, initialized state lazily.
 //! Shared type DAGs never become eagerly expanded ownership trees.
-use crate::syntax::{Cases, RecordTy, Ty};
-use std::{collections::BTreeMap, sync::Arc};
+use crate::{
+    ownership::Step,
+    syntax::{Cases, RecordTy, Ty},
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 enum Content {
@@ -53,6 +59,70 @@ impl ValueInfo {
             Content::Declared => Self::with_origin(*inner.clone(), self.origin),
             Content::Fields(_) => unreachable!(),
         }
+    }
+    pub fn owned_projected(&self, path: &[Step]) -> Option<(Self, bool)> {
+        let Some((step, tail)) = path.split_first() else {
+            return Some((self.clone(), true));
+        };
+        match step {
+            Step::Field(index) => self.field(*index)?.owned_projected(tail),
+            Step::Some => {
+                let Ty::Option(_, cases) = &self.ty else {
+                    unreachable!("checked ownership path")
+                };
+                if !cases.some() {
+                    return None;
+                }
+                let (value, present) = self.payload().owned_projected(tail)?;
+                Some((value, present && cases.0 == Cases::SOME.0))
+            }
+        }
+    }
+    pub fn set_owned(&mut self, path: &[Step], value: Self, present: bool) {
+        let Some((step, tail)) = path.split_first() else {
+            *self = value;
+            return;
+        };
+        match step {
+            Step::Some => {
+                let mut payload = self.payload();
+                payload.set_owned(tail, value, present);
+                if present {
+                    let Ty::Option(_, cases) = &mut self.ty else {
+                        unreachable!()
+                    };
+                    *cases = Cases::SOME;
+                }
+                self.content = Content::Payload(Box::new(payload));
+            }
+            Step::Field(index) => {
+                let mut field = self.field(*index).expect("initialized input field");
+                field.set_owned(tail, value, present);
+                if !matches!(self.content, Content::Fields(_)) {
+                    self.content = Content::Fields(BTreeMap::new());
+                }
+                let Content::Fields(fields) = &mut self.content else {
+                    unreachable!()
+                };
+                fields.insert(*index, Some(field));
+            }
+        }
+    }
+    pub fn origins(&self) -> BTreeSet<usize> {
+        let mut origins = BTreeSet::new();
+        if let Some(origin) = self.origin {
+            origins.insert(origin);
+        }
+        match &self.content {
+            Content::Fields(fields) => {
+                for field in fields.values().flatten() {
+                    origins.extend(field.origins());
+                }
+            }
+            Content::Payload(inner) => origins.extend(inner.origins()),
+            Content::Declared => {}
+        }
+        origins
     }
     pub fn initialized(&self) -> bool {
         match &self.content {

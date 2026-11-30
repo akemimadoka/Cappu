@@ -1,0 +1,40 @@
+linear concept Live {}
+class Ticket {}
+struct Pair { left: Ticket +Live, right: Ticket +Live }
+extern fn issue() -> Ticket +Live;
+extern fn release(ticket: Ticket ~Live);
+
+fn combine(first: Ticket +Live, second: Ticket +Live) -> Pair
+    ensures ownership {
+        return.left <- first;
+        return.right <- second;
+    }
+{
+    return Pair { left: first, right: second };
+}
+
+fn keep_right(pair: Pair) -> Ticket +Live
+    ensures ownership {
+        consume pair.left ~Live;
+        return <- pair.right;
+    }
+{
+    release(pair.left);
+    return pair.right;
+}
+
+fn clean(pending: Option<Ticket +Live>)
+    ensures ownership { consume pending.Some ~Live; }
+{
+    match pending {
+        Some(ticket) => { release(ticket); },
+        None => {},
+    }
+}
+
+fn main() -> Pair {
+    let kept = keep_right(combine(issue(), issue()));
+    clean(None);
+    clean(Some(issue()));
+    return combine(kept, issue());
+}

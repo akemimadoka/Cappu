@@ -1,5 +1,6 @@
 use crate::{
     ir::CheckedProgram,
+    ownership::{Path, Step},
     scalar::{BinaryOp, IntTy, UnaryOp},
     syntax::*,
     Diagnostic,
@@ -42,6 +43,21 @@ pub enum Value {
 }
 
 impl Value {
+    fn owned_resource(&self, path: &[Step]) -> Option<usize> {
+        let mut value = self;
+        for step in path {
+            value = match (step, value) {
+                (Step::Field(index), Self::Record(fields)) => fields[*index].1.as_ref()?,
+                (Step::Some, Self::Some(inner)) => inner,
+                (Step::Some, Self::None) => return None,
+                _ => unreachable!("checked runtime ownership path"),
+            };
+        }
+        match value {
+            Self::Resource(id) => Some(*id),
+            _ => unreachable!("resource ownership leaf"),
+        }
+    }
     fn initialized(&self) -> bool {
         match self {
             Self::Record(fields) => fields
@@ -203,7 +219,7 @@ struct Frame {
     value_base: usize,
     task_base: usize,
     required: Vec<usize>,
-    preserved: Vec<usize>,
+    preserved: Vec<(usize, Path)>,
     span: Span,
 }
 
@@ -341,7 +357,7 @@ impl<'a> Vm<'a> {
         &self,
         function: usize,
         required: &[usize],
-        preserved: &[usize],
+        preserved: &[(usize, Path)],
         result: &Value,
         span: Span,
     ) -> Result<(), Diagnostic> {
@@ -357,8 +373,9 @@ impl<'a> Vm<'a> {
         }
         let mut returned = Vec::new();
         result.resources(&mut returned);
-        if !preserved.iter().all(|id| {
-            returned.iter().filter(|returned| *returned == id).count() == 1
+        if !preserved.iter().all(|(id, path)| {
+            result.owned_resource(path) == Some(*id)
+                && returned.iter().filter(|returned| *returned == id).count() == 1
                 && !self.consumed.contains(id)
         }) {
             return Err(Diagnostic::runtime(
@@ -687,11 +704,13 @@ impl<'a> Vm<'a> {
                     }
                     let mut required = Vec::new();
                     let mut preserved = Vec::new();
-                    for (value, param) in args.iter().zip(&signature.params) {
-                        if !param.consumed.is_empty() {
-                            value.resources(&mut required);
-                        } else if param.ty.has_linear() {
-                            value.resources(&mut preserved);
+                    for leaf in &signature.contract {
+                        if let Some(id) = args[leaf.param].owned_resource(&leaf.path) {
+                            if let Some(output) = &leaf.output {
+                                preserved.push((id, output.clone()));
+                            } else {
+                                required.push(id);
+                            }
                         }
                     }
                     if let Some(body) = &signature.body {
@@ -814,7 +833,10 @@ pub(crate) fn validate_bindings(
             HostOp::Consume => {
                 function.params.len() == 1
                     && function.result == Ty::Unit
-                    && matches!(&function.params[0].ty, Ty::Resource(_, caps) if !caps.is_empty() && &function.params[0].consumed == caps)
+                    && matches!(&function.params[0].ty, Ty::Resource(_, caps) if !caps.is_empty())
+                    && function.contract.len() == 1
+                    && function.contract[0].path.is_empty()
+                    && function.contract[0].output.is_none()
             }
             HostOp::Unit => function.params.is_empty() && function.result == Ty::Unit,
         };

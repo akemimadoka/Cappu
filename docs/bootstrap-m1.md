@@ -1,6 +1,6 @@
 # M1：数据、布局与模块化资源调用
 
-2026-11-30。R02 的子集规格。**当前已实现 R03 的标量、检查算术、逻辑短路、if / else、Copy 局部赋值与 while；已接入单一资源载荷的拥有 / 可选参数保持与全部核销；闭合结构、真实布局与带资源字段的部分移动已接入；聚合输入身份路由、嵌套核销位置及部分能力跃迁仍待实现。固定综合清单已接入统一验收，尚不能代表整个 M1 范围完成。**M0 及其回归继续保留。决策理由见 [D009](design-discussions.md#d009)，排程见 [roadmap](roadmap.md)。
+2026-11-30。R02 的子集规格。**当前已实现 R03 的标量、检查算术、逻辑短路、if / else、Copy 局部赋值与 while；已接入单一资源载荷的拥有 / 可选参数保持与全部核销；闭合结构、真实布局与带资源字段的部分移动已接入；聚合输入身份路由和嵌套条件核销已接通，部分能力跃迁仍待实现。固定综合清单已接入统一验收，尚不能代表整个 M1 范围完成。**M0 及其回归继续保留。决策理由见 [D009](design-discussions.md#d009)，排程见 [roadmap](roadmap.md)。
 
 M1 的综合验收是：普通数据计算、真实字段存储、有限控制流和拥有资源调用出现在同一份 Cappu 源码中；先检查完整程序，再解释执行或经 C11 构建独立原生程序。返回值中的数据和每张资源身份都能与固定预期核对。
 
@@ -64,7 +64,7 @@ struct 是按字段名称、类型和顺序确定的透明形状别名。构造�
 
 R04 当前已支持闭合结构、同形同序别名、完整子对象与字段提升、构造顺序、实际 C11 布局断言及非 Copy 字段的部分移动，见 [records.rs](../bootstrap/tests/records.rs) 与 [partial_records.rs](../bootstrap/tests/partial_records.rs)。布局元数据按宿主目标计算，生成代码用 sizeof / _Alignof / offsetof 复核，不匹配则构建失败。
 
-单位与空结构在当前内部 ABI 中擦除存储，保留源类型区别、构造效果及 JSON 值形状；Option<空结构> 仍有标签，Some 的逻辑载荷是空结构而非单位。这个选择不冻结全语言的零大小对象地址 / FFI 规则，见 [D010](design-discussions.md#d010)。结构构造和返回可携带线性字段；聚合线性输入的公开身份路由仍属 R05，当前显式报 E0002。
+单位与空结构在当前内部 ABI 中擦除存储，保留源类型区别、构造效果及 JSON 值形状；Option<空结构> 仍有标签，Some 的逻辑载荷是空结构而非单位。这个选择不冻结全语言的零大小对象地址 / FFI 规则，见 [D010](design-discussions.md#d010)。结构构造和返回可携带线性字段；聚合线性输入通过 R05 的[公开路径摘要](bootstrap-ownership.md)接通。
 
 检查器保留实际构造字段和 Some 载荷的状态；类型声明的共享子图按需展开。已知 None 的字段不会制造丢弃义务，但其静态类型仍可能非 Copy。局部字段链按同一规范路径读取 / 移动；提升路径与显式子对象路径不能分别移出同一资源。解释器以可空字段槽记录已移动位置；C11 仅读取选中的成员，剩余物理字节不代表仍可访问的源值。两者保留每个源表达式的燃料检查。
 
@@ -87,9 +87,11 @@ fn relay_optional(pending: Option<Ticket +Live>) -> Option<Ticket +Live> {
 
 首轮保留全部能力核销和全部能力保持两种可验证路径，再分步加入 ~A +B 这类部分核销；每步同步静态义务、宿主账本与原生表示，不能仅让解析器接受新签名。
 
-当前 R05 已实现直接资源与嵌套 Option 中单一线性载荷的保持，可同时核销其他拥有输入；每个输入的原身份在解释器及原生测试宿主中独立核对。原输入存在时，公开保持承诺可以推出返回载荷为 Some；输入可能不存在时不能因此推出私有实现的 None / Some 事实。来源为空的路径可新签发返回值。
+当前 R05 已实现直接资源、嵌套 Option 及闭合聚合输入的资源叶归宿和条件核销。单一载荷或互不冲突的唯一返回叶可从签名推导；多个同类型位置用 ensures ownership 明确指定。每个输入叶独立追踪身份，解释器 / 原生守卫另核对精确返回位置，核销原票后补发同类型票无法冒充保持。
 
-[owned_calls.rs](../bootstrap/tests/owned_calls.rs)和 [owned_forwarding.cappu](../bootstrap/examples/owned_forwarding.cappu)覆盖这些裁决。多个保持输入需要聚合返回位置，部分 ~A +B 及可选载荷的独立消费位置仍明确报告 E0002；不会选择某个实参冒充其余实参的归宿。R05 尚未全部完成，相关工程问题见 [I008](implementation-findings.md)。
+公开保持承诺在原输入存在时证明相应返回路径存在；输入为空时不据此推导私有函数的 None / Some 事实。可选清理在 Some 核销、None 证为空后汇合。显式路径还检查字段提升别名、能力匹配、重复核销和冲突归宿。
+
+[owned_calls.rs](../bootstrap/tests/owned_calls.rs)保留单一载荷回归，[owned_summaries.rs](../bootstrap/tests/owned_summaries.rs)覆盖聚合 / 条件摘要；可运行示例为 [owned_aggregates.cappu](../bootstrap/examples/owned_aggregates.cappu)。部分 ~A +B 的逐能力跃迁仍报告 E0002，R05 尚未全部完成。规格与限额见[摘要子集](bootstrap-ownership.md)，工程背景见 [I008](implementation-findings.md#i008聚合与可选载荷消费需要公开的能力位置摘要)。
 
 ## 固定源码与完成门槛
 

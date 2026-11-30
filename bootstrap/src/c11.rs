@@ -1,5 +1,6 @@
 //! Direct, typed C11 lowering for the checked M0 subset.
 use crate::{
+    ownership::{Path, Step},
     runtime::HostOp,
     scalar::{BinaryOp, IntTy, UnaryOp},
     syntax::*,
@@ -32,41 +33,49 @@ struct Emitter<'a> {
 }
 
 impl Emitter<'_> {
+    fn ownership_path(mut base: String, path: &Path) -> (String, Vec<String>) {
+        let mut conditions = Vec::new();
+        for step in path {
+            match step {
+                Step::Field(index) => write!(base, ".f{index}").unwrap(),
+                Step::Some => {
+                    conditions.push(format!("{base}.tag == 1"));
+                    base.push_str(".payload.some");
+                }
+            }
+        }
+        (base, conditions)
+    }
     fn return_contract(&mut self, value: Option<&str>) {
         let function = &self.program.functions[self.function];
-        for param in &function.params {
-            if !param.consumed.is_empty() {
-                self.line(format!(
-                    "cp_require_consumed(ctx, v{}.id, line, column);",
-                    param.local
-                ));
-            } else if param.ty.has_linear() {
-                let mut input = format!("v{}", param.local);
-                let mut input_ty = &param.ty;
-                let mut conditions = Vec::new();
-                while let Ty::Option(inner, _) = input_ty {
-                    conditions.push(format!("{input}.tag == 1"));
-                    input.push_str(".payload.some");
-                    input_ty = inner;
-                }
-                if !conditions.is_empty() {
-                    self.line(format!("if ({}) {{", conditions.join(" && ")));
-                }
-                let mut result = value
-                    .expect("preserving input has a return path")
-                    .to_owned();
-                let mut ty = &function.result;
-                while let Ty::Option(inner, _) = ty {
-                    self.line(format!("if ({result}.tag != 1) cp_fail(ctx, line, column, \"E4003\", \"preserved input was not returned\");"));
-                    result.push_str(".payload.some");
-                    ty = inner;
+        for leaf in &function.contract {
+            let (input, conditions) = Self::ownership_path(
+                format!("v{}", function.params[leaf.param].local),
+                &leaf.path,
+            );
+            if !conditions.is_empty() {
+                self.line(format!("if ({}) {{", conditions.join(" && ")));
+            }
+            if let Some(output) = &leaf.output {
+                let (result, result_conditions) = Self::ownership_path(
+                    value
+                        .expect("preserved input has a return route")
+                        .to_owned(),
+                    output,
+                );
+                if !result_conditions.is_empty() {
+                    self.line(format!("if (!({})) cp_fail(ctx, line, column, \"E4003\", \"preserved return path is absent\");", result_conditions.join(" && ")));
                 }
                 self.line(format!(
                     "cp_require_preserved(ctx, {input}.id, {result}.id, line, column);"
                 ));
-                if !conditions.is_empty() {
-                    self.line("}");
-                }
+            } else {
+                self.line(format!(
+                    "cp_require_consumed(ctx, {input}.id, line, column);"
+                ));
+            }
+            if !conditions.is_empty() {
+                self.line("}");
             }
         }
     }

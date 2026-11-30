@@ -23,8 +23,7 @@ struct Checker<'a> {
     signatures: &'a [Function],
     result: &'a Ty,
     locals: &'a [(String, Span)],
-    required: BTreeSet<usize>,
-    preserved: BTreeSet<usize>,
+    contract: &'a [crate::ownership::Leaf],
     mutable_storage: BTreeMap<usize, Ty>,
     env: Env,
 }
@@ -374,29 +373,31 @@ impl Checker<'_> {
                         ),
                     ));
                 }
-                let mut forwarded = None;
-                let mut forwards_resource = false;
-                for (arg, param) in args.iter_mut().zip(&signature.params) {
-                    let value = self.expr(arg, Some(&param.ty))?;
-                    if !param.consumed.is_empty() {
-                        if let Some(origin) = value.origin {
-                            self.env.consumed.insert(origin);
-                        }
-                    } else if param.ty.has_linear() {
-                        forwarded = value.origin.filter(|origin| {
-                            !self.env.absent.contains(origin) && value.ty.may_hold_linear()
-                        });
-                        forwards_resource = value.ty.must_hold_linear();
+                let values = args
+                    .iter_mut()
+                    .zip(&signature.params)
+                    .map(|(arg, param)| self.expr(arg, Some(&param.ty)))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut result = ValueInfo::new(signature.result.clone());
+                for leaf in &signature.contract {
+                    let Some((mut value, present)) = values[leaf.param].owned_projected(&leaf.path)
+                    else {
+                        continue;
+                    };
+                    value.origin = value
+                        .origin
+                        .filter(|origin| !self.env.absent.contains(origin));
+                    if leaf.consumed.is_empty() {
+                        result.set_owned(
+                            leaf.output.as_ref().expect("preserved output"),
+                            value,
+                            present,
+                        );
+                    } else if let Some(origin) = value.origin {
+                        self.env.consumed.insert(origin);
                     }
                 }
-                ValueInfo::with_origin(
-                    if forwards_resource {
-                        signature.result.present()
-                    } else {
-                        signature.result.clone()
-                    },
-                    forwarded,
-                )
+                result
             }
             ExprKind::Name(_) | ExprKind::CallName { .. } => {
                 unreachable!("name resolution must precede checking")
@@ -412,25 +413,29 @@ impl Checker<'_> {
                 self.drop_value(value, span, &format!("'{}'", self.locals[*local].0))?;
             }
         }
-        for origin in &self.preserved {
-            if self.env.absent.contains(origin) {
+        for (origin, leaf) in self.contract.iter().enumerate() {
+            if self.env.absent.contains(&origin) {
                 continue;
             }
-            if result.and_then(|value| value.origin) != Some(*origin)
-                || self.env.consumed.contains(origin)
-            {
-                return Err(Diagnostic::error("E3004", span, format!("owned parameter '{}' must retain its original identity in the return value", self.locals[*origin].0)));
-            }
-        }
-        for origin in &self.required {
-            if !self.env.consumed.contains(origin) {
-                return Err(Diagnostic::error("E3004", span, format!("owned parameter '{}' must be consumed as promised by ~C; returning it is not consumption", self.locals[*origin].0)));
+            let valid = if let Some(output) = &leaf.output {
+                result
+                    .and_then(|value| value.owned_projected(output))
+                    .is_some_and(|(value, _)| value.origin == Some(origin))
+                    && !self.env.consumed.contains(&origin)
+            } else {
+                self.env.consumed.contains(&origin)
+            };
+            if !valid {
+                return Err(Diagnostic::error("E3004", span,
+                    "owned input must fulfill its declared consumption or exact original-identity return route"));
             }
         }
         Ok(())
     }
     fn join(&self, a: Env, b: Env, span: Span) -> Result<Env, Diagnostic> {
-        if a.consumed != b.consumed {
+        let a_done: BTreeSet<_> = a.consumed.union(&a.absent).copied().collect();
+        let b_done: BTreeSet<_> = b.consumed.union(&b.absent).copied().collect();
+        if a_done != b_done {
             return Err(Diagnostic::error(
                 "E3003",
                 span,
@@ -439,6 +444,7 @@ impl Checker<'_> {
         }
         let mut joined = a.clone();
         joined.absent = a.absent.intersection(&b.absent).copied().collect();
+        joined.consumed = a_done.difference(&joined.absent).copied().collect();
         for (local, left) in &a.slots {
             let right = b.slots.get(local).expect("same lexical environment");
             if left == right {
@@ -621,9 +627,7 @@ impl Checker<'_> {
                             }
                         }
                         if tag == 2 {
-                            if let Some(origin) = value.origin {
-                                self.env.absent.insert(origin);
-                            }
+                            self.env.absent.extend(value.origins());
                         }
                         let normal = self.block(&mut arm.body)?;
                         if normal {
@@ -662,96 +666,34 @@ impl Checker<'_> {
     }
 }
 
-fn contains_noncopy_record(ty: &Ty) -> bool {
-    match ty {
-        Ty::Record(record) => !record.copyable,
-        Ty::Option(inner, _) => contains_noncopy_record(inner),
-        _ => false,
-    }
-}
-
-pub(crate) fn validate_signatures(program: &Program) -> Result<(), Diagnostic> {
-    for function in &program.functions {
-        for param in &function.params {
-            if contains_noncopy_record(&param.ty) && param.ty.has_linear() {
-                return Err(Diagnostic::unsupported(
-                    function.span,
-                    "linear aggregate inputs need public per-field identity routes",
-                ));
-            }
-        }
-        if function
-            .params
-            .iter()
-            .filter(|param| param.ty.has_linear() && param.consumed.is_empty())
-            .count()
-            > 1
-        {
-            return Err(Diagnostic::unsupported(
-                function.span,
-                "multiple preserved inputs require aggregate return routes",
-            ));
-        }
-        for param in &function.params {
-            match &param.ty {
-                Ty::Resource(_, caps) if !caps.is_empty() => {
-                    if !param.consumed.is_empty() && &param.consumed != caps {
-                        return Err(Diagnostic::unsupported(
-                            param.span,
-                            "partial capability consumption is not implemented",
-                        ));
-                    }
-                    if param.consumed.is_empty() && !function.result.has_return_leaf(&param.ty) {
-                        return Err(Diagnostic::unsupported(param.span, "preserving owned parameters need a compatible return path in this subset"));
-                    }
-                }
-                Ty::Option(_, _)
-                    if param.ty.has_linear() && !function.result.has_return_leaf(&param.ty) =>
-                {
-                    return Err(Diagnostic::unsupported(
-                        param.span,
-                        "preserving optional inputs need a compatible return path",
-                    ));
-                }
-                _ => {}
-            }
-        }
-    }
-    Ok(())
-}
-
 pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
-    validate_signatures(program)?;
     let signatures = program.functions.clone();
     for function in &mut program.functions {
         let Some(body) = &mut function.body else {
             continue;
         };
         let mut env = Env::default();
-        let mut required = BTreeSet::new();
-        let mut preserved = BTreeSet::new();
         for param in &function.params {
-            let origin = if param.ty.has_linear() {
-                if param.consumed.is_empty() {
-                    preserved.insert(param.local);
-                } else {
-                    required.insert(param.local);
-                }
-                Some(param.local)
-            } else {
-                None
-            };
-            env.slots.insert(
-                param.local,
-                Some(ValueInfo::with_origin(param.ty.clone(), origin)),
-            );
+            env.slots
+                .insert(param.local, Some(ValueInfo::new(param.ty.clone())));
+        }
+        for (origin, leaf) in function.contract.iter().enumerate() {
+            env.slots
+                .get_mut(&function.params[leaf.param].local)
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .set_owned(
+                    &leaf.path,
+                    ValueInfo::with_origin(leaf.ty.clone(), Some(origin)),
+                    false,
+                );
         }
         let mut checker = Checker {
             signatures: &signatures,
             result: &function.result,
             locals: &function.locals,
-            required,
-            preserved,
+            contract: &function.contract,
             mutable_storage: BTreeMap::new(),
             env,
         };

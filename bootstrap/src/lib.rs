@@ -8,6 +8,7 @@ mod coq;
 mod ir;
 mod layout;
 pub mod native;
+mod ownership;
 mod records;
 mod resolve;
 pub mod runtime;

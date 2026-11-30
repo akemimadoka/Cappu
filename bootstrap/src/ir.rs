@@ -38,6 +38,14 @@ impl CheckedProgram {
                 }
             }
             writeln!(out, ") -> {}", function.result).unwrap();
+            for leaf in &function.contract {
+                writeln!(
+                    out,
+                    "; ownership param{} {:?} consume {:?} return {:?}",
+                    leaf.param, leaf.path, leaf.consumed, leaf.output
+                )
+                .unwrap();
+            }
             if let Some(body) = &function.body {
                 block(&mut out, body, 1);
             }

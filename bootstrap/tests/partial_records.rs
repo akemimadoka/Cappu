@@ -377,15 +377,12 @@ fn main() -> usize { let value = Outer { Base: Base { count: 7 } }; return value
 }
 
 #[test]
-fn aggregate_input_routes_remain_explicitly_unsupported() {
+fn unique_aggregate_input_routes_can_be_inferred_from_the_signature() {
     let source = format!(
         "{PRELUDE}
 struct Box {{ item: Ticket +Live }} fn relay(value: Box) -> Box {{ return value; }}"
     );
-    assert_eq!(
-        compile(&source).unwrap_err().category,
-        Category::Unsupported
-    );
+    assert!(compile(&source).is_ok());
 }
 
 #[test]

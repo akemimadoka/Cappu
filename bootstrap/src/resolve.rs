@@ -333,6 +333,9 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         function.locals = resolver.locals;
         graph.push(resolver.calls);
     }
+    for function in &mut program.functions {
+        crate::ownership::resolve(function)?;
+    }
     let mut colors = vec![0; program.functions.len()];
     let mut heights = vec![0; program.functions.len()];
     for node in 0..colors.len() {

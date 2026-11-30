@@ -149,15 +149,12 @@ fn main() { release(relay(issue())); }";
 }
 
 #[test]
-fn broader_routes_stay_explicitly_unsupported_by_the_initial_profile() {
+fn ambiguous_routes_need_a_public_summary_and_coq_stays_restricted() {
     let ambiguous = format!(
         "{PRELUDE}
 fn choose(a: Ticket +Live, b: Ticket +Live) -> Ticket +Live {{ return a; }}"
     );
-    assert_eq!(
-        compile(&ambiguous).unwrap_err().category,
-        Category::Unsupported
-    );
+    assert_eq!(compile(&ambiguous).unwrap_err().code, "E2009");
     let program = include_str!("../examples/owned_forwarding.cappu");
     assert!(compile(program).is_ok());
     let bindings = BTreeMap::from([

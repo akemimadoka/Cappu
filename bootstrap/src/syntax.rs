@@ -54,39 +54,6 @@ impl Ty {
         !matches!(self, Self::Unit)
             && !matches!(self, Self::Record(record) if record.layout.size == 0)
     }
-    pub fn linear_leaf(&self) -> Option<&Self> {
-        match self {
-            Self::Resource(_, caps) if !caps.is_empty() => Some(self),
-            Self::Option(inner, _) => inner.linear_leaf(),
-            _ => None,
-        }
-    }
-    pub fn has_return_leaf(&self, input: &Self) -> bool {
-        match (self.linear_leaf(), input.linear_leaf()) {
-            (Some(output), Some(input)) => output.same_shape(input),
-            _ => false,
-        }
-    }
-    pub fn must_hold_linear(&self) -> bool {
-        match self {
-            Self::Resource(_, caps) => !caps.is_empty(),
-            Self::Option(inner, cases) => cases.0 == Cases::SOME.0 && inner.must_hold_linear(),
-            _ => false,
-        }
-    }
-    pub fn may_hold_linear(&self) -> bool {
-        match self {
-            Self::Resource(_, caps) => !caps.is_empty(),
-            Self::Option(inner, cases) => cases.some() && inner.may_hold_linear(),
-            _ => false,
-        }
-    }
-    pub fn present(&self) -> Self {
-        match self {
-            Self::Option(inner, _) => Self::Option(Box::new(inner.present()), Cases::SOME),
-            _ => self.clone(),
-        }
-    }
     pub fn widened(&self) -> Self {
         match self {
             Self::Option(inner, _) => Self::Option(Box::new(inner.widened()), Cases::BOTH),
@@ -225,6 +192,8 @@ pub struct Param {
 pub struct Function {
     pub name: String,
     pub params: Vec<Param>,
+    pub ownership: Option<Vec<crate::ownership::Clause>>,
+    pub contract: Vec<crate::ownership::Leaf>,
     pub result: Ty,
     pub body: Option<Block>,
     pub locals: Vec<(String, Span)>,
@@ -433,7 +402,7 @@ fn lex(source: &str) -> Result<Vec<Token>, Diagnostic> {
                 at += 1;
             }
         } else if [
-            "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "+%", "-%", "*%",
+            "->", "<-", "=>", "==", "!=", "<=", ">=", "&&", "||", "+%", "-%", "*%",
         ]
         .iter()
         .any(|op| bytes[at..].starts_with(op.as_bytes()))
@@ -533,6 +502,74 @@ impl Parser {
         } else {
             Err(self.syntax("expected an identifier"))
         }
+    }
+    fn ownership_path(&mut self, output: bool) -> Result<crate::ownership::NamedPath, Diagnostic> {
+        let span = self.token().span;
+        let root = if output {
+            self.expect("return")?;
+            "return".into()
+        } else {
+            self.name()?
+        };
+        let mut segments = Vec::new();
+        while self.take(".") {
+            if self.take("Some") {
+                segments.push("Some".into());
+            } else {
+                segments.push(self.name()?);
+            }
+            if segments.len() > 128 {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "ownership path depth limit exceeded",
+                ));
+            }
+        }
+        Ok(crate::ownership::NamedPath {
+            root,
+            segments,
+            span,
+        })
+    }
+    fn ownership_summary(&mut self) -> Result<Option<Vec<crate::ownership::Clause>>, Diagnostic> {
+        if !self.take("ensures") {
+            return Ok(None);
+        }
+        if !self.take("ownership") {
+            return Err(Diagnostic::unsupported(
+                self.token().span,
+                "only ownership summaries are implemented",
+            ));
+        }
+        self.expect("{")?;
+        let mut clauses = Vec::new();
+        while !self.take("}") {
+            if self.take("consume") {
+                let input = self.ownership_path(false)?;
+                let mut caps = BTreeSet::new();
+                while self.take("~") {
+                    let cap = self.name()?;
+                    if !caps.insert(cap) {
+                        return Err(Diagnostic::error(
+                            "E2009",
+                            input.span,
+                            "duplicate consumption capability",
+                        ));
+                    }
+                }
+                if caps.is_empty() {
+                    return Err(self.syntax("consume needs at least one ~C"));
+                }
+                clauses.push(crate::ownership::Clause::Consume { input, caps });
+            } else {
+                let output = self.ownership_path(true)?;
+                self.expect("<-")?;
+                let input = self.ownership_path(false)?;
+                clauses.push(crate::ownership::Clause::Route { output, input });
+            }
+            self.expect(";")?;
+        }
+        Ok(Some(clauses))
     }
     fn ty(&mut self, consuming: bool) -> Result<(Ty, BTreeSet<String>), Diagnostic> {
         self.enter()?;
@@ -1171,6 +1208,7 @@ impl Parser {
             } else {
                 Ty::Unit
             };
+            let ownership = self.ownership_summary()?;
             if ["where", "ensures", "reads", "writes", "effects"]
                 .contains(&self.token().text.as_str())
             {
@@ -1188,6 +1226,8 @@ impl Parser {
             program.functions.push(Function {
                 name,
                 params,
+                ownership,
+                contract: Vec::new(),
                 result,
                 body,
                 locals: Vec::new(),

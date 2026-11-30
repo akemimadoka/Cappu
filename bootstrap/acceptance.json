@@ -585,6 +585,66 @@
           }
         }
       ]
+    },
+    {
+      "name": "owned_aggregates",
+      "source": "bootstrap/examples/owned_aggregates.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "left": {
+                "resource": 1
+              },
+              "right": {
+                "resource": 3
+              }
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 2,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 3,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              2
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }
