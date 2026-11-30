@@ -82,6 +82,15 @@ void cp_require_caps(cp_context *ctx, size_t id, const char *name,
         cp_fail(ctx, line, column, "E4003", "resource has the wrong active capabilities");
 }
 
+void cp_require_borrowed_caps(cp_context *ctx, size_t id, const char *name,
+                              const unsigned char *caps, size_t line, size_t column) {
+    if (id >= ctx->count || strcmp(ctx->issued[id].type_name, name) != 0)
+        cp_fail(ctx, line, column, "E4003", "borrowed resource has the wrong identity or class");
+    for (size_t k = 0; k != CP_CAP_COUNT; ++k)
+        if (caps[k] && !ctx->issued[id].active[k])
+            cp_fail(ctx, line, column, "E4003", "borrowed resource lacks a required capability");
+}
+
 void cp_consume(cp_context *ctx, size_t id, const unsigned char *caps,
                 size_t line, size_t column) {
     if (id >= ctx->count)

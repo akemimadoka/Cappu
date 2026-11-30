@@ -1,8 +1,8 @@
 # Bootstrap 编译器（M0）
 
-当前实现采用 Rust 标准库，除已验证 M0 外，开始实现 M1 的 bool / i32 / u32 / usize、检查算术、逻辑短路及最小分支 / 赋值 / 循环；完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR、解释执行与 C11 原生代码生成。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。下一阶段的 [M1 规格与综合正反例](../docs/bootstrap-m1.md)已定义，当前已接入标量与检查算术，综合验收仍待布局和调用扩展完成。
+当前实现采用 Rust 标准库，M1 的标量 / 控制流、闭合字段布局 / 部分移动、公开归宿摘要及逐能力跃迁已通过综合验收；完成 `.cappu` 源码的词法 / 语法解析、名称和类别检查、线性资源检查、核心 IR、解释执行与 C11 原生代码生成。支持范围和调用摘要限制见 [M0 子集](../docs/bootstrap-m0.md)，完整语言规则见 [设计规范](../docs/language-design.md)。[M1 规格与综合正反例](../docs/bootstrap-m1.md)记录冻结范围；当前 R07 已接入[调用期精确共享引用](../docs/bootstrap-references.md)，局部 / 返回引用及独占借用仍待推进。
 
-该原型已可从 Cappu 源码构建独立本机程序，使用与实验性表示见 [原生后端说明](../docs/bootstrap-native.md)。完整自托管仍未完成，尚未完成将 [compiler/](../compiler/) 编译成 stage 1 的任务。已增加 [受限 P1 投影与 Coq 判定对照](../docs/bootstrap-coq-projection.md)，完整库 Option 表示的证明、通用拥有参数转发、引用、泛型、数值精化及源码翻译保持性仍待实现与证明。
+该原型已可从 Cappu 源码构建独立本机程序，使用与实验性表示见 [原生后端说明](../docs/bootstrap-native.md)。完整自托管仍未完成，尚未完成将 [compiler/](../compiler/) 编译成 stage 1 的任务。已增加 [受限 P1 投影与 Coq 判定对照](../docs/bootstrap-coq-projection.md)，完整库 Option 表示的证明、通用拥有参数转发、完整引用 / 借用、泛型、数值精化及源码翻译保持性仍待实现与证明。
 
 ## 构建与测试
 
@@ -65,7 +65,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify_bootstrap.py
 ```
 
-该命令验证旧 P1 的 17 份源码投影与 10 项范围边界，并默认执行新增 [R06 直接拥有调用](../docs/bootstrap-call-proofs.md)的七项源码裁决 / 三项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。旧 Rust 投影器尚未证明翻译保持性；新增直接调用层在 Coq 内已有逐能力 P1 模拟，仍不验证 Rust 导出器或 C11 后端。
+该命令验证旧 P1 的 17 份源码投影与 11 项范围边界，并默认执行新增 [R06 直接拥有调用](../docs/bootstrap-call-proofs.md)的七项源码裁决 / 四项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。旧 Rust 投影器尚未证明翻译保持性；新增直接调用层在 Coq 内已有逐能力 P1 模拟，仍不验证 Rust 导出器或 C11 后端。
 
 ## 代码入口
 
@@ -97,3 +97,5 @@ python formal/verify_bootstrap.py
 标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；拥有 / 可选参数保持已实现，见 [owned_calls.rs](tests/owned_calls.rs)；闭合结构与真实子对象布局已接入，见 [records.rs](tests/records.rs)；带资源字段的部分移动、剩余字段清理及 M1 综合轨迹见 [partial_records.rs](tests/partial_records.rs)。聚合输入归宿与嵌套核销已实现，见 [摘要子集](../docs/bootstrap-ownership.md)；逐能力跃迁与 [12 项专项验收](tests/partial_capabilities.rs)已接通。运行 JSON 新增 capabilities_consumed 记录按身份 / 能力的实际核销事件，consumed 仅表示初始能力已全部核销的身份；Rust API 的 Outcome 增加同名字段。Rust API 的 Value::Record 字段现为 Option<Value>，None 表示内部已移动槽；正常返回的记录必须全部初始化，JSON 形状保持普通字段对象。
 
 不可达路径的普通类型检查及运行期隔离见 [unreachable_types.rs](tests/unreachable_types.rs)；全函数类型检查先于可达所有权检查，不跳过错误返回或无上下文 None。
+
+R07 的[16 项共享引用验收](tests/shared_references.rs)实际编译并执行标量 / 结构 / 资源借用、真实子对象及深调用转发；覆盖重叠移动拒绝、部分移动、引用逃逸和燃料诊断。当前不开放局部引用绑定、返回引用和 &mut；这些边界与零存储引用均报告 E0002。

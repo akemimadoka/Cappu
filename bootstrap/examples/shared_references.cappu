@@ -1,0 +1,27 @@
+linear concept Live {}
+linear concept Reserved {}
+class Ticket {}
+
+extern fn issue() -> Ticket +Live +Reserved;
+extern fn release(t: Ticket ~Live ~Reserved);
+
+struct Point { x: usize, y: usize }
+struct Sample { header: u32, ..Point }
+
+fn read(p: &usize) -> usize { return *p; }
+fn sum(p: &Point) -> usize { return read(&p.x) + (*p).y; }
+fn inspect(a: &Ticket +Live, b: &Ticket +Reserved) -> usize { return 1; }
+
+fn main() -> usize {
+    let sample = Sample { header: 7, Point: Point { x: 3, y: 5 } };
+    let mut count: usize = 0;
+    let mut total: usize = 0;
+    while count < 3 {
+        total = total + sum(&sample.Point);
+        count = count + 1;
+    }
+    let ticket = issue();
+    total = total + inspect(&ticket, &ticket);
+    release(ticket);
+    return total;
+}

@@ -56,6 +56,17 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
+        ExprKind::Borrow(_) | ExprKind::Deref(_) => unreachable!("resolved borrow"),
+        ExprKind::BorrowPlace {
+            local,
+            path,
+            indirect,
+            ..
+        } => format!(
+            "borrow-shared {}%{local} {path:?}",
+            if *indirect { "*" } else { "" }
+        ),
+        ExprKind::ReadRef { local, path, .. } => format!("load-copy *%{local} {path:?}"),
         ExprKind::ReadPlace {
             local, path, copy, ..
         } => format!(

@@ -13,10 +13,12 @@ struct Env {
     absent: BTreeSet<usize>,
 }
 
+#[derive(Clone)]
 struct Place {
     local: usize,
     path: Vec<usize>,
     spans: Vec<Span>,
+    indirect: bool,
 }
 
 struct Checker<'a> {
@@ -26,15 +28,67 @@ struct Checker<'a> {
     contract: &'a [crate::ownership::Leaf],
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
+    loans: Vec<(usize, Vec<usize>)>,
     env: Env,
 }
 
 impl Checker<'_> {
+    fn unlocked(&self, local: usize, path: &[usize], span: Span) -> Result<(), Diagnostic> {
+        if !self.types_only
+            && self.loans.iter().any(|(owner, loan)| {
+                *owner == local && (loan.starts_with(path) || path.starts_with(loan))
+            })
+        {
+            return Err(Diagnostic::error(
+                "E3006",
+                span,
+                "cannot move or replace a place while a shared call argument borrows it",
+            ));
+        }
+        Ok(())
+    }
+    fn selected(
+        &self,
+        local: usize,
+        path: &[usize],
+        indirect: bool,
+        span: Span,
+    ) -> Result<ValueInfo, Diagnostic> {
+        let root = self
+            .env
+            .slots
+            .get(&local)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| Diagnostic::error("E3001", span, "borrow or read after move"))?;
+        if indirect {
+            let Ty::SharedRef(inner) = &root.ty else {
+                unreachable!()
+            };
+            let mut ty = inner.as_ref();
+            for index in path {
+                let Ty::Record(record) = ty else {
+                    unreachable!()
+                };
+                ty = &record.fields[*index].ty;
+            }
+            Ok(ValueInfo::new(ty.clone()))
+        } else {
+            root.projected(path)
+                .filter(ValueInfo::initialized)
+                .ok_or_else(|| {
+                    Diagnostic::error("E3001", span, "borrow or read of an uninitialized place")
+                })
+        }
+    }
     fn hint(&self, expr: &Expr) -> Option<Ty> {
         match &expr.kind {
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
-                let Ty::Record(record) = self.hint(value)? else {
+                let mut ty = self.hint(value)?;
+                if let Ty::SharedRef(inner) = ty {
+                    ty = *inner;
+                }
+                let Ty::Record(record) = ty else {
                     return None;
                 };
                 Some(record.projected_type(record.projections.get(name)?).clone())
@@ -49,6 +103,14 @@ impl Checker<'_> {
             ExprKind::Read { local, .. } => {
                 self.env.slots.get(local)?.as_ref().map(|v| v.ty.clone())
             }
+            ExprKind::ReadRef { local, path, .. } => self
+                .selected(*local, path, true, expr.span)
+                .ok()
+                .map(|v| v.ty),
+            ExprKind::Deref(value) => match self.hint(value)? {
+                Ty::SharedRef(inner) => Some(*inner),
+                _ => None,
+            },
             ExprKind::Call { function, .. } => Some(self.signatures[*function].result.clone()),
             ExprKind::Integer {
                 suffix: Some(kind), ..
@@ -98,7 +160,31 @@ impl Checker<'_> {
                 local: *local,
                 path: Vec::new(),
                 spans: vec![expr.span],
+                indirect: false,
             })),
+            ExprKind::Deref(value) => {
+                let Some(mut place) = self.place(value)? else {
+                    return Ok(None);
+                };
+                let selected =
+                    self.selected(place.local, &place.path, place.indirect, expr.span)?;
+                if !matches!(selected.ty, Ty::SharedRef(_)) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        expr.span,
+                        "dereference requires a shared reference",
+                    ));
+                }
+                if !place.path.is_empty() || place.indirect {
+                    return Err(Diagnostic::unsupported(
+                        expr.span,
+                        "nested reference places are not implemented",
+                    ));
+                }
+                place.indirect = true;
+                place.spans.push(expr.span);
+                Ok(Some(place))
+            }
             ExprKind::Field { value, name, .. } => {
                 let Some(mut place) = self.place(value)? else {
                     return Ok(None);
@@ -112,6 +198,10 @@ impl Checker<'_> {
                         Diagnostic::error("E3001", expr.span, "field access after whole-value move")
                     })?;
                 let mut ty = &root.ty;
+                if let Ty::SharedRef(inner) = ty {
+                    place.indirect = true;
+                    ty = inner;
+                }
                 for index in &place.path {
                     let Ty::Record(record) = ty else {
                         unreachable!()
@@ -136,22 +226,84 @@ impl Checker<'_> {
         }
     }
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
-        if matches!(expr.kind, ExprKind::Field { .. }) {
+        if let ExprKind::Borrow(value) = &expr.kind {
+            let place = self.place(value)?.ok_or_else(|| {
+                Diagnostic::unsupported(
+                    expr.span,
+                    "temporary borrowing is outside the shared-call subset",
+                )
+            })?;
+            let mut spans = place.spans;
+            spans.reverse();
+            expr.kind = ExprKind::BorrowPlace {
+                local: place.local,
+                path: place.path,
+                indirect: place.indirect,
+                base_spans: spans,
+            };
+        }
+        if matches!(expr.kind, ExprKind::Field { .. } | ExprKind::Deref(_)) {
             if let Some(mut place) = self.place(expr)? {
                 place.spans.pop();
                 place.spans.reverse();
-                expr.kind = ExprKind::ReadPlace {
-                    local: place.local,
-                    path: place.path,
-                    copy: false,
-                    base_spans: place.spans,
+                expr.kind = if place.indirect {
+                    ExprKind::ReadRef {
+                        local: place.local,
+                        path: place.path,
+                        base_spans: place.spans,
+                    }
+                } else {
+                    ExprKind::ReadPlace {
+                        local: place.local,
+                        path: place.path,
+                        copy: false,
+                        base_spans: place.spans,
+                    }
                 };
+            } else if matches!(expr.kind, ExprKind::Deref(_)) {
+                return Err(Diagnostic::unsupported(
+                    expr.span,
+                    "dereference of a temporary reference is not implemented",
+                ));
             }
         }
         let value = match &mut expr.kind {
+            ExprKind::BorrowPlace {
+                local,
+                path,
+                indirect,
+                ..
+            } => {
+                let selected = self.selected(*local, path, *indirect, expr.span)?;
+                if selected.ty.contains_reference() || !selected.ty.has_storage() {
+                    return Err(Diagnostic::unsupported(
+                        expr.span,
+                        "nested and zero-storage borrowing require later lifetime/address rules",
+                    ));
+                }
+                if !*indirect && !self.types_only {
+                    self.loans.push((*local, path.clone()));
+                }
+                ValueInfo::new(Ty::SharedRef(Box::new(selected.ty)))
+            }
+            ExprKind::ReadRef { local, path, .. } => {
+                let value = self.selected(*local, path, true, expr.span)?;
+                if !value.ty.copyable() && !self.types_only {
+                    return Err(Diagnostic::error(
+                        "E3005",
+                        expr.span,
+                        "cannot move a non-Copy value through a shared reference",
+                    ));
+                }
+                value
+            }
+            ExprKind::Borrow(_) | ExprKind::Deref(_) => unreachable!("checked reference place"),
             ExprKind::ReadPlace {
                 local, path, copy, ..
             } => {
+                if !self.selected(*local, path, false, expr.span)?.ty.copyable() {
+                    self.unlocked(*local, path, expr.span)?;
+                }
                 let root = self
                     .env
                     .slots
@@ -347,6 +499,7 @@ impl Checker<'_> {
                 let is_copy = value.ty.copyable();
                 *copy = Some(is_copy);
                 if !is_copy && !self.types_only {
+                    self.unlocked(*local, &[], expr.span)?;
                     self.env.slots.insert(*local, None);
                 }
                 value
@@ -373,6 +526,7 @@ impl Checker<'_> {
                 ValueInfo::new(Ty::Option(inner, Cases::NONE))
             }
             ExprKind::Call { function, args } => {
+                let loans_before = self.loans.len();
                 let signature = &self.signatures[*function];
                 if signature.params.len() != args.len() {
                     return Err(Diagnostic::error(
@@ -391,6 +545,7 @@ impl Checker<'_> {
                     .zip(&signature.params)
                     .map(|(arg, param)| self.expr(arg, Some(&param.ty)))
                     .collect::<Result<Vec<_>, _>>()?;
+                self.loans.truncate(loans_before);
                 let mut result = ValueInfo::new(signature.result.clone());
                 for leaf in signature.contract.iter().filter(|_| !self.types_only) {
                     let Some((mut value, present)) = values[leaf.param].owned_projected(&leaf.path)
@@ -540,6 +695,12 @@ impl Checker<'_> {
                 mutable,
             } => {
                 let mut value = self.expr(value, annotation.as_ref())?;
+                if value.ty.contains_reference() {
+                    return Err(Diagnostic::unsupported(
+                        stmt.span,
+                        "named or stored references require the later lifetime-aware local subset",
+                    ));
+                }
                 if *mutable && name != "_" {
                     if !value.ty.copyable() || !value.ty.droppable() {
                         return Err(Diagnostic::unsupported(
@@ -561,6 +722,7 @@ impl Checker<'_> {
                     Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
                 })?;
                 self.expr(value, Some(&storage))?;
+                self.unlocked(*local, &[], stmt.span)?;
                 if let Some(old) = self.env.slots.get(local).and_then(Option::as_ref) {
                     self.drop_value(old, stmt.span, "old assignment value")?;
                 }
@@ -624,8 +786,10 @@ impl Checker<'_> {
                 }
             }
             StmtKind::Eval(value) => {
+                let loans_before = self.loans.len();
                 let value = self.expr(value, None)?;
                 self.drop_value(&value, stmt.span, "expression result")?;
+                self.loans.truncate(loans_before);
             }
             StmtKind::Return(value) => {
                 let value = self.expr(value, Some(self.result))?;
@@ -765,6 +929,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             contract: &function.contract,
             mutable_storage: BTreeMap::new(),
             types_only: true,
+            loans: Vec::new(),
             env: env.clone(),
         };
         // Check every ordinary type before selecting ownership paths. Reuse
@@ -772,6 +937,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         checker.block(body)?;
         checker.types_only = false;
         checker.mutable_storage.clear();
+        checker.loans.clear();
         checker.env = env;
         if checker.block(body)? {
             if function.result != Ty::Unit {

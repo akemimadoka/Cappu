@@ -33,6 +33,11 @@ impl Default for Config {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
+    Reference {
+        frame: usize,
+        local: usize,
+        path: Vec<usize>,
+    },
     Unit,
     Record(Vec<(String, Option<Value>)>),
     Boolean(bool),
@@ -43,6 +48,16 @@ pub enum Value {
 }
 
 impl Value {
+    fn projected(&self, path: &[usize]) -> Option<&Self> {
+        let mut value = self;
+        for index in path {
+            let Self::Record(fields) = value else {
+                return None;
+            };
+            value = fields.get(*index)?.1.as_ref()?;
+        }
+        value.initialized().then_some(value)
+    }
     fn owned_resource(&self, path: &[Step]) -> Option<usize> {
         let mut value = self;
         for step in path {
@@ -108,7 +123,11 @@ impl Value {
             Self::Record(fields) => fields
                 .iter()
                 .all(|(_, value)| value.as_ref().is_some_and(Self::copyable)),
-            Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
+            Self::Unit
+            | Self::None
+            | Self::Boolean(_)
+            | Self::Integer(_, _)
+            | Self::Reference { .. } => true,
             Self::Some(value) => value.copyable(),
             Self::Resource(_) => false,
         }
@@ -163,6 +182,9 @@ impl Outcome {
     pub fn to_json(&self) -> String {
         fn render_value(value: &Value) -> String {
             match value {
+                Value::Reference { .. } => {
+                    unreachable!("borrowed references cannot escape the entry result")
+                }
                 Value::Record(fields) => format!(
                     "{{{}}}",
                     fields
@@ -224,6 +246,7 @@ struct Vm<'a> {
 }
 
 struct Frame {
+    id: usize,
     function: usize,
     slots: Vec<Option<Value>>,
     value_base: usize,
@@ -289,6 +312,18 @@ fn scalar_result(op: BinaryOp, left: Value, right: Value, span: Span) -> Result<
 }
 
 impl<'a> Vm<'a> {
+    fn reference<'f>(value: &Value, frames: &'f [Frame]) -> Option<&'f Value> {
+        let Value::Reference { frame, local, path } = value else {
+            return None;
+        };
+        frames
+            .iter()
+            .find(|f| f.id == *frame)?
+            .slots
+            .get(*local)?
+            .as_ref()?
+            .projected(path)
+    }
     fn tick(&mut self, span: Span) -> Result<(), Diagnostic> {
         if self.config.fuel == 0 {
             return Err(Diagnostic::runtime(
@@ -300,8 +335,22 @@ impl<'a> Vm<'a> {
         self.config.fuel -= 1;
         Ok(())
     }
-    fn fits(&self, value: &Value, expected: &Ty) -> bool {
+    fn fits(&self, value: &Value, expected: &Ty, frames: &[Frame]) -> bool {
         match (value, expected) {
+            (Value::Reference { .. }, Ty::SharedRef(inner)) => Self::reference(value, frames)
+                .is_some_and(|referent| {
+                    if let (Value::Resource(id), Ty::Resource(name, caps)) =
+                        (referent, inner.as_ref())
+                    {
+                        self.issued.get(*id).is_some_and(|r| &r.ty == name)
+                            && self
+                                .active
+                                .get(*id)
+                                .is_some_and(|active| caps.is_subset(active))
+                    } else {
+                        self.fits(referent, inner, frames)
+                    }
+                }),
             (Value::Record(values), Ty::Record(record)) => {
                 values.len() == record.fields.len()
                     && values
@@ -311,7 +360,7 @@ impl<'a> Vm<'a> {
                             *name == field.name
                                 && value
                                     .as_ref()
-                                    .is_some_and(|value| self.fits(value, &field.ty))
+                                    .is_some_and(|value| self.fits(value, &field.ty, frames))
                         })
             }
             (Value::Unit, Ty::Unit) => true,
@@ -320,7 +369,9 @@ impl<'a> Vm<'a> {
                 kind == expected && kind.contains(*value)
             }
             (Value::None, Ty::Option(_, cases)) => cases.none(),
-            (Value::Some(value), Ty::Option(t, cases)) => cases.some() && self.fits(value, t),
+            (Value::Some(value), Ty::Option(t, cases)) => {
+                cases.some() && self.fits(value, t, frames)
+            }
             (Value::Resource(id), Ty::Resource(name, caps)) => self
                 .issued
                 .get(*id)
@@ -398,7 +449,7 @@ impl<'a> Vm<'a> {
                 "owned input identity was not preserved in the return value",
             ));
         }
-        if !self.fits(result, &self.program.functions[function].result) {
+        if !self.fits(result, &self.program.functions[function].result, &[]) {
             return Err(Diagnostic::runtime(
                 "E4003",
                 span,
@@ -454,11 +505,84 @@ impl<'a> Vm<'a> {
         let mut tasks = vec![Task::Invoke(entry, span)];
         let mut values: Vec<Value> = Vec::new();
         let mut frames: Vec<Frame> = Vec::new();
+        let mut next_frame = 0usize;
         while let Some(task) = tasks.pop() {
             match task {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
+                        ExprKind::Borrow(_) | ExprKind::Deref(_) => {
+                            unreachable!("checked reference places")
+                        }
+                        ExprKind::BorrowPlace {
+                            local,
+                            path,
+                            indirect,
+                            base_spans,
+                        } => {
+                            for span in base_spans {
+                                self.tick(*span)?;
+                            }
+                            let frame = frames.last().unwrap();
+                            let reference = if *indirect {
+                                let Some(Value::Reference {
+                                    frame: owner,
+                                    local: slot,
+                                    path: base,
+                                }) = &frame.slots[*local]
+                                else {
+                                    unreachable!()
+                                };
+                                let mut projected = base.clone();
+                                projected.extend(path);
+                                Value::Reference {
+                                    frame: *owner,
+                                    local: *slot,
+                                    path: projected,
+                                }
+                            } else {
+                                Value::Reference {
+                                    frame: frame.id,
+                                    local: *local,
+                                    path: path.clone(),
+                                }
+                            };
+                            if Self::reference(&reference, &frames).is_none() {
+                                return Err(Diagnostic::runtime(
+                                    "E4003",
+                                    expr.span,
+                                    "borrowed place is no longer initialized or alive",
+                                ));
+                            }
+                            values.push(reference);
+                        }
+                        ExprKind::ReadRef {
+                            local,
+                            path,
+                            base_spans,
+                        } => {
+                            for span in base_spans {
+                                self.tick(*span)?;
+                            }
+                            let reference = frames.last().unwrap().slots[*local].as_ref().unwrap();
+                            let selected = Self::reference(reference, &frames)
+                                .and_then(|value| value.projected(path))
+                                .ok_or_else(|| {
+                                    Diagnostic::runtime(
+                                        "E4003",
+                                        expr.span,
+                                        "read through an invalid reference",
+                                    )
+                                })?;
+                            if !selected.copyable() {
+                                return Err(Diagnostic::runtime(
+                                    "E4003",
+                                    expr.span,
+                                    "attempted to copy a borrowed resource",
+                                ));
+                            }
+                            values.push(selected.clone());
+                        }
                         ExprKind::ReadPlace {
                             local,
                             path,
@@ -721,7 +845,7 @@ impl<'a> Vm<'a> {
                     if !args
                         .iter()
                         .zip(&signature.params)
-                        .all(|(v, p)| self.fits(v, &p.ty))
+                        .all(|(v, p)| self.fits(v, &p.ty, &frames))
                     {
                         return Err(Diagnostic::runtime(
                             "E4003",
@@ -747,6 +871,7 @@ impl<'a> Vm<'a> {
                             slots[param.local] = Some(value);
                         }
                         frames.push(Frame {
+                            id: next_frame,
                             function,
                             slots,
                             value_base: base,
@@ -755,6 +880,13 @@ impl<'a> Vm<'a> {
                             preserved,
                             span,
                         });
+                        next_frame = next_frame.checked_add(1).ok_or_else(|| {
+                            Diagnostic::runtime(
+                                "E4005",
+                                span,
+                                "reference frame identity limit exceeded",
+                            )
+                        })?;
                         tasks.push(Task::MissingReturn(span));
                         tasks.push(Task::Block(body));
                     } else {

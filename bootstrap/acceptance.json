@@ -843,6 +843,65 @@
       "bindings": {
         "release": "consume"
       }
+    },
+    {
+      "name": "shared_references",
+      "source": "bootstrap/examples/shared_references.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 25,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 0,
+                "capability": "Reserved"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "shared_reference_move",
+      "source": "bootstrap/tests/acceptance/shared_reference_move.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3006",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      }
+    },
+    {
+      "name": "shared_reference_escape",
+      "source": "bootstrap/tests/acceptance/shared_reference_escape.cappu",
+      "decision": "unsupported",
+      "diagnostic": "E0002"
     }
   ]
 }

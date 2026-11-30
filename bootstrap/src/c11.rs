@@ -52,7 +52,7 @@ impl Emitter<'_> {
     // Keep checked source types distinct from capability-erased physical types.
     // Sharing one helper per type avoids expanding shared record DAGs.
     fn check_name(&mut self, ty: &Ty) -> Option<String> {
-        if ty.copyable() {
+        if ty.copyable() && !matches!(ty, Ty::SharedRef(_)) {
             return None;
         }
         if let Some(id) = self.cap_checks.iter().position(|(known, _)| known == ty) {
@@ -62,6 +62,24 @@ impl Emitter<'_> {
         self.cap_checks.push((ty.clone(), String::new()));
         let mut body = String::new();
         match ty {
+            Ty::SharedRef(inner) => {
+                writeln!(
+                    body,
+                    "if (!value) cp_fail(ctx, line, column, \"E4003\", \"null shared reference\");"
+                )
+                .unwrap();
+                if let Ty::Resource(name, caps) = inner.as_ref() {
+                    writeln!(
+                        body,
+                        "cp_require_borrowed_caps(ctx, value->id, {}, {}, line, column);",
+                        quoted(name),
+                        self.cap_mask(caps)
+                    )
+                    .unwrap();
+                } else if let Some(child) = self.check_name(inner) {
+                    writeln!(body, "{child}(ctx, *value, line, column);").unwrap();
+                }
+            }
             Ty::Resource(name, caps) => {
                 writeln!(
                     body,
@@ -175,6 +193,45 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
+            ExprKind::Borrow(_) | ExprKind::Deref(_) => unreachable!("checked reference places"),
+            ExprKind::BorrowPlace {
+                local,
+                path,
+                indirect,
+                base_spans,
+            } => {
+                for span in base_spans {
+                    self.tick(*span);
+                }
+                let base = if *indirect {
+                    format!("(*v{local})")
+                } else {
+                    format!("v{local}")
+                };
+                let suffix = path
+                    .iter()
+                    .map(|index| format!(".f{index}"))
+                    .collect::<String>();
+                Some(self.temporary(ty, &format!("&({base}{suffix})")))
+            }
+            ExprKind::ReadRef {
+                local,
+                path,
+                base_spans,
+            } => {
+                for span in base_spans {
+                    self.tick(*span);
+                }
+                if !ty.has_storage() {
+                    None
+                } else {
+                    let suffix = path
+                        .iter()
+                        .map(|index| format!(".f{index}"))
+                        .collect::<String>();
+                    Some(self.temporary(ty, &format!("(*v{local}){suffix}")))
+                }
+            }
             ExprKind::ReadPlace {
                 local,
                 path,

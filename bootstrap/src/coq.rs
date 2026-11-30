@@ -21,7 +21,7 @@ fn outside(span: Span, reason: impl AsRef<str>) -> Diagnostic {
 fn coq_ty(ty: &Ty) -> String {
     match ty {
         Ty::Unit => "UnitT".to_owned(),
-        Ty::Bool | Ty::Int(_) | Ty::Record(_) => {
+        Ty::Bool | Ty::Int(_) | Ty::Record(_) | Ty::SharedRef(_) => {
             unreachable!("profile excludes scalar/record types")
         }
         Ty::Resource(_, _) => "Live".to_owned(),
@@ -40,7 +40,11 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
-            ExprKind::Construct { .. }
+            ExprKind::Borrow(_)
+            | ExprKind::Deref(_)
+            | ExprKind::BorrowPlace { .. }
+            | ExprKind::ReadRef { .. }
+            | ExprKind::Construct { .. }
             | ExprKind::Record { .. }
             | ExprKind::Field { .. }
             | ExprKind::ReadPlace { .. } => {
@@ -465,7 +469,11 @@ impl Lower<'_> {
                     }
                 },
                 Task::Eval(expr, frame) => match expr.kind {
-                    ExprKind::Construct { .. }
+                    ExprKind::Borrow(_)
+                    | ExprKind::Deref(_)
+                    | ExprKind::BorrowPlace { .. }
+                    | ExprKind::ReadRef { .. }
+                    | ExprKind::Construct { .. }
                     | ExprKind::Record { .. }
                     | ExprKind::Field { .. }
                     | ExprKind::ReadPlace { .. } => {
@@ -666,6 +674,12 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
+        Ty::SharedRef(_) => {
+            return Err(outside(
+                span,
+                "shared references are outside this projection",
+            ))
+        }
         Ty::Unit => {}
         Ty::Bool | Ty::Int(_) => {
             return Err(outside(span, "M1 scalar types are outside this projection"))

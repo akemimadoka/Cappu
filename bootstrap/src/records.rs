@@ -17,7 +17,7 @@ struct Builder<'a> {
 pub fn depth(ty: &Ty) -> usize {
     match ty {
         Ty::Record(record) => record.depth,
-        Ty::Option(inner, _) => 1 + depth(inner),
+        Ty::Option(inner, _) | Ty::SharedRef(inner) => 1 + depth(inner),
         _ => 1,
     }
 }
@@ -146,6 +146,18 @@ impl Builder<'_> {
 }
 
 pub fn aliases(program: &Program) -> Result<Aliases, Diagnostic> {
+    for declaration in &program.types {
+        if declaration
+            .fields
+            .iter()
+            .any(|field| field.ty.contains_reference())
+        {
+            return Err(Diagnostic::unsupported(
+                declaration.span,
+                "stored references require the later lifetime-aware record subset",
+            ));
+        }
+    }
     let declarations = program
         .types
         .iter()
@@ -166,7 +178,7 @@ pub fn aliases(program: &Program) -> Result<Aliases, Diagnostic> {
 
 pub fn expand(ty: &mut Ty, aliases: &Aliases, span: Span) -> Result<(), Diagnostic> {
     match ty {
-        Ty::Option(inner, _) => expand(inner, aliases, span)?,
+        Ty::Option(inner, _) | Ty::SharedRef(inner) => expand(inner, aliases, span)?,
         Ty::Resource(name, caps) if aliases.contains_key(name) => {
             if !caps.is_empty() {
                 return Err(Diagnostic::unsupported(

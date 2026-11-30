@@ -13,6 +13,16 @@ fn validate_ty_once(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
+        Ty::SharedRef(inner) => {
+            validate_ty_once(inner, types, span, visited)?;
+            if inner.contains_reference() || !inner.has_storage() {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "nested and zero-storage references require later lifetime/address rules",
+                ));
+            }
+            Ok(())
+        }
         Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
         Ty::Record(record) => {
             if !visited.insert(record.id) {
@@ -109,7 +119,9 @@ impl Resolver<'_> {
                     fields: std::mem::take(fields),
                 };
             }
-            ExprKind::Field { value, .. } => self.expr(value)?,
+            ExprKind::Field { value, .. } | ExprKind::Borrow(value) | ExprKind::Deref(value) => {
+                self.expr(value)?
+            }
             ExprKind::Record { .. } => unreachable!("record constructor already resolved"),
             ExprKind::Boolean(_) | ExprKind::Integer { .. } => {}
             ExprKind::Unary { value, .. } => self.expr(value)?,
@@ -145,7 +157,11 @@ impl Resolver<'_> {
             }
             ExprKind::Some(value) => self.expr(value)?,
             ExprKind::Unit | ExprKind::None => {}
-            ExprKind::Read { .. } | ExprKind::ReadPlace { .. } | ExprKind::Call { .. } => {
+            ExprKind::Read { .. }
+            | ExprKind::ReadPlace { .. }
+            | ExprKind::Call { .. }
+            | ExprKind::BorrowPlace { .. }
+            | ExprKind::ReadRef { .. } => {
                 unreachable!()
             }
         }
@@ -302,9 +318,23 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
             ));
         }
         validate_ty(&function.result, &types, function.span)?;
+        if function.result.contains_reference() {
+            return Err(Diagnostic::unsupported(
+                function.span,
+                "returning references requires an explicit lifetime summary",
+            ));
+        }
         let mut params = BTreeSet::new();
         for param in &function.params {
             validate_ty(&param.ty, &types, param.span)?;
+            if param.ty.contains_reference()
+                && (!matches!(param.ty, Ty::SharedRef(_)) || function.body.is_none())
+            {
+                return Err(Diagnostic::unsupported(
+                    param.span,
+                    "only direct shared parameters of source functions are supported",
+                ));
+            }
             if !params.insert(&param.name) {
                 return Err(Diagnostic::error(
                     "E1001",

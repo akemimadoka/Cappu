@@ -44,6 +44,7 @@ emit-c 的标准输出仅含生成代码。需要保存时应使用 UTF-8 文本
 
 | M0 值 | C11 表示 |
 | --- | --- |
+| 调用期共享 &T | const T*，真实字段 / 子对象地址；共享能力只检查所需子集，不转移原所有权；[范围与限制](bootstrap-references.md) |
 | 闭合 struct | 按声明顺序的 C 结构与完整子对象；单位 / 空结构擦除存储，逻辑类型与值形状保留；size / align / offset 有 C11 静态断言 |
 | bool / i32 / u32 / usize | C _Bool / int32_t / uint32_t / size_t；usize 宽度在编译时检查，整数运算先检查定义域 |
 | void | C void；单位参数、局部值和载荷不分配存储，表达式效果仍保留 |
@@ -65,12 +66,14 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python formal/verify_bootstrap.py
 ```
 
-目前共 158 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
+目前共 174 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
 
-该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；标量、闭合字段布局、部分移动和最小循环已有 M1 子集；引用、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
+该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；标量、闭合字段布局、部分移动和最小循环已有 M1 子集；调用期共享引用已有[首个子集](bootstrap-references.md)；其余借用、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
 
 Rust 前端、C11 翻译、测试宿主运行库及外部 C 工具链均属于当前可信基。测试账本验证每个签发身份的每项初始能力恰有一个返回持有者或一次核销，可检查执行结果，但不替代翻译证明。[受限 Coq 投影](bootstrap-coq-projection.md)仍只证明其目标程序的裁决；它不覆盖 C11 后端或原生二进制的语义保持性。
 
 非 Copy 字段与部分移动另有 [13 项专项验收](../bootstrap/tests/partial_records.rs)，覆盖资源身份、内嵌路径、剩余字段义务、临时投影、分支 / 回边和燃料一致性；M1 综合程序四轨迹已接入统一入口。另有 [13 项聚合摘要验收](../bootstrap/tests/owned_summaries.rs)验证精确归宿、条件核销与原生守卫故障注入；另有 [12 项逐能力验收](../bootstrap/tests/partial_capabilities.rs)，覆盖部分跃迁、条件载荷、无能力空壳、70 能力和原生故障注入。
 
 [9 项不可达类型验收](../bootstrap/tests/unreachable_types.rs)检查死路径错误的静态拒绝、无资源 / 算术运行效果、短路与 CLI 无产物；[目录隔离回归](../bootstrap/tests/artifact_dirs.rs)验证 PID 重用与并行运行不会混入旧产物。
+
+[16 项共享引用验收](../bootstrap/tests/shared_references.rs)覆盖真实子对象 / 字段重借用、能力最小要求、部分移动、实参冲突、深调用与燃料位置；均实际构建并执行原生产物。[R07 首个子集](bootstrap-references.md)已经通过统一验收，局部 / 返回引用、独占借用和共享存储源码模拟仍待完成。

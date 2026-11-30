@@ -25,7 +25,7 @@ impl Layout {
             Ty::Unit => Some(Self::scalar(0, 1)),
             Ty::Bool => Some(Self::scalar(1, 1)),
             Ty::Int(crate::IntTy::I32 | crate::IntTy::U32) => Some(Self::scalar(4, 4)),
-            Ty::Int(crate::IntTy::Usize) | Ty::Resource(_, _) => {
+            Ty::Int(crate::IntTy::Usize) | Ty::Resource(_, _) | Ty::SharedRef(_) => {
                 Some(Self::scalar(size_of::<usize>(), align_of::<usize>()))
             }
             Ty::Record(record) => Some(record.layout.clone()),
