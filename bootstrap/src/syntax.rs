@@ -139,7 +139,22 @@ impl std::fmt::Display for Ty {
             Self::Unit => write!(f, "void"),
             Self::Bool => write!(f, "bool"),
             Self::Int(kind) => write!(f, "{kind}"),
-            Self::Record(record) => write!(f, "{}", record.name),
+            Self::Record(record) => {
+                write!(f, "{}", record.name)?;
+                if let Some(identity) = &record.nominal {
+                    if !identity.args.is_empty() {
+                        write!(f, "<")?;
+                        for (i, arg) in identity.args.iter().enumerate() {
+                            if i > 0 {
+                                write!(f, ", ")?;
+                            }
+                            write!(f, "{arg}")?;
+                        }
+                        write!(f, ">")?;
+                    }
+                }
+                Ok(())
+            }
             Self::Resource(name, caps) => {
                 write!(f, "{name}")?;
                 for cap in caps {
@@ -179,6 +194,7 @@ pub struct Field {
 
 #[derive(Clone, Debug)]
 pub struct RecordTy {
+    pub nominal: Option<NominalIdentity>,
     pub parameter: Option<GenericParam>,
     pub id: usize,
     pub name: String,
@@ -189,6 +205,12 @@ pub struct RecordTy {
     pub has_linear: bool,
     pub depth: usize,
     pub layout: crate::layout::Layout,
+}
+
+#[derive(Clone, Debug)]
+pub struct NominalIdentity {
+    pub name: String,
+    pub args: Vec<Ty>,
 }
 impl PartialEq for RecordTy {
     fn eq(&self, other: &Self) -> bool {
@@ -1332,6 +1354,58 @@ impl Parser {
         }
         Ok(generics)
     }
+    fn fields(&mut self, nominal: bool) -> Result<Vec<Field>, Diagnostic> {
+        self.expect("{")?;
+        let mut fields = Vec::new();
+        while !self.take("}") {
+            let span = self.token().span;
+            if nominal {
+                let public = self.take("pub");
+                if (public && self.is("read"))
+                    || ["priv", "fn", "pure", "invariant"].contains(&self.token().text.as_str())
+                    || (self.is("drop")
+                        && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "("))
+                {
+                    return Err(Diagnostic::unsupported(self.token().span,"class methods, destructors, protected fields and invariants are not implemented yet"));
+                }
+            }
+            let embedded = self.take(".");
+            let (field, ty) = if embedded {
+                self.expect(".")?;
+                let alias = self.name()?;
+                let ty = if self.take("<") {
+                    let mut args = Vec::new();
+                    loop {
+                        args.push(self.ty(false)?.0);
+                        if !self.take(",") || self.is(">") {
+                            break;
+                        }
+                    }
+                    self.expect(">")?;
+                    Ty::Apply(alias.clone(), args)
+                } else {
+                    Ty::Resource(alias.clone(), BTreeSet::new())
+                };
+                (alias, ty)
+            } else {
+                let field = self.name()?;
+                self.expect(":")?;
+                (field, self.ty(false)?.0)
+            };
+            fields.push(Field {
+                name: field,
+                ty,
+                embedded,
+                span,
+            });
+            if !self.is("}") {
+                self.expect(",")?;
+            } else {
+                self.take(",");
+            }
+        }
+        Ok(fields)
+    }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {
             records: Default::default(),
@@ -1343,45 +1417,7 @@ impl Parser {
             if self.take("struct") {
                 let name = self.name()?;
                 let generics = self.generic_params(false, span)?;
-                self.expect("{")?;
-                let mut fields = Vec::new();
-                while !self.take("}") {
-                    let span = self.token().span;
-                    let embedded = self.take(".");
-                    let (field, ty) = if embedded {
-                        self.expect(".")?;
-                        let alias = self.name()?;
-                        let ty = if self.take("<") {
-                            let mut args = Vec::new();
-                            loop {
-                                args.push(self.ty(false)?.0);
-                                if !self.take(",") || self.is(">") {
-                                    break;
-                                }
-                            }
-                            self.expect(">")?;
-                            Ty::Apply(alias.clone(), args)
-                        } else {
-                            Ty::Resource(alias.clone(), BTreeSet::new())
-                        };
-                        (alias, ty)
-                    } else {
-                        let field = self.name()?;
-                        self.expect(":")?;
-                        (field, self.ty(false)?.0)
-                    };
-                    fields.push(Field {
-                        name: field,
-                        ty,
-                        embedded,
-                        span,
-                    });
-                    if !self.is("}") {
-                        self.expect(",")?;
-                    } else {
-                        self.take(",");
-                    }
-                }
+                let fields = self.fields(false)?;
                 self.take(";");
                 program.types.push(TypeDecl {
                     name,
@@ -1401,26 +1437,47 @@ impl Parser {
                     DeclKind::Linear
                 };
                 let name = self.name()?;
-                if self.is("<") {
+                let generics = if kind == DeclKind::Class {
+                    self.generic_params(false, span)?
+                } else {
+                    if self.is("<") {
+                        return Err(Diagnostic::unsupported(
+                            self.token().span,
+                            "capability parameters are not implemented yet",
+                        ));
+                    }
+                    Vec::new()
+                };
+                if kind == DeclKind::Class
+                    && ["extends", "implements"].contains(&self.token().text.as_str())
+                {
                     return Err(Diagnostic::unsupported(
                         self.token().span,
-                        "generic nominal type declarations are not implemented yet",
+                        "class inheritance and concept implementation are not implemented yet",
                     ));
                 }
-                self.expect("{")?;
-                if !self.take("}") {
-                    return Err(Diagnostic::unsupported(
-                        self.token().span,
-                        "M0 class and capability declarations must be empty",
-                    ));
+                let fields = if kind == DeclKind::Class {
+                    self.fields(true)?
+                } else {
+                    self.expect("{")?;
+                    if !self.take("}") {
+                        return Err(Diagnostic::unsupported(
+                            self.token().span,
+                            "capability declarations must be empty in this subset",
+                        ));
+                    }
+                    Vec::new()
+                };
+                if fields.is_empty() && !generics.is_empty() {
+                    return Err(Diagnostic::unsupported(span,"empty nominal templates need a later ordinary zero-storage class interface"));
                 }
                 self.take(";");
                 program.types.push(TypeDecl {
-                    generics: Vec::new(),
+                    generics,
                     name,
                     kind,
                     span,
-                    fields: Vec::new(),
+                    fields,
                 });
                 continue;
             }

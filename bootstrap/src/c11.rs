@@ -52,7 +52,7 @@ impl Emitter<'_> {
     // Keep checked source types distinct from capability-erased physical types.
     // Sharing one helper per type avoids expanding shared record DAGs.
     fn check_name(&mut self, ty: &Ty) -> Option<String> {
-        if ty.copyable() && !matches!(ty, Ty::SharedRef(_) | Ty::MutRef(_)) {
+        if !ty.has_storage() || (ty.copyable() && !matches!(ty, Ty::SharedRef(_) | Ty::MutRef(_))) {
             return None;
         }
         if let Some(id) = self.cap_checks.iter().position(|(known, _)| known == ty) {
@@ -107,6 +107,9 @@ impl Emitter<'_> {
                 }
             }
             _ => unreachable!(),
+        }
+        if body.is_empty() {
+            body.push_str("(void)ctx; (void)value; (void)line; (void)column;\n");
         }
         self.cap_checks[id].1 = body;
         Some(format!("cp_check_{id}"))

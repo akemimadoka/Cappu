@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.12 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.13 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -69,7 +69,7 @@ $\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 
 
 在仓库根目录运行 `python formal/verify_bootstrap.py`，按 [固定清单](../bootstrap-cases.json) 分别检查 Rust 与 Coq 的预期裁决。导出器位于 Rust 所有权检查之前，错误资源程序也会进入 Coq 目标判定；不支持的投影范围另报 E0002。
 
-`check_bundle_spec` 证明目标函数集合的布尔检查成功当且仅当每个函数满足已有的 typed 判断。脚本为每个生成文件证明清单中的布尔结果，随后导出目标集合可类型化或不可整体类型化的闭合定理，并用 coqchk 复核。当前有 17 份源码对照与 17 项范围边界；新增[共享 / 独占及局部引用](../../docs/bootstrap-references.md)在源码前端接受，两个现有源码 profile 均明确报告范围不支持，不据此宣称已建立共享存储模拟。
+`check_bundle_spec` 证明目标函数集合的布尔检查成功当且仅当每个函数满足已有的 typed 判断。脚本为每个生成文件证明清单中的布尔结果，随后导出目标集合可类型化或不可整体类型化的闭合定理，并用 coqchk 复核。当前有 17 份源码对照与 18 项范围边界；新增[共享 / 独占及局部引用](../../docs/bootstrap-references.md)在源码前端接受，两个现有源码 profile 均明确报告范围不支持，不据此宣称已建立共享存储模拟。
 
 这不证明投影器正确，也不证明所有 Cappu / M0 源码程序与 Coq 等价。特别是返回值的私有实现事实不能替代模块化签名，因此源码调用目前只展开 void 结果；多个能力、必成功签发和更一般的身份关系仍不在此投影范围。
 
@@ -299,3 +299,7 @@ R06 新增 [直接拥有源码函数层](../../docs/bootstrap-call-proofs.md)，
 ## v0.4.12 确定性清理的覆盖边界
 
 §2.3.1 / L66–L71 已定义析构声明、资格、顺序、部分移动及 Trap / 最终不变量。14 份源码均 planned，bootstrap 仍报不支持；本目录没有用户本体、隐式调度、析构借用使用、堆释放或生命周期终结关系。具体类型 droppable 分类、资源守恒和 Trap 终态定理不能替代这些义务，旧 17 个模块通过不代表新增析构已机械化。实现与证明按[析构计划](../../docs/bootstrap-destruction.md)分别推进。
+
+## v0.4.13 名义数据类的覆盖边界
+
+[名义数据类源码子集](../../docs/bootstrap-nominal-data.md)已接通普通成员、完整类型实参身份及真实布局，但两份源码 profile 继续明确排除，分别保留固定范围边界。17 个核心模块未因此增加名义数据布局、phantom 替换或单态化的语义关系；现有类型分类 / 守恒定理不证明 L72。L66–L71 的析构调度、实际堆释放及一般模块权限也仍未机械化。

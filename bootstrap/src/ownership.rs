@@ -194,8 +194,12 @@ pub(crate) fn output_type<'a>(function: &'a Function, destination: &Destination)
 pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
     // A type variable denotes its complete instantiation, unlike a concrete
     // capability-subset view. This witness is preserved by specialization.
+    // A closed affine record has no linear subset to hide; its exact shape
+    // also provides a complete storage witness for whole-value replacement.
     for (index, param) in function.params.iter().enumerate() {
-        if matches!(&param.ty, Ty::MutRef(inner) if crate::generics::contains_parameter(inner)) {
+        if matches!(&param.ty, Ty::MutRef(inner) if crate::generics::contains_parameter(inner)
+            || matches!(inner.as_ref(),Ty::Record(r) if !r.copyable && !r.has_linear))
+        {
             function.storage_params.insert(index);
         }
     }

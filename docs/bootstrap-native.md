@@ -48,12 +48,13 @@ emit-c 的标准输出仅含生成代码。需要保存时应使用 UTF-8 文本
 | 闭合 struct | 按声明顺序的 C 结构与完整子对象；单位 / 空结构擦除存储，逻辑类型与值形状保留；size / align / offset 有 C11 静态断言 |
 | bool / i32 / u32 / usize | C _Bool / int32_t / uint32_t / size_t；usize 宽度在编译时检查，整数运算先检查定义域 |
 | void | C void；单位参数、局部值和载荷不分配存储，表达式效果仍保留 |
+| 普通数据 class | 真实有序成员与完整子对象，无隐藏对象头 / 类型标签；名义实参身份由静态检查保留，零存储值按值传递时擦除 C 存储 |
 | 空资源 class 签名 | 每个名义类型独立的结构体，内含 size_t 票据身份；表示测试宿主的不透明资源句柄 |
 | Option<void> | 仅含 uint8_t tag 的结构体 |
 | Option<T>，T 非 void | uint8_t tag 加显式 union，其中 Some 成员保存 T |
 | 能力集合 | 静态类型和所有权检查信息；不加入资源值字段，测试账本另存各身份的初始 / 活跃 / 已核销能力；辅助数组不受机器字宽限制 |
 
-Option 的 0 / 1 分别表示 None / Some。只在标签为 Some 的分支读取载荷；嵌套 Option 递归表示。当前不进行 niche 压缩。C 编译器决定该实验性表示的对齐与填充；资源票据字段并不代表语言中空 class 的最终物理布局，也不提供一般 class 字段、FFI 或用户 union 构造能力。完整库变体与语核 union 的表示正确性仍有单独义务。
+Option 的 0 / 1 分别表示 None / Some。只在标签为 Some 的分支读取载荷；嵌套 Option 递归表示。当前不进行 niche 压缩。C 编译器决定该实验性表示的对齐与填充；资源票据字段并不代表语言中空 class 的最终物理布局，普通数据 class 已有真实字段，但完整类 ABI、FFI 及用户 union 构造能力仍未提供。完整库变体与语核 union 的表示正确性仍有单独义务。
 
 每个源码函数生成独立的 C 函数，单位参数擦除后仍按从左到右的源码顺序计算全部实参。match 的标签分支、提前返回、词法作用域和静态不可达臂直接展开。后端读取前端保存的表达式类型，仅翻译已检查的可达表达式；不会重新推测所有权裁决，也不会把返回后的未检查代码翻译成可执行代码。
 
@@ -66,7 +67,7 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python formal/verify_bootstrap.py
 ```
 
-最近一次全量验收包含 282 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
+最近一次全量验收包含 297 项 Rust 测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
 
 该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；标量、闭合字段布局、部分移动和最小循环已有 M1 子集；调用期共享引用已有[首个子集](bootstrap-references.md)；其余借用、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
 
@@ -88,10 +89,12 @@ Rust 前端、C11 翻译、测试宿主运行库及外部 C 工具链均属于�
 
 本轮固定借用存储的[统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)八项门槛全部通过，含 243 项 Rust、两份实际原生清单及 Coq 两个源码范围 / 核心审计。157 份验收输入哈希已在补充文档证据前逐项复核；报告与编译器 / 清单哈希见 [roadmap](roadmap.md)。借用存储仍不在现有源码模拟证明范围内。
 
-[21 项普通泛型验收](../bootstrap/tests/generic_functions.rs)实际执行完整资源 / Option 路由、泛型交换、Copy 读取、零大小实例及逐步燃料，区分字段重排和能力集合的缓存键。名义类型模板、析构及单态化源码模拟仍待完成，详见 [R08 子集](bootstrap-generics.md)。[当前统一报告](../build/verification/46ce75571c3e4be5b80dfcb03a5d4556/report.json)八项门槛全部通过，含 282 项 Rust、47 份固定源码的裁决验收及正例实际本机执行；泛型专项还逐步核对燃料位置。
+[21 项普通泛型验收](../bootstrap/tests/generic_functions.rs)实际执行完整资源 / Option 路由、泛型交换、Copy 读取、零大小实例及逐步燃料，区分字段重排和能力集合的缓存键。名义数据模板已另行接通，析构及单态化源码模拟仍待完成，详见 [R08 子集](bootstrap-generics.md)。[函数与透明结构阶段报告](../build/verification/46ce75571c3e4be5b80dfcb03a5d4556/report.json)八项门槛全部通过，含 282 项 Rust、47 份固定源码的裁决验收及正例实际本机执行；泛型专项还逐步核对燃料位置。
 
 R3-F1 的共享非 Copy 死路径访问修正已通过[统一验收](../build/verification/90f1a1d18ec447f093a95741c5f1105a/report.json)八项门槛：264 项 Rust、44 份固定源码的裁决验收及正例实际原生执行、两个源码 profile 和全部核心审计。10 项不可达专项包含共享字段 / 临时引用和五类 CLI 入口；本修正不扩大 Coq 语义覆盖。
 
 R3-F2 新增的空状态精度对照已通过泛型专项：具体最低视图、泛型完整见证和显式存储接口的差异分别固定，实际执行自路由入口 None 补入 Some 后核销。此次仅增加回归及说明，21 项泛型专项、格式与严格 Clippy 已通过；不将旧全量报告改记为包含新增测试。
 
 [17 项透明结构模板验收](../bootstrap/tests/generic_records.rs)实际执行完整字段 / 部分移动、泛型交换、布局与别名、phantom / 零存储及共享图。具体实例沿用普通 C11 类型及布局断言，没有泛型运行期类型表。[本单元统一验收](../build/verification/46ce75571c3e4be5b80dfcb03a5d4556/report.json)八项门槛全部通过，含 282 项 Rust、47 份固定源码裁决与正例实际原生执行。170 份输入哈希已复核一致，详见[结构子集](bootstrap-generic-records.md)。
+
+[15 项名义数据类验收](../bootstrap/tests/nominal_data.rs)实际执行字段 / 子对象、完整泛型实参、线性路由、闭合 affine 交换和零存储按值传递。数据类不绑定宿主签发，不增加对象头，也不从 Copy 字段推出类 Copy。类型图保留 phantom 实参但不增加其拥有义务；零存储审计不生成非法的 C void 参数。[本单元统一验收](../build/verification/5c4d767faefe49f7a5452c4b58bc9c24/report.json)八项门槛全部通过，含 297 项 Rust、50 份固定源码裁决及正例实际原生执行；191 份输入哈希已复核一致。实际析构 / 分配及源码模拟仍未接通，见[实现范围](bootstrap-nominal-data.md)。

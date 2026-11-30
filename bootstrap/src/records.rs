@@ -33,6 +33,18 @@ impl DerefMut for Aliases {
     }
 }
 
+fn same_nominal(a: &Option<NominalIdentity>, b: &Option<NominalIdentity>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a.name == b.name
+                && a.args.len() == b.args.len()
+                && a.args.iter().zip(&b.args).all(|(a, b)| a.same_shape(b))
+        }
+        _ => false,
+    }
+}
+
 pub fn depth(ty: &Ty) -> usize {
     match ty {
         Ty::Record(r) => r.depth,
@@ -69,11 +81,10 @@ impl Context {
                         return Err(Diagnostic::unsupported(span,"capabilities on a structural alias or type parameter are not implemented"));
                     }
                     *ty = Ty::Record(record.clone());
-                } else if self
-                    .declarations
-                    .get(name)
-                    .is_some_and(|d| d.kind == DeclKind::Struct)
-                {
+                } else if self.declarations.get(name).is_some_and(|d| {
+                    d.kind == DeclKind::Struct
+                        || (d.kind == DeclKind::Class && !d.fields.is_empty())
+                }) {
                     if !caps.is_empty() {
                         return Err(Diagnostic::unsupported(
                             span,
@@ -108,11 +119,13 @@ impl Context {
         let declaration = self.declarations.get(name).cloned().ok_or_else(|| {
             Diagnostic::error("E1002", span, format!("unknown type template '{name}'"))
         })?;
-        if declaration.kind != DeclKind::Struct {
+        if declaration.kind != DeclKind::Struct
+            && !(declaration.kind == DeclKind::Class && !declaration.fields.is_empty())
+        {
             return Err(Diagnostic::error(
                 "E1003",
                 span,
-                "only struct templates can be applied in this subset",
+                "only structs and nonempty data classes can be applied in this subset",
             ));
         }
         if declaration.generics.len() != args.len() {
@@ -191,7 +204,15 @@ impl Context {
                 ));
             }
         }
-        let record = self.intern(name, fields, span)?;
+        let nominal = if declaration.kind == DeclKind::Class {
+            Some(NominalIdentity {
+                name: name.into(),
+                args: args.to_vec(),
+            })
+        } else {
+            None
+        };
+        let record = self.intern(name, fields, nominal, span)?;
         self.active.remove(name);
         self.instances
             .push((name.into(), args.to_vec(), record.clone()));
@@ -201,6 +222,7 @@ impl Context {
         &mut self,
         name: &str,
         fields: Vec<Field>,
+        nominal: Option<NominalIdentity>,
         span: Span,
     ) -> Result<Arc<RecordTy>, Diagnostic> {
         let mut projections = BTreeMap::new();
@@ -248,7 +270,16 @@ impl Context {
         let layout = Layout::record(layouts).ok_or_else(|| {
             Diagnostic::unsupported(span, "record layout exceeds the target address space")
         })?;
-        let shape_depth = 1 + fields.iter().map(|f| depth(&f.ty)).max().unwrap_or(0);
+        let argument_depth = nominal
+            .as_ref()
+            .map(|n| n.args.iter().map(depth).max().unwrap_or(0))
+            .unwrap_or(0);
+        let shape_depth = 1 + fields
+            .iter()
+            .map(|f| depth(&f.ty))
+            .max()
+            .unwrap_or(0)
+            .max(argument_depth);
         if shape_depth > 128 {
             return Err(Diagnostic::unsupported(
                 span,
@@ -256,7 +287,8 @@ impl Context {
             ));
         }
         let equivalent = self.canonical.iter().find(|candidate| {
-            candidate.fields.len() == fields.len()
+            same_nominal(&candidate.nominal, &nominal)
+                && candidate.fields.len() == fields.len()
                 && candidate.fields.iter().zip(&fields).all(|(a, b)| {
                     a.name == b.name && a.embedded == b.embedded && a.ty.same_shape(&b.ty)
                 })
@@ -266,9 +298,10 @@ impl Context {
         } else {
             let record = Arc::new(RecordTy {
                 parameter: None,
+                nominal: nominal.clone(),
                 id: self.canonical.len(),
                 name: name.into(),
-                copyable: fields.iter().all(|f| f.ty.copyable()),
+                copyable: nominal.is_none() && fields.iter().all(|f| f.ty.copyable()),
                 droppable: fields.iter().all(|f| f.ty.droppable()),
                 has_linear: fields.iter().any(|f| f.ty.has_linear()),
                 fields,
@@ -333,7 +366,9 @@ pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
     }));
     program.records = context.clone();
     let mut names = BTreeMap::new();
-    for declaration in program.types.iter().filter(|d| d.kind == DeclKind::Struct) {
+    for declaration in program.types.iter().filter(|d| {
+        d.kind == DeclKind::Struct || (d.kind == DeclKind::Class && !d.fields.is_empty())
+    }) {
         crate::generics::validate_parameters(&declaration.generics)?;
         let arguments: Vec<_> = declaration
             .generics
@@ -382,7 +417,9 @@ pub fn construct(
         ));
     }
     let mut context = aliases.context.lock().unwrap();
-    if context.kinds.get(name) != Some(&DeclKind::Struct) {
+    if !context.declarations.get(name).is_some_and(|d| {
+        d.kind == DeclKind::Struct || (d.kind == DeclKind::Class && !d.fields.is_empty())
+    }) {
         return Err(Diagnostic::error(
             "E1003",
             span,
@@ -416,7 +453,23 @@ pub fn substitute(
                 for field in &mut fields {
                     field.ty = go(&field.ty, map, context, span, memo)?;
                 }
-                let record = context.lock().unwrap().intern(&r.name, fields, span)?;
+                let nominal = if let Some(n) = &r.nominal {
+                    let args = n
+                        .args
+                        .iter()
+                        .map(|a| go(a, map, context, span, memo))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Some(NominalIdentity {
+                        name: n.name.clone(),
+                        args,
+                    })
+                } else {
+                    None
+                };
+                let record = context
+                    .lock()
+                    .unwrap()
+                    .intern(&r.name, fields, nominal, span)?;
                 memo.insert(r.id, record.clone());
                 Ty::Record(record)
             }

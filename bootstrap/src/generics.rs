@@ -19,7 +19,11 @@ pub fn contains_parameter(ty: &Ty) -> bool {
         match ty {
             Ty::Record(r) => {
                 r.parameter.is_some()
-                    || (seen.insert(r.id) && r.fields.iter().any(|f| go(&f.ty, seen)))
+                    || (seen.insert(r.id)
+                        && (r.fields.iter().any(|f| go(&f.ty, seen))
+                            || r.nominal
+                                .as_ref()
+                                .is_some_and(|n| n.args.iter().any(|a| go(a, seen)))))
             }
             Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => go(t, seen),
             _ => false,
@@ -44,6 +48,7 @@ pub fn validate_parameters(parameters: &[GenericParam]) -> Result<(), Diagnostic
 pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
     let linear = p.bound == Bound::Any;
     Arc::new(RecordTy {
+        nominal: None,
         parameter: Some(p.clone()),
         id: usize::MAX - p.id,
         name: p.name.clone(),
@@ -92,7 +97,21 @@ fn unify(
             }
         }
         (Ty::Record(p), Ty::Record(a))
-            if p.fields.len() == a.fields.len() && seen.insert((p.id, a.id)) =>
+            if p.nominal.is_some() && a.nominal.is_some() && seen.insert((p.id, a.id)) =>
+        {
+            let p = p.nominal.as_ref().unwrap();
+            let a = a.nominal.as_ref().unwrap();
+            if p.name == a.name && p.args.len() == a.args.len() {
+                for (p, a) in p.args.iter().zip(&a.args) {
+                    unify(p, a, map, span, weak, seen)?;
+                }
+            }
+        }
+        (Ty::Record(p), Ty::Record(a))
+            if p.nominal.is_none()
+                && a.nominal.is_none()
+                && p.fields.len() == a.fields.len()
+                && seen.insert((p.id, a.id)) =>
         {
             for (pf, af) in p.fields.iter().zip(&a.fields) {
                 if pf.name == af.name && pf.embedded == af.embedded {

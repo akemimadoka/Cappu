@@ -1393,6 +1393,68 @@
       "source": "bootstrap/tests/acceptance/generic_template_recursive.cappu",
       "decision": "invalid",
       "diagnostic": "E1004"
+    },
+    {
+      "name": "nominal_data",
+      "source": "bootstrap/examples/nominal_data.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 20,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "nominal_type_mismatch",
+      "source": "bootstrap/tests/acceptance/nominal_type_mismatch.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2001"
+    },
+    {
+      "name": "nominal_destructor_boundary",
+      "source": "bootstrap/tests/acceptance/nominal_destructor_boundary.cappu",
+      "decision": "unsupported",
+      "diagnostic": "E0002"
     }
   ]
 }

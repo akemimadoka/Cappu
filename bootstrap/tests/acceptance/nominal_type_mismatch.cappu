@@ -1,0 +1,4 @@
+class A { value: i32 }
+class B { value: i32 }
+fn take(value: A) {}
+fn main() { take(B { value: 1 }); }

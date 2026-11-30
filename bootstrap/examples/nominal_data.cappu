@@ -1,0 +1,32 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(ticket: Ticket ~Live);
+
+class Cell<T> { pub value: T }
+class Counter { pub value: usize }
+class Marker<T> { pub tag: usize }
+class Zero { unit: void }
+
+fn exchange<T>(slot: &mut Cell<T>, incoming: T) -> T
+ensures ownership { return <- slot.value; slot.value <- incoming; }
+{
+    return replace(&mut slot.value, incoming);
+}
+fn swap_count(slot: &mut Counter, incoming: Counter) -> Counter {
+    return replace(slot, incoming);
+}
+fn tag<T>(marker: &Marker<T>) -> usize { return marker.tag; }
+fn pass_zero(value: Zero) -> Zero { return value; }
+
+fn main() -> usize {
+    let mut cell = Cell::<Ticket +Live> { value: issue() };
+    let old_ticket = exchange(&mut cell, issue());
+    release(old_ticket);
+    release(cell.value);
+    let mut counter = Counter { value: 4 };
+    let previous = swap_count(&mut counter, Counter { value: 9 });
+    let marker = Marker::<Ticket +Live> { tag: 7 };
+    let zero = pass_zero(Zero { unit: () });
+    return previous.value + counter.value + tag(&marker);
+}
