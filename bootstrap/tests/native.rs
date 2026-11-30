@@ -1,4 +1,6 @@
 //! These are real C11 compilation/execution tests; a missing C compiler is a failure.
+mod common;
+
 use cappu_bootstrap::{
     compile,
     native::BuildConfig,
@@ -10,22 +12,12 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
-    sync::atomic::{AtomicUsize, Ordering},
 };
 
 const PRELUDE: &str = "linear concept Live {} class Ticket {}\nextern fn acquire() -> Option<Ticket +Live>;\nextern fn release(ticket: Ticket ~Live);\n";
 
 fn directory() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../build/native tests")
-        .join(format!(
-            "{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(dir).unwrap()
+    common::directory("native tests")
 }
 
 fn bindings(ops: &[(&str, HostOp)]) -> BTreeMap<String, HostOp> {

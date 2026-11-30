@@ -1,33 +1,19 @@
+mod common;
+
 use cappu_bootstrap::{
     compile, emit_coq,
     native::BuildConfig,
     runtime::{Config, HostOp, Value},
     Category,
 };
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{collections::BTreeMap, process::Command};
 
 const PRELUDE: &str = "linear concept Live {} class Ticket {}
 extern fn issue() -> Ticket +Live; extern fn release(ticket: Ticket ~Live);";
 
 fn parity(source: &str) -> cappu_bootstrap::runtime::Outcome {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../build/owned calls")
-        .join(format!(
-            "{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-    fs::create_dir_all(&dir).unwrap();
-    let output = fs::canonicalize(dir)
-        .unwrap()
-        .join(format!("native{}", std::env::consts::EXE_SUFFIX));
+    let output =
+        common::directory("owned calls").join(format!("native{}", std::env::consts::EXE_SUFFIX));
     let bindings = BTreeMap::from([
         ("issue".into(), HostOp::Issue),
         ("release".into(), HostOp::Consume),

@@ -1,30 +1,16 @@
+mod common;
+
 use cappu_bootstrap::{
     compile, emit_coq,
     native::BuildConfig,
     runtime::{Config, HostOp, Value},
     Category,
 };
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{collections::BTreeMap, path::PathBuf, process::Command};
 
 fn artifact(source: &str, config: &Config) -> (cappu_bootstrap::CheckedProgram, PathBuf) {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../build/control flow")
-        .join(format!(
-            "{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-    fs::create_dir_all(&dir).unwrap();
-    let path = fs::canonicalize(dir)
-        .unwrap()
-        .join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let path =
+        common::directory("control flow").join(format!("program{}", std::env::consts::EXE_SUFFIX));
     let program = compile(source).unwrap();
     program
         .build_native(

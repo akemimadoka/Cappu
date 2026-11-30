@@ -1,31 +1,18 @@
+mod common;
+
 use cappu_bootstrap::{
     compile,
     native::BuildConfig,
     runtime::{Config, HostOp, Outcome, Value},
     Category,
 };
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{collections::BTreeMap, fs, path::PathBuf, process::Command};
 
 const PRELUDE: &str = "linear concept Live {} class Ticket {}
 extern fn issue() -> Ticket +Live; extern fn release(ticket: Ticket ~Live);";
 
 fn directory() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../build/partial records")
-        .join(format!(
-            "{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-    fs::create_dir_all(&dir).unwrap();
-    fs::canonicalize(dir).unwrap()
+    common::directory("partial records")
 }
 
 fn bindings() -> BTreeMap<String, HostOp> {

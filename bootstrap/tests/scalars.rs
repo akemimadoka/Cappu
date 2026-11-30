@@ -1,28 +1,15 @@
+mod common;
+
 use cappu_bootstrap::{
     compile, emit_coq,
     native::BuildConfig,
     runtime::{Config, HostOp, Value},
     Category, IntTy,
 };
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::PathBuf,
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::{collections::BTreeMap, path::PathBuf, process::Command};
 
 fn directory() -> PathBuf {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../build/scalar tests")
-        .join(format!(
-            "{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-    fs::create_dir_all(&path).unwrap();
-    fs::canonicalize(path).unwrap()
+    common::directory("scalar tests")
 }
 
 fn parity(source: &str, expected: Value) {
