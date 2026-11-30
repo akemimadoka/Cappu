@@ -1,0 +1,5 @@
+import root::protocol as api;
+
+unsafe extern fn mark(ticket: &mut api::Ticket +api::Live ~> +api::Valid)
+    reads()
+    writes();

@@ -1,0 +1,2 @@
+import root::second as second;
+pub fn f() -> usize { return 1; }

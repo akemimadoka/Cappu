@@ -1,0 +1,9 @@
+import root::protocol as api;
+
+fn main() -> usize {
+    let mut ticket = api::issue();
+    api::mark(&mut ticket);
+    let received = api::serial(&ticket);
+    api::release(ticket);
+    return received;
+}

@@ -1,0 +1,9 @@
+import root::protocol as api;
+
+fn main() -> usize {
+    let ticket = api::issue();
+    let label = &ticket.label;
+    let result = *label;
+    api::release(ticket);
+    return result;
+}

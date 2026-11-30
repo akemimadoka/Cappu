@@ -1,0 +1,28 @@
+pub linear concept Live {}
+pub sealed state concept Valid for Ticket
+    allow drop
+    depends(self.serial)
+{}
+pub class Ticket {
+    priv(Live) serial: usize,
+    pub read label: usize,
+}
+
+unsafe extern fn issue_raw() -> Ticket +Live;
+unsafe extern fn release_raw(ticket: Ticket ~Live);
+unsafe extern fn seal_raw(ticket: &mut Ticket +Live ~> +Valid)
+    reads(ticket.serial)
+    writes();
+
+pub fn issue() -> Ticket +Live {
+    unsafe { return issue_raw(); }
+}
+pub fn release(ticket: Ticket ~Live) {
+    unsafe { release_raw(ticket); }
+}
+pub fn serial(ticket: &Ticket +Live) -> usize {
+    return ticket.serial;
+}
+pub fn mark(ticket: &mut Ticket +Live ~> +Valid) {
+    unsafe { seal_raw(ticket); }
+}

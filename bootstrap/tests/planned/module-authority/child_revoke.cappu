@@ -1,0 +1,3 @@
+import root::protocol as api;
+
+unsafe extern fn discard(ticket: api::Ticket ~api::Live);

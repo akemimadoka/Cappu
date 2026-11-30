@@ -1,0 +1,3 @@
+import root::protocol as api;
+
+unsafe extern fn mint() -> api::Ticket +api::Live;

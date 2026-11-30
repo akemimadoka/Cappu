@@ -1,0 +1,7 @@
+import root::protocol as api;
+
+fn fake(ticket: api::Ticket) -> api::Ticket +api::Live {
+    return ticket;
+}
+
+fn main() {}

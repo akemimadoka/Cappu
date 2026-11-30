@@ -1,0 +1,2 @@
+import root::first as first;
+pub fn g() -> usize { return first::f(); }

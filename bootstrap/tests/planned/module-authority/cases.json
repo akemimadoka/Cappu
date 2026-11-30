@@ -1,0 +1,498 @@
+{
+  "schema": 1,
+  "implementation_status": "planned",
+  "default_project": {
+    "display_name": "authority-fixture",
+    "entry_module": "main",
+    "modules": {
+      "main": "main.cappu",
+      "protocol": "protocol.cappu"
+    }
+  },
+  "trusted_test_bindings": [
+    {
+      "module": "protocol",
+      "declaration": "issue_raw",
+      "symbol": "test_issue",
+      "contract": "() -> Ticket +Live; new ticket id and reserve exactly one slot"
+    },
+    {
+      "module": "protocol",
+      "declaration": "release_raw",
+      "symbol": "test_release",
+      "contract": "(Ticket ~Live) -> void; release the input ticket slot"
+    },
+    {
+      "module": "protocol",
+      "declaration": "seal_raw",
+      "symbol": "test_seal",
+      "contract": "(&mut Ticket +Live ~> +Valid) -> void; reads(ticket.serial); writes(); establish current stamp"
+    }
+  ],
+  "test_host": {
+    "serial": 17,
+    "label": 18,
+    "events": "The host owns a concrete one-slot allocation ledger and a stamp version. Each successful issue inserts a fresh ID. Seal observes the current serial under the current ID. Release removes the exact input ID."
+  },
+  "cases": [
+    {
+      "name": "authorized_exported_wrapper",
+      "litmus": [
+        "L78",
+        "L79",
+        "L80"
+      ],
+      "expected": {
+        "decision": "accepted",
+        "run": {
+          "value": 17,
+          "resources": [
+            {
+              "id": 0,
+              "issued": [
+                "Live"
+              ],
+              "consumed": [
+                "Live"
+              ]
+            }
+          ],
+          "protocol_events": [
+            "reserve:0",
+            "seal:0",
+            "release:0"
+          ],
+          "outstanding": 0
+        }
+      }
+    },
+    {
+      "name": "cannot_reopen_module",
+      "litmus": [
+        "L77"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "duplicate_module_path"
+      },
+      "module_entries": [
+        [
+          "main",
+          "main.cappu"
+        ],
+        [
+          "protocol",
+          "protocol.cappu"
+        ],
+        [
+          "protocol",
+          "sibling_mint.cappu"
+        ]
+      ]
+    },
+    {
+      "name": "cannot_alias_same_source",
+      "litmus": [
+        "L77"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "module_sources_have_same_file_identity"
+      },
+      "module_entries": [
+        [
+          "main",
+          "main.cappu"
+        ],
+        [
+          "protocol",
+          "protocol.cappu"
+        ],
+        [
+          "impostor",
+          "./protocol.cappu"
+        ]
+      ]
+    },
+    {
+      "name": "manifest_source_must_stay_in_package",
+      "litmus": [
+        "L77"
+      ],
+      "phase": "module_graph",
+      "subject": {
+        "module": "impostor",
+        "path": "src/alias.cappu",
+        "filesystem": "The alias resolves to a source outside the package root."
+      },
+      "expected": {
+        "decision": "invalid",
+        "reason": "module_source_outside_package"
+      }
+    },
+    {
+      "name": "dependency_cycle",
+      "litmus": [
+        "L77"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "module_import_cycle"
+      },
+      "module_entries": [
+        [
+          "main",
+          "cycle_entry.cappu"
+        ],
+        [
+          "first",
+          "cycle_first.cappu"
+        ],
+        [
+          "second",
+          "cycle_second.cappu"
+        ]
+      ]
+    },
+    {
+      "name": "same_spelling_has_distinct_identity",
+      "litmus": [
+        "L77"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "missing_exact_capability"
+      },
+      "main": "wrong_identity.cappu",
+      "dependencies": {
+        "foreign": {
+          "display_name": "authority-fixture",
+          "modules": {
+            "protocol": "other_package.cappu"
+          }
+        }
+      }
+    },
+    {
+      "name": "sibling_cannot_mint",
+      "litmus": [
+        "L78"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "primitive_declared_outside_capability_module"
+      },
+      "additional_modules": {
+        "client": "sibling_mint.cappu"
+      }
+    },
+    {
+      "name": "child_cannot_consume",
+      "litmus": [
+        "L78"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "primitive_declared_outside_capability_module"
+      },
+      "additional_modules": {
+        "protocol::child": "child_revoke.cappu"
+      }
+    },
+    {
+      "name": "child_cannot_seal",
+      "litmus": [
+        "L78"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "primitive_declared_outside_capability_module"
+      },
+      "additional_modules": {
+        "protocol::child": "child_seal.cappu"
+      }
+    },
+    {
+      "name": "missing_trusted_implementation",
+      "litmus": [
+        "L78"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "missing_trusted_binding"
+      },
+      "omit_bindings": [
+        "issue_raw"
+      ]
+    },
+    {
+      "name": "trusted_contract_mismatch",
+      "litmus": [
+        "L78"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "trusted_binding_contract_mismatch"
+      },
+      "binding_override": {
+        "declaration": "release_raw",
+        "contract": "(Ticket +Live) -> void; preserve Live"
+      }
+    },
+    {
+      "name": "ordinary_linear_promise",
+      "litmus": [
+        "L79"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "return_lacks_capability"
+      },
+      "main": "bad_linear_promise.cappu"
+    },
+    {
+      "name": "ordinary_stamp_promise",
+      "litmus": [
+        "L79"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "exit_lacks_sealed_stamp"
+      },
+      "main": "bad_stamp_promise.cappu"
+    },
+    {
+      "name": "ordinary_extern_cannot_mint",
+      "litmus": [
+        "L78",
+        "L79"
+      ],
+      "main": "untrusted_extern.cappu",
+      "expected": {
+        "decision": "invalid",
+        "reason": "ordinary_extern_cannot_establish_capability"
+      }
+    },
+    {
+      "name": "direct_call_requires_unsafe",
+      "litmus": [
+        "L79"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "trusted_call_requires_unsafe_block"
+      },
+      "protocol_replace": {
+        "from": "unsafe { return issue_raw(); }",
+        "to": "return issue_raw();"
+      }
+    },
+    {
+      "name": "unsafe_call_still_requires_owned_input",
+      "litmus": [
+        "L79"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "missing_consumed_input_capability"
+      },
+      "protocol_replace": {
+        "from": "pub fn release(ticket: Ticket ~Live)",
+        "to": "pub fn release(ticket: Ticket)"
+      }
+    },
+    {
+      "name": "private_gated_field_is_not_visible_to_child",
+      "litmus": [
+        "L80"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "module_private_field"
+      },
+      "additional_modules": {
+        "protocol::child": "child_private.cappu"
+      }
+    },
+    {
+      "name": "owner_module_still_requires_gate_capability",
+      "litmus": [
+        "L80"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "missing_field_gate_capability"
+      },
+      "protocol_replace": {
+        "from": "pub fn serial(ticket: &Ticket +Live)",
+        "to": "pub fn serial(ticket: &Ticket)"
+      }
+    },
+    {
+      "name": "public_read_can_be_borrowed",
+      "litmus": [
+        "L80"
+      ],
+      "main": "public_read.cappu",
+      "expected": {
+        "decision": "accepted",
+        "run": {
+          "value": 18,
+          "resources": [
+            {
+              "id": 0,
+              "issued": [
+                "Live"
+              ],
+              "consumed": [
+                "Live"
+              ]
+            }
+          ],
+          "protocol_events": [
+            "reserve:0",
+            "release:0"
+          ],
+          "outstanding": 0
+        }
+      }
+    },
+    {
+      "name": "public_read_does_not_allow_external_write",
+      "litmus": [
+        "L80"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "public_read_field_is_not_exclusive"
+      },
+      "main": "public_read_write.cappu"
+    },
+    {
+      "name": "stale_owned_return_path",
+      "litmus": [
+        "L81"
+      ],
+      "phase": "interface_link",
+      "subject": {
+        "cached": "return.left <- first; return.right <- second;",
+        "implementation": "return.left <- second; return.right <- first;",
+        "compiler_accepts_both_definitions_separately": true
+      },
+      "expected": {
+        "decision": "invalid",
+        "reason": "interface_mismatch"
+      }
+    },
+    {
+      "name": "stale_borrow_source",
+      "litmus": [
+        "L81"
+      ],
+      "phase": "interface_link",
+      "subject": {
+        "cached": "return <- pair.left;",
+        "implementation": "return <- pair.right;",
+        "compiler_accepts_both_definitions_separately": true
+      },
+      "expected": {
+        "decision": "invalid",
+        "reason": "interface_mismatch"
+      }
+    },
+    {
+      "name": "stale_write_domain",
+      "litmus": [
+        "L81"
+      ],
+      "phase": "interface_link",
+      "subject": {
+        "cached": "writes(state.left)",
+        "implementation": "writes(state.left, state.right)",
+        "compiler_accepts_both_definitions_separately": true
+      },
+      "expected": {
+        "decision": "invalid",
+        "reason": "interface_mismatch"
+      }
+    },
+    {
+      "name": "stale_drop_qualification",
+      "litmus": [
+        "L81"
+      ],
+      "phase": "interface_link",
+      "subject": {
+        "cached": "Holder<T> requires T: allow drop",
+        "implementation": "Holder<T> requires T: Copy",
+        "compiler_accepts_both_definitions_separately": true
+      },
+      "expected": {
+        "decision": "invalid",
+        "reason": "interface_mismatch"
+      }
+    },
+    {
+      "name": "exact_interface_is_reusable",
+      "litmus": [
+        "L81"
+      ],
+      "phase": "interface_link",
+      "subject": {
+        "cached": "return <- pair.left;",
+        "implementation": "return <- pair.left;",
+        "package_module_and_dependency_fingerprints_match": true
+      },
+      "expected": {
+        "decision": "accepted"
+      }
+    },
+    {
+      "name": "result_forwards_original",
+      "litmus": [
+        "L82"
+      ],
+      "phase": "library_variant",
+      "subject": "The library transfers the original T into only the chosen case. Match consumes that case and hands the same T to the caller. Run both tags with T holding two linear capabilities.",
+      "expected": {
+        "decision": "accepted"
+      }
+    },
+    {
+      "name": "client_cannot_write_variant_tag",
+      "litmus": [
+        "L82"
+      ],
+      "phase": "library_variant",
+      "subject": "From an importing module try to write or exclusively borrow the private tag of a library Result, leaving the old payload in place.",
+      "expected": {
+        "decision": "invalid",
+        "reason": "module_private_field"
+      }
+    },
+    {
+      "name": "client_cannot_construct_variant_from_fields",
+      "litmus": [
+        "L82"
+      ],
+      "phase": "library_variant",
+      "subject": "From an importing module try to construct a Result with a numeric tag and raw union payload.",
+      "expected": {
+        "decision": "invalid",
+        "reason": "private_constructor_fields"
+      }
+    },
+    {
+      "name": "defining_module_cannot_publish_wrong_tag",
+      "litmus": [
+        "L82"
+      ],
+      "phase": "library_variant",
+      "subject": "With a valid Err value, set only the tag to Ok in an exclusive method inside the library module. Return normally without replacing its active union member.",
+      "expected": {
+        "decision": "invalid",
+        "reason": "variant_invariant_not_reestablished"
+      }
+    }
+  ]
+}

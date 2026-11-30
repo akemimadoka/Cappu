@@ -1,0 +1,9 @@
+import root::protocol as local;
+import foreign::protocol as remote;
+
+fn accepts_foreign(ticket: &local::Ticket +remote::Live) {}
+fn main() {
+    let ticket = local::issue();
+    accepts_foreign(&ticket);
+    local::release(ticket);
+}

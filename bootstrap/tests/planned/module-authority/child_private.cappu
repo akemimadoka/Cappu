@@ -1,0 +1,5 @@
+import root::protocol as api;
+
+fn look(ticket: &api::Ticket +api::Live) -> usize {
+    return ticket.serial;
+}

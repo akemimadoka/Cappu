@@ -1,0 +1,5 @@
+import root::protocol as api;
+
+extern fn bad_issue() -> api::Ticket +api::Live;
+
+fn main() {}

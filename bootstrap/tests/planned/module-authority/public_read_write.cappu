@@ -1,0 +1,7 @@
+import root::protocol as api;
+
+fn overwrite(ticket: &mut api::Ticket +api::Live) {
+    ticket.label = 17;
+}
+
+fn main() {}
