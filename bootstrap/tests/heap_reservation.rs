@@ -24,7 +24,7 @@ fn config() -> Config {
 
 fn artifact(source: &str, config: &Config) -> (CheckedProgram, PathBuf) {
     let program = compile(source).unwrap();
-    let path = common::directory("typed heap reservation")
+    let path = common::directory("typed heap storage")
         .join(format!("program{}", std::env::consts::EXE_SUFFIX));
     let out = program
         .build_native(
@@ -329,7 +329,9 @@ fn entry_boundary_rejects_exporting_private_heap_owners() {
 fn heap_storage_is_an_explicit_boundary_in_both_proof_profiles() {
     for source in [
         include_str!("coq/heap_storage_boundary.cappu"),
+        include_str!("coq/heap_owned_boundary.cappu"),
         "fn main(){let _: Option<HeapSlot<u32>> = None;}",
+        "fn main(){let _: Option<Owned<u32>> = None;}",
     ] {
         compile(source).unwrap();
         for result in [
@@ -339,4 +341,337 @@ fn heap_storage_is_an_explicit_boundary_in_both_proof_profiles() {
             assert_eq!(result.unwrap_err().category, Category::Unsupported);
         }
     }
+}
+
+#[test]
+fn initialized_heap_preserves_each_original_identity_through_generic_calls() {
+    let config = config();
+    let source = include_str!("../examples/owned_payload.cappu");
+    let (program, path) = artifact(source, &config);
+    let size = size_of::<usize>() * 3;
+    let align = align_of::<usize>();
+    let success = compare(
+        &program,
+        &path,
+        config.clone(),
+        Some(1),
+        &[HeapAllocated { size, align }, HeapReleased],
+    );
+    let failed = compare(
+        &program,
+        &path,
+        config,
+        Some(0),
+        &[HeapFailed { size, align }],
+    );
+    assert_eq!(success.value, Value::Integer(1, IntTy::Usize));
+    assert_eq!(failed.value, Value::Integer(0, IntTy::Usize));
+    for outcome in [success, failed] {
+        assert_eq!(
+            outcome.issued.iter().map(|r| r.id).collect::<Vec<_>>(),
+            [0, 1],
+        );
+        assert_eq!(outcome.consumed, [1, 0]);
+        assert_eq!(
+            outcome.capabilities_consumed,
+            [
+                (1, "A".into()),
+                (1, "B".into()),
+                (0, "A".into()),
+                (0, "B".into())
+            ]
+        );
+    }
+}
+
+#[test]
+fn nested_payloads_clean_inside_out_and_take_transfers_cleanup_to_the_result() {
+    let source = r"
+        extern fn observe(tag:usize);
+        class Item { tag:usize, drop(&mut self) { observe(self.tag); } }
+
+        fn make(slot:HeapSlot<Item>) -> Owned<Item> {
+            observe(1);
+            return heap_init(slot, Item{tag:2});
+        }
+
+        fn outer(slot:HeapSlot<Owned<Item>>, inner:Owned<Item>) {
+            let both = heap_init(slot, inner);
+        }
+
+        fn main() {
+            match heap_reserve::<Item>() {
+                Some(first) => {
+                    match heap_reserve::<Owned<Item>>() {
+                        Some(second) => { outer(second, make(first)); },
+                        None => {},
+                    }
+                },
+                None => {},
+            }
+            match heap_reserve::<Item>() {
+                Some(slot) => {
+                    let value = owned_into_inner(heap_init(slot, Item{tag:3}));
+                    observe(4);
+                },
+                None => {},
+            }
+        }";
+    let config = observed_config();
+    let (program, path) = artifact(source, &config);
+    let allocated = HeapAllocated {
+        size: size_of::<usize>(),
+        align: align_of::<usize>(),
+    };
+    compare(
+        &program,
+        &path,
+        config,
+        Some(3),
+        &[
+            allocated.clone(),
+            allocated.clone(),
+            Observed(1),
+            Observed(2),
+            HeapReleased,
+            HeapReleased,
+            allocated,
+            HeapReleased,
+            Observed(4),
+            Observed(3),
+        ],
+    );
+}
+
+#[test]
+fn zero_sized_payload_cleanup_runs_once_per_owner_without_physical_storage() {
+    let source = r"
+        extern fn observe(tag:usize);
+        class Zero { drop(&mut self) { observe(8); } }
+        fn main() {
+            match heap_reserve::<Zero>() {
+                Some(slot) => { let _ = heap_init(slot, Zero{}); },
+                None => { observe(90); },
+            }
+            match heap_reserve::<Zero>() {
+                Some(slot) => {
+                    let zero = owned_into_inner(heap_init(slot, Zero{}));
+                    observe(7);
+                },
+                None => { observe(91); },
+            }
+        }";
+    let config = observed_config();
+    let (program, path) = artifact(source, &config);
+    compare(
+        &program,
+        &path,
+        config,
+        Some(0),
+        &[Observed(8), Observed(7), Observed(8)],
+    );
+}
+
+#[test]
+fn trap_while_dropping_owned_payload_prevents_release_and_outer_cleanup() {
+    let source = r"
+        extern fn observe(tag:usize);
+        class Item {
+            value:i32,
+            drop(&mut self) {
+                observe(1);
+                let _ = 1 / self.value;
+            }
+        }
+        class Outer { drop(&mut self) { observe(2); } }
+        fn main() {
+            let outer = Outer{};
+            match heap_reserve::<Item>() {
+                Some(slot) => { let owned = heap_init(slot, Item{value:0}); },
+                None => {},
+            }
+        }";
+    let config = observed_config();
+    let (program, path) = artifact(source, &config);
+    let mut events = Vec::new();
+    let vm = program
+        .run_with_events(
+            "main",
+            config,
+            HeapOptions {
+                trace: true,
+                budget: Some(1),
+            },
+            &mut events,
+        )
+        .unwrap_err();
+    assert_eq!(vm.code, "E4010");
+    assert_eq!(events, [HeapAllocated { size: 4, align: 4 }, Observed(1)]);
+    let native = execute(&path, Some(1));
+    assert_eq!(native.status.code(), Some(3));
+    assert!(native.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&native.stderr);
+    let lines: Vec<_> = stderr.lines().collect();
+    assert_eq!(lines.len(), 3, "{stderr}");
+    for (line, event) in lines.iter().zip(events) {
+        assert_eq!(*line, event.to_string());
+    }
+    assert!(lines[2].contains(&format!(
+        ":{}:{}: error[E4010]:",
+        vm.span.line, vm.span.column
+    )));
+}
+
+#[test]
+fn initialized_descriptors_reject_invalid_transfers_and_incomplete_payloads() {
+    for (source, code) in [
+        (
+            "struct Owned<T>{x:T} fn main(){owned_into_inner(Owned::<u32>{x:1});}",
+            "E2001",
+        ),
+        ("fn main(){let x=Owned::<u32>{};}", "E1003"),
+        (
+            "fn f(s:HeapSlot<u32>){ owned_into_inner(s); } fn main(){}",
+            "E2001",
+        ),
+        (
+            "fn f(s:HeapSlot<u32>, v:i32){ heap_init(s, v); } fn main(){}",
+            "E2001",
+        ),
+        (
+            "fn f(s:HeapSlot<u32>){ heap_init(s, 1); heap_init(s, 2); } fn main(){}",
+            "E3001",
+        ),
+        (
+            "fn f(o:Owned<u32>){ owned_into_inner(o); owned_into_inner(o); } fn main(){}",
+            "E3001",
+        ),
+        (
+            "fn f(o:Owned<u32>)->u32{return o.payload;} fn main(){}",
+            "E2008",
+        ),
+        (
+            "fn copy<T:Copy>(p:T){} fn f(o:Owned<u32>){copy(o);} fn main(){}",
+            "E2013",
+        ),
+        (
+            "linear concept Live {} class Ticket {}
+             extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live);
+             struct Pair { ticket:Ticket +Live, count:u32 }
+             fn main() {
+                 match heap_reserve::<Pair>() {
+                     Some(s) => {
+                         let pair=Pair{ticket:issue(), count:1};
+                         release(pair.ticket);
+                         heap_init(s,pair);
+                     },
+                     None => {},
+                 }
+             }",
+            "E3001",
+        ),
+        (include_str!("acceptance/owned_payload_leak.cappu"), "E3002"),
+    ] {
+        let error = compile(source).unwrap_err();
+        assert_eq!(error.code, code, "{source}: {error:?}");
+    }
+    let program = compile(
+        r"
+        fn main()->Option<Owned<u32>> {
+            match heap_reserve::<u32>() {
+                Some(slot) => { return Some(heap_init(slot, 1)); },
+                None => { return None; },
+            }
+        }
+    ",
+    )
+    .unwrap();
+    let vm = program.run("main", Config::default()).unwrap_err();
+    let native = program
+        .emit_c11("main", &BTreeMap::new(), "private-owned.cappu")
+        .unwrap_err();
+    assert_eq!(vm.code, "E4001");
+    assert_eq!(native.code, "E4001");
+    assert_eq!(native.message, vm.message);
+}
+
+#[test]
+fn borrowed_owner_exchange_preserves_the_old_payload_and_restores_storage() {
+    let source = r"
+        linear concept A {}
+        linear concept B {}
+        class Ticket {}
+        extern fn issue() -> Ticket +A +B;
+        extern fn release(ticket: Ticket ~A ~B);
+
+        fn exchange<T>(slot: &mut Owned<T>, incoming: Owned<T>) -> Owned<T>
+            ensures ownership { return.payload <- slot.payload; slot.payload <- incoming.payload; }
+        {
+            return replace(slot, incoming);
+        }
+
+        fn main() {
+            match heap_reserve::<Option<Ticket +A +B>>() {
+                Some(first) => {
+                    match heap_reserve::<Option<Ticket +A +B>>() {
+                        Some(second) => {
+                            let mut slot = heap_init(first, None);
+                            let incoming = heap_init(second, Some(issue()));
+                            let old = exchange(&mut slot, incoming);
+                            match owned_into_inner(old) {
+                                Some(ticket) => { release(ticket); },
+                                None => {},
+                            }
+                            match owned_into_inner(slot) {
+                                Some(ticket) => { release(ticket); },
+                                None => {},
+                            }
+                        },
+                        None => {},
+                    }
+                },
+                None => {},
+            }
+        }";
+    let config = config();
+    let (program, path) = artifact(source, &config);
+    let allocated = HeapAllocated {
+        size: size_of::<usize>() * 2,
+        align: align_of::<usize>(),
+    };
+    let outcome = compare(
+        &program,
+        &path,
+        config,
+        Some(2),
+        &[allocated.clone(), allocated, HeapReleased, HeapReleased],
+    );
+    assert_eq!(outcome.issued.len(), 1);
+    assert_eq!(
+        outcome.capabilities_consumed,
+        [(0, "A".into()), (0, "B".into())]
+    );
+}
+
+#[test]
+fn user_defined_owned_takes_precedence_without_forging_a_heap_owner() {
+    let source = r"
+        struct Owned<T> { value:T }
+        fn main()->u32 {
+            let label:Owned<u32> = Owned::<u32>{value:7};
+            match heap_reserve::<u32>() {
+                Some(slot) => { return owned_into_inner(heap_init(slot, label.value)); },
+                None => { return label.value; },
+            }
+        }";
+    let config = Config::default();
+    let (program, path) = artifact(source, &config);
+    let outcome = compare(
+        &program,
+        &path,
+        config,
+        Some(1),
+        &[HeapAllocated { size: 4, align: 4 }, HeapReleased],
+    );
+    assert_eq!(outcome.value, Value::Integer(7, IntTy::U32));
 }

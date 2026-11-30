@@ -29,7 +29,7 @@ fn validate_ty_once(
             Ok(())
         }
         Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
-        Ty::HeapSlot(item) => {
+        Ty::HeapSlot(item) | Ty::Owned(item) => {
             crate::heap::validate_item(item, span)?;
             validate_ty_once(item, types, span, visited)
         }
@@ -173,6 +173,30 @@ impl Resolver<'_> {
                     expr.kind = ExprKind::HeapReserve(item);
                     return Ok(());
                 }
+                if matches!(name.as_str(), "heap_init" | "owned_into_inner")
+                    && !self.functions.contains_key(name)
+                {
+                    let initialize = name == "heap_init";
+                    let arity = if initialize { 2 } else { 1 };
+                    if !types.is_empty() || args.len() != arity {
+                        return Err(Diagnostic::error("E2012", expr.span,
+                            format!("{name} expects {arity} value arguments and infers the element type")));
+                    }
+                    for arg in args.iter_mut() {
+                        self.expr(arg)?;
+                    }
+                    let mut args = std::mem::take(args).into_iter();
+                    let owner = Box::new(args.next().unwrap());
+                    expr.kind = if initialize {
+                        ExprKind::HeapInit {
+                            slot: owner,
+                            value: Box::new(args.next().unwrap()),
+                        }
+                    } else {
+                        ExprKind::HeapTake(owner)
+                    };
+                    return Ok(());
+                }
                 if name == "replace" && !self.functions.contains_key(name) {
                     if !types.is_empty() {
                         return Err(Diagnostic::unsupported(expr.span, "explicit type arguments on the temporary replace intrinsic require its later library definition"));
@@ -218,6 +242,8 @@ impl Resolver<'_> {
             ExprKind::Read { .. }
             | ExprKind::Replace { .. }
             | ExprKind::HeapReserve(_)
+            | ExprKind::HeapInit { .. }
+            | ExprKind::HeapTake(_)
             | ExprKind::ReadPlace { .. }
             | ExprKind::Call { .. }
             | ExprKind::BorrowPlace { .. }

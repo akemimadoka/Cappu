@@ -70,6 +70,15 @@ impl Emitter<'_> {
             Ty::HeapSlot(_) => body.push_str(
                 "if (!value) cp_fail(ctx, line, column, \"E4003\", \"null heap owner\");\n",
             ),
+            Ty::Owned(inner) => {
+                body.push_str(
+                    "if (!value) cp_fail(ctx, line, column, \"E4003\", \"null heap owner\");\n",
+                );
+                if let Some(child) = self.check_name(inner) {
+                    let payload = self.heap_payload(inner, "value");
+                    writeln!(body, "{child}(ctx, {payload}, line, column);").unwrap();
+                }
+            }
             Ty::SharedRef(inner) | Ty::MutRef(inner) => {
                 writeln!(
                     body,
@@ -127,19 +136,63 @@ impl Emitter<'_> {
             self.line(format!("{check}(ctx, {value}, line, column);"));
         }
     }
-    fn ownership_path(mut base: String, path: &Path) -> (String, Vec<String>) {
+    fn heap_payload(&mut self, item: &Ty, owner: &str) -> String {
+        assert!(item.has_storage());
+        let c_item = self.types.name(item);
+        format!("(*(({c_item} *)({owner})))")
+    }
+
+    fn ownership_path(
+        &mut self,
+        mut base: String,
+        mut ty: &Ty,
+        path: &Path,
+    ) -> (String, Vec<String>) {
         let mut conditions = Vec::new();
         for step in path {
-            match step {
-                Step::Field(index) => write!(base, ".f{index}").unwrap(),
-                Step::Some => {
+            ty = match (step, ty) {
+                (Step::Field(index), Ty::Record(record)) => {
+                    write!(base, ".f{index}").unwrap();
+                    &record.fields[*index].ty
+                }
+                (Step::Some, Ty::Option(inner, _)) => {
                     conditions.push(format!("{base}.tag == 1"));
                     base.push_str(".payload.some");
+                    inner
                 }
-            }
+                (Step::HeapPayload, Ty::Owned(inner)) => {
+                    base = self.heap_payload(inner, &base);
+                    inner
+                }
+                _ => unreachable!("checked ownership path"),
+            };
         }
         (base, conditions)
     }
+
+    fn snapshot_input_contracts(&mut self) {
+        let function = &self.program.functions[self.function];
+        for (index, leaf) in function.contract.iter().enumerate() {
+            let param = &function.params[leaf.param];
+            let (base, ty) = if leaf.borrowed {
+                let Ty::MutRef(inner) = &param.ty else {
+                    unreachable!()
+                };
+                (format!("(*v{})", param.local), inner.as_ref())
+            } else {
+                (format!("v{}", param.local), &param.ty)
+            };
+            let (input, conditions) = self.ownership_path(base, ty, &leaf.path);
+            let present = if conditions.is_empty() {
+                "1".to_owned()
+            } else {
+                conditions.join(" && ")
+            };
+            // The body may take a payload and release its allocation before returning.
+            self.line(format!("int cp_in_present{index} = {present};\nsize_t cp_in_id{index} = 0;\nif (cp_in_present{index}) cp_in_id{index} = {input}.id;\n(void)cp_in_id{index};"));
+        }
+    }
+
     fn return_contract(&mut self, value: Option<&str>) {
         let function = &self.program.functions[self.function];
         if let Some(source) = &function.borrow_contract {
@@ -166,19 +219,8 @@ impl Emitter<'_> {
             self.check_value(inner, &format!("(*v{})", function.params[*param].local));
         }
         for (index, leaf) in function.contract.iter().enumerate() {
-            let (input, mut conditions) = Self::ownership_path(
-                format!("v{}", function.params[leaf.param].local),
-                &leaf.path,
-            );
-            let input_id = if leaf.borrowed {
-                conditions = vec![format!("cp_in_present{index}")];
-                format!("cp_in_id{index}")
-            } else {
-                format!("{input}.id")
-            };
-            if !conditions.is_empty() {
-                self.line(format!("if ({}) {{", conditions.join(" && ")));
-            }
+            self.line(format!("if (cp_in_present{index}) {{"));
+            let input_id = format!("cp_in_id{index}");
             if !leaf.consumed.is_empty() {
                 self.line(format!(
                     "cp_require_consumed(ctx, {input_id}, {}, line, column);",
@@ -186,18 +228,23 @@ impl Emitter<'_> {
                 ));
             }
             if let Some(output) = &leaf.output {
-                let (base, path) = match output {
+                let (base, ty, path) = match output {
                     crate::ownership::Destination::Return(path) => (
                         value
                             .expect("preserved input has a return route")
                             .to_owned(),
+                        &function.result,
                         path,
                     ),
                     crate::ownership::Destination::Storage { param, path } => {
-                        (format!("(*v{})", function.params[*param].local), path)
+                        let param = &function.params[*param];
+                        let Ty::MutRef(inner) = &param.ty else {
+                            unreachable!()
+                        };
+                        (format!("(*v{})", param.local), inner.as_ref(), path)
                     }
                 };
-                let (result, result_conditions) = Self::ownership_path(base, path);
+                let (result, result_conditions) = self.ownership_path(base, ty, path);
                 if !result_conditions.is_empty() {
                     self.line(format!("if (!({})) cp_fail(ctx, line, column, \"E4003\", \"preserved return path is absent\");", result_conditions.join(" && ")));
                 }
@@ -210,9 +257,7 @@ impl Emitter<'_> {
                     self.cap_mask(&caps)
                 ));
             }
-            if !conditions.is_empty() {
-                self.line("}");
-            }
+            self.line("}");
         }
     }
     fn line(&mut self, line: impl AsRef<str>) {
@@ -259,6 +304,27 @@ impl Emitter<'_> {
                         "({result}){{.tag = {pointer} != NULL, .payload = {{.some = {pointer}}}}}"
                     ),
                 ))
+            }
+            ExprKind::HeapInit { slot, value } => {
+                let owner = self.expression(slot).unwrap();
+                if let Some(payload) = self.expression(value) {
+                    let Ty::Owned(item) = ty else { unreachable!() };
+                    let place = self.heap_payload(item, &owner);
+                    self.line(format!("{place} = {payload};"));
+                }
+                Some(owner)
+            }
+            ExprKind::HeapTake(owner) => {
+                let owner = self.expression(owner).unwrap();
+                let payload = ty.has_storage().then(|| {
+                    let place = self.heap_payload(ty, &owner);
+                    self.temporary(ty, &place)
+                });
+                self.line(format!(
+                    "cp_heap_release(ctx, {owner}, {}, {});",
+                    expr.span.line, expr.span.column
+                ));
+                payload
             }
             ExprKind::Replace { target, value } => {
                 let target = self.expression(target).unwrap();
@@ -854,23 +920,7 @@ impl CheckedProgram {
                 };
                 emitter.check_value(inner, &format!("(*v{})", function.params[*param].local));
             }
-            for (index, leaf) in function
-                .contract
-                .iter()
-                .enumerate()
-                .filter(|(_, leaf)| leaf.borrowed)
-            {
-                let (input, conditions) = Emitter::ownership_path(
-                    format!("(*v{})", function.params[leaf.param].local),
-                    &leaf.path,
-                );
-                let present = if conditions.is_empty() {
-                    "1".to_owned()
-                } else {
-                    conditions.join(" && ")
-                };
-                emitter.line(format!("int cp_in_present{index} = {present};\nsize_t cp_in_id{index} = 0;\nif (cp_in_present{index}) cp_in_id{index} = {input}.id;\n(void)cp_in_id{index};"));
-            }
+            emitter.snapshot_input_contracts();
             if let Some(body) = &function.body {
                 for param in &function.params {
                     emitter.initialize_cleanup(param.local, param.span, true);

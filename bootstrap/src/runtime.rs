@@ -76,6 +76,7 @@ pub enum Value {
     Some(Box<Value>),
     Resource(usize),
     HeapSlot(usize),
+    HeapOwned(usize),
 }
 
 impl Value {
@@ -98,21 +99,6 @@ impl Value {
             value = fields.get(*index)?.1.as_ref()?;
         }
         value.initialized().then_some(value)
-    }
-    fn owned_resource(&self, path: &[Step]) -> Option<usize> {
-        let mut value = self;
-        for step in path {
-            value = match (step, value) {
-                (Step::Field(index), Self::Record(fields)) => fields[*index].1.as_ref()?,
-                (Step::Some, Self::Some(inner)) => inner,
-                (Step::Some, Self::None) => return None,
-                _ => unreachable!("checked runtime ownership path"),
-            };
-        }
-        match value {
-            Self::Resource(id) => Some(*id),
-            _ => unreachable!("resource ownership leaf"),
-        }
     }
     fn initialized(&self) -> bool {
         match self {
@@ -167,18 +153,7 @@ impl Value {
             Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Reference { mutable, .. } => !mutable,
             Self::Some(value) => value.copyable(),
-            Self::Resource(_) | Self::HeapSlot(_) => false,
-        }
-    }
-    fn resources(&self, out: &mut Vec<usize>) {
-        match self {
-            Self::Record(fields) => fields
-                .iter()
-                .filter_map(|(_, value)| value.as_ref())
-                .for_each(|value| value.resources(out)),
-            Self::Resource(id) => out.push(*id),
-            Self::Some(value) => value.resources(out),
-            _ => {}
+            Self::Resource(_) | Self::HeapSlot(_) | Self::HeapOwned(_) => false,
         }
     }
 }
@@ -240,7 +215,7 @@ impl Outcome {
                 Value::Integer(value, _) => value.to_string(),
                 Value::None => "{\"None\":true}".to_owned(),
                 Value::Some(inner) => format!("{{\"Some\":{}}}", render_value(inner)),
-                Value::HeapSlot(_) => {
+                Value::HeapSlot(_) | Value::HeapOwned(_) => {
                     unreachable!("private heap owners cannot escape the entry result")
                 }
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
@@ -293,6 +268,7 @@ struct Vm<'a> {
 struct ReservedSlot {
     item: Ty,
     allocation: Option<crate::heap::Allocation>,
+    payload: Option<Value>,
 }
 
 struct Frame {
@@ -318,6 +294,13 @@ enum Task<'a> {
     Field(&'a [usize], &'a Ty, &'a Ty, Span),
     Deref(Span),
     Replace(Span),
+    HeapInit(&'a Ty, Span),
+    HeapTake(&'a Ty, Span),
+    HeapRelease {
+        id: usize,
+        item: Ty,
+        span: Span,
+    },
     Eval(&'a Expr),
     Stmt(&'a Stmt),
     Block(&'a Block),
@@ -496,6 +479,7 @@ impl<'a> Vm<'a> {
             ReservedSlot {
                 item: item.clone(),
                 allocation,
+                payload: None,
             },
         );
         Ok(Value::Some(Box::new(Value::HeapSlot(id))))
@@ -505,7 +489,7 @@ impl<'a> Vm<'a> {
         let slot = self
             .heap_slots
             .remove(&id)
-            .filter(|slot| slot.item.same_shape(item))
+            .filter(|slot| slot.item.same_shape(item) && slot.payload.is_none())
             .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid heap release"))?;
         let physical = slot.allocation.is_some();
         drop(slot);
@@ -513,6 +497,77 @@ impl<'a> Vm<'a> {
             self.events.push(RuntimeEvent::HeapReleased);
         }
         Ok(())
+    }
+
+    fn initialize_heap(
+        &mut self,
+        id: usize,
+        item: &Ty,
+        payload: Value,
+        span: Span,
+        frames: &[Frame],
+    ) -> Result<(), Diagnostic> {
+        if !self.fits(&payload, item, frames) {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "invalid heap payload type",
+            ));
+        }
+        let slot = self
+            .heap_slots
+            .get_mut(&id)
+            .filter(|slot| slot.item.same_shape(item) && slot.payload.is_none())
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid heap initialization"))?;
+        slot.payload = Some(payload);
+        Ok(())
+    }
+
+    fn take_heap_payload(&mut self, id: usize, item: &Ty, span: Span) -> Result<Value, Diagnostic> {
+        self.heap_slots
+            .get_mut(&id)
+            .filter(|slot| slot.item.same_shape(item))
+            .and_then(|slot| slot.payload.take())
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid owned heap payload"))
+    }
+
+    fn owned_resource<'b>(&'b self, mut value: &'b Value, path: &[Step]) -> Option<usize> {
+        for step in path {
+            value = match (step, value) {
+                (Step::Field(index), Value::Record(fields)) => fields[*index].1.as_ref()?,
+                (Step::Some, Value::Some(inner)) => inner,
+                (Step::Some, Value::None) => return None,
+                (Step::HeapPayload, Value::HeapOwned(id)) => {
+                    self.heap_slots.get(id)?.payload.as_ref()?
+                }
+                _ => unreachable!("checked runtime ownership path"),
+            };
+        }
+        match value {
+            Value::Resource(id) => Some(*id),
+            _ => unreachable!("resource ownership leaf"),
+        }
+    }
+
+    fn resources(&self, value: &Value, out: &mut Vec<usize>) {
+        match value {
+            Value::Record(fields) => fields
+                .iter()
+                .filter_map(|(_, value)| value.as_ref())
+                .for_each(|value| self.resources(value, out)),
+            Value::Resource(id) => out.push(*id),
+            Value::Some(value) => self.resources(value, out),
+            Value::HeapOwned(id) => {
+                if let Some(payload) = self
+                    .heap_slots
+                    .get(id)
+                    .and_then(|slot| slot.payload.as_ref())
+                {
+                    self.resources(payload, out);
+                }
+            }
+            _ => {}
+        }
     }
 
     fn fits(&self, value: &Value, expected: &Ty, frames: &[Frame]) -> bool {
@@ -558,7 +613,16 @@ impl<'a> Vm<'a> {
             (Value::HeapSlot(id), Ty::HeapSlot(item)) => self
                 .heap_slots
                 .get(id)
-                .is_some_and(|slot| slot.item.same_shape(item)),
+                .is_some_and(|slot| slot.item.same_shape(item) && slot.payload.is_none()),
+            (Value::HeapOwned(id), Ty::Owned(item)) => {
+                self.heap_slots.get(id).is_some_and(|slot| {
+                    slot.item.same_shape(item)
+                        && slot
+                            .payload
+                            .as_ref()
+                            .is_some_and(|payload| self.fits(payload, item, frames))
+                })
+            }
             (Value::Resource(id), Ty::Resource(name, caps)) => self
                 .issued
                 .get(*id)
@@ -569,7 +633,7 @@ impl<'a> Vm<'a> {
     }
     fn discard(&self, value: Value, span: Span) -> Result<(), Diagnostic> {
         let mut resources = Vec::new();
-        value.resources(&mut resources);
+        self.resources(&value, &mut resources);
         if resources
             .iter()
             .all(|id| self.active.get(*id).is_some_and(BTreeSet::is_empty))
@@ -624,7 +688,7 @@ impl<'a> Vm<'a> {
             ));
         }
         let mut returned = Vec::new();
-        result.resources(&mut returned);
+        self.resources(result, &mut returned);
         for (param, reference) in &audit.storage {
             let Ty::MutRef(inner) = &self.checked.program.functions[function].params[*param].ty
             else {
@@ -640,14 +704,14 @@ impl<'a> Vm<'a> {
                     "borrowed storage did not restore its fixed type",
                 ));
             }
-            referent.resources(&mut returned);
+            self.resources(referent, &mut returned);
         }
         if !audit.preserved.iter().all(|(id, destination)| {
             let selected = match destination {
-                crate::ownership::Destination::Return(path) => result.owned_resource(path),
+                crate::ownership::Destination::Return(path) => self.owned_resource(result, path),
                 crate::ownership::Destination::Storage { param, path } => {
                     Self::reference(&audit.storage[param], frames)
-                        .and_then(|value| value.owned_resource(path))
+                        .and_then(|value| self.owned_resource(value, path))
                 }
             };
             selected == Some(*id)
@@ -738,6 +802,21 @@ impl<'a> Vm<'a> {
                     match &expr.kind {
                         ExprKind::HeapReserve(item) => {
                             values.push(self.reserve_heap(item, expr.span)?)
+                        }
+                        ExprKind::HeapInit { slot, value } => {
+                            let Some(Ty::Owned(item)) = &expr.checked_ty else {
+                                unreachable!()
+                            };
+                            tasks.push(Task::HeapInit(item, expr.span));
+                            tasks.push(Task::Eval(value));
+                            tasks.push(Task::Eval(slot));
+                        }
+                        ExprKind::HeapTake(owner) => {
+                            let Some(Ty::Owned(item)) = &owner.checked_ty else {
+                                unreachable!()
+                            };
+                            tasks.push(Task::HeapTake(item, expr.span));
+                            tasks.push(Task::Eval(owner));
                         }
                         ExprKind::Replace { target, value } => {
                             tasks.push(Task::Replace(expr.span));
@@ -1094,7 +1173,52 @@ impl<'a> Vm<'a> {
                     ty: ty.clone(),
                     span,
                 }),
+                Task::HeapInit(item, span) => {
+                    let payload = values.pop().unwrap();
+                    let Some(Value::HeapSlot(id)) = values.pop() else {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            span,
+                            "expected an empty heap slot",
+                        ));
+                    };
+                    self.initialize_heap(id, item, payload, span, &frames)?;
+                    values.push(Value::HeapOwned(id));
+                }
+                Task::HeapTake(item, span) => {
+                    let Some(Value::HeapOwned(id)) = values.pop() else {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            span,
+                            "expected an initialized heap owner",
+                        ));
+                    };
+                    let payload = self.take_heap_payload(id, item, span)?;
+                    self.release_heap(id, item, span)?;
+                    values.push(payload);
+                }
+                Task::HeapRelease { id, item, span } => self.release_heap(id, &item, span)?,
                 Task::DropValue { value, ty, span } => match (&ty, value) {
+                    (Ty::Owned(item), Value::HeapOwned(id)) => {
+                        if !item.droppable() {
+                            return Err(Diagnostic::runtime(
+                                "E4003",
+                                span,
+                                "heap payload is not droppable",
+                            ));
+                        }
+                        let payload = self.take_heap_payload(id, item, span)?;
+                        tasks.push(Task::HeapRelease {
+                            id,
+                            item: (**item).clone(),
+                            span,
+                        });
+                        tasks.push(Task::DropValue {
+                            value: payload,
+                            ty: (**item).clone(),
+                            span,
+                        });
+                    }
                     (Ty::HeapSlot(item), Value::HeapSlot(id)) => {
                         self.release_heap(id, item, span)?
                     }
@@ -1282,7 +1406,9 @@ impl<'a> Vm<'a> {
                         } else {
                             Some(&args[leaf.param])
                         };
-                        if let Some(id) = input.and_then(|value| value.owned_resource(&leaf.path)) {
+                        if let Some(id) =
+                            input.and_then(|value| self.owned_resource(value, &leaf.path))
+                        {
                             if let Some(output) = &leaf.output {
                                 audit.preserved.push((id, output.clone()));
                             }
@@ -1608,7 +1734,7 @@ impl CheckedProgram {
         }
 
         let mut held = Vec::new();
-        value.resources(&mut held);
+        vm.resources(&value, &mut held);
         for resource in &vm.issued {
             for cap in &resource.capabilities {
                 let owners = if vm.active[resource.id].contains(cap) {

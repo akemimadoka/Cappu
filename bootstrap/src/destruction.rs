@@ -129,7 +129,7 @@ pub(crate) fn needs_cleanup(ty: &Ty) -> bool {
                 record.destructor.is_some() || record.fields.iter().any(|f| visit(&f.ty, seen))
             }
             Ty::Option(inner, _) => visit(inner, seen),
-            Ty::HeapSlot(_) => true,
+            Ty::HeapSlot(_) | Ty::Owned(_) => true,
             _ => false,
         }
     }

@@ -25,7 +25,11 @@ pub fn contains_parameter(ty: &Ty) -> bool {
                                 .as_ref()
                                 .is_some_and(|n| n.args.iter().any(|a| go(a, seen)))))
             }
-            Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) | Ty::HeapSlot(t) => go(t, seen),
+            Ty::Option(t, _)
+            | Ty::SharedRef(t)
+            | Ty::MutRef(t)
+            | Ty::HeapSlot(t)
+            | Ty::Owned(t) => go(t, seen),
             _ => false,
         }
     }
@@ -126,6 +130,7 @@ fn unify(
         }
         (Ty::Option(p, _), Ty::Option(a, _))
         | (Ty::HeapSlot(p), Ty::HeapSlot(a))
+        | (Ty::Owned(p), Ty::Owned(a))
         | (Ty::SharedRef(p), Ty::SharedRef(a) | Ty::MutRef(a))
         | (Ty::MutRef(p), Ty::MutRef(a)) => unify(p, a, map, span, weak, seen)?,
         _ => {}
@@ -347,6 +352,10 @@ fn expr_types(
             }
         }
         ExprKind::Replace { target, value }
+        | ExprKind::HeapInit {
+            slot: target,
+            value,
+        }
         | ExprKind::Binary {
             left: target,
             right: value,
@@ -356,6 +365,7 @@ fn expr_types(
             expr_types(value, map, context)?;
         }
         ExprKind::Some(e)
+        | ExprKind::HeapTake(e)
         | ExprKind::Borrow(e)
         | ExprKind::BorrowMut(e)
         | ExprKind::Deref(e)
@@ -503,6 +513,10 @@ impl Instances<'_> {
                 types.clear();
             }
             ExprKind::Replace { target, value }
+            | ExprKind::HeapInit {
+                slot: target,
+                value,
+            }
             | ExprKind::Binary {
                 left: target,
                 right: value,
@@ -512,6 +526,7 @@ impl Instances<'_> {
                 self.expr(value)?;
             }
             ExprKind::Some(e)
+            | ExprKind::HeapTake(e)
             | ExprKind::Borrow(e)
             | ExprKind::BorrowMut(e)
             | ExprKind::Deref(e)

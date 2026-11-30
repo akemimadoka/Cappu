@@ -54,9 +54,18 @@ impl ValueInfo {
             content: Content::Payload(Box::new(inner)),
         }
     }
+    pub fn owned(item: Ty, payload: Self) -> Self {
+        Self {
+            ty: Ty::Owned(Box::new(item)),
+            origin: None,
+            reference: None,
+            content: Content::Payload(Box::new(payload)),
+        }
+    }
+
     pub fn payload(&self) -> Self {
-        let Ty::Option(inner, _) = &self.ty else {
-            unreachable!("checked Option payload")
+        let (Ty::Option(inner, _) | Ty::Owned(inner)) = &self.ty else {
+            unreachable!("checked payload")
         };
         match &self.content {
             Content::Payload(value) => *value.clone(),
@@ -70,6 +79,7 @@ impl ValueInfo {
         };
         match step {
             Step::Field(index) => self.field(*index)?.owned_projected(tail),
+            Step::HeapPayload => self.payload().owned_projected(tail),
             Step::Some => {
                 let Ty::Option(_, cases) = &self.ty else {
                     unreachable!("checked ownership path")
@@ -88,10 +98,10 @@ impl ValueInfo {
             return;
         };
         match step {
-            Step::Some => {
+            Step::Some | Step::HeapPayload => {
                 let mut payload = self.payload();
                 payload.set_owned(tail, value, present);
-                if present {
+                if present && *step == Step::Some {
                     let Ty::Option(_, cases) = &mut self.ty else {
                         unreachable!()
                     };
@@ -140,6 +150,9 @@ impl ValueInfo {
     pub fn droppable(&self) -> bool {
         // A value fact such as a currently empty Option cannot enable a
         // type-conditional custom destructor or skip its body.
+        if matches!(&self.ty, Ty::Owned(_)) {
+            return self.ty.droppable();
+        }
         if matches!(&self.ty, Ty::Record(r) if r.destructor.is_some() && !r.droppable) {
             return false;
         }

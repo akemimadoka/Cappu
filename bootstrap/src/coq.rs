@@ -23,6 +23,7 @@ fn coq_ty(ty: &Ty) -> String {
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::Unit => "UnitT".to_owned(),
         Ty::HeapSlot(_)
+        | Ty::Owned(_)
         | Ty::Bool
         | Ty::Int(_)
         | Ty::Record(_)
@@ -46,7 +47,7 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
-            ExprKind::HeapReserve(_) => {
+            ExprKind::HeapReserve(_) | ExprKind::HeapInit { .. } | ExprKind::HeapTake(_) => {
                 return Err(outside(
                     expr.span,
                     "heap allocation is outside this projection",
@@ -103,7 +104,7 @@ impl Shapes<'_> {
             }
             ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
         };
-        if crate::heap::owns_slot(&ty) {
+        if crate::heap::owns_heap(&ty) {
             return Err(outside(
                 expr.span,
                 "heap storage is outside this projection",
@@ -493,7 +494,9 @@ impl Lower<'_> {
                     }
                 },
                 Task::Eval(expr, frame) => match expr.kind {
-                    ExprKind::HeapReserve(_) => {
+                    ExprKind::HeapReserve(_)
+                    | ExprKind::HeapInit { .. }
+                    | ExprKind::HeapTake(_) => {
                         return Err(outside(
                             expr.span,
                             "heap allocation is outside this projection",
@@ -712,7 +715,9 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
-        Ty::HeapSlot(_) => return Err(outside(span, "heap storage is outside this projection")),
+        Ty::HeapSlot(_) | Ty::Owned(_) => {
+            return Err(outside(span, "heap storage is outside this projection"))
+        }
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::SharedRef(_) | Ty::MutRef(_) => {
             return Err(outside(span, "references are outside this projection"))

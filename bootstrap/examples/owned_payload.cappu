@@ -1,0 +1,48 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+extern fn issue() -> Ticket +A +B;
+extern fn release(ticket: Ticket ~A ~B);
+
+struct Envelope {
+    first: Ticket +A +B,
+    second: Option<Ticket +A +B>,
+}
+
+fn initialize<T>(slot: HeapSlot<T>, original: T) -> Owned<T>
+    ensures ownership { return.payload <- original; }
+{
+    return heap_init(slot, original);
+}
+
+fn extract<T>(owner: Owned<T>) -> T
+    ensures ownership { return <- owner.payload; }
+{
+    return owned_into_inner(owner);
+}
+
+fn drain(value: Envelope)
+    ensures ownership { consume value.first ~A ~B; consume value.second.Some ~A ~B; }
+{
+    let other = value.second;
+    match other {
+        Some(ticket) => { release(ticket); },
+        None => {},
+    }
+    release(value.first);
+}
+
+fn main() -> usize {
+    let original = Envelope { first: issue(), second: Some(issue()) };
+    match heap_reserve::<Envelope>() {
+        Some(slot) => {
+            let owner = initialize(slot, original);
+            drain(extract(owner));
+            return 1;
+        },
+        None => {
+            drain(original);
+            return 0;
+        },
+    }
+}

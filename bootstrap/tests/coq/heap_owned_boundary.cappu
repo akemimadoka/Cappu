@@ -1,0 +1,9 @@
+fn main() {
+    match heap_reserve::<u32>() {
+        Some(slot) => {
+            let owner = heap_init(slot, 7);
+            let _ = owned_into_inner(owner);
+        },
+        None => {},
+    }
+}

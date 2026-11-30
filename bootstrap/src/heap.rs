@@ -1,4 +1,4 @@
-//! Bootstrap contract for typed empty heap storage.
+//! Bootstrap contracts for typed heap storage and its allocation boundary.
 use crate::{
     syntax::{Cases, Span, Ty},
     Diagnostic,
@@ -19,24 +19,24 @@ pub(crate) fn validate_item(item: &Ty, span: Span) -> Result<(), Diagnostic> {
     Ok(())
 }
 
-pub(crate) fn owns_slot(ty: &Ty) -> bool {
-    fn contains_slot(ty: &Ty, visited: &mut BTreeSet<usize>) -> bool {
+pub(crate) fn owns_heap(ty: &Ty) -> bool {
+    fn contains_owner(ty: &Ty, visited: &mut BTreeSet<usize>) -> bool {
         match ty {
-            Ty::HeapSlot(_) => true,
-            Ty::Option(inner, _) => contains_slot(inner, visited),
+            Ty::HeapSlot(_) | Ty::Owned(_) => true,
+            Ty::Option(inner, _) => contains_owner(inner, visited),
             Ty::Record(record) if visited.insert(record.id) => {
-                record.fields.iter().any(|f| contains_slot(&f.ty, visited))
+                record.fields.iter().any(|f| contains_owner(&f.ty, visited))
             }
             _ => false,
         }
     }
-    contains_slot(ty, &mut BTreeSet::new())
+    contains_owner(ty, &mut BTreeSet::new())
 }
 
 /// An entry result is rendered and the execution context then ends. A live
 /// heap owner cannot be transferred through that observation-only interface.
 pub(crate) fn check_entry_result(ty: &Ty, span: Span) -> Result<(), Diagnostic> {
-    if owns_slot(ty) {
+    if owns_heap(ty) {
         return Err(Diagnostic::runtime(
             "E4001",
             span,

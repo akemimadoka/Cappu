@@ -71,6 +71,10 @@ impl CheckedProgram {
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
         ExprKind::HeapReserve(item) => format!("heap_reserve::<{item}>()"),
+        ExprKind::HeapInit { slot, value } => {
+            format!("heap_init({}, {})", expression(slot), expression(value))
+        }
+        ExprKind::HeapTake(owner) => format!("owned_into_inner({})", expression(owner)),
         ExprKind::Replace { target, value } => {
             format!("replace({}, {})", expression(target), expression(value))
         }

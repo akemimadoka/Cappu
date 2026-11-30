@@ -26,7 +26,11 @@ impl Liveness {
         self.after_expr.insert(key(expr), after.clone());
         let mut before = after;
         match &expr.kind {
-            ExprKind::Replace { target, value } => {
+            ExprKind::Replace { target, value }
+            | ExprKind::HeapInit {
+                slot: target,
+                value,
+            } => {
                 let next = self.expr(value, before);
                 before = self.expr(target, next);
             }
@@ -59,6 +63,7 @@ impl Liveness {
                 before = self.expr(left, before);
             }
             ExprKind::Some(value)
+            | ExprKind::HeapTake(value)
             | ExprKind::Unary { value, .. }
             | ExprKind::Field { value, .. }
             | ExprKind::Borrow(value)

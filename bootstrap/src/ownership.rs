@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 pub(crate) enum Step {
     Field(usize),
     Some,
+    HeapPayload,
 }
 pub(crate) type Path = Vec<Step>;
 
@@ -92,6 +93,11 @@ pub(crate) fn leaves(
             leaves(inner, path, out, span)?;
             path.pop();
         }
+        Ty::Owned(item) => {
+            path.push(Step::HeapPayload);
+            leaves(item, path, out, span)?;
+            path.pop();
+        }
         Ty::Record(record) => {
             for (index, field) in record.fields.iter().enumerate() {
                 path.push(Step::Field(index));
@@ -112,6 +118,10 @@ fn path(ty: &Ty, named: &NamedPath) -> Result<(Path, Ty), Diagnostic> {
             Ty::Option(inner, _) if segment == "Some" => {
                 resolved.push(Step::Some);
                 ty = inner;
+            }
+            Ty::Owned(item) if segment == "payload" => {
+                resolved.push(Step::HeapPayload);
+                ty = item;
             }
             Ty::Record(record) => {
                 let indices = record.projections.get(segment).ok_or_else(|| {
@@ -183,7 +193,7 @@ pub(crate) fn output_type<'a>(function: &'a Function, destination: &Destination)
     };
     for step in path {
         ty = match (step, ty) {
-            (Step::Some, Ty::Option(inner, _)) => inner,
+            (Step::Some, Ty::Option(inner, _)) | (Step::HeapPayload, Ty::Owned(inner)) => inner,
             (Step::Field(index), Ty::Record(record)) => &record.fields[*index].ty,
             _ => unreachable!("resolved output path"),
         };

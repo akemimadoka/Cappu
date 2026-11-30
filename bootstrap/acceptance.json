@@ -1592,6 +1592,72 @@
       "source": "bootstrap/tests/acceptance/heap_slot_use_after_move.cappu",
       "decision": "invalid",
       "diagnostic": "E3001"
+    },
+    {
+      "name": "owned_heap_payload",
+      "source": "bootstrap/examples/owned_payload.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 1,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "A",
+                  "B"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "A",
+                  "B"
+                ]
+              }
+            ],
+            "consumed": [
+              1,
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 1,
+                "capability": "A"
+              },
+              {
+                "resource": 1,
+                "capability": "B"
+              },
+              {
+                "resource": 0,
+                "capability": "A"
+              },
+              {
+                "resource": 0,
+                "capability": "B"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "owned_heap_payload_leak",
+      "source": "bootstrap/tests/acceptance/owned_payload_leak.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3002"
     }
   ]
 }

@@ -288,6 +288,14 @@ impl Checker<'_> {
         match &expr.kind {
             ExprKind::Unit => Some(Ty::Unit),
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
+            ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
+                Ty::HeapSlot(item) => Some(Ty::Owned(item)),
+                _ => None,
+            },
+            ExprKind::HeapTake(owner) => match self.hint(owner)? {
+                Ty::Owned(item) => Some(*item),
+                _ => None,
+            },
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
                 let mut ty = self.hint(value)?;
@@ -576,6 +584,29 @@ impl Checker<'_> {
             ExprKind::HeapReserve(item) => {
                 crate::heap::validate_item(item, expr.span)?;
                 ValueInfo::new(crate::heap::reserve_type(item))
+            }
+            ExprKind::HeapInit { slot, value } => {
+                let storage = self.expr(slot, None)?;
+                let Ty::HeapSlot(item) = storage.ty else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        slot.span,
+                        "heap_init requires a unique empty HeapSlot",
+                    ));
+                };
+                let payload = self.expr(value, Some(&item))?;
+                ValueInfo::owned(*item, payload)
+            }
+            ExprKind::HeapTake(owner) => {
+                let value = self.expr(owner, None)?;
+                if !matches!(value.ty, Ty::Owned(_)) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        owner.span,
+                        "owned_into_inner requires an initialized Owned value",
+                    ));
+                }
+                value.payload()
             }
             ExprKind::Replace { target, value } => {
                 let before = self.loans.len();

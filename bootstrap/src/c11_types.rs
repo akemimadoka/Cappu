@@ -14,7 +14,7 @@ enum Repr {
     Bool,
     Int(IntTy),
     Ticket(String),
-    HeapSlot,
+    HeapOwner,
     SharedRef(String),
     MutRef(String),
     Option { inner: String, stored: bool },
@@ -40,7 +40,7 @@ impl Types {
             Ty::Bool => Repr::Bool,
             Ty::Int(kind) => Repr::Int(*kind),
             Ty::Resource(name, _) => Repr::Ticket(name.clone()),
-            Ty::HeapSlot(_) => Repr::HeapSlot,
+            Ty::HeapSlot(_) | Ty::Owned(_) => Repr::HeapOwner,
             Ty::SharedRef(inner) => Repr::SharedRef(self.name(inner)),
             Ty::MutRef(inner) => Repr::MutRef(self.name(inner)),
             Ty::Option(inner, _) => Repr::Option {
@@ -102,7 +102,7 @@ impl Types {
                     IntTy::I32 => "int32_t", IntTy::U32 => "uint32_t", IntTy::Usize => "size_t",
                 }).unwrap(),
                 Repr::Ticket(_) => writeln!(out, "typedef struct {{ size_t id; }} cp_t{id};").unwrap(),
-                Repr::HeapSlot => {
+                Repr::HeapOwner => {
                     writeln!(out, "typedef void *cp_t{id};").unwrap();
                     writeln!(out, "_Static_assert(sizeof(cp_t{id}) == {} && _Alignof(cp_t{id}) == {}, \"Cappu heap descriptor layout mismatch\");", size_of::<usize>(), align_of::<usize>()).unwrap();
                 }
@@ -167,7 +167,7 @@ impl Types {
                 )
                 .unwrap();
                 match repr {
-                    Repr::HeapSlot => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"private heap owners cannot escape the entry result\");\n"),
+                    Repr::HeapOwner => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"private heap owners cannot escape the entry result\");\n"),
                     Repr::SharedRef(_) | Repr::MutRef(_) => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"borrowed references cannot escape the entry result\");\n"),
                     Repr::Bool if show => {
                         out.push_str("fputs(value ? \"true\" : \"false\", stdout);\n")
