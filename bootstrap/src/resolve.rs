@@ -197,6 +197,24 @@ impl Resolver<'_> {
                     };
                     return Ok(());
                 }
+                if matches!(name.as_str(), "owned_borrow" | "owned_borrow_mut")
+                    && !self.functions.contains_key(name)
+                {
+                    if !types.is_empty() || args.len() != 1 {
+                        return Err(Diagnostic::error(
+                            "E2012",
+                            expr.span,
+                            format!("{name} expects one reference and infers the element type"),
+                        ));
+                    }
+                    let mut owner = Box::new(args.pop().unwrap());
+                    self.expr(&mut owner)?;
+                    expr.kind = ExprKind::HeapBorrow {
+                        owner,
+                        mutable: name == "owned_borrow_mut",
+                    };
+                    return Ok(());
+                }
                 if name == "replace" && !self.functions.contains_key(name) {
                     if !types.is_empty() {
                         return Err(Diagnostic::unsupported(expr.span, "explicit type arguments on the temporary replace intrinsic require its later library definition"));
@@ -244,6 +262,7 @@ impl Resolver<'_> {
             | ExprKind::HeapReserve(_)
             | ExprKind::HeapInit { .. }
             | ExprKind::HeapTake(_)
+            | ExprKind::HeapBorrow { .. }
             | ExprKind::ReadPlace { .. }
             | ExprKind::Call { .. }
             | ExprKind::BorrowPlace { .. }

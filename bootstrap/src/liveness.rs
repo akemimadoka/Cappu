@@ -64,6 +64,7 @@ impl Liveness {
             }
             ExprKind::Some(value)
             | ExprKind::HeapTake(value)
+            | ExprKind::HeapBorrow { owner: value, .. }
             | ExprKind::Unary { value, .. }
             | ExprKind::Field { value, .. }
             | ExprKind::Borrow(value)

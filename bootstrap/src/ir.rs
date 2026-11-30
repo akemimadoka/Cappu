@@ -75,6 +75,14 @@ fn expression(expr: &Expr) -> String {
             format!("heap_init({}, {})", expression(slot), expression(value))
         }
         ExprKind::HeapTake(owner) => format!("owned_into_inner({})", expression(owner)),
+        ExprKind::HeapBorrow { owner, mutable } => {
+            let name = if *mutable {
+                "owned_borrow_mut"
+            } else {
+                "owned_borrow"
+            };
+            format!("{name}({})", expression(owner))
+        }
         ExprKind::Replace { target, value } => {
             format!("replace({}, {})", expression(target), expression(value))
         }

@@ -366,6 +366,7 @@ fn expr_types(
         }
         ExprKind::Some(e)
         | ExprKind::HeapTake(e)
+        | ExprKind::HeapBorrow { owner: e, .. }
         | ExprKind::Borrow(e)
         | ExprKind::BorrowMut(e)
         | ExprKind::Deref(e)
@@ -491,7 +492,7 @@ impl Instances<'_> {
                     self.cleanup_type(&field.ty, span)?;
                 }
             }
-            Ty::Option(inner, _) => self.cleanup_type(inner, span)?,
+            Ty::Option(inner, _) | Ty::Owned(inner) => self.cleanup_type(inner, span)?,
             _ => {}
         }
         Ok(())
@@ -527,6 +528,7 @@ impl Instances<'_> {
             }
             ExprKind::Some(e)
             | ExprKind::HeapTake(e)
+            | ExprKind::HeapBorrow { owner: e, .. }
             | ExprKind::Borrow(e)
             | ExprKind::BorrowMut(e)
             | ExprKind::Deref(e)

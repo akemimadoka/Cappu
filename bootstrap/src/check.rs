@@ -1,6 +1,7 @@
 use crate::{
     borrow::Reference,
     liveness::{self, Liveness},
+    ownership::{Path, Step},
     scalar::{IntTy, UnaryOp},
     syntax::*,
     value_info::ValueInfo,
@@ -28,7 +29,7 @@ struct Checker<'a> {
     signatures: &'a [Function],
     context: crate::records::SharedContext,
     result: &'a Ty,
-    return_source: Option<(usize, Vec<usize>)>,
+    return_source: Option<(usize, Path)>,
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     storage_params: BTreeMap<usize, Ty>,
@@ -53,7 +54,8 @@ impl Checker<'_> {
                 .get(&reference.local)
                 .and_then(Option::as_ref)
         };
-        root.and_then(|root| root.projected(&reference.path))
+        root.and_then(|root| root.owned_projected(&reference.path))
+            .map(|(value, _)| value)
             .filter(ValueInfo::initialized)
             .ok_or_else(|| {
                 Diagnostic::error(
@@ -73,7 +75,7 @@ impl Checker<'_> {
                 .and_then(Option::as_mut)
         }
         .expect("initialized storage");
-        root.replace(&reference.path, value);
+        root.set_owned(&reference.path, value, true);
         root.forget_copy_facts();
     }
     fn complete_storage(
@@ -125,12 +127,12 @@ impl Checker<'_> {
         if indirect {
             let root = self.env.slots[&local].as_ref().unwrap();
             let mut result = root.reference.clone().expect("reference provenance");
-            result.path.extend(path);
+            result.path.extend(path.iter().copied().map(Step::Field));
             result
         } else {
             Reference {
                 local,
-                path: path.to_vec(),
+                path: path.iter().copied().map(Step::Field).collect(),
                 indirect: false,
                 exclusive: false,
                 id: usize::MAX,
@@ -138,6 +140,18 @@ impl Checker<'_> {
             }
         }
     }
+    fn register_loan(&mut self, mut reference: Reference, exclusive: bool) -> Reference {
+        if reference.id != usize::MAX {
+            reference.parents.insert(reference.id);
+        }
+        reference.id = self.next_loan;
+        self.next_loan += 1;
+        reference.exclusive = exclusive;
+        self.origins.insert(reference.id, reference.clone());
+        self.loans.push(reference.clone());
+        reference
+    }
+
     fn active_loans(&self) -> Vec<&Reference> {
         let mut ids = BTreeSet::new();
         for local in &self.live {
@@ -174,9 +188,11 @@ impl Checker<'_> {
                 .and_then(Option::as_mut)
         }
         .expect("borrowed owner");
-        let mut selected = root.projected(&reference.path).expect("borrowed place");
+        let (mut selected, _) = root
+            .owned_projected(&reference.path)
+            .expect("borrowed place");
         selected.forget_copy_facts();
-        root.replace(&reference.path, selected);
+        root.set_owned(&reference.path, selected, true);
         root.forget_copy_facts();
     }
     fn access(
@@ -296,6 +312,19 @@ impl Checker<'_> {
                 Ty::Owned(item) => Some(*item),
                 _ => None,
             },
+            ExprKind::HeapBorrow { owner, mutable } => {
+                let (Ty::SharedRef(handle) | Ty::MutRef(handle)) = self.hint(owner)? else {
+                    return None;
+                };
+                let Ty::Owned(item) = *handle else {
+                    return None;
+                };
+                Some(if *mutable {
+                    Ty::MutRef(item)
+                } else {
+                    Ty::SharedRef(item)
+                })
+            }
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
                 let mut ty = self.hint(value)?;
@@ -608,6 +637,55 @@ impl Checker<'_> {
                 }
                 value.payload()
             }
+            ExprKind::HeapBorrow { owner, mutable } => {
+                let loans_before = self.loans.len();
+                let hint = match (self.hint(owner), *mutable) {
+                    (Some(Ty::MutRef(handle)), false) => Some(Ty::SharedRef(handle)),
+                    (hint, _) => hint,
+                };
+                let owner = self.expr(owner, hint.as_ref())?;
+                let item = match &owner.ty {
+                    Ty::SharedRef(handle) | Ty::MutRef(handle) => match handle.as_ref() {
+                        Ty::Owned(item) => Some(item),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+                .ok_or_else(|| {
+                    Diagnostic::error(
+                        "E2001",
+                        expr.span,
+                        "heap payload borrowing requires a reference to Owned",
+                    )
+                })?;
+                if *mutable && !matches!(owner.ty, Ty::MutRef(_)) {
+                    return Err(Diagnostic::error(
+                        "E2007",
+                        expr.span,
+                        "mutable heap payload borrowing requires an exclusive owner reference",
+                    ));
+                }
+                if !item.has_storage() {
+                    return Err(Diagnostic::unsupported(
+                        expr.span,
+                        "borrowing a zero-storage heap payload requires later address rules",
+                    ));
+                }
+                let mut result = ValueInfo::new(if *mutable {
+                    Ty::MutRef(item.clone())
+                } else {
+                    Ty::SharedRef(item.clone())
+                });
+                self.loans.truncate(loans_before);
+                if !self.types_only {
+                    let mut reference = owner.reference.expect("borrowed heap owner provenance");
+                    reference.path.push(Step::HeapPayload);
+                    let reference = self.register_loan(reference, *mutable);
+                    self.invalidate(&reference);
+                    result.reference = Some(reference);
+                }
+                result
+            }
             ExprKind::Replace { target, value } => {
                 let before = self.loans.len();
                 let hint = self.hint(target);
@@ -671,16 +749,9 @@ impl Checker<'_> {
                     Ty::SharedRef(Box::new(ty))
                 });
                 if !self.types_only {
-                    let mut reference = self.canonical(*local, path, *indirect);
-                    if *indirect {
-                        reference.parents.insert(reference.id);
-                    }
-                    reference.id = self.next_loan;
-                    self.next_loan += 1;
-                    reference.exclusive = *mutable;
+                    let reference = self.canonical(*local, path, *indirect);
+                    let reference = self.register_loan(reference, *mutable);
                     self.invalidate(&reference);
-                    self.origins.insert(reference.id, reference.clone());
-                    self.loans.push(reference.clone());
                     value.reference = Some(reference);
                 }
                 value
@@ -1068,14 +1139,12 @@ impl Checker<'_> {
                             .reference
                             .clone()
                             .expect("reference input");
-                        reference.parents.insert(reference.id);
-                        reference.id = self.next_loan;
-                        self.next_loan += 1;
-                        reference.path.extend(&source.path);
-                        reference.exclusive = matches!(signature.result, Ty::MutRef(_));
-                        self.origins.insert(reference.id, reference.clone());
-                        self.loans.push(reference.clone());
-                        result.reference = Some(reference);
+                        reference.path.extend_from_slice(&source.path);
+                        result.reference =
+                            Some(self.register_loan(
+                                reference,
+                                matches!(signature.result, Ty::MutRef(_)),
+                            ));
                     }
                 }
                 for (leaf, snapshot) in signature
@@ -1143,7 +1212,7 @@ impl Checker<'_> {
                 })
             {
                 return Err(Diagnostic::error("E3010", span,
-                    "returned reference does not match the declared borrowed parameter and field path"));
+                    "returned reference does not match the declared borrowed parameter and storage path"));
             }
         }
         for (local, value) in &self.env.slots {

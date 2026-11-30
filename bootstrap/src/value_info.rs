@@ -55,11 +55,20 @@ impl ValueInfo {
         }
     }
     pub fn owned(item: Ty, payload: Self) -> Self {
+        let content = Self::owned_content(&item, payload);
         Self {
             ty: Ty::Owned(Box::new(item)),
             origin: None,
             reference: None,
-            content: Content::Payload(Box::new(payload)),
+            content,
+        }
+    }
+
+    fn owned_content(item: &Ty, payload: Self) -> Content {
+        if payload == Self::new(item.clone()) {
+            Content::Declared
+        } else {
+            Content::Payload(Box::new(payload))
         }
     }
 
@@ -107,7 +116,10 @@ impl ValueInfo {
                     };
                     *cases = Cases::SOME;
                 }
-                self.content = Content::Payload(Box::new(payload));
+                self.content = match &self.ty {
+                    Ty::Owned(item) => Self::owned_content(item, payload),
+                    _ => Content::Payload(Box::new(payload)),
+                };
             }
             Step::Field(index) => {
                 let mut field = self.field(*index).expect("initialized input field");
@@ -189,21 +201,6 @@ impl ValueInfo {
         };
         self.field(*index)?.projected(tail)
     }
-    pub fn replace(&mut self, path: &[usize], value: Self) {
-        let Some((index, tail)) = path.split_first() else {
-            *self = value;
-            return;
-        };
-        let mut field = self.field(*index).expect("initialized update path");
-        field.replace(tail, value);
-        if !matches!(self.content, Content::Fields(_)) {
-            self.content = Content::Fields(BTreeMap::new());
-        }
-        let Content::Fields(fields) = &mut self.content else {
-            unreachable!()
-        };
-        fields.insert(*index, Some(field));
-    }
     /// A mutable call may change Copy data, but cannot erase the identity or
     /// known absence of resource-bearing fields in this fixed-storage subset.
     pub fn forget_copy_facts(&mut self) {
@@ -231,7 +228,14 @@ impl ValueInfo {
                         self.content = Content::Declared;
                     }
                 }
-                Content::Payload(payload) => payload.forget_copy_facts(),
+                Content::Payload(payload) => {
+                    payload.forget_copy_facts();
+                    if let Ty::Owned(item) = &self.ty {
+                        if **payload == Self::new(*item.clone()) {
+                            self.content = Content::Declared;
+                        }
+                    }
+                }
                 Content::Declared => {}
             }
         }

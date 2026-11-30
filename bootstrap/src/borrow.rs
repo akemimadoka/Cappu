@@ -1,10 +1,14 @@
-use crate::{ownership::NamedPath, syntax::*, Diagnostic};
+use crate::{
+    ownership::{NamedPath, Path, Step},
+    syntax::*,
+    Diagnostic,
+};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug)]
 pub(crate) struct ReturnSource {
     pub param: usize,
-    pub path: Vec<usize>,
+    pub path: Path,
 }
 
 pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
@@ -56,23 +60,37 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
     let mut selected = inner.as_ref();
     let mut path = Vec::new();
     for name in segments {
-        let Ty::Record(record) = selected else {
-            return Err(invalid(
-                "reference source path must traverse fixed record fields",
-            ));
-        };
-        let projection = record
-            .projections
-            .get(name)
-            .ok_or_else(|| invalid("unknown reference source field"))?;
-        selected = record.projected_type(projection);
-        path.extend(projection);
+        match selected {
+            Ty::Record(record) => {
+                let projection = record
+                    .projections
+                    .get(name)
+                    .ok_or_else(|| invalid("unknown reference source field"))?;
+                selected = record.projected_type(projection);
+                path.extend(projection.iter().copied().map(Step::Field));
+            }
+            Ty::Owned(item) if name == "payload" => {
+                selected = item;
+                path.push(Step::HeapPayload);
+            }
+            _ => {
+                return Err(invalid(
+                    "reference source path must traverse record fields or an owned heap payload",
+                ));
+            }
+        }
     }
     let actual = if matches!(function.result, Ty::MutRef(_)) {
         Ty::MutRef(Box::new(selected.clone()))
     } else {
         Ty::SharedRef(Box::new(selected.clone()))
     };
+    if !result.has_storage() && path.contains(&Step::HeapPayload) {
+        return Err(Diagnostic::unsupported(
+            function.span,
+            "borrowing a zero-storage heap payload requires later address rules",
+        ));
+    }
     if !actual.fits(&function.result) || !result.has_storage() {
         return Err(invalid(
             "reference source path has a different result type or storage",
@@ -87,7 +105,7 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Reference {
     pub local: usize,
-    pub path: Vec<usize>,
+    pub path: Path,
     pub indirect: bool,
     pub exclusive: bool,
     pub id: usize,

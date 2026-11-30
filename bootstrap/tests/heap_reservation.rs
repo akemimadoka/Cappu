@@ -330,6 +330,7 @@ fn heap_storage_is_an_explicit_boundary_in_both_proof_profiles() {
     for source in [
         include_str!("coq/heap_storage_boundary.cappu"),
         include_str!("coq/heap_owned_boundary.cappu"),
+        include_str!("coq/owned_borrow_boundary.cappu"),
         "fn main(){let _: Option<HeapSlot<u32>> = None;}",
         "fn main(){let _: Option<Owned<u32>> = None;}",
     ] {
@@ -674,4 +675,284 @@ fn user_defined_owned_takes_precedence_without_forging_a_heap_owner() {
         &[HeapAllocated { size: 4, align: 4 }, HeapReleased],
     );
     assert_eq!(outcome.value, Value::Integer(7, IntTy::U32));
+}
+
+#[test]
+fn a_nested_public_borrow_updates_the_real_heap_and_ends_before_extraction() {
+    let source = include_str!("../examples/owned_borrows.cappu");
+    let config = Config::default();
+    let (program, path) = artifact(source, &config);
+    let layout = HeapAllocated {
+        size: size_of::<usize>() * 2,
+        align: align_of::<usize>(),
+    };
+    let success = compare(
+        &program,
+        &path,
+        config.clone(),
+        Some(2),
+        &[layout.clone(), layout.clone(), HeapReleased, HeapReleased],
+    );
+    assert_eq!(success.value, Value::Integer(58, IntTy::Usize));
+    let failure = compare(
+        &program,
+        &path,
+        config,
+        Some(1),
+        &[
+            layout,
+            HeapFailed {
+                size: size_of::<usize>() * 2,
+                align: align_of::<usize>(),
+            },
+            HeapReleased,
+        ],
+    );
+    assert_eq!(failure.value, Value::Integer(0, IntTy::Usize));
+}
+
+#[test]
+fn replacing_a_complete_heap_payload_transfers_the_original_linear_ticket() {
+    let source = r"
+        linear concept A {}
+        linear concept B {}
+        class Ticket {}
+        extern fn issue() -> Ticket +A +B;
+        extern fn release(ticket: Ticket ~A ~B);
+
+        fn view<T>(owner: &mut Owned<T>) -> &mut T
+            ensures borrows { return <- owner.payload; }
+        { return owned_borrow_mut(owner); }
+
+        fn main() {
+            match heap_reserve::<Ticket +A +B>() {
+                Some(slot) => {
+                    let mut owner = heap_init(slot, issue());
+                    let old = replace(view(&mut owner), issue());
+                    release(old);
+                    release(owned_into_inner(owner));
+                },
+                None => {},
+            }
+        }";
+    let config = config();
+    let (program, path) = artifact(source, &config);
+    let outcome = compare(
+        &program,
+        &path,
+        config,
+        Some(1),
+        &[
+            HeapAllocated {
+                size: size_of::<usize>(),
+                align: align_of::<usize>(),
+            },
+            HeapReleased,
+        ],
+    );
+    assert_eq!(outcome.consumed, [0, 1]);
+    assert_eq!(
+        outcome.capabilities_consumed,
+        [
+            (0, "A".into()),
+            (0, "B".into()),
+            (1, "A".into()),
+            (1, "B".into())
+        ],
+    );
+}
+
+#[test]
+fn heap_borrow_conflicts_cover_ancestors_and_publicly_returned_loans() {
+    for (source, code) in [
+        (
+            include_str!("acceptance/owned_borrow_live_take.cappu"),
+            "E3006",
+        ),
+        (
+            r"
+            fn bad(o: Owned<i32>) {
+                let p = owned_borrow(&o);
+                let _ = o;
+                let _ = *p;
+            }
+            fn main(){}
+        ",
+            "E3006",
+        ),
+        (
+            r"
+            fn bad(old: Owned<i32>, new: Owned<i32>) -> i32 {
+                let mut owner = old;
+                let p = owned_borrow(&owner);
+                owner = new;
+                return *p;
+            }
+            fn main(){}
+        ",
+            "E3006",
+        ),
+        (
+            r"
+            struct Box { value: Owned<i32> }
+            fn view(p: &Box) -> &i32 ensures borrows { return <- p.value.payload; }
+            { return owned_borrow(&p.value); }
+            fn bad(o: Box) -> i32 {
+                let p = view(&o);
+                let value = owned_into_inner(o.value);
+                return *p + value;
+            }
+            fn main(){}
+        ",
+            "E3006",
+        ),
+        (
+            r"
+            fn bad(o: Owned<i32>) -> i32 {
+                let mut owner = o;
+                let p = owned_borrow_mut(&mut owner);
+                let q = owned_borrow(&owner);
+                return *p + *q;
+            }
+            fn main(){}
+        ",
+            "E3006",
+        ),
+        (
+            r"
+            fn consume(p:&i32, n:i32)->i32{return *p+n;}
+            fn bad(o:Owned<i32>)->i32{
+                return consume(owned_borrow(&o),owned_into_inner(o));
+            }
+            fn main(){}
+        ",
+            "E3006",
+        ),
+        (
+            r"
+            fn bad(o:&Owned<i32>) {
+                let p = owned_borrow(o);
+                *p = 9;
+            }
+            fn main(){}
+        ",
+            "E2007",
+        ),
+        (
+            r"
+            fn bad(o:&Owned<i32>){ let _ = owned_borrow_mut(o); }
+            fn main(){}
+        ",
+            "E2007",
+        ),
+        (
+            r"
+            linear concept Live {}
+            class Ticket {}
+            fn bad(o:&Owned<Ticket +Live>) -> Ticket +Live {
+                return *owned_borrow(o);
+            }
+            fn main(){}
+        ",
+            "E3005",
+        ),
+    ] {
+        let error = compile(source).unwrap_err();
+        assert_eq!(error.code, code, "{source}: {error:?}");
+    }
+}
+
+#[test]
+fn a_heap_return_borrow_must_match_the_exact_public_source() {
+    for (source, code) in [
+        (
+            r"
+            fn bad(left:&Owned<i32>,right:&Owned<i32>)->&i32
+                ensures borrows { return <- left.payload; }
+            { return owned_borrow(right); }
+            fn main(){}
+        ",
+            "E3010",
+        ),
+        (
+            r"
+            fn bad(input:&Owned<i32>,local:Owned<i32>)->&i32
+                ensures borrows { return <- input.payload; }
+            { return owned_borrow(&local); }
+            fn main(){}
+        ",
+            "E3010",
+        ),
+        (
+            r"
+            struct Pair{x:i32,y:i32}
+            fn bad(owner:&Owned<Pair>)->&i32
+                ensures borrows { return <- owner.payload.x; }
+            { let pair=owned_borrow(owner); return &pair.y; }
+            fn main(){}
+        ",
+            "E3010",
+        ),
+        (
+            r"
+            fn bad(o:&HeapSlot<i32>){ let _ = owned_borrow(o); }
+            fn main(){}
+        ",
+            "E2001",
+        ),
+        (
+            r"
+            fn bad(o:&Owned<void>){ let _ = owned_borrow(o); }
+            fn main(){}
+        ",
+            "E0002",
+        ),
+        (
+            r"
+            fn view<T>(o:&Owned<T>)->&T ensures borrows { return <- o.payload; }
+            { return owned_borrow(o); }
+            fn bad(o:&Owned<void>) { let _ = view(o); }
+            fn main(){}
+        ",
+            "E0002",
+        ),
+    ] {
+        let error = compile(source).unwrap_err();
+        assert_eq!(error.code, code, "{source}: {error:?}");
+    }
+}
+
+#[test]
+fn copy_updates_through_a_heap_borrow_preserve_ownership_at_loop_and_branch_joins() {
+    let source = r"
+        fn update(owner: Owned<i32>, n: usize, flag: bool) -> i32 {
+            let mut current = owner;
+            if flag {
+                let payload = owned_borrow_mut(&mut current);
+                *payload = *payload + 2;
+            }
+            let mut i: usize = 0;
+            while i < n {
+                let payload = owned_borrow_mut(&mut current);
+                *payload = *payload + 1;
+                i = i + 1;
+            }
+            return owned_into_inner(current);
+        }
+        fn main() -> i32 {
+            match heap_reserve::<i32>() {
+                Some(s) => { return update(heap_init(s, 7), 3, true); },
+                None => { return 0; },
+            }
+        }";
+    let config = Config::default();
+    let (program, path) = artifact(source, &config);
+    let outcome = compare(
+        &program,
+        &path,
+        config,
+        Some(1),
+        &[HeapAllocated { size: 4, align: 4 }, HeapReleased],
+    );
+    assert_eq!(outcome.value, Value::Integer(12, IntTy::I32));
 }

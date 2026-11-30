@@ -1658,6 +1658,32 @@
       "source": "bootstrap/tests/acceptance/owned_payload_leak.cappu",
       "decision": "invalid",
       "diagnostic": "E3002"
+    },
+    {
+      "name": "owned_heap_borrows",
+      "source": "bootstrap/examples/owned_borrows.cappu",
+      "decision": "accepted",
+      "bindings": {},
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 58,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "owned_heap_borrow_blocks_take",
+      "source": "bootstrap/tests/acceptance/owned_borrow_live_take.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3006"
     }
   ]
 }

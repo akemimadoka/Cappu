@@ -409,6 +409,10 @@ pub enum ExprKind {
         value: Box<Expr>,
     },
     HeapTake(Box<Expr>),
+    HeapBorrow {
+        owner: Box<Expr>,
+        mutable: bool,
+    },
     Replace {
         target: Box<Expr>,
         value: Box<Expr>,

@@ -47,10 +47,13 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
-            ExprKind::HeapReserve(_) | ExprKind::HeapInit { .. } | ExprKind::HeapTake(_) => {
+            ExprKind::HeapReserve(_)
+            | ExprKind::HeapInit { .. }
+            | ExprKind::HeapTake(_)
+            | ExprKind::HeapBorrow { .. } => {
                 return Err(outside(
                     expr.span,
-                    "heap allocation is outside this projection",
+                    "heap operations are outside this projection",
                 ))
             }
             ExprKind::Replace { .. }
@@ -496,10 +499,11 @@ impl Lower<'_> {
                 Task::Eval(expr, frame) => match expr.kind {
                     ExprKind::HeapReserve(_)
                     | ExprKind::HeapInit { .. }
-                    | ExprKind::HeapTake(_) => {
+                    | ExprKind::HeapTake(_)
+                    | ExprKind::HeapBorrow { .. } => {
                         return Err(outside(
                             expr.span,
-                            "heap allocation is outside this projection",
+                            "heap operations are outside this projection",
                         ))
                     }
                     ExprKind::Replace { .. }

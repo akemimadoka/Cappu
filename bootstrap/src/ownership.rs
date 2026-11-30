@@ -3,8 +3,10 @@
 use crate::{syntax::*, Diagnostic};
 use std::collections::BTreeSet;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Step {
+/// A typed position within an enclosing value. Reference paths use fields and
+/// heap payloads; optional payloads are currently confined to ownership paths.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Step {
     Field(usize),
     Some,
     HeapPayload,

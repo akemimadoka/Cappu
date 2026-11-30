@@ -1,0 +1,6 @@
+fn inspect(owner: &Owned<i32>) -> &i32
+    ensures borrows { return <- owner.payload; }
+{
+    return owned_borrow(owner);
+}
+fn main() {}

@@ -1,0 +1,38 @@
+struct Data { count: usize, other: usize }
+struct Holder { inner: Owned<Data>, label: usize }
+
+fn shared<T>(owner: &Owned<T>) -> &T
+    ensures borrows { return <- owner.payload; }
+{
+    return owned_borrow(owner);
+}
+
+fn count(owner: &mut Owned<Holder>) -> &mut usize
+    ensures borrows { return <- owner.payload.inner.payload.count; }
+{
+    let holder = owned_borrow_mut(owner);
+    let inner = owned_borrow_mut(&mut holder.inner);
+    return &mut inner.count;
+}
+
+fn main() -> usize {
+    match heap_reserve::<Data>() {
+        Some(data_slot) => {
+            match heap_reserve::<Holder>() {
+                Some(holder_slot) => {
+                    let data = heap_init(data_slot, Data { count: 7, other: 2 });
+                    let mut owner = heap_init(holder_slot, Holder { inner: data, label: 40 });
+                    let field = count(&mut owner);
+                    *field = *field + 1;
+                    let holder = shared(&owner);
+                    let view = shared(&holder.inner);
+                    let sum = view.count + view.other + holder.label;
+                    let extracted = owned_into_inner(owned_into_inner(owner).inner);
+                    return sum + extracted.count;
+                },
+                None => { return 0; },
+            }
+        },
+        None => { return 0; },
+    }
+}

@@ -108,4 +108,4 @@ R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式�
 
 [析构入口检查](../docs/bootstrap-destruction.md#入口检查的当前实现)已接通声明、条件类型约束、字段可丢弃性及非 Copy 部分移动限制，[9 项专项](tests/destructor_contracts.rs)包含未使用 / 死路径本体、空值反例、类型见证及名称遮蔽。解释器和 C11 已执行析构本体、逆序清理及 Trap 轨迹。命令行测试观察者可用 --bind observe=observe，事件写到 stderr。
 
-[单元素堆所有权](../docs/bootstrap-owned.md)已支持实际分配、装入、整值取出、自动清理与受控失败。先用 heap_reserve::<T>() 得到 Option<HeapSlot<T>>，再用 heap_init(slot, value) 得到 Owned<T>。可用 owned_into_inner(owner) 取出原值。解释器及生成的程序接受 --heap-budget N 与 --trace-heap yes，默认不注入分配失败。派生载荷引用及公开 try_own / Result 接口待接通。
+[单元素堆所有权](../docs/bootstrap-owned.md)已支持实际分配、装入、整值取出、自动清理与受控失败。先用 heap_reserve::<T>() 得到 Option<HeapSlot<T>>，再用 heap_init(slot, value) 得到 Owned<T>。可用 owned_into_inner(owner) 取出原值，或用 owned_borrow(&owner) 与 owned_borrow_mut(&mut owner) 重借用载荷。解释器及生成的程序接受 --heap-budget N 与 --trace-heap yes，默认不注入分配失败。公开 try_own / Result 接口待接通。

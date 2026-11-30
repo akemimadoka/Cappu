@@ -1,0 +1,6 @@
+fn take_with_live_view(owner: Owned<i32>) -> i32 {
+    let view = owned_borrow(&owner);
+    let value = owned_into_inner(owner);
+    return value + *view;
+}
+fn main() {}

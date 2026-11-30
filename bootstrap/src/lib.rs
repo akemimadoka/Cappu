@@ -25,6 +25,7 @@ mod value_info;
 pub use coq::emit_coq;
 pub use coq_calls::emit_call_coq;
 pub use ir::CheckedProgram;
+pub use ownership::Step as Projection;
 pub use scalar::IntTy;
 pub use syntax::Span;
 

@@ -66,7 +66,7 @@ pub enum Value {
         mutable: bool,
         frame: usize,
         local: usize,
-        path: Vec<usize>,
+        path: Vec<Step>,
     },
     Unit,
     Record(Vec<(String, Option<Value>)>),
@@ -80,16 +80,6 @@ pub enum Value {
 }
 
 impl Value {
-    fn projected_mut(&mut self, path: &[usize]) -> Option<&mut Self> {
-        let mut value = self;
-        for index in path {
-            let Self::Record(fields) = value else {
-                return None;
-            };
-            value = fields.get_mut(*index)?.1.as_mut()?;
-        }
-        value.initialized().then_some(value)
-    }
     fn projected(&self, path: &[usize]) -> Option<&Self> {
         let mut value = self;
         for index in path {
@@ -293,6 +283,10 @@ enum Task<'a> {
     BuildRecord(&'a RecordTy, &'a [(String, Expr)]),
     Field(&'a [usize], &'a Ty, &'a Ty, Span),
     Deref(Span),
+    HeapBorrow {
+        mutable: bool,
+        span: Span,
+    },
     Replace(Span),
     HeapInit(&'a Ty, Span),
     HeapTake(&'a Ty, Span),
@@ -397,12 +391,14 @@ fn scalar_result(op: BinaryOp, left: Value, right: Value, span: Span) -> Result<
 
 impl<'a> Vm<'a> {
     fn read_reference(
+        &self,
         value: &Value,
         path: &[usize],
         frames: &[Frame],
         span: Span,
     ) -> Result<Value, Diagnostic> {
-        let selected = Self::reference(value, frames)
+        let selected = self
+            .reference(value, frames)
             .and_then(|value| value.projected(path))
             .ok_or_else(|| {
                 Diagnostic::runtime("E4003", span, "read through an invalid reference")
@@ -416,21 +412,71 @@ impl<'a> Vm<'a> {
         }
         Ok(selected.clone())
     }
-    fn reference<'f>(value: &Value, frames: &'f [Frame]) -> Option<&'f Value> {
+    fn reference<'f>(&'f self, value: &Value, frames: &'f [Frame]) -> Option<&'f Value> {
         let Value::Reference {
             frame, local, path, ..
         } = value
         else {
             return None;
         };
-        frames
+        let root = frames
             .iter()
             .find(|f| f.id == *frame)?
             .slots
             .get(*local)?
-            .as_ref()?
-            .projected(path)
+            .as_ref()?;
+        self.reference_path(root, path)
     }
+
+    fn reference_path<'f>(&'f self, mut value: &'f Value, path: &[Step]) -> Option<&'f Value> {
+        for step in path {
+            value = match (step, value) {
+                (Step::Field(index), Value::Record(fields)) => fields.get(*index)?.1.as_ref()?,
+                (Step::HeapPayload, Value::HeapOwned(id)) => {
+                    self.heap_slots.get(id)?.payload.as_ref()?
+                }
+                _ => return None,
+            };
+        }
+        value.initialized().then_some(value)
+    }
+
+    fn reference_mut<'f>(
+        &'f mut self,
+        frames: &'f mut [Frame],
+        owner: usize,
+        local: usize,
+        path: &[Step],
+    ) -> Option<&'f mut Value> {
+        let root = frames
+            .iter_mut()
+            .find(|f| f.id == owner)?
+            .slots
+            .get_mut(local)?
+            .as_mut()?;
+        // Find the last heap allocation before taking a mutable reference to
+        // its payload. All later steps stay within that allocation's value.
+        let (mut value, fields) =
+            if let Some(last_heap) = path.iter().rposition(|step| *step == Step::HeapPayload) {
+                let Value::HeapOwned(id) = *self.reference_path(root, &path[..last_heap])? else {
+                    return None;
+                };
+                (
+                    self.heap_slots.get_mut(&id)?.payload.as_mut()?,
+                    &path[last_heap + 1..],
+                )
+            } else {
+                (root, path)
+            };
+        for step in fields {
+            let (Step::Field(index), Value::Record(fields)) = (step, value) else {
+                return None;
+            };
+            value = fields.get_mut(*index)?.1.as_mut()?;
+        }
+        value.initialized().then_some(value)
+    }
+
     fn tick(&mut self, span: Span) -> Result<(), Diagnostic> {
         if self.config.fuel == 0 {
             return Err(Diagnostic::runtime(
@@ -575,7 +621,7 @@ impl<'a> Vm<'a> {
             (Value::Reference { mutable, .. }, Ty::SharedRef(inner) | Ty::MutRef(inner))
                 if !matches!(expected, Ty::MutRef(_)) || *mutable =>
             {
-                Self::reference(value, frames).is_some_and(|referent| {
+                self.reference(value, frames).is_some_and(|referent| {
                     if let (Value::Resource(id), Ty::Resource(name, caps)) =
                         (referent, inner.as_ref())
                     {
@@ -694,7 +740,7 @@ impl<'a> Vm<'a> {
             else {
                 unreachable!()
             };
-            let referent = Self::reference(reference, frames).ok_or_else(|| {
+            let referent = self.reference(reference, frames).ok_or_else(|| {
                 Diagnostic::runtime("E4003", span, "borrowed storage is no longer alive")
             })?;
             if !self.fits(referent, inner, frames) {
@@ -709,10 +755,9 @@ impl<'a> Vm<'a> {
         if !audit.preserved.iter().all(|(id, destination)| {
             let selected = match destination {
                 crate::ownership::Destination::Return(path) => self.owned_resource(result, path),
-                crate::ownership::Destination::Storage { param, path } => {
-                    Self::reference(&audit.storage[param], frames)
-                        .and_then(|value| self.owned_resource(value, path))
-                }
+                crate::ownership::Destination::Storage { param, path } => self
+                    .reference(&audit.storage[param], frames)
+                    .and_then(|value| self.owned_resource(value, path)),
             };
             selected == Some(*id)
                 && returned.iter().filter(|returned| *returned == id).count() == 1
@@ -818,6 +863,13 @@ impl<'a> Vm<'a> {
                             tasks.push(Task::HeapTake(item, expr.span));
                             tasks.push(Task::Eval(owner));
                         }
+                        ExprKind::HeapBorrow { owner, mutable } => {
+                            tasks.push(Task::HeapBorrow {
+                                mutable: *mutable,
+                                span: expr.span,
+                            });
+                            tasks.push(Task::Eval(owner));
+                        }
                         ExprKind::Replace { target, value } => {
                             tasks.push(Task::Replace(expr.span));
                             tasks.push(Task::Eval(value));
@@ -855,7 +907,7 @@ impl<'a> Vm<'a> {
                                     ));
                                 }
                                 let mut projected = base.clone();
-                                projected.extend(path);
+                                projected.extend(path.iter().copied().map(Step::Field));
                                 Value::Reference {
                                     mutable: *mutable,
                                     frame: *owner,
@@ -867,10 +919,10 @@ impl<'a> Vm<'a> {
                                     mutable: *mutable,
                                     frame: frame.id,
                                     local: *local,
-                                    path: path.clone(),
+                                    path: path.iter().copied().map(Step::Field).collect(),
                                 }
                             };
-                            if Self::reference(&reference, &frames).is_none() {
+                            if self.reference(&reference, &frames).is_none() {
                                 return Err(Diagnostic::runtime(
                                     "E4003",
                                     expr.span,
@@ -888,7 +940,8 @@ impl<'a> Vm<'a> {
                                 self.tick(*span)?;
                             }
                             let reference = frames.last().unwrap().slots[*local].as_ref().unwrap();
-                            let selected = Self::reference(reference, &frames)
+                            let selected = self
+                                .reference(reference, &frames)
                                 .and_then(|value| value.projected(path))
                                 .ok_or_else(|| {
                                     Diagnostic::runtime(
@@ -999,7 +1052,7 @@ impl<'a> Vm<'a> {
                 Task::Field(path, owner_ty, field_ty, span) => {
                     let value = values.pop().unwrap();
                     if matches!(value, Value::Reference { .. }) {
-                        values.push(Self::read_reference(&value, path, &frames, span)?);
+                        values.push(self.read_reference(&value, path, &frames, span)?);
                     } else {
                         let mut owner = Some(value);
                         let field = Value::read_place(&mut owner, path, field_ty.copyable(), span)?;
@@ -1029,12 +1082,8 @@ impl<'a> Vm<'a> {
                             "replace requires exclusive storage",
                         ));
                     };
-                    let slot = frames
-                        .iter_mut()
-                        .find(|f| f.id == frame)
-                        .and_then(|f| f.slots.get_mut(local))
-                        .and_then(Option::as_mut)
-                        .and_then(|value| value.projected_mut(&path))
+                    let slot = self
+                        .reference_mut(&mut frames, frame, local, &path)
                         .ok_or_else(|| {
                             Diagnostic::runtime("E4003", span, "replace target is uninitialized")
                         })?;
@@ -1042,7 +1091,7 @@ impl<'a> Vm<'a> {
                 }
                 Task::Deref(span) => {
                     let value = values.pop().unwrap();
-                    values.push(Self::read_reference(&value, &[], &frames, span)?);
+                    values.push(self.read_reference(&value, &[], &frames, span)?);
                 }
                 Task::Unary(op, span) => {
                     let value = match (op, values.pop().unwrap()) {
@@ -1196,6 +1245,38 @@ impl<'a> Vm<'a> {
                     let payload = self.take_heap_payload(id, item, span)?;
                     self.release_heap(id, item, span)?;
                     values.push(payload);
+                }
+                Task::HeapBorrow { mutable, span } => {
+                    let mut reference = values.pop().unwrap();
+                    let Value::Reference {
+                        mutable: parent,
+                        path,
+                        ..
+                    } = &mut reference
+                    else {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            span,
+                            "heap borrow requires an owner reference",
+                        ));
+                    };
+                    if mutable && !*parent {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            span,
+                            "exclusive heap borrow requires exclusive access",
+                        ));
+                    }
+                    *parent = mutable;
+                    path.push(Step::HeapPayload);
+                    if self.reference(&reference, &frames).is_none() {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            span,
+                            "heap payload is unavailable",
+                        ));
+                    }
+                    values.push(reference);
                 }
                 Task::HeapRelease { id, item, span } => self.release_heap(id, &item, span)?,
                 Task::DropValue { value, ty, span } => match (&ty, value) {
@@ -1389,7 +1470,8 @@ impl<'a> Vm<'a> {
                         let Ty::MutRef(inner) = &signature.params[*param].ty else {
                             unreachable!()
                         };
-                        if !Self::reference(&reference, &frames)
+                        if !self
+                            .reference(&reference, &frames)
                             .is_some_and(|value| self.fits(value, inner, &frames))
                         {
                             return Err(Diagnostic::runtime(
@@ -1402,7 +1484,7 @@ impl<'a> Vm<'a> {
                     }
                     for leaf in &signature.contract {
                         let input = if leaf.borrowed {
-                            Self::reference(&args[leaf.param], &frames)
+                            self.reference(&args[leaf.param], &frames)
                         } else {
                             Some(&args[leaf.param])
                         };
@@ -1422,7 +1504,7 @@ impl<'a> Vm<'a> {
                         let Value::Reference { path, mutable, .. } = &mut reference else {
                             unreachable!()
                         };
-                        path.extend(&source.path);
+                        path.extend_from_slice(&source.path);
                         *mutable = matches!(signature.result, Ty::MutRef(_));
                         reference
                     });
@@ -1539,13 +1621,9 @@ impl<'a> Vm<'a> {
                     } else {
                         (frames.last().unwrap().id, *local, Vec::new())
                     };
-                    selected_path.extend(path);
-                    let selected = frames
-                        .iter_mut()
-                        .find(|frame| frame.id == owner)
-                        .and_then(|frame| frame.slots.get_mut(slot))
-                        .and_then(Option::as_mut)
-                        .and_then(|value| value.projected_mut(&selected_path))
+                    selected_path.extend(path.iter().copied().map(Step::Field));
+                    let selected = self
+                        .reference_mut(&mut frames, owner, slot, &selected_path)
                         .ok_or_else(|| {
                             Diagnostic::runtime(
                                 "E4003",

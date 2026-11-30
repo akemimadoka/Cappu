@@ -142,7 +142,7 @@ impl Emitter<'_> {
         format!("(*(({c_item} *)({owner})))")
     }
 
-    fn ownership_path(
+    fn project_path(
         &mut self,
         mut base: String,
         mut ty: &Ty,
@@ -164,7 +164,7 @@ impl Emitter<'_> {
                     base = self.heap_payload(inner, &base);
                     inner
                 }
-                _ => unreachable!("checked ownership path"),
+                _ => unreachable!("checked projection path"),
             };
         }
         (base, conditions)
@@ -182,7 +182,7 @@ impl Emitter<'_> {
             } else {
                 (format!("v{}", param.local), &param.ty)
             };
-            let (input, conditions) = self.ownership_path(base, ty, &leaf.path);
+            let (input, conditions) = self.project_path(base, ty, &leaf.path);
             let present = if conditions.is_empty() {
                 "1".to_owned()
             } else {
@@ -196,16 +196,21 @@ impl Emitter<'_> {
     fn return_contract(&mut self, value: Option<&str>) {
         let function = &self.program.functions[self.function];
         if let Some(source) = &function.borrow_contract {
-            let root = function.params[source.param].local;
+            let param = &function.params[source.param];
+            let root = param.local;
             let expected = if source.path.is_empty() {
                 format!("v{root}")
             } else {
-                let fields = source
-                    .path
-                    .iter()
-                    .map(|index| format!(".f{index}"))
-                    .collect::<String>();
-                format!("&((*v{root}){fields})")
+                let (Ty::SharedRef(ty) | Ty::MutRef(ty)) = &param.ty else {
+                    unreachable!()
+                };
+                let (place, conditions) =
+                    self.project_path(format!("(*v{root})"), ty, &source.path);
+                debug_assert!(
+                    conditions.is_empty(),
+                    "borrow sources must be unconditional"
+                );
+                format!("&({place})")
             };
             let returned = value.expect("reference return value");
             self.line(format!(
@@ -244,7 +249,7 @@ impl Emitter<'_> {
                         (format!("(*v{})", param.local), inner.as_ref(), path)
                     }
                 };
-                let (result, result_conditions) = self.ownership_path(base, ty, path);
+                let (result, result_conditions) = self.project_path(base, ty, path);
                 if !result_conditions.is_empty() {
                     self.line(format!("if (!({})) cp_fail(ctx, line, column, \"E4003\", \"preserved return path is absent\");", result_conditions.join(" && ")));
                 }
@@ -325,6 +330,14 @@ impl Emitter<'_> {
                     expr.span.line, expr.span.column
                 ));
                 payload
+            }
+            ExprKind::HeapBorrow { owner, .. } => {
+                let owner = self.expression(owner).unwrap();
+                let (Ty::SharedRef(item) | Ty::MutRef(item)) = ty else {
+                    unreachable!()
+                };
+                let payload = self.heap_payload(item, &format!("(*{owner})"));
+                Some(self.temporary(ty, &format!("&({payload})")))
             }
             ExprKind::Replace { target, value } => {
                 let target = self.expression(target).unwrap();
