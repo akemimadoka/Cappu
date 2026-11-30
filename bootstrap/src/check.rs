@@ -405,6 +405,26 @@ impl Checker<'_> {
             ))
         }
     }
+    fn read_borrowed(&self, ty: &Ty, exclusive: bool, span: Span) -> Result<(), Diagnostic> {
+        if ty.copyable() {
+            Ok(())
+        } else if !exclusive {
+            // This is a static access restriction, independent of whether the
+            // expression runs or creates any live ownership obligation.
+            Err(Diagnostic::error(
+                "E3005",
+                span,
+                "cannot move a non-Copy value through a shared reference",
+            ))
+        } else if self.types_only {
+            Ok(())
+        } else {
+            Err(Diagnostic::unsupported(
+                span,
+                "moving from an exclusive reference requires borrowed storage summaries and restoration",
+            ))
+        }
+    }
     fn place(&self, expr: &Expr) -> Result<Option<Place>, Diagnostic> {
         match &expr.kind {
             ExprKind::Read { local, .. } => Ok(Some(Place {
@@ -620,23 +640,13 @@ impl Checker<'_> {
             ExprKind::ReadRef { local, path, .. } => {
                 let value = self.selected(*local, path, true, expr.span)?;
                 self.access(*local, path, true, false, expr.span)?;
-                if !value.ty.copyable() && !self.types_only {
-                    if self
-                        .env
-                        .slots
-                        .get(local)
-                        .and_then(Option::as_ref)
-                        .is_some_and(|root| matches!(root.ty, Ty::MutRef(_)))
-                    {
-                        return Err(Diagnostic::unsupported(expr.span,
-                            "moving from an exclusive reference requires borrowed storage summaries and restoration"));
-                    }
-                    return Err(Diagnostic::error(
-                        "E3005",
-                        expr.span,
-                        "cannot move a non-Copy value through a shared reference",
-                    ));
-                }
+                let exclusive = self
+                    .env
+                    .slots
+                    .get(local)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|root| matches!(root.ty, Ty::MutRef(_)));
+                self.read_borrowed(&value.ty, exclusive, expr.span)?;
                 value
             }
             ExprKind::Deref(value) => {
@@ -649,20 +659,7 @@ impl Checker<'_> {
                         "dereference requires a reference",
                     ));
                 };
-                if !inner.copyable() && !self.types_only {
-                    return Err(if matches!(reference.ty, Ty::MutRef(_)) {
-                        Diagnostic::unsupported(
-                            expr.span,
-                            "moving from an exclusive reference requires storage restoration",
-                        )
-                    } else {
-                        Diagnostic::error(
-                            "E3005",
-                            expr.span,
-                            "cannot move a non-Copy value through a shared reference",
-                        )
-                    });
-                }
+                self.read_borrowed(inner, matches!(reference.ty, Ty::MutRef(_)), expr.span)?;
                 self.loans.truncate(loans_before);
                 ValueInfo::new(*inner.clone())
             }
@@ -749,20 +746,7 @@ impl Checker<'_> {
                         Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
                     })?;
                     let selected = record.projected_type(path).clone();
-                    if !selected.copyable() && !self.types_only {
-                        return Err(if matches!(value.ty, Ty::MutRef(_)) {
-                            Diagnostic::unsupported(
-                                expr.span,
-                                "moving from an exclusive reference requires storage restoration",
-                            )
-                        } else {
-                            Diagnostic::error(
-                                "E3005",
-                                expr.span,
-                                "cannot move a non-Copy value through a shared reference",
-                            )
-                        });
-                    }
+                    self.read_borrowed(&selected, matches!(value.ty, Ty::MutRef(_)), expr.span)?;
                     self.loans.truncate(loans_before);
                     ValueInfo::new(selected)
                 } else {

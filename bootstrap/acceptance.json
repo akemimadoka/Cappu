@@ -1325,6 +1325,12 @@
       "source": "bootstrap/tests/acceptance/generic_struct_boundary.cappu",
       "decision": "unsupported",
       "diagnostic": "E0002"
+    },
+    {
+      "name": "dead_shared_move",
+      "source": "bootstrap/tests/acceptance/dead_shared_move.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3005"
     }
   ]
 }

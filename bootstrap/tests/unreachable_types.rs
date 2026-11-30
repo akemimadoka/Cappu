@@ -85,6 +85,35 @@ fn main() -> Ticket +Live {{ let t = issue();
 }
 
 #[test]
+fn shared_noncopy_reads_are_static_errors_even_on_unreachable_paths() {
+    for body in [
+        "if false { release(*p); }",
+        "while false { release(*p); }",
+        "return; release(*p);",
+        "false && consume(*p);",
+        "let absent: Option<bool> = None; match absent { Some(flag) => { release(*p); }, None => {}, }",
+    ] {
+        rejects(&format!("{PRELUDE} fn take(p: &Ticket +Live) {{ {body} }}"), "E3005");
+    }
+    for value in ["p.ticket", "view(p).ticket"] {
+        let source = format!(
+            "{PRELUDE} struct Holder {{ ticket: Ticket +Live }}
+fn view(p:&Holder)->&Holder ensures borrows{{return <- p;}}{{return p;}}
+fn take(p:&Holder) {{if false {{release({value});}}}}"
+        );
+        rejects(&source, "E3005");
+    }
+    rejects(
+        "class Handle {} fn take(p:&Handle){if false {let value=*p;}}",
+        "E3005",
+    );
+    rejects("fn take<T>(p:&T){if false {let value=*p;}}", "E3005");
+    assert!(compile("fn read<T:Copy>(p:&T){if false{let value=*p;}}").is_ok());
+    let result=parity("fn dead(p:&i32)->i32{if false{let value=*p;}return 3;} fn main()->i32{let x=7;return dead(&x);}",Config::default());
+    assert!(result.to_json().contains("\"value\":3"));
+}
+
+#[test]
 fn impossible_and_shadowed_match_arms_validate_payload_and_return_types() {
     for source in [
         "fn main() -> i32 { let none: Option<i32> = None; match none { Some(value) => { let bad: bool = value; }, None => {}, } return 0; }",
@@ -201,18 +230,23 @@ fn main() {}";
 fn cli_rejects_dead_type_errors_before_emitting_any_native_artifact() {
     let dir = common::directory("unreachable diagnostic tests");
     let source = dir.join("bad.cappu");
-    fs::write(&source, "fn main() -> i32 { return 0; return true; }").unwrap();
-    for command in ["check", "run", "emit-c", "emit-ir", "build"] {
-        let target = dir.join(format!("out{}", std::env::consts::EXE_SUFFIX));
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_cappu"));
-        cmd.arg(command).arg(&source);
-        if command == "build" {
-            cmd.arg("-o").arg(&target);
+    for (text, code) in [
+        ("fn main() -> i32 { return 0; return true; }", "E2001"),
+        (include_str!("acceptance/dead_shared_move.cappu"), "E3005"),
+    ] {
+        fs::write(&source, text).unwrap();
+        for command in ["check", "run", "emit-c", "emit-ir", "build"] {
+            let target = dir.join(format!("out{}", std::env::consts::EXE_SUFFIX));
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_cappu"));
+            cmd.arg(command).arg(&source);
+            if command == "build" {
+                cmd.arg("-o").arg(&target);
+            }
+            let actual = cmd.output().unwrap();
+            assert_eq!(actual.status.code(), Some(1), "{command}");
+            assert!(String::from_utf8_lossy(&actual.stderr).contains(code));
+            assert!(actual.stdout.is_empty());
+            assert!(!target.exists() && !target.with_extension("c").exists());
         }
-        let actual = cmd.output().unwrap();
-        assert_eq!(actual.status.code(), Some(1), "{command}");
-        assert!(String::from_utf8_lossy(&actual.stderr).contains("E2001"));
-        assert!(actual.stdout.is_empty());
-        assert!(!target.exists() && !target.with_extension("c").exists());
     }
 }
