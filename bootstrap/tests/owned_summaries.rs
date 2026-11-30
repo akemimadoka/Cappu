@@ -267,16 +267,19 @@ ensures ownership { return <- t; } {}",
 }
 
 #[test]
-fn explicit_summaries_are_a_coq_scope_boundary_and_partial_transitions_are_pending() {
+fn explicit_summaries_and_partial_transitions_are_coq_scope_boundaries() {
     let source = include_str!("../examples/owned_aggregates.cappu");
     assert_eq!(
         emit_coq(source, &config().bindings).unwrap_err().category,
         Category::Unsupported
     );
     let partial = "linear concept A {} linear concept B {} class Ticket {}
-fn step(t: Ticket ~A +B) -> Ticket +B ensures ownership { return <- t; } {}";
+extern fn step(t: Ticket ~A +B) -> Ticket +B ensures ownership { return <- t; };";
+    compile(partial).unwrap();
     assert_eq!(
-        compile(partial).unwrap_err().category,
+        emit_coq(partial, &BTreeMap::from([("step".into(), HostOp::Consume)]))
+            .unwrap_err()
+            .category,
         Category::Unsupported
     );
 }

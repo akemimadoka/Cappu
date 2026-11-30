@@ -17,6 +17,7 @@
             "value": null,
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 1
           }
         },
@@ -36,6 +37,12 @@
             ],
             "consumed": [
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
             ],
             "choices_used": 1
           }
@@ -59,6 +66,7 @@
             },
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 1
           }
         },
@@ -81,6 +89,7 @@
               }
             ],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 1
           }
         }
@@ -112,6 +121,16 @@
             ],
             "consumed": [
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Mapping"
+              },
+              {
+                "resource": 0,
+                "capability": "Slot"
+              }
             ],
             "choices_used": 0
           }
@@ -149,6 +168,12 @@
             "consumed": [
               0
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
             "choices_used": 2
           }
         },
@@ -181,6 +206,12 @@
             "consumed": [
               0
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
             "choices_used": 2
           }
         },
@@ -211,6 +242,20 @@
             "consumed": [
               1,
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 1,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Reserved"
+              },
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
             ],
             "choices_used": 2
           }
@@ -252,6 +297,20 @@
             "consumed": [
               1,
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 1,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Reserved"
+              },
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
             ],
             "choices_used": 2
           }
@@ -296,6 +355,7 @@
             "value": true,
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 0
           }
         }
@@ -317,6 +377,7 @@
             "value": 3,
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 3
           }
         },
@@ -337,6 +398,12 @@
             "consumed": [
               0
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
             "choices_used": 3
           }
         },
@@ -356,6 +423,12 @@
             ],
             "consumed": [
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
             ],
             "choices_used": 3
           }
@@ -385,6 +458,16 @@
               0,
               1
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              }
+            ],
             "choices_used": 3
           }
         },
@@ -404,6 +487,12 @@
             ],
             "consumed": [
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
             ],
             "choices_used": 3
           }
@@ -433,6 +522,16 @@
               0,
               1
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              }
+            ],
             "choices_used": 3
           }
         },
@@ -460,6 +559,16 @@
             "consumed": [
               0,
               1
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              }
             ],
             "choices_used": 3
           }
@@ -496,6 +605,20 @@
               0,
               1,
               2
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              },
+              {
+                "resource": 2,
+                "capability": "Live"
+              }
             ],
             "choices_used": 3
           }
@@ -537,6 +660,12 @@
             "consumed": [
               0
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
             "choices_used": 0
           }
         }
@@ -561,6 +690,7 @@
             },
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 0
           }
         }
@@ -581,6 +711,7 @@
             },
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 0
           }
         }
@@ -641,6 +772,16 @@
               0,
               2
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 2,
+                "capability": "Live"
+              }
+            ],
             "choices_used": 0
           }
         }
@@ -662,6 +803,7 @@
             "value": null,
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 1
           }
         },
@@ -681,6 +823,12 @@
             ],
             "consumed": [
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
             ],
             "choices_used": 1
           }

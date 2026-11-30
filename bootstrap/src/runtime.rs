@@ -138,6 +138,7 @@ pub struct Outcome {
     pub value: Value,
     pub issued: Vec<Resource>,
     pub consumed: Vec<usize>,
+    pub capabilities_consumed: Vec<(usize, String)>,
     pub choices_used: usize,
 }
 
@@ -199,8 +200,14 @@ impl Outcome {
             })
             .collect::<Vec<_>>()
             .join(",");
-        format!("{{\"status\":\"returned\",\"value\":{},\"issued\":[{}],\"consumed\":{:?},\"choices_used\":{}}}",
-            render_value(&self.value), issued, self.consumed, self.choices_used)
+        let capabilities = self
+            .capabilities_consumed
+            .iter()
+            .map(|(id, cap)| format!("{{\"resource\":{id},\"capability\":{}}}", quoted(cap)))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!("{{\"status\":\"returned\",\"value\":{},\"issued\":[{}],\"consumed\":{:?},\"capabilities_consumed\":[{}],\"choices_used\":{}}}",
+            render_value(&self.value), issued, self.consumed, capabilities, self.choices_used)
     }
 }
 
@@ -208,6 +215,9 @@ struct Vm<'a> {
     program: &'a Program,
     config: Config,
     issued: Vec<Resource>,
+    active: Vec<BTreeSet<String>>,
+    cap_consumed: BTreeSet<(usize, String)>,
+    cap_consumption_order: Vec<(usize, String)>,
     consumed: BTreeSet<usize>,
     consumption_order: Vec<usize>,
     choices_used: usize,
@@ -218,7 +228,7 @@ struct Frame {
     slots: Vec<Option<Value>>,
     value_base: usize,
     task_base: usize,
-    required: Vec<usize>,
+    required: Vec<(usize, BTreeSet<String>)>,
     preserved: Vec<(usize, Path)>,
     span: Span,
 }
@@ -314,7 +324,7 @@ impl<'a> Vm<'a> {
             (Value::Resource(id), Ty::Resource(name, caps)) => self
                 .issued
                 .get(*id)
-                .map(|r| &r.ty == name && &r.capabilities == caps && !self.consumed.contains(id))
+                .map(|r| &r.ty == name && self.active.get(*id) == Some(caps))
                 .unwrap_or(false),
             _ => false,
         }
@@ -322,7 +332,10 @@ impl<'a> Vm<'a> {
     fn discard(&self, value: Value, span: Span) -> Result<(), Diagnostic> {
         let mut resources = Vec::new();
         value.resources(&mut resources);
-        if resources.is_empty() {
+        if resources
+            .iter()
+            .all(|id| self.active.get(*id).is_some_and(BTreeSet::is_empty))
+        {
             Ok(())
         } else {
             Err(Diagnostic::runtime(
@@ -346,6 +359,7 @@ impl<'a> Vm<'a> {
             unreachable!("validated host binding")
         };
         let id = self.issued.len();
+        self.active.push(caps.clone());
         self.issued.push(Resource {
             id,
             ty: name.clone(),
@@ -356,15 +370,15 @@ impl<'a> Vm<'a> {
     fn check_result(
         &self,
         function: usize,
-        required: &[usize],
+        required: &[(usize, BTreeSet<String>)],
         preserved: &[(usize, Path)],
         result: &Value,
         span: Span,
     ) -> Result<(), Diagnostic> {
-        if !required
-            .iter()
-            .all(|resource| self.consumed.contains(resource))
-        {
+        if !required.iter().all(|(resource, caps)| {
+            caps.iter()
+                .all(|cap| self.cap_consumed.contains(&(*resource, cap.clone())))
+        }) {
             return Err(Diagnostic::runtime(
                 "E4003",
                 span,
@@ -409,15 +423,28 @@ impl<'a> Vm<'a> {
                 let Value::Resource(resource) = args.into_iter().next().unwrap() else {
                     unreachable!()
                 };
-                if !self.consumed.insert(resource) {
+                let caps = &signature.contract[0].consumed;
+                if !caps.is_subset(&self.active[resource]) {
                     return Err(Diagnostic::runtime(
                         "E4003",
                         span,
-                        "resource was consumed twice",
+                        "capability was absent or consumed twice",
                     ));
                 }
-                self.consumption_order.push(resource);
-                Ok(Value::Unit)
+                for cap in caps {
+                    self.active[resource].remove(cap);
+                    self.cap_consumed.insert((resource, cap.clone()));
+                    self.cap_consumption_order.push((resource, cap.clone()));
+                }
+                if self.active[resource].is_empty() {
+                    self.consumed.insert(resource);
+                    self.consumption_order.push(resource);
+                }
+                if signature.result == Ty::Unit {
+                    Ok(Value::Unit)
+                } else {
+                    Ok(Value::Resource(resource))
+                }
             }
             HostOp::Unit => Ok(Value::Unit),
         }
@@ -708,8 +735,9 @@ impl<'a> Vm<'a> {
                         if let Some(id) = args[leaf.param].owned_resource(&leaf.path) {
                             if let Some(output) = &leaf.output {
                                 preserved.push((id, output.clone()));
-                            } else {
-                                required.push(id);
+                            }
+                            if !leaf.consumed.is_empty() {
+                                required.push((id, leaf.consumed.clone()));
                             }
                         }
                     }
@@ -832,11 +860,12 @@ pub(crate) fn validate_bindings(
             }
             HostOp::Consume => {
                 function.params.len() == 1
-                    && function.result == Ty::Unit
                     && matches!(&function.params[0].ty, Ty::Resource(_, caps) if !caps.is_empty())
                     && function.contract.len() == 1
                     && function.contract[0].path.is_empty()
-                    && function.contract[0].output.is_none()
+                    && !function.contract[0].consumed.is_empty()
+                    && ((function.result == Ty::Unit && function.contract[0].output.is_none())
+                        || function.result == function.contract[0].remaining_ty())
             }
             HostOp::Unit => function.params.is_empty() && function.result == Ty::Unit,
         };
@@ -880,6 +909,9 @@ impl CheckedProgram {
             program: &self.program,
             config,
             issued: Vec::new(),
+            active: Vec::new(),
+            cap_consumed: BTreeSet::new(),
+            cap_consumption_order: Vec::new(),
             consumed: BTreeSet::new(),
             consumption_order: Vec::new(),
             choices_used: 0,
@@ -888,20 +920,31 @@ impl CheckedProgram {
         let mut held = Vec::new();
         value.resources(&mut held);
         for resource in &vm.issued {
-            let count = held.iter().filter(|id| **id == resource.id).count()
-                + usize::from(vm.consumed.contains(&resource.id));
-            if count != 1 {
-                return Err(Diagnostic::runtime(
-                    "E4003",
-                    Span::default(),
-                    format!("resource {} has {count} owners/consumptions", resource.id),
-                ));
+            for cap in &resource.capabilities {
+                let owners = if vm.active[resource.id].contains(cap) {
+                    held.iter().filter(|id| **id == resource.id).count()
+                } else {
+                    0
+                };
+                let count =
+                    owners + usize::from(vm.cap_consumed.contains(&(resource.id, cap.clone())));
+                if count != 1 {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        Span::default(),
+                        format!(
+                            "capability {cap} on resource {} has {count} owners/consumptions",
+                            resource.id
+                        ),
+                    ));
+                }
             }
         }
         Ok(Outcome {
             value,
             issued: vm.issued,
             consumed: vm.consumption_order,
+            capabilities_consumed: vm.cap_consumption_order,
             choices_used: vm.choices_used,
         })
     }

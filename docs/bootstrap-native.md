@@ -17,7 +17,7 @@ cargo build --release --offline
 示例先签发 Session，再独立获取两张带 Live / Reserved 能力的 Ticket；第一张在源码辅助函数中核销，Session 随后关闭，第二张由 main 返回。11 轨迹输出如下，资源身份 2 由返回值持有。
 
 ```json
-{"status":"returned","value":{"Some":{"resource":2}},"issued":[{"id":0,"type":"Session","capabilities":["Live"]},{"id":1,"type":"Ticket","capabilities":["Live","Reserved"]},{"id":2,"type":"Ticket","capabilities":["Live","Reserved"]}],"consumed":[1, 0],"choices_used":2}
+{"status":"returned","value":{"Some":{"resource":2}},"issued":[{"id":0,"type":"Session","capabilities":["Live"]},{"id":1,"type":"Ticket","capabilities":["Live","Reserved"]},{"id":2,"type":"Ticket","capabilities":["Live","Reserved"]}],"consumed":[1, 0],"capabilities_consumed":[{"resource":1,"capability":"Live"},{"resource":1,"capability":"Reserved"},{"resource":0,"capability":"Live"}],"choices_used":2}
 ```
 
 00 / 01 / 10 / 11 四条轨迹均已与解释器逐项对照。构建会同时保留 build/native/native_pipeline.c，便于审阅、调试和交给 C 工具链处理。也可仅导出 C：
@@ -50,7 +50,7 @@ emit-c 的标准输出仅含生成代码。需要保存时应使用 UTF-8 文本
 | 空资源 class 签名 | 每个名义类型独立的结构体，内含 size_t 票据身份；表示测试宿主的不透明资源句柄 |
 | Option<void> | 仅含 uint8_t tag 的结构体 |
 | Option<T>，T 非 void | uint8_t tag 加显式 union，其中 Some 成员保存 T |
-| 能力集合 | 静态类型和所有权检查信息；不加入资源值字段，测试账本另存能力名称 |
+| 能力集合 | 静态类型和所有权检查信息；不加入资源值字段，测试账本另存各身份的初始 / 活跃 / 已核销能力；辅助数组不受机器字宽限制 |
 
 Option 的 0 / 1 分别表示 None / Some。只在标签为 Some 的分支读取载荷；嵌套 Option 递归表示。当前不进行 niche 压缩。C 编译器决定该实验性表示的对齐与填充；资源票据字段并不代表语言中空 class 的最终物理布局，也不提供一般 class 字段、FFI 或用户 union 构造能力。完整库变体与语核 union 的表示正确性仍有单独义务。
 
@@ -65,12 +65,12 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python formal/verify_bootstrap.py
 ```
 
-目前共 140 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
+目前共 152 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
 
 该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；标量、闭合字段布局、部分移动和最小循环已有 M1 子集；引用、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
 
-Rust 前端、C11 翻译、测试宿主运行库及外部 C 工具链均属于当前可信基。测试账本验证每个签发身份恰有一个返回持有者或一次核销，可检查执行结果，但不替代翻译证明。[受限 Coq 投影](bootstrap-coq-projection.md)仍只证明其目标程序的裁决；它不覆盖 C11 后端或原生二进制的语义保持性。
+Rust 前端、C11 翻译、测试宿主运行库及外部 C 工具链均属于当前可信基。测试账本验证每个签发身份的每项初始能力恰有一个返回持有者或一次核销，可检查执行结果，但不替代翻译证明。[受限 Coq 投影](bootstrap-coq-projection.md)仍只证明其目标程序的裁决；它不覆盖 C11 后端或原生二进制的语义保持性。
 
-非 Copy 字段与部分移动另有 [13 项专项验收](../bootstrap/tests/partial_records.rs)，覆盖资源身份、内嵌路径、剩余字段义务、临时投影、分支 / 回边和燃料一致性；M1 综合程序四轨迹已接入统一入口。另有 [13 项聚合摘要验收](../bootstrap/tests/owned_summaries.rs)验证精确归宿、条件核销与原生守卫故障注入；逐能力跃迁仍待，不能将这些用例通过等同于整个 R05 完成。
+非 Copy 字段与部分移动另有 [13 项专项验收](../bootstrap/tests/partial_records.rs)，覆盖资源身份、内嵌路径、剩余字段义务、临时投影、分支 / 回边和燃料一致性；M1 综合程序四轨迹已接入统一入口。另有 [13 项聚合摘要验收](../bootstrap/tests/owned_summaries.rs)验证精确归宿、条件核销与原生守卫故障注入；另有 [12 项逐能力验收](../bootstrap/tests/partial_capabilities.rs)，覆盖部分跃迁、条件载荷、无能力空壳、70 能力和原生故障注入。
 
 [9 项不可达类型验收](../bootstrap/tests/unreachable_types.rs)检查死路径错误的静态拒绝、无资源 / 算术运行效果、短路与 CLI 无产物；[目录隔离回归](../bootstrap/tests/artifact_dirs.rs)验证 PID 重用与并行运行不会混入旧产物。

@@ -6,7 +6,10 @@ use crate::{
     syntax::*,
     CheckedProgram, Diagnostic,
 };
-use std::{collections::BTreeMap, fmt::Write};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+};
 
 use crate::c11_types::Types;
 
@@ -30,9 +33,71 @@ struct Emitter<'a> {
     out: String,
     temporary: usize,
     function: usize,
+    cap_names: Vec<String>,
+    cap_checks: Vec<(Ty, String)>,
 }
 
 impl Emitter<'_> {
+    fn cap_mask(&self, caps: &BTreeSet<String>) -> String {
+        let entries = caps
+            .iter()
+            .map(|cap| format!("[{}]=1", self.cap_names.binary_search(cap).unwrap()))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "(const unsigned char[CP_CAP_STORAGE]){{{}}}",
+            if entries.is_empty() { "0" } else { &entries }
+        )
+    }
+    // Keep checked source types distinct from capability-erased physical types.
+    // Sharing one helper per type avoids expanding shared record DAGs.
+    fn check_name(&mut self, ty: &Ty) -> Option<String> {
+        if ty.copyable() {
+            return None;
+        }
+        if let Some(id) = self.cap_checks.iter().position(|(known, _)| known == ty) {
+            return Some(format!("cp_check_{id}"));
+        }
+        let id = self.cap_checks.len();
+        self.cap_checks.push((ty.clone(), String::new()));
+        let mut body = String::new();
+        match ty {
+            Ty::Resource(name, caps) => {
+                writeln!(
+                    body,
+                    "cp_require_caps(ctx, value.id, {}, {}, line, column);",
+                    quoted(name),
+                    self.cap_mask(caps)
+                )
+                .unwrap();
+            }
+            Ty::Option(inner, cases) => {
+                writeln!(body, "if ((value.tag == 0 && !{}) || (value.tag == 1 && !{}) || value.tag > 1) cp_fail(ctx, line, column, \"E4003\", \"runtime result has an invalid option tag\");", u8::from(cases.none()), u8::from(cases.some())).unwrap();
+                if let Some(child) = self.check_name(inner) {
+                    writeln!(
+                        body,
+                        "if (value.tag == 1) {child}(ctx, value.payload.some, line, column);"
+                    )
+                    .unwrap();
+                }
+            }
+            Ty::Record(record) => {
+                for (index, field) in record.fields.iter().enumerate() {
+                    if let Some(child) = self.check_name(&field.ty) {
+                        writeln!(body, "{child}(ctx, value.f{index}, line, column);").unwrap();
+                    }
+                }
+            }
+            _ => unreachable!(),
+        }
+        self.cap_checks[id].1 = body;
+        Some(format!("cp_check_{id}"))
+    }
+    fn check_value(&mut self, ty: &Ty, value: &str) {
+        if let Some(check) = self.check_name(ty) {
+            self.line(format!("{check}(ctx, {value}, line, column);"));
+        }
+    }
     fn ownership_path(mut base: String, path: &Path) -> (String, Vec<String>) {
         let mut conditions = Vec::new();
         for step in path {
@@ -56,6 +121,12 @@ impl Emitter<'_> {
             if !conditions.is_empty() {
                 self.line(format!("if ({}) {{", conditions.join(" && ")));
             }
+            if !leaf.consumed.is_empty() {
+                self.line(format!(
+                    "cp_require_consumed(ctx, {input}.id, {}, line, column);",
+                    self.cap_mask(&leaf.consumed)
+                ));
+            }
             if let Some(output) = &leaf.output {
                 let (result, result_conditions) = Self::ownership_path(
                     value
@@ -66,12 +137,13 @@ impl Emitter<'_> {
                 if !result_conditions.is_empty() {
                     self.line(format!("if (!({})) cp_fail(ctx, line, column, \"E4003\", \"preserved return path is absent\");", result_conditions.join(" && ")));
                 }
+                let Ty::Resource(name, caps) = leaf.remaining_ty() else {
+                    unreachable!()
+                };
                 self.line(format!(
-                    "cp_require_preserved(ctx, {input}.id, {result}.id, line, column);"
-                ));
-            } else {
-                self.line(format!(
-                    "cp_require_consumed(ctx, {input}.id, line, column);"
+                    "cp_require_preserved(ctx, {input}.id, {result}.id, {}, {}, line, column);",
+                    quoted(&name),
+                    self.cap_mask(&caps)
                 ));
             }
             if !conditions.is_empty() {
@@ -308,6 +380,9 @@ impl Emitter<'_> {
                 }
                 StmtKind::Return(value) => {
                     let value = self.expression(value);
+                    if let Some(value) = &value {
+                        self.check_value(&self.program.functions[self.function].result, value);
+                    }
                     self.return_contract(value.as_deref());
                     self.line(match value {
                         Some(value) => format!("return {value};"),
@@ -391,9 +466,19 @@ impl Emitter<'_> {
             HostOp::Unit => self.line("return;"),
             HostOp::Consume => {
                 self.line(format!(
-                    "cp_consume(ctx, v{}.id, line, column);\nreturn;",
-                    function.params[0].local
+                    "cp_consume(ctx, v{}.id, {}, line, column);",
+                    function.params[0].local,
+                    self.cap_mask(&function.contract[0].consumed)
                 ));
+                if function.result == Ty::Unit {
+                    self.return_contract(None);
+                    self.line("return;");
+                } else {
+                    let value = format!("v{}", function.params[0].local);
+                    self.check_value(&function.result, &value);
+                    self.return_contract(Some(&value));
+                    self.line(format!("return v{};", function.params[0].local));
+                }
             }
             HostOp::Issue => {
                 let (resource, optional) = match &function.result {
@@ -410,6 +495,7 @@ impl Emitter<'_> {
                         "if (!cp_choice(ctx, line, column)) return ({result}){{.tag = 0}};"
                     ));
                 }
+                let mask = self.cap_mask(caps);
                 let caps = format!(
                     "[{}]",
                     caps.iter()
@@ -418,7 +504,7 @@ impl Emitter<'_> {
                         .join(",")
                 );
                 let issue = format!(
-                    "({ticket}){{.id = cp_issue(ctx, {}, {})}}",
+                    "({ticket}){{.id = cp_issue(ctx, {}, {}, {mask})}}",
                     quoted(name),
                     quoted(&caps)
                 );
@@ -477,6 +563,16 @@ impl CheckedProgram {
             out: String::new(),
             temporary: 0,
             function: 0,
+            cap_checks: Vec::new(),
+            cap_names: self
+                .program
+                .types
+                .iter()
+                .filter(|decl| decl.kind == DeclKind::Linear)
+                .map(|decl| decl.name.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
         };
         for id in 0..self.program.functions.len() {
             let signature = emitter.signature(id);
@@ -488,6 +584,7 @@ impl CheckedProgram {
             let signature = emitter.signature(id);
             emitter.line(format!("{signature} {{\ncp_tick(ctx, line, column);"));
             for param in &function.params {
+                emitter.check_value(&param.ty, &format!("v{}", param.local));
                 if param.ty.has_storage() {
                     emitter.line(format!("(void)v{};", param.local));
                 }
@@ -522,6 +619,30 @@ impl CheckedProgram {
             emitter.line(format!("{ty} result = {call};\ncp_hold_{id}(ctx, result);\ncp_validate(ctx);\nfputs(\"{{\\\"status\\\":\\\"returned\\\",\\\"value\\\":\", stdout);\ncp_show_{id}(ctx, result);"));
         }
         emitter.line("cp_outcome_tail(ctx);\nreturn 0;\n}");
-        Ok(format!("/* Generated by Cappu. Experimental subset ABI; no source translation proof. */\n{}\n{}\n_Static_assert(sizeof(size_t) * CHAR_BIT == {}, \"Cappu target usize width mismatch\");\n{}\n{}", include_str!("native_runtime.c"), include_str!("native_scalar.c"), usize::BITS, emitter.types.declarations(), emitter.out))
+        let cap_names = emitter
+            .cap_names
+            .iter()
+            .map(|name| quoted(name))
+            .collect::<Vec<_>>()
+            .join(",");
+        let config = format!(
+            "#define CP_CAP_COUNT {}\n#define CP_CAP_STORAGE {}\nstatic const char *const cp_cap_names[CP_CAP_STORAGE] = {{{}}};",
+            emitter.cap_names.len(),
+            emitter.cap_names.len().max(1),
+            if cap_names.is_empty() { "\"\"" } else { &cap_names }
+        );
+        let mut checks = String::new();
+        for (id, (ty, _)) in emitter.cap_checks.iter().enumerate() {
+            writeln!(
+                checks,
+                "void cp_check_{id}(cp_context *ctx, {} value, size_t line, size_t column);",
+                emitter.types.name(ty)
+            )
+            .unwrap();
+        }
+        for (id, (ty, body)) in emitter.cap_checks.iter().enumerate() {
+            writeln!(checks, "void cp_check_{id}(cp_context *ctx, {} value, size_t line, size_t column) {{\n{body}}}", emitter.types.name(ty)).unwrap();
+        }
+        Ok(format!("/* Generated by Cappu. Experimental subset ABI; no source translation proof. */\n{config}\n{}\n{}\n_Static_assert(sizeof(size_t) * CHAR_BIT == {}, \"Cappu target usize width mismatch\");\n{}\n{checks}\n{}", include_str!("native_runtime.c"), include_str!("native_scalar.c"), usize::BITS, emitter.types.declarations(), emitter.out))
     }
 }

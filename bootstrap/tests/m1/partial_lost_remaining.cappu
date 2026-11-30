@@ -1,0 +1,10 @@
+linear concept Live {}
+linear concept Reserved {}
+class Ticket {}
+extern fn activate(ticket: Ticket ~Reserved +Live) -> Ticket +Live;
+extern fn issue() -> Ticket +Live;
+
+fn wrong(ticket: Ticket ~Reserved +Live) -> Ticket +Live {
+    let remaining = activate(ticket);
+    return issue();
+}

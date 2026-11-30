@@ -65,7 +65,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify_bootstrap.py
 ```
 
-该命令验证 17 份源码投影与 9 项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
+该命令验证 17 份源码投影与 10 项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。它尚未证明源码翻译保持性。
 
 ## 代码入口
 
@@ -93,6 +93,6 @@ python formal/verify_bootstrap.py
 | [coq_projection.rs](tests/coq_projection.rs) | 投影命令、未过滤的错误程序与范围边界 |
 | [native.rs](tests/native.rs) | 真实 C11 编译与执行、解释器对照、独立产物及失败路径 |
 
-标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；拥有 / 可选参数保持已实现，见 [owned_calls.rs](tests/owned_calls.rs)；闭合结构与真实子对象布局已接入，见 [records.rs](tests/records.rs)；带资源字段的部分移动、剩余字段清理及 M1 综合轨迹见 [partial_records.rs](tests/partial_records.rs)。聚合输入归宿与嵌套核销已实现，见 [摘要子集](../docs/bootstrap-ownership.md)；逐能力跃迁仍在 R05 队列。Rust API 的 Value::Record 字段现为 Option<Value>，None 表示内部已移动槽；正常返回的记录必须全部初始化，JSON 形状保持普通字段对象。
+标量验收见 [scalars.rs](tests/scalars.rs)，覆盖解释器 / 原生整数边界、除零、MIN / -1、短路效果与条件资源核销反例。可构建 [scalar_checks.cappu](examples/scalar_checks.cappu)，无需宿主绑定；返回 JSON 的 value 为 true。控制流及资源循环见 [control_flow.rs](tests/control_flow.rs)；拥有 / 可选参数保持已实现，见 [owned_calls.rs](tests/owned_calls.rs)；闭合结构与真实子对象布局已接入，见 [records.rs](tests/records.rs)；带资源字段的部分移动、剩余字段清理及 M1 综合轨迹见 [partial_records.rs](tests/partial_records.rs)。聚合输入归宿与嵌套核销已实现，见 [摘要子集](../docs/bootstrap-ownership.md)；逐能力跃迁与 [12 项专项验收](tests/partial_capabilities.rs)已接通。运行 JSON 新增 capabilities_consumed 记录按身份 / 能力的实际核销事件，consumed 仅表示初始能力已全部核销的身份；Rust API 的 Outcome 增加同名字段。Rust API 的 Value::Record 字段现为 Option<Value>，None 表示内部已移动槽；正常返回的记录必须全部初始化，JSON 形状保持普通字段对象。
 
 不可达路径的普通类型检查及运行期隔离见 [unreachable_types.rs](tests/unreachable_types.rs)；全函数类型检查先于可达所有权检查，不跳过错误返回或无上下文 None。

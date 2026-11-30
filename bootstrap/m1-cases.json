@@ -27,6 +27,7 @@
             },
             "issued": [],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 2
           }
         },
@@ -56,6 +57,7 @@
               }
             ],
             "consumed": [],
+            "capabilities_consumed": [],
             "choices_used": 2
           }
         },
@@ -84,6 +86,16 @@
             ],
             "consumed": [
               0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 0,
+                "capability": "Reserved"
+              }
             ],
             "choices_used": 2
           }
@@ -124,6 +136,16 @@
             "consumed": [
               0
             ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 0,
+                "capability": "Reserved"
+              }
+            ],
             "choices_used": 2
           }
         }
@@ -155,6 +177,126 @@
       "bindings": {
         "issue": "issue",
         "release": "consume"
+      }
+    },
+    {
+      "name": "m1_partial_capabilities",
+      "source": "bootstrap/examples/partial_capabilities.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "optional": "issue",
+        "activate": "consume"
+      },
+      "traces": [
+        {
+          "choices": "0",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "count": 2,
+              "pending": {
+                "None": true
+              },
+              "primary": {
+                "resource": 0
+              }
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              }
+            ],
+            "consumed": [],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Reserved"
+              }
+            ],
+            "choices_used": 1
+          }
+        },
+        {
+          "choices": "1",
+          "outcome": {
+            "status": "returned",
+            "value": {
+              "count": 2,
+              "pending": {
+                "Some": {
+                  "resource": 1
+                }
+              },
+              "primary": {
+                "resource": 0
+              }
+            },
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live",
+                  "Reserved"
+                ]
+              }
+            ],
+            "consumed": [],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Reserved"
+              },
+              {
+                "resource": 1,
+                "capability": "Reserved"
+              }
+            ],
+            "choices_used": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "m1_partial_missing_consumption",
+      "source": "bootstrap/tests/m1/partial_missing_consumption.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2001",
+      "bindings": {}
+    },
+    {
+      "name": "m1_partial_replaced_identity",
+      "source": "bootstrap/tests/m1/partial_replaced_identity.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3004",
+      "bindings": {
+        "activate": "consume",
+        "release": "consume",
+        "issue": "issue"
+      }
+    },
+    {
+      "name": "m1_partial_lost_remaining",
+      "source": "bootstrap/tests/m1/partial_lost_remaining.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3002",
+      "bindings": {
+        "activate": "consume",
+        "issue": "issue"
       }
     }
   ],

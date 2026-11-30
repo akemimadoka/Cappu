@@ -170,12 +170,13 @@ fn owned_parameter_cannot_be_silently_dropped() {
 }
 
 #[test]
-fn owned_forwarding_works_while_partial_transitions_stay_unsupported() {
+fn owned_forwarding_does_not_implicitly_erase_capabilities() {
     assert!(
         compile("linear concept A {} class R {} fn relay(r: R +A) -> R +A { return r; }").is_ok()
     );
-    unsupported(
-        "linear concept A {} linear concept B {} class R {} fn partial(r: R ~A +B) -> R +B {}",
+    rejects(
+        "linear concept A {} linear concept B {} class R {} fn partial(r: R ~A +B) -> R +B { return r; }",
+        "E2001",
     );
     rejects(
         "linear concept A {} class R {} fn optional(r: Option<R +A>) {}",

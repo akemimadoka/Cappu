@@ -38,6 +38,25 @@ pub(crate) struct Leaf {
     pub output: Option<Path>,
 }
 
+impl Leaf {
+    pub fn remaining_ty(&self) -> Ty {
+        let Ty::Resource(name, caps) = &self.ty else {
+            unreachable!()
+        };
+        Ty::Resource(
+            name.clone(),
+            caps.difference(&self.consumed).cloned().collect(),
+        )
+    }
+
+    pub fn capabilities(&self) -> &BTreeSet<String> {
+        let Ty::Resource(_, caps) = &self.ty else {
+            unreachable!()
+        };
+        caps
+    }
+}
+
 fn invalid(span: Span, message: impl Into<String>) -> Diagnostic {
     Diagnostic::error("E2009", span, message)
 }
@@ -257,12 +276,6 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
             if *ty != Ty::Resource(name.clone(), remaining) {
                 return Err(invalid(function.span, "return route must preserve the original resource type and remaining capabilities"));
             }
-        }
-        if !leaf.consumed.is_empty() && &leaf.consumed != caps {
-            return Err(Diagnostic::unsupported(
-                function.span,
-                "partial capability transitions need a per-capability runtime ledger",
-            ));
         }
     }
     function.contract = inputs;

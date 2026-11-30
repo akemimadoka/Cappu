@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Default, PartialEq, Eq)]
 struct Env {
     slots: BTreeMap<usize, Option<ValueInfo>>,
-    consumed: BTreeSet<usize>,
+    consumed: BTreeSet<(usize, String)>,
     absent: BTreeSet<usize>,
 }
 
@@ -400,14 +400,14 @@ impl Checker<'_> {
                     value.origin = value
                         .origin
                         .filter(|origin| !self.env.absent.contains(origin));
-                    if leaf.consumed.is_empty() {
-                        result.set_owned(
-                            leaf.output.as_ref().expect("preserved output"),
-                            value,
-                            present,
-                        );
-                    } else if let Some(origin) = value.origin {
-                        self.env.consumed.insert(origin);
+                    if let Some(origin) = value.origin {
+                        self.env
+                            .consumed
+                            .extend(leaf.consumed.iter().cloned().map(|cap| (origin, cap)));
+                    }
+                    if let Some(output) = &leaf.output {
+                        value.ty = leaf.remaining_ty();
+                        result.set_owned(output, value, present);
                     }
                 }
                 result
@@ -433,15 +433,19 @@ impl Checker<'_> {
             if self.env.absent.contains(&origin) {
                 continue;
             }
-            let valid = if let Some(output) = &leaf.output {
+            let routed = if let Some(output) = &leaf.output {
                 result
                     .and_then(|value| value.owned_projected(output))
-                    .is_some_and(|(value, _)| value.origin == Some(origin))
-                    && !self.env.consumed.contains(&origin)
+                    .is_some_and(|(value, _)| {
+                        value.origin == Some(origin) && value.ty == leaf.remaining_ty()
+                    })
             } else {
-                self.env.consumed.contains(&origin)
+                true
             };
-            if !valid {
+            let consumed = leaf.capabilities().iter().all(|cap| {
+                self.env.consumed.contains(&(origin, cap.clone())) == leaf.consumed.contains(cap)
+            });
+            if !routed || !consumed {
                 return Err(Diagnostic::error("E3004", span,
                     "owned input must fulfill its declared consumption or exact original-identity return route"));
             }
@@ -449,8 +453,21 @@ impl Checker<'_> {
         Ok(())
     }
     fn join(&self, a: Env, b: Env, span: Span) -> Result<Env, Diagnostic> {
-        let a_done: BTreeSet<_> = a.consumed.union(&a.absent).copied().collect();
-        let b_done: BTreeSet<_> = b.consumed.union(&b.absent).copied().collect();
+        let discharged = |env: &Env| {
+            let mut done = env.consumed.clone();
+            for origin in &env.absent {
+                done.extend(
+                    self.contract[*origin]
+                        .capabilities()
+                        .iter()
+                        .cloned()
+                        .map(|cap| (*origin, cap)),
+                );
+            }
+            done
+        };
+        let a_done = discharged(&a);
+        let b_done = discharged(&b);
         if a_done != b_done {
             return Err(Diagnostic::error(
                 "E3003",
@@ -460,7 +477,10 @@ impl Checker<'_> {
         }
         let mut joined = a.clone();
         joined.absent = a.absent.intersection(&b.absent).copied().collect();
-        joined.consumed = a_done.difference(&joined.absent).copied().collect();
+        joined.consumed = a_done
+            .into_iter()
+            .filter(|(origin, _)| !joined.absent.contains(origin))
+            .collect();
         for (local, left) in &a.slots {
             let right = b.slots.get(local).expect("same lexical environment");
             if left == right {

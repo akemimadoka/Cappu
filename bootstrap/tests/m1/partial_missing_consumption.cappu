@@ -1,0 +1,7 @@
+linear concept Live {}
+linear concept Reserved {}
+class Ticket {}
+
+fn wrong(ticket: Ticket ~Reserved +Live) -> Ticket +Live {
+    return ticket;
+}

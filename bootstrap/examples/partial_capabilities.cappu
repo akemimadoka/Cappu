@@ -1,0 +1,50 @@
+// Ordinary source wrappers compose trusted per-capability transitions.
+linear concept Reserved {}
+linear concept Live {}
+class Ticket {}
+
+extern fn issue() -> Ticket +Live +Reserved;
+extern fn optional() -> Option<Ticket +Live +Reserved>;
+extern fn activate(ticket: Ticket +Live ~Reserved) -> Ticket +Live;
+
+struct Before {
+    count: usize,
+    primary: Ticket +Live +Reserved,
+    pending: Option<Ticket +Live +Reserved>,
+}
+struct After {
+    count: usize,
+    pending: Option<Ticket +Live>,
+    primary: Ticket +Live,
+}
+
+fn activate_batch(batch: Before) -> After
+    ensures ownership {
+        consume batch.primary ~Reserved;
+        consume batch.pending.Some ~Reserved;
+        return.primary <- batch.primary;
+        return.pending.Some <- batch.pending.Some;
+    }
+{
+    let primary = activate(batch.primary);
+    match batch.pending {
+        Some(ticket) => {
+            return After {
+                count: batch.count,
+                pending: Some(activate(ticket)),
+                primary: primary,
+            };
+        },
+        None => {
+            return After { count: batch.count, pending: None, primary: primary };
+        },
+    }
+}
+
+fn main() -> After {
+    let mut count: usize = 0;
+    while count < 2 {
+        count = count + 1;
+    }
+    return activate_batch(Before { count: count, primary: issue(), pending: optional() });
+}
