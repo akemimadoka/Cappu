@@ -1,0 +1,28 @@
+struct Pair { before: usize, after: usize }
+
+fn mutate(place: &mut usize) -> usize {
+    *place = 2;
+    return 0;
+}
+
+fn first(a: usize, b: usize) -> usize { return a; }
+
+fn via_call() -> usize {
+    let mut value: usize = 1;
+    return first(value, mutate(&mut value));
+}
+
+fn via_operator() -> usize {
+    let mut value: usize = 1;
+    return value + mutate(&mut value);
+}
+
+fn via_record() -> usize {
+    let mut value: usize = 1;
+    let pair = Pair { before: value, after: mutate(&mut value) };
+    return pair.before;
+}
+
+fn main() -> usize {
+    return via_call() * 100 + via_operator() * 10 + via_record();
+}

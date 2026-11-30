@@ -409,7 +409,15 @@ impl Emitter<'_> {
                 };
                 Some(self.temporary(ty, &expression))
             }
-            ExprKind::Read { local, .. } => ty.has_storage().then(|| format!("v{local}")),
+            ExprKind::Read { local, copy } => ty.has_storage().then(|| {
+                let place = format!("v{local}");
+                if *copy == Some(true) {
+                    // Later operands can mutate the local after this read.
+                    self.temporary(ty, &place)
+                } else {
+                    place
+                }
+            }),
             ExprKind::None => {
                 let name = self.types.name(ty);
                 Some(self.temporary(ty, &format!("({name}){{.tag = 0}}")))

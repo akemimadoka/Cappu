@@ -413,3 +413,12 @@ fn native_pipeline_acceptance_covers_all_four_traces() {
         &["00", "01", "10", "11"],
     );
 }
+
+#[test]
+fn copy_reads_snapshot_values_before_later_operands_write() {
+    parity(
+        include_str!("acceptance/copy_read_evaluation_order.cappu"),
+        &BuildConfig::default(),
+        &[""],
+    );
+}

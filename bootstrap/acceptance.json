@@ -1473,6 +1473,24 @@
       "source": "bootstrap/tests/planned/destruction/linear_destructor.cappu",
       "decision": "invalid",
       "diagnostic": "E2014"
+    },
+    {
+      "name": "copy_read_evaluation_order",
+      "source": "bootstrap/tests/acceptance/copy_read_evaluation_order.cappu",
+      "decision": "accepted",
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 111,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }
