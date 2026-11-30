@@ -49,6 +49,7 @@ pub enum Ty {
     MutRef(Box<Ty>),
     Record(Arc<RecordTy>),
     Option(Box<Ty>, Cases),
+    Apply(String, Vec<Ty>),
 }
 
 impl Ty {
@@ -56,6 +57,7 @@ impl Ty {
         match self {
             Self::SharedRef(_) | Self::MutRef(_) => true,
             Self::Option(inner, _) => inner.contains_reference(),
+            Self::Apply(_, args) => args.iter().any(Self::contains_reference),
             // Reference-bearing records are rejected before shape expansion.
             _ => false,
         }
@@ -85,6 +87,7 @@ impl Ty {
             Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
+            Self::Apply(_, _) => unreachable!("unexpanded type application"),
         }
     }
     pub fn has_linear(&self) -> bool {
@@ -93,6 +96,7 @@ impl Ty {
             Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
+            Self::Apply(_, _) => unreachable!("unexpanded type application"),
         }
     }
     pub fn same_shape(&self, other: &Self) -> bool {
@@ -104,6 +108,7 @@ impl Ty {
             (Self::SharedRef(a), Self::SharedRef(b)) => a.same_shape(b),
             (Self::MutRef(a), Self::MutRef(b)) => a.same_shape(b),
             (Self::Option(a, _), Self::Option(b, _)) => a.same_shape(b),
+            (Self::Apply(a, aa), Self::Apply(b, ba)) => a == b && aa == ba,
             _ => false,
         }
     }
@@ -143,6 +148,16 @@ impl std::fmt::Display for Ty {
                 Ok(())
             }
             Self::Option(t, _) => write!(f, "Option<{t}>"),
+            Self::Apply(name, args) => {
+                write!(f, "{name}<")?;
+                for (i, arg) in args.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{arg}")?;
+                }
+                write!(f, ">")
+            }
         }
     }
 }
@@ -197,6 +212,7 @@ impl RecordTy {
 
 #[derive(Clone, Debug)]
 pub struct TypeDecl {
+    pub generics: Vec<GenericParam>,
     pub fields: Vec<Field>,
     pub name: String,
     pub kind: DeclKind,
@@ -245,6 +261,7 @@ pub struct Function {
 
 #[derive(Clone, Debug)]
 pub struct Program {
+    pub records: crate::records::SharedContext,
     pub types: Vec<TypeDecl>,
     pub functions: Vec<Function>,
 }
@@ -348,6 +365,7 @@ pub enum ExprKind {
     },
     Construct {
         name: String,
+        types: Vec<Ty>,
         fields: Vec<(String, Expr)>,
     },
     Record {
@@ -708,11 +726,26 @@ impl Parser {
                 ));
             }
             let name = self.name()?;
-            if self.is("<") {
-                return Err(Diagnostic::unsupported(
-                    self.token().span,
-                    "user-defined generics are not implemented in M0",
-                ));
+            if self.take("<") {
+                let mut args = Vec::new();
+                if self.is(">") {
+                    return Err(self.syntax("type argument list must not be empty"));
+                }
+                loop {
+                    args.push(self.ty(false)?.0);
+                    if !self.take(",") || self.is(">") {
+                        break;
+                    }
+                }
+                self.expect(">")?;
+                if self.is("+") || self.is("~") {
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "capabilities on a structural type application are not implemented",
+                    ));
+                }
+                self.depth -= 1;
+                return Ok((Ty::Apply(name, args), consumed));
             }
             let mut caps = BTreeSet::new();
             while self.is("+") || self.is("~") {
@@ -1188,8 +1221,10 @@ impl Parser {
                 }
             }
             self.expect(">")?;
-            if !self.is("(") {
-                return Err(self.syntax("type arguments require a function call"));
+            if !self.is("(") && !(self.record_literals && self.is("{")) {
+                return Err(
+                    self.syntax("type arguments require a function call or struct constructor")
+                );
             }
         }
         if self.record_literals && self.take("{") {
@@ -1205,7 +1240,11 @@ impl Parser {
                     self.take(",");
                 }
             }
-            Ok(ExprKind::Construct { name, fields })
+            Ok(ExprKind::Construct {
+                name,
+                types,
+                fields,
+            })
         } else if self.take("(") {
             let previous = self.record_literals;
             self.record_literals = true;
@@ -1225,8 +1264,77 @@ impl Parser {
             Ok(ExprKind::Name(name))
         }
     }
+    fn generic_params(
+        &mut self,
+        external: bool,
+        span: Span,
+    ) -> Result<Vec<GenericParam>, Diagnostic> {
+        let mut generics = Vec::new();
+        if self.take("<") {
+            if external {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "generic extern declarations require a later FFI interface",
+                ));
+            }
+            if self.is(">") {
+                return Err(self.syntax("type parameter list must not be empty"));
+            }
+            loop {
+                let parameter_span = self.token().span;
+                if self.is("const") {
+                    return Err(Diagnostic::unsupported(
+                        parameter_span,
+                        "value parameters belong to the later R11 subset",
+                    ));
+                }
+                let parameter = self.name()?;
+                if generics.iter().any(|p: &GenericParam| p.name == parameter) {
+                    return Err(Diagnostic::error(
+                        "E1001",
+                        parameter_span,
+                        "duplicate type parameter",
+                    ));
+                }
+                if self.is(".") {
+                    return Err(Diagnostic::unsupported(
+                        parameter_span,
+                        "type parameter packs belong to the later R11 subset",
+                    ));
+                }
+                let bound = if self.take(":") {
+                    if self.take("Copy") {
+                        Bound::Copy
+                    } else if self.take("allow") {
+                        self.expect("drop")?;
+                        Bound::Drop
+                    } else {
+                        return Err(Diagnostic::unsupported(
+                            self.token().span,
+                            "only Copy and allow drop bounds are implemented",
+                        ));
+                    }
+                } else {
+                    Bound::Any
+                };
+                generics.push(GenericParam {
+                    id: self.next_parameter,
+                    name: parameter,
+                    bound,
+                    span: parameter_span,
+                });
+                self.next_parameter += 1;
+                if !self.take(",") || self.is(">") {
+                    break;
+                }
+            }
+            self.expect(">")?;
+        }
+        Ok(generics)
+    }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {
+            records: Default::default(),
             types: Vec::new(),
             functions: Vec::new(),
         };
@@ -1234,12 +1342,7 @@ impl Parser {
             let span = self.token().span;
             if self.take("struct") {
                 let name = self.name()?;
-                if self.is("<") {
-                    return Err(Diagnostic::unsupported(
-                        self.token().span,
-                        "generic struct declarations are the next R08 subset",
-                    ));
-                }
+                let generics = self.generic_params(false, span)?;
                 self.expect("{")?;
                 let mut fields = Vec::new();
                 while !self.take("}") {
@@ -1248,7 +1351,20 @@ impl Parser {
                     let (field, ty) = if embedded {
                         self.expect(".")?;
                         let alias = self.name()?;
-                        (alias.clone(), Ty::Resource(alias, BTreeSet::new()))
+                        let ty = if self.take("<") {
+                            let mut args = Vec::new();
+                            loop {
+                                args.push(self.ty(false)?.0);
+                                if !self.take(",") || self.is(">") {
+                                    break;
+                                }
+                            }
+                            self.expect(">")?;
+                            Ty::Apply(alias.clone(), args)
+                        } else {
+                            Ty::Resource(alias.clone(), BTreeSet::new())
+                        };
+                        (alias, ty)
                     } else {
                         let field = self.name()?;
                         self.expect(":")?;
@@ -1270,6 +1386,7 @@ impl Parser {
                 program.types.push(TypeDecl {
                     name,
                     kind: DeclKind::Struct,
+                    generics,
                     fields,
                     span,
                 });
@@ -1299,6 +1416,7 @@ impl Parser {
                 }
                 self.take(";");
                 program.types.push(TypeDecl {
+                    generics: Vec::new(),
                     name,
                     kind,
                     span,
@@ -1320,67 +1438,7 @@ impl Parser {
             let external = self.take("extern");
             self.expect("fn")?;
             let name = self.name()?;
-            let mut generics = Vec::new();
-            if self.take("<") {
-                if external {
-                    return Err(Diagnostic::unsupported(
-                        span,
-                        "generic extern declarations require a later FFI interface",
-                    ));
-                }
-                if self.is(">") {
-                    return Err(self.syntax("type parameter list must not be empty"));
-                }
-                loop {
-                    let parameter_span = self.token().span;
-                    if self.is("const") {
-                        return Err(Diagnostic::unsupported(
-                            parameter_span,
-                            "value parameters belong to the later R11 subset",
-                        ));
-                    }
-                    let parameter = self.name()?;
-                    if generics.iter().any(|p: &GenericParam| p.name == parameter) {
-                        return Err(Diagnostic::error(
-                            "E1001",
-                            parameter_span,
-                            "duplicate type parameter",
-                        ));
-                    }
-                    if self.is(".") {
-                        return Err(Diagnostic::unsupported(
-                            parameter_span,
-                            "type parameter packs belong to the later R11 subset",
-                        ));
-                    }
-                    let bound = if self.take(":") {
-                        if self.take("Copy") {
-                            Bound::Copy
-                        } else if self.take("allow") {
-                            self.expect("drop")?;
-                            Bound::Drop
-                        } else {
-                            return Err(Diagnostic::unsupported(
-                                self.token().span,
-                                "only Copy and allow drop bounds are implemented",
-                            ));
-                        }
-                    } else {
-                        Bound::Any
-                    };
-                    generics.push(GenericParam {
-                        id: self.next_parameter,
-                        name: parameter,
-                        bound,
-                        span: parameter_span,
-                    });
-                    self.next_parameter += 1;
-                    if !self.take(",") || self.is(">") {
-                        break;
-                    }
-                }
-                self.expect(">")?;
-            }
+            let generics = self.generic_params(external, span)?;
             self.expect("(")?;
             let mut params = Vec::new();
             if !self.is(")") {

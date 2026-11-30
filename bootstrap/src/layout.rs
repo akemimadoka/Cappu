@@ -22,6 +22,7 @@ impl Layout {
     }
     pub fn of(ty: &Ty) -> Option<Self> {
         match ty {
+            Ty::Apply(_, _) => unreachable!("unexpanded type application"),
             Ty::Unit => Some(Self::scalar(0, 1)),
             Ty::Bool => Some(Self::scalar(1, 1)),
             Ty::Int(crate::IntTy::I32 | crate::IntTy::U32) => Some(Self::scalar(4, 4)),

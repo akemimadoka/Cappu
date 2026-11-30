@@ -1,6 +1,6 @@
 # R08：普通泛型函数与完整类型
 
-2026-11-30，定义期检查、推断 / 显式实参和单态化已接通。原 [20 项专项](../bootstrap/tests/generic_functions.rs)及[统一验收](../build/verification/77139e9eee324e55b6b1194e14be5a8e/report.json)八项门槛全部通过，含 263 项 Rust 与实际原生执行。规范见 [§2.3 / §2.7、L29 / L64](language-design.md)，取舍见 [D023](design-discussions.md#d023)。泛型类型、析构器、动态容器和完整 R08 / F0 未完成。
+2026-11-30，定义期检查、推断 / 显式实参和单态化已接通，后续已加入空状态精度及透明结构模板。[21 项函数专项](../bootstrap/tests/generic_functions.rs)、[17 项结构专项](../bootstrap/tests/generic_records.rs)和[统一验收](../build/verification/46ce75571c3e4be5b80dfcb03a5d4556/report.json)八项门槛全部通过，含 282 项 Rust 与实际原生执行。规范见 [§2.3 / §2.7、L29 / L64](language-design.md)，取舍见 [D023](design-discussions.md#d023)。[透明结构模板](bootstrap-generic-records.md)已由下一单元接通；泛型名义类型、析构器、动态容器和完整 R08 / F0 未完成。
 
 ## 源码接口
 
@@ -44,7 +44,7 @@ T: allow drop 检查整个类型容许的所有值；已核销能力的空壳可
 
 | 边界 | 当前行为 |
 | --- | --- |
-| 泛型 struct / class | E0002；下一单元扩展类型模板与布局 |
+| 透明 struct 模板 | 已接通，见[结构子集](bootstrap-generic-records.md)；名义 class 模板仍 E0002 |
 | 类型包、值参数、概念 / 实现见证 | E0002；按 R08 / R11 分开接入 |
 | 含引用的类型实参、引用聚合 | E0002；需生命周期和来源摘要。&T 中 T 为普通非引用类型不在此限 |
 | 泛型 extern | E0002；不通过宿主假造通用库 |
@@ -53,4 +53,4 @@ T: allow drop 检查整个类型容许的所有值；已核销能力的空壳可
 
 Rust 导出器、实际 VM / C11 和宿主仍有未验证边界，函数子集通过不代表 R08–R10 或 F0 完成。
 
-本单元报告的 164 份输入哈希在补充验收证据前全部复核一致；之后只更新本文、roadmap、原生说明及实现反馈四份文档的验收记录 / 当前覆盖计数，规范、源码和固定清单未变。报告、编译器和清单哈希见 [roadmap](roadmap.md)。两份 Coq profile 的范围边界通过不证明泛型语义。
+普通函数首轮报告的 164 份输入哈希在补充验收证据前全部复核一致；之后只更新本文、roadmap、原生说明及实现反馈四份文档的验收记录 / 当前覆盖计数，规范、源码和固定清单未变。报告、编译器和清单哈希见 [roadmap](roadmap.md)。两份 Coq profile 的范围边界通过不证明泛型语义。

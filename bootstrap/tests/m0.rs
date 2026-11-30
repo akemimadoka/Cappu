@@ -267,7 +267,8 @@ fn recursive_and_unimplemented_features_have_a_distinct_category() {
     assert!(compile("class R {} fn f(r: &mut R) {}").is_ok());
     unsupported("class R {} extern fn f(r: &R);");
     assert!(compile("fn f<T>() {}").is_ok());
-    unsupported("struct Cell<T> { value: T }");
+    assert!(compile("struct Cell<T> { value: T }").is_ok());
+    unsupported("class Cell<T> {}");
     assert!(compile("fn main() { while true {} }").is_ok());
     assert!(compile("fn number(x: u32) {}").is_ok());
     assert!(compile("fn main() { let flag = true; }").is_ok());

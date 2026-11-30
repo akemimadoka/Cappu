@@ -20,6 +20,7 @@ fn outside(span: Span, reason: impl AsRef<str>) -> Diagnostic {
 
 fn coq_ty(ty: &Ty) -> String {
     match ty {
+        Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::Unit => "UnitT".to_owned(),
         Ty::Bool | Ty::Int(_) | Ty::Record(_) | Ty::SharedRef(_) | Ty::MutRef(_) => {
             unreachable!("profile excludes scalar/record types")
@@ -682,6 +683,7 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
+        Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::SharedRef(_) | Ty::MutRef(_) => {
             return Err(outside(span, "references are outside this projection"))
         }
@@ -720,6 +722,12 @@ pub fn emit_coq(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Str
 }
 fn emit_coq_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<String, Diagnostic> {
     let mut program = parse(source)?;
+    if let Some(declaration) = program.types.iter().find(|d| !d.generics.is_empty()) {
+        return Err(outside(
+            declaration.span,
+            "ordinary struct type templates are outside this projection",
+        ));
+    }
     if let Some(function) = program.functions.iter().find(|f| !f.generics.is_empty()) {
         return Err(outside(
             function.span,

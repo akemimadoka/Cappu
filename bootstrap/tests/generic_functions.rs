@@ -293,7 +293,7 @@ fn fixed_generic_scope_rejects_duplicate_names_and_reports_later_forms() {
         "fn f<const N:usize>(){}",
         "fn f<T...>(x:T){}",
         "extern fn f<T>(x:T)->T;",
-        "struct S<T>{x:T}",
+        "class S<T>{}",
     ] {
         let error = compile(source).unwrap_err();
         assert_eq!(error.category, Category::Unsupported, "{error:?}");

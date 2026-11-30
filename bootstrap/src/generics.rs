@@ -15,11 +15,30 @@ use std::{
 type Substitution = BTreeMap<usize, Ty>;
 
 pub fn contains_parameter(ty: &Ty) -> bool {
-    match ty {
-        Ty::Record(r) => r.parameter.is_some(),
-        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => contains_parameter(t),
-        _ => false,
+    fn go(ty: &Ty, seen: &mut BTreeSet<usize>) -> bool {
+        match ty {
+            Ty::Record(r) => {
+                r.parameter.is_some()
+                    || (seen.insert(r.id) && r.fields.iter().any(|f| go(&f.ty, seen)))
+            }
+            Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => go(t, seen),
+            _ => false,
+        }
     }
+    go(ty, &mut BTreeSet::new())
+}
+
+pub fn validate_parameters(parameters: &[GenericParam]) -> Result<(), Diagnostic> {
+    for p in parameters {
+        if ["bool", "void", "i32", "u32", "usize", "Copy", "Option"].contains(&p.name.as_str()) {
+            return Err(Diagnostic::error(
+                "E1001",
+                p.span,
+                "type parameter cannot shadow a built-in type or bound",
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
@@ -49,22 +68,13 @@ pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
     })
 }
 
-fn substitute(ty: &Ty, map: &Substitution) -> Ty {
-    match ty {
-        Ty::Record(r) if r.parameter.is_some() => map[&r.parameter.as_ref().unwrap().id].clone(),
-        Ty::Option(t, cases) => Ty::Option(Box::new(substitute(t, map)), *cases),
-        Ty::SharedRef(t) => Ty::SharedRef(Box::new(substitute(t, map))),
-        Ty::MutRef(t) => Ty::MutRef(Box::new(substitute(t, map))),
-        _ => ty.clone(),
-    }
-}
-
 fn unify(
     pattern: &Ty,
     actual: &Ty,
     map: &mut Substitution,
     span: Span,
     weak: bool,
+    seen: &mut BTreeSet<(usize, usize)>,
 ) -> Result<(), Diagnostic> {
     match (pattern, actual) {
         (Ty::Record(r), _) if r.parameter.is_some() => {
@@ -81,9 +91,18 @@ fn unify(
                 map.insert(id, actual.widened());
             }
         }
+        (Ty::Record(p), Ty::Record(a))
+            if p.fields.len() == a.fields.len() && seen.insert((p.id, a.id)) =>
+        {
+            for (pf, af) in p.fields.iter().zip(&a.fields) {
+                if pf.name == af.name && pf.embedded == af.embedded {
+                    unify(&pf.ty, &af.ty, map, span, weak, seen)?;
+                }
+            }
+        }
         (Ty::Option(p, _), Ty::Option(a, _))
         | (Ty::SharedRef(p), Ty::SharedRef(a) | Ty::MutRef(a))
-        | (Ty::MutRef(p), Ty::MutRef(a)) => unify(p, a, map, span, weak)?,
+        | (Ty::MutRef(p), Ty::MutRef(a)) => unify(p, a, map, span, weak, seen)?,
         _ => {}
     }
     Ok(())
@@ -122,15 +141,22 @@ pub fn infer(
         .collect();
     for (p, hint) in function.params.iter().zip(hints) {
         if let Some(actual) = hint {
-            unify(&p.ty, actual, &mut map, span, false)?;
+            unify(&p.ty, actual, &mut map, span, false, &mut BTreeSet::new())?;
         }
     }
     if let Some(expected) = expected {
-        unify(&function.result, expected, &mut map, span, false)?;
+        unify(
+            &function.result,
+            expected,
+            &mut map,
+            span,
+            false,
+            &mut BTreeSet::new(),
+        )?;
     }
     for (p, hint) in function.params.iter().zip(defaults) {
         if let Some(actual) = hint {
-            unify(&p.ty, actual, &mut map, span, true)?;
+            unify(&p.ty, actual, &mut map, span, true, &mut BTreeSet::new())?;
         }
     }
     function
@@ -192,7 +218,12 @@ fn route(path: &[Step], suffix: &[Step]) -> Vec<Step> {
     result
 }
 
-pub fn signature(function: &Function, args: &[Ty], span: Span) -> Result<Function, Diagnostic> {
+pub fn signature(
+    function: &Function,
+    args: &[Ty],
+    span: Span,
+    context: &crate::records::SharedContext,
+) -> Result<Function, Diagnostic> {
     if function.generics.is_empty() {
         return Ok(function.clone());
     }
@@ -214,9 +245,9 @@ pub fn signature(function: &Function, args: &[Ty], span: Span) -> Result<Functio
         span: function.span,
     };
     for p in &mut result.params {
-        p.ty = substitute(&p.ty, &map);
+        p.ty = crate::records::substitute(&p.ty, &map, context, span)?;
     }
-    result.result = substitute(&result.result, &map);
+    result.result = crate::records::substitute(&result.result, &map, context, span)?;
     if crate::records::depth(&result.result) > 128
         || result
             .params
@@ -269,17 +300,21 @@ pub fn signature(function: &Function, args: &[Ty], span: Span) -> Result<Functio
     Ok(result)
 }
 
-fn expr_types(expr: &mut Expr, map: &Substitution) {
+fn expr_types(
+    expr: &mut Expr,
+    map: &Substitution,
+    context: &crate::records::SharedContext,
+) -> Result<(), Diagnostic> {
     if let Some(ty) = &mut expr.checked_ty {
-        *ty = substitute(ty, map);
+        *ty = crate::records::substitute(ty, map, context, Span::default())?;
     }
     match &mut expr.kind {
         ExprKind::Call { types, args, .. } => {
             for ty in types {
-                *ty = substitute(ty, map);
+                *ty = crate::records::substitute(ty, map, context, Span::default())?;
             }
             for a in args {
-                expr_types(a, map);
+                expr_types(a, map, context)?;
             }
         }
         ExprKind::Replace { target, value }
@@ -288,70 +323,88 @@ fn expr_types(expr: &mut Expr, map: &Substitution) {
             right: value,
             ..
         } => {
-            expr_types(target, map);
-            expr_types(value, map);
+            expr_types(target, map, context)?;
+            expr_types(value, map, context)?;
         }
         ExprKind::Some(e)
         | ExprKind::Borrow(e)
         | ExprKind::BorrowMut(e)
         | ExprKind::Deref(e)
         | ExprKind::Unary { value: e, .. }
-        | ExprKind::Field { value: e, .. } => expr_types(e, map),
-        ExprKind::Record { fields, .. } | ExprKind::Construct { fields, .. } => {
+        | ExprKind::Field { value: e, .. } => expr_types(e, map, context)?,
+        ExprKind::Record { record, fields } => {
+            let Ty::Record(concrete) =
+                crate::records::substitute(&Ty::Record(record.clone()), map, context, expr.span)?
+            else {
+                unreachable!()
+            };
+            *record = concrete;
             for (_, e) in fields {
-                expr_types(e, map);
+                expr_types(e, map, context)?;
+            }
+        }
+        ExprKind::Construct { fields, .. } => {
+            for (_, e) in fields {
+                expr_types(e, map, context)?;
             }
         }
         _ => {}
     }
+    Ok(())
 }
 
-fn block_types(block: &mut Block, map: &Substitution) {
+fn block_types(
+    block: &mut Block,
+    map: &Substitution,
+    context: &crate::records::SharedContext,
+) -> Result<(), Diagnostic> {
     for s in block {
         match &mut s.kind {
             StmtKind::Let {
                 annotation, value, ..
             } => {
                 if let Some(ty) = annotation {
-                    *ty = substitute(ty, map);
+                    *ty = crate::records::substitute(ty, map, context, Span::default())?;
                 }
-                expr_types(value, map);
+                expr_types(value, map, context)?;
             }
             StmtKind::Return(e)
             | StmtKind::Eval(e)
             | StmtKind::Assign { value: e, .. }
             | StmtKind::Store { value: e, .. }
-            | StmtKind::AssignName { value: e, .. } => expr_types(e, map),
+            | StmtKind::AssignName { value: e, .. } => expr_types(e, map, context)?,
             StmtKind::AssignPlace { target, value } => {
-                expr_types(target, map);
-                expr_types(value, map);
+                expr_types(target, map, context)?;
+                expr_types(value, map, context)?;
             }
             StmtKind::If {
                 condition,
                 then_body,
                 else_body,
             } => {
-                expr_types(condition, map);
-                block_types(then_body, map);
-                block_types(else_body, map);
+                expr_types(condition, map, context)?;
+                block_types(then_body, map, context)?;
+                block_types(else_body, map, context)?;
             }
             StmtKind::While { condition, body } => {
-                expr_types(condition, map);
-                block_types(body, map);
+                expr_types(condition, map, context)?;
+                block_types(body, map, context)?;
             }
-            StmtKind::Block(b) => block_types(b, map),
+            StmtKind::Block(b) => block_types(b, map, context)?,
             StmtKind::Match { value, arms } => {
-                expr_types(value, map);
+                expr_types(value, map, context)?;
                 for arm in arms {
-                    block_types(&mut arm.body, map);
+                    block_types(&mut arm.body, map, context)?;
                 }
             }
         }
     }
+    Ok(())
 }
 
 struct Instances<'a> {
     templates: &'a [Function],
+    context: crate::records::SharedContext,
     functions: Vec<Function>,
     ordinary: BTreeMap<usize, usize>,
     cache: Vec<(usize, Vec<Ty>, usize)>,
@@ -375,12 +428,12 @@ impl Instances<'_> {
             ));
         }
         let template = &self.templates[original];
-        let mut instance = signature(template, types, span)?;
+        let mut instance = signature(template, types, span, &self.context)?;
         instance.body = template.body.clone();
         let id = self.functions.len();
         instance.name = format!("{}$instance{id}", template.name);
         if let Some(body) = &mut instance.body {
-            block_types(body, &map_for(template, types));
+            block_types(body, &map_for(template, types), &self.context)?;
         }
         self.cache.push((original, types.to_vec(), id));
         self.functions.push(instance);
@@ -466,6 +519,7 @@ pub fn monomorphize(program: &mut Program) -> Result<(), Diagnostic> {
     let templates = program.functions.clone();
     let mut instances = Instances {
         templates: &templates,
+        context: program.records.clone(),
         functions: Vec::new(),
         ordinary: BTreeMap::new(),
         cache: Vec::new(),

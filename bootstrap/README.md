@@ -65,7 +65,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 python formal/verify_bootstrap.py
 ```
 
-该命令验证旧 P1 的 17 份源码投影与 16 项范围边界，并默认执行新增 [R06 直接拥有调用](../docs/bootstrap-call-proofs.md)的七项源码裁决 / 九项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。旧 Rust 投影器尚未证明翻译保持性；新增直接调用层在 Coq 内已有逐能力 P1 模拟，仍不验证 Rust 导出器或 C11 后端。
+该命令验证旧 P1 的 17 份源码投影与 17 项范围边界，并默认执行新增 [R06 直接拥有调用](../docs/bootstrap-call-proofs.md)的七项源码裁决 / 十项范围边界，并机检生成目标的类型化 / 拒绝定理。普通 M0 运行不依赖 Coq；对照脚本需要 Python 和 Coq。投影目前限制为同一种单能力资源、可选签发及 void 返回的源码调用，范围更小于 M0。旧 Rust 投影器尚未证明翻译保持性；新增直接调用层在 Coq 内已有逐能力 P1 模拟，仍不验证 Rust 导出器或 C11 后端。
 
 ## 代码入口
 
@@ -100,4 +100,6 @@ python formal/verify_bootstrap.py
 
 R07 的[16 项共享引用验收](tests/shared_references.rs)实际编译并执行标量 / 结构 / 资源借用、真实子对象及深调用转发；覆盖重叠移动拒绝、部分移动、引用逃逸和燃料诊断。另有[16 项独占引用验收](tests/exclusive_references.rs)接通可变参数、真实字段写入与父引用恢复。[18 项局部引用验收](tests/local_references.rs)另覆盖命名 / 复制 / 移动、来源与最后使用、分支及循环回边。当前不开放可重新赋值的引用绑定、聚合 / 一般返回引用和动态借用存储转移；[18 项存储验收](tests/borrowed_storage.rs)已接通固定双向摘要和 replace。[17 项引用返回验收](tests/returned_references.rs)已接通公开固定来源和执行守卫。这些边界与零存储引用均报告 E0002。
 
-R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式实参、定义期不透明约束及具体实例；[21 项专项](tests/generic_functions.rs)实际核对原生 / 解释器身份、布局、缓存、限额和燃料。泛型结构、真实析构和含引用实参待做，两份 Coq profile 明确报告范围不支持。
+R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式实参、定义期不透明约束及具体实例；[21 项专项](tests/generic_functions.rs)实际核对原生 / 解释器身份、布局、缓存、限额和燃料。[透明结构模板](../docs/bootstrap-generic-records.md)已接通，泛型名义类型、真实析构和含引用实参待做，两份 Coq profile 明确报告范围不支持。
+
+[17 项结构模板验收](tests/generic_records.rs)覆盖定义期字段约束、完整实例、同形别名、嵌套 / 内嵌字段、原身份、phantom / 零存储和有限共享图；正例实际构建 / 执行 C11 并与 VM 对照。泛型类型位置写 Cell<T>，构造暂显式写 Cell::<T> {...}。

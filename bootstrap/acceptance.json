@@ -1321,8 +1321,8 @@
       }
     },
     {
-      "name": "generic_struct_boundary",
-      "source": "bootstrap/tests/acceptance/generic_struct_boundary.cappu",
+      "name": "generic_class_boundary",
+      "source": "bootstrap/tests/acceptance/generic_class_boundary.cappu",
       "decision": "unsupported",
       "diagnostic": "E0002"
     },
@@ -1331,6 +1331,68 @@
       "source": "bootstrap/tests/acceptance/dead_shared_move.cappu",
       "decision": "invalid",
       "diagnostic": "E3005"
+    },
+    {
+      "name": "generic_records",
+      "source": "bootstrap/examples/generic_records.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 20,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "generic_template_bound_invalid",
+      "source": "bootstrap/tests/acceptance/generic_template_bound_invalid.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2013"
+    },
+    {
+      "name": "generic_template_recursive",
+      "source": "bootstrap/tests/acceptance/generic_template_recursive.cappu",
+      "decision": "invalid",
+      "diagnostic": "E1004"
     }
   ]
 }

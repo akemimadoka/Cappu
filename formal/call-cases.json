@@ -16,6 +16,7 @@
     {"name": "local_references_boundary", "source": "bootstrap/examples/local_references.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
     {"name": "returned_references_boundary", "source": "bootstrap/examples/returned_references.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
     {"name": "borrowed_storage_boundary", "source": "bootstrap/examples/borrowed_storage.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
-    {"name": "generic_functions_boundary", "source": "bootstrap/examples/generic_functions.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false}
+    {"name": "generic_functions_boundary", "source": "bootstrap/examples/generic_functions.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
+    {"name": "generic_records_boundary", "source": "bootstrap/examples/generic_records.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false}
   ]
 }

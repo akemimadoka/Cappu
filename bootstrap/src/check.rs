@@ -26,6 +26,7 @@ struct Place {
 
 struct Checker<'a> {
     signatures: &'a [Function],
+    context: crate::records::SharedContext,
     result: &'a Ty,
     return_source: Option<(usize, Vec<usize>)>,
     locals: &'a [(String, Span)],
@@ -318,7 +319,7 @@ impl Checker<'_> {
                 let types =
                     crate::generics::infer(f, types, &hints, &defaults, None, expr.span).ok()?;
                 Some(
-                    crate::generics::signature(f, &types, expr.span)
+                    crate::generics::signature(f, &types, expr.span, &self.context)
                         .ok()?
                         .result,
                 )
@@ -934,7 +935,8 @@ impl Checker<'_> {
                     template
                 } else {
                     *types = inferred;
-                    instantiated = crate::generics::signature(template, types, expr.span)?;
+                    instantiated =
+                        crate::generics::signature(template, types, expr.span, &self.context)?;
                     &instantiated
                 };
                 if signature.params.len() != args.len() {
@@ -1551,6 +1553,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         }
         let mut checker = Checker {
             signatures: &signatures,
+            context: program.records.clone(),
             result: &function.result,
             return_source: function
                 .borrow_contract

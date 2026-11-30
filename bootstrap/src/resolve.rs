@@ -1,7 +1,11 @@
 use crate::{records, syntax::*, Diagnostic};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn validate_ty(ty: &Ty, types: &BTreeMap<String, DeclKind>, span: Span) -> Result<(), Diagnostic> {
+pub(crate) fn validate_ty(
+    ty: &Ty,
+    types: &BTreeMap<String, DeclKind>,
+    span: Span,
+) -> Result<(), Diagnostic> {
     validate_ty_once(ty, types, span, &mut BTreeSet::new())
 }
 
@@ -12,6 +16,7 @@ fn validate_ty_once(
     visited: &mut BTreeSet<usize>,
 ) -> Result<(), Diagnostic> {
     match ty {
+        Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
         Ty::SharedRef(inner) | Ty::MutRef(inner) => {
             validate_ty_once(inner, types, span, visited)?;
@@ -107,21 +112,16 @@ impl Resolver<'_> {
     }
     fn expr(&mut self, expr: &mut Expr) -> Result<(), Diagnostic> {
         match &mut expr.kind {
-            ExprKind::Construct { name, fields } => {
-                let record = self.aliases.get(name).cloned().ok_or_else(|| {
-                    Diagnostic::error(
-                        "E1003",
-                        expr.span,
-                        format!("'{name}' is not a struct constructor"),
-                    )
-                })?;
-                if record.parameter.is_some() {
-                    return Err(Diagnostic::error(
-                        "E2013",
-                        expr.span,
-                        "an opaque type parameter has no constructor or visible fields",
-                    ));
+            ExprKind::Construct {
+                name,
+                types,
+                fields,
+            } => {
+                for ty in types.iter_mut() {
+                    records::expand(ty, self.aliases, expr.span)?;
+                    validate_ty(ty, self.types, expr.span)?;
                 }
+                let record = records::construct(name, types, self.aliases, expr.span)?;
                 for (_, value) in fields.iter_mut() {
                     self.expr(value)?;
                 }
@@ -355,15 +355,8 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
     }
     for function in &mut program.functions {
         let mut local_aliases = aliases.clone();
+        crate::generics::validate_parameters(&function.generics)?;
         for p in &function.generics {
-            if ["bool", "void", "i32", "u32", "usize", "Copy", "Option"].contains(&p.name.as_str())
-            {
-                return Err(Diagnostic::error(
-                    "E1001",
-                    p.span,
-                    "type parameter cannot shadow a built-in type or bound",
-                ));
-            }
             local_aliases.insert(p.name.clone(), crate::generics::parameter(p));
         }
         records::expand(&mut function.result, &local_aliases, function.span)?;

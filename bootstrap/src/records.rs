@@ -1,39 +1,87 @@
-//! Expand transparent struct aliases into shared canonical ordered shapes.
+//! Canonical transparent shapes and definition-checked ordinary type templates.
 use crate::{layout::Layout, syntax::*, Diagnostic};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::Arc,
+    ops::{Deref, DerefMut},
+    sync::{Arc, Mutex},
 };
 
-pub type Aliases = BTreeMap<String, Arc<RecordTy>>;
-
-struct Builder<'a> {
-    declarations: &'a BTreeMap<String, TypeDecl>,
-    aliases: Aliases,
-    active: BTreeSet<String>,
+pub type SharedContext = Arc<Mutex<Context>>;
+#[derive(Debug, Default)]
+pub struct Context {
+    declarations: BTreeMap<String, TypeDecl>,
+    kinds: BTreeMap<String, DeclKind>,
     canonical: Vec<Arc<RecordTy>>,
+    instances: Vec<(String, Vec<Ty>, Arc<RecordTy>)>,
+    active: BTreeSet<String>,
+    generic_instances: usize,
+}
+#[derive(Clone, Debug)]
+pub struct Aliases {
+    names: BTreeMap<String, Arc<RecordTy>>,
+    pub context: SharedContext,
+}
+impl Deref for Aliases {
+    type Target = BTreeMap<String, Arc<RecordTy>>;
+    fn deref(&self) -> &Self::Target {
+        &self.names
+    }
+}
+impl DerefMut for Aliases {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.names
+    }
 }
 
 pub fn depth(ty: &Ty) -> usize {
     match ty {
-        Ty::Record(record) => record.depth,
-        Ty::Option(inner, _) | Ty::SharedRef(inner) | Ty::MutRef(inner) => 1 + depth(inner),
+        Ty::Record(r) => r.depth,
+        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => 1 + depth(t),
+        Ty::Apply(_, args) => 1 + args.iter().map(depth).max().unwrap_or(0),
         _ => 1,
     }
 }
-
-impl Builder<'_> {
-    fn expand(&mut self, ty: &mut Ty, span: Span) -> Result<(), Diagnostic> {
+impl Context {
+    fn expand(
+        &mut self,
+        ty: &mut Ty,
+        scope: &BTreeMap<String, Arc<RecordTy>>,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
         match ty {
-            Ty::Option(inner, _) => self.expand(inner, span)?,
-            Ty::Resource(name, caps) if self.declarations.contains_key(name) => {
-                if !caps.is_empty() {
-                    return Err(Diagnostic::unsupported(
+            Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => self.expand(t, scope, span)?,
+            Ty::Apply(name, args) => {
+                if scope.get(name).is_some_and(|r| r.parameter.is_some()) {
+                    return Err(Diagnostic::error(
+                        "E1003",
                         span,
-                        "capabilities on a structural alias are not implemented",
+                        "a type parameter is not a type template",
                     ));
                 }
-                *ty = Ty::Record(self.alias(name, span)?);
+                for arg in args.iter_mut() {
+                    self.expand(arg, scope, span)?;
+                }
+                *ty = Ty::Record(self.instantiate(name, args, span)?);
+            }
+            Ty::Resource(name, caps) => {
+                if let Some(record) = scope.get(name) {
+                    if !caps.is_empty() {
+                        return Err(Diagnostic::unsupported(span,"capabilities on a structural alias or type parameter are not implemented"));
+                    }
+                    *ty = Ty::Record(record.clone());
+                } else if self
+                    .declarations
+                    .get(name)
+                    .is_some_and(|d| d.kind == DeclKind::Struct)
+                {
+                    if !caps.is_empty() {
+                        return Err(Diagnostic::unsupported(
+                            span,
+                            "capabilities on a structural alias are not implemented",
+                        ));
+                    }
+                    *ty = Ty::Record(self.instantiate(name, &[], span)?);
+                }
             }
             _ => {}
         }
@@ -43,10 +91,64 @@ impl Builder<'_> {
                 "expanded type depth limit exceeded",
             ));
         }
+        if Layout::of(ty).is_none() {
+            return Err(Diagnostic::unsupported(
+                span,
+                "type layout exceeds the target address space",
+            ));
+        }
         Ok(())
     }
-    fn alias(&mut self, name: &str, span: Span) -> Result<Arc<RecordTy>, Diagnostic> {
-        if let Some(record) = self.aliases.get(name) {
+    pub fn instantiate(
+        &mut self,
+        name: &str,
+        args: &[Ty],
+        span: Span,
+    ) -> Result<Arc<RecordTy>, Diagnostic> {
+        let declaration = self.declarations.get(name).cloned().ok_or_else(|| {
+            Diagnostic::error("E1002", span, format!("unknown type template '{name}'"))
+        })?;
+        if declaration.kind != DeclKind::Struct {
+            return Err(Diagnostic::error(
+                "E1003",
+                span,
+                "only struct templates can be applied in this subset",
+            ));
+        }
+        if declaration.generics.len() != args.len() {
+            return Err(Diagnostic::error(
+                "E2012",
+                span,
+                format!(
+                    "'{name}' requires {} type arguments",
+                    declaration.generics.len()
+                ),
+            ));
+        }
+        for (parameter, argument) in declaration.generics.iter().zip(args) {
+            crate::resolve::validate_ty(argument, &self.kinds, span)?;
+            if argument.contains_reference() {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "reference-bearing struct type arguments need later lifetime rules",
+                ));
+            }
+            if (parameter.bound == Bound::Copy && !argument.copyable())
+                || (parameter.bound == Bound::Drop && !argument.droppable())
+            {
+                return Err(Diagnostic::error(
+                    "E2013",
+                    span,
+                    format!(
+                        "complete type {argument} does not satisfy the bound on '{}'",
+                        parameter.name
+                    ),
+                ));
+            }
+        }
+        if let Some((_, _, record)) = self.instances.iter().find(|(n, a, _)| {
+            n == name && a.len() == args.len() && a.iter().zip(args).all(|(x, y)| x.same_shape(y))
+        }) {
             return Ok(record.clone());
         }
         if self.active.len() >= 128 {
@@ -62,10 +164,47 @@ impl Builder<'_> {
                 format!("recursive by-value struct '{name}' has no finite layout"),
             ));
         }
-        let mut fields = self.declarations[name].fields.clone();
+        if !args.is_empty() {
+            if self.generic_instances >= 1024 {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "program exceeds 1024 generic struct instances",
+                ));
+            }
+            self.generic_instances += 1;
+        }
+        let scope = declaration
+            .generics
+            .iter()
+            .zip(args)
+            .map(|(p, t)| (p.name.clone(), t.clone()))
+            .collect::<BTreeMap<_, _>>();
+        let mut fields = declaration.fields.clone();
+        for field in &mut fields {
+            replace_parameters(&mut field.ty, &scope, field.span)?;
+            self.expand(&mut field.ty, &BTreeMap::new(), field.span)?;
+            crate::resolve::validate_ty(&field.ty, &self.kinds, field.span)?;
+            if field.ty.contains_reference() {
+                return Err(Diagnostic::unsupported(
+                    field.span,
+                    "stored references require later lifetime-aware records",
+                ));
+            }
+        }
+        let record = self.intern(name, fields, span)?;
+        self.active.remove(name);
+        self.instances
+            .push((name.into(), args.to_vec(), record.clone()));
+        Ok(record)
+    }
+    pub fn intern(
+        &mut self,
+        name: &str,
+        fields: Vec<Field>,
+        span: Span,
+    ) -> Result<Arc<RecordTy>, Diagnostic> {
         let mut projections = BTreeMap::new();
-        for (index, field) in fields.iter_mut().enumerate() {
-            self.expand(&mut field.ty, field.span)?;
+        for (index, field) in fields.iter().enumerate() {
             if projections
                 .insert(field.name.clone(), vec![index])
                 .is_some()
@@ -140,70 +279,153 @@ impl Builder<'_> {
             self.canonical.push(record.clone());
             record
         };
-        self.active.remove(name);
-        self.aliases.insert(name.into(), record.clone());
         Ok(record)
     }
 }
 
-pub fn aliases(program: &Program) -> Result<Aliases, Diagnostic> {
-    for declaration in &program.types {
-        if declaration
-            .fields
-            .iter()
-            .any(|field| field.ty.contains_reference())
-        {
-            return Err(Diagnostic::unsupported(
-                declaration.span,
-                "stored references require the later lifetime-aware record subset",
-            ));
-        }
-    }
-    let declarations = program
-        .types
-        .iter()
-        .filter(|t| t.kind == DeclKind::Struct)
-        .map(|t| (t.name.clone(), t.clone()))
-        .collect();
-    let mut builder = Builder {
-        declarations: &declarations,
-        aliases: BTreeMap::new(),
-        active: BTreeSet::new(),
-        canonical: Vec::new(),
-    };
-    for declaration in program.types.iter().filter(|t| t.kind == DeclKind::Struct) {
-        builder.alias(&declaration.name, declaration.span)?;
-    }
-    Ok(builder.aliases)
-}
-
-pub fn expand(ty: &mut Ty, aliases: &Aliases, span: Span) -> Result<(), Diagnostic> {
+fn replace_parameters(
+    ty: &mut Ty,
+    scope: &BTreeMap<String, Ty>,
+    span: Span,
+) -> Result<(), Diagnostic> {
     match ty {
-        Ty::Option(inner, _) | Ty::SharedRef(inner) | Ty::MutRef(inner) => {
-            expand(inner, aliases, span)?
-        }
-        Ty::Resource(name, caps) if aliases.contains_key(name) => {
+        Ty::Resource(name, caps) if scope.contains_key(name) => {
             if !caps.is_empty() {
                 return Err(Diagnostic::unsupported(
                     span,
-                    "capabilities on a structural alias are not implemented",
+                    "capabilities on a type parameter require a later constraint interface",
                 ));
             }
-            *ty = Ty::Record(aliases[name].clone());
+            *ty = scope[name].clone();
+        }
+        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) => replace_parameters(t, scope, span)?,
+        Ty::Apply(name, args) => {
+            if scope.contains_key(name) {
+                return Err(Diagnostic::error(
+                    "E1003",
+                    span,
+                    "a type parameter is not a type template",
+                ));
+            }
+            for arg in args {
+                replace_parameters(arg, scope, span)?;
+            }
         }
         _ => {}
     }
-    if depth(ty) > 128 {
-        return Err(Diagnostic::unsupported(
-            span,
-            "expanded type depth limit exceeded",
-        ));
-    }
-    if Layout::of(ty).is_none() {
-        return Err(Diagnostic::unsupported(
-            span,
-            "type layout exceeds the target address space",
-        ));
-    }
     Ok(())
+}
+
+pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
+    let declarations: BTreeMap<_, _> = program
+        .types
+        .iter()
+        .map(|d| (d.name.clone(), d.clone()))
+        .collect();
+    let context = Arc::new(Mutex::new(Context {
+        kinds: program
+            .types
+            .iter()
+            .map(|d| (d.name.clone(), d.kind))
+            .collect(),
+        declarations,
+        ..Context::default()
+    }));
+    program.records = context.clone();
+    let mut names = BTreeMap::new();
+    for declaration in program.types.iter().filter(|d| d.kind == DeclKind::Struct) {
+        crate::generics::validate_parameters(&declaration.generics)?;
+        let arguments: Vec<_> = declaration
+            .generics
+            .iter()
+            .map(|p| Ty::Record(crate::generics::parameter(p)))
+            .collect();
+        let record =
+            context
+                .lock()
+                .unwrap()
+                .instantiate(&declaration.name, &arguments, declaration.span)?;
+        if declaration.generics.is_empty() {
+            names.insert(declaration.name.clone(), record);
+        }
+    }
+    Ok(Aliases { names, context })
+}
+pub fn expand(ty: &mut Ty, aliases: &Aliases, span: Span) -> Result<(), Diagnostic> {
+    aliases
+        .context
+        .lock()
+        .unwrap()
+        .expand(ty, &aliases.names, span)
+}
+pub fn construct(
+    name: &str,
+    args: &[Ty],
+    aliases: &Aliases,
+    span: Span,
+) -> Result<Arc<RecordTy>, Diagnostic> {
+    if let Some(record) = aliases.get(name) {
+        if record.parameter.is_some() {
+            return Err(Diagnostic::error(
+                "E2013",
+                span,
+                "an opaque type parameter has no constructor or visible fields",
+            ));
+        }
+        if args.is_empty() {
+            return Ok(record.clone());
+        }
+        return Err(Diagnostic::error(
+            "E2012",
+            span,
+            "non-generic struct constructor does not accept type arguments",
+        ));
+    }
+    let mut context = aliases.context.lock().unwrap();
+    if context.kinds.get(name) != Some(&DeclKind::Struct) {
+        return Err(Diagnostic::error(
+            "E1003",
+            span,
+            format!("'{name}' is not a struct constructor"),
+        ));
+    }
+    context.instantiate(name, args, span)
+}
+pub fn substitute(
+    ty: &Ty,
+    map: &BTreeMap<usize, Ty>,
+    context: &SharedContext,
+    span: Span,
+) -> Result<Ty, Diagnostic> {
+    fn go(
+        ty: &Ty,
+        map: &BTreeMap<usize, Ty>,
+        context: &SharedContext,
+        span: Span,
+        memo: &mut BTreeMap<usize, Arc<RecordTy>>,
+    ) -> Result<Ty, Diagnostic> {
+        Ok(match ty {
+            Ty::Record(r) if r.parameter.is_some() => {
+                map[&r.parameter.as_ref().unwrap().id].clone()
+            }
+            Ty::Record(r) => {
+                if let Some(found) = memo.get(&r.id) {
+                    return Ok(Ty::Record(found.clone()));
+                }
+                let mut fields = r.fields.clone();
+                for field in &mut fields {
+                    field.ty = go(&field.ty, map, context, span, memo)?;
+                }
+                let record = context.lock().unwrap().intern(&r.name, fields, span)?;
+                memo.insert(r.id, record.clone());
+                Ty::Record(record)
+            }
+            Ty::Option(t, c) => Ty::Option(Box::new(go(t, map, context, span, memo)?), *c),
+            Ty::SharedRef(t) => Ty::SharedRef(Box::new(go(t, map, context, span, memo)?)),
+            Ty::MutRef(t) => Ty::MutRef(Box::new(go(t, map, context, span, memo)?)),
+            Ty::Apply(_, _) => unreachable!("unexpanded type application"),
+            _ => ty.clone(),
+        })
+    }
+    go(ty, map, context, span, &mut BTreeMap::new())
 }

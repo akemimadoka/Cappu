@@ -1,0 +1,28 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(value: Ticket ~Live);
+
+struct Cell<T> { value: T }
+struct Pair<A, B> { first: A, second: B }
+
+fn pair<A, B>(first: A, second: B) -> Pair<Cell<A>, Cell<B>> {
+    return Pair::<Cell<A>, Cell<B>> {
+        first: Cell::<A> { value: first },
+        second: Cell::<B> { value: second }
+    };
+}
+fn unwrap<T>(cell: Cell<T>) -> T { return cell.value; }
+fn exchange<T>(cell: &mut Cell<T>, incoming: T) -> T
+ensures ownership { return <- cell.value; cell.value <- incoming; }
+{ return replace(&mut cell.value, incoming); }
+
+fn main() -> usize {
+    let mut values = pair(issue(), issue());
+    let old = exchange(&mut values.first, values.second.value);
+    release(old);
+    release(values.first.value);
+    let numbers = pair(4usize, 9usize);
+    return unwrap(Cell::<usize> { value: 7 })
+        + numbers.first.value + numbers.second.value;
+}

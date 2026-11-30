@@ -34,6 +34,7 @@ pub(crate) struct Types {
 impl Types {
     pub fn name(&mut self, ty: &Ty) -> String {
         let repr = match ty {
+            Ty::Apply(_, _) => unreachable!("unexpanded type application"),
             Ty::Unit => return "void".into(),
             Ty::Bool => Repr::Bool,
             Ty::Int(kind) => Repr::Int(*kind),
