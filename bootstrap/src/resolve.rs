@@ -13,7 +13,7 @@ fn validate_ty_once(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
-        Ty::SharedRef(inner) => {
+        Ty::SharedRef(inner) | Ty::MutRef(inner) => {
             validate_ty_once(inner, types, span, visited)?;
             if inner.contains_reference() || !inner.has_storage() {
                 return Err(Diagnostic::unsupported(
@@ -119,9 +119,10 @@ impl Resolver<'_> {
                     fields: std::mem::take(fields),
                 };
             }
-            ExprKind::Field { value, .. } | ExprKind::Borrow(value) | ExprKind::Deref(value) => {
-                self.expr(value)?
-            }
+            ExprKind::Field { value, .. }
+            | ExprKind::Borrow(value)
+            | ExprKind::BorrowMut(value)
+            | ExprKind::Deref(value) => self.expr(value)?,
             ExprKind::Record { .. } => unreachable!("record constructor already resolved"),
             ExprKind::Boolean(_) | ExprKind::Integer { .. } => {}
             ExprKind::Unary { value, .. } => self.expr(value)?,
@@ -198,7 +199,13 @@ impl Resolver<'_> {
                         value: value.clone(),
                     };
                 }
-                StmtKind::Assign { .. } => unreachable!("unresolved assignment"),
+                StmtKind::AssignPlace { target, value } => {
+                    self.expr(target)?;
+                    self.expr(value)?;
+                }
+                StmtKind::Assign { .. } | StmtKind::Store { .. } => {
+                    unreachable!("unresolved assignment")
+                }
                 StmtKind::If {
                     condition,
                     then_body,
@@ -328,11 +335,12 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         for param in &function.params {
             validate_ty(&param.ty, &types, param.span)?;
             if param.ty.contains_reference()
-                && (!matches!(param.ty, Ty::SharedRef(_)) || function.body.is_none())
+                && (!matches!(param.ty, Ty::SharedRef(_) | Ty::MutRef(_))
+                    || function.body.is_none())
             {
                 return Err(Diagnostic::unsupported(
                     param.span,
-                    "only direct shared parameters of source functions are supported",
+                    "only direct reference parameters of source functions are supported",
                 ));
             }
             if !params.insert(&param.name) {

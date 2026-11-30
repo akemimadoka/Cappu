@@ -34,6 +34,7 @@ impl Default for Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
     Reference {
+        mutable: bool,
         frame: usize,
         local: usize,
         path: Vec<usize>,
@@ -48,6 +49,16 @@ pub enum Value {
 }
 
 impl Value {
+    fn projected_mut(&mut self, path: &[usize]) -> Option<&mut Self> {
+        let mut value = self;
+        for index in path {
+            let Self::Record(fields) = value else {
+                return None;
+            };
+            value = fields.get_mut(*index)?.1.as_mut()?;
+        }
+        value.initialized().then_some(value)
+    }
     fn projected(&self, path: &[usize]) -> Option<&Self> {
         let mut value = self;
         for index in path {
@@ -123,11 +134,8 @@ impl Value {
             Self::Record(fields) => fields
                 .iter()
                 .all(|(_, value)| value.as_ref().is_some_and(Self::copyable)),
-            Self::Unit
-            | Self::None
-            | Self::Boolean(_)
-            | Self::Integer(_, _)
-            | Self::Reference { .. } => true,
+            Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
+            Self::Reference { mutable, .. } => !mutable,
             Self::Some(value) => value.copyable(),
             Self::Resource(_) => false,
         }
@@ -279,6 +287,7 @@ enum Task<'a> {
     Return,
     MissingReturn(Span),
     Assign(usize, Span),
+    Store(&'a Stmt),
     If(&'a Block, &'a Block),
     While(&'a Expr, &'a Block),
     WhileTest(&'a Expr, &'a Block),
@@ -313,7 +322,10 @@ fn scalar_result(op: BinaryOp, left: Value, right: Value, span: Span) -> Result<
 
 impl<'a> Vm<'a> {
     fn reference<'f>(value: &Value, frames: &'f [Frame]) -> Option<&'f Value> {
-        let Value::Reference { frame, local, path } = value else {
+        let Value::Reference {
+            frame, local, path, ..
+        } = value
+        else {
             return None;
         };
         frames
@@ -337,8 +349,10 @@ impl<'a> Vm<'a> {
     }
     fn fits(&self, value: &Value, expected: &Ty, frames: &[Frame]) -> bool {
         match (value, expected) {
-            (Value::Reference { .. }, Ty::SharedRef(inner)) => Self::reference(value, frames)
-                .is_some_and(|referent| {
+            (Value::Reference { mutable, .. }, Ty::SharedRef(inner) | Ty::MutRef(inner))
+                if !matches!(expected, Ty::MutRef(_)) || *mutable =>
+            {
+                Self::reference(value, frames).is_some_and(|referent| {
                     if let (Value::Resource(id), Ty::Resource(name, caps)) =
                         (referent, inner.as_ref())
                     {
@@ -350,7 +364,8 @@ impl<'a> Vm<'a> {
                     } else {
                         self.fits(referent, inner, frames)
                     }
-                }),
+                })
+            }
             (Value::Record(values), Ty::Record(record)) => {
                 values.len() == record.fields.len()
                     && values
@@ -511,10 +526,11 @@ impl<'a> Vm<'a> {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
-                        ExprKind::Borrow(_) | ExprKind::Deref(_) => {
+                        ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
                             unreachable!("checked reference places")
                         }
                         ExprKind::BorrowPlace {
+                            mutable,
                             local,
                             path,
                             indirect,
@@ -529,19 +545,29 @@ impl<'a> Vm<'a> {
                                     frame: owner,
                                     local: slot,
                                     path: base,
+                                    mutable: parent_mutable,
                                 }) = &frame.slots[*local]
                                 else {
                                     unreachable!()
                                 };
+                                if *mutable && !*parent_mutable {
+                                    return Err(Diagnostic::runtime(
+                                        "E4003",
+                                        expr.span,
+                                        "exclusive reborrow of a shared reference",
+                                    ));
+                                }
                                 let mut projected = base.clone();
                                 projected.extend(path);
                                 Value::Reference {
+                                    mutable: *mutable,
                                     frame: *owner,
                                     local: *slot,
                                     path: projected,
                                 }
                             } else {
                                 Value::Reference {
+                                    mutable: *mutable,
                                     frame: frame.id,
                                     local: *local,
                                     path: path.clone(),
@@ -715,7 +741,13 @@ impl<'a> Vm<'a> {
                 Task::Stmt(stmt) => {
                     self.tick(stmt.span)?;
                     match &stmt.kind {
-                        StmtKind::AssignName { .. } => unreachable!(),
+                        StmtKind::AssignName { .. } | StmtKind::AssignPlace { .. } => {
+                            unreachable!()
+                        }
+                        StmtKind::Store { value, .. } => {
+                            tasks.push(Task::Store(stmt));
+                            tasks.push(Task::Eval(value));
+                        }
                         StmtKind::Assign { local, value } => {
                             tasks.push(Task::Assign(*local, stmt.span));
                             tasks.push(Task::Eval(value));
@@ -841,7 +873,7 @@ impl<'a> Vm<'a> {
                         .ok_or_else(|| {
                             Diagnostic::runtime("E4003", span, "runtime argument count mismatch")
                         })?;
-                    let args = values.split_off(base);
+                    let mut args = values.split_off(base);
                     if !args
                         .iter()
                         .zip(&signature.params)
@@ -852,6 +884,14 @@ impl<'a> Vm<'a> {
                             span,
                             "runtime argument does not match the checked signature",
                         ));
+                    }
+                    for (arg, param) in args.iter_mut().zip(&signature.params) {
+                        if matches!(param.ty, Ty::SharedRef(_)) {
+                            let Value::Reference { mutable, .. } = arg else {
+                                unreachable!()
+                            };
+                            *mutable = false;
+                        }
                     }
                     let mut required = Vec::new();
                     let mut preserved = Vec::new();
@@ -925,6 +965,62 @@ impl<'a> Vm<'a> {
                         self.discard(old, span)?;
                     }
                     frames.last_mut().unwrap().slots[local] = Some(value);
+                }
+                Task::Store(stmt) => {
+                    let StmtKind::Store {
+                        local,
+                        path,
+                        indirect,
+                        base_spans,
+                        ..
+                    } = &stmt.kind
+                    else {
+                        unreachable!()
+                    };
+                    for span in base_spans {
+                        self.tick(*span)?;
+                    }
+                    let (owner, slot, mut selected_path) = if *indirect {
+                        let Some(Value::Reference {
+                            frame,
+                            local: slot,
+                            path,
+                            mutable: true,
+                        }) = &frames.last().unwrap().slots[*local]
+                        else {
+                            return Err(Diagnostic::runtime(
+                                "E4003",
+                                stmt.span,
+                                "write requires an exclusive reference",
+                            ));
+                        };
+                        (*frame, *slot, path.clone())
+                    } else {
+                        (frames.last().unwrap().id, *local, Vec::new())
+                    };
+                    selected_path.extend(path);
+                    let selected = frames
+                        .iter_mut()
+                        .find(|frame| frame.id == owner)
+                        .and_then(|frame| frame.slots.get_mut(slot))
+                        .and_then(Option::as_mut)
+                        .and_then(|value| value.projected_mut(&selected_path))
+                        .ok_or_else(|| {
+                            Diagnostic::runtime(
+                                "E4003",
+                                stmt.span,
+                                "write through an invalid reference",
+                            )
+                        })?;
+                    if !selected.copyable() {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            stmt.span,
+                            "replacement of a non-Copy borrowed value",
+                        ));
+                    }
+                    let old = std::mem::replace(selected, values.pop().unwrap());
+                    self.discard(old, stmt.span)?;
                 }
                 Task::If(then_body, else_body) => {
                     let Value::Boolean(truth) = values.pop().unwrap() else {

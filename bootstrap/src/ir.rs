@@ -56,14 +56,18 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
-        ExprKind::Borrow(_) | ExprKind::Deref(_) => unreachable!("resolved borrow"),
+        ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
+            unreachable!("resolved borrow")
+        }
         ExprKind::BorrowPlace {
             local,
             path,
             indirect,
+            mutable,
             ..
         } => format!(
-            "borrow-shared {}%{local} {path:?}",
+            "borrow-{} {}%{local} {path:?}",
+            if *mutable { "exclusive" } else { "shared" },
             if *indirect { "*" } else { "" }
         ),
         ExprKind::ReadRef { local, path, .. } => format!("load-copy *%{local} {path:?}"),
@@ -122,7 +126,22 @@ fn block(out: &mut String, body: &Block, depth: usize) {
     let indent = "  ".repeat(depth);
     for stmt in body {
         match &stmt.kind {
-            StmtKind::AssignName { .. } => unreachable!(),
+            StmtKind::AssignName { .. } | StmtKind::AssignPlace { .. } => unreachable!(),
+            StmtKind::Store {
+                local,
+                path,
+                indirect,
+                value,
+                ..
+            } => {
+                writeln!(
+                    out,
+                    "{indent}store-copy {}%{local} {path:?} := {}",
+                    if *indirect { "*" } else { "" },
+                    expression(value)
+                )
+                .unwrap();
+            }
             StmtKind::Assign { local, value } => {
                 writeln!(out, "{indent}%{local} := {}", expression(value)).unwrap();
             }

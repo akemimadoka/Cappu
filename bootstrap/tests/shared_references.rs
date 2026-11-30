@@ -322,7 +322,7 @@ fn references_cannot_escape_the_implemented_call_lifetime() {
         "struct Bad { value: &i32 } fn main() {}",
         "fn main() { let x = 1; let p = Some(&x); }",
         "fn read(p: &i32) -> i32 { return *p; } fn main() -> i32 { return read(&(1 + 2)); }",
-        "fn f(p: &mut i32) {}",
+        "fn f(p: &mut i32) { let stored = p; }",
         "struct Empty {} fn f(p: &Empty) {}",
     ] {
         assert_eq!(

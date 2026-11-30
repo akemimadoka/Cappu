@@ -1,0 +1,5 @@
+linear concept Live {}
+class Ticket {}
+fn extract(p: &mut Ticket +Live) -> Ticket +Live {
+    return *p;
+}

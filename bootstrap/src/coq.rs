@@ -21,7 +21,7 @@ fn outside(span: Span, reason: impl AsRef<str>) -> Diagnostic {
 fn coq_ty(ty: &Ty) -> String {
     match ty {
         Ty::Unit => "UnitT".to_owned(),
-        Ty::Bool | Ty::Int(_) | Ty::Record(_) | Ty::SharedRef(_) => {
+        Ty::Bool | Ty::Int(_) | Ty::Record(_) | Ty::SharedRef(_) | Ty::MutRef(_) => {
             unreachable!("profile excludes scalar/record types")
         }
         Ty::Resource(_, _) => "Live".to_owned(),
@@ -41,6 +41,7 @@ impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
             ExprKind::Borrow(_)
+            | ExprKind::BorrowMut(_)
             | ExprKind::Deref(_)
             | ExprKind::BorrowPlace { .. }
             | ExprKind::ReadRef { .. }
@@ -104,6 +105,8 @@ impl Shapes<'_> {
         for stmt in body {
             let statement_normal = match &stmt.kind {
                 StmtKind::AssignName { .. }
+                | StmtKind::AssignPlace { .. }
+                | StmtKind::Store { .. }
                 | StmtKind::Assign { .. }
                 | StmtKind::If { .. }
                 | StmtKind::While { .. } => {
@@ -430,6 +433,8 @@ impl Lower<'_> {
             match task {
                 Task::Statement(stmt, frame) => match stmt.kind {
                     StmtKind::AssignName { .. }
+                    | StmtKind::AssignPlace { .. }
+                    | StmtKind::Store { .. }
                     | StmtKind::Assign { .. }
                     | StmtKind::If { .. }
                     | StmtKind::While { .. } => {
@@ -470,6 +475,7 @@ impl Lower<'_> {
                 },
                 Task::Eval(expr, frame) => match expr.kind {
                     ExprKind::Borrow(_)
+                    | ExprKind::BorrowMut(_)
                     | ExprKind::Deref(_)
                     | ExprKind::BorrowPlace { .. }
                     | ExprKind::ReadRef { .. }
@@ -674,11 +680,8 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
-        Ty::SharedRef(_) => {
-            return Err(outside(
-                span,
-                "shared references are outside this projection",
-            ))
+        Ty::SharedRef(_) | Ty::MutRef(_) => {
+            return Err(outside(span, "references are outside this projection"))
         }
         Ty::Unit => {}
         Ty::Bool | Ty::Int(_) => {

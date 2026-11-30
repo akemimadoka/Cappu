@@ -1,0 +1,35 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(t: Ticket ~Live);
+
+struct Cursor { position: usize, pending: Option<usize>, ticket: Ticket +Live }
+
+fn read(p: &usize) -> usize { return *p; }
+fn step(cursor: &mut Cursor) {
+    cursor.position = read(&cursor.position) + 1;
+    cursor.pending = None;
+}
+fn advance(cursor: &mut Cursor, count: usize) {
+    let mut index: usize = 0;
+    while index < count {
+        step(cursor);
+        index = index + 1;
+    }
+}
+fn main() -> usize {
+    let mut cursor = Cursor { position: 0, pending: Some(9), ticket: issue() };
+    let mut index: usize = 0;
+    while index < 1 {
+        step(&mut cursor);
+        index = index + 1;
+    }
+    advance(&mut cursor, 2);
+    let mut extra: usize = 0;
+    match cursor.pending {
+        Some(value) => { extra = value; },
+        None => { extra = 4; },
+    }
+    release(cursor.ticket);
+    return cursor.position + extra;
+}

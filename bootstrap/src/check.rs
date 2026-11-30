@@ -21,6 +21,14 @@ struct Place {
     indirect: bool,
 }
 
+#[derive(Clone)]
+struct Loan {
+    local: usize,
+    path: Vec<usize>,
+    indirect: bool,
+    exclusive: bool,
+}
+
 struct Checker<'a> {
     signatures: &'a [Function],
     result: &'a Ty,
@@ -28,24 +36,72 @@ struct Checker<'a> {
     contract: &'a [crate::ownership::Leaf],
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
-    loans: Vec<(usize, Vec<usize>)>,
+    loans: Vec<Loan>,
     env: Env,
 }
 
 impl Checker<'_> {
-    fn unlocked(&self, local: usize, path: &[usize], span: Span) -> Result<(), Diagnostic> {
+    fn access(
+        &self,
+        local: usize,
+        path: &[usize],
+        indirect: bool,
+        write: bool,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
         if !self.types_only
-            && self.loans.iter().any(|(owner, loan)| {
-                *owner == local && (loan.starts_with(path) || path.starts_with(loan))
+            && self.loans.iter().any(|loan| {
+                loan.local == local
+                    && loan.indirect == indirect
+                    && (write || loan.exclusive)
+                    && (loan.path.starts_with(path) || path.starts_with(&loan.path))
             })
         {
             return Err(Diagnostic::error(
                 "E3006",
                 span,
-                "cannot move or replace a place while a shared call argument borrows it",
+                "access conflicts with an active call-argument borrow",
             ));
         }
         Ok(())
+    }
+    fn writable(&self, local: usize, indirect: bool, span: Span) -> Result<(), Diagnostic> {
+        let allowed = if indirect {
+            self.env
+                .slots
+                .get(&local)
+                .and_then(Option::as_ref)
+                .is_some_and(|v| matches!(v.ty, Ty::MutRef(_)))
+        } else {
+            self.mutable_storage.contains_key(&local)
+        };
+        if allowed {
+            Ok(())
+        } else {
+            Err(Diagnostic::error(
+                "E2007",
+                span,
+                "mutable access requires a mutable owner or an exclusive reference",
+            ))
+        }
+    }
+    fn storage_type(&self, local: usize, path: &[usize], indirect: bool) -> Ty {
+        let root = &self.env.slots[&local].as_ref().unwrap().ty;
+        let mut ty = if indirect {
+            let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = root else {
+                unreachable!()
+            };
+            inner.as_ref()
+        } else {
+            self.mutable_storage.get(&local).unwrap_or(root)
+        };
+        for index in path {
+            let Ty::Record(record) = ty else {
+                unreachable!()
+            };
+            ty = &record.fields[*index].ty;
+        }
+        ty.clone()
     }
     fn selected(
         &self,
@@ -61,7 +117,7 @@ impl Checker<'_> {
             .and_then(Option::as_ref)
             .ok_or_else(|| Diagnostic::error("E3001", span, "borrow or read after move"))?;
         if indirect {
-            let Ty::SharedRef(inner) = &root.ty else {
+            let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &root.ty else {
                 unreachable!()
             };
             let mut ty = inner.as_ref();
@@ -85,7 +141,7 @@ impl Checker<'_> {
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
                 let mut ty = self.hint(value)?;
-                if let Ty::SharedRef(inner) = ty {
+                if let Ty::SharedRef(inner) | Ty::MutRef(inner) = ty {
                     ty = *inner;
                 }
                 let Ty::Record(record) = ty else {
@@ -108,7 +164,7 @@ impl Checker<'_> {
                 .ok()
                 .map(|v| v.ty),
             ExprKind::Deref(value) => match self.hint(value)? {
-                Ty::SharedRef(inner) => Some(*inner),
+                Ty::SharedRef(inner) | Ty::MutRef(inner) => Some(*inner),
                 _ => None,
             },
             ExprKind::Call { function, .. } => Some(self.signatures[*function].result.clone()),
@@ -168,11 +224,11 @@ impl Checker<'_> {
                 };
                 let selected =
                     self.selected(place.local, &place.path, place.indirect, expr.span)?;
-                if !matches!(selected.ty, Ty::SharedRef(_)) {
+                if !matches!(selected.ty, Ty::SharedRef(_) | Ty::MutRef(_)) {
                     return Err(Diagnostic::error(
                         "E2001",
                         expr.span,
-                        "dereference requires a shared reference",
+                        "dereference requires a reference",
                     ));
                 }
                 if !place.path.is_empty() || place.indirect {
@@ -198,7 +254,7 @@ impl Checker<'_> {
                         Diagnostic::error("E3001", expr.span, "field access after whole-value move")
                     })?;
                 let mut ty = &root.ty;
-                if let Ty::SharedRef(inner) = ty {
+                if let Ty::SharedRef(inner) | Ty::MutRef(inner) = ty {
                     place.indirect = true;
                     ty = inner;
                 }
@@ -226,16 +282,38 @@ impl Checker<'_> {
         }
     }
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
-        if let ExprKind::Borrow(value) = &expr.kind {
+        // Passing an exclusive parameter to another reference parameter creates
+        // a short reborrow. It never copies or transfers the parent descriptor.
+        if let ExprKind::Read { local, .. } = &expr.kind {
+            if matches!(expected, Some(Ty::SharedRef(_) | Ty::MutRef(_)))
+                && self
+                    .env
+                    .slots
+                    .get(local)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|v| matches!(v.ty, Ty::MutRef(_)))
+            {
+                expr.kind = ExprKind::BorrowPlace {
+                    local: *local,
+                    path: Vec::new(),
+                    indirect: true,
+                    mutable: matches!(expected, Some(Ty::MutRef(_))),
+                    base_spans: Vec::new(),
+                };
+            }
+        }
+        if let ExprKind::Borrow(value) | ExprKind::BorrowMut(value) = &expr.kind {
+            let mutable = matches!(expr.kind, ExprKind::BorrowMut(_));
             let place = self.place(value)?.ok_or_else(|| {
                 Diagnostic::unsupported(
                     expr.span,
-                    "temporary borrowing is outside the shared-call subset",
+                    "temporary borrowing is outside the call-reference subset",
                 )
             })?;
             let mut spans = place.spans;
             spans.reverse();
             expr.kind = ExprKind::BorrowPlace {
+                mutable,
                 local: place.local,
                 path: place.path,
                 indirect: place.indirect,
@@ -272,6 +350,7 @@ impl Checker<'_> {
                 local,
                 path,
                 indirect,
+                mutable,
                 ..
             } => {
                 let selected = self.selected(*local, path, *indirect, expr.span)?;
@@ -281,14 +360,43 @@ impl Checker<'_> {
                         "nested and zero-storage borrowing require later lifetime/address rules",
                     ));
                 }
-                if !*indirect && !self.types_only {
-                    self.loans.push((*local, path.clone()));
+                if *mutable {
+                    self.writable(*local, *indirect, expr.span)?;
                 }
-                ValueInfo::new(Ty::SharedRef(Box::new(selected.ty)))
+                self.access(*local, path, *indirect, *mutable, expr.span)?;
+                if !self.types_only {
+                    self.loans.push(Loan {
+                        local: *local,
+                        path: path.clone(),
+                        indirect: *indirect,
+                        exclusive: *mutable,
+                    });
+                }
+                let ty = if *mutable {
+                    self.storage_type(*local, path, *indirect)
+                } else {
+                    selected.ty
+                };
+                ValueInfo::new(if *mutable {
+                    Ty::MutRef(Box::new(ty))
+                } else {
+                    Ty::SharedRef(Box::new(ty))
+                })
             }
             ExprKind::ReadRef { local, path, .. } => {
                 let value = self.selected(*local, path, true, expr.span)?;
+                self.access(*local, path, true, false, expr.span)?;
                 if !value.ty.copyable() && !self.types_only {
+                    if self
+                        .env
+                        .slots
+                        .get(local)
+                        .and_then(Option::as_ref)
+                        .is_some_and(|root| matches!(root.ty, Ty::MutRef(_)))
+                    {
+                        return Err(Diagnostic::unsupported(expr.span,
+                            "moving from an exclusive reference requires borrowed storage summaries and restoration"));
+                    }
                     return Err(Diagnostic::error(
                         "E3005",
                         expr.span,
@@ -297,13 +405,14 @@ impl Checker<'_> {
                 }
                 value
             }
-            ExprKind::Borrow(_) | ExprKind::Deref(_) => unreachable!("checked reference place"),
+            ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
+                unreachable!("checked reference place")
+            }
             ExprKind::ReadPlace {
                 local, path, copy, ..
             } => {
-                if !self.selected(*local, path, false, expr.span)?.ty.copyable() {
-                    self.unlocked(*local, path, expr.span)?;
-                }
+                let moving = !self.selected(*local, path, false, expr.span)?.ty.copyable();
+                self.access(*local, path, false, moving, expr.span)?;
                 let root = self
                     .env
                     .slots
@@ -498,8 +607,8 @@ impl Checker<'_> {
                 }
                 let is_copy = value.ty.copyable();
                 *copy = Some(is_copy);
+                self.access(*local, &[], false, !is_copy, expr.span)?;
                 if !is_copy && !self.types_only {
-                    self.unlocked(*local, &[], expr.span)?;
                     self.env.slots.insert(*local, None);
                 }
                 value
@@ -545,6 +654,21 @@ impl Checker<'_> {
                     .zip(&signature.params)
                     .map(|(arg, param)| self.expr(arg, Some(&param.ty)))
                     .collect::<Result<Vec<_>, _>>()?;
+                for loan in self.loans[loans_before..]
+                    .iter()
+                    .filter(|l| l.exclusive && !l.indirect)
+                {
+                    let root = self
+                        .env
+                        .slots
+                        .get_mut(&loan.local)
+                        .and_then(Option::as_mut)
+                        .expect("borrowed owner");
+                    let mut selected = root.projected(&loan.path).expect("borrowed place");
+                    selected.forget_copy_facts();
+                    root.replace(&loan.path, selected);
+                    root.forget_copy_facts();
+                }
                 self.loans.truncate(loans_before);
                 let mut result = ValueInfo::new(signature.result.clone());
                 for leaf in signature.contract.iter().filter(|_| !self.types_only) {
@@ -686,6 +810,23 @@ impl Checker<'_> {
         Ok(normal)
     }
     fn stmt(&mut self, stmt: &mut Stmt) -> Result<bool, Diagnostic> {
+        if let StmtKind::AssignPlace { target, value } = &stmt.kind {
+            let place = self.place(target)?.ok_or_else(|| {
+                Diagnostic::unsupported(
+                    target.span,
+                    "assignment requires a local, field or reference place",
+                )
+            })?;
+            let mut spans = place.spans;
+            spans.reverse();
+            stmt.kind = StmtKind::Store {
+                local: place.local,
+                path: place.path,
+                indirect: place.indirect,
+                base_spans: spans,
+                value: value.clone(),
+            };
+        }
         match &mut stmt.kind {
             StmtKind::Let {
                 name,
@@ -702,14 +843,11 @@ impl Checker<'_> {
                     ));
                 }
                 if *mutable && name != "_" {
-                    if !value.ty.copyable() || !value.ty.droppable() {
-                        return Err(Diagnostic::unsupported(
-                            stmt.span,
-                            "mutable owning values require the later place/borrow implementation",
-                        ));
-                    }
-                    value = ValueInfo::new(value.ty.widened());
-                    self.mutable_storage.insert(*local, value.ty.clone());
+                    self.mutable_storage.insert(*local, value.ty.widened());
+                    // Loop headers track resource shape, not mutable Copy
+                    // payload tags. Preserve resource facts while normalizing
+                    // the data part to the fixed storage type.
+                    value.forget_copy_facts();
                 }
                 if name == "_" {
                     self.drop_value(&value, stmt.span, "discard binding")?;
@@ -721,15 +859,55 @@ impl Checker<'_> {
                 let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
                     Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
                 })?;
+                if !storage.copyable() {
+                    return Err(Diagnostic::unsupported(
+                        stmt.span,
+                        "non-Copy replacement requires owned storage summaries",
+                    ));
+                }
                 self.expr(value, Some(&storage))?;
-                self.unlocked(*local, &[], stmt.span)?;
+                self.access(*local, &[], false, true, stmt.span)?;
                 if let Some(old) = self.env.slots.get(local).and_then(Option::as_ref) {
                     self.drop_value(old, stmt.span, "old assignment value")?;
                 }
                 let replacement = ValueInfo::new(storage);
                 self.env.slots.insert(*local, Some(replacement));
             }
-            StmtKind::AssignName { .. } => unreachable!("resolved assignment"),
+            StmtKind::Store {
+                local,
+                path,
+                indirect,
+                value,
+                ..
+            } => {
+                self.selected(*local, path, *indirect, stmt.span)?;
+                self.writable(*local, *indirect, stmt.span)?;
+                let storage = self.storage_type(*local, path, *indirect);
+                if !storage.copyable() {
+                    return Err(Diagnostic::unsupported(
+                        stmt.span,
+                        "non-Copy replacement requires owned storage summaries",
+                    ));
+                }
+                self.expr(value, Some(&storage))?;
+                // RHS evaluation can move a non-Copy ancestor while computing
+                // a Copy replacement; the target must still exist afterwards.
+                self.selected(*local, path, *indirect, stmt.span)?;
+                self.access(*local, path, *indirect, true, stmt.span)?;
+                if !*indirect {
+                    let root = self
+                        .env
+                        .slots
+                        .get_mut(local)
+                        .and_then(Option::as_mut)
+                        .unwrap();
+                    root.replace(path, ValueInfo::new(storage.widened()));
+                    root.forget_copy_facts();
+                }
+            }
+            StmtKind::AssignName { .. } | StmtKind::AssignPlace { .. } => {
+                unreachable!("resolved assignment")
+            }
             StmtKind::If {
                 condition,
                 then_body,

@@ -105,3 +105,11 @@ D011 / v0.4.7 已明确固定路径的 ensures ownership 摘要；检查器现�
 check_prog = ownership_check_prog && storage_checked，但 core_checked_reachable 的证明仅使用 typed_prog。guard_flow 有局部静态转移定理及裁决反例；review_elem_replace_runs 又证明其中一个被加强规则拒绝的换票程序在原始机器正常配平返回。因此不能把“检查器拒绝”直接报告为“该规则已由机器安全定理证明必要”。完整借用期间的固定存储语义要新增观察者不变量，不能用另一个 MFault 例子代替。
 
 形式化说明与 roadmap 已将 L21 的这部分标为裁决一致性，保留规则和现有回归；CoreDMA 的覆盖也明确限于销毁门控，不含具体槽位复用安全。本次没有修改模型、弱化检查器或新增已完成证明的声明。
+
+## I014：可变调用须失效 Copy 事实并保留资源状态
+
+状态：R07 实现与专项验收已接通，[统一验收](../build/verification/b758e8c4e9d44befb7486a679ab84c86/report.json)八项门槛全部通过，含 190 项 Rust 测试与实际本机执行。
+
+带 Ticket 的 Cursor 可在调用前保存 pending = Some(7)，经 &mut Cursor 调用后变为 None。若只保留 D018 的借用锁而沿用调用前 Copy 载荷事实，match 会把实际需要的 None 臂标为不可达，形成误编译。调用后须失效可能改变的 Copy 数据事实；声明可变局部时也归一这部分状态，使循环头比较资源形状而不依赖可变 Copy 标签；显式默认字段与惰性默认字段也须归一，避免仅写入一个整数子字段就改变抽象状态的表示。否则在带票游标中循环更新 Copy Option 会被 E3003 误拒绝；补充探针已复现并加入回归。清空整个 Cursor 状态又会丢失原资源身份或把未改动的 Option<Ticket> 已知 None 变成虚构义务，因此只递归失效 Copy 部分。
+
+另一个赋值反例是 owner.field = wipe(owner)：右侧可合法核销并移走整个宿主。位置计算不能只在右侧求值前验证；写入前要再次检查目标存活并拒绝失效位置。固定 Copy 更新仍保留非 Copy 字段、部分移动和核销义务。见[独占引用验收](../bootstrap/tests/exclusive_references.rs)与 [D019](design-discussions.md#d019)；尚未从这些执行回归得到共享存储的源码模拟证明。

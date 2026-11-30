@@ -52,7 +52,7 @@ impl Emitter<'_> {
     // Keep checked source types distinct from capability-erased physical types.
     // Sharing one helper per type avoids expanding shared record DAGs.
     fn check_name(&mut self, ty: &Ty) -> Option<String> {
-        if ty.copyable() && !matches!(ty, Ty::SharedRef(_)) {
+        if ty.copyable() && !matches!(ty, Ty::SharedRef(_) | Ty::MutRef(_)) {
             return None;
         }
         if let Some(id) = self.cap_checks.iter().position(|(known, _)| known == ty) {
@@ -62,10 +62,10 @@ impl Emitter<'_> {
         self.cap_checks.push((ty.clone(), String::new()));
         let mut body = String::new();
         match ty {
-            Ty::SharedRef(inner) => {
+            Ty::SharedRef(inner) | Ty::MutRef(inner) => {
                 writeln!(
                     body,
-                    "if (!value) cp_fail(ctx, line, column, \"E4003\", \"null shared reference\");"
+                    "if (!value) cp_fail(ctx, line, column, \"E4003\", \"null reference\");"
                 )
                 .unwrap();
                 if let Ty::Resource(name, caps) = inner.as_ref() {
@@ -193,12 +193,15 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
-            ExprKind::Borrow(_) | ExprKind::Deref(_) => unreachable!("checked reference places"),
+            ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
+                unreachable!("checked reference places")
+            }
             ExprKind::BorrowPlace {
                 local,
                 path,
                 indirect,
                 base_spans,
+                ..
             } => {
                 for span in base_spans {
                     self.tick(*span);
@@ -383,7 +386,32 @@ impl Emitter<'_> {
         for stmt in body {
             self.tick(stmt.span);
             let normal = match &stmt.kind {
-                StmtKind::AssignName { .. } => unreachable!(),
+                StmtKind::AssignName { .. } | StmtKind::AssignPlace { .. } => unreachable!(),
+                StmtKind::Store {
+                    local,
+                    path,
+                    indirect,
+                    base_spans,
+                    value,
+                } => {
+                    let value = self.expression(value);
+                    for span in base_spans {
+                        self.tick(*span);
+                    }
+                    if let Some(value) = value {
+                        let base = if *indirect {
+                            format!("(*v{local})")
+                        } else {
+                            format!("v{local}")
+                        };
+                        let suffix = path
+                            .iter()
+                            .map(|index| format!(".f{index}"))
+                            .collect::<String>();
+                        self.line(format!("{base}{suffix} = {value};"));
+                    }
+                    true
+                }
                 StmtKind::Assign { local, value } => {
                     if let Some(value) = self.expression(value) {
                         self.line(format!("v{local} = {value};"));

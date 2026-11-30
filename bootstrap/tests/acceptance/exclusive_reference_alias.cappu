@@ -1,0 +1,5 @@
+fn observe(p: &mut usize, previous: usize) {}
+fn main() {
+    let mut position: usize = 1;
+    observe(&mut position, position);
+}

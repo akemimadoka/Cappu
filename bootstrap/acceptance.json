@@ -902,6 +902,56 @@
       "source": "bootstrap/tests/acceptance/shared_reference_escape.cappu",
       "decision": "unsupported",
       "diagnostic": "E0002"
+    },
+    {
+      "name": "exclusive_references",
+      "source": "bootstrap/examples/exclusive_references.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 7,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "exclusive_reference_alias",
+      "source": "bootstrap/tests/acceptance/exclusive_reference_alias.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3006"
+    },
+    {
+      "name": "exclusive_reference_transfer",
+      "source": "bootstrap/tests/acceptance/exclusive_reference_transfer.cappu",
+      "decision": "unsupported",
+      "diagnostic": "E0002"
     }
   ]
 }

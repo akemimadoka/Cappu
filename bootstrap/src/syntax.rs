@@ -46,6 +46,7 @@ pub enum Ty {
     Int(IntTy),
     Resource(String, BTreeSet<String>),
     SharedRef(Box<Ty>),
+    MutRef(Box<Ty>),
     Record(Arc<RecordTy>),
     Option(Box<Ty>, Cases),
 }
@@ -53,7 +54,7 @@ pub enum Ty {
 impl Ty {
     pub fn contains_reference(&self) -> bool {
         match self {
-            Self::SharedRef(_) => true,
+            Self::SharedRef(_) | Self::MutRef(_) => true,
             Self::Option(inner, _) => inner.contains_reference(),
             // Reference-bearing records are rejected before shape expansion.
             _ => false,
@@ -72,6 +73,7 @@ impl Ty {
     pub fn copyable(&self) -> bool {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) => true,
+            Self::MutRef(_) => false,
             Self::Record(record) => record.copyable,
             Self::Option(t, _) => t.copyable(),
             _ => false,
@@ -79,7 +81,7 @@ impl Ty {
     }
     pub fn droppable(&self) -> bool {
         match self {
-            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) => true,
+            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => true,
             Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
@@ -87,7 +89,7 @@ impl Ty {
     }
     pub fn has_linear(&self) -> bool {
         match self {
-            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) => false,
+            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => false,
             Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
@@ -100,12 +102,15 @@ impl Ty {
             (Self::Record(a), Self::Record(b)) => a.id == b.id,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
             (Self::SharedRef(a), Self::SharedRef(b)) => a.same_shape(b),
+            (Self::MutRef(a), Self::MutRef(b)) => a.same_shape(b),
             (Self::Option(a, _), Self::Option(b, _)) => a.same_shape(b),
             _ => false,
         }
     }
     pub fn fits(&self, expected: &Self) -> bool {
-        if let (Self::SharedRef(actual), Self::SharedRef(required)) = (self, expected) {
+        if let (Self::SharedRef(actual) | Self::MutRef(actual), Self::SharedRef(required))
+        | (Self::MutRef(actual), Self::MutRef(required)) = (self, expected)
+        {
             return match (actual.as_ref(), required.as_ref()) {
                 (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && cb.is_subset(ca),
                 _ => actual.fits(required),
@@ -125,6 +130,7 @@ impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::SharedRef(inner) => write!(f, "&{inner}"),
+            Self::MutRef(inner) => write!(f, "&mut {inner}"),
             Self::Unit => write!(f, "void"),
             Self::Bool => write!(f, "bool"),
             Self::Int(kind) => write!(f, "{kind}"),
@@ -249,6 +255,17 @@ pub enum StmtKind {
         local: usize,
         value: Expr,
     },
+    AssignPlace {
+        target: Expr,
+        value: Expr,
+    },
+    Store {
+        local: usize,
+        path: Vec<usize>,
+        indirect: bool,
+        base_spans: Vec<Span>,
+        value: Expr,
+    },
     If {
         condition: Expr,
         then_body: Block,
@@ -291,8 +308,10 @@ pub struct Expr {
 #[derive(Clone, Debug)]
 pub enum ExprKind {
     Borrow(Box<Expr>),
+    BorrowMut(Box<Expr>),
     Deref(Box<Expr>),
     BorrowPlace {
+        mutable: bool,
         local: usize,
         path: Vec<usize>,
         indirect: bool,
@@ -616,12 +635,19 @@ impl Parser {
         }
         let mut consumed = BTreeSet::new();
         let ty = if self.take("&") {
-            if self.is("mut") || self.is("(") || self.is(".") {
-                return Err(Diagnostic::unsupported(self.token().span,
-                    "mutable, explicit-origin and row references are outside the shared-call subset"));
+            let mutable = self.take("mut");
+            if self.is("(") || self.is(".") {
+                return Err(Diagnostic::unsupported(
+                    self.token().span,
+                    "explicit-origin and row references are outside the call-reference subset",
+                ));
             }
             let (inner, _) = self.ty(false)?;
-            Ty::SharedRef(Box::new(inner))
+            if mutable {
+                Ty::MutRef(Box::new(inner))
+            } else {
+                Ty::SharedRef(Box::new(inner))
+            }
         } else if self.take("&&") {
             return Err(Diagnostic::unsupported(
                 self.token().span,
@@ -812,15 +838,14 @@ impl Parser {
             }
             let value = self.expr()?;
             if self.take("=") {
-                let ExprKind::Name(name) = value.kind else {
-                    return Err(Diagnostic::unsupported(
-                        value.span,
-                        "only local assignment is implemented",
-                    ));
-                };
+                let target = value;
                 let value = self.expr()?;
                 self.expect(";")?;
-                StmtKind::AssignName { name, value }
+                if let ExprKind::Name(name) = target.kind {
+                    StmtKind::AssignName { name, value }
+                } else {
+                    StmtKind::AssignPlace { target, value }
+                }
             } else {
                 self.expect(";")?;
                 StmtKind::Eval(value)
@@ -945,13 +970,10 @@ impl Parser {
         let mut operators = Vec::new();
         while ["-", "!", "&", "*"].contains(&self.token().text.as_str()) {
             let span = self.token().span;
-            let op = self.token().text.clone();
+            let mut op = self.token().text.clone();
             self.at += 1;
-            if op == "&" && self.is("mut") {
-                return Err(Diagnostic::unsupported(
-                    span,
-                    "mutable borrowing is outside the shared-call subset",
-                ));
+            if op == "&" && self.take("mut") {
+                op = "&mut".into();
             }
             operators.push((op, span));
             if operators.len() > 128 {
@@ -984,10 +1006,12 @@ impl Parser {
             }
         }
         for (op, span) in operators.into_iter().rev() {
-            if op == "&" || op == "*" {
+            if op == "&" || op == "&mut" || op == "*" {
                 value = Expr {
                     kind: if op == "&" {
                         ExprKind::Borrow(Box::new(value))
+                    } else if op == "&mut" {
+                        ExprKind::BorrowMut(Box::new(value))
                     } else {
                         ExprKind::Deref(Box::new(value))
                     },

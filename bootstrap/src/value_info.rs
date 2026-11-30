@@ -167,6 +167,53 @@ impl ValueInfo {
         };
         self.field(*index)?.projected(tail)
     }
+    pub fn replace(&mut self, path: &[usize], value: Self) {
+        let Some((index, tail)) = path.split_first() else {
+            *self = value;
+            return;
+        };
+        let mut field = self.field(*index).expect("initialized update path");
+        field.replace(tail, value);
+        if !matches!(self.content, Content::Fields(_)) {
+            self.content = Content::Fields(BTreeMap::new());
+        }
+        let Content::Fields(fields) = &mut self.content else {
+            unreachable!()
+        };
+        fields.insert(*index, Some(field));
+    }
+    /// A mutable call may change Copy data, but cannot erase the identity or
+    /// known absence of resource-bearing fields in this fixed-storage subset.
+    pub fn forget_copy_facts(&mut self) {
+        if self.ty.copyable() {
+            *self = Self::new(self.ty.widened());
+        } else {
+            match &mut self.content {
+                Content::Fields(fields) => {
+                    for field in fields.values_mut().flatten() {
+                        field.forget_copy_facts();
+                    }
+                    let Ty::Record(record) = &self.ty else {
+                        unreachable!()
+                    };
+                    // Explicit default fields and lazy defaults denote the
+                    // same storage state. Keep moved slots, resource origins
+                    // and known optional payloads, but canonicalize defaults
+                    // so a Copy field store does not change a loop's shape.
+                    fields.retain(|index, field| {
+                        field.as_ref().is_none_or(|field| {
+                            *field != Self::new(record.fields[*index].ty.clone())
+                        })
+                    });
+                    if fields.is_empty() {
+                        self.content = Content::Declared;
+                    }
+                }
+                Content::Payload(payload) => payload.forget_copy_facts(),
+                Content::Declared => {}
+            }
+        }
+    }
     /// Remove only the selected member. Ancestors and siblings remain owned.
     pub fn take(&mut self, path: &[usize]) -> Option<Self> {
         let (index, tail) = path.split_first()?;
