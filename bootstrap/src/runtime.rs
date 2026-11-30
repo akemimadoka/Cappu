@@ -630,6 +630,8 @@ impl<'a> Vm<'a> {
         let mut frames: Vec<Frame> = Vec::new();
         let mut next_frame = 0usize;
         let mut temporaries = Vec::new();
+        let mut cleanup_depth = 0;
+        let mut call_depth = 0;
         while let Some(task) = tasks.pop() {
             match task {
                 Task::Eval(expr) => {
@@ -1006,6 +1008,14 @@ impl<'a> Vm<'a> {
                                         "cleanup has no enabled destructor instance",
                                     )
                                 })?;
+                            if cleanup_depth == crate::destruction::CLEANUP_DEPTH_LIMIT {
+                                return Err(Diagnostic::runtime(
+                                    "E4005",
+                                    span,
+                                    "destructor depth limit exceeded",
+                                ));
+                            }
+                            cleanup_depth += 1;
                             let owner = next_frame;
                             next_frame = next_frame.checked_add(1).ok_or_else(|| {
                                 Diagnostic::runtime(
@@ -1046,6 +1056,7 @@ impl<'a> Vm<'a> {
                     (_, value) => self.discard(value, span)?,
                 },
                 Task::AfterDestructor(ty, span) => {
+                    cleanup_depth -= 1;
                     let result = values.pop().unwrap();
                     debug_assert_eq!(result, Value::Unit);
                     let mut owner = frames.pop().unwrap();
@@ -1107,6 +1118,16 @@ impl<'a> Vm<'a> {
                 Task::Invoke(function, span) => {
                     self.tick(span)?;
                     let signature = &program.functions[function];
+                    if signature.body.is_some()
+                        && call_depth == crate::destruction::CALL_DEPTH_LIMIT
+                    {
+                        return Err(Diagnostic::runtime(
+                            "E4005",
+                            span,
+                            "source call depth limit exceeded",
+                        ));
+                    }
+
                     let base = values
                         .len()
                         .checked_sub(signature.params.len())
@@ -1175,6 +1196,7 @@ impl<'a> Vm<'a> {
                         reference
                     });
                     if let Some(body) = &signature.body {
+                        call_depth += 1;
                         let mut slots = vec![None; signature.locals.len()];
                         for (param, value) in signature.params.iter().zip(args) {
                             slots[param.local] = Some(value);
@@ -1215,6 +1237,7 @@ impl<'a> Vm<'a> {
                     }
                 }
                 Task::FinishReturn(mut result) => {
+                    call_depth -= 1;
                     let frame = frames.pop().unwrap();
                     if matches!(program.functions[frame.function].result, Ty::SharedRef(_)) {
                         let Value::Reference { mutable, .. } = &mut result else {

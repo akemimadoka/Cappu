@@ -11,16 +11,8 @@ fn rejects(source: &str, code: &str) {
     );
     assert_eq!(error.code, code, "{source}: {error:?}");
 }
-fn checked_boundary(source: &str) {
-    let program = compile(source).unwrap();
-    let error = program
-        .emit_c11("main", &BTreeMap::new(), "destructor.cappu")
-        .unwrap_err();
-    assert_eq!(error.category, Category::Unsupported, "{source}: {error:?}");
-    assert!(
-        error.message.contains("C11 destructor cleanup"),
-        "{source}: {error:?}"
-    );
+fn accepts(source: &str) {
+    compile(source).unwrap();
 }
 #[test]
 fn declaration_shape_uniqueness_and_type_conditions_are_checked() {
@@ -101,22 +93,22 @@ fn unused_and_unreachable_destructor_bodies_have_ordinary_type_checks() {
     rejects("class C<T>{value:T,drop(&mut self) where T:Copy {let bad:usize=self.value+1;}} fn main(){}","E2001");
 }
 #[test]
-fn refined_bounds_and_shadowed_owner_names_reach_the_cleanup_boundary() {
-    checked_boundary("class Guard<T>{value:T,drop(&mut self) where T:allow drop{}} fn main(){let g=Guard::<usize>{value:1};}");
-    checked_boundary("fn copy<T:Copy>(x:T)->T{return x;} class C<T:Copy,U:allow drop>{left:T,right:U,drop(&mut self) where T:allow drop && U:Copy {let v=copy(self.left);let w=copy(self.right);}} fn main(){}");
-    checked_boundary("class C<C>{value:C,drop(&mut self) where C:Copy {let a=self.value;let b=self.value;}} fn main(){let x=C::<usize>{value:3};}");
-    checked_boundary(&format!("{RESOURCE} class Marker<T>{{tag:usize,drop(&mut self){{}}}} fn main(){{let m=Marker::<Ticket +Live>{{tag:1}};}}"));
+fn refined_bounds_and_shadowed_owner_names_compile() {
+    accepts("class Guard<T>{value:T,drop(&mut self) where T:allow drop{}} fn main(){let g=Guard::<usize>{value:1};}");
+    accepts("fn copy<T:Copy>(x:T)->T{return x;} class C<T:Copy,U:allow drop>{left:T,right:U,drop(&mut self) where T:allow drop && U:Copy {let v=copy(self.left);let w=copy(self.right);}} fn main(){}");
+    accepts("class C<C>{value:C,drop(&mut self) where C:Copy {let a=self.value;let b=self.value;}} fn main(){let x=C::<usize>{value:3};}");
+    accepts(&format!("{RESOURCE} class Marker<T>{{tag:usize,drop(&mut self){{}}}} fn main(){{let m=Marker::<Ticket +Live>{{tag:1}};}}"));
 }
 #[test]
 fn whole_moves_copy_projections_and_atomic_replacements_remain_legal() {
-    checked_boundary("class C{tag:usize,drop(&mut self){}} fn pass(x:C)->C{return x;} fn make()->C{return C{tag:1};} fn main()->usize{let x=pass(make());let tag=make().tag;return x.tag+tag;}");
-    checked_boundary("class Item{tag:usize,drop(&mut self){}} struct Outer{value:Item} fn take(x:Outer)->Item{return x.value;} fn main(){}");
-    checked_boundary("class C{tag:usize,drop(&mut self){}} fn exchange(p:&mut C,x:C)->C{return replace(p,x);} fn main(){let mut c=C{tag:1};let old=exchange(&mut c,C{tag:2});}");
-    checked_boundary("class Zero{drop(&mut self){}} fn main(){let z=Zero{};}");
-    checked_boundary("class Item{tag:usize,drop(&mut self){}} class C{value:Item,drop(&mut self){let old=replace(&mut self.value,Item{tag:9});}} fn main(){}");
+    accepts("class C{tag:usize,drop(&mut self){}} fn pass(x:C)->C{return x;} fn make()->C{return C{tag:1};} fn main()->usize{let x=pass(make());let tag=make().tag;return x.tag+tag;}");
+    accepts("class Item{tag:usize,drop(&mut self){}} struct Outer{value:Item} fn take(x:Outer)->Item{return x.value;} fn main(){}");
+    accepts("class C{tag:usize,drop(&mut self){}} fn exchange(p:&mut C,x:C)->C{return replace(p,x);} fn main(){let mut c=C{tag:1};let old=exchange(&mut c,C{tag:2});}");
+    accepts("class Zero{drop(&mut self){}} fn main(){let z=Zero{};}");
+    accepts("class Item{tag:usize,drop(&mut self){}} class C{value:Item,drop(&mut self){let old=replace(&mut self.value,Item{tag:9});}} fn main(){}");
 }
 #[test]
-fn planned_invalid_cases_are_rejected_and_native_lowering_is_gated() {
+fn planned_invalid_cases_are_rejected_and_both_proof_profiles_exclude_destructors() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/planned/destruction");
     for (file, code) in [
         ("partial_custom", "E3012"),
@@ -135,7 +127,7 @@ fn planned_invalid_cases_are_rejected_and_native_lowering_is_gated() {
         "conditional_enabled",
         "zero_storage",
     ] {
-        checked_boundary(&std::fs::read_to_string(root.join(format!("{file}.cappu"))).unwrap());
+        accepts(&std::fs::read_to_string(root.join(format!("{file}.cappu"))).unwrap());
     }
     let source = "class C{tag:usize,drop(&mut self){}} fn main(){}";
     for result in [

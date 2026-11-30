@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "implementation_status": "partial_vm",
-  "scope": "D04-D06 have fixed static rejection checks. D01-D03, D07-D09 and D12-D14 execute in Rust interpreter tests. Native destructor execution and D10-D11 invariant checks remain planned.",
-  "observer": "The explicit interpreter test binding HostOp::Observe for fn(usize) -> void records events, including events before a Trap.",
+  "implementation_status": "partial_native",
+  "scope": "D04-D06 have fixed static rejection checks. D01-D03, D07-D09 and D12-D14 execute with interpreter/native event parity. D10-D11 invariant checks remain planned.",
+  "observer": "The explicit observe binding for fn(usize) -> void records events, including events before a Trap. CLI and native programs report observation lines on stderr.",
   "cases": [
     {
       "id": "D01",
       "name": "scope_order",
       "litmus": "L67",
       "source": "bootstrap/tests/planned/destruction/scope_order.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "returned",
@@ -28,7 +28,7 @@
       "name": "return_parameters",
       "litmus": "L67",
       "source": "bootstrap/tests/planned/destruction/return_parameters.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "returned",
@@ -45,7 +45,7 @@
       "name": "partial_struct",
       "litmus": "L68",
       "source": "bootstrap/tests/planned/destruction/partial_struct.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "returned",
@@ -94,7 +94,7 @@
       "name": "trap_expression",
       "litmus": "L69",
       "source": "bootstrap/tests/planned/destruction/trap_expression.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "trap",
@@ -107,7 +107,7 @@
       "name": "trap_destructor",
       "litmus": "L69",
       "source": "bootstrap/tests/planned/destruction/trap_destructor.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "trap",
@@ -122,7 +122,7 @@
       "name": "temporaries_assignment",
       "litmus": "L67",
       "source": "bootstrap/tests/planned/destruction/temporaries_assignment.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "returned",
@@ -165,7 +165,7 @@
       "name": "zero_storage",
       "litmus": "L71",
       "source": "bootstrap/tests/planned/destruction/zero_storage.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "returned",
@@ -180,7 +180,7 @@
       "name": "variant_decomposition",
       "litmus": "L68",
       "source": "bootstrap/tests/planned/destruction/variant_decomposition.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "returned",
@@ -195,7 +195,7 @@
       "name": "conditional_enabled",
       "litmus": "L66",
       "source": "bootstrap/tests/planned/destruction/conditional_enabled.cappu",
-      "implementation_status": "vm_checked",
+      "implementation_status": "native_checked",
       "expected": {
         "decision": "accepted",
         "outcome": "returned",

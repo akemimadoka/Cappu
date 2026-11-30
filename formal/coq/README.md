@@ -307,3 +307,5 @@ R06 新增 [直接拥有源码函数层](../../docs/bootstrap-call-proofs.md)，
 Rust 的[析构入口检查](../../docs/bootstrap-destruction.md#入口检查的当前实现)现已包含条件资格与部分移动拒绝，但有效析构源码仍报告清理 lowering 不支持，两份源码 profile 也未扩展。本轮没有修改 Coq 理论；静态反例通过不证明 L66–L71 的清理执行、来源、Trap 或实际释放。
 
 解释器已执行一组 D025 清理轨迹。两份 Coq 源码 profile 仍排除这些析构形式，清理调度、析构 Trap 与实际分配清理的源码模拟仍待建立。
+
+C11 和解释器已对照执行 D025 的受支持清理轨迹。新增固定析构示例在两份源码 profile 中均列为超出证明范围，当前清理执行、析构 Trap 和实际释放均未机械化。[析构证据](../../docs/bootstrap-destruction.md)

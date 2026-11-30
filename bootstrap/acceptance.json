@@ -1491,6 +1491,58 @@
           }
         }
       ]
+    },
+    {
+      "name": "deterministic_destruction",
+      "source": "bootstrap/examples/destruction.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue_outer": "issue",
+        "issue_inner": "issue",
+        "release_outer": "consume",
+        "release_inner": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [
+              {
+                "id": 0,
+                "type": "OuterTicket",
+                "capabilities": [
+                  "Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "InnerTicket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0,
+              1
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              },
+              {
+                "resource": 1,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

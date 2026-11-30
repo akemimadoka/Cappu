@@ -18,7 +18,7 @@ typedef struct { size_t resource, capability; } cp_cap_event;
 typedef struct {
     const char *source;
     const char *choices;
-    size_t choices_used, fuel;
+    size_t choices_used, fuel, cleanup_depth, call_depth;
     cp_record *issued;
     size_t *consumed;
     size_t count, capacity, consumed_count;

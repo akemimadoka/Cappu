@@ -9,11 +9,11 @@ use std::{env, fs, path::PathBuf, process::ExitCode};
 const USAGE: &str = "Cappu bootstrap (M0 + M1 data/control)\n\
 Usage: cappu check <file.cappu>\n\
        cappu emit-ir <file.cappu>\n\
-       cappu emit-c <file.cappu> [--entry main] [--bind name=issue|consume|unit]\n\
-       cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit] [--cc path] [--cc-arg arg]\n\
-       cappu emit-coq <file.cappu> [--bind name=issue|consume|unit]\n\
+       cappu emit-c <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe]\n\
+       cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit|observe] [--cc path] [--cc-arg arg]\n\
+       cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
-       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit] [--choices 01...] [--fuel N]";
+       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N]";
 
 fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
     eprintln!(
@@ -111,6 +111,7 @@ fn run() -> Result<ExitCode, String> {
                     "issue" => HostOp::Issue,
                     "consume" => HostOp::Consume,
                     "unit" => HostOp::Unit,
+                    "observe" => HostOp::Observe,
                     _ => return Err(format!("unknown host operation '{op}'")),
                 };
                 if name.is_empty() || config.bindings.insert(name.to_owned(), op).is_some() {
@@ -172,10 +173,17 @@ fn run() -> Result<ExitCode, String> {
                 Err(error) => return Ok(report(path, &source, &error)),
             }
         }
-        "run" => match program.run(&entry, config) {
-            Ok(outcome) => println!("{}", outcome.to_json()),
-            Err(error) => return Ok(report(path, &source, &error)),
-        },
+        "run" => {
+            let mut observations = Vec::new();
+            let result = program.run_with_observations(&entry, config, &mut observations);
+            for tag in observations {
+                eprintln!("observe[{tag}]");
+            }
+            match result {
+                Ok(outcome) => println!("{}", outcome.to_json()),
+                Err(error) => return Ok(report(path, &source, &error)),
+            }
+        }
         _ => unreachable!(),
     }
     Ok(ExitCode::SUCCESS)

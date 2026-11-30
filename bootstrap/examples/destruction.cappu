@@ -1,0 +1,20 @@
+linear concept Live {}
+class OuterTicket {}
+class InnerTicket {}
+extern fn issue_outer() -> OuterTicket +Live;
+extern fn issue_inner() -> InnerTicket +Live;
+extern fn release_outer(ticket: OuterTicket ~Live);
+extern fn release_inner(ticket: InnerTicket ~Live);
+
+class Inner {
+    drop(&mut self) { release_inner(issue_inner()); }
+}
+class Outer {
+    child: Inner,
+    drop(&mut self) { release_outer(issue_outer()); }
+}
+fn discard<T: allow drop>(value: T) {}
+fn main() -> usize {
+    discard(Outer { child: Inner {} });
+    return 42;
+}

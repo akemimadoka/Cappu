@@ -1,5 +1,6 @@
 //! Direct, typed C11 lowering for the checked M0 subset.
 use crate::{
+    destruction::{has_custom, CALL_DEPTH_LIMIT},
     ownership::{Path, Step},
     runtime::HostOp,
     scalar::{BinaryOp, IntTy, UnaryOp},
@@ -11,7 +12,9 @@ use std::{
     fmt::Write,
 };
 
+mod cleanup;
 use crate::c11_types::Types;
+use cleanup::Cleanup;
 
 pub(crate) fn quoted(value: &str) -> String {
     let mut out = String::from("\"");
@@ -29,12 +32,14 @@ pub(crate) fn quoted(value: &str) -> String {
 
 struct Emitter<'a> {
     program: &'a Program,
+    checked: &'a CheckedProgram,
     types: Types,
     out: String,
     temporary: usize,
     function: usize,
     cap_names: Vec<String>,
     cap_checks: Vec<(Ty, String)>,
+    cleanup: Cleanup,
 }
 
 impl Emitter<'_> {
@@ -287,10 +292,13 @@ impl Emitter<'_> {
                 local,
                 path,
                 base_spans,
-                ..
+                copy,
             } => {
                 for span in base_spans {
                     self.tick(*span);
+                }
+                if !*copy {
+                    self.mark_moved(*local, path, expr.span);
                 }
                 if !ty.has_storage() {
                     None
@@ -327,6 +335,15 @@ impl Emitter<'_> {
             }
             ExprKind::Field { value, path, .. } => {
                 let base = self.expression(value);
+                let owner = value.checked_ty.as_ref().unwrap();
+                if has_custom(owner) {
+                    self.defer_projection(
+                        owner,
+                        base.as_deref(),
+                        (!ty.copyable()).then_some(path),
+                        expr.span,
+                    );
+                }
                 if !ty.has_storage() {
                     None
                 } else {
@@ -409,15 +426,20 @@ impl Emitter<'_> {
                 };
                 Some(self.temporary(ty, &expression))
             }
-            ExprKind::Read { local, copy } => ty.has_storage().then(|| {
-                let place = format!("v{local}");
-                if *copy == Some(true) {
-                    // Later operands can mutate the local after this read.
-                    self.temporary(ty, &place)
-                } else {
-                    place
+            ExprKind::Read { local, copy } => {
+                if *copy == Some(false) {
+                    self.mark_moved(*local, &[], expr.span);
                 }
-            }),
+                ty.has_storage().then(|| {
+                    let place = format!("v{local}");
+                    if *copy == Some(true) {
+                        // Later operands can mutate the local after this read.
+                        self.temporary(ty, &place)
+                    } else {
+                        place
+                    }
+                })
+            }
             ExprKind::None => {
                 let name = self.types.name(ty);
                 Some(self.temporary(ty, &format!("({name}){{.tag = 0}}")))
@@ -451,6 +473,16 @@ impl Emitter<'_> {
     }
 
     fn block(&mut self, body: &Block) -> bool {
+        let base = self.cleanup.slots.len();
+        let normal = self.statements(body);
+        if normal {
+            self.cleanup_scope(base, false);
+        }
+        self.cleanup.slots.truncate(base);
+        normal
+    }
+
+    fn statements(&mut self, body: &Block) -> bool {
         for stmt in body {
             self.tick(stmt.span);
             let normal = match &stmt.kind {
@@ -462,7 +494,8 @@ impl Emitter<'_> {
                     base_spans,
                     value,
                 } => {
-                    let value = self.expression(value);
+                    let (value, cleanup) = self.full_expression(value);
+                    self.finish_expression(&cleanup);
                     for span in base_spans {
                         self.tick(*span);
                     }
@@ -481,9 +514,14 @@ impl Emitter<'_> {
                     true
                 }
                 StmtKind::Assign { local, value } => {
-                    if let Some(value) = self.expression(value) {
+                    let (value, cleanup) = self.full_expression(value);
+                    self.finish_expression(&cleanup);
+                    let location = format!("{}, {}", stmt.span.line, stmt.span.column);
+                    self.cleanup_local(*local, stmt.span, &location);
+                    if let Some(value) = value {
                         self.line(format!("v{local} = {value};"));
                     }
+                    self.initialize_cleanup(*local, stmt.span, false);
                     true
                 }
                 StmtKind::If {
@@ -491,7 +529,9 @@ impl Emitter<'_> {
                     then_body,
                     else_body,
                 } => {
-                    let value = self.expression(condition).unwrap();
+                    let (value, cleanup) = self.full_expression(condition);
+                    let value = value.unwrap();
+                    self.finish_expression(&cleanup);
                     if let Some(truth) = known_bool(condition) {
                         self.line("{");
                         let normal = self.block(if truth { then_body } else { else_body });
@@ -508,7 +548,9 @@ impl Emitter<'_> {
                 }
                 StmtKind::While { condition, body } => {
                     self.line("for (;;) {");
-                    let value = self.expression(condition).unwrap();
+                    let (value, cleanup) = self.full_expression(condition);
+                    let value = value.unwrap();
+                    self.finish_expression(&cleanup);
                     self.line(format!("if (!{value}) break;"));
                     if known_bool(condition) != Some(false) {
                         self.block(body);
@@ -519,24 +561,39 @@ impl Emitter<'_> {
                 StmtKind::Let {
                     name, local, value, ..
                 } => {
-                    if let Some(value_name) = self.expression(value) {
-                        if name != "_" {
-                            let ty = self.types.name(value.checked_ty.as_ref().unwrap());
+                    let (result, cleanup) = self.full_expression(value);
+                    let ty = value.checked_ty.as_ref().unwrap();
+                    if name == "_" {
+                        self.drop_expression(ty, result.as_deref(), stmt.span);
+                    } else {
+                        if let Some(value_name) = result {
+                            let ty = self.types.name(ty);
                             self.line(format!("{ty} v{local} = {value_name};\n(void)v{local};"));
                         }
+                        self.initialize_cleanup(*local, stmt.span, true);
                     }
+                    self.finish_expression(&cleanup);
                     true
                 }
                 StmtKind::Eval(value) => {
-                    self.expression(value);
+                    let (result, cleanup) = self.full_expression(value);
+                    self.drop_expression(
+                        value.checked_ty.as_ref().unwrap(),
+                        result.as_deref(),
+                        stmt.span,
+                    );
+                    self.finish_expression(&cleanup);
                     true
                 }
                 StmtKind::Return(value) => {
-                    let value = self.expression(value);
+                    let (value, cleanup) = self.full_expression(value);
+                    self.finish_expression(&cleanup);
+                    self.cleanup_scope(0, true);
                     if let Some(value) = &value {
                         self.check_value(&self.program.functions[self.function].result, value);
                     }
                     self.return_contract(value.as_deref());
+                    self.line("--ctx->call_depth;");
                     self.line(match value {
                         Some(value) => format!("return {value};"),
                         None => "return;".into(),
@@ -550,7 +607,8 @@ impl Emitter<'_> {
                     normal
                 }
                 StmtKind::Match { value, arms } => {
-                    let name = self.expression(value).unwrap();
+                    let (name, cleanup) = self.full_expression(value);
+                    let name = name.unwrap();
                     let Ty::Option(inner, cases) = value.checked_ty.as_ref().unwrap() else {
                         unreachable!()
                     };
@@ -569,7 +627,9 @@ impl Emitter<'_> {
                         if let Some(arm) = arm.filter(|arm| {
                             arm.reachable && if some { cases.some() } else { cases.none() }
                         }) {
+                            let base = self.cleanup.slots.len();
                             if some {
+                                let payload = format!("{name}.payload.some");
                                 if let Pattern::Some {
                                     name: Some(_),
                                     local,
@@ -578,12 +638,21 @@ impl Emitter<'_> {
                                     if inner.has_storage() {
                                         let ty = self.types.name(inner);
                                         self.line(format!(
-                                            "{ty} v{local} = {name}.payload.some;\n(void)v{local};"
+                                            "{ty} v{local} = {payload};\n(void)v{local};"
                                         ));
                                     }
+                                    self.initialize_cleanup(*local, arm.span, true);
+                                } else {
+                                    self.drop_expression(inner, Some(&payload), arm.span);
                                 }
                             }
-                            normal |= self.block(&arm.body);
+                            self.finish_expression(&cleanup);
+                            let arm_normal = self.block(&arm.body);
+                            if arm_normal {
+                                self.cleanup_scope(base, false);
+                            }
+                            self.cleanup.slots.truncate(base);
+                            normal |= arm_normal;
                         } else {
                             self.line("cp_fail(ctx, 1, 1, \"E4003\", \"reached a statically impossible match arm\");");
                         }
@@ -617,7 +686,10 @@ impl Emitter<'_> {
         let function = &self.program.functions[id];
         match op {
             HostOp::Unit => self.line("return;"),
-            HostOp::Observe => unreachable!("observer rejected before native lowering"),
+            HostOp::Observe => self.line(format!(
+                "fprintf(stderr, \"observe[%zu]\\n\", v{});\nreturn;",
+                function.params[0].local
+            )),
             HostOp::Consume => {
                 self.line(format!(
                     "cp_consume(ctx, v{}.id, {}, line, column);",
@@ -690,13 +762,6 @@ impl CheckedProgram {
         bindings: &BTreeMap<String, HostOp>,
         source_name: &str,
     ) -> Result<String, Diagnostic> {
-        crate::destruction::require_native_cleanup(&self.program)?;
-        if bindings.values().any(|op| *op == HostOp::Observe) {
-            return Err(Diagnostic::unsupported(
-                Span::default(),
-                "test observer not yet supported by C11",
-            ));
-        }
         crate::runtime::validate_bindings(&self.program, bindings)?;
         let entry_id = self
             .program
@@ -720,11 +785,13 @@ impl CheckedProgram {
         }
         let mut emitter = Emitter {
             program: &self.program,
+            checked: self,
             types: Types::default(),
             out: String::new(),
             temporary: 0,
             function: 0,
             cap_checks: Vec::new(),
+            cleanup: Cleanup::default(),
             cap_names: self
                 .program
                 .types
@@ -739,11 +806,17 @@ impl CheckedProgram {
             let signature = emitter.signature(id);
             emitter.line(format!("{signature};"));
         }
+        let cleanup_prototypes = emitter.out.len();
         for (id, function) in self.program.functions.iter().enumerate() {
             emitter.function = id;
+            emitter.cleanup.slots.clear();
             emitter.line(format!("\n/* Cappu function {} */", function.name));
             let signature = emitter.signature(id);
             emitter.line(format!("{signature} {{\ncp_tick(ctx, line, column);"));
+            if function.body.is_some() {
+                emitter.line(format!("if (ctx->call_depth == {CALL_DEPTH_LIMIT}) cp_fail(ctx, line, column, \"E4005\", \"source call depth limit exceeded\");\n++ctx->call_depth;"));
+            }
+
             for param in &function.params {
                 emitter.check_value(&param.ty, &format!("v{}", param.local));
                 if param.ty.has_storage() {
@@ -774,6 +847,9 @@ impl CheckedProgram {
                 emitter.line(format!("int cp_in_present{index} = {present};\nsize_t cp_in_id{index} = 0;\nif (cp_in_present{index}) cp_in_id{index} = {input}.id;\n(void)cp_in_id{index};"));
             }
             if let Some(body) = &function.body {
+                for param in &function.params {
+                    emitter.initialize_cleanup(param.local, param.span, true);
+                }
                 emitter.block(body);
             } else {
                 emitter.host(id, bindings[&function.name]);
@@ -782,6 +858,7 @@ impl CheckedProgram {
                 "cp_fail(ctx, line, column, \"E4003\", \"checked function did not return\");\n}",
             );
         }
+        emitter.emit_cleanup_helpers(cleanup_prototypes)?;
         emitter.line("\nint main(int argc, char **argv) {");
         emitter.line(format!("cp_context storage = {{.source = {}, .choices = \"\", .fuel = 100000}};\ncp_context *ctx = &storage;\ncp_arguments(ctx, argc, argv);", quoted(source_name)));
         let call = format!(

@@ -69,16 +69,8 @@ pub(crate) fn partial_move(
     Ok(())
 }
 
-/// Native execution is gated until its lowering uses the same cleanup rules.
-pub(crate) fn require_native_cleanup(program: &Program) -> Result<(), Diagnostic> {
-    if let Some(ty) = program.types.iter().find(|ty| ty.destructor.is_some()) {
-        return Err(Diagnostic::unsupported(
-            ty.span,
-            "C11 destructor cleanup is not implemented yet",
-        ));
-    }
-    Ok(())
-}
+pub(crate) const CLEANUP_DEPTH_LIMIT: usize = 128;
+pub(crate) const CALL_DEPTH_LIMIT: usize = 256;
 
 /// Type information for storage that can remain initialized at a lexical exit.
 /// IDs are assigned in lexical binding order, including parameters and arms.
