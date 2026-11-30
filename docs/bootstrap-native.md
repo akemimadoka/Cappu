@@ -66,7 +66,7 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python formal/verify_bootstrap.py
 ```
 
-目前共 264 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
+最近一次全量验收包含 264 项 Rust 集成测试，其中 [11 项原生测试](../bootstrap/tests/native.rs)实际调用 C 编译器并运行产物，缺少编译器会失败。测试覆盖 P1 成功 / 空分支、四种双获取轨迹、多个能力和名义类型、返回新资源、嵌套 Option、作用域与遮蔽、单位擦除及实参顺序、不可达代码、逐步燃料诊断、含空格和 Windows 规范化路径、失败时保留旧产物、错误源码不产生目标，以及脱离源码与工具链运行。新增 [13 项拥有调用验收](../bootstrap/tests/owned_calls.rs)核对原输入保持、可选载荷与新旧身份；新增 [11 项结构验收](../bootstrap/tests/records.rs)覆盖透明别名、子对象、零存储与布局不匹配；默认使用 O2，另有 O0 构建验收。新增 [11 项控制流验收](../bootstrap/tests/control_flow.rs)覆盖赋值、分支、循环、资源回边与逐步燃料对照。新增 [8 项标量测试](../bootstrap/tests/scalars.rs)分别构建并运行多份算术 / Trap / 短路边界源码；另有 [5 项深度回归](../bootstrap/tests/execution_depth.rs)覆盖组合深度、作用域返回与调用图上限。
 
 该链路达到“资源子集可检查并生成独立本机程序”的 bootstrap 可行性里程碑。它没有实现完整语言、自托管编译器或 stage 1 / stage 2；标量、闭合字段布局、部分移动和最小循环已有 M1 子集；调用期共享引用已有[首个子集](bootstrap-references.md)；其余借用、通用泛型、active pattern、行多态及完整拥有参数转发仍按 [M0 范围](bootstrap-m0.md)与[路线图](roadmap.md)推进。
 
@@ -88,6 +88,8 @@ Rust 前端、C11 翻译、测试宿主运行库及外部 C 工具链均属于�
 
 本轮固定借用存储的[统一报告](../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)八项门槛全部通过，含 243 项 Rust、两份实际原生清单及 Coq 两个源码范围 / 核心审计。157 份验收输入哈希已在补充文档证据前逐项复核；报告与编译器 / 清单哈希见 [roadmap](roadmap.md)。借用存储仍不在现有源码模拟证明范围内。
 
-[20 项普通泛型验收](../bootstrap/tests/generic_functions.rs)实际执行完整资源 / Option 路由、泛型交换、Copy 读取、零大小实例及逐步燃料，区分字段重排和能力集合的缓存键。类型模板、析构及单态化源码模拟仍待完成，详见 [R08 子集](bootstrap-generics.md)。[本单元统一报告](../build/verification/77139e9eee324e55b6b1194e14be5a8e/report.json)八项门槛全部通过，含 263 项 Rust、43 份固定源码的裁决验收及正例实际本机执行；泛型专项还逐步核对燃料位置。
+[21 项普通泛型验收](../bootstrap/tests/generic_functions.rs)实际执行完整资源 / Option 路由、泛型交换、Copy 读取、零大小实例及逐步燃料，区分字段重排和能力集合的缓存键。类型模板、析构及单态化源码模拟仍待完成，详见 [R08 子集](bootstrap-generics.md)。[本单元统一报告](../build/verification/77139e9eee324e55b6b1194e14be5a8e/report.json)八项门槛全部通过，含 263 项 Rust、43 份固定源码的裁决验收及正例实际本机执行；泛型专项还逐步核对燃料位置。
 
 R3-F1 的共享非 Copy 死路径访问修正已通过[统一验收](../build/verification/90f1a1d18ec447f093a95741c5f1105a/report.json)八项门槛：264 项 Rust、44 份固定源码的裁决验收及正例实际原生执行、两个源码 profile 和全部核心审计。10 项不可达专项包含共享字段 / 临时引用和五类 CLI 入口；本修正不扩大 Coq 语义覆盖。
+
+R3-F2 新增的空状态精度对照已通过泛型专项：具体最低视图、泛型完整见证和显式存储接口的差异分别固定，实际执行自路由入口 None 补入 Some 后核销。此次仅增加回归及说明，21 项泛型专项、格式与严格 Clippy 已通过；不将旧全量报告改记为包含新增测试。

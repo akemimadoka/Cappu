@@ -351,3 +351,43 @@ fn specialization_preserves_native_and_interpreter_fuel_positions() {
     }
     assert!(completed);
 }
+
+#[test]
+fn optional_state_precision_follows_the_public_storage_interface() {
+    let main = "fn main(){let mut o:Option<Ticket +Live>=None;touch(&mut o);}";
+    assert!(compile(&format!(
+        "{RESOURCE} fn touch(slot:&mut Option<Ticket +Live>){{}} {main}"
+    ))
+    .is_ok());
+    rejects(
+        &format!("{RESOURCE} fn touch<T>(slot:&mut T){{}} {main}"),
+        "E3002",
+    );
+    rejects(&format!("{RESOURCE} fn touch(slot:&mut Option<Ticket +Live>) ensures ownership{{slot.Some <- slot.Some;}}{{}} {main}"),"E3002");
+    let cleaned="fn main(){let mut o:Option<Ticket +Live>=None;touch(&mut o);match o{Some(t)=>{release(t);},None=>{},}}";
+    assert_eq!(
+        parity(
+            &format!("{RESOURCE} fn touch<T>(slot:&mut T){{}} {cleaned}"),
+            config()
+        )
+        .issued
+        .len(),
+        0
+    );
+    let refill=format!("{RESOURCE}
+fn refill(p:&mut Option<Ticket +Live>) ensures ownership{{p.Some <- p.Some;}} {{
+ let old=replace(p,None);
+ match old {{
+  Some(t)=>{{let empty=replace(p,Some(t));return;}},
+  None=>{{let empty=replace(p,Some(issue()));return;}},
+ }}
+}}
+fn main(){{let mut o:Option<Ticket +Live>=None;refill(&mut o);match o{{Some(t)=>{{release(t);}},None=>{{}},}}}}");
+    let result = parity(&refill, config());
+    assert_eq!(result.issued.len(), 1);
+    assert_eq!(result.consumed, [0]);
+    rejects(
+        &refill.replace("match o{Some(t)=>{release(t);},None=>{},}", ""),
+        "E3002",
+    );
+}

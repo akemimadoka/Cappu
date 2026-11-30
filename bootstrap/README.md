@@ -100,4 +100,4 @@ python formal/verify_bootstrap.py
 
 R07 的[16 项共享引用验收](tests/shared_references.rs)实际编译并执行标量 / 结构 / 资源借用、真实子对象及深调用转发；覆盖重叠移动拒绝、部分移动、引用逃逸和燃料诊断。另有[16 项独占引用验收](tests/exclusive_references.rs)接通可变参数、真实字段写入与父引用恢复。[18 项局部引用验收](tests/local_references.rs)另覆盖命名 / 复制 / 移动、来源与最后使用、分支及循环回边。当前不开放可重新赋值的引用绑定、聚合 / 一般返回引用和动态借用存储转移；[18 项存储验收](tests/borrowed_storage.rs)已接通固定双向摘要和 replace。[17 项引用返回验收](tests/returned_references.rs)已接通公开固定来源和执行守卫。这些边界与零存储引用均报告 E0002。
 
-R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式实参、定义期不透明约束及具体实例；[20 项专项](tests/generic_functions.rs)实际核对原生 / 解释器身份、布局、缓存、限额和燃料。泛型结构、真实析构和含引用实参待做，两份 Coq profile 明确报告范围不支持。
+R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式实参、定义期不透明约束及具体实例；[21 项专项](tests/generic_functions.rs)实际核对原生 / 解释器身份、布局、缓存、限额和燃料。泛型结构、真实析构和含引用实参待做，两份 Coq profile 明确报告范围不支持。
