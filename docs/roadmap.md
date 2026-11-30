@@ -155,3 +155,5 @@ P3 不表示永不实现。尤其并发与设备内存模型只是当前原型�
 全量验收入口为 `python verify.py`（[门槛与报告](verification.md)）；单项入口为 `cargo test --workspace --offline`、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`python formal/verify_bootstrap.py` 及 `python formal/verify.py`；具体依赖和当前可信基见 [bootstrap 说明](../bootstrap/README.md)、[投影说明](bootstrap-coq-projection.md)与[形式化说明](../formal/coq/README.md)。
 
 R05 的公开归宿与条件核销规格见 [D011](design-discussions.md#d011)及[摘要子集](bootstrap-ownership.md)；L55 / L56 / L58 的固定源码验收已接通，L57 逐能力跃迁及源码模拟证明仍待。
+
+R07 / R10 的前置设计包括拥有值移入借用存储的公开摘要（stash / enqueue）；R05 固定返回路径子集不将这类归宿判为语言错误，原型现阶段报告不支持。见 [D011](design-discussions.md#d011)。

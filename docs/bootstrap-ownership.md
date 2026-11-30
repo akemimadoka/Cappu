@@ -2,6 +2,8 @@
 
 R05 的接口子集规格，2026-11-30。规范裁决见 [§3.5 与 L55–L58](language-design.md)，背景见 [D011](design-discussions.md#d011)。当前已接通固定聚合归宿和条件载荷的全部能力核销，见 [13 项源码 / 原生验收](../bootstrap/tests/owned_summaries.rs)；部分能力跃迁仍待实现，源码模拟证明仍属 R06。
 
+当前子集的前提是不把拥有输入存入借用参数所指的位置。stash(h: &mut Holder, t: Ticket +Live) 和 enqueue(q: &mut Vec<Ticket +Live>, t: Ticket +Live) 需要存储转移摘要；它们在语言中不是因缺少返回资源而非法，bootstrap 当前对引用 / 该类接口报告 E0002。R07 / R10 开工前须补齐借用目标、旧值处置、固定存储类型与调用后状态规则，不能让泛型容器和具体类型包装得到不同裁决。
+
 ## 固定路径与身份转交
 
 ```rust
