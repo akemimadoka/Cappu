@@ -1,0 +1,3 @@
+fn choose(p: &i32, q: &i32, flag: bool) -> &i32 {
+    if flag { return p; } else { return q; }
+}

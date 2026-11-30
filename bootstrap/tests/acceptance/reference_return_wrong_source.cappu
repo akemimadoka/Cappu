@@ -1,0 +1,6 @@
+struct Pair { x: i32, y: i32 }
+fn first(p: &Pair) -> &i32
+ensures borrows { return <- p.x; } {
+    return &p.y;
+}
+fn main() {}

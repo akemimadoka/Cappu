@@ -91,6 +91,12 @@ void cp_require_borrowed_caps(cp_context *ctx, size_t id, const char *name,
             cp_fail(ctx, line, column, "E4003", "borrowed resource lacks a required capability");
 }
 
+void cp_require_reference(cp_context *ctx, const void *actual, const void *expected,
+                          size_t line, size_t column) {
+    if (actual != expected)
+        cp_fail(ctx, line, column, "E4003", "returned reference violates public source path");
+}
+
 void cp_consume(cp_context *ctx, size_t id, const unsigned char *caps,
                 size_t line, size_t column) {
     if (id >= ctx->count)

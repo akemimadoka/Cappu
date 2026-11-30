@@ -1,0 +1,31 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(t: Ticket ~Live);
+struct Cursor { position: usize, ticket: Ticket +Live }
+
+fn position(cursor: &mut Cursor) -> &mut usize
+ensures borrows { return <- cursor.position; } {
+    return &mut cursor.position;
+}
+fn ticket(cursor: &Cursor) -> &Ticket +Live
+ensures borrows { return <- cursor.ticket; } {
+    return &cursor.ticket;
+}
+fn view(cursor: &Cursor) -> &Ticket +Live
+ensures borrows { return <- cursor.ticket; } {
+    return ticket(cursor);
+}
+fn inspect(p: &Ticket +Live) -> usize { return 1; }
+fn main() -> usize {
+    let mut cursor = Cursor { position: 0, ticket: issue() };
+    let mut index: usize = 0;
+    while index < 3 {
+        let current = position(&mut cursor);
+        *current = *current + 2;
+        index = index + 1;
+    }
+    let seen = inspect(view(&cursor));
+    release(cursor.ticket);
+    return cursor.position + seen;
+}

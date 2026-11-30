@@ -38,6 +38,14 @@ impl CheckedProgram {
                 }
             }
             writeln!(out, ") -> {}", function.result).unwrap();
+            if let Some(source) = &function.borrow_contract {
+                writeln!(
+                    out,
+                    "; borrows return <- param{} {:?}",
+                    source.param, source.path
+                )
+                .unwrap();
+            }
             for leaf in &function.contract {
                 writeln!(
                     out,
@@ -56,9 +64,10 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
-        ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
+        ExprKind::Borrow(_) | ExprKind::BorrowMut(_) => {
             unreachable!("resolved borrow")
         }
+        ExprKind::Deref(value) => format!("load-copy({})", expression(value)),
         ExprKind::BorrowPlace {
             local,
             path,

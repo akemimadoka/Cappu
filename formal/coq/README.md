@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.7 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.8 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -69,7 +69,7 @@ $\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 
 
 在仓库根目录运行 `python formal/verify_bootstrap.py`，按 [固定清单](../bootstrap-cases.json) 分别检查 Rust 与 Coq 的预期裁决。导出器位于 Rust 所有权检查之前，错误资源程序也会进入 Coq 目标判定；不支持的投影范围另报 E0002。
 
-`check_bundle_spec` 证明目标函数集合的布尔检查成功当且仅当每个函数满足已有的 typed 判断。脚本为每个生成文件证明清单中的布尔结果，随后导出目标集合可类型化或不可整体类型化的闭合定理，并用 coqchk 复核。当前有 17 份源码对照与 13 项范围边界；新增[共享 / 独占及局部引用](../../docs/bootstrap-references.md)在源码前端接受，两个现有源码 profile 均明确报告范围不支持，不据此宣称已建立共享存储模拟。
+`check_bundle_spec` 证明目标函数集合的布尔检查成功当且仅当每个函数满足已有的 typed 判断。脚本为每个生成文件证明清单中的布尔结果，随后导出目标集合可类型化或不可整体类型化的闭合定理，并用 coqchk 复核。当前有 17 份源码对照与 14 项范围边界；新增[共享 / 独占及局部引用](../../docs/bootstrap-references.md)在源码前端接受，两个现有源码 profile 均明确报告范围不支持，不据此宣称已建立共享存储模拟。
 
 这不证明投影器正确，也不证明所有 Cappu / M0 源码程序与 Coq 等价。特别是返回值的私有实现事实不能替代模块化签名，因此源码调用目前只展开 void 结果；多个能力、必成功签发和更一般的身份关系仍不在此投影范围。
 
@@ -279,3 +279,7 @@ L59 的普通类型 / 可达性分离已有 Rust / 原生回归；普通类型�
 [D013](../../docs/design-discussions.md#d013) / L60 规定共享凭证只读、写入须独占再借用，以及派生引用锁定凭证和 Arena。现有 TRegionCap 在机器栈中按值使用；OpPtrRead 仅复制值，未产生安全引用，OpPtrWrite 也未建模共享 / 独占引用模式。现有区域与品牌定理不覆盖“派生共享引用存活时禁止别名写入”或回调引用不逃逸。R07 纳入这些源码接口前须新增凭证借用帧、冲突 / 来源不变量及对应证明；当前 bootstrap 仍明确不支持这类接口。
 
 R06 新增 [直接拥有源码函数层](../../docs/bootstrap-call-proofs.md)，由七项源码裁决 / 三项边界对照。它与旧 P1 投影是不同入口和模型；普通源码契约由 check_program 推出，受信原语、Rust 导出器和真实后端仍有明确边界，所有模块默认经统一无假设审计。
+
+## v0.4.8 引用返回固定来源的覆盖边界
+
+§3.3 / L61 的 ensures borrows { return <- p.field; } 已接入 bootstrap 的定义处检查、调用者来源替换、解释器与 C11 来源守卫，并有静态正反例及实际原生故障注入；两份源码 profile 均明确报告范围不支持。现有抽象 TRef、区域或逐能力调用模拟没有证明该路径关系、退栈存活和真实返回地址保持。源码对应、一般来源 / 聚合引用及后端证明仍待补，不能把固定清单边界检查计作 L61 已机械化。取舍见 [D021](../../docs/design-discussions.md#d021)。

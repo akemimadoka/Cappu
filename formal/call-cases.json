@@ -13,6 +13,7 @@
     {"name": "scalar_boundary", "source": "bootstrap/examples/scalar_checks.cappu", "frontend": true, "bindings": {}, "projectable": false},
     {"name": "shared_references_boundary", "source": "bootstrap/examples/shared_references.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
     {"name": "exclusive_references_boundary", "source": "bootstrap/examples/exclusive_references.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
-    {"name": "local_references_boundary", "source": "bootstrap/examples/local_references.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false}
+    {"name": "local_references_boundary", "source": "bootstrap/examples/local_references.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false},
+    {"name": "returned_references_boundary", "source": "bootstrap/examples/returned_references.cappu", "frontend": true, "bindings": {"issue": "issue", "release": "consume"}, "projectable": false}
   ]
 }

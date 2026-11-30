@@ -261,12 +261,14 @@ struct Frame {
     task_base: usize,
     required: Vec<(usize, BTreeSet<String>)>,
     preserved: Vec<(usize, Path)>,
+    return_reference: Option<Value>,
     span: Span,
 }
 
 enum Task<'a> {
     BuildRecord(&'a RecordTy, &'a [(String, Expr)]),
     Field(&'a [usize], Span),
+    Deref(Span),
     Eval(&'a Expr),
     Stmt(&'a Stmt),
     Block(&'a Block),
@@ -321,6 +323,26 @@ fn scalar_result(op: BinaryOp, left: Value, right: Value, span: Span) -> Result<
 }
 
 impl<'a> Vm<'a> {
+    fn read_reference(
+        value: &Value,
+        path: &[usize],
+        frames: &[Frame],
+        span: Span,
+    ) -> Result<Value, Diagnostic> {
+        let selected = Self::reference(value, frames)
+            .and_then(|value| value.projected(path))
+            .ok_or_else(|| {
+                Diagnostic::runtime("E4003", span, "read through an invalid reference")
+            })?;
+        if !selected.copyable() {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "attempted to copy a borrowed resource",
+            ));
+        }
+        Ok(selected.clone())
+    }
     fn reference<'f>(value: &Value, frames: &'f [Frame]) -> Option<&'f Value> {
         let Value::Reference {
             frame, local, path, ..
@@ -440,6 +462,7 @@ impl<'a> Vm<'a> {
         preserved: &[(usize, Path)],
         result: &Value,
         span: Span,
+        frames: &[Frame],
     ) -> Result<(), Diagnostic> {
         if !required.iter().all(|(resource, caps)| {
             caps.iter()
@@ -464,7 +487,7 @@ impl<'a> Vm<'a> {
                 "owned input identity was not preserved in the return value",
             ));
         }
-        if !self.fits(result, &self.program.functions[function].result, &[]) {
+        if !self.fits(result, &self.program.functions[function].result, frames) {
             return Err(Diagnostic::runtime(
                 "E4003",
                 span,
@@ -526,7 +549,7 @@ impl<'a> Vm<'a> {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
-                        ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
+                        ExprKind::Borrow(_) | ExprKind::BorrowMut(_) => {
                             unreachable!("checked reference places")
                         }
                         ExprKind::BorrowPlace {
@@ -630,6 +653,10 @@ impl<'a> Vm<'a> {
                             tasks.push(Task::Field(path, expr.span));
                             tasks.push(Task::Eval(value));
                         }
+                        ExprKind::Deref(value) => {
+                            tasks.push(Task::Deref(expr.span));
+                            tasks.push(Task::Eval(value));
+                        }
                         ExprKind::Unit => values.push(Value::Unit),
                         ExprKind::Boolean(value) => values.push(Value::Boolean(*value)),
                         ExprKind::Integer { value, .. } => {
@@ -692,6 +719,10 @@ impl<'a> Vm<'a> {
                 }
                 Task::Field(path, span) => {
                     let mut value = values.pop().unwrap();
+                    if matches!(value, Value::Reference { .. }) {
+                        values.push(Self::read_reference(&value, path, &frames, span)?);
+                        continue;
+                    }
                     for index in path {
                         let Value::Record(fields) = value else {
                             unreachable!("checked record projection")
@@ -707,6 +738,10 @@ impl<'a> Vm<'a> {
                         value = selected.unwrap();
                     }
                     values.push(value);
+                }
+                Task::Deref(span) => {
+                    let value = values.pop().unwrap();
+                    values.push(Self::read_reference(&value, &[], &frames, span)?);
                 }
                 Task::Unary(op, span) => {
                     let value = match (op, values.pop().unwrap()) {
@@ -905,6 +940,15 @@ impl<'a> Vm<'a> {
                             }
                         }
                     }
+                    let return_reference = signature.borrow_contract.as_ref().map(|source| {
+                        let mut reference = args[source.param].clone();
+                        let Value::Reference { path, mutable, .. } = &mut reference else {
+                            unreachable!()
+                        };
+                        path.extend(&source.path);
+                        *mutable = matches!(signature.result, Ty::MutRef(_));
+                        reference
+                    });
                     if let Some(body) = &signature.body {
                         let mut slots = vec![None; signature.locals.len()];
                         for (param, value) in signature.params.iter().zip(args) {
@@ -918,6 +962,7 @@ impl<'a> Vm<'a> {
                             task_base: tasks.len(),
                             required,
                             preserved,
+                            return_reference,
                             span,
                         });
                         next_frame = next_frame.checked_add(1).ok_or_else(|| {
@@ -931,13 +976,30 @@ impl<'a> Vm<'a> {
                         tasks.push(Task::Block(body));
                     } else {
                         let result = self.host(function, args, span)?;
-                        self.check_result(function, &required, &preserved, &result, span)?;
+                        self.check_result(function, &required, &preserved, &result, span, &frames)?;
                         values.push(result);
                     }
                 }
                 Task::Return => {
-                    let result = values.pop().unwrap();
+                    let mut result = values.pop().unwrap();
                     let frame = frames.pop().unwrap();
+                    if matches!(program.functions[frame.function].result, Ty::SharedRef(_)) {
+                        let Value::Reference { mutable, .. } = &mut result else {
+                            unreachable!()
+                        };
+                        *mutable = false;
+                    }
+                    if frame
+                        .return_reference
+                        .as_ref()
+                        .is_some_and(|expected| expected != &result)
+                    {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            frame.span,
+                            "returned reference does not match the public source path",
+                        ));
+                    }
                     for value in frame.slots.into_iter().flatten() {
                         self.discard(value, frame.span)?;
                     }
@@ -947,6 +1009,7 @@ impl<'a> Vm<'a> {
                         &frame.preserved,
                         &result,
                         frame.span,
+                        &frames,
                     )?;
                     tasks.truncate(frame.task_base);
                     values.truncate(frame.value_base);

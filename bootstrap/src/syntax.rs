@@ -217,6 +217,8 @@ pub struct Function {
     pub params: Vec<Param>,
     pub ownership: Option<Vec<crate::ownership::Clause>>,
     pub contract: Vec<crate::ownership::Leaf>,
+    pub borrow_return: Option<crate::ownership::NamedPath>,
+    pub borrow_contract: Option<crate::borrow::ReturnSource>,
     pub result: Ty,
     pub body: Option<Block>,
     pub locals: Vec<(String, Span)>,
@@ -581,9 +583,6 @@ impl Parser {
         })
     }
     fn ownership_summary(&mut self) -> Result<Option<Vec<crate::ownership::Clause>>, Diagnostic> {
-        if !self.take("ensures") {
-            return Ok(None);
-        }
         if !self.take("ownership") {
             return Err(Diagnostic::unsupported(
                 self.token().span,
@@ -1293,7 +1292,51 @@ impl Parser {
             } else {
                 Ty::Unit
             };
-            let ownership = self.ownership_summary()?;
+            let mut ownership = None;
+            let mut borrow_return = None;
+            while self.take("ensures") {
+                if self.is("ownership") {
+                    if ownership.is_some() {
+                        return Err(Diagnostic::error(
+                            "E2009",
+                            span,
+                            "duplicate ownership summary",
+                        ));
+                    }
+                    ownership = self.ownership_summary()?;
+                } else if self.take("borrows") {
+                    if borrow_return.is_some() {
+                        return Err(Diagnostic::error(
+                            "E2010",
+                            span,
+                            "duplicate borrow return summary",
+                        ));
+                    }
+                    self.expect("{")?;
+                    let output = self.ownership_path(true)?;
+                    if !output.segments.is_empty() {
+                        return Err(Diagnostic::unsupported(
+                            output.span,
+                            "aggregate reference return paths are not implemented",
+                        ));
+                    }
+                    self.expect("<-")?;
+                    borrow_return = Some(self.ownership_path(false)?);
+                    self.expect(";")?;
+                    if !self.take("}") {
+                        return Err(Diagnostic::error(
+                            "E2010",
+                            span,
+                            "one direct reference return source is required",
+                        ));
+                    }
+                } else {
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "only ownership and borrows summaries are implemented",
+                    ));
+                }
+            }
             if ["where", "ensures", "reads", "writes", "effects"]
                 .contains(&self.token().text.as_str())
             {
@@ -1313,6 +1356,8 @@ impl Parser {
                 params,
                 ownership,
                 contract: Vec::new(),
+                borrow_return,
+                borrow_contract: None,
                 result,
                 body,
                 locals: Vec::new(),

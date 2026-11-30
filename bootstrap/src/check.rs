@@ -26,6 +26,7 @@ struct Place {
 struct Checker<'a> {
     signatures: &'a [Function],
     result: &'a Ty,
+    return_source: Option<(usize, Vec<usize>)>,
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     mutable_storage: BTreeMap<usize, Ty>,
@@ -396,11 +397,6 @@ impl Checker<'_> {
                         base_spans: place.spans,
                     }
                 };
-            } else if matches!(expr.kind, ExprKind::Deref(_)) {
-                return Err(Diagnostic::unsupported(
-                    expr.span,
-                    "dereference of a temporary reference is not implemented",
-                ));
             }
         }
         let value = match &mut expr.kind {
@@ -469,7 +465,34 @@ impl Checker<'_> {
                 }
                 value
             }
-            ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
+            ExprKind::Deref(value) => {
+                let loans_before = self.loans.len();
+                let reference = self.expr(value, None)?;
+                let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &reference.ty else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        expr.span,
+                        "dereference requires a reference",
+                    ));
+                };
+                if !inner.copyable() && !self.types_only {
+                    return Err(if matches!(reference.ty, Ty::MutRef(_)) {
+                        Diagnostic::unsupported(
+                            expr.span,
+                            "moving from an exclusive reference requires storage restoration",
+                        )
+                    } else {
+                        Diagnostic::error(
+                            "E3005",
+                            expr.span,
+                            "cannot move a non-Copy value through a shared reference",
+                        )
+                    });
+                }
+                self.loans.truncate(loans_before);
+                ValueInfo::new(*inner.clone())
+            }
+            ExprKind::Borrow(_) | ExprKind::BorrowMut(_) => {
                 unreachable!("checked reference place")
             }
             ExprKind::ReadPlace {
@@ -538,20 +561,51 @@ impl Checker<'_> {
                 ValueInfo::record(record.clone(), members)
             }
             ExprKind::Field { value, name, path } => {
+                let loans_before = self.loans.len();
                 let mut value = self.expr(value, None)?;
-                let Ty::Record(record) = &value.ty else {
-                    return Err(Diagnostic::error(
-                        "E2008",
-                        expr.span,
-                        "field access requires a record",
-                    ));
-                };
-                *path = record.projections.get(name).cloned().ok_or_else(|| {
-                    Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
-                })?;
-                let selected = value.take(path).expect("initialized temporary field");
-                self.drop_value(&value, expr.span, "remaining temporary fields")?;
-                selected
+                if let Ty::SharedRef(inner) | Ty::MutRef(inner) = &value.ty {
+                    let Ty::Record(record) = inner.as_ref() else {
+                        return Err(Diagnostic::error(
+                            "E2008",
+                            expr.span,
+                            "field access requires a record",
+                        ));
+                    };
+                    *path = record.projections.get(name).cloned().ok_or_else(|| {
+                        Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
+                    })?;
+                    let selected = record.projected_type(path).clone();
+                    if !selected.copyable() && !self.types_only {
+                        return Err(if matches!(value.ty, Ty::MutRef(_)) {
+                            Diagnostic::unsupported(
+                                expr.span,
+                                "moving from an exclusive reference requires storage restoration",
+                            )
+                        } else {
+                            Diagnostic::error(
+                                "E3005",
+                                expr.span,
+                                "cannot move a non-Copy value through a shared reference",
+                            )
+                        });
+                    }
+                    self.loans.truncate(loans_before);
+                    ValueInfo::new(selected)
+                } else {
+                    let Ty::Record(record) = &value.ty else {
+                        return Err(Diagnostic::error(
+                            "E2008",
+                            expr.span,
+                            "field access requires a record",
+                        ));
+                    };
+                    *path = record.projections.get(name).cloned().ok_or_else(|| {
+                        Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
+                    })?;
+                    let selected = value.take(path).expect("initialized temporary field");
+                    self.drop_value(&value, expr.span, "remaining temporary fields")?;
+                    selected
+                }
             }
             ExprKind::Unit => ValueInfo::new(Ty::Unit),
             ExprKind::Boolean(_) => ValueInfo::new(Ty::Bool),
@@ -730,6 +784,22 @@ impl Checker<'_> {
                     self.invalidate(loan);
                 }
                 let mut result = ValueInfo::new(signature.result.clone());
+                if let Some(source) = &signature.borrow_contract {
+                    if !self.types_only {
+                        let mut reference = values[source.param]
+                            .reference
+                            .clone()
+                            .expect("reference input");
+                        reference.parents.insert(reference.id);
+                        reference.id = self.next_loan;
+                        self.next_loan += 1;
+                        reference.path.extend(&source.path);
+                        reference.exclusive = matches!(signature.result, Ty::MutRef(_));
+                        self.origins.insert(reference.id, reference.clone());
+                        self.loans.push(reference.clone());
+                        result.reference = Some(reference);
+                    }
+                }
                 for leaf in signature.contract.iter().filter(|_| !self.types_only) {
                     let Some((mut value, present)) = values[leaf.param].owned_projected(&leaf.path)
                     else {
@@ -764,6 +834,20 @@ impl Checker<'_> {
     fn finish_return(&self, span: Span, result: Option<&ValueInfo>) -> Result<(), Diagnostic> {
         if self.types_only {
             return Ok(());
+        }
+        if let Some((local, path)) = &self.return_source {
+            if !result
+                .and_then(|v| v.reference.as_ref())
+                .is_some_and(|reference| {
+                    reference.indirect
+                        && reference.local == *local
+                        && reference.path == *path
+                        && (!matches!(self.result, Ty::MutRef(_)) || reference.exclusive)
+                })
+            {
+                return Err(Diagnostic::error("E3010", span,
+                    "returned reference does not match the declared borrowed parameter and field path"));
+            }
         }
         for (local, value) in &self.env.slots {
             if let Some(value) = value {
@@ -1180,6 +1264,10 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         let mut checker = Checker {
             signatures: &signatures,
             result: &function.result,
+            return_source: function
+                .borrow_contract
+                .as_ref()
+                .map(|source| (function.params[source.param].local, source.path.clone())),
             locals: &function.locals,
             contract: &function.contract,
             mutable_storage: BTreeMap::new(),

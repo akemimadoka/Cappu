@@ -325,12 +325,6 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
             ));
         }
         validate_ty(&function.result, &types, function.span)?;
-        if function.result.contains_reference() {
-            return Err(Diagnostic::unsupported(
-                function.span,
-                "returning references requires an explicit lifetime summary",
-            ));
-        }
         let mut params = BTreeSet::new();
         for param in &function.params {
             validate_ty(&param.ty, &types, param.span)?;
@@ -372,6 +366,7 @@ pub fn resolve(program: &mut Program) -> Result<(), Diagnostic> {
         graph.push(resolver.calls);
     }
     for function in &mut program.functions {
+        crate::borrow::resolve(function)?;
         crate::ownership::resolve(function)?;
     }
     let mut colors = vec![0; program.functions.len()];

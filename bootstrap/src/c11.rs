@@ -131,6 +131,23 @@ impl Emitter<'_> {
     }
     fn return_contract(&mut self, value: Option<&str>) {
         let function = &self.program.functions[self.function];
+        if let Some(source) = &function.borrow_contract {
+            let root = function.params[source.param].local;
+            let expected = if source.path.is_empty() {
+                format!("v{root}")
+            } else {
+                let fields = source
+                    .path
+                    .iter()
+                    .map(|index| format!(".f{index}"))
+                    .collect::<String>();
+                format!("&((*v{root}){fields})")
+            };
+            let returned = value.expect("reference return value");
+            self.line(format!(
+                "cp_require_reference(ctx, {returned}, {expected}, line, column);"
+            ));
+        }
         for leaf in &function.contract {
             let (input, conditions) = Self::ownership_path(
                 format!("v{}", function.params[leaf.param].local),
@@ -193,7 +210,7 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
-            ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::Deref(_) => {
+            ExprKind::Borrow(_) | ExprKind::BorrowMut(_) => {
                 unreachable!("checked reference places")
             }
             ExprKind::BorrowPlace {
@@ -286,8 +303,20 @@ impl Emitter<'_> {
                         .iter()
                         .map(|index| format!(".f{index}"))
                         .collect::<String>();
-                    Some(self.temporary(ty, &format!("{}{projection}", base.unwrap())))
+                    let base = base.unwrap();
+                    let base = if matches!(value.checked_ty, Some(Ty::SharedRef(_) | Ty::MutRef(_)))
+                    {
+                        format!("(*{base})")
+                    } else {
+                        base
+                    };
+                    Some(self.temporary(ty, &format!("{base}{projection}")))
                 }
+            }
+            ExprKind::Deref(value) => {
+                let value = self.expression(value);
+                ty.has_storage()
+                    .then(|| self.temporary(ty, &format!("(*{})", value.unwrap())))
             }
             ExprKind::Unit => None,
             ExprKind::Boolean(value) => Some(self.temporary(ty, if *value { "1" } else { "0" })),
