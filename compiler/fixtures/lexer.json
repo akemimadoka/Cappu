@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "component": "lexer",
+  "status": "active",
+  "scope": "External source input for the Cappu compiler lexer component.",
+  "cases": [
+    {
+      "id": "C01",
+      "component": "lexer",
+      "source": "fn main() -> i32 { return 1 + 2 * 3; }\n",
+      "expected": {
+        "tokens": [
+          "fn",
+          "main",
+          "(",
+          ")",
+          "->",
+          "i32",
+          "{",
+          "return",
+          "1",
+          "+",
+          "2",
+          "*",
+          "3",
+          ";",
+          "}"
+        ],
+        "eof_byte_offset": 39
+      }
+    },
+    {
+      "id": "C02",
+      "component": "lexer",
+      "source": "a<=b && c!=d || e>=f; x <- y; z => q;",
+      "expected": {
+        "tokens": [
+          "a",
+          "<=",
+          "b",
+          "&&",
+          "c",
+          "!=",
+          "d",
+          "||",
+          "e",
+          ">=",
+          "f",
+          ";",
+          "x",
+          "<-",
+          "y",
+          ";",
+          "z",
+          "=>",
+          "q",
+          ";"
+        ],
+        "eof_byte_offset": 37
+      }
+    },
+    {
+      "id": "C03",
+      "component": "lexer",
+      "source": "/*夏*/x\r\n/* a /* b */ c */ y",
+      "expected": {
+        "tokens": [
+          "x",
+          "y"
+        ],
+        "positions": [
+          {
+            "text": "x",
+            "byte_offset": 7,
+            "line": 1,
+            "column": 6
+          },
+          {
+            "text": "y",
+            "byte_offset": 28,
+            "line": 2,
+            "column": 19
+          }
+        ],
+        "eof_byte_offset": 29
+      }
+    },
+    {
+      "id": "C04",
+      "component": "lexer",
+      "source": "fn main() { /* open",
+      "expected": {
+        "diagnostic": "unterminated_block_comment",
+        "byte_offset": 12,
+        "line": 1,
+        "column": 13
+      }
+    },
+    {
+      "id": "C09",
+      "component": "lexer",
+      "source": "",
+      "expected": {
+        "tokens": [],
+        "eof_byte_offset": 0
+      }
+    },
+    {
+      "id": "C10",
+      "component": "lexer",
+      "source": "// 夏\r\n/",
+      "expected": {
+        "tokens": [
+          "/"
+        ],
+        "positions": [
+          {
+            "text": "/",
+            "byte_offset": 8,
+            "line": 2,
+            "column": 1
+          }
+        ],
+        "eof_byte_offset": 9
+      }
+    },
+    {
+      "id": "C11",
+      "component": "lexer",
+      "source_bytes": [
+        97,
+        10,
+        237,
+        160,
+        128
+      ],
+      "expected": {
+        "diagnostic": "invalid_utf8",
+        "byte_offset": 2,
+        "line": 2,
+        "column": 1
+      }
+    },
+    {
+      "id": "C12",
+      "component": "lexer",
+      "source": "x\n夏",
+      "expected": {
+        "diagnostic": "unexpected_byte",
+        "byte_offset": 2,
+        "line": 2,
+        "column": 1
+      }
+    },
+    {
+      "id": "C13",
+      "component": "lexer",
+      "source": "fn main()\n",
+      "heap_budget": 6,
+      "expected": {
+        "diagnostic": "token_storage_exhausted",
+        "byte_offset": 3,
+        "line": 1,
+        "column": 4
+      }
+    },
+    {
+      "id": "C19",
+      "component": "lexer",
+      "source": "fn\u000bmain",
+      "expected": {
+        "diagnostic": "unexpected_byte",
+        "byte_offset": 2,
+        "line": 1,
+        "column": 3
+      }
+    },
+    {
+      "id": "C20",
+      "component": "lexer",
+      "source": "a\tb\nc\fd\re f",
+      "expected": {
+        "tokens": [
+          "a",
+          "b",
+          "c",
+          "d",
+          "e",
+          "f"
+        ],
+        "positions": [
+          {
+            "text": "c",
+            "byte_offset": 4,
+            "line": 2,
+            "column": 1
+          },
+          {
+            "text": "f",
+            "byte_offset": 10,
+            "line": 2,
+            "column": 7
+          }
+        ],
+        "eof_byte_offset": 11
+      }
+    }
+  ]
+}

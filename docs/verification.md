@@ -12,6 +12,8 @@ python verify.py
 
 ## 完整门槛
 
+所有门槛在 [verify.py](../verify.py) 的 `GATES` 注册表中集中声明，新增门槛只需在该注册表追加一项。运行 `python verify.py --list` 可列出全部注册门槛、所属车道与依赖关系。
+
 | 顺序 | 阶段 | 证据 |
 | --- | --- | --- |
 | 1 | 验收驱动自身的失败路径测试 | 工具缺失、超时、判定 / 证明失败、已有目录、未执行门槛均不能变绿；真实 Coq 反例另验证未闭合假设和不安全递归不能通过 |
@@ -27,7 +29,21 @@ python verify.py
 
 发布构建失败时不执行依赖它的原生、F0 组件和源码投影验收，旧二进制不能替代这次构建的证据。其余独立门槛继续运行并分别记录。
 
-固定预期不从解释器或生成二进制反向推导。bootstrap 的两个清单及 F0 组件清单分别保留 SHA-256，跨 bootstrap 清单用例名称必须唯一。M1 的 fixtures_integrated 表示列出的用例进入门槛，不表示全部 M1 语言范围完成。清单内每份源码、最终编译器、生成 C 和二进制均有 SHA-256；报告另保留工具路径 / 版本、实际命令、Git 基线与工作区状态，以及运行开始时的仓库文件哈希。已记录输入在运行中被修改会使总结果转为未完成。报告描述当次输入，不自动成为后续提交的通过证据。
+固定预期不从解释器或生成二进制反向推导。bootstrap 的两个清单及 F0 各组件清单（`compiler/fixtures/<component>.json`）分别保留 SHA-256，跨 bootstrap 清单用例名称必须唯一，跨 F0 组件清单的 `C` 编号也必须全局唯一。M1 的 fixtures_integrated 表示列出的用例进入门槛，不表示全部 M1 语言范围完成。清单内每份源码、最终编译器、生成 C 和二进制均有 SHA-256；报告另保留工具路径 / 版本、实际命令、Git 基线与工作区状态，以及运行开始时的仓库文件哈希。已记录输入在运行中被修改会使总结果转为未完成。报告描述当次输入，不自动成为后续提交的通过证据。
+
+## 各车道快速检查
+
+日常开发可运行 [tools/quick_check.py](../tools/quick_check.py)，复用同一份 `GATES` 注册表按车道或单个门槛执行子集（自动补齐前置依赖）：
+
+```powershell
+python tools/quick_check.py --lane a          # F0 编译器组件（含 release 构建）
+python tools/quick_check.py --lane b          # Stage 0 格式、Clippy、Rust 测试与原生固定用例
+python tools/quick_check.py --lane c          # 验收驱动测试、Coq 源码投影与完整 Coq 核心
+python tools/quick_check.py --gate f0-typed   # 仅运行单个门槛及其前置依赖
+python tools/quick_check.py --list            # 查看全部注册门槛
+```
+
+快速检查将报告写入 `build/quick-check/<run-id>/report.json`，显式标记 `"mode": "quick"` 与 `"complete_acceptance": false`，仅校验所选门槛依赖的工具链。**快速检查不替代全量验收**；提交 PR 或宣称全量通过前仍须运行 `python verify.py`。
 
 ## 状态与诊断
 
