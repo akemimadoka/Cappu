@@ -708,6 +708,15 @@ impl Checker<'_> {
         }
     }
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
+        self.expr_with_cleanup(expr, expected, false)
+    }
+
+    fn expr_with_cleanup(
+        &mut self,
+        expr: &mut Expr,
+        expected: Option<&Ty>,
+        covered_union: bool,
+    ) -> Result<ValueInfo, Diagnostic> {
         let point = liveness::key(expr);
         if !self.types_only {
             self.live = self.liveness.before_expr[&point].clone();
@@ -1011,7 +1020,14 @@ impl Checker<'_> {
                                 format!("unknown constructor field '{name}'"),
                             )
                         })?;
-                    members.insert(index, Some(self.expr(value, Some(&field.ty))?));
+                    let member_constructor = record
+                        .invariant
+                        .as_ref()
+                        .is_some_and(|rule| rule.payload == index)
+                        && matches!(&value.kind, ExprKind::Record { record, .. } if record.is_union);
+                    let member =
+                        self.expr_with_cleanup(value, Some(&field.ty), member_constructor)?;
+                    members.insert(index, Some(member));
                     if record
                         .invariant
                         .as_ref()
@@ -1427,6 +1443,7 @@ impl Checker<'_> {
             }
         };
         let value = self.expect(value, expected, expr.span)?;
+        crate::destruction::check_cleanup_shape(&value.ty, covered_union, expr.span)?;
         expr.checked_ty = Some(value.ty.clone());
         if !self.types_only {
             self.live = self.liveness.after_expr[&point].clone();
@@ -1915,6 +1932,10 @@ impl Checker<'_> {
 pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
     let signatures = program.functions.clone();
     for function in &mut program.functions {
+        crate::destruction::check_cleanup_shape(&function.result, false, function.span)?;
+        for param in &function.params {
+            crate::destruction::check_cleanup_shape(&param.ty, false, param.span)?;
+        }
         let Some(body) = &mut function.body else {
             continue;
         };

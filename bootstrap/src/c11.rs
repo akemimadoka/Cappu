@@ -30,6 +30,17 @@ pub(crate) fn quoted(value: &str) -> String {
     out
 }
 
+fn integer_literal(kind: IntTy, value: i128) -> String {
+    match kind {
+        IntTy::I32 if value == i32::MIN as i128 => "INT32_MIN".into(),
+        IntTy::I32 if value < 0 => format!("(-INT32_C({}))", -value),
+        IntTy::I32 => format!("INT32_C({value})"),
+        IntTy::U8 => format!("UINT8_C({value})"),
+        IntTy::U32 => format!("UINT32_C({value})"),
+        IntTy::Usize => format!("((size_t)UINT64_C({value}))"),
+    }
+}
+
 struct Emitter<'a> {
     program: &'a Program,
     checked: &'a CheckedProgram,
@@ -479,16 +490,10 @@ impl Emitter<'_> {
             ExprKind::Unit => None,
             ExprKind::Boolean(value) => Some(self.temporary(ty, if *value { "1" } else { "0" })),
             ExprKind::Integer { value, .. } => {
-                let literal = match ty {
-                    Ty::Int(IntTy::I32) if *value == i32::MIN as i128 => "INT32_MIN".into(),
-                    Ty::Int(IntTy::I32) if *value < 0 => format!("(-INT32_C({}))", -value),
-                    Ty::Int(IntTy::I32) => format!("INT32_C({value})"),
-                    Ty::Int(IntTy::U8) => format!("UINT8_C({value})"),
-                    Ty::Int(IntTy::U32) => format!("UINT32_C({value})"),
-                    Ty::Int(IntTy::Usize) => format!("((size_t)UINT64_C({value}))"),
-                    _ => unreachable!("typed integer"),
+                let Ty::Int(kind) = ty else {
+                    unreachable!("typed integer")
                 };
-                Some(self.temporary(ty, &literal))
+                Some(self.temporary(ty, &integer_literal(*kind, *value)))
             }
             ExprKind::Unary { op, value } => {
                 let source_type = value.checked_ty.as_ref().unwrap();

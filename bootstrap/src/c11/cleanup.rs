@@ -2,6 +2,7 @@
 use super::Emitter;
 use crate::{
     destruction::{needs_cleanup, CLEANUP_DEPTH_LIMIT},
+    scalar::IntTy,
     syntax::{Expr, Span, Ty},
     Diagnostic,
 };
@@ -11,6 +12,35 @@ use std::{collections::BTreeMap, fmt::Write};
 struct CleanupRoot {
     path: Vec<usize>,
     ty: Ty,
+    tags: Vec<TagGuard>,
+}
+
+#[derive(Clone)]
+struct TagGuard {
+    path: Vec<usize>,
+    kind: IntTy,
+    value: i128,
+}
+
+impl CleanupRoot {
+    fn under(&mut self, path: &[usize]) {
+        self.path.splice(0..0, path.iter().copied());
+        for tag in &mut self.tags {
+            tag.path.splice(0..0, path.iter().copied());
+        }
+    }
+
+    fn tag_checks(&self, base: &str, mut checks: String) -> String {
+        for tag in &self.tags {
+            if !checks.is_empty() {
+                checks.push_str(" && ");
+            }
+            let place = Emitter::field_place(base, &tag.path);
+            let literal = super::integer_literal(tag.kind, tag.value);
+            write!(checks, "{place} == {literal}").unwrap();
+        }
+        checks
+    }
 }
 
 #[derive(Default)]
@@ -29,6 +59,10 @@ impl Cleanup {
     fn roots(&mut self, ty: &Ty) -> Option<Vec<CleanupRoot>> {
         const MAX_ROOTS: usize = 1024;
         let result = match ty {
+            Ty::Record(record) if record.is_union => {
+                debug_assert!(!needs_cleanup(ty), "unchecked bare union cleanup");
+                false
+            }
             Ty::Record(record) if record.destructor.is_none() => {
                 if let Some(roots) = self.roots.get(&record.id) {
                     return roots.clone();
@@ -36,13 +70,44 @@ impl Cleanup {
                 let mut roots = Vec::new();
                 let result = (|| {
                     for (index, field) in record.fields.iter().enumerate() {
-                        let children = self.roots(&field.ty)?;
-                        if roots.len() + children.len() > MAX_ROOTS {
-                            return None;
-                        }
-                        for mut child in children {
-                            child.path.insert(0, index);
-                            roots.push(child);
+                        if let Some(rule) = record
+                            .invariant
+                            .as_ref()
+                            .filter(|rule| rule.payload == index)
+                        {
+                            let Ty::Record(payload) = &field.ty else {
+                                unreachable!("tagged union")
+                            };
+                            let Ty::Int(kind) = record.fields[rule.tag].ty else {
+                                unreachable!("tag integer")
+                            };
+                            for (value, member) in &rule.members {
+                                let children = self.roots(&payload.fields[*member].ty)?;
+                                if roots.len() + children.len() > MAX_ROOTS {
+                                    return None;
+                                }
+                                for mut child in children {
+                                    child.under(&[index, *member]);
+                                    child.tags.insert(
+                                        0,
+                                        TagGuard {
+                                            path: vec![rule.tag],
+                                            kind,
+                                            value: *value,
+                                        },
+                                    );
+                                    roots.push(child);
+                                }
+                            }
+                        } else {
+                            let children = self.roots(&field.ty)?;
+                            if roots.len() + children.len() > MAX_ROOTS {
+                                return None;
+                            }
+                            for mut child in children {
+                                child.under(&[index]);
+                                roots.push(child);
+                            }
                         }
                     }
                     Some(roots)
@@ -58,6 +123,7 @@ impl Cleanup {
             vec![CleanupRoot {
                 path: Vec::new(),
                 ty: ty.clone(),
+                tags: Vec::new(),
             }]
         } else {
             Vec::new()
@@ -138,6 +204,7 @@ impl Emitter<'_> {
         let mut body = String::new();
         match &ty {
             Ty::Record(record) => {
+                debug_assert!(!record.is_union, "unchecked bare union cleanup");
                 if let Some(drop) = &record.destructor {
                     if let Some(function) = self.checked.destructors.get(&record.id) {
                         let receiver = if ty.has_storage() {
@@ -158,7 +225,32 @@ impl Emitter<'_> {
                     }
                 }
                 for (index, field) in record.fields.iter().enumerate().rev() {
-                    if needs_cleanup(&field.ty) {
+                    if let Some(rule) = record
+                        .invariant
+                        .as_ref()
+                        .filter(|rule| rule.payload == index)
+                    {
+                        let Ty::Record(payload) = &field.ty else {
+                            unreachable!("tagged union")
+                        };
+                        let Ty::Int(kind) = record.fields[rule.tag].ty else {
+                            unreachable!("tag integer")
+                        };
+                        for (tag, member) in &rule.members {
+                            let member_ty = &payload.fields[*member].ty;
+                            if needs_cleanup(member_ty) {
+                                let literal = super::integer_literal(kind, *tag);
+                                let place = format!("value->f{index}.f{member}");
+                                let call = self.drop_call(member_ty, &place, "line, column");
+                                writeln!(
+                                    body,
+                                    "if (value->f{} == {literal}) {{ {call} }}",
+                                    rule.tag
+                                )
+                                .unwrap();
+                            }
+                        }
+                    } else if needs_cleanup(&field.ty) {
                         let place = format!("value->f{index}");
                         writeln!(
                             body,
@@ -193,9 +285,11 @@ impl Emitter<'_> {
 
     pub(super) fn cleanup_local(&mut self, local: usize, span: Span, location: &str) {
         for (index, root) in self.local_roots(local, span).iter().enumerate().rev() {
-            let place = Self::field_place(&format!("v{local}"), &root.path);
+            let base = format!("v{local}");
+            let place = Self::field_place(&base, &root.path);
+            let checks = root.tag_checks(&base, format!("cp_init_{local}_{index}"));
             let call = self.drop_call(&root.ty, &place, location);
-            self.line(format!("if (cp_init_{local}_{index}) {{ {call} }}"));
+            self.line(format!("if ({checks}) {{ {call} }}"));
         }
     }
 
@@ -251,7 +345,13 @@ impl Emitter<'_> {
         let location = format!("{}, {}", span.line, span.column);
         for root in roots.iter().rev() {
             let place = Self::field_place(&value, &root.path);
-            cleanup.push_str(&self.drop_call(&root.ty, &place, &location));
+            let call = self.drop_call(&root.ty, &place, &location);
+            let checks = root.tag_checks(&value, String::new());
+            if checks.is_empty() {
+                cleanup.push_str(&call);
+            } else {
+                write!(cleanup, "if ({checks}) {{ {call} }}").unwrap();
+            }
         }
         cleanup.push('}');
         self.cleanup.deferred.push(cleanup);

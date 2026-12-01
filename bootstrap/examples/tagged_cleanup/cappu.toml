@@ -1,0 +1,5 @@
+[modules]
+main = "main.cappu"
+
+[dependencies]
+variants = "../tagged_result/cappu.toml"

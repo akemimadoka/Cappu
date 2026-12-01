@@ -829,3 +829,197 @@ fn tag_branches_handle_multiple_cases_and_preserve_the_loop_header() {
         Value::Integer(7, IntTy::U32)
     );
 }
+
+fn traced_project(manifest: &Path) -> (Output, Output) {
+    let manifest = manifest.to_str().unwrap();
+    let vm = cli(&["run", manifest, "--trace-heap", "yes"]);
+    let dir = common::directory("native tagged cleanup");
+    let exe = dir.join(format!("cleanup{}", std::env::consts::EXE_SUFFIX));
+    let built = cli(&["build", manifest, "-o", exe.to_str().unwrap()]);
+    assert!(built.status.success(), "{built:?}");
+    let native = Command::new(exe)
+        .current_dir(dir)
+        .env("PATH", "")
+        .args(["--trace-heap", "yes"])
+        .output()
+        .unwrap();
+    assert_eq!(vm.status.code(), native.status.code(), "{vm:?} {native:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&vm.stdout).trim(),
+        String::from_utf8_lossy(&native.stdout).trim()
+    );
+    (vm, native)
+}
+
+fn heap_trace(output: &Output) -> Vec<String> {
+    String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .filter(|line| line.starts_with("heap["))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn expected_heap_trace(layouts: &[(usize, usize)]) -> Vec<String> {
+    layouts
+        .iter()
+        .flat_map(|(size, align)| {
+            [
+                format!("heap[allocated:{size}:{align}]"),
+                "heap[released]".into(),
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn cleanup_uses_the_old_tag_after_replace_and_the_new_tag_at_scope_exit() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tagged_cleanup/cappu.toml");
+    let (vm, native) = traced_project(&manifest);
+    assert!(vm.status.success(), "{vm:?}");
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+    let expected =
+        expected_heap_trace(&[(4, 4), (size_of::<usize>(), align_of::<usize>()), (1, 1)]);
+    assert_eq!(heap_trace(&vm), expected);
+    assert_eq!(heap_trace(&native), expected);
+}
+
+#[test]
+fn taking_the_selected_heap_owner_transfers_cleanup_on_both_branches() {
+    let root = tagged_project("");
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::result as r;
+        fn take(as_ok:bool,n:u32)->u32 {
+            match heap_reserve::<u32>() {
+                Some(slot) => {
+                    let owner=heap_init(slot,n);
+                    if as_ok {
+                        return owned_into_inner(r::value(r::ok::<Owned<u32>,Owned<u32>>(owner)));
+                    }
+                    return owned_into_inner(r::value(r::err::<Owned<u32>,Owned<u32>>(owner)));
+                },
+                None => { return 0; },
+            }
+        }
+        fn main()->u32 { return take(true,20)+take(false,22); }
+    ",
+    );
+    let (vm, native) = traced_project(&root.join("cappu.toml"));
+    assert!(vm.status.success(), "{vm:?}");
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+    let expected = expected_heap_trace(&[(4, 4), (4, 4)]);
+    assert_eq!(heap_trace(&vm), expected);
+    assert_eq!(heap_trace(&native), expected);
+}
+
+const TAGGED_DESTRUCTORS: &str = r"
+    class First { drop(&mut self) { let _=heap_reserve::<u8>(); } }
+    class Second { drop(&mut self) { let _=heap_reserve::<u32>(); } }
+    class Bomb {
+        drop(&mut self) { let _=heap_reserve::<u8>(); let zero:i32=0; let _=1/zero; }
+    }
+    struct Pair { first:First, second:Second }
+    union Payload { pair:Pair, bomb:Bomb }
+    class Choice {
+        priv code:i32, priv payload:Payload,
+        invariant((self.code == -2147483648 && active(self.payload.pair))
+            || (self.code == 91 && active(self.payload.bomb)))
+    }
+";
+
+#[test]
+fn partial_move_clears_only_the_selected_cleanup_path() {
+    let source = format!(
+        "{TAGGED_DESTRUCTORS}\n{}",
+        r"
+        union Wrapped { choice:Choice, bomb:Bomb }
+        class Envelope {
+            priv label:u8, priv body:Wrapped,
+            invariant((self.label==4 && active(self.body.choice))
+                || (self.label==5 && active(self.body.bomb)))
+        }
+        fn pick(value:Envelope) {
+            if value.label == 4 {
+                if value.body.choice.code == -2147483648 {
+                    let _=value.body.choice.payload.pair.first;
+                    let _=heap_reserve::<usize>();
+                }
+            }
+        }
+        fn main() {
+            let choice=Choice{code:-2147483648,payload:Payload{pair:Pair{first:First{},second:Second{}}}};
+            pick(Envelope{label:4,body:Wrapped{choice:choice}});
+            let _=Choice{code:-2147483648,payload:Payload{pair:Pair{first:First{},second:Second{}}}}.code;
+        }
+    "
+    );
+    let root = project(&[
+        ("cappu.toml", "[modules]\nmain='main.cappu'"),
+        ("main.cappu", &source),
+    ]);
+    let (vm, native) = traced_project(&root.join("cappu.toml"));
+    assert!(vm.status.success(), "{vm:?}");
+    let expected = expected_heap_trace(&[
+        (1, 1),
+        (size_of::<usize>(), align_of::<usize>()),
+        (4, 4),
+        (4, 4),
+        (1, 1),
+    ]);
+    assert_eq!(heap_trace(&vm), expected);
+    assert_eq!(heap_trace(&native), expected);
+}
+
+#[test]
+fn a_trapping_tagged_destructor_stops_cleanup_of_surrounding_owners() {
+    let source = format!(
+        "{TAGGED_DESTRUCTORS}\n{}",
+        r"
+        struct Outer { before:Second, choice:Choice }
+        fn main()->u32 {
+            let _=Some(Outer{before:Second{},choice:Choice{code:91,payload:Payload{bomb:Bomb{}}}});
+            return 42;
+        }
+    "
+    );
+    let root = project(&[
+        ("cappu.toml", "[modules]\nmain='main.cappu'"),
+        ("main.cappu", &source),
+    ]);
+    let (vm, native) = traced_project(&root.join("cappu.toml"));
+    assert_eq!(vm.status.code(), Some(3), "{vm:?}");
+    assert!(vm.stdout.is_empty(), "{vm:?}");
+    let expected = expected_heap_trace(&[(1, 1)]);
+    assert_eq!(heap_trace(&vm), expected);
+    assert_eq!(heap_trace(&native), expected);
+    let diagnostic = |output: Output| {
+        String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .find(|line| line.contains("error[E4010]"))
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(diagnostic(vm), diagnostic(native));
+}
+
+#[test]
+fn cleanup_bearing_bare_unions_cannot_escape_their_tagged_payload() {
+    let root = tagged_project("");
+    for extra in [
+        "fn leak(x:Payload<Owned<u32>,u32>) {}",
+        "fn leak(x:u32)->Payload<Owned<u32>,u32> {return Payload::<Owned<u32>,u32>{err:x};}",
+        "fn leak() {let _=heap_reserve::<Payload<Owned<u32>,u32>>();}",
+        "fn leak() {let _=Payload::<Owned<u32>,u32>{err:42};}",
+        "fn leak(x:Result<Owned<u32>,u32>) {let _=x.payload;}",
+        "fn leak(x:&Result<Owned<u32>,u32>) {let _=&x.payload;}",
+    ] {
+        write(&root, "result.cappu", &format!("{TAGGED_RESULT}\n{extra}"));
+        let error = rejection(&root, "E0002");
+        assert!(
+            error.diagnostic.message.contains("checked explicit tag"),
+            "{error:?}"
+        );
+    }
+}

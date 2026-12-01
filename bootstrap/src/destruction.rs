@@ -135,3 +135,45 @@ pub(crate) fn needs_cleanup(ty: &Ty) -> bool {
     }
     visit(ty, &mut std::collections::BTreeSet::new())
 }
+
+/// A native cleanup route must know which overlapping member is initialized.
+/// Only the direct payload of a validated tagged class has a discriminant.
+pub(crate) fn check_cleanup_shape(
+    ty: &Ty,
+    covered_union: bool,
+    span: Span,
+) -> Result<(), Diagnostic> {
+    fn uncovered(
+        ty: &Ty,
+        covered: bool,
+        seen: &mut std::collections::BTreeSet<(usize, bool)>,
+    ) -> bool {
+        match ty {
+            Ty::Record(record) if seen.insert((record.id, covered)) => {
+                if record.is_union && !covered && needs_cleanup(ty) {
+                    return true;
+                }
+                record.fields.iter().enumerate().any(|(i, field)| {
+                    let covered = record
+                        .invariant
+                        .as_ref()
+                        .is_some_and(|rule| rule.payload == i);
+                    uncovered(&field.ty, covered, seen)
+                })
+            }
+            Ty::Option(inner, _)
+            | Ty::Owned(inner)
+            | Ty::HeapSlot(inner)
+            | Ty::SharedRef(inner)
+            | Ty::MutRef(inner) => uncovered(inner, false, seen),
+            _ => false,
+        }
+    }
+    if uncovered(ty, covered_union, &mut std::collections::BTreeSet::new()) {
+        return Err(Diagnostic::unsupported(
+            span,
+            "a union member with cleanup must be stored under its checked explicit tag",
+        ));
+    }
+    Ok(())
+}

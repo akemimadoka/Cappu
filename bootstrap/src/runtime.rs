@@ -1353,6 +1353,15 @@ impl<'a> Vm<'a> {
                     (Ty::HeapSlot(item), Value::HeapSlot(id)) => {
                         self.release_heap(id, item, span)?
                     }
+                    (Ty::Record(record), Value::Union { active, member }) if record.is_union => {
+                        if let Some(value) = *member {
+                            tasks.push(Task::DropValue {
+                                value,
+                                ty: record.fields[active].ty.clone(),
+                                span,
+                            });
+                        }
+                    }
                     (Ty::Record(record), value @ Value::Record(_)) => {
                         if let Some(drop) = &record.destructor {
                             let function = self

@@ -1,0 +1,22 @@
+import variants::result as result;
+
+class Before {
+    drop(&mut self) { let _ = heap_reserve::<u8>(); }
+}
+
+class OnError {
+    drop(&mut self) { let _ = heap_reserve::<usize>(); }
+}
+
+fn main() -> u32 {
+    let before = Before {};
+    match heap_reserve::<u32>() {
+        Some(slot) => {
+            let mut selected = result::ok::<Owned<u32>, OnError>(heap_init(slot, 42));
+            let _ = replace(&mut selected, result::err::<Owned<u32>, OnError>(OnError {}));
+            let _ = Some(selected);
+        },
+        None => {},
+    }
+    return 42;
+}

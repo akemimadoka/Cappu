@@ -9,6 +9,7 @@ use std::{
 pub type SharedContext = Arc<Mutex<Context>>;
 #[derive(Debug, Default)]
 pub struct Context {
+    project: bool,
     declarations: BTreeMap<String, TypeDecl>,
     kinds: BTreeMap<String, DeclKind>,
     canonical: Vec<Arc<RecordTy>>,
@@ -309,7 +310,7 @@ impl Context {
                     "union members must be declared explicitly in this subset",
                 ));
             }
-            if is_union && crate::destruction::needs_cleanup(&field.ty) {
+            if is_union && !self.project && crate::destruction::needs_cleanup(&field.ty) {
                 return Err(Diagnostic::unsupported(
                     field.span,
                     "an untagged union member with cleanup requires a proven cleanup path",
@@ -487,6 +488,7 @@ pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
         .map(|d| (d.name.clone(), d.clone()))
         .collect();
     let context = Arc::new(Mutex::new(Context {
+        project: !program.module_lines.is_empty(),
         kinds: program
             .types
             .iter()

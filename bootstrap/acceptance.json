@@ -1814,6 +1814,26 @@
           }
         }
       ]
+    },
+    {
+      "name": "tagged_payload_cleanup",
+      "source": "bootstrap/examples/tagged_cleanup/cappu.toml",
+      "decision": "accepted",
+      "bindings": {},
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }
