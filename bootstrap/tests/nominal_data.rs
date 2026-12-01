@@ -60,6 +60,23 @@ fn ordinary_data_classes_construct_read_update_and_move() {
         Value::Integer(5, IntTy::Usize)
     );
 }
+
+#[test]
+fn affine_classes_without_cleanup_support_whole_value_replacement() {
+    let source = "class Counter{value:i32} fn main()->i32{let mut value=Counter{value:1};value=Counter{value:42};return value.value;}";
+    assert_eq!(
+        parity(source, Config::default()).value,
+        Value::Integer(42, IntTy::I32)
+    );
+    rejects(
+        "class Counter{value:i32} fn main()->i32{let mut c=Counter{value:1};let view=&c;c=Counter{value:2};return view.value;}",
+        "E3006",
+    );
+    rejects(
+        &[RESOURCE, "fn overwrite(x:Owned<Ticket +Live>,y:Owned<Ticket +Live>)->Owned<Ticket +Live> ensures ownership {consume x.payload ~Live;return.payload <- y.payload;} {let mut old=x;old=y;return old;} fn main(){}"].concat(),
+        "E3002",
+    );
+}
 #[test]
 fn identical_class_and_struct_fields_do_not_establish_type_equality() {
     for src in [

@@ -1994,7 +1994,10 @@ impl Checker<'_> {
                 let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
                     Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
                 })?;
-                if !storage.copyable() && !crate::destruction::needs_cleanup(&storage) {
+                if !storage.copyable()
+                    && !storage.droppable()
+                    && !crate::destruction::needs_cleanup(&storage)
+                {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
                         "non-Copy replacement requires owned storage summaries",

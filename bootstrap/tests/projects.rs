@@ -953,6 +953,47 @@ fn standard_option_keeps_its_nominal_identity_and_private_storage() {
 }
 
 #[test]
+fn affine_library_variants_can_replace_values_with_different_cases() {
+    let dependency = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../stdlib/cappu.toml")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let root = project(&[
+        (
+            "cappu.toml",
+            &format!("[modules]\nmain='main.cappu'\n[dependencies]\nstd='{dependency}'"),
+        ),
+        (
+            "main.cappu",
+            r"
+            import std::option as option;
+            import std::result as result;
+            fn main()->i32 {
+                let mut value=option::some(1);
+                value=option::none::<i32>();
+                value=option::some(40);
+                let mut other=result::ok::<i32,u8>(0);
+                other=result::err::<i32,u8>(3);
+                other=result::ok::<i32,u8>(2);
+                match value {
+                    Some(x)=>{
+                        match other { Ok(y)=>{return x+y;}, Err(_)=>{return 0;}, }
+                    },
+                    None=>{return 0;},
+                }
+            }
+            ",
+        ),
+    ]);
+    let (vm, native) = traced_project(&root.join("cappu.toml"));
+    assert!(
+        vm.status.success() && native.status.success(),
+        "{vm:?} {native:?}"
+    );
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+}
+
+#[test]
 fn cleanup_uses_the_old_tag_after_replace_and_the_new_tag_at_scope_exit() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tagged_cleanup/cappu.toml");
     let (vm, native) = traced_project(&manifest);
