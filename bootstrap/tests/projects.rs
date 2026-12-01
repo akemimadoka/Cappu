@@ -1055,3 +1055,186 @@ fn another_module_can_forward_a_linear_input_through_public_tagged_routes() {
     ]);
     compile_project(&root.join("cappu.toml")).unwrap();
 }
+
+const PUBLIC_CASES: &str = r"
+    union Payload { left:u32, right:u32, empty:void }
+    class Choice {
+        priv tag:usize, priv payload:Payload,
+        invariant((self.tag==1 && active(self.payload.left))
+            || (self.tag==3 && active(self.payload.right))
+            || (self.tag==6 && active(self.payload.empty)))
+        pub match { First: left, Second: right, Empty: empty }
+    }
+    fn choose(n:usize)->Choice {
+        if n==1 {return Choice{tag:1,payload:Payload{left:40}};}
+        if n==3 {return Choice{tag:3,payload:Payload{right:2}};}
+        return Choice{tag:6,payload:Payload{empty:()}};
+    }
+";
+
+#[test]
+fn match_tables_define_names_and_require_exhaustive_owned_arms() {
+    let root = project(&[
+        ("cappu.toml", "[modules]\nmain='main.cappu'"),
+        ("main.cappu", ""),
+    ]);
+    for (body, code) in [
+        (
+            "match choose(1) { First(x)=>{return x;}, Second(x)=>{return x;} }",
+            "E2004",
+        ),
+        (
+            "match choose(1) { left(x)=>{return x;}, _=>{return 0;} }",
+            "E2004",
+        ),
+        (
+            "match choose(1) { First=>{return 0;}, _=>{return 0;} }",
+            "E2004",
+        ),
+        (
+            "match choose(1) { _=>{return 0;}, Second(x)=>{return true;} }",
+            "E2001",
+        ),
+        ("let c=choose(1); match &c { _=>{return 0;} }", "E0002"),
+    ] {
+        write(
+            &root,
+            "main.cappu",
+            &format!("{PUBLIC_CASES}\nfn main()->u32{{{body}}}"),
+        );
+        rejection(&root, code);
+    }
+    for (from, to) in [
+        ("Second: right", "First: right"),
+        ("Second: right", "Second: left"),
+        ("Second: right", "Second: missing"),
+        (", Empty: empty", ""),
+    ] {
+        write(
+            &root,
+            "main.cappu",
+            &format!("{}\nfn main(){{}}", PUBLIC_CASES.replace(from, to)),
+        );
+        rejection(&root, "E2015");
+    }
+    let aliases = PUBLIC_CASES
+        .replace("First: left", "Some: left")
+        .replace("Empty: empty", "None: empty");
+    for pattern in ["Option.Some(x)", "Option.None"] {
+        write(
+            &root,
+            "main.cappu",
+            &format!(
+                "{aliases}\nfn main()->u32{{match choose(1){{{pattern}=>{{return 1;}},_=>{{return 0;}}}}}}"
+            ),
+        );
+        rejection(&root, "E2004");
+    }
+    write(
+        &root,
+        "main.cappu",
+        &format!(
+            "{aliases}\n{}",
+            r"
+            fn read(c:Choice)->u32 {
+                match c {Some(x)=>{return x;},Second(x)=>{return x;},None=>{return 0;}}
+            }
+            fn builtin(c:Option<u32>)->u32 {
+                match c {Option.Some(x)=>{return x;},Option.None=>{return 0;}}
+            }
+            fn main()->u32 {return read(choose(1))+read(choose(6))+builtin(Some(2))+builtin(None);}
+            ",
+        ),
+    );
+    let (vm, _) = traced_project(&root.join("cappu.toml"));
+    assert!(vm.status.success(), "{vm:?}");
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+    let private =
+        PUBLIC_CASES.replace("pub match { First: left, Second: right, Empty: empty }", "");
+    write(
+        &root,
+        "main.cappu",
+        &format!("{private}\nfn main()->u32{{match choose(1) {{_=>{{return 0;}}}}}}"),
+    );
+    assert!(rejection(&root, "E0002")
+        .diagnostic
+        .message
+        .contains("no public match table"));
+    write(
+        &root,
+        "main.cappu",
+        "class Plain { value:u32, pub match { Case:value } } fn main() {}",
+    );
+    rejection(&root, "E2015");
+}
+
+#[test]
+fn same_type_cases_select_by_name_and_wildcard_covers_remaining_cases() {
+    let source = format!(
+        "{PUBLIC_CASES}\n{}",
+        r"
+        fn read(choice:Choice)->u32 {
+            match choice {
+                First(n)=>{return n;},
+                Second(n)=>{return n;},
+                _=>{return 0;},
+            }
+        }
+        fn known()->u32 {
+            let choice=Choice{tag:6,payload:Payload{empty:()}};
+            match choice { Empty=>{return 0;} }
+        }
+        fn main()->u32 { return read(choose(1))+read(choose(3))+read(choose(6))+known(); }
+    "
+    );
+    let root = project(&[
+        ("cappu.toml", "[modules]\nmain='main.cappu'"),
+        ("main.cappu", &source),
+    ]);
+    let (vm, _) = traced_project(&root.join("cappu.toml"));
+    assert!(vm.status.success(), "{vm:?}");
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+}
+
+#[test]
+fn tagged_match_evaluates_once_and_cleans_the_remainder_before_the_arm() {
+    let root = project(&[
+        ("cappu.toml", "[modules]\nmain='main.cappu'"),
+        (
+            "main.cappu",
+            r"
+            class Side { drop(&mut self) { let _=heap_reserve::<u32>(); } }
+            class Note { drop(&mut self) { let _=heap_reserve::<u8>(); } }
+            union Payload { note:Note, empty:void }
+            class Choice {
+                side:Side, priv tag:u8, priv payload:Payload,
+                invariant((self.tag==4 && active(self.payload.note))
+                    || (self.tag==5 && active(self.payload.empty)))
+                pub match { Keep:note, Empty:empty }
+            }
+            fn make(count:&mut u32, include:bool)->Choice {
+                *count=*count+1;
+                if include {return Choice{side:Side{},tag:4,payload:Payload{note:Note{}}};}
+                return Choice{side:Side{},tag:5,payload:Payload{empty:()}};
+            }
+            fn main()->u32 {
+                let mut count=0u32;
+                match make(&mut count,true) {
+                    Keep(note)=>{
+                        let _=heap_reserve::<usize>();
+                        return 41+count;
+                    },
+                    Empty=>{return count;},
+                }
+            }
+        ",
+        ),
+    ]);
+    let (vm, native) = traced_project(&root.join("cappu.toml"));
+    assert!(vm.status.success(), "{vm:?}");
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+    let expected =
+        expected_heap_trace(&[(4, 4), (size_of::<usize>(), align_of::<usize>()), (1, 1)]);
+    assert_eq!(heap_trace(&vm), expected);
+    assert_eq!(heap_trace(&native), expected);
+}

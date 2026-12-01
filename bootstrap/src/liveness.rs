@@ -150,7 +150,7 @@ impl Liveness {
                 before.clear();
                 for arm in arms {
                     let mut entry = self.block(&arm.body, after.clone());
-                    if let Pattern::Some { local, .. } = arm.pattern {
+                    if let Some(local) = arm.pattern.local() {
                         entry.remove(&local);
                     }
                     before.extend(entry);

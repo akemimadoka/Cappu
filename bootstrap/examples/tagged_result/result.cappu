@@ -7,6 +7,7 @@ pub class Result<T: allow drop, E: allow drop> {
         (self.tag == 0 && active(self.payload.ok))
         || (self.tag == 1 && active(self.payload.err))
     )
+    pub match { Ok: ok, Err: err }
 }
 
 pub fn ok<T: allow drop, E: allow drop>(value: T) -> Result<T, E> {

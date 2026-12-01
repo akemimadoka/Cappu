@@ -36,7 +36,10 @@ impl DerefMut for Aliases {
 fn data_declaration(d: &TypeDecl) -> bool {
     matches!(d.kind, DeclKind::Struct | DeclKind::Union)
         || (d.kind == DeclKind::Class
-            && (!d.fields.is_empty() || d.destructor.is_some() || d.invariant.is_some()))
+            && (!d.fields.is_empty()
+                || d.destructor.is_some()
+                || d.invariant.is_some()
+                || d.patterns.is_some()))
 }
 
 pub(crate) fn nominal_instance(
@@ -410,12 +413,16 @@ impl Context {
             });
             let droppable = fields.iter().all(|f| f.ty.droppable())
                 && destructor.as_ref().is_none_or(|d| d.enabled);
-            let invariant = nominal
+            let declaration = nominal
                 .as_ref()
-                .and_then(|n| self.declarations.get(&n.name))
+                .and_then(|n| self.declarations.get(&n.name));
+            let mut invariant = declaration
                 .and_then(|decl| decl.invariant.as_ref())
                 .map(|decl| decl.resolve(&fields))
                 .transpose()?;
+            if let Some(patterns) = declaration.and_then(|decl| decl.patterns.as_ref()) {
+                patterns.resolve(invariant.as_mut(), &fields, destructor.is_some())?;
+            }
             let record = Arc::new(RecordTy {
                 is_union,
                 invariant,

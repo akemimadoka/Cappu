@@ -13,6 +13,7 @@ class Allocation<T> {
         (self.tag == 0 && active(self.payload.ok))
         || (self.tag == 1 && active(self.payload.err))
     )
+    pub match { Ok: ok, Err: err }
 }
 
 fn try_own<T>(value: T) -> Allocation<T>
@@ -37,10 +38,10 @@ fn into_inner<T>(result: Allocation<T>) -> T
         return <- result.payload.err;
     }
 {
-    if result.tag == 0 {
-        return owned_into_inner(result.payload.ok);
+    match result {
+        Ok(owner) => { return owned_into_inner(owner); },
+        Err(original) => { return original; },
     }
-    return result.payload.err;
 }
 
 fn roundtrip<T>(value: T) -> T {

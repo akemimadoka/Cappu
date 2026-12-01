@@ -173,18 +173,15 @@ impl Shapes<'_> {
                     let mut remaining = cases.0;
                     let mut any_normal = false;
                     for arm in arms {
-                        let mask = match arm.pattern {
-                            Pattern::Some { .. } => 1,
-                            Pattern::None => 2,
-                            Pattern::Wildcard => 3,
-                        };
+                        let mask = arm.pattern.option_case().ok_or_else(|| {
+                            outside(
+                                arm.span,
+                                "named match cases are not in the Option projection",
+                            )
+                        })?;
                         let selected = remaining & mask;
                         remaining &= !selected;
-                        if let Pattern::Some {
-                            name: Some(_),
-                            local,
-                        } = arm.pattern
-                        {
+                        if let Some(local) = arm.pattern.local() {
                             self.locals[local] = Some(*inner.clone());
                         }
                         // Ordinary type membership includes unreachable arms
@@ -395,27 +392,17 @@ impl Lower<'_> {
         if (some && !cases.some()) || (!some && !cases.none()) {
             return Ok(Self::invalid(Vec::new(), &stack));
         }
-        let arm = arms.iter().find(|arm| match arm.pattern {
-            Pattern::Some { .. } => some,
-            Pattern::None => !some,
-            Pattern::Wildcard => true,
-        });
+        let arm = arms.iter().find(|arm| arm.pattern.matches_option(some));
         let Some(arm) = arm else {
             return Ok(Self::invalid(Vec::new(), &stack));
         };
         let mut keys = Self::scope_keys(&arm.body, frame);
         if some {
-            let key = match &arm.pattern {
-                Pattern::Some {
-                    name: Some(_),
-                    local,
-                } => {
-                    let key = frame.keys[*local];
-                    keys.push(key);
-                    Some(key)
-                }
-                _ => None,
-            };
+            let key = arm.pattern.local().map(|local| {
+                let key = frame.keys[local];
+                keys.push(key);
+                key
+            });
             stack.insert(
                 0,
                 Slot {
@@ -432,7 +419,7 @@ impl Lower<'_> {
                 .cloned()
                 .map(|s| Task::Statement(s, frame.clone())),
         );
-        if some && !matches!(arm.pattern, Pattern::Some { name: Some(_), .. }) {
+        if some && arm.pattern.local().is_none() {
             tasks.push(Task::Drop);
         }
         self.lower(stack, tasks, depth + 1, span)

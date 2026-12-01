@@ -1252,10 +1252,12 @@ impl<'a> Vm<'a> {
                         }
                         StmtKind::Block(body) => tasks.push(Task::Block(body)),
                         StmtKind::Match { value, arms } => {
-                            let Some(Ty::Option(inner, _)) = &value.checked_ty else {
-                                unreachable!()
-                            };
-                            tasks.push(Task::Match(arms, inner, base, stmt.span));
+                            tasks.push(Task::Match(
+                                arms,
+                                value.checked_ty.as_ref().unwrap(),
+                                base,
+                                stmt.span,
+                            ));
                             tasks.push(Task::Eval(value));
                         }
                     }
@@ -1458,16 +1460,57 @@ impl<'a> Vm<'a> {
                     let value = owner.slots[0].take().expect("destructor receiver retained");
                     drop_members(value, &ty, &mut tasks, span);
                 }
-                Task::Match(arms, inner, base, span) => {
-                    let value = values.pop().unwrap();
+                Task::Match(arms, ty, base, span) => {
+                    let mut value = values.pop().unwrap();
+                    if let Ty::Record(record) = ty {
+                        let rule = record.invariant.as_ref().expect("checked tagged match");
+                        let member = match value.member(rule.tag) {
+                            Some(Value::Integer(tag, _)) => rule.members.get(tag).copied(),
+                            _ => None,
+                        }.filter(|member| {
+                            matches!(value.member(rule.payload), Some(Value::Union { active, member: payload })
+                                if active == member && payload.is_some())
+                        }).ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid tag or active member in match"))?;
+                        let arm = arms
+                            .iter()
+                            .find(|arm| arm.members.contains(&member))
+                            .ok_or_else(|| {
+                                Diagnostic::runtime(
+                                    "E4003",
+                                    span,
+                                    "reached a statically impossible match arm",
+                                )
+                            })?;
+                        let local = arm.pattern.local();
+                        if let Some(local) = local {
+                            let payload = value
+                                .member_slot(rule.payload)
+                                .unwrap()
+                                .as_mut()
+                                .unwrap()
+                                .member_slot(member)
+                                .unwrap()
+                                .take()
+                                .unwrap();
+                            frames.last_mut().unwrap().slots[local] = Some(payload);
+                        }
+                        tasks.push(Task::ArmEnd(local, arm.span));
+                        tasks.push(Task::Block(&arm.body));
+                        tasks.extend(temporaries.drain(base..));
+                        tasks.push(Task::DropValue {
+                            value,
+                            ty: ty.clone(),
+                            span: arm.span,
+                        });
+                        continue;
+                    }
+                    let Ty::Option(inner, _) = ty else {
+                        unreachable!("checked match")
+                    };
                     let some = matches!(value, Value::Some(_));
                     let arm = arms
                         .iter()
-                        .find(|arm| match arm.pattern {
-                            Pattern::Some { .. } => some,
-                            Pattern::None => !some,
-                            Pattern::Wildcard => true,
-                        })
+                        .find(|arm| arm.pattern.matches_option(some))
                         .ok_or_else(|| {
                             Diagnostic::runtime("E4003", span, "non-exhaustive checked match")
                         })?;
@@ -1481,11 +1524,7 @@ impl<'a> Vm<'a> {
                     let mut bound = None;
                     let mut unbound = None;
                     if let Value::Some(payload) = value {
-                        if let Pattern::Some {
-                            name: Some(_),
-                            local,
-                        } = arm.pattern
-                        {
+                        if let Some(local) = arm.pattern.local() {
                             frames.last_mut().unwrap().slots[local] = Some(*payload);
                             bound = Some(local);
                         } else {
@@ -1498,7 +1537,7 @@ impl<'a> Vm<'a> {
                     if let Some(value) = unbound {
                         tasks.push(Task::DropValue {
                             value,
-                            ty: inner.clone(),
+                            ty: *inner.clone(),
                             span: arm.span,
                         });
                     }

@@ -283,6 +283,7 @@ struct ParsedFields {
     fields: Vec<Field>,
     destructor: Option<ParsedDestructor>,
     invariant: Option<crate::tagged::Declaration>,
+    patterns: Option<crate::tagged::MatchTable>,
 }
 
 #[derive(Clone, Debug)]
@@ -290,6 +291,7 @@ pub struct TypeDecl {
     pub public: bool,
     pub destructor: Option<DestructorDecl>,
     pub(crate) invariant: Option<crate::tagged::Declaration>,
+    pub(crate) patterns: Option<crate::tagged::MatchTable>,
     pub generics: Vec<GenericParam>,
     pub fields: Vec<Field>,
     pub name: String,
@@ -416,14 +418,67 @@ pub struct Arm {
     pub pattern: Pattern,
     pub body: Block,
     pub reachable: bool,
+    pub members: Vec<usize>,
     pub span: Span,
 }
 
 #[derive(Clone, Debug)]
 pub enum Pattern {
-    Some { name: Option<String>, local: usize },
-    None,
     Wildcard,
+    Member {
+        case: String,
+        name: Option<String>,
+        local: usize,
+        with_payload: bool,
+    },
+}
+
+impl Pattern {
+    pub(crate) fn named_binding(&mut self) -> Option<(&str, &mut usize)> {
+        match self {
+            Self::Member {
+                name: Some(name),
+                local,
+                ..
+            } => Some((name, local)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn local(&self) -> Option<usize> {
+        match self {
+            Self::Member {
+                name: Some(_),
+                local,
+                ..
+            } => Some(*local),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn option_case(&self) -> Option<u8> {
+        match self.member_name() {
+            Some(("Some" | "Option.Some", true)) => Some(1),
+            Some(("None" | "Option.None", false)) => Some(2),
+            None => Some(3),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn matches_option(&self, some: bool) -> bool {
+        let selected = if some { 1 } else { 2 };
+        self.option_case()
+            .is_some_and(|cases| cases & selected != 0)
+    }
+
+    pub(crate) fn member_name(&self) -> Option<(&str, bool)> {
+        match self {
+            Self::Wildcard => None,
+            Self::Member {
+                case, with_payload, ..
+            } => Some((case, *with_payload)),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -997,24 +1052,34 @@ impl Parser {
             let mut arms = Vec::new();
             while !self.take("}") {
                 let arm_span = self.token().span;
-                let pattern = if self.take("Some") || self.qualified("Some")? {
-                    self.expect("(")?;
-                    let name = if self.take("_") {
-                        None
-                    } else {
-                        Some(self.name()?)
-                    };
-                    self.expect(")")?;
-                    Pattern::Some {
-                        name,
-                        local: usize::MAX,
-                    }
-                } else if self.take("None") || self.qualified("None")? {
-                    Pattern::None
-                } else if self.take("_") {
+                let pattern = if self.take("_") {
                     Pattern::Wildcard
                 } else {
-                    return Err(self.syntax("expected Some(name), None, or '_' pattern"));
+                    let case = if self.qualified("Some")? {
+                        "Option.Some".into()
+                    } else if self.qualified("None")? {
+                        "Option.None".into()
+                    } else {
+                        self.match_case_name()?
+                    };
+                    let with_payload = self.take("(");
+                    let name = if with_payload {
+                        let name = if self.take("_") {
+                            None
+                        } else {
+                            Some(self.name()?)
+                        };
+                        self.expect(")")?;
+                        name
+                    } else {
+                        None
+                    };
+                    Pattern::Member {
+                        case,
+                        name,
+                        local: usize::MAX,
+                        with_payload,
+                    }
                 };
                 self.expect("=>")?;
                 let body = self.block()?;
@@ -1022,6 +1087,7 @@ impl Parser {
                     pattern,
                     body,
                     reachable: true,
+                    members: Vec::new(),
                     span: arm_span,
                 });
                 if !self.is("}") {
@@ -1068,6 +1134,16 @@ impl Parser {
         self.record_literals = previous;
         result
     }
+    fn match_case_name(&mut self) -> Result<String, Diagnostic> {
+        if self.take("Some") {
+            Ok("Some".into())
+        } else if self.take("None") {
+            Ok("None".into())
+        } else {
+            self.name()
+        }
+    }
+
     fn qualified(&mut self, case: &str) -> Result<bool, Diagnostic> {
         if self.is("Option")
             && self.tokens.get(self.at + 1).map(|t| t.text.as_str()) == Some(".")
@@ -1592,6 +1668,35 @@ impl Parser {
         let mut parsed = ParsedFields::default();
         while !self.take("}") {
             let span = self.token().span;
+            if nominal
+                && self.is("pub")
+                && self
+                    .tokens
+                    .get(self.at + 1)
+                    .is_some_and(|token| token.text == "match")
+            {
+                self.at += 2;
+                if parsed.patterns.is_some() {
+                    return Err(Diagnostic::error(
+                        "E2015",
+                        span,
+                        "a class can publish only one match table",
+                    ));
+                }
+                self.expect("{")?;
+                let mut entries = Vec::new();
+                while !self.take("}") {
+                    let name = self.match_case_name()?;
+                    self.expect(":")?;
+                    entries.push((name, self.name()?));
+                    if !self.is("}") {
+                        self.expect(",")?;
+                    }
+                }
+                parsed.patterns = Some(crate::tagged::MatchTable { entries, span });
+                self.take(",");
+                continue;
+            }
             if nominal && self.take("invariant") {
                 if parsed.invariant.is_some() {
                     return Err(Diagnostic::unsupported(
@@ -1683,6 +1788,7 @@ impl Parser {
                     public,
                     destructor: None,
                     invariant: None,
+                    patterns: None,
                     name,
                     kind,
                     generics,
@@ -1723,6 +1829,7 @@ impl Parser {
                     fields,
                     destructor: parsed_destructor,
                     invariant,
+                    patterns,
                 } = if kind == DeclKind::Class {
                     self.fields(true)?
                 } else {
@@ -1798,6 +1905,7 @@ impl Parser {
                     public,
                     destructor,
                     invariant,
+                    patterns,
                     generics,
                     name,
                     kind,

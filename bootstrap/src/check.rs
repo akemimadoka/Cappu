@@ -168,15 +168,19 @@ impl Checker<'_> {
             return;
         };
         parent.path.push(Step::Field(rule.payload));
-        let removed = original_payload
+        self.stored_root_mut(&parent)
+            .expect("refined storage")
+            .set_owned(&parent.path, payload.clone(), true);
+        self.note_absent_tagged(&original_payload, &payload);
+    }
+
+    fn note_absent_tagged(&mut self, before: &ValueInfo, selected: &ValueInfo) {
+        let removed = before
             .origins()
-            .difference(&payload.origins())
+            .difference(&selected.origins())
             .copied()
             .filter(|origin| case_member(&self.contract[*origin].path).is_some())
             .collect::<BTreeSet<_>>();
-        self.stored_root_mut(&parent)
-            .expect("refined storage")
-            .set_owned(&parent.path, payload, true);
         if !removed.is_empty() {
             let live: BTreeSet<_> = self
                 .env
@@ -188,6 +192,106 @@ impl Checker<'_> {
                 .collect();
             self.env.absent.extend(removed.difference(&live).copied());
         }
+    }
+
+    fn check_tagged_match(
+        &mut self,
+        value: &ValueInfo,
+        record: &RecordTy,
+        arms: &mut [Arm],
+        span: Span,
+    ) -> Result<bool, Diagnostic> {
+        let rule = record.invariant.as_ref().expect("tagged match input");
+        let patterns = rule.patterns.as_ref().ok_or_else(|| {
+            Diagnostic::unsupported(span, "the tagged class has no public match table")
+        })?;
+        let original = self.env.clone();
+        let mut remaining = value
+            .tagged_members()
+            .expect("checked initialized tagged value");
+        let mut normal = Vec::new();
+        for arm in arms {
+            let member = if let Some((case, with_payload)) = arm.pattern.member_name() {
+                let member = *patterns.get(case).ok_or_else(|| {
+                    Diagnostic::error("E2004", arm.span, format!("unknown match case '{case}'"))
+                })?;
+                if !with_payload && *rule.payload_type(record, member) != Ty::Unit {
+                    return Err(Diagnostic::error(
+                        "E2004",
+                        arm.span,
+                        "a non-void case requires a payload binding or '_'",
+                    ));
+                }
+                Some(member)
+            } else {
+                None
+            };
+            if self.types_only {
+                self.env = original.clone();
+                if let (Some(local), Some(member)) = (arm.pattern.local(), member) {
+                    self.env.slots.insert(
+                        local,
+                        Some(ValueInfo::new(rule.payload_type(record, member).widened())),
+                    );
+                }
+                self.block(&mut arm.body)?;
+                continue;
+            }
+            arm.members = match member {
+                Some(member) => remaining
+                    .remove(&member)
+                    .then_some(member)
+                    .into_iter()
+                    .collect(),
+                None => std::mem::take(&mut remaining).into_iter().collect(),
+            };
+            arm.reachable = !arm.members.is_empty();
+            for member in &arm.members {
+                self.env = original.clone();
+                let mut selected = value.clone();
+                selected.restrict_tagged(&BTreeSet::from([*member]));
+                self.note_absent_tagged(value, &selected);
+                if let Some(local) = arm.pattern.local() {
+                    let payload = selected
+                        .take(&[rule.payload, *member])
+                        .expect("checked active member");
+                    self.env.slots.insert(local, Some(payload));
+                }
+                self.drop_value(&selected, arm.span, "remaining match value")?;
+                if self.block(&mut arm.body)? {
+                    if let Some(local) = arm.pattern.local() {
+                        if let Some(payload) = self.env.slots.remove(&local).flatten() {
+                            self.drop_value(&payload, arm.span, "case payload at arm exit")?;
+                        }
+                    }
+                    normal.push(self.env.clone());
+                }
+            }
+        }
+        if self.types_only {
+            self.env = original;
+            return Ok(true);
+        }
+        if !remaining.is_empty() {
+            return Err(Diagnostic::error(
+                "E2004",
+                span,
+                "match does not cover all reachable tagged cases",
+            ));
+        }
+        self.join_match_arms(normal, span)
+    }
+
+    fn join_match_arms(&mut self, normal: Vec<Env>, span: Span) -> Result<bool, Diagnostic> {
+        let mut iter = normal.into_iter();
+        let Some(mut joined) = iter.next() else {
+            return Ok(false);
+        };
+        for other in iter {
+            joined = self.join(joined, other, span)?;
+        }
+        self.env = joined;
+        Ok(true)
     }
     fn complete_storage(
         &self,
@@ -1947,13 +2051,25 @@ impl Checker<'_> {
             StmtKind::Block(body) => return self.block(body),
             StmtKind::Match { value, arms } => {
                 let value = self.expr(value, None)?;
+                if let Ty::Record(record) = &value.ty {
+                    if record.invariant.is_some() {
+                        return self.check_tagged_match(&value, record, arms, stmt.span);
+                    }
+                }
+                if matches!(&value.ty, Ty::SharedRef(inner) | Ty::MutRef(inner) if matches!(inner.as_ref(), Ty::Record(record) if record.invariant.is_some()))
+                {
+                    return Err(Diagnostic::unsupported(
+                        stmt.span,
+                        "borrowed match on a tagged class is not supported",
+                    ));
+                }
                 let cases = match &value.ty {
                     Ty::Option(_, cases) => *cases,
                     other => {
                         return Err(Diagnostic::error(
                             "E2001",
                             stmt.span,
-                            format!("match requires Option, found {other}"),
+                            format!("match requires Option or a tagged class, found {other}"),
                         ))
                     }
                 };
@@ -1962,12 +2078,15 @@ impl Checker<'_> {
                     // All arms have ordinary types, even when tags or earlier
                     // patterns make them unreachable. No linear payload is made.
                     for arm in arms {
+                        if arm.pattern.option_case().is_none() {
+                            return Err(Diagnostic::error(
+                                "E2004",
+                                arm.span,
+                                "unknown Option match case",
+                            ));
+                        }
                         self.env = original.clone();
-                        if let Pattern::Some {
-                            name: Some(_),
-                            local,
-                        } = arm.pattern
-                        {
+                        if let Some(local) = arm.pattern.local() {
                             self.env
                                 .slots
                                 .insert(local, Some(ValueInfo::new(value.payload().ty.widened())));
@@ -1980,12 +2099,8 @@ impl Checker<'_> {
                 let mut remaining = cases.0;
                 let mut normal_envs = Vec::new();
                 for arm in arms {
-                    let selected = remaining
-                        & match arm.pattern {
-                            Pattern::Some { .. } => 1,
-                            Pattern::None => 2,
-                            Pattern::Wildcard => 3,
-                        };
+                    let selected =
+                        remaining & arm.pattern.option_case().expect("checked Option pattern");
                     remaining &= !selected;
                     arm.reachable = selected != 0;
                     for tag in [1, 2] {
@@ -1996,13 +2111,9 @@ impl Checker<'_> {
                         let mut payload_local = None;
                         if tag == 1 {
                             let payload = value.payload();
-                            if let Pattern::Some {
-                                name: Some(_),
-                                local,
-                            } = &arm.pattern
-                            {
-                                self.env.slots.insert(*local, Some(payload));
-                                payload_local = Some(*local);
+                            if let Some(local) = arm.pattern.local() {
+                                self.env.slots.insert(local, Some(payload));
+                                payload_local = Some(local);
                             } else {
                                 self.drop_value(&payload, arm.span, "unbound Some payload")?;
                             }
@@ -2032,15 +2143,7 @@ impl Checker<'_> {
                         "match does not cover all reachable Option cases",
                     ));
                 }
-                let mut iter = normal_envs.into_iter();
-                if let Some(mut joined) = iter.next() {
-                    for other in iter {
-                        joined = self.join(joined, other, stmt.span)?;
-                    }
-                    self.env = joined;
-                } else {
-                    return Ok(false);
-                }
+                return self.join_match_arms(normal_envs, stmt.span);
             }
         }
         Ok(true)

@@ -664,6 +664,60 @@ impl Emitter<'_> {
         normal
     }
 
+    fn tagged_match(
+        &mut self,
+        name: &str,
+        ty: &Ty,
+        record: &RecordTy,
+        arms: &[Arm],
+        cleanup: &[String],
+        span: Span,
+    ) -> bool {
+        let rule = record.invariant.as_ref().expect("checked tagged match");
+        let Ty::Int(kind) = record.fields[rule.tag].ty else {
+            unreachable!("tag integer")
+        };
+        self.line(format!("switch ({name}.f{}) {{", rule.tag));
+        let mut normal = false;
+        for arm in arms {
+            for member in &arm.members {
+                let tag = rule
+                    .members
+                    .iter()
+                    .find_map(|(tag, candidate)| (member == candidate).then_some(*tag))
+                    .unwrap();
+                let literal = integer_literal(kind, tag);
+                self.line(format!("case {literal}: {{"));
+                let base = self.cleanup.slots.len();
+                if let Some(local) = arm.pattern.local() {
+                    let inner = rule.payload_type(record, *member);
+                    if inner.has_storage() {
+                        let name_ty = self.types.name(inner);
+                        self.line(format!(
+                            "{name_ty} v{local} = {name}.f{}.f{member};\n(void)v{local};",
+                            rule.payload
+                        ));
+                    }
+                    self.initialize_cleanup(local, arm.span, true);
+                    self.drop_match_remainder(ty, name, &[rule.payload, *member], arm.span);
+                } else {
+                    self.drop_expression(ty, Some(name), arm.span);
+                }
+                self.finish_expression(cleanup);
+                let arm_normal = self.block(&arm.body);
+                if arm_normal {
+                    self.cleanup_scope(base, false);
+                    self.line("break;");
+                }
+                self.cleanup.slots.truncate(base);
+                normal |= arm_normal;
+                self.line("}");
+            }
+        }
+        self.line(format!("default: cp_fail(ctx, {}, {}, \"E4003\", \"invalid or impossible tagged match case\");\n}}", span.line, span.column));
+        normal
+    }
+
     fn statements(&mut self, body: &Block) -> bool {
         for stmt in body {
             self.tick(stmt.span);
@@ -792,7 +846,14 @@ impl Emitter<'_> {
                 StmtKind::Match { value, arms } => {
                     let (name, cleanup) = self.full_expression(value);
                     let name = name.unwrap();
-                    let Ty::Option(inner, cases) = value.checked_ty.as_ref().unwrap() else {
+                    let ty = value.checked_ty.as_ref().unwrap();
+                    if let Ty::Record(record) = ty {
+                        if !self.tagged_match(&name, ty, record, arms, &cleanup, stmt.span) {
+                            return false;
+                        }
+                        continue;
+                    }
+                    let Ty::Option(inner, cases) = ty else {
                         unreachable!()
                     };
                     let mut normal = false;
@@ -802,29 +863,21 @@ impl Emitter<'_> {
                             if some { "" } else { "} else " },
                             u8::from(some)
                         ));
-                        let arm = arms.iter().find(|arm| match arm.pattern {
-                            Pattern::Some { .. } => some,
-                            Pattern::None => !some,
-                            Pattern::Wildcard => true,
-                        });
+                        let arm = arms.iter().find(|arm| arm.pattern.matches_option(some));
                         if let Some(arm) = arm.filter(|arm| {
                             arm.reachable && if some { cases.some() } else { cases.none() }
                         }) {
                             let base = self.cleanup.slots.len();
                             if some {
                                 let payload = format!("{name}.payload.some");
-                                if let Pattern::Some {
-                                    name: Some(_),
-                                    local,
-                                } = &arm.pattern
-                                {
+                                if let Some(local) = arm.pattern.local() {
                                     if inner.has_storage() {
                                         let ty = self.types.name(inner);
                                         self.line(format!(
                                             "{ty} v{local} = {payload};\n(void)v{local};"
                                         ));
                                     }
-                                    self.initialize_cleanup(*local, arm.span, true);
+                                    self.initialize_cleanup(local, arm.span, true);
                                 } else {
                                     self.drop_expression(inner, Some(&payload), arm.span);
                                 }

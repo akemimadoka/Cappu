@@ -77,8 +77,8 @@ fn allocation_cases_forward_the_same_ticket_and_both_capabilities() {
 fn a_specialized_aggregate_keeps_separate_original_leaves_through_case_routes() {
     let head = LINEAR_ALLOCATION.split("fn main()").next().unwrap();
     let head = head.replace(
-        "    if result.tag == 0 {\n        return owned_into_inner",
-        "    if result.tag == 0 { let _ = result.tag; }\n    if result.tag == 0 {\n        return owned_into_inner",
+        "    match result {",
+        "    if result.tag == 0 { let _ = result.tag; }\n    match result {",
     );
     let source = format!(
         "{head}\n{}",
@@ -184,6 +184,24 @@ fn a_maybe_absent_case_does_not_promise_an_unconditional_origin() {
         error.message.contains("every possible input case"),
         "{error:?}"
     );
+}
+
+#[test]
+fn a_tagged_match_cannot_discard_a_linear_payload() {
+    for pattern in ["Ok(_)", "_"] {
+        let source = format!("{LINEAR_ALLOCATION}
+            fn bad(value:Allocation<Ticket +Mapping +Slot>)->Ticket +Mapping +Slot
+                ensures ownership {{ return <- value.payload.ok.payload; return <- value.payload.err; }}
+            {{
+                match value {{
+                    {pattern} => {{ return issue(); }},
+                    Err(original) => {{ return original; }},
+                }}
+            }}
+        ");
+        let error = compile(&source).unwrap_err();
+        assert_eq!(error.code, "E3002", "{error:?}");
+    }
 }
 
 const PRELUDE: &str = "linear concept Live {} class Ticket {}

@@ -344,11 +344,7 @@ impl Resolver<'_> {
                     self.expr(value)?;
                     for arm in arms {
                         self.scopes.push(BTreeMap::new());
-                        if let Pattern::Some {
-                            name: Some(name),
-                            local,
-                        } = &mut arm.pattern
-                        {
+                        if let Some((name, local)) = arm.pattern.named_binding() {
                             *local = self.bind(name, arm.span);
                         }
                         self.block(&mut arm.body)?;

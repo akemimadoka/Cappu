@@ -313,6 +313,36 @@ impl Emitter<'_> {
         }
     }
 
+    pub(super) fn drop_match_remainder(
+        &mut self,
+        owner: &Ty,
+        base: &str,
+        moved: &[usize],
+        span: Span,
+    ) {
+        let roots = self.cleanup_roots(owner, span);
+        let location = format!("{}, {}", span.line, span.column);
+        for root in roots
+            .iter()
+            .rev()
+            .filter(|root| !root.path.starts_with(moved))
+        {
+            let statement = self.drop_root(root, base, &location);
+            self.line(statement);
+        }
+    }
+
+    fn drop_root(&mut self, root: &CleanupRoot, base: &str, location: &str) -> String {
+        let place = Self::field_place(base, &root.path);
+        let call = self.drop_call(&root.ty, &place, location);
+        let checks = root.tag_checks(base, String::new());
+        if checks.is_empty() {
+            call
+        } else {
+            format!("if ({checks}) {{ {call} }}")
+        }
+    }
+
     pub(super) fn defer_projection(
         &mut self,
         owner: &Ty,
@@ -344,14 +374,7 @@ impl Emitter<'_> {
         let mut cleanup = format!("if ({reached}) {{");
         let location = format!("{}, {}", span.line, span.column);
         for root in roots.iter().rev() {
-            let place = Self::field_place(&value, &root.path);
-            let call = self.drop_call(&root.ty, &place, &location);
-            let checks = root.tag_checks(&value, String::new());
-            if checks.is_empty() {
-                cleanup.push_str(&call);
-            } else {
-                write!(cleanup, "if ({checks}) {{ {call} }}").unwrap();
-            }
+            cleanup.push_str(&self.drop_root(root, &value, &location));
         }
         cleanup.push('}');
         self.cleanup.deferred.push(cleanup);

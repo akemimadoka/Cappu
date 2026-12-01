@@ -7,6 +7,8 @@ fn main() -> u32 {
     let start = result::read(&first);
     result::set_error(&mut first, 20);
     let changed = result::read(&first);
-    let owned = result::value(result::err::<Item, Item>(Item {value: 12}));
-    return start + changed + owned.value;
+    match result::err::<Item, Item>(Item {value: 12}) {
+        Ok(item) => { return item.value; },
+        Err(item) => { return start + changed + item.value; },
+    }
 }

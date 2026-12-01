@@ -233,14 +233,34 @@ fn block(out: &mut String, body: &Block, depth: usize) {
             StmtKind::Match { value, arms } => {
                 writeln!(out, "{indent}match {} {{", expression(value)).unwrap();
                 for arm in arms {
-                    let label = match &arm.pattern {
-                        Pattern::Some {
-                            name: Some(_),
-                            local,
-                        } => format!("some %{local}"),
-                        Pattern::Some { name: None, .. } => "some _".to_owned(),
-                        Pattern::None => "none".to_owned(),
-                        Pattern::Wildcard => "_".to_owned(),
+                    let label = match (&value.checked_ty, &arm.pattern) {
+                        (Some(Ty::Option(..)), pattern) if pattern.option_case() == Some(1) => {
+                            match pattern.local() {
+                                Some(local) => format!("some %{local}"),
+                                None => "some _".to_owned(),
+                            }
+                        }
+                        (Some(Ty::Option(..)), pattern) if pattern.option_case() == Some(2) => {
+                            "none".to_owned()
+                        }
+                        (_, Pattern::Wildcard) => "_".to_owned(),
+                        (
+                            _,
+                            Pattern::Member {
+                                case,
+                                name,
+                                local,
+                                with_payload,
+                            },
+                        ) => {
+                            if let Some(name) = name {
+                                format!("{case}({name}@{local})")
+                            } else if *with_payload {
+                                format!("{case}(_)")
+                            } else {
+                                case.clone()
+                            }
+                        }
                     };
                     writeln!(
                         out,

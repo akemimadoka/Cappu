@@ -104,12 +104,12 @@ R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式�
 
 [17 项结构模板验收](tests/generic_records.rs)覆盖定义期字段约束、完整实例、同形别名、嵌套 / 内嵌字段、原身份、phantom / 零存储和有限共享图；正例实际构建 / 执行 C11 并与 VM 对照。泛型类型位置写 Cell<T>，构造暂显式写 Cell::<T> {...}。
 
-[15 项名义数据类验收](tests/nominal_data.rs)覆盖默认移动、独立类型身份、泛型 / phantom 参数、真实字段 / 子对象、线性路由、固定 affine 交换、深度及零存储。普通成员可跨模块按字段可见性访问。方法、不变量、继承及对象级能力仍待接通。空非泛型 class 的旧宿主票据接口继续隔离，不代表普通数据对象或最终空类 ABI。
+[15 项名义数据类验收](tests/nominal_data.rs)覆盖默认移动、独立类型身份、泛型 / phantom 参数、真实字段 / 子对象、线性路由、固定 affine 交换、深度及零存储。普通成员可跨模块按字段可见性访问。方法、一般不变量、继承及对象级能力仍待接通。空非泛型 class 的旧宿主票据接口继续隔离，不代表普通数据对象或最终空类 ABI。
 
 [析构入口检查](../docs/bootstrap-destruction.md#入口检查的当前实现)已接通声明、条件类型约束、字段可丢弃性及非 Copy 部分移动限制，[9 项专项](tests/destructor_contracts.rs)包含未使用 / 死路径本体、空值反例、类型见证及名称遮蔽。解释器和 C11 已执行析构本体、逆序清理及 Trap 轨迹。命令行测试观察者可用 --bind observe=observe，事件写到 stderr。
 
 [单元素堆所有权](../docs/bootstrap-owned.md)已支持实际分配、装入、整值取出、自动清理与受控失败。先用 heap_reserve::<T>() 得到 Option<HeapSlot<T>>，再用 heap_init(slot, value) 得到 Owned<T>。可用 owned_into_inner(owner) 取出原值，或用 owned_borrow(&owner) 与 owned_borrow_mut(&mut owner) 重借用载荷。解释器及生成的程序接受 --heap-budget N 与 --trace-heap yes，默认不注入分配失败。公开 try_own / Result 接口待接通。
 
-[裸 union 子集](../docs/bootstrap-union.md)接通重叠布局、活跃成员、移动与重建、重叠借用及泛型类型。原生采用不含标签的 C union。项目中的有限标签不变量已支持构造、直接分支和整值替换。已接通活跃成员的清理。已接通拥有值的固定条件归宿，标准库匹配待接通。[线性分配往返](examples/linear_try_own.cappu)[双模块样例](examples/tagged_result/cappu.toml) · [清理样例](examples/tagged_cleanup/cappu.toml)
+[裸 union 子集](../docs/bootstrap-union.md)接通重叠布局、活跃成员、移动与重建、重叠借用及泛型类型。原生采用不含标签的 C union。项目中的有限标签不变量已支持构造、直接分支和整值替换。已接通活跃成员的清理。已接通拥有值的固定条件归宿及公开具名按值匹配。标准库类型与借用匹配待接通。[线性分配往返](examples/linear_try_own.cappu)[双模块样例](examples/tagged_result/cappu.toml) · [清理样例](examples/tagged_cleanup/cappu.toml)
 
 `check`、`emit-ir`、`run`、`emit-c` 与 `build` 可接收项目清单 `cappu.toml`。根包 `main` 模块提供运行入口。项目支持明确导入、公开顶层声明和封闭文件身份。类字段支持 `pub`、`pub read` 和显式或默认的 `priv`。接收者能力门控和受信原语仍待实现。[项目示例与范围](../docs/bootstrap-module-authority.md#已接通的项目入口)

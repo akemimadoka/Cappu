@@ -1,7 +1,7 @@
 //! A finite relation between an explicit scalar tag and a union member.
 use crate::{
     scalar::{BinaryOp, IntTy},
-    syntax::{Expr, ExprKind, Field, FieldVisibility, Ty},
+    syntax::{Expr, ExprKind, Field, FieldVisibility, RecordTy, Ty},
     Diagnostic, Span,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +26,63 @@ pub(crate) struct Invariant {
     pub tag: usize,
     pub payload: usize,
     pub members: BTreeMap<i128, usize>,
+    pub patterns: Option<BTreeMap<String, usize>>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MatchTable {
+    pub entries: Vec<(String, String)>,
+    pub span: Span,
+}
+
+impl Invariant {
+    pub(crate) fn payload_type<'a>(&self, owner: &'a RecordTy, member: usize) -> &'a Ty {
+        &payload(&owner.fields[self.payload]).fields[member].ty
+    }
+}
+
+fn payload(field: &Field) -> &RecordTy {
+    let Ty::Record(union) = &field.ty else {
+        unreachable!("checked tagged payload")
+    };
+    union
+}
+
+impl MatchTable {
+    pub(crate) fn resolve(
+        &self,
+        invariant: Option<&mut Invariant>,
+        fields: &[Field],
+        has_destructor: bool,
+    ) -> Result<(), Diagnostic> {
+        let invalid = |message| Diagnostic::error("E2015", self.span, message);
+        let rule = invariant
+            .ok_or_else(|| invalid("public match requires a proven finite tag invariant"))?;
+        if has_destructor {
+            return Err(Diagnostic::unsupported(
+                self.span,
+                "a class with a custom destructor cannot expose owned match",
+            ));
+        }
+        let union = payload(&fields[rule.payload]);
+        let mut names = BTreeMap::new();
+        let mut selected = BTreeSet::new();
+        for (case, name) in &self.entries {
+            let member = union
+                .fields
+                .iter()
+                .position(|field| field.name == *name)
+                .ok_or_else(|| invalid("public match names an unknown union member"))?;
+            if names.insert(case.clone(), member).is_some() || !selected.insert(member) {
+                return Err(invalid("each public case and member must occur only once"));
+            }
+        }
+        if selected.len() != union.fields.len() {
+            return Err(invalid("public match must name every tagged member"));
+        }
+        rule.patterns = Some(names);
+        Ok(())
+    }
 }
 
 fn fields(expr: &Expr) -> Option<Vec<&str>> {
@@ -165,6 +222,7 @@ impl Declaration {
             tag,
             payload,
             members,
+            patterns: None,
         })
     }
 }
