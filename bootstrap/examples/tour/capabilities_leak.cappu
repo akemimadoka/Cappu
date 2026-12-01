@@ -1,0 +1,12 @@
+linear concept Reserved {}
+linear concept Live {}
+class Ticket {}
+
+extern fn issue() -> Ticket +Live +Reserved;
+extern fn activate(ticket: Ticket +Live ~Reserved) -> Ticket +Live;
+extern fn release(ticket: Ticket ~Live);
+
+fn main() {
+    let ticket = activate(issue());
+    // 忘记 release(ticket)：E3002
+}

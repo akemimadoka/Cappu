@@ -1,0 +1,12 @@
+struct Counter { hits: u32 }
+
+fn bump(counter: &mut Counter) {
+    counter.hits = counter.hits + 1;
+}
+
+fn main() -> u32 {
+    let mut c = Counter { hits: 0 };
+    let view = &c;
+    bump(&mut c);
+    return view.hits;
+}

@@ -1,0 +1,9 @@
+fn checksum(bytes: u8, extra: u8) -> u8 {
+    return bytes + extra;
+}
+
+fn main() -> u8 {
+    let small = 300usize;
+    let narrowed = small as u8;
+    return checksum(narrowed, 1);
+}

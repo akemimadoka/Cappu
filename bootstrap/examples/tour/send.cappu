@@ -1,0 +1,17 @@
+linear concept Reserved {}
+class Slot {}
+
+extern fn reserve() -> Option<Slot +Reserved>;
+extern fn commit(slot: Slot ~Reserved);
+extern fn rollback(slot: Slot ~Reserved);
+
+fn send(ready: bool) {
+    match reserve() {
+        Some(slot) => {
+            if ready { commit(slot); } else { rollback(slot); }
+        },
+        None => {},
+    }
+}
+
+fn main() { send(true); }
