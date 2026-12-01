@@ -55,7 +55,7 @@ build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json -
 
 ## F0 名称与签名绑定
 
-[bind.cappu](src/bind.cappu)已接通 B01 的单文件子集。入口消费 Source，在 Cappu 中解析并建立函数 / 参数表，解析前向函数调用和参数遮蔽，保留名字与原表达式索引的对应，生成依赖在前的无环函数顺序。类型名目前解析为 void、i32、bool、u8、u32、usize；true / false 作为布尔字面量，不能作为声明名称。参数索引相对于所属函数，函数索引保持源码声明顺序。
+[bind.cappu](src/bind.cappu)已接通 B01 的单文件子集。入口消费 Source，在 Cappu 中解析并建立函数 / 参数表，解析前向函数调用和参数遮蔽，保留名字与原表达式索引的对应，生成依赖在前的无环函数顺序。类型名目前解析为 void、i32、bool、u8、u32、usize；true / false 作为布尔字面量。函数 / 参数声明拒绝 stage 0 的保留名称及单独的下划线，内建整数类型名仍可在值名称空间使用。参数索引相对于所属函数，函数索引保持源码声明顺序。
 
 Program 私有地拥有原 Source、AST 表和绑定结果，调用者不能分别传入另一份 Source 与 AST。只读查询提供签名、参数、绑定、表达式及原位置，供 B02 使用；不为名称复制源码文本。AST 的非 Copy 表达式按值移出后保存为浅层记录，原索引不变。取舍见 [D043](../docs/design-discussions.md#d043)。
 
@@ -84,3 +84,5 @@ R3G-L2 已统一词法空白集合为 SP、HT、LF、FF、CR，VT 报 unexpected
 解析观察记录现保留整数 token 和调用的左括号 token，名称 / 二元节点保留原名字 / 运算符 token。解析和文件驱动验收核对这些字节区间，后续诊断与 IR 无需猜测表达式位置。
 
 [B01 统一验收](../build/verification/211b3f2e566c424a8f632d0aa9edeb33/report.json)十二项门槛全部通过，含 417 项 Rust、18 项验收驱动测试、72 个 bootstrap 固定用例、11 个词法、10 个解析、22 个绑定及 15 个真实文件驱动场景。两套源码投影分别通过 17 / 25 与 17 / 18 项，17 个 Coq 核心模块通过无假设审计。基线 a54edf4 加工作区快照，291 份输入哈希复核一致；验收后仅在编译器 README 与路线图登记结果。B02 类型化 IR 和 C11 代码生成仍未实现。
+
+保留声明名修正新增 C44–C78，核对 33 个保留名称、参数位置及整数类型名作为值名的对照；每项另执行 stage 0 裁决。[原有 22 项](../build/f0-keywords-mgitmahe/checks/report.json)及[新增 35 项](../build/f0-keyword-controls-5b7oom3t/checks/report.json)均通过解释器和独立 C11 验收。名称比较使用原字节的两段精确编码和长度，不以有碰撞的摘要判定。

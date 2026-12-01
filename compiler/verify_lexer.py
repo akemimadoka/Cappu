@@ -11,7 +11,7 @@ import shutil
 COMPILER_MANIFEST = Path(__file__).resolve().with_name("cappu.toml")
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "f0-components.json"
 REQUIRED = {"lexer": {"C01", "C02", "C03", "C04"}, "parser": {"C05", "C06", "C07", "C08"}}
-REQUIRED["binding"] = {f"C{i:02d}" for i in range(22, 44)}
+REQUIRED["binding"] = {f"C{i:02d}" for i in range(22, 79)}
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
     2: "unexpected_byte",
@@ -184,6 +184,13 @@ def accept_component(recorder, binary, cc, component, make_driver, check):
         directory.mkdir()
         source = case["source"].encode("utf-8") if "source" in case else bytes(case["source_bytes"])
         (directory / "input.bin").write_bytes(source)
+        if "bootstrap_accepts" in case:
+            if not isinstance(case["bootstrap_accepts"], bool):
+                raise LexerFailure("manifest_error", "bootstrap_accepts must be a boolean")
+            control = directory / "source.cappu"
+            control.write_bytes(source)
+            recorder.run([binary, "check", control], expected=0 if case["bootstrap_accepts"] else 1,
+                         kind="decision_mismatch")
         (directory / "main.cappu").write_text(make_driver(case, source), encoding="utf-8", newline="\n")
         manifest = directory / "cappu.toml"
         manifest.write_text(

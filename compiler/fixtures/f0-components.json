@@ -555,6 +555,378 @@
         "diagnostic": 50,
         "byte_offset": 7
       }
+    },
+    {
+      "id": "C44",
+      "component": "binding",
+      "source": "fn _(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C45",
+      "component": "binding",
+      "source": "fn class(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C46",
+      "component": "binding",
+      "source": "fn linear(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C47",
+      "component": "binding",
+      "source": "fn concept(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C48",
+      "component": "binding",
+      "source": "fn extern(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C49",
+      "component": "binding",
+      "source": "fn fn(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 35,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C50",
+      "component": "binding",
+      "source": "fn let(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C51",
+      "component": "binding",
+      "source": "fn return(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 35,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C52",
+      "component": "binding",
+      "source": "fn match(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C53",
+      "component": "binding",
+      "source": "fn Some(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C54",
+      "component": "binding",
+      "source": "fn None(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C55",
+      "component": "binding",
+      "source": "fn void(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C56",
+      "component": "binding",
+      "source": "fn Option(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C57",
+      "component": "binding",
+      "source": "fn if(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C58",
+      "component": "binding",
+      "source": "fn else(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C59",
+      "component": "binding",
+      "source": "fn while(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C60",
+      "component": "binding",
+      "source": "fn for(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C61",
+      "component": "binding",
+      "source": "fn struct(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C62",
+      "component": "binding",
+      "source": "fn union(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C63",
+      "component": "binding",
+      "source": "fn enum(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C64",
+      "component": "binding",
+      "source": "fn state(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C65",
+      "component": "binding",
+      "source": "fn pure(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C66",
+      "component": "binding",
+      "source": "fn ghost(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C67",
+      "component": "binding",
+      "source": "fn proof(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C68",
+      "component": "binding",
+      "source": "fn impl(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C69",
+      "component": "binding",
+      "source": "fn dyn(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C70",
+      "component": "binding",
+      "source": "fn mixin(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C71",
+      "component": "binding",
+      "source": "fn using(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C72",
+      "component": "binding",
+      "source": "fn mut(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C73",
+      "component": "binding",
+      "source": "fn pub(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C74",
+      "component": "binding",
+      "source": "fn unsafe(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C75",
+      "component": "binding",
+      "source": "fn true(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C76",
+      "component": "binding",
+      "source": "fn false(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 3
+      }
+    },
+    {
+      "id": "C77",
+      "component": "binding",
+      "source": "fn f(if:i32){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 5
+      }
+    },
+    {
+      "id": "C78",
+      "component": "binding",
+      "source": "fn i32(u8:i32)->i32{return u8;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "i32",
+            "params": [
+              {
+                "name": "u8",
+                "type": "i32"
+              }
+            ],
+            "result": "i32"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "u8",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 27
+          }
+        ],
+        "order": [
+          0
+        ]
+      }
     }
   ]
 }

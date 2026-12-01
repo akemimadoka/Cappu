@@ -78,12 +78,66 @@ fn type_id(source: &text::Source, token: lex::Token) -> Option<u8> {
     return None;
 }
 
+// Two exact byte chunks plus length; this is not a colliding hash.
+fn word_part(source: &text::Source, token: lex::Token, begin: usize, end: usize) -> u32 {
+    let mut value = 0u32;
+    let mut at = begin;
+    while at < end {
+        value = value * 256 + text::byte_at(source, token.start + at) as u32;
+        at = at + 1;
+    }
+    return value;
+}
+
+fn reserved(source: &text::Source, token: lex::Token) -> bool {
+    let length = token.end - token.start;
+    if length > 7 { return false; }
+    let mut first_end = length;
+    if first_end > 4 { first_end = 4; }
+    let first = word_part(source, token, 0, first_end);
+    let tail = word_part(source, token, 4, length);
+    return
+        (length == 1 && first == 95u32 && tail == 0u32)
+        || (length == 5 && first == 1668047219u32 && tail == 115u32)
+        || (length == 6 && first == 1818848869u32 && tail == 24946u32)
+        || (length == 7 && first == 1668247139u32 && tail == 6647924u32)
+        || (length == 6 && first == 1702392933u32 && tail == 29294u32)
+        || (length == 2 && first == 26222u32 && tail == 0u32)
+        || (length == 3 && first == 7103860u32 && tail == 0u32)
+        || (length == 6 && first == 1919251573u32 && tail == 29294u32)
+        || (length == 5 && first == 1835103331u32 && tail == 104u32)
+        || (length == 4 && first == 1399811429u32 && tail == 0u32)
+        || (length == 4 && first == 1315925605u32 && tail == 0u32)
+        || (length == 4 && first == 1987012964u32 && tail == 0u32)
+        || (length == 6 && first == 1332769897u32 && tail == 28526u32)
+        || (length == 2 && first == 26982u32 && tail == 0u32)
+        || (length == 4 && first == 1701606245u32 && tail == 0u32)
+        || (length == 5 && first == 2003331436u32 && tail == 101u32)
+        || (length == 3 && first == 6713202u32 && tail == 0u32)
+        || (length == 6 && first == 1937011317u32 && tail == 25460u32)
+        || (length == 5 && first == 1970170223u32 && tail == 110u32)
+        || (length == 4 && first == 1701737837u32 && tail == 0u32)
+        || (length == 5 && first == 1937006964u32 && tail == 101u32)
+        || (length == 4 && first == 1886745189u32 && tail == 0u32)
+        || (length == 5 && first == 1734897523u32 && tail == 116u32)
+        || (length == 5 && first == 1886547823u32 && tail == 102u32)
+        || (length == 4 && first == 1768779884u32 && tail == 0u32)
+        || (length == 3 && first == 6584686u32 && tail == 0u32)
+        || (length == 5 && first == 1835628649u32 && tail == 110u32)
+        || (length == 5 && first == 1970497902u32 && tail == 103u32)
+        || (length == 3 && first == 7173492u32 && tail == 0u32)
+        || (length == 3 && first == 7370082u32 && tail == 0u32)
+        || (length == 6 && first == 1970172769u32 && tail == 26213u32)
+        || (length == 4 && first == 1953658213u32 && tail == 0u32)
+        || (length == 5 && first == 1717660787u32 && tail == 101u32);
+}
+
 fn declare(b: &mut Binder, source: &text::Source) -> bool {
     let count = parser::function_count(&b.program.ast);
     let mut function = 0usize;
     while function < count {
         let item = parser::function(&b.program.ast, function);
-        if boolean(source, item.name) != 0 { return fail(b, 8, item.name.start); }
+        if reserved(source, item.name) { return fail(b, 8, item.name.start); }
         let mut previous = 0usize;
         while previous < function {
             let old = vec_get_copy(&b.program.signatures, previous);
@@ -103,7 +157,7 @@ fn declare(b: &mut Binder, source: &text::Source) -> bool {
         let mut parameter = 0usize;
         while parameter < item.parameters.count {
             let entry = parser::parameter(&b.program.ast, item.parameters.start + parameter);
-            if boolean(source, entry.name) != 0 { return fail(b, 8, entry.name.start); }
+            if reserved(source, entry.name) { return fail(b, 8, entry.name.start); }
             let mut other = 0usize;
             while other < parameter {
                 let old = vec_get_copy(&b.program.parameters, item.parameters.start + other);
