@@ -1362,7 +1362,7 @@ impl Parser {
                     suffix,
                 } = value.kind
                 {
-                    if literal >= 0 {
+                    if literal >= 0 && matches!(suffix, None | Some(IntTy::I32)) {
                         value = Expr {
                             kind: ExprKind::Integer {
                                 value: -literal,

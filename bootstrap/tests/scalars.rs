@@ -235,6 +235,33 @@ fn operand_types_and_literal_ranges_are_checked_before_execution() {
 }
 
 #[test]
+fn unsigned_literal_negation_does_not_bypass_operand_type_checking_at_zero() {
+    for kind in ["u8", "u32", "usize"] {
+        for expression in [
+            format!("-0{kind}"),
+            format!("-(0{kind})"),
+            format!("-1{kind}"),
+        ] {
+            let source = format!("fn main()->{kind}{{return {expression};}}");
+            let error = compile(&source).unwrap_err();
+            assert_eq!(error.code, "E2005", "{source}: {error:?}");
+        }
+        let source = format!("fn main(){{if false{{let unused=-0{kind};}}}}");
+        assert_eq!(compile(&source).unwrap_err().code, "E2005");
+    }
+    for (expression, expected) in [
+        ("-0i32", 0),
+        ("-(0i32)", 0),
+        ("-2147483648i32", i32::MIN as i128),
+    ] {
+        parity(
+            &format!("fn main()->i32{{return {expression};}}"),
+            Value::Integer(expected, IntTy::I32),
+        );
+    }
+}
+
+#[test]
 fn checked_conversions_preserve_mathematical_values_between_integer_kinds() {
     for (source, kind, expected) in [
         ("255u8 as i32", IntTy::I32, 255),
