@@ -440,8 +440,16 @@ impl Scopes {
                 if !generics.iter().any(|parameter| &parameter.name == name) {
                     self.name(name, span, |scope| &scope.types)?;
                 }
-                for arg in args {
+                for arg in args.iter_mut() {
                     self.ty(arg, generics, span)?;
+                }
+                // The unqualified M0 spelling remains available in modules
+                // without a local Option declaration. Imports resolve normally.
+                if name == "Option" {
+                    let [inner]: [Ty; 1] = std::mem::take(args).try_into().map_err(|_| {
+                        Diagnostic::error("E2012", span, "'Option' requires 1 type argument")
+                    })?;
+                    *ty = Ty::Option(Box::new(inner), Cases::BOTH);
                 }
             }
             Ty::SharedRef(inner) | Ty::MutRef(inner) | Ty::Option(inner, _) => {

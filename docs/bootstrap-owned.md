@@ -67,4 +67,4 @@ C11 使用具体 C 类型在后备存储中写入和取出。归宿守卫在函�
 
 ## 分配结果的条件归宿
 
-[线性样例](../bootstrap/examples/linear_try_own.cappu)实现泛型 try_own 的成功与失败归宿，经普通函数取回同一份带 `+Mapping +Slot` 的原值。分配成功先装入堆槽再取出并释放，分配失败直接交回原值。已用实际本机执行与解释器对照两个路径。样例使用单文件测试宿主。标准库公开类型、匹配语法、项目受信绑定和 Coq 对应仍待接入。[公开摘要](bootstrap-ownership.md#有限标签路径)
+[线性样例](../bootstrap/examples/linear_try_own.cappu)实现泛型 try_own 的成功与失败归宿，经普通函数取回同一份带 `+Mapping +Slot` 的原值。分配成功先装入堆槽再取出并释放，分配失败直接交回原值。已用实际本机执行与解释器对照两个路径。样例使用单文件测试宿主。[标准库 Result](../stdlib/result.cappu)提供同一成功、失败归宿及公开具名匹配。项目受信绑定和 Coq 对应仍待接入。[公开摘要](bootstrap-ownership.md#有限标签路径)

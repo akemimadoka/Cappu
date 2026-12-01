@@ -1,0 +1,45 @@
+import std::either as either;
+import std::option as option;
+import std::result as result;
+
+class Item { number: u32 }
+
+fn allocation(value: u32) -> u32 {
+    match result::try_own(Item { number: value }) {
+        Ok(owner) => { return owned_into_inner(owner).number; },
+        Err(original) => { return original.number; },
+    }
+}
+
+fn either_number(value: either::Either<u32, u32>) -> u32 {
+    match value {
+        Left(number) => { return number; },
+        Right(number) => { return number; },
+    }
+}
+
+fn optional_number(value: option::Option<u32>) -> u32 {
+    match value {
+        Some(number) => { return number; },
+        None => { return 0; },
+    }
+}
+
+fn bootstrap_number(value: Option<u32>) -> u32 {
+    match value {
+        Option.Some(number) => { return number; },
+        Option.None => { return 0; },
+    }
+}
+
+fn main() -> u32 {
+    let present = option::some(2u32);
+    let absent = option::none::<u32>();
+    if !option::is_some(&present) || option::is_some(&absent) { return 0; }
+    return allocation(30)
+        + either_number(either::left::<u32, u32>(2))
+        + either_number(either::right::<u32, u32>(3))
+        + optional_number(present)
+        + optional_number(absent)
+        + bootstrap_number(Some(5));
+}

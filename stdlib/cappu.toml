@@ -1,0 +1,7 @@
+[package]
+name = "cappu-stdlib"
+
+[modules]
+either = "either.cappu"
+option = "option.cappu"
+result = "result.cappu"

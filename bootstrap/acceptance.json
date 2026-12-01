@@ -1836,6 +1836,26 @@
       ]
     },
     {
+      "name": "stdlib_variants",
+      "source": "bootstrap/examples/stdlib_variants/cappu.toml",
+      "decision": "accepted",
+      "bindings": {},
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
       "name": "linear_try_own",
       "source": "bootstrap/examples/linear_try_own.cappu",
       "decision": "accepted",

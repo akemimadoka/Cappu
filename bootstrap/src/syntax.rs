@@ -770,8 +770,16 @@ impl Parser {
                 .is_some_and(|token| token.text == ":")
     }
 
+    fn item_segment(&mut self) -> Result<String, Diagnostic> {
+        if self.project && self.take("Option") {
+            Ok("Option".into())
+        } else {
+            self.name()
+        }
+    }
+
     fn item_name(&mut self) -> Result<String, Diagnostic> {
-        let mut name = self.name()?;
+        let mut name = self.item_segment()?;
         if self.project
             && self.qualification()
             && self
@@ -781,7 +789,7 @@ impl Parser {
         {
             self.at += 2;
             name.push_str("::");
-            name.push_str(&self.name()?);
+            name.push_str(&self.item_segment()?);
         }
         Ok(name)
     }
@@ -911,7 +919,7 @@ impl Parser {
             Ty::Int(kind)
         } else if self.take("void") {
             Ty::Unit
-        } else if self.take("Option") {
+        } else if !self.project && self.take("Option") {
             self.expect("<")?;
             let (inner, _) = self.ty(false)?;
             self.expect(">")?;
@@ -1805,7 +1813,11 @@ impl Parser {
                     self.expect("concept")?;
                     DeclKind::Linear
                 };
-                let name = self.name()?;
+                let name = if kind == DeclKind::Class {
+                    self.item_segment()?
+                } else {
+                    self.name()?
+                };
                 let generics = if kind == DeclKind::Class {
                     self.generic_params(false, span)?
                 } else {

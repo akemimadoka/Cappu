@@ -1,0 +1,35 @@
+union ResultPayload<T, E> { ok: T, err: E }
+
+pub class Result<T, E> {
+    priv tag: u8,
+    priv payload: ResultPayload<T, E>,
+    invariant(
+        (self.tag == 0 && active(self.payload.ok))
+        || (self.tag == 1 && active(self.payload.err))
+    )
+    pub match { Ok: ok, Err: err }
+}
+
+pub fn ok<T, E>(value: T) -> Result<T, E>
+    ensures ownership { return.payload.ok <- value; }
+{
+    return Result::<T, E> { tag: 0, payload: ResultPayload::<T, E> { ok: value } };
+}
+
+pub fn err<T, E>(value: E) -> Result<T, E>
+    ensures ownership { return.payload.err <- value; }
+{
+    return Result::<T, E> { tag: 1, payload: ResultPayload::<T, E> { err: value } };
+}
+
+pub fn try_own<T>(value: T) -> Result<Owned<T>, T>
+    ensures ownership {
+        return.payload.ok.payload <- value;
+        return.payload.err <- value;
+    }
+{
+    match heap_reserve::<T>() {
+        Some(slot) => { return ok::<Owned<T>, T>(heap_init(slot, value)); },
+        None => { return err::<Owned<T>, T>(value); },
+    }
+}

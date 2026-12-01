@@ -872,6 +872,79 @@ fn expected_heap_trace(layouts: &[(usize, usize)]) -> Vec<String> {
 }
 
 #[test]
+fn standard_variants_construct_and_match_across_a_package_boundary() {
+    let manifest =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/stdlib_variants/cappu.toml");
+    let manifest = manifest.to_str().unwrap();
+    let directory = common::directory("native stdlib variants");
+    let binary = directory.join(format!("variants{}", std::env::consts::EXE_SUFFIX));
+    let built = cli(&["build", manifest, "-o", binary.to_str().unwrap()]);
+    assert!(built.status.success(), "{built:?}");
+    for (budget, expected) in [
+        ("0", vec!["heap[failed:4:4]".into()]),
+        ("1", expected_heap_trace(&[(4, 4)])),
+    ] {
+        let options = ["--heap-budget", budget, "--trace-heap", "yes"];
+        let vm = cli(&[&["run", manifest], options.as_slice()].concat());
+        let native = Command::new(&binary)
+            .args(options)
+            .current_dir(&directory)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert!(
+            vm.status.success() && native.status.success(),
+            "{vm:?} {native:?}"
+        );
+        let interpreted = String::from_utf8_lossy(&vm.stdout);
+        assert_eq!(
+            String::from_utf8_lossy(&native.stdout).trim(),
+            interpreted.trim()
+        );
+        assert!(interpreted.contains(r#""value":42"#));
+        assert_eq!(heap_trace(&vm), expected);
+        assert_eq!(heap_trace(&native), expected);
+    }
+}
+
+#[test]
+fn standard_option_keeps_its_nominal_identity_and_private_storage() {
+    let dependency = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../stdlib/cappu.toml")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let root = project(&[(
+        "cappu.toml",
+        &format!("[modules]\nmain='main.cappu'\n[dependencies]\nstd='{dependency}'"),
+    )]);
+    for (source, code) in [
+        (
+            "fn main()->u8 { let value=option::some(42u32); return value.tag; }",
+            "E1012",
+        ),
+        (
+            "fn main(){ let value: Option<u32> = option::some(42u32); }",
+            "E2001",
+        ),
+        (
+            "fn main(){ let value: option::Option<u32> = Some(42u32); }",
+            "E2001",
+        ),
+        (
+            "fn main(){ let _=option::Option::<u32>{ tag:0 }; }",
+            "E1012",
+        ),
+    ] {
+        write(
+            &root,
+            "main.cappu",
+            &format!("import std::option as option;\n{source}"),
+        );
+        rejection(&root, code);
+    }
+}
+
+#[test]
 fn cleanup_uses_the_old_tag_after_replace_and_the_new_tag_at_scope_exit() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tagged_cleanup/cappu.toml");
     let (vm, native) = traced_project(&manifest);

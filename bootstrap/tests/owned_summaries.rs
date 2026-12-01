@@ -12,8 +12,36 @@ const LINEAR_ALLOCATION: &str = include_str!("../examples/linear_try_own.cappu")
 
 #[test]
 fn allocation_cases_forward_the_same_ticket_and_both_capabilities() {
+    assert_allocation_returns_original(LINEAR_ALLOCATION);
+}
+
+#[test]
+fn standard_result_allocation_forwards_the_same_two_capability_ticket() {
+    // The test host is currently available only at the single-file entry point.
+    let library = include_str!("../../stdlib/result.cappu").replace("\npub ", "\n");
+    let source = format!(
+        "{library}\n{}",
+        r"
+        linear concept Mapping {}
+        linear concept Slot {}
+        class Ticket {}
+        extern fn issue() -> Ticket +Mapping +Slot;
+        extern fn release(value: Ticket ~Mapping ~Slot);
+        fn main() -> u32 {
+            match try_own(issue()) {
+                Ok(owner) => { release(owned_into_inner(owner)); },
+                Err(original) => { release(original); },
+            }
+            return 42;
+        }
+    ",
+    );
+    assert_allocation_returns_original(&source);
+}
+
+fn assert_allocation_returns_original(source: &str) {
     let cfg = config();
-    let (program, output) = artifact(LINEAR_ALLOCATION, &cfg);
+    let (program, output) = artifact(source, &cfg);
     let layout = (size_of::<usize>(), align_of::<usize>());
     for (budget, events) in [
         (

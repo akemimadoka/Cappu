@@ -1,0 +1,25 @@
+union OptionPayload<T> { none: void, some: T }
+
+pub class Option<T> {
+    priv tag: u8,
+    priv payload: OptionPayload<T>,
+    invariant(
+        (self.tag == 0 && active(self.payload.none))
+        || (self.tag == 1 && active(self.payload.some))
+    )
+    pub match { None: none, Some: some }
+}
+
+pub fn some<T>(value: T) -> Option<T>
+    ensures ownership { return.payload.some <- value; }
+{
+    return Option::<T> { tag: 1, payload: OptionPayload::<T> { some: value } };
+}
+
+pub fn none<T>() -> Option<T> {
+    return Option::<T> { tag: 0, payload: OptionPayload::<T> { none: () } };
+}
+
+pub fn is_some<T>(value: &Option<T>) -> bool {
+    return value.tag == 1;
+}

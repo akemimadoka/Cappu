@@ -1,0 +1,23 @@
+union EitherPayload<L, R> { left: L, right: R }
+
+pub class Either<L, R> {
+    priv tag: u8,
+    priv payload: EitherPayload<L, R>,
+    invariant(
+        (self.tag == 0 && active(self.payload.left))
+        || (self.tag == 1 && active(self.payload.right))
+    )
+    pub match { Left: left, Right: right }
+}
+
+pub fn left<L, R>(value: L) -> Either<L, R>
+    ensures ownership { return.payload.left <- value; }
+{
+    return Either::<L, R> { tag: 0, payload: EitherPayload::<L, R> { left: value } };
+}
+
+pub fn right<L, R>(value: R) -> Either<L, R>
+    ensures ownership { return.payload.right <- value; }
+{
+    return Either::<L, R> { tag: 1, payload: EitherPayload::<L, R> { right: value } };
+}
