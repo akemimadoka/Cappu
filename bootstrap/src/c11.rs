@@ -376,6 +376,16 @@ impl Emitter<'_> {
                     self.temporary(ty, &format!("((const {element} *){owner}->data)[{index}]"))
                 })
             }
+            Op::SetCopy => {
+                let index = self.expression(&args[1]).unwrap();
+                let value = self.expression(&args[2]);
+                self.line(format!("if ({index} >= {owner}->len) cp_fail(ctx, {location}, \"E4006\", \"vector index out of bounds\");"));
+                if let Some(value) = value {
+                    let element = self.types.name(item);
+                    self.line(format!("(({element} *){owner}->data)[{index}] = {value};"));
+                }
+                None
+            }
             Op::TryPush => {
                 let value = self.expression(&args[1]);
                 let layout = crate::layout::Layout::of(item).unwrap();

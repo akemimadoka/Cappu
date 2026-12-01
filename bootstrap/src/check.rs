@@ -880,7 +880,7 @@ impl Checker<'_> {
             Op::TryPush => {
                 self.expr(&mut args[1], Some(item))?;
             }
-            Op::GetCopy => {
+            Op::GetCopy | Op::SetCopy => {
                 if !item.copyable() {
                     return Err(Diagnostic::error(
                         "E2013",
@@ -889,6 +889,9 @@ impl Checker<'_> {
                     ));
                 }
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+                if op == Op::SetCopy {
+                    self.expr(&mut args[2], Some(item))?;
+                }
             }
             Op::ReadInput | Op::WriteOutput => {
                 if *item != Ty::Int(IntTy::U8) {

@@ -697,7 +697,8 @@ impl<'a> Vm<'a> {
         if op == Op::New {
             return Ok(Value::Vector(self.new_vector(item, span)?));
         }
-        let argument = (op.arity() == 2).then(|| values.pop().unwrap());
+        let value = (op == Op::SetCopy).then(|| values.pop().unwrap());
+        let argument = (op.arity() >= 2).then(|| values.pop().unwrap());
         let owner = values.pop().unwrap();
         if op.exclusive() && !matches!(&owner, Value::Reference { mutable: true, .. }) {
             return Err(Diagnostic::runtime(
@@ -743,6 +744,30 @@ impl<'a> Vm<'a> {
                     ));
                 }
                 Ok(value.clone())
+            }
+            Op::SetCopy => {
+                let Some(Value::Integer(index, IntTy::Usize)) = argument else {
+                    unreachable!("checked vector index")
+                };
+                let value = value.unwrap();
+                if !value.copyable() {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "vector element cannot be copied",
+                    ));
+                }
+                let slot = self
+                    .vectors
+                    .get_mut(&id)
+                    .unwrap()
+                    .elements
+                    .get_mut(index as usize)
+                    .ok_or_else(|| {
+                        Diagnostic::runtime("E4006", span, "vector index out of bounds")
+                    })?;
+                *slot = value;
+                Ok(Value::Unit)
             }
             Op::Pop => Ok(self
                 .vectors
