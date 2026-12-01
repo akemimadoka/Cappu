@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "scope": "Fixed-source scale regressions for A0; fuel includes input, analysis, and observation on each backend.",
+  "cases": [
+    {
+      "name": "context-1000", "kind": "context", "size": 1000, "fuel": 30000000,
+      "bootstrap_exit": 2, "bootstrap_diagnostic": "E0002", "bootstrap_reason": "expression chain limit exceeded",
+      "expected": {"functions": 1, "nodes": 2001, "steps": 2002, "types": [0, 0, 1, 2000, 0, 0, 0]}
+    },
+    {
+      "name": "context-1024", "kind": "context", "size": 1024, "group_size": 64, "fuel": 30000000,
+      "expected": {"functions": 1, "nodes": 2049, "steps": 2050, "types": [0, 0, 1, 2048, 0, 0, 0]}
+    },
+    {
+      "name": "context-2048", "kind": "context", "size": 2048, "group_size": 64, "fuel": 60000000,
+      "expected": {"functions": 1, "nodes": 4097, "steps": 4098, "types": [0, 0, 1, 4096, 0, 0, 0]}
+    },
+    {
+      "name": "functions-256", "kind": "functions", "size": 256, "fuel": 60000000,
+      "expected": {"functions": 256, "nodes": 2816, "steps": 3072, "types": [0, 0, 256, 2560, 0, 0, 0]}
+    },
+    {
+      "name": "chain-128", "kind": "chain", "size": 128, "fuel": 30000000,
+      "expected": {"functions": 128, "nodes": 255, "steps": 256, "types": [0, 128, 0, 0, 0, 0, 127], "order": "descending"}
+    },
+    {
+      "name": "chain-256", "kind": "chain", "size": 256, "fuel": 60000000,
+      "bootstrap_exit": 2, "bootstrap_diagnostic": "E0002", "bootstrap_reason": "M0 call graph depth limit exceeded",
+      "expected": {"functions": 256, "nodes": 511, "steps": 512, "types": [0, 256, 0, 0, 0, 0, 255], "order": "descending"}
+    },
+    {
+      "name": "duplicate-chain-128", "kind": "duplicate", "size": 128, "fuel": 30000000,
+      "expected": {"functions": 128, "nodes": 636, "steps": 510, "types": [0, 382, 0, 0, 0, 0, 254], "order": "descending"}
+    },
+    {
+      "name": "mixed-order", "kind": "mixed", "fuel": 1000000,
+      "expected": {"functions": 5, "nodes": 11, "steps": 12, "types": [0, 7, 0, 0, 0, 0, 4], "order": [1, 3, 4, 2, 0]}
+    },
+    {
+      "name": "cycle-128", "kind": "cycle", "size": 128, "fuel": 30000000, "bootstrap_exit": 2,
+      "expected": {"phase": 1, "diagnostic": 6, "byte_offset": 3}
+    },
+    {
+      "name": "range-1024", "kind": "range", "size": 1024, "group_size": 64, "fuel": 30000000, "bootstrap_exit": 1,
+      "expected": {"phase": 2, "diagnostic": 5, "byte_offset": 25}
+    }
+  ]
+}
