@@ -59,11 +59,11 @@ C11 使用具体 C 类型在后备存储中写入和取出。归宿守卫在函�
 
 实现阶段须分别核对固定裁决、固定事件次序和原始身份。Coq 的两份源码投影都将空槽、初始化堆载荷和派生借用列为范围边界。F06 的动态容量、未初始化后缀与扩容失败恢复保留独立验收。[F0 需求](../compiler/f0-requirements.md) · [析构验收](destruction.md)
 
-空槽单元的[统一验收](../../build/verification/9f7c83bfe65649d99b3dbb49029eb14d/report.json)八项通过，包含 331 项 Rust 测试、57 份固定源码裁决及正例实际原生执行。两份 Coq profile 分别通过 17 / 20 与 7 / 13 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。[发布版注入失败重放](../../build/verification/9f7c83bfe65649d99b3dbb49029eb14d/heap-failure-replay.json)
+空槽单元的统一验收（本地报告 `9f7c83bfe65649d99b3dbb49029eb14d`）八项通过，包含 331 项 Rust 测试、57 份固定源码裁决及正例实际原生执行。两份 Coq profile 分别通过 17 / 20 与 7 / 13 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。发布版注入失败重放（本地报告 `9f7c83bfe65649d99b3dbb49029eb14d`）
 
-初始化载荷单元的[统一验收](../../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/report.json)八项通过，包含 338 项 Rust 测试、59 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 21 与 7 / 14 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。[发布版成功及注入失败重放](../../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/owned-payload-replay.json)
+初始化载荷单元的统一验收（本地报告 `cc6bf2a94262449fa8033e7abc06b6f9`）八项通过，包含 338 项 Rust 测试、59 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 21 与 7 / 14 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。发布版成功及注入失败重放（本地报告 `cc6bf2a94262449fa8033e7abc06b6f9`）
 
-派生载荷借用单元的[统一验收](../../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/report.json)八项通过，含 343 项 Rust 测试、61 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 22 与 7 / 15 项裁决和范围检查，17 个核心模块无公理或不安全检查标记。[发布版本机重放](../../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/owned-borrow-replay.json)
+派生载荷借用单元的统一验收（本地报告 `acb7f6e1e3bb41db9fe3a6ae95e10a8c`）八项通过，含 343 项 Rust 测试、61 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 22 与 7 / 15 项裁决和范围检查，17 个核心模块无公理或不安全检查标记。发布版本机重放（本地报告 `acb7f6e1e3bb41db9fe3a6ae95e10a8c`）
 
 ## 分配结果的条件归宿
 

@@ -1,6 +1,6 @@
 # R08：透明结构模板与完整实例布局
 
-2026-11-30，普通 struct 模板的定义检查、显式类型应用 / 构造、嵌套字段和单态化已接通。[17 项专项](../../bootstrap/tests/generic_records.rs)及[统一验收](../../build/verification/46ce75571c3e4be5b80dfcb03a5d4556/report.json)八项门槛全部通过，含 282 项 Rust 与实际本机执行。规范见 [§2.7 / L65](../language-design.md)，取舍见 [D024](../design-discussions.md#d024)。
+2026-11-30，普通 struct 模板的定义检查、显式类型应用 / 构造、嵌套字段和单态化已接通。[17 项专项](../../bootstrap/tests/generic_records.rs)及统一验收（本地报告 `46ce75571c3e4be5b80dfcb03a5d4556`）八项门槛全部通过，含 282 项 Rust 与实际本机执行。规范见 [§2.7 / L65](../language-design.md)，取舍见 [D024](../design-discussions.md#d024)。
 
 ## 表面接口与形状
 

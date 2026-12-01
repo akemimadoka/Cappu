@@ -2,7 +2,7 @@
 
 R05 / R07 的固定路径接口子集规格，2026-11-30。规范裁决见 [§3.5 与 L55–L58](../language-design.md)，背景见 [D011](../design-discussions.md#d011)。当前已接通固定聚合归宿、条件核销与部分能力跃迁，见 [13 项聚合摘要验收](../../bootstrap/tests/owned_summaries.rs)和 [12 项逐能力验收](../../bootstrap/tests/partial_capabilities.rs)；源码模拟证明仍属 R06。
 
-R05 的返回路径范围已由 R07 扩展到固定借用存储，见下文及 [D022](../design-discussions.md#d022)。[18 项存储验收](../../bootstrap/tests/borrowed_storage.rs)已接通旧值返回、新值入槽、完整类型及入口身份快照；[本单元统一报告](../../build/verification/045cb998541d4eabac2026b0c8610d9c/report.json)八项门槛全部通过，含 243 项 Rust 及实际本机对照。stash 的空槽前提、动态 enqueue / pop、泛型容器和更强的借用状态契约仍待后续；它们不是因没有返回资源而在语言中非法，原型缺少对应支持时须报 E0002。
+R05 的返回路径范围已由 R07 扩展到固定借用存储，见下文及 [D022](../design-discussions.md#d022)。[18 项存储验收](../../bootstrap/tests/borrowed_storage.rs)已接通旧值返回、新值入槽、完整类型及入口身份快照；本单元统一报告（本地报告 `045cb998541d4eabac2026b0c8610d9c`）八项门槛全部通过，含 243 项 Rust 及实际本机对照。stash 的空槽前提、动态 enqueue / pop、泛型容器和更强的借用状态契约仍待后续；它们不是因没有返回资源而在语言中非法，原型缺少对应支持时须报 E0002。
 
 ## 固定路径与身份转交
 
@@ -96,4 +96,4 @@ fn clean(pending: Option<Ticket +Live>)
 
 [专项](../../bootstrap/tests/owned_summaries.rs)对照两个堆预算下的真实本机程序和解释器，核对同一 `Ticket +Mapping +Slot` 的两项能力、分配和释放事件。另测两个同类型聚合叶、错误或重复转交、缺少归宿及无条件承诺。范围限于一个最外层有限标签选择在拥有输入或返回的一端，以及其后的固定路径。跨标签双向关联和一般的身份合流仍报告超出范围。[Coq 轮廓](../formal/coq-model.md)
 
-[统一验收](../../build/verification/d082745d2a674a79a7cf59e8d8689298/report.json)八项门槛通过，覆盖 382 项 Rust 测试和 70 个固定用例。两套 Coq 源码轮廓分别通过 17 / 25 和 7 / 18 项裁决及范围检查，17 个核心模块的假设与不安全检查标记审计为空。成功和失败时，解释器与独立本机程序都只核销票据 0 的 Mapping 与 Slot。另验证三标签往返，各路径分别核销原票据 0、1、2，在两端均返回 42。[三标签探针](../../build/three-tag-ownership-gm75mmfc/probe.cappu)
+统一验收（本地报告 `d082745d2a674a79a7cf59e8d8689298`）八项门槛通过，覆盖 382 项 Rust 测试和 70 个固定用例。两套 Coq 源码轮廓分别通过 17 / 25 和 7 / 18 项裁决及范围检查，17 个核心模块的假设与不安全检查标记审计为空。成功和失败时，解释器与独立本机程序都只核销票据 0 的 Mapping 与 Slot。另验证三标签往返，各路径分别核销原票据 0、1、2，在两端均返回 42。三标签探针（本地报告 `three-tag-ownership-gm75mmfc`）
