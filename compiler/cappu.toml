@@ -1,0 +1,9 @@
+[package]
+name = "cappu-compiler"
+
+[modules]
+source = "src/source.cappu"
+lexer = "src/lexer.cappu"
+
+[dependencies]
+std = "../stdlib/cappu.toml"

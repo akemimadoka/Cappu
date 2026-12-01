@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "implementation_status": "planned",
-  "scope": "External source input for future Cappu lexer and parser components; not implemented or executed.",
+  "implementation_status": {"lexer": "active", "parser": "planned"},
+  "scope": "External source input for the Cappu lexer and parser components.",
   "cases": [
     {
       "id": "C01",
@@ -93,6 +93,41 @@
         "diagnostic": "expected_declaration",
         "byte_offset": 13
       }
+    },
+    {
+      "id": "C09",
+      "component": "lexer",
+      "source": "",
+      "expected": {"tokens": [], "eof_byte_offset": 0}
+    },
+    {
+      "id": "C10",
+      "component": "lexer",
+      "source": "// 夏\r\n/",
+      "expected": {
+        "tokens": ["/"],
+        "positions": [{"text": "/", "byte_offset": 8, "line": 2, "column": 1}],
+        "eof_byte_offset": 9
+      }
+    },
+    {
+      "id": "C11",
+      "component": "lexer",
+      "source_bytes": [97, 10, 237, 160, 128],
+      "expected": {"diagnostic": "invalid_utf8", "byte_offset": 2, "line": 2, "column": 1}
+    },
+    {
+      "id": "C12",
+      "component": "lexer",
+      "source": "x\n夏",
+      "expected": {"diagnostic": "unexpected_byte", "byte_offset": 2, "line": 2, "column": 1}
+    },
+    {
+      "id": "C13",
+      "component": "lexer",
+      "source": "fn main()\n",
+      "heap_budget": 6,
+      "expected": {"diagnostic": "token_storage_exhausted", "byte_offset": 3, "line": 1, "column": 4}
     }
   ]
 }

@@ -1,0 +1,77 @@
+import std::result as result;
+
+pub class Source { priv bytes: Vec<u8> }
+
+pub struct Position { byte_offset: usize, line: usize, column: usize }
+
+fn continuation(byte: u8) -> bool {
+    return byte >= 128 && byte <= 191;
+}
+
+fn utf8_width(bytes: &Vec<u8>, at: usize, limit: usize) -> usize {
+    let first = vec_get_copy(bytes, at);
+    if first < 128 { return 1; }
+
+    let mut width = 0usize;
+    if first >= 194 && first <= 223 { width = 2; }
+    if first >= 224 && first <= 239 { width = 3; }
+    if first >= 240 && first <= 244 { width = 4; }
+    if width == 0 || limit - at < width { return 0; }
+
+    let second = vec_get_copy(bytes, at + 1);
+    if !continuation(second) { return 0; }
+    // Reject overlong encodings, surrogates, and code points above U+10FFFF.
+    if (first == 224 && second < 160) || (first == 237 && second > 159)
+        || (first == 240 && second < 144) || (first == 244 && second > 143) {
+        return 0;
+    }
+    let mut index = 2usize;
+    while index < width {
+        if !continuation(vec_get_copy(bytes, at + index)) { return 0; }
+        index = index + 1;
+    }
+    return width;
+}
+
+fn measure(bytes: &Vec<u8>, limit: usize) -> Position {
+    let mut at = 0usize;
+    let mut line = 1usize;
+    let mut column = 1usize;
+    while at < limit {
+        let byte = vec_get_copy(bytes, at);
+        if byte == 10 {
+            line = line + 1;
+            column = 1;
+        } else if !continuation(byte) {
+            column = column + 1;
+        }
+        at = at + 1;
+    }
+    return Position { byte_offset: limit, line: line, column: column };
+}
+
+pub fn from_bytes(bytes: Vec<u8>) -> result::Result<Source, Position> {
+    let limit = vec_len(&bytes);
+    let mut at = 0usize;
+    while at < limit {
+        let width = utf8_width(&bytes, at, limit);
+        if width == 0 {
+            return result::err::<Source, Position>(measure(&bytes, at));
+        }
+        at = at + width;
+    }
+    return result::ok::<Source, Position>(Source { bytes: bytes });
+}
+
+pub fn length(source: &Source) -> usize {
+    return vec_len(&source.bytes);
+}
+
+pub fn byte_at(source: &Source, at: usize) -> u8 {
+    return vec_get_copy(&source.bytes, at);
+}
+
+// Token and diagnostic callers pass offsets at scalar boundaries or at EOF.
+pub fn position(source: &Source, at: usize) -> Position {
+    return measure(&source.bytes, at);
+}

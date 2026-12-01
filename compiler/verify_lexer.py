@@ -1,0 +1,212 @@
+"""Feed fixed bytes to the Cappu lexer and compare its structured observations."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+
+
+COMPILER_MANIFEST = Path(__file__).resolve().with_name("cappu.toml")
+FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "f0-components.json"
+REQUIRED = {"C01", "C02", "C03", "C04"}
+DIAGNOSTICS = {
+    1: "unterminated_block_comment",
+    2: "unexpected_byte",
+    3: "token_storage_exhausted",
+    4: "invalid_utf8",
+    255: "fixture_input_allocation_failed",
+}
+
+
+class LexerFailure(ValueError):
+    def __init__(self, kind, message):
+        self.kind = kind
+        super().__init__(message)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def fixtures():
+    data = json.loads(FIXTURES.read_text(encoding="utf-8"))
+    if data["schema"] != 1 or data["implementation_status"]["lexer"] != "active":
+        raise LexerFailure("manifest_error", "the fixed lexer gate requires an active schema-1 manifest")
+    seen = set()
+    cases = []
+    for case in data["cases"]:
+        name = case["id"]
+        if not re.fullmatch(r"C[0-9]{2}", name) or name in seen:
+            raise LexerFailure("manifest_error", f"invalid or duplicate F0 fixture {name}")
+        seen.add(name)
+        if case["component"] == "lexer":
+            cases.append(case)
+    missing = REQUIRED.difference(case["id"] for case in cases)
+    if missing:
+        raise LexerFailure("manifest_error", f"missing mandatory lexer fixtures: {sorted(missing)}")
+    return cases
+
+
+def driver(source, token_count):
+    # Source bytes are the only lexer input. The output record has fixed fields
+    # because the Stage 0 entry ABI cannot expose a private vector owner.
+    fields = "\n".join(f"    t{i}: Observation," for i in range(token_count))
+    initialize = "\n".join(f"                    t{i}: inspect(&input, &tokens, {i})," for i in range(token_count))
+    load = "\n".join(
+        f"    if !append_byte(&mut bytes, {byte}) {{ return failure(255, Position {{byte_offset:0,line:1,column:1}}); }}"
+        for byte in source
+    )
+    return f"""import compiler::source as text;
+import compiler::lexer as lexer;
+
+struct Position {{ byte_offset: usize, line: usize, column: usize }}
+struct Observation {{ token: lexer::Token, position: Position }}
+struct Observed {{
+    count: usize,
+    eof: Position,
+{fields}
+}}
+struct Failure {{ code: u8, position: Position }}
+struct Output {{ observed: Option<Observed>, failure: Option<Failure> }}
+
+fn inspect(input: &text::Source, tokens: &lexer::Tokens, index: usize) -> Observation {{
+    let token = lexer::get(tokens, index);
+    return Observation {{ token: token, position: text::position(input, token.start) }};
+}}
+fn failure(code: u8, at: Position) -> Output {{
+    return Output {{ observed: None, failure: Some(Failure {{code:code, position:at}}) }};
+}}
+fn append_byte(bytes: &mut Vec<u8>, byte: u8) -> bool {{
+    match vec_try_push(bytes, byte) {{
+        None => {{ return true; }},
+        Some(_) => {{ return false; }},
+    }}
+}}
+fn main() -> Output {{
+    let mut bytes = vec_new::<u8>();
+{load}
+    match text::from_bytes(bytes) {{
+        Err(at) => {{ return failure(4, at); }},
+        Ok(input) => {{
+            match lexer::tokenize(&input) {{
+                Err(error) => {{ return failure(error.code, error.position); }},
+                Ok(tokens) => {{
+                    let count = lexer::count(&tokens);
+                    let eof = lexer::eof(&tokens);
+                    if count < {token_count} {{
+                        return failure(254, eof);
+                    }}
+                    return Output {{
+                        observed: Some(Observed {{
+                            count: count,
+                            eof: eof,
+{initialize}
+                        }}),
+                        failure: None,
+                    }};
+                }},
+            }}
+        }},
+    }}
+}}
+"""
+
+
+def position(source, offset):
+    before = source[:offset].decode("utf-8")
+    return {"byte_offset": offset, "line": before.count("\n") + 1,
+            "column": len(before.rsplit("\n", 1)[-1]) + 1}
+
+
+def check_output(case, data, output):
+    def require(condition, detail):
+        if not condition:
+            raise LexerFailure("outcome_mismatch", f"{case['id']}: {detail}. Observed {output!r}")
+
+    expected = case["expected"]
+    require(output["status"] == "returned", "lexer driver did not return")
+    result = output["value"]
+    if "diagnostic" in expected:
+        require(result["observed"] == {"None": True} and "Some" in result["failure"],
+                "expected a structured diagnostic")
+        actual = result["failure"]["Some"]
+        require(DIAGNOSTICS.get(actual["code"]) == expected["diagnostic"],
+                "diagnostic kind differs from the fixed fixture")
+        require(actual["position"] == position(data, expected["byte_offset"])
+                and all(actual["position"][key] == expected[key] for key in ("line", "column")),
+                "diagnostic position differs from the fixed fixture")
+        return
+
+    require(result["failure"] == {"None": True} and "Some" in result["observed"],
+            "expected a token stream")
+    actual = result["observed"]["Some"]
+    tokens = expected["tokens"]
+    require(actual["count"] == len(tokens), "wrong token count")
+    eof = expected["eof_byte_offset"]
+    require(eof == len(data) and actual["eof"] == position(data, eof), "wrong EOF position")
+    positions = []
+    previous_end = 0
+    for index, spelling in enumerate(tokens):
+        entry = actual[f"t{index}"]
+        token = entry["token"]
+        start, end = token["start"], token["end"]
+        require(previous_end <= start < end <= len(data), "invalid or overlapping token span")
+        require(data[start:end] == spelling.encode("utf-8"), "wrong token spelling")
+        first = spelling[0]
+        kind = 3
+        if first.isascii() and (first.isalpha() or first == "_"):
+            kind = 1
+        elif first.isascii() and first.isdigit():
+            kind = 2
+        require(token["kind"] == kind, "wrong token kind")
+        require(entry["position"] == position(data, start), "wrong token position")
+        positions.append({"text": spelling, **entry["position"]})
+        previous_end = end
+    for fixed in expected.get("positions", []):
+        require(fixed in positions, "missing fixed token position")
+
+
+def accept(recorder, binary, cc):
+    cases = fixtures()
+    recorder.run([binary, "check", COMPILER_MANIFEST], kind="decision_mismatch")
+    records = []
+    for case in cases:
+        directory = recorder.directory / ("f0-lexer-" + case["id"])
+        directory.mkdir()
+        source = case["source"].encode("utf-8") if "source" in case else bytes(case["source_bytes"])
+        (directory / "input.bin").write_bytes(source)
+        (directory / "main.cappu").write_text(driver(source, len(case["expected"].get("tokens", []))),
+                                               encoding="utf-8", newline="\n")
+        manifest = directory / "cappu.toml"
+        manifest.write_text(
+            '[modules]\nmain = "main.cappu"\n[dependencies]\ncompiler = '
+            + json.dumps(COMPILER_MANIFEST.as_posix(), ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        binary_name = "lexer-fixture.exe" if os.name == "nt" else "lexer-fixture"
+        artifact = directory / binary_name
+        recorder.run([binary, "build", manifest, "-o", artifact, "--cc", cc],
+                     kind="native_build_failure")
+        if not artifact.is_file() or not artifact.with_suffix(".c").is_file():
+            raise LexerFailure("artifact_failure", f"{case['id']}: missing lexer native artifacts")
+        isolated = directory / "standalone"
+        isolated.mkdir()
+        copied = isolated / binary_name
+        shutil.copy2(artifact, copied)
+        options = ["--heap-budget", str(case["heap_budget"])] if "heap_budget" in case else []
+        interpreted = json.loads(recorder.run([binary, "run", manifest, *options],
+                                               kind="execution_failure"))
+        native = json.loads(recorder.run([copied, *options], cwd=isolated,
+                                          env={**os.environ, "PATH": ""}, kind="execution_failure"))
+        check_output(case, source, interpreted)
+        check_output(case, source, native)
+        if native != interpreted:
+            raise LexerFailure("outcome_mismatch", f"{case['id']}: lexer backends disagree")
+        records.append({
+            "id": case["id"], "status": "passed", "input_sha256": digest(directory / "input.bin"),
+            "binary_sha256": digest(copied), "c_sha256": digest(artifact.with_suffix(".c")),
+            "directory": directory.name, "outcome": native["value"],
+        })
+    return records

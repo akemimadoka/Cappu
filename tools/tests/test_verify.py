@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import verify
+from compiler import verify_lexer
 
 
 class EvidenceTests(unittest.TestCase):
@@ -84,6 +85,38 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(verify.overall([]), "incomplete")
         self.assertEqual(verify.overall([{"status": "passed"}, {"status": "incomplete"}]), "incomplete")
         self.assertEqual(verify.overall([{"status": "failed"}, {"status": "incomplete"}]), "failed")
+
+    def test_f0_lexer_gate_rejects_missing_required_inputs(self):
+        fixtures = {
+            "schema": 1, "implementation_status": {"lexer": "active"},
+            "cases": [{"id": "C01", "component": "lexer"}],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lexer.json"
+            path.write_text(json.dumps(fixtures), encoding="utf-8")
+            with patch.object(verify_lexer, "FIXTURES", path):
+                with self.assertRaises(verify_lexer.LexerFailure) as raised:
+                    verify_lexer.fixtures()
+        self.assertEqual(raised.exception.kind, "manifest_error")
+
+    def test_f0_lexer_checks_observed_byte_spans_and_unicode_columns(self):
+        case = {"id": "C03", "expected": {
+            "tokens": ["x"], "eof_byte_offset": 8,
+            "positions": [{"text": "x", "byte_offset": 7, "line": 1, "column": 6}],
+        }}
+        token = {"token": {"kind": 1, "start": 7, "end": 8},
+                 "position": {"byte_offset": 7, "line": 1, "column": 6}}
+        output = {"status": "returned", "value": {
+            "failure": {"None": True}, "observed": {"Some": {
+                "count": 1, "eof": {"byte_offset": 8, "line": 1, "column": 7}, "t0": token,
+            }},
+        }}
+        data = "/*夏*/x".encode("utf-8")
+        verify_lexer.check_output(case, data, output)
+        token["position"]["column"] = 8
+        with self.assertRaises(verify_lexer.LexerFailure) as raised:
+            verify_lexer.check_output(case, data, output)
+        self.assertEqual(raised.exception.kind, "outcome_mismatch")
         self.assertEqual(verify.overall([{"status": "passed"}]), "passed")
 
 

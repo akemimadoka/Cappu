@@ -16,6 +16,8 @@ import sys
 import time
 import uuid
 
+from compiler import verify_lexer
+
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "bootstrap" / "acceptance.json"
@@ -174,6 +176,7 @@ def verify(directory, timeout=600):
             ("rust-tests", ["cargo", "test", "--workspace", "--offline"], ()),
             ("release", ["cargo", "build", "--release", "--offline"], ()),
             ("native-fixtures", None, ("release",)),
+            ("f0-lexer", None, ("release",)),
             ("coq-projection", [sys.executable, "formal/verify_bootstrap.py", "--cappu", binary], ("release",)),
             ("coq-core", [sys.executable, "formal/verify.py"], ()),
         ]
@@ -186,7 +189,10 @@ def verify(directory, timeout=600):
                 continue
             print(f"Checking {name}", flush=True)
             try:
-                if command is None:
+                if name == "f0-lexer":
+                    report["f0_manifest_sha256"] = digest(verify_lexer.FIXTURES)
+                    report["f0_lexer"] = verify_lexer.accept(recorder, binary, cc)
+                elif command is None:
                     report["native"] = native_acceptance(recorder, binary, cc)
                 else:
                     recorder.run(command, kind="proof_failure" if name.startswith("coq-") else "gate_failure")
@@ -197,6 +203,8 @@ def verify(directory, timeout=600):
             except Failure as error:
                 item.update(status="incomplete" if error.incomplete else "failed",
                             kind=error.kind, error=str(error))
+            except verify_lexer.LexerFailure as error:
+                item.update(status="failed", kind=error.kind, error=str(error))
             except (OSError, ValueError, KeyError, TypeError) as error:
                 item.update(status="failed", kind="verification_error", error=str(error))
             print(f"{name}: {item['status']}", flush=True)
