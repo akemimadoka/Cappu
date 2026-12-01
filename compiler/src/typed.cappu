@@ -1,0 +1,438 @@
+import root::bind as bind;
+import root::parser as parser;
+import root::source as text;
+import std::result as result;
+
+// Nodes: integer=1, parameter=2, binary=3, call=4, bool=5, call target=6.
+// Binary operators: + - * / % == != < <= > >= && || are 1..13.
+pub struct Node {
+    kind: u8, type_id: u8, operator: u8, index: usize, scope: usize,
+    left: usize, right: usize, arguments: parser::Range, start: usize, end: usize
+}
+// Steps: evaluate=1, guard-and=2, guard-or=3, label=4,
+// return-value=5, return-void=6, discard=7.
+pub struct Step { op: u8, node: usize, function: usize, label: usize, byte_offset: usize }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+struct Failure { code: u8, at: usize }
+struct Anchor { node: usize, mask: u8, code: u8, at: usize }
+struct Edge { left: usize, right: usize, at: usize }
+struct Work { kind: u8, index: usize, label: usize, at: usize }
+class Data { nodes: Vec<Node>, steps: Vec<Step>, labels: usize }
+class Context {
+    data: Data, masks: Vec<u8>, anchors: Vec<Anchor>, edges: Vec<Edge>, work: Vec<Work>, error: Failure
+}
+pub class Program { priv bound: bind::Program, priv data: Data, priv bits: u8 }
+
+fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn fail(c: &mut Context, code: u8, at: usize) -> bool {
+    c.error = Failure { code: code, at: at }; return false;
+}
+fn bit(id: u8) -> u8 {
+    let mut value = 1u8; let mut i = 0u8;
+    while i < id { value = value * 2; i = i + 1; }
+    return value;
+}
+fn meet(a: u8, b: u8) -> u8 {
+    let mut value = 0u8; let mut weight = 1u8;
+    while weight <= 64 {
+        if (a / weight) % 2 == 1 && (b / weight) % 2 == 1 { value = value + weight; }
+        weight = weight * 2;
+    }
+    return value;
+}
+fn singleton(mask: u8) -> bool {
+    let mut weight = 1u8;
+    while weight <= 64 { if mask == weight { return true; } weight = weight * 2; }
+    return false;
+}
+fn type_of(mask: u8) -> u8 {
+    let mut value = mask; let mut id = 0u8;
+    while value > 1 { value = value / 2; id = id + 1; }
+    return id;
+}
+fn name(program: &bind::Program, expression: usize) -> Option<bind::Binding> {
+    let mut i = 0usize;
+    while i < bind::binding_count(program) {
+        let item = bind::binding(program, i);
+        if item.expression == expression { return Some(item); }
+        i = i + 1;
+    }
+    return None;
+}
+fn call_target(program: &bind::Program, expression: usize) -> bool {
+    let mut i = 0usize;
+    while i < bind::expression_count(program) {
+        let item = bind::expression_at(program, i);
+        if item.kind == 4 && item.left == expression { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+fn operator(program: &bind::Program, start: usize, end: usize) -> u8 {
+    let byte = bind::source_byte(program, start);
+    if end - start == 2 {
+        if byte == 61 { return 6; } if byte == 33 { return 7; }
+        if byte == 60 { return 9; } if byte == 62 { return 11; }
+        if byte == 38 { return 12; } if byte == 124 { return 13; }
+    } else {
+        if byte == 43 { return 1; } if byte == 45 { return 2; }
+        if byte == 42 { return 3; } if byte == 47 { return 4; }
+        if byte == 37 { return 5; } if byte == 60 { return 8; }
+        if byte == 62 { return 10; }
+    }
+    return 0;
+}
+fn anchor(c: &mut Context, node: usize, mask: u8, code: u8, at: usize) -> bool {
+    if !push(&mut c.anchors, Anchor { node: node, mask: mask, code: code, at: at }) { return fail(c, 7, at); }
+    return true;
+}
+fn edge(c: &mut Context, left: usize, right: usize, at: usize) -> bool {
+    if !push(&mut c.edges, Edge { left: left, right: right, at: at }) { return fail(c, 7, at); }
+    return true;
+}
+fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool {
+    let raw = bind::expression_at(program, index);
+    let mut start = 0usize; let mut end = 0usize;
+    match raw.token { Some(token) => { start = token.start; end = token.end; }, None => { return fail(c, 9, 0); }, }
+    let mut node = Node {
+        kind: raw.kind, type_id: 0, operator: 0, index: 0, scope: 0,
+        left: raw.left, right: raw.right, arguments: raw.arguments, start: start, end: end
+    };
+    let mut mask = 58u8;
+    if raw.kind == 2 {
+        match name(program, index) {
+            Some(binding) => {
+                node.index = binding.index; node.scope = binding.function;
+                if binding.kind == 1 {
+                    let f = bind::function(program, binding.function);
+                    let parameter = bind::parameter(program, f.parameters.start + binding.index);
+                    mask = bit(parameter.type_id);
+                } else if binding.kind == 2 {
+                    if !call_target(program, index) { return fail(c, 6, start); }
+                    node.kind = 6; mask = 64;
+                } else { node.kind = 5; mask = 4; }
+            },
+            None => { return fail(c, 9, start); },
+        }
+    } else if raw.kind == 3 {
+        node.operator = operator(program, start, end);
+        if node.operator == 0 { return fail(c, 9, start); }
+        if node.operator <= 5 {
+            if !edge(&mut *c, index, raw.left, start) || !edge(&mut *c, index, raw.right, start) { return false; }
+        } else if node.operator <= 11 {
+            mask = 4;
+            let mut allowed = 58u8;
+            if node.operator == 6 || node.operator == 7 { allowed = 62; }
+            if !anchor(&mut *c, raw.left, allowed, 1, start)
+                || !anchor(&mut *c, raw.right, allowed, 1, start)
+                || !edge(&mut *c, raw.left, raw.right, start) { return false; }
+        } else {
+            mask = 4;
+            if !anchor(&mut *c, raw.left, 4, 1, start) || !anchor(&mut *c, raw.right, 4, 1, start) { return false; }
+        }
+    } else if raw.kind == 4 {
+        match name(program, raw.left) {
+            Some(binding) => {
+                node.index = binding.index;
+                let f = bind::function(program, binding.index);
+                mask = bit(f.result_type);
+                if raw.arguments.count != f.parameters.count { return fail(c, 2, start); }
+                let mut i = 0usize;
+                while i < f.parameters.count {
+                    let parameter = bind::parameter(program, f.parameters.start + i);
+                    let argument = bind::link(program, raw.arguments.start + i);
+                    let item = bind::expression_at(program, argument);
+                    let mut at = start;
+                    match item.token { Some(token) => { at = token.start; }, None => {}, }
+                    if !anchor(&mut *c, argument, bit(parameter.type_id), 8, at) { return false; }
+                    i = i + 1;
+                }
+            },
+            None => { return fail(c, 9, start); },
+        }
+    }
+    if !push(&mut c.data.nodes, node) || !push(&mut c.masks, mask) { return fail(c, 7, start); }
+    return true;
+}
+fn work(c: &mut Context, kind: u8, index: usize, label: usize, at: usize) -> bool {
+    if !push(&mut c.work, Work { kind: kind, index: index, label: label, at: at }) { return fail(c, 7, at); }
+    return true;
+}
+fn block_work(c: &mut Context, program: &bind::Program, index: usize) -> bool {
+    let block = bind::block(program, index); let mut remaining = block.count;
+    while remaining != 0 {
+        remaining = remaining - 1;
+        if !work(&mut *c, 2, bind::link(program, block.start + remaining), 0, 0) { return false; }
+    }
+    return true;
+}
+fn returns(c: &mut Context, program: &bind::Program, function: usize) -> bool {
+    let f = bind::function(program, function); let mut found = false;
+    if !work(&mut *c, 1, f.body, 0, 0) { return false; }
+    while vec_len(&c.work) != 0 {
+        match vec_pop(&mut c.work) {
+            Some(item) => {
+                if item.kind == 1 {
+                    if !block_work(&mut *c, program, item.index) { return false; }
+                } else {
+                    let statement = bind::statement(program, item.index);
+                    if statement.kind == 3 {
+                        match statement.item { Some(index) => { if !work(&mut *c, 1, index, 0, 0) { return false; } }, None => {}, }
+                    } else if statement.kind == 1 {
+                        found = true;
+                        match statement.item {
+                            Some(index) => { if !anchor(&mut *c, index, bit(f.result_type), 4, statement.byte_offset) { return false; } },
+                            None => { if f.result_type != 0 { return fail(c, 4, statement.byte_offset); } },
+                        }
+                    }
+                }
+            },
+            None => {},
+        }
+    }
+    if !found && f.result_type != 0 { return fail(c, 3, f.name.start); }
+    return true;
+}
+fn solve(c: &mut Context) -> bool {
+    let mut changed = true;
+    while changed {
+        changed = false;
+        let mut next = vec_new::<u8>(); let mut i = 0usize;
+        while i < vec_len(&c.masks) {
+            let old = vec_get_copy(&c.masks, i); let mut mask = old; let mut j = 0usize;
+            while j < vec_len(&c.anchors) {
+                let item = vec_get_copy(&c.anchors, j);
+                if item.node == i {
+                    mask = meet(mask, item.mask);
+                    if mask == 0 { return fail(c, item.code, item.at); }
+                }
+                j = j + 1;
+            }
+            j = 0;
+            while j < vec_len(&c.edges) {
+                let item = vec_get_copy(&c.edges, j); let mut other = i; let mut selected = false;
+                if item.left == i { other = item.right; selected = true; }
+                if item.right == i { other = item.left; selected = true; }
+                if selected {
+                    mask = meet(mask, vec_get_copy(&c.masks, other));
+                    if mask == 0 { return fail(c, 1, item.at); }
+                }
+                j = j + 1;
+            }
+            if mask != old { changed = true; }
+            let node = vec_get_copy(&c.data.nodes, i);
+            if !push(&mut next, mask) { return fail(c, 7, node.start); }
+            i = i + 1;
+        }
+        let old_masks = replace(&mut c.masks, next);
+    }
+    return true;
+}
+fn defaults(c: &mut Context) -> bool {
+    let mut next = vec_new::<u8>(); let mut i = 0usize;
+    while i < vec_len(&c.masks) {
+        let mut mask = vec_get_copy(&c.masks, i);
+        if !singleton(mask) {
+            if meet(mask, 2) != 0 { mask = 2; } else { return fail(c, 9, 0); }
+        }
+        if !push(&mut next, mask) { return fail(c, 7, 0); }
+        i = i + 1;
+    }
+    let old_masks = replace(&mut c.masks, next);
+    return true;
+}
+
+// Exact decimal maxima. No host-width accumulation or floating conversion.
+fn limit_type(id: u8, bits: u8) -> u8 { if id == 5 && bits == 32 { return 4; } return id; }
+fn limit_length(id: u8) -> usize { if id == 3 { return 3; } if id == 5 { return 20; } return 10; }
+fn limit_digit(id: u8, at: usize) -> u8 {
+    if id == 3 { if at == 0 { return 2; } return 5; }
+    if id == 1 {
+        if at == 0 { return 2; } if at == 1 { return 1; } if at == 2 { return 4; }
+        if at == 3 { return 7; } if at == 4 { return 4; } if at == 5 { return 8; }
+        if at == 6 { return 3; } if at == 7 { return 6; } if at == 8 { return 4; } return 7;
+    }
+    if id == 4 {
+        if at == 0 { return 4; } if at == 1 { return 2; } if at == 2 { return 9; }
+        if at == 3 { return 4; } if at == 4 { return 9; } if at == 5 { return 6; }
+        if at == 6 { return 7; } if at == 7 { return 2; } if at == 8 { return 9; } return 5;
+    }
+    if at == 0 { return 1; } if at == 1 { return 8; } if at == 2 { return 4; }
+    if at == 3 { return 4; } if at == 4 { return 6; } if at == 5 { return 7; }
+    if at == 6 { return 4; } if at == 7 { return 4; } if at == 8 { return 0; }
+    if at == 9 { return 7; } if at == 10 { return 3; } if at == 11 { return 7; }
+    if at == 12 { return 0; } if at == 13 { return 9; } if at == 14 { return 5; }
+    if at == 15 { return 5; } if at == 16 { return 1; } if at == 17 { return 6; }
+    if at == 18 { return 1; } return 5;
+}
+fn in_range(program: &bind::Program, node: Node, bits: u8) -> bool {
+    let id = limit_type(node.type_id, bits); let mut start = node.start;
+    while start + 1 < node.end && bind::source_byte(program, start) == 48 { start = start + 1; }
+    let length = node.end - start; let maximum = limit_length(id);
+    if length < maximum { return true; } if length > maximum { return false; }
+    let mut i = 0usize;
+    while i < length {
+        let digit = bind::source_byte(program, start + i) - 48;
+        let limit = limit_digit(id, i);
+        if digit < limit { return true; } if digit > limit { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn finish(c: &mut Context, program: &bind::Program, bits: u8) -> bool {
+    let mut nodes = vec_new::<Node>(); let mut i = 0usize;
+    while i < vec_len(&c.data.nodes) {
+        let mut node = vec_get_copy(&c.data.nodes, i);
+        node.type_id = type_of(vec_get_copy(&c.masks, i));
+        if node.kind == 1 && !in_range(program, node, bits) { return fail(c, 5, node.start); }
+        if !push(&mut nodes, node) { return fail(c, 7, node.start); }
+        i = i + 1;
+    }
+    let old_nodes = replace(&mut c.data.nodes, nodes);
+    return true;
+}
+fn step(c: &mut Context, op: u8, node: usize, function: usize, label: usize, at: usize) -> bool {
+    if !push(&mut c.data.steps, Step { op: op, node: node, function: function, label: label, byte_offset: at }) {
+        return fail(c, 7, at);
+    }
+    return true;
+}
+fn expression_work(c: &mut Context, program: &bind::Program, index: usize) -> bool {
+    let node = vec_get_copy(&c.data.nodes, index);
+    if node.kind == 3 {
+        if node.operator >= 12 {
+            let label = c.data.labels; c.data.labels = c.data.labels + 1;
+            let mut guard = 5u8; if node.operator == 13 { guard = 6; }
+            return work(&mut *c, 7, index, label, node.start)
+                && work(&mut *c, 4, index, 0, node.start)
+                && work(&mut *c, 3, node.right, 0, 0)
+                && work(&mut *c, guard, index, label, node.start)
+                && work(c, 3, node.left, 0, 0);
+        }
+        return work(&mut *c, 4, index, 0, node.start)
+            && work(&mut *c, 3, node.right, 0, 0) && work(c, 3, node.left, 0, 0);
+    }
+    if node.kind == 4 {
+        if !work(&mut *c, 4, index, 0, node.start) { return false; }
+        let mut remaining = node.arguments.count;
+        while remaining != 0 {
+            remaining = remaining - 1;
+            let argument = bind::link(program, node.arguments.start + remaining);
+            if !work(&mut *c, 3, argument, 0, 0) { return false; }
+        }
+        return true;
+    }
+    return work(c, 4, index, 0, node.start);
+}
+fn plan(c: &mut Context, program: &bind::Program, function: usize) -> bool {
+    let f = bind::function(program, function); let mut returned = false;
+    if !work(&mut *c, 1, f.body, 0, 0) { return false; }
+    while vec_len(&c.work) != 0 {
+        match vec_pop(&mut c.work) {
+            Some(item) => {
+                if !returned {
+                    if item.kind == 1 {
+                        if !block_work(&mut *c, program, item.index) { return false; }
+                    } else if item.kind == 2 {
+                        let statement = bind::statement(program, item.index);
+                        match statement.item {
+                            Some(index) => {
+                                if statement.kind == 3 {
+                                    if !work(&mut *c, 1, index, 0, 0) { return false; }
+                                } else {
+                                    let mut after = 10u8;
+                                    if statement.kind == 1 {
+                                        after = 8;
+                                        let node = vec_get_copy(&c.data.nodes, index);
+                                        if node.type_id == 0 { after = 9; }
+                                    }
+                                    if !work(&mut *c, after, index, 0, statement.byte_offset)
+                                        || !work(&mut *c, 3, index, 0, 0) { return false; }
+                                }
+                            },
+                            None => {
+                                if statement.kind == 1 {
+                                    if !step(&mut *c, 6, 0, function, 0, statement.byte_offset) { return false; }
+                                    returned = true;
+                                }
+                            },
+                        }
+                    } else if item.kind == 3 {
+                        if !expression_work(&mut *c, program, item.index) { return false; }
+                    } else {
+                        let mut op = 1u8;
+                        if item.kind == 5 { op = 2; } if item.kind == 6 { op = 3; }
+                        if item.kind == 7 { op = 4; } if item.kind == 8 { op = 5; }
+                        if item.kind == 9 { op = 6; } if item.kind == 10 { op = 7; }
+                        if !step(&mut *c, op, item.index, function, item.label, item.at) { return false; }
+                        if op == 5 || op == 6 { returned = true; }
+                    }
+                }
+            },
+            None => {},
+        }
+    }
+    if !returned { return step(c, 6, 0, function, 0, f.name.start); }
+    return true;
+}
+fn check_data(program: &bind::Program, bits: u8) -> result::Result<Data, Failure> {
+    let mut c = Context {
+        data: Data { nodes: vec_new::<Node>(), steps: vec_new::<Step>(), labels: 0 },
+        masks: vec_new::<u8>(), anchors: vec_new::<Anchor>(), edges: vec_new::<Edge>(),
+        work: vec_new::<Work>(), error: Failure { code: 0, at: 0 }
+    };
+    if bits != 32 && bits != 64 { return result::err::<Data, Failure>(Failure { code: 9, at: 0 }); }
+    let mut i = 0usize;
+    while i < bind::expression_count(program) {
+        if !initial_node(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bind::function_count(program) {
+        if !returns(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        i = i + 1;
+    }
+    if !solve(&mut c) || !defaults(&mut c) || !solve(&mut c) || !finish(&mut c, program, bits) {
+        return result::err::<Data, Failure>(c.error);
+    }
+    i = 0;
+    while i < bind::function_count(program) {
+        if !plan(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        i = i + 1;
+    }
+    return result::ok::<Data, Failure>(c.data);
+}
+pub fn check(program: bind::Program, bits: u8) -> result::Result<Program, Diagnostic> {
+    match check_data(&program, bits) {
+        Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+            phase: 2, code: error.code, position: bind::position(&program, error.at)
+        }); },
+        Ok(data) => { return result::ok::<Program, Diagnostic>(Program { bound: program, data: data, bits: bits }); },
+    }
+}
+pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagnostic> {
+    match bind::bind(source) {
+        Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+            phase: 1, code: error.code, position: error.position
+        }); },
+        Ok(program) => { return check(program, bits); },
+    }
+}
+pub fn node_count(program: &Program) -> usize { return vec_len(&program.data.nodes); }
+pub fn node(program: &Program, at: usize) -> Node { return vec_get_copy(&program.data.nodes, at); }
+pub fn step_count(program: &Program) -> usize { return vec_len(&program.data.steps); }
+pub fn instruction(program: &Program, at: usize) -> Step { return vec_get_copy(&program.data.steps, at); }
+pub fn label_count(program: &Program) -> usize { return program.data.labels; }
+pub fn target_bits(program: &Program) -> u8 { return program.bits; }
+pub fn function_count(program: &Program) -> usize { return bind::function_count(&program.bound); }
+pub fn function(program: &Program, at: usize) -> bind::Signature { return bind::function(&program.bound, at); }
+pub fn parameter(program: &Program, at: usize) -> bind::Parameter { return bind::parameter(&program.bound, at); }
+pub fn parameter_count(program: &Program) -> usize { return bind::parameter_count(&program.bound); }
+pub fn link_count(program: &Program) -> usize { return bind::link_count(&program.bound); }
+pub fn dependency(program: &Program, at: usize) -> usize { return bind::dependency(&program.bound, at); }
+pub fn argument(program: &Program, at: usize) -> usize { return bind::link(&program.bound, at); }
+pub fn source_byte(program: &Program, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
+pub fn source_length(program: &Program) -> usize { return bind::source_length(&program.bound); }
+pub fn position(program: &Program, at: usize) -> text::Position { return bind::position(&program.bound, at); }

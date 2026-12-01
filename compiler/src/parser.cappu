@@ -5,7 +5,7 @@ import std::result as result;
 pub struct Range { start: usize, count: usize }
 pub struct Parameter { name: lex::Token, type_name: lex::Token }
 pub struct Function { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize }
-pub struct Statement { kind: u8, item: Option<usize> }
+pub struct Statement { kind: u8, item: Option<usize>, byte_offset: usize }
 pub struct Diagnostic { code: u8, byte_offset: usize }
 
 struct Binary { operator: lex::Token, left: usize, right: usize }
@@ -269,7 +269,7 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
 
 fn emit_statement(p: &mut Parser, ids: &mut Vec<usize>, kind: u8, item: Option<usize>, offset: usize) -> bool {
     let index = vec_len(&p.ast.statements);
-    if !push(&mut p.ast.statements, Statement { kind: kind, item: item }) {
+    if !push(&mut p.ast.statements, Statement { kind: kind, item: item, byte_offset: offset }) {
         return fail(p, 5, offset);
     }
     match vec_try_push(ids, index) {

@@ -16,7 +16,7 @@ import sys
 import time
 import uuid
 
-from compiler import verify_binding, verify_driver, verify_lexer, verify_parser
+from compiler import verify_binding, verify_driver, verify_lexer, verify_parser, verify_typed
 
 
 ROOT = Path(__file__).resolve().parent
@@ -179,6 +179,7 @@ def verify(directory, timeout=600):
             ("f0-lexer", None, ("release",)),
             ("f0-parser", None, ("release",)),
             ("f0-binding", None, ("release",)),
+            ("f0-typed", None, ("release",)),
             ("f0-driver", None, ("release",)),
             ("coq-projection", [sys.executable, "formal/verify_bootstrap.py", "--cappu", binary], ("release",)),
             ("coq-core", [sys.executable, "formal/verify.py"], ()),
@@ -199,6 +200,8 @@ def verify(directory, timeout=600):
                     report["f0_parser"] = verify_parser.accept(recorder, binary, cc)
                 elif name == "f0-binding":
                     report["f0_binding"] = verify_binding.accept(recorder, binary, cc)
+                elif name == "f0-typed":
+                    report["f0_typed"] = verify_typed.accept(recorder, binary, cc)
                 elif name == "f0-driver":
                     report["f0_driver"] = verify_driver.accept(recorder, binary, cc)
                 elif command is None:

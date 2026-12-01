@@ -11,7 +11,8 @@
 | 解析器 | [parser.cappu](src/parser.cappu) | 已接通首轮函数 / 表达式语法，生成扁平 AST |
 | 文件驱动 | [main.cappu](src/main.cappu) | 读入源码文件，输出 AST JSON |
 | 名称与签名绑定（B01） | [bind.cappu](src/bind.cappu) | 已接通单文件子集 |
-| 类型化 IR（B02）至综合验收（B06） | — | 未实现 |
+| 标量类型化 IR（B02） | [typed.cappu](src/typed.cappu) | 已接通类型检查、整数值域与显式求值计划 |
+| C11 生成（B03）至综合验收（B06） | — | 未实现 |
 
 接口、固定输入、观察格式与验收证据见 [F0 组件实现与验收](../docs/compiler/f0-components.md)。后续阶段见 [F0 后端交付链路](../docs/compiler/f0-backend.md)，所需语言子集见 [F0 组件需求](../docs/compiler/f0-requirements.md)。
 
@@ -25,7 +26,7 @@ build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json -
 
 输出路径须尚不存在。进程退出码表示失败阶段：0 表示成功，1 表示输入 I/O，2 表示无效 UTF-8，3 表示词法 / 语法错误，4 表示输出失败。stdout 中的 JSON 给出阶段、错误码和源码位置。
 
-组件验收由统一验收的 `f0-lexer`、`f0-parser`、`f0-binding`、`f0-driver` 门槛执行：
+组件验收由统一验收的 `f0-lexer`、`f0-parser`、`f0-binding`、`f0-typed`、`f0-driver` 门槛执行：
 
 ```sh
 python verify.py

@@ -13,6 +13,7 @@ FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "f0-components.json"
 REQUIRED = {"lexer": {"C01", "C02", "C03", "C04"}, "parser": {"C05", "C06", "C07", "C08"}}
 REQUIRED["parser"].update(f"C{i:02d}" for i in range(79, 87))
 REQUIRED["binding"] = {f"C{i:02d}" for i in range(22, 79)}
+REQUIRED["typed"] = {f"C{i}" for i in range(87, 134)}
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
     2: "unexpected_byte",
@@ -40,7 +41,7 @@ def fixtures(component="lexer"):
     cases = []
     for case in data["cases"]:
         name = case["id"]
-        if not re.fullmatch(r"C[0-9]{2}", name) or name in seen:
+        if not re.fullmatch(r"C[0-9]{2,}", name) or name in seen:
             raise LexerFailure("manifest_error", f"invalid or duplicate F0 fixture {name}")
         seen.add(name)
         if case["component"] == component:
@@ -215,6 +216,8 @@ def accept_component(recorder, binary, cc, component, make_driver, check):
         copied = isolated / binary_name
         shutil.copy2(artifact, copied)
         options = ["--heap-budget", str(case["heap_budget"])] if "heap_budget" in case else []
+        if "fuel" in case:
+            options += ["--fuel", str(case["fuel"])]
         interpreted = json.loads(recorder.run([binary, "run", manifest, *options],
                                                kind="execution_failure"))
         native = json.loads(recorder.run([copied, *options], cwd=isolated,

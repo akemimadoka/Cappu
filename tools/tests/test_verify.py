@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import verify
-from compiler import verify_binding, verify_driver, verify_lexer, verify_parser
+from compiler import verify_binding, verify_driver, verify_lexer, verify_parser, verify_typed
 
 
 class EvidenceTests(unittest.TestCase):
@@ -159,6 +159,26 @@ class EvidenceTests(unittest.TestCase):
                 }})
                 with self.assertRaisesRegex(ValueError, "serialized integer"):
                     verify_parser.AstReader(b"001", tree).expression(0)
+
+    def test_f0_typed_ir_cannot_return_an_undefined_value(self):
+        data = {
+            "nodes": 1, "steps": 1, "functions": 1, "parameters": 0, "links": 0,
+            "labels": 0, "bits": 64,
+            "f0": {"name": {"start": 0, "end": 4}, "parameters": {"start": 0, "count": 0}, "result_type": 1},
+            "n0": {"kind": 1, "type_id": 1, "start": 6, "end": 7},
+            "s0": {"op": 5, "node": 0, "function": 0, "label": 0, "byte_offset": 0},
+        }
+        with self.assertRaisesRegex(ValueError, "invalid return value"):
+            verify_typed.validate(data, b"return1")
+
+    def test_f0_typed_ir_cannot_claim_an_out_of_range_constant_is_u8(self):
+        data = {
+            "nodes": 1, "steps": 0, "functions": 0, "parameters": 0, "links": 0,
+            "labels": 0, "bits": 64,
+            "n0": {"kind": 1, "type_id": 3, "start": 0, "end": 3},
+        }
+        with self.assertRaisesRegex(ValueError, "outside its chosen type"):
+            verify_typed.validate(data, b"256")
 
 
 if __name__ == "__main__":
