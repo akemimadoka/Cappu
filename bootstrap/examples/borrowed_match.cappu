@@ -1,0 +1,89 @@
+// Borrowed match: `match &v` and `match &mut v` bind references into the
+// selected payload and keep ownership of the whole variant in place.
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+extern fn release(t: Ticket ~Live);
+
+struct Span { start: u32, count: u32 }
+union NodePayload { leaf: u32, range: Span }
+class Node {
+    priv tag: u8,
+    priv payload: NodePayload,
+    invariant((self.tag == 0 && active(self.payload.leaf))
+        || (self.tag == 1 && active(self.payload.range)))
+    pub match { Leaf: leaf, Range: range }
+}
+
+union SlotPayload { held: Ticket +Live, idle: u32 }
+class Slot {
+    priv tag: u8,
+    priv payload: SlotPayload,
+    invariant((self.tag == 0 && active(self.payload.held))
+        || (self.tag == 1 && active(self.payload.idle)))
+    pub match { Held: held, Idle: idle }
+}
+
+fn leaf(value: u32) -> Node {
+    return Node { tag: 0, payload: NodePayload { leaf: value } };
+}
+
+fn range(start: u32, count: u32) -> Node {
+    return Node { tag: 1, payload: NodePayload { range: Span { start: start, count: count } } };
+}
+
+fn width(node: &Node) -> u32 {
+    match &*node {
+        Leaf(_) => { return 1; },
+        Range(span) => { return span.count; },
+    }
+}
+
+fn widen(node: &mut Node, extra: u32) {
+    match &mut *node {
+        Leaf(value) => { *value = *value + extra; },
+        Range(span) => { span.count = span.count + extra; },
+    }
+}
+
+fn idle_code(slot: &Slot) -> u32 {
+    match &*slot {
+        Held(_) => { return 0; },
+        Idle(code) => { return *code; },
+    }
+}
+
+fn main() -> u32 {
+    let mut total: u32 = 0;
+    let mut a = leaf(4);
+    let mut b = range(10, 3);
+    let mut round: u32 = 0;
+    while round < 3 {
+        widen(&mut b, 2);
+        round = round + 1;
+    }
+    widen(&mut a, 1);
+    match &a {
+        Leaf(value) => { total = total + *value; },
+        Range(span) => { total = total + span.start; },
+    }
+    total = total + width(&b);
+    match &mut b {
+        Range(span) => { span.start = 20; },
+        Leaf(_) => {},
+    }
+    match &b {
+        Range(span) => { total = total + span.start; },
+        Leaf(value) => { total = total + *value; },
+    }
+    // Viewing a linear payload leaves the ticket in its slot; the owned
+    // match below is what transfers and consumes it.
+    let held = Slot { tag: 0, payload: SlotPayload { held: issue() } };
+    let idle = Slot { tag: 1, payload: SlotPayload { idle: 8 } };
+    total = total + idle_code(&held) + idle_code(&idle);
+    match held {
+        Held(ticket) => { release(ticket); },
+        Idle(_) => {},
+    }
+    return total;
+}

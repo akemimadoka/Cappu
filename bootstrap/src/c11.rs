@@ -760,13 +760,21 @@ impl Emitter<'_> {
 
     fn tagged_match(
         &mut self,
-        name: &str,
+        operand: &str,
         ty: &Ty,
-        record: &RecordTy,
         arms: &[Arm],
         cleanup: &[String],
         span: Span,
     ) -> bool {
+        let operand_kind = crate::tagged::MatchOperand::of(ty).expect("checked tagged match");
+        let borrowed = matches!(operand_kind, crate::tagged::MatchOperand::Borrowed { .. });
+        let record = operand_kind.record();
+        // A borrowed operand is a pointer to the variant; arms bind payload addresses.
+        let name = if borrowed {
+            format!("(*{operand})")
+        } else {
+            operand.to_owned()
+        };
         let rule = record.invariant.as_ref().expect("checked tagged match");
         let Ty::Int(kind) = record.fields[rule.tag].ty else {
             unreachable!("tag integer")
@@ -783,7 +791,17 @@ impl Emitter<'_> {
                 let literal = integer_literal(kind, tag);
                 self.line(format!("case {literal}: {{"));
                 let base = self.cleanup.slots.len();
-                if let Some(local) = arm.pattern.local() {
+                if borrowed {
+                    if let Some(local) = arm.pattern.local() {
+                        let binding = operand_kind.binding_type(*member);
+                        let binding_ty = self.types.name(&binding);
+                        self.line(format!(
+                            "{binding_ty} v{local} = &({name}.f{}.f{member});
+(void)v{local};",
+                            rule.payload
+                        ));
+                    }
+                } else if let Some(local) = arm.pattern.local() {
                     let inner = rule.payload_type(record, *member);
                     if inner.has_storage() {
                         let name_ty = self.types.name(inner);
@@ -793,9 +811,9 @@ impl Emitter<'_> {
                         ));
                     }
                     self.initialize_cleanup(local, arm.span, true);
-                    self.drop_match_remainder(ty, name, &[rule.payload, *member], arm.span);
+                    self.drop_match_remainder(ty, &name, &[rule.payload, *member], arm.span);
                 } else {
-                    self.drop_expression(ty, Some(name), arm.span);
+                    self.drop_expression(ty, Some(&name), arm.span);
                 }
                 self.finish_expression(cleanup);
                 let arm_normal = self.block(&arm.body);
@@ -941,8 +959,8 @@ impl Emitter<'_> {
                     let (name, cleanup) = self.full_expression(value);
                     let name = name.unwrap();
                     let ty = value.checked_ty.as_ref().unwrap();
-                    if let Ty::Record(record) = ty {
-                        if !self.tagged_match(&name, ty, record, arms, &cleanup, stmt.span) {
+                    if crate::tagged::MatchOperand::of(ty).is_some() {
+                        if !self.tagged_match(&name, ty, arms, &cleanup, stmt.span) {
                             return false;
                         }
                         continue;
