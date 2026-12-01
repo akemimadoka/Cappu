@@ -1,0 +1,55 @@
+linear concept Mapping {}
+linear concept Slot {}
+class Ticket {}
+
+extern fn issue() -> Ticket +Mapping +Slot;
+extern fn release(value: Ticket ~Mapping ~Slot);
+
+union OwnedOutcome<T> { ok: Owned<T>, err: T }
+class Allocation<T> {
+    priv tag: u8,
+    priv payload: OwnedOutcome<T>,
+    invariant(
+        (self.tag == 0 && active(self.payload.ok))
+        || (self.tag == 1 && active(self.payload.err))
+    )
+}
+
+fn try_own<T>(value: T) -> Allocation<T>
+    ensures ownership {
+        return.payload.ok.payload <- value;
+        return.payload.err <- value;
+    }
+{
+    match heap_reserve::<T>() {
+        Some(slot) => {
+            return Allocation::<T> {tag: 0, payload: OwnedOutcome::<T> {ok: heap_init(slot, value)}};
+        },
+        None => {
+            return Allocation::<T> {tag: 1, payload: OwnedOutcome::<T> {err: value}};
+        },
+    }
+}
+
+fn into_inner<T>(result: Allocation<T>) -> T
+    ensures ownership {
+        return <- result.payload.ok.payload;
+        return <- result.payload.err;
+    }
+{
+    if result.tag == 0 {
+        return owned_into_inner(result.payload.ok);
+    }
+    return result.payload.err;
+}
+
+fn roundtrip<T>(value: T) -> T {
+    return into_inner(try_own(value));
+}
+
+fn main() -> u32 {
+    let original = issue();
+    let returned = roundtrip(original);
+    release(returned);
+    return 42;
+}

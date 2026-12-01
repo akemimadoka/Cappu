@@ -166,8 +166,7 @@ fn data_classes_do_not_use_legacy_issue_bindings_as_constructors() {
 fn unsupported_class_features_keep_explicit_scope_diagnostics() {
     for src in [
         "class C{value:usize,invariant(true)}",
-        "class C{pub read value:usize}",
-        "class C{priv value:usize}",
+        "linear concept Live {} class C{priv(Live) value:usize}",
         "class C extends B{value:usize}",
         "class C{fn f(){}}",
         "class C<T>{}",

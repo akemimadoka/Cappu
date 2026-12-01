@@ -309,19 +309,25 @@ pub fn signature(
             for (suffix, ty) in leaves {
                 let output = leaf.output.as_ref().map(|out| match out {
                     Destination::Return(p) => Destination::Return(route(p, &suffix)),
+                    Destination::ReturnCases(paths) => Destination::ReturnCases(
+                        paths.iter().map(|path| route(path, &suffix)).collect(),
+                    ),
                     Destination::Storage { param, path } => Destination::Storage {
                         param: *param,
                         path: route(path, &suffix),
                     },
                 });
-                result.contract.push(Leaf {
+                let path = route(&leaf.path, &suffix);
+                let leaf = Leaf {
                     param: leaf.param,
                     borrowed: leaf.borrowed,
-                    path: route(&leaf.path, &suffix),
+                    path,
                     ty,
                     consumed: BTreeSet::new(),
                     output,
-                });
+                };
+                leaf.validate_case_scope(span)?;
+                result.contract.push(leaf);
             }
         } else {
             result.contract.push(leaf.clone());

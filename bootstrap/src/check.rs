@@ -1,7 +1,7 @@
 use crate::{
     borrow::Reference,
     liveness::{self, Liveness},
-    ownership::{Path, Step},
+    ownership::{case_member, Destination, Path, Step},
     scalar::{IntTy, UnaryOp},
     syntax::*,
     value_info::ValueInfo,
@@ -161,16 +161,33 @@ impl Checker<'_> {
         };
         let selected = rule.members.get(&value).copied();
         let matches_branch = |member| (Some(member) == selected) == (equal == truth);
-        let Some(payload) = object
-            .projected(&[rule.payload])
-            .and_then(|payload| payload.restrict_union(matches_branch))
-        else {
+        let Some(original_payload) = object.projected(&[rule.payload]) else {
+            return;
+        };
+        let Some(payload) = original_payload.restrict_union(matches_branch) else {
             return;
         };
         parent.path.push(Step::Field(rule.payload));
+        let removed = original_payload
+            .origins()
+            .difference(&payload.origins())
+            .copied()
+            .filter(|origin| case_member(&self.contract[*origin].path).is_some())
+            .collect::<BTreeSet<_>>();
         self.stored_root_mut(&parent)
             .expect("refined storage")
             .set_owned(&parent.path, payload, true);
+        if !removed.is_empty() {
+            let live: BTreeSet<_> = self
+                .env
+                .slots
+                .values()
+                .flatten()
+                .chain(self.env.storage.values())
+                .flat_map(ValueInfo::origins)
+                .collect();
+            self.env.absent.extend(removed.difference(&live).copied());
+        }
     }
     fn complete_storage(
         &self,
@@ -1354,6 +1371,26 @@ impl Checker<'_> {
                             expr.span,
                         )?;
                     }
+                    let mut input_cases = BTreeMap::<(usize, &Path), BTreeSet<usize>>::new();
+                    for leaf in &signature.contract {
+                        if let (Some(case), Some(Destination::Return(path))) =
+                            (case_member(&leaf.path), &leaf.output)
+                        {
+                            input_cases
+                                .entry((leaf.param, path))
+                                .or_default()
+                                .insert(case);
+                        }
+                    }
+                    for ((param, _), covered) in input_cases {
+                        if !values[param]
+                            .tagged_members()
+                            .is_some_and(|possible| possible.is_subset(&covered))
+                        {
+                            return Err(Diagnostic::unsupported(expr.span,
+                                "an unconditional return leaf must be routed from every possible input case"));
+                        }
+                    }
                 }
                 let snapshots: Vec<_> = signature
                     .contract
@@ -1399,6 +1436,8 @@ impl Checker<'_> {
                             ));
                     }
                 }
+                let mut return_routes: BTreeMap<Path, (ValueInfo, bool)> = BTreeMap::new();
+                let mut result_cases: Option<BTreeSet<usize>> = None;
                 for (leaf, snapshot) in signature
                     .contract
                     .iter()
@@ -1419,17 +1458,49 @@ impl Checker<'_> {
                     if let Some(output) = &leaf.output {
                         value.ty = leaf.remaining_ty();
                         match output {
-                            crate::ownership::Destination::Return(path) => {
-                                result.set_owned(path, value, present)
-                            }
-                            crate::ownership::Destination::Storage { param, path } => {
-                                storage_outputs
-                                    .get_mut(param)
-                                    .unwrap()
-                                    .set_owned(path, value, present)
+                            Destination::Storage { param, path } => storage_outputs
+                                .get_mut(param)
+                                .unwrap()
+                                .set_owned(path, value, present),
+                            _ => {
+                                let paths = output.return_paths();
+                                if present
+                                    && paths
+                                        .first()
+                                        .is_some_and(|path| case_member(path).is_some())
+                                {
+                                    let cases: BTreeSet<_> =
+                                        paths.iter().filter_map(|path| case_member(path)).collect();
+                                    let possible =
+                                        result_cases.get_or_insert_with(|| cases.clone());
+                                    possible.retain(|member| cases.contains(member));
+                                }
+                                for path in paths {
+                                    let (previous, certain) = return_routes
+                                        .entry(path.clone())
+                                        .or_insert_with(|| (value.clone(), present));
+                                    if previous != &value {
+                                        return Err(Diagnostic::unsupported(expr.span,
+                                            "merging distinct input identities into an unconditional return leaf is not supported"));
+                                    }
+                                    *certain |= present;
+                                }
                             }
                         }
                     }
+                }
+                for (path, (value, present)) in return_routes {
+                    result.set_owned(&path, value, present);
+                }
+                if let Some(cases) = result_cases {
+                    if cases.is_empty() {
+                        return Err(Diagnostic::error(
+                            "E3004",
+                            expr.span,
+                            "return routes require incompatible tagged cases",
+                        ));
+                    }
+                    result.restrict_tagged(&cases);
                 }
                 if !self.types_only {
                     for (param, output) in storage_outputs {
@@ -1478,16 +1549,33 @@ impl Checker<'_> {
                 continue;
             }
             let routed = if let Some(output) = &leaf.output {
-                let (base, path) = match output {
-                    crate::ownership::Destination::Return(path) => (result, path),
-                    crate::ownership::Destination::Storage { param, path } => {
-                        (self.env.storage.get(param), path)
-                    }
-                };
-                base.and_then(|value| value.owned_projected(path))
-                    .is_some_and(|(value, _)| {
+                let valid = |base: &ValueInfo, path: &[Step]| {
+                    base.owned_projected(path).is_some_and(|(value, _)| {
                         value.origin == Some(origin) && value.ty == leaf.remaining_ty()
                     })
+                };
+                match output {
+                    Destination::Storage { param, path } => self
+                        .env
+                        .storage
+                        .get(param)
+                        .is_some_and(|base| valid(base, path)),
+                    _ => result.is_some_and(|result| {
+                        let paths = output.return_paths();
+                        if case_member(&paths[0]).is_none() {
+                            return valid(result, &paths[0]);
+                        }
+                        result.tagged_members().is_some_and(|members| {
+                            !members.is_empty()
+                                && members.iter().all(|member| {
+                                    paths
+                                        .iter()
+                                        .find(|path| case_member(path) == Some(*member))
+                                        .is_some_and(|path| valid(result, path))
+                                })
+                        })
+                    }),
+                }
             } else {
                 true
             };
@@ -1516,9 +1604,15 @@ impl Checker<'_> {
         Ok(())
     }
     fn join(&self, a: Env, b: Env, span: Span) -> Result<Env, Diagnostic> {
+        let tagged = |origin: usize| case_member(&self.contract[origin].path).is_some();
         let discharged = |env: &Env| {
-            let mut done = env.consumed.clone();
-            for origin in &env.absent {
+            let mut done: BTreeSet<_> = env
+                .consumed
+                .iter()
+                .filter(|(origin, _)| !tagged(*origin))
+                .cloned()
+                .collect();
+            for origin in env.absent.iter().filter(|origin| !tagged(**origin)) {
                 done.extend(
                     self.contract[*origin]
                         .capabilities()
@@ -1544,6 +1638,30 @@ impl Checker<'_> {
             .into_iter()
             .filter(|(origin, _)| !joined.absent.contains(origin))
             .collect();
+        for (origin, leaf) in self
+            .contract
+            .iter()
+            .enumerate()
+            .filter(|(origin, _)| tagged(*origin))
+        {
+            for cap in leaf.capabilities() {
+                let key = (origin, cap.clone());
+                let a_present = !a.absent.contains(&origin);
+                let b_present = !b.absent.contains(&origin);
+                let a_consumed = a.consumed.contains(&key);
+                let b_consumed = b.consumed.contains(&key);
+                if a_present && b_present && a_consumed != b_consumed {
+                    return Err(Diagnostic::error(
+                        "E3003",
+                        span,
+                        "branches consume different owned input obligations",
+                    ));
+                }
+                if (a_present && a_consumed) || (b_present && b_consumed) {
+                    joined.consumed.insert(key);
+                }
+            }
+        }
         for (local, left) in &a.slots {
             let right = b.slots.get(local).expect("same lexical environment");
             if left == right {

@@ -1561,12 +1561,6 @@ impl Parser {
         }
         if self.take("pub") {
             if self.take("read") {
-                if !self.project {
-                    return Err(Diagnostic::unsupported(
-                        span,
-                        "pub read fields require a project module",
-                    ));
-                }
                 return Ok(FieldVisibility::PublicRead);
             }
             if ["fn", "pure", "invariant", "priv"].contains(&self.token().text.as_str()) {
@@ -1584,12 +1578,7 @@ impl Parser {
                     "capability-gated fields require receiver capability checking",
                 ));
             }
-            if !self.project {
-                return Err(Diagnostic::unsupported(
-                    span,
-                    "private fields require a project module",
-                ));
-            }
+            return Ok(FieldVisibility::Private);
         }
         Ok(if self.project {
             FieldVisibility::Private
@@ -1603,7 +1592,7 @@ impl Parser {
         let mut parsed = ParsedFields::default();
         while !self.take("}") {
             let span = self.token().span;
-            if nominal && self.project && self.take("invariant") {
+            if nominal && self.take("invariant") {
                 if parsed.invariant.is_some() {
                     return Err(Diagnostic::unsupported(
                         span,

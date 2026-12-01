@@ -42,7 +42,9 @@ pub(crate) fn field(
     }
     let module = |span: Span| module_lines.partition_point(|line| *line <= span.line);
     let owner = module(member.span);
-    if owner != 0 && owner == module(span) && access != Access::PublicMutableReturn {
+    if (module_lines.is_empty() || owner != 0 && owner == module(span))
+        && access != Access::PublicMutableReturn
+    {
         return Ok(());
     }
     let message = if access == Access::PublicMutableReturn {

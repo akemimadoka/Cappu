@@ -1023,3 +1023,35 @@ fn cleanup_bearing_bare_unions_cannot_escape_their_tagged_payload() {
         );
     }
 }
+
+#[test]
+fn another_module_can_forward_a_linear_input_through_public_tagged_routes() {
+    let library = include_str!("../examples/linear_try_own.cappu")
+        .split("fn main()")
+        .next()
+        .unwrap()
+        .lines()
+        .filter(|line| !line.starts_with("extern "))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("fn try_own", "pub fn try_own")
+        .replace("fn into_inner", "pub fn into_inner");
+    let root = project(&[
+        (
+            "cappu.toml",
+            "[modules]\nmain='main.cappu'\nallocation='allocation.cappu'",
+        ),
+        ("allocation.cappu", &library),
+        (
+            "main.cappu",
+            r"
+            import root::allocation as a;
+            fn relay<T>(original:T)->T {
+                return a::into_inner(a::try_own(original));
+            }
+            fn main() {}
+        ",
+        ),
+    ]);
+    compile_project(&root.join("cappu.toml")).unwrap();
+}

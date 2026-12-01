@@ -3,10 +3,188 @@ mod common;
 use cappu_bootstrap::{
     compile, emit_coq,
     native::BuildConfig,
-    runtime::{Config, HostOp},
+    runtime::{Config, HostOp, RuntimeEvent},
     Category,
 };
 use std::{collections::BTreeMap, fs, path::PathBuf, process::Command};
+
+const LINEAR_ALLOCATION: &str = include_str!("../examples/linear_try_own.cappu");
+
+#[test]
+fn allocation_cases_forward_the_same_ticket_and_both_capabilities() {
+    let cfg = config();
+    let (program, output) = artifact(LINEAR_ALLOCATION, &cfg);
+    let layout = (size_of::<usize>(), align_of::<usize>());
+    for (budget, events) in [
+        (
+            0,
+            vec![RuntimeEvent::HeapFailed {
+                size: layout.0,
+                align: layout.1,
+            }],
+        ),
+        (
+            1,
+            vec![
+                RuntimeEvent::HeapAllocated {
+                    size: layout.0,
+                    align: layout.1,
+                },
+                RuntimeEvent::HeapReleased,
+            ],
+        ),
+    ] {
+        let mut vm_events = Vec::new();
+        let outcome = program
+            .run_with_events(
+                "main",
+                cfg.clone(),
+                cappu_bootstrap::runtime::HeapOptions {
+                    budget: Some(budget),
+                    trace: true,
+                },
+                &mut vm_events,
+            )
+            .unwrap();
+        assert_eq!(vm_events, events);
+        assert_eq!(outcome.issued.len(), 1);
+        assert_eq!(outcome.consumed, [0]);
+        assert_eq!(
+            outcome.capabilities_consumed,
+            [(0, "Mapping".into()), (0, "Slot".into())]
+        );
+        let native = Command::new(&output)
+            .env("PATH", "")
+            .args(["--heap-budget", &budget.to_string(), "--trace-heap", "yes"])
+            .output()
+            .unwrap();
+        assert!(native.status.success(), "{native:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&native.stdout).trim(),
+            outcome.to_json()
+        );
+        let expected: Vec<_> = events.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            String::from_utf8_lossy(&native.stderr)
+                .lines()
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn a_specialized_aggregate_keeps_separate_original_leaves_through_case_routes() {
+    let head = LINEAR_ALLOCATION.split("fn main()").next().unwrap();
+    let head = head.replace(
+        "    if result.tag == 0 {\n        return owned_into_inner",
+        "    if result.tag == 0 { let _ = result.tag; }\n    if result.tag == 0 {\n        return owned_into_inner",
+    );
+    let source = format!(
+        "{head}\n{}",
+        "
+        struct Pair { left:Ticket +Mapping +Slot, right:Ticket +Mapping +Slot }
+        fn main()->u32 {
+            let returned = roundtrip(Pair{left:issue(),right:issue()});
+            release(returned.right);
+            release(returned.left);
+            return 42;
+        }
+    "
+    );
+    assert_eq!(parity(&source).consumed, [1, 0]);
+}
+
+#[test]
+fn tagged_routes_reject_missing_duplicate_and_replacement_identities() {
+    for (source, code) in [
+        (
+            LINEAR_ALLOCATION.replace("        return.payload.err <- value;\n", ""),
+            "E3004",
+        ),
+        (
+            LINEAR_ALLOCATION.replace(
+                "        return.payload.err <- value;",
+                "        return.payload.ok.payload <- value;",
+            ),
+            "E2009",
+        ),
+        (
+            LINEAR_ALLOCATION.replace(
+                "        return <- result.payload.err;",
+                "        return <- result.payload.ok.payload;",
+            ),
+            "E2009",
+        ),
+    ] {
+        assert_eq!(compile(&source).unwrap_err().code, code, "{source}");
+    }
+    let source = format!(
+        "{LINEAR_ALLOCATION}
+       fn fake(value:Ticket +Mapping +Slot, other:Ticket +Mapping +Slot)
+           -> Allocation<Ticket +Mapping +Slot>
+           ensures ownership {{ return.payload.err <- value; consume other ~Mapping ~Slot; }}
+       {{ release(value); return Allocation::<Ticket +Mapping +Slot>
+           {{tag:1,payload:OwnedOutcome::<Ticket +Mapping +Slot>{{err:other}}}}; }}
+    "
+    );
+    assert_eq!(compile(&source).unwrap_err().code, "E3004");
+    let source = format!(
+        "{LINEAR_ALLOCATION}
+       fn incomplete<T>(value:T)->Allocation<T>
+           ensures ownership {{ return.payload.err <- value; }}
+       {{ return try_own(value); }}
+    "
+    );
+    assert_eq!(compile(&source).unwrap_err().code, "E3004");
+    let source = format!(
+        "{LINEAR_ALLOCATION}
+        struct Pair {{ left:Ticket +Mapping +Slot, right:Ticket +Mapping +Slot }}
+        union Payload {{ pair:Pair, single:Ticket +Mapping +Slot }}
+        class Wrapped {{
+            priv tag:u8, priv payload:Payload,
+            invariant((self.tag==0 && active(self.payload.pair))
+                || (self.tag==1 && active(self.payload.single)))
+        }}
+        fn duplicate(value:Ticket +Mapping +Slot) -> Wrapped
+            ensures ownership {{
+                return.payload.pair.left <- value;
+                return.payload.pair.right <- value;
+            }}
+        {{ return Wrapped{{tag:1,payload:Payload{{single:value}}}}; }}
+    "
+    );
+    assert_eq!(compile(&source).unwrap_err().code, "E2009");
+}
+
+#[test]
+fn a_maybe_absent_case_does_not_promise_an_unconditional_origin() {
+    let source = format!(
+        "{LINEAR_ALLOCATION}
+        union OptionalTicket {{ held:Ticket +Mapping +Slot, empty:void }}
+        class Wrapped {{
+            priv tag:u8, priv payload:OptionalTicket,
+            invariant((self.tag==0 && active(self.payload.held))
+                || (self.tag==1 && active(self.payload.empty)))
+        }}
+        fn get_or_issue(value:Wrapped)->Ticket +Mapping +Slot
+            ensures ownership {{ return <- value.payload.held; }}
+        {{
+            if value.tag==0 {{return value.payload.held;}}
+            return issue();
+        }}
+        fn no_case_hint(value:Wrapped)->Ticket +Mapping +Slot
+            ensures ownership {{ return <- value.payload.held; }}
+        {{ return get_or_issue(value); }}
+    "
+    );
+    let error = compile(&source).unwrap_err();
+    assert_eq!(error.code, "E0002", "{error:?}");
+    assert!(
+        error.message.contains("every possible input case"),
+        "{error:?}"
+    );
+}
 
 const PRELUDE: &str = "linear concept Live {} class Ticket {}
 extern fn issue() -> Ticket +Live; extern fn release(ticket: Ticket ~Live);";

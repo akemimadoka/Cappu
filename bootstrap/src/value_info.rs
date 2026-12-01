@@ -114,6 +114,32 @@ impl ValueInfo {
         Some(result)
     }
 
+    pub fn tagged_members(&self) -> Option<BTreeSet<usize>> {
+        let Ty::Record(record) = &self.ty else {
+            return None;
+        };
+        let rule = record.invariant.as_ref()?;
+        let payload = self.field(rule.payload)?;
+        let Ty::Record(union) = &payload.ty else {
+            unreachable!("tagged payload")
+        };
+        let (members, maybe_uninitialized) = payload.union_choices(union);
+        (!maybe_uninitialized).then(|| members.into_keys().collect())
+    }
+
+    pub fn restrict_tagged(&mut self, members: &BTreeSet<usize>) {
+        let Ty::Record(record) = &self.ty else {
+            unreachable!("tagged result")
+        };
+        let payload = record.invariant.as_ref().expect("tagged result").payload;
+        if let Some(selected) = self
+            .field(payload)
+            .and_then(|value| value.restrict_union(|member| members.contains(&member)))
+        {
+            self.set_owned(&[Step::Field(payload)], selected, true);
+        }
+    }
+
     pub fn some(inner: Self) -> Self {
         Self {
             ty: Ty::Option(Box::new(inner.ty.clone()), Cases::SOME),
@@ -157,6 +183,17 @@ impl ValueInfo {
         match step {
             Step::Field(index) => self.field(*index)?.owned_projected(tail),
             Step::HeapPayload => self.payload().owned_projected(tail),
+            Step::Variant {
+                payload, member, ..
+            } => {
+                let union_value = self.field(*payload)?;
+                let Ty::Record(union) = &union_value.ty else {
+                    unreachable!("tagged payload")
+                };
+                let (members, maybe_uninitialized) = union_value.union_choices(union);
+                let (value, present) = members.get(member)?.owned_projected(tail)?;
+                Some((value, present && members.len() == 1 && !maybe_uninitialized))
+            }
             Step::Some => {
                 let Ty::Option(_, cases) = &self.ty else {
                     unreachable!("checked ownership path")
@@ -175,6 +212,24 @@ impl ValueInfo {
             return;
         };
         match step {
+            Step::Variant {
+                payload, member, ..
+            } => {
+                let mut union_value = self.field(*payload).expect("initialized tagged payload");
+                let Ty::Record(union) = &union_value.ty else {
+                    unreachable!("tagged payload")
+                };
+                let (mut members, maybe_uninitialized) = union_value.union_choices(union);
+                members
+                    .get_mut(member)
+                    .expect("possible tagged member")
+                    .set_owned(tail, value, present);
+                union_value.content = Content::Union {
+                    members,
+                    maybe_uninitialized,
+                };
+                self.set_owned(&[Step::Field(*payload)], union_value, true);
+            }
             Step::Some | Step::HeapPayload => {
                 let mut payload = self.payload();
                 payload.set_owned(tail, value, present);

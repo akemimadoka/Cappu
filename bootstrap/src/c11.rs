@@ -174,6 +174,28 @@ impl Emitter<'_> {
                     base.push_str(".payload.some");
                     inner
                 }
+                (
+                    Step::Variant {
+                        tag,
+                        payload,
+                        value,
+                        member,
+                    },
+                    Ty::Record(record),
+                ) => {
+                    let Ty::Int(kind) = record.fields[*tag].ty else {
+                        unreachable!("tag field type")
+                    };
+                    let Ty::Record(union) = &record.fields[*payload].ty else {
+                        unreachable!("tagged payload type")
+                    };
+                    conditions.push(format!(
+                        "{base}.f{tag} == {}",
+                        integer_literal(kind, *value)
+                    ));
+                    write!(base, ".f{payload}.f{member}").unwrap();
+                    &union.fields[*member].ty
+                }
                 (Step::HeapPayload, Ty::Owned(inner)) => {
                     base = self.heap_payload(inner, &base);
                     inner
@@ -247,6 +269,26 @@ impl Emitter<'_> {
                 ));
             }
             if let Some(output) = &leaf.output {
+                let Ty::Resource(name, caps) = leaf.remaining_ty() else {
+                    unreachable!()
+                };
+                let resource = quoted(&name);
+                let mask = self.cap_mask(&caps);
+                if let crate::ownership::Destination::ReturnCases(paths) = output {
+                    let base = value.expect("case routes have a return value");
+                    self.line(format!("int cp_out_matches{index} = 0;"));
+                    for path in paths {
+                        let (result, conditions) =
+                            self.project_path(base.to_owned(), &function.result, path);
+                        self.line(format!("if ({}) {{", conditions.join(" && ")));
+                        self.line(format!("++cp_out_matches{index};"));
+                        self.line(format!("cp_require_preserved(ctx, {input_id}, {result}.id, {resource}, {mask}, line, column);"));
+                        self.line("}");
+                    }
+                    self.line(format!("if (cp_out_matches{index} != 1) cp_fail(ctx, line, column, \"E4003\", \"preserved return cases do not select exactly one route\");"));
+                    self.line("}");
+                    continue;
+                }
                 let (base, ty, path) = match output {
                     crate::ownership::Destination::Return(path) => (
                         value
@@ -262,18 +304,14 @@ impl Emitter<'_> {
                         };
                         (format!("(*v{})", param.local), inner.as_ref(), path)
                     }
+                    crate::ownership::Destination::ReturnCases(_) => unreachable!("handled above"),
                 };
                 let (result, result_conditions) = self.project_path(base, ty, path);
                 if !result_conditions.is_empty() {
                     self.line(format!("if (!({})) cp_fail(ctx, line, column, \"E4003\", \"preserved return path is absent\");", result_conditions.join(" && ")));
                 }
-                let Ty::Resource(name, caps) = leaf.remaining_ty() else {
-                    unreachable!()
-                };
                 self.line(format!(
-                    "cp_require_preserved(ctx, {input_id}, {result}.id, {}, {}, line, column);",
-                    quoted(&name),
-                    self.cap_mask(&caps)
+                    "cp_require_preserved(ctx, {input_id}, {result}.id, {resource}, {mask}, line, column);",
                 ));
             }
             self.line("}");

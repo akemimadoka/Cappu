@@ -1,7 +1,7 @@
 //! Public, finite ownership summaries. Paths denote conditional resource leaves;
 //! they never evaluate source expressions or inspect a callee's implementation.
 use crate::{syntax::*, Diagnostic};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A typed position within an enclosing value. Reference paths use fields and
 /// heap payloads; optional payloads are currently confined to ownership paths.
@@ -10,13 +10,79 @@ pub enum Step {
     Field(usize),
     Some,
     HeapPayload,
+    Variant {
+        tag: usize,
+        payload: usize,
+        value: i128,
+        member: usize,
+    },
 }
 pub(crate) type Path = Vec<Step>;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Destination {
     Return(Path),
+    ReturnCases(Vec<Path>),
     Storage { param: usize, path: Path },
+}
+
+impl Destination {
+    pub(crate) fn return_paths(&self) -> &[Path] {
+        match self {
+            Self::Return(path) => std::slice::from_ref(path),
+            Self::ReturnCases(paths) => paths,
+            Self::Storage { .. } => &[],
+        }
+    }
+}
+
+fn disjoint_cases(a: &[Step], b: &[Step]) -> bool {
+    matches!((a.first(), b.first()),
+        (Some(Step::Variant { tag: a_tag, payload: a_payload, member: a_member, .. }),
+         Some(Step::Variant { tag: b_tag, payload: b_payload, member: b_member, .. }))
+        if a_tag == b_tag && a_payload == b_payload && a_member != b_member)
+}
+
+pub(crate) fn case_member(path: &[Step]) -> Option<usize> {
+    match path.first() {
+        Some(Step::Variant { member, .. }) => Some(*member),
+        _ => None,
+    }
+}
+
+fn validate_route_depth(path: &[Step], span: Span) -> Result<(), Diagnostic> {
+    if path
+        .iter()
+        .skip(1)
+        .any(|step| matches!(step, Step::Variant { .. }))
+    {
+        return Err(Diagnostic::unsupported(
+            span,
+            "conditional ownership requires one outer tagged value",
+        ));
+    }
+    Ok(())
+}
+
+fn claim(
+    used: &mut BTreeMap<Destination, Vec<(usize, Path)>>,
+    destination: Destination,
+    param: usize,
+    input: &Path,
+    span: Span,
+) -> Result<(), Diagnostic> {
+    let previous = used.entry(destination).or_default();
+    if previous
+        .iter()
+        .any(|(p, path)| *p != param || !disjoint_cases(path, input))
+    {
+        return Err(invalid(
+            span,
+            "overlapping inputs cannot claim the same output leaf",
+        ));
+    }
+    previous.push((param, input.clone()));
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +115,31 @@ pub(crate) struct Leaf {
 }
 
 impl Leaf {
+    pub(crate) fn validate_case_scope(&self, span: Span) -> Result<(), Diagnostic> {
+        validate_route_depth(&self.path, span)?;
+        let tagged_input = case_member(&self.path).is_some();
+        let paths = self
+            .output
+            .as_ref()
+            .map_or(&[][..], Destination::return_paths);
+        let tagged_output = paths.iter().any(|path| case_member(path).is_some());
+        let tagged_storage = matches!(&self.output, Some(Destination::Storage { path, .. })
+            if path.iter().any(|step| matches!(step, Step::Variant { .. })));
+        let unsupported = self.borrowed
+            || tagged_input && (tagged_output || !self.consumed.is_empty() || paths.is_empty())
+            || self.path.contains(&Step::Some)
+            || paths.iter().any(|path| path.contains(&Step::Some));
+        if tagged_storage || (tagged_input || tagged_output) && unsupported {
+            return Err(Diagnostic::unsupported(
+                span, "tagged ownership routes require fixed owned leaves and at most one tagged endpoint",
+            ));
+        }
+        for path in paths {
+            validate_route_depth(path, span)?;
+        }
+        Ok(())
+    }
+
     pub fn remaining_ty(&self) -> Ty {
         let Ty::Resource(name, caps) = &self.ty else {
             unreachable!()
@@ -108,6 +199,35 @@ pub(crate) fn leaves(
         }
         Ty::Record(record) => {
             for (index, field) in record.fields.iter().enumerate() {
+                if let Some(rule) = record
+                    .invariant
+                    .as_ref()
+                    .filter(|rule| rule.payload == index)
+                {
+                    if !field.ty.has_linear() {
+                        continue;
+                    }
+                    if !path.is_empty() {
+                        return Err(Diagnostic::unsupported(
+                            span,
+                            "conditional ownership requires one outer tagged value",
+                        ));
+                    }
+                    let Ty::Record(union) = &field.ty else {
+                        unreachable!("verified tagged payload")
+                    };
+                    for (value, member) in &rule.members {
+                        path.push(Step::Variant {
+                            tag: rule.tag,
+                            payload: index,
+                            value: *value,
+                            member: *member,
+                        });
+                        leaves(&union.fields[*member].ty, path, out, span)?;
+                        path.pop();
+                    }
+                    continue;
+                }
                 path.push(Step::Field(index));
                 leaves(&field.ty, path, out, span)?;
                 path.pop();
@@ -121,7 +241,8 @@ pub(crate) fn leaves(
 fn path(ty: &Ty, named: &NamedPath, module_lines: &[usize]) -> Result<(Path, Ty), Diagnostic> {
     let mut ty = ty;
     let mut resolved = Vec::new();
-    for segment in &named.segments {
+    let mut segments = named.segments.iter();
+    while let Some(segment) = segments.next() {
         match ty {
             Ty::Option(inner, _) if segment == "Some" => {
                 resolved.push(Step::Some);
@@ -148,6 +269,37 @@ fn path(ty: &Ty, named: &NamedPath, module_lines: &[usize]) -> Result<(Path, Ty)
                     crate::visibility::Access::Read,
                     named.span,
                 )?;
+                if let Some(rule) = record
+                    .invariant
+                    .as_ref()
+                    .filter(|rule| indices.as_slice() == [rule.payload])
+                {
+                    if !resolved.is_empty() {
+                        return Err(Diagnostic::unsupported(
+                            named.span,
+                            "conditional ownership requires one outer tagged value",
+                        ));
+                    }
+                    let member = segments.next().ok_or_else(|| {
+                        invalid(named.span, "ownership path must name a tagged member")
+                    })?;
+                    let Ty::Record(union) = &record.fields[rule.payload].ty else {
+                        unreachable!()
+                    };
+                    let (value, member) = rule
+                        .members
+                        .iter()
+                        .find(|(_, m)| union.fields[**m].name == *member)
+                        .ok_or_else(|| invalid(named.span, "unknown tagged ownership member"))?;
+                    resolved.push(Step::Variant {
+                        tag: rule.tag,
+                        payload: rule.payload,
+                        value: *value,
+                        member: *member,
+                    });
+                    ty = &union.fields[*member].ty;
+                    continue;
+                }
                 resolved.extend(indices.iter().map(|index| Step::Field(*index)));
                 ty = record.projected_type(indices);
             }
@@ -206,20 +358,39 @@ fn input_path(
     Ok((param, path(ty, named, module_lines)?.0))
 }
 
-pub(crate) fn output_type<'a>(function: &'a Function, destination: &Destination) -> &'a Ty {
+fn route_type<'a>(
+    function: &'a Function,
+    destination: &Destination,
+    alternative: Option<&'a Path>,
+) -> &'a Ty {
     let (mut ty, path) = match destination {
-        Destination::Return(path) => (&function.result, path),
+        Destination::Return(path) => (&function.result, path.as_slice()),
+        Destination::ReturnCases(_) => (
+            &function.result,
+            alternative.expect("alternative path").as_slice(),
+        ),
         Destination::Storage { param, path } => {
             let Ty::MutRef(inner) = &function.params[*param].ty else {
                 unreachable!()
             };
-            (inner.as_ref(), path)
+            (inner.as_ref(), path.as_slice())
         }
     };
     for step in path {
         ty = match (step, ty) {
             (Step::Some, Ty::Option(inner, _)) | (Step::HeapPayload, Ty::Owned(inner)) => inner,
             (Step::Field(index), Ty::Record(record)) => &record.fields[*index].ty,
+            (
+                Step::Variant {
+                    payload, member, ..
+                },
+                Ty::Record(record),
+            ) => {
+                let Ty::Record(union) = &record.fields[*payload].ty else {
+                    unreachable!()
+                };
+                &union.fields[*member].ty
+            }
             _ => unreachable!("resolved output path"),
         };
     }
@@ -270,6 +441,12 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
         };
         let mut found = Vec::new();
         leaves(ty, &mut Vec::new(), &mut found, declaration.span)?;
+        if borrowed && found.iter().any(|(path, _)| case_member(path).is_some()) {
+            return Err(Diagnostic::unsupported(
+                declaration.span,
+                "conditional ownership of borrowed tagged storage is not supported",
+            ));
+        }
         if inputs.len() + found.len() > 256 {
             return Err(Diagnostic::unsupported(
                 function.span,
@@ -287,8 +464,7 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
             });
         }
     }
-    let mut outputs_used = BTreeSet::new();
-    let mut routed = BTreeSet::new();
+    let mut outputs_used = BTreeMap::new();
     if let Some(clauses) = &function.ownership {
         for clause in clauses {
             let input = match clause {
@@ -307,6 +483,12 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
                         Destination::Return(path(&function.result, output, module_lines)?.0)
                     } else {
                         let (param, selected) = input_path(function, output, module_lines)?;
+                        if case_member(&selected).is_some() {
+                            return Err(Diagnostic::unsupported(
+                                output.span,
+                                "conditional ownership of borrowed tagged storage is not supported",
+                            ));
+                        }
                         if !function.storage_params.contains(&param) {
                             return Err(invalid(
                                 output.span,
@@ -318,15 +500,33 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
                             path: selected,
                         }
                     };
-                    if !routed.insert((param, selected.clone()))
-                        || !outputs_used.insert(destination.clone())
-                    {
-                        return Err(invalid(
-                            output.span,
-                            "ownership routes must have distinct input and output leaves",
-                        ));
-                    }
-                    leaf.output = Some(destination);
+                    claim(
+                        &mut outputs_used,
+                        destination.clone(),
+                        param,
+                        &selected,
+                        output.span,
+                    )?;
+                    leaf.output = Some(match (leaf.output.take(), destination) {
+                        (None, destination) => destination,
+                        (Some(Destination::Return(first)), Destination::Return(second))
+                            if disjoint_cases(&first, &second) =>
+                        {
+                            Destination::ReturnCases(vec![first, second])
+                        }
+                        (Some(Destination::ReturnCases(mut cases)), Destination::Return(next))
+                            if cases.iter().all(|previous| disjoint_cases(previous, &next)) =>
+                        {
+                            cases.push(next);
+                            Destination::ReturnCases(cases)
+                        }
+                        _ => {
+                            return Err(invalid(
+                                output.span,
+                                "multiple routes for one input require disjoint return cases",
+                            ))
+                        }
+                    });
                 }
                 Clause::Consume { caps, .. } => {
                     let Ty::Resource(_, declared) = &leaf.ty else {
@@ -367,14 +567,23 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
                 .filter(|(_, ty)| ty.same_shape(&expected))
                 .collect();
             if candidates.len() != 1
-                || !outputs_used.insert(Destination::Return(candidates[0].0.clone()))
+                || case_member(&candidates[0].0).is_some()
+                || case_member(&leaf.path).is_some()
             {
                 return Err(invalid(
                     function.span,
                     "owned inputs need unique return leaves; write an explicit ownership summary",
                 ));
             }
-            leaf.output = Some(Destination::Return(candidates[0].0.clone()));
+            let destination = Destination::Return(candidates[0].0.clone());
+            claim(
+                &mut outputs_used,
+                destination.clone(),
+                leaf.param,
+                &leaf.path,
+                function.span,
+            )?;
+            leaf.output = Some(destination);
         }
     }
     // Borrowed leaves that have no explicit route preserve their original
@@ -385,15 +594,20 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
                 param: leaf.param,
                 path: leaf.path.clone(),
             };
-            if !outputs_used.insert(destination.clone()) {
-                return Err(invalid(function.span, "storage destination still owes its original resource; route or consume it first"));
-            }
+            claim(
+                &mut outputs_used,
+                destination.clone(),
+                leaf.param,
+                &leaf.path,
+                function.span,
+            )?;
             leaf.output = Some(destination);
         }
         let Ty::Resource(name, caps) = &leaf.ty else {
             unreachable!()
         };
         let remaining: BTreeSet<_> = caps.difference(&leaf.consumed).cloned().collect();
+        leaf.validate_case_scope(function.span)?;
         if remaining.is_empty() {
             if leaf.output.is_some() {
                 return Err(invalid(
@@ -408,8 +622,14 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
                     "unconsumed input capabilities need a return route",
                 )
             })?;
-            let ty = output_type(function, output);
-            if *ty != Ty::Resource(name.clone(), remaining) {
+            let expected = Ty::Resource(name.clone(), remaining);
+            let exact = match output {
+                Destination::ReturnCases(cases) => cases
+                    .iter()
+                    .all(|path| *route_type(function, output, Some(path)) == expected),
+                _ => *route_type(function, output, None) == expected,
+            };
+            if !exact {
                 return Err(invalid(function.span, "return route must preserve the original resource type and remaining capabilities"));
             }
         }

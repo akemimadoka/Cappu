@@ -1834,6 +1834,29 @@
           }
         }
       ]
+    },
+    {
+      "name": "linear_try_own",
+      "source": "bootstrap/examples/linear_try_own.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [{"id": 0, "type": "Ticket", "capabilities": ["Mapping", "Slot"]}],
+            "consumed": [0],
+            "capabilities_consumed": [{"resource": 0, "capability": "Mapping"}, {"resource": 0, "capability": "Slot"}],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

@@ -608,6 +608,21 @@ impl<'a> Vm<'a> {
                 (Step::Field(index), Value::Record(fields)) => fields[*index].1.as_ref()?,
                 (Step::Some, Value::Some(inner)) => inner,
                 (Step::Some, Value::None) => return None,
+                (
+                    Step::Variant {
+                        tag,
+                        payload,
+                        value: expected,
+                        member,
+                    },
+                    Value::Record(fields),
+                ) => {
+                    if !matches!(fields[*tag].1.as_ref(), Some(Value::Integer(actual, _)) if actual == expected)
+                    {
+                        return None;
+                    }
+                    fields[*payload].1.as_ref()?.member(*member)?
+                }
                 (Step::HeapPayload, Value::HeapOwned(id)) => {
                     self.heap_slots.get(id)?.payload.as_ref()?
                 }
@@ -793,6 +808,17 @@ impl<'a> Vm<'a> {
         if !audit.preserved.iter().all(|(id, destination)| {
             let selected = match destination {
                 crate::ownership::Destination::Return(path) => self.owned_resource(result, path),
+                crate::ownership::Destination::ReturnCases(paths) => {
+                    let mut selected = paths
+                        .iter()
+                        .filter_map(|path| self.owned_resource(result, path));
+                    let first = selected.next();
+                    if selected.next().is_some() {
+                        None
+                    } else {
+                        first
+                    }
+                }
                 crate::ownership::Destination::Storage { param, path } => self
                     .reference(&audit.storage[param], frames)
                     .and_then(|value| self.owned_resource(value, path)),

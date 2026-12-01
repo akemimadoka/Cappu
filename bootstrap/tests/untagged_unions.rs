@@ -253,8 +253,8 @@ fn overlapping_borrows_lock_the_whole_union() {
 #[test]
 fn layouts_requiring_dynamic_cleanup_and_entry_serialization_report_boundaries() {
     for source in [
-        "class T { drop(&mut self) {} } union U { t:T, n:i32 } fn main(){}",
-        "union U { t:Owned<i32>, n:i32 } fn main(){}",
+        "class T { drop(&mut self) {} } union U { t:T, n:i32 } fn take(u:U){} fn main(){}",
+        "union U { t:Owned<i32>, n:i32 } fn main(){let _=U{n:1};}",
         "union Slot<T>{item:T, n:i32} fn main(){heap_reserve::<Slot<Owned<i32>>>();}",
     ] {
         assert_eq!(compile(source).unwrap_err().code, "E0002", "{source}");

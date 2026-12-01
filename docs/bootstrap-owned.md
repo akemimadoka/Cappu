@@ -64,3 +64,7 @@ C11 使用具体 C 类型在后备存储中写入和取出。归宿守卫在函�
 初始化载荷单元的[统一验收](../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/report.json)八项通过，包含 338 项 Rust 测试、59 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 21 与 7 / 14 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。[发布版成功及注入失败重放](../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/owned-payload-replay.json)
 
 派生载荷借用单元的[统一验收](../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/report.json)八项通过，含 343 项 Rust 测试、61 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 22 与 7 / 15 项裁决和范围检查，17 个核心模块无公理或不安全检查标记。[发布版本机重放](../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/owned-borrow-replay.json)
+
+## 分配结果的条件归宿
+
+[线性样例](../bootstrap/examples/linear_try_own.cappu)实现泛型 try_own 的成功与失败归宿，经普通函数取回同一份带 `+Mapping +Slot` 的原值。分配成功先装入堆槽再取出并释放，分配失败直接交回原值。已用实际本机执行与解释器对照两个路径。样例使用单文件测试宿主。标准库公开类型、匹配语法、项目受信绑定和 Coq 对应仍待接入。[公开摘要](bootstrap-ownership.md#有限标签路径)
