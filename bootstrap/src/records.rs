@@ -35,7 +35,8 @@ impl DerefMut for Aliases {
 
 fn data_declaration(d: &TypeDecl) -> bool {
     matches!(d.kind, DeclKind::Struct | DeclKind::Union)
-        || (d.kind == DeclKind::Class && (!d.fields.is_empty() || d.destructor.is_some()))
+        || (d.kind == DeclKind::Class
+            && (!d.fields.is_empty() || d.destructor.is_some() || d.invariant.is_some()))
 }
 
 pub(crate) fn nominal_instance(
@@ -48,16 +49,28 @@ pub(crate) fn nominal_instance(
 }
 
 pub(crate) fn contains_untagged_union(ty: &Ty) -> bool {
-    fn visit(ty: &Ty, seen: &mut BTreeSet<usize>) -> bool {
+    contains_record(ty, |record| record.is_union)
+}
+
+pub(crate) fn contains_tagged(ty: &Ty) -> bool {
+    contains_record(ty, |record| record.invariant.is_some())
+}
+
+fn contains_record(ty: &Ty, predicate: fn(&RecordTy) -> bool) -> bool {
+    fn visit(ty: &Ty, seen: &mut BTreeSet<usize>, predicate: fn(&RecordTy) -> bool) -> bool {
         match ty {
             Ty::Record(record) if seen.insert(record.id) => {
-                record.is_union || record.fields.iter().any(|field| visit(&field.ty, seen))
+                predicate(record)
+                    || record
+                        .fields
+                        .iter()
+                        .any(|field| visit(&field.ty, seen, predicate))
             }
-            Ty::Option(inner, _) | Ty::Owned(inner) => visit(inner, seen),
+            Ty::Option(inner, _) | Ty::Owned(inner) => visit(inner, seen, predicate),
             _ => false,
         }
     }
-    visit(ty, &mut BTreeSet::new())
+    visit(ty, &mut BTreeSet::new(), predicate)
 }
 
 fn same_nominal(a: &Option<NominalIdentity>, b: &Option<NominalIdentity>) -> bool {
@@ -403,8 +416,15 @@ impl Context {
             });
             let droppable = fields.iter().all(|f| f.ty.droppable())
                 && destructor.as_ref().is_none_or(|d| d.enabled);
+            let invariant = nominal
+                .as_ref()
+                .and_then(|n| self.declarations.get(&n.name))
+                .and_then(|decl| decl.invariant.as_ref())
+                .map(|decl| decl.resolve(&fields))
+                .transpose()?;
             let record = Arc::new(RecordTy {
                 is_union,
+                invariant,
                 destructor,
                 parameter: None,
                 nominal: nominal.clone(),

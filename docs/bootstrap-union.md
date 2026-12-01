@@ -19,12 +19,20 @@ fn main() -> u32 {
 
 解释器在内部值中保存已选成员，C11 只保存 C union 的成员重叠存储。C11 生成大小、对齐和每个存储成员偏移为零的静态断言。无存储成员不占空间。零存储成员的构造和更新仍参与解释器与检查器的活跃状态；原生可以沿既有联合体类型擦除无字节操作。
 
-含活票的局部 union 已能移出原票、显式核销并重建。需要运行时清理的成员、带线性 union 的公开拥有输入 / 归宿和跨函数的活跃后置契约仍报告范围不支持，等待可验证的清理分支和标签映射。JSON 入口拒绝直接展示没有判别契约的 union。库 Option / Either / Result 的私有表示、借用匹配与通用 Variant 后续按 [D028](bootstrap-module-authority.md)及 R09 / R11 接入，两套 Coq 当前仍把裸 union 列为范围边界。
+含活票的局部 union 已能移出原票、显式核销并重建。需要运行时清理的成员、带线性 union 的公开拥有输入与归宿，以及跨函数的活跃后置契约仍报告范围不支持。JSON 入口拒绝直接展示没有判别契约的 union。库 Option / Either / Result 的私有表示、借用匹配与通用 Variant 后续按 [D028](bootstrap-module-authority.md)及 R09 / R11 接入，两套 Coq 当前仍把裸 union 列为范围边界。
 
 [固定原生样例](../bootstrap/examples/untagged_union.cappu)同时验证不同成员、活借用结束后的覆盖、原票移出和重建。[专项](../bootstrap/tests/untagged_unions.rs)另对照布局、泛型类型、分支 / 循环、别名冲突及受限边界。固定负例包括[错误成员](../bootstrap/tests/acceptance/union_wrong_member.cappu)和[活引用跨越切换](../bootstrap/tests/acceptance/union_switch_live_borrow.cappu)。
 
 [统一验收](../build/verification/06e878f4a36b41ea88055bb5b1a2afd5/report.json)八项通过，含 351 项 Rust 测试、64 份固定源码的裁决及正例的实际原生执行。两份 Coq profile 分别通过 17 / 23 与 7 / 16 项裁决和范围检查，17 个核心模块的公理和不安全标记审计为空。
 
-[一字节标签样例](../bootstrap/examples/byte_tags.cappu)使用普通结构放置 u8 标签和裸 union。C11 的静态断言核对标签在偏移 0、载荷在偏移 4、整体大小 8、对齐 4。样例把 ASCII 数字转换成 usize，并读取构造时已知的活跃成员。标签分支本身未提供活跃成员证明，L38 的不变量和 L82 的公开归宿仍待实现。
+[一字节标签样例](../bootstrap/examples/byte_tags.cappu)使用普通结构放置 u8 标签和裸 union。C11 的静态断言核对标签在偏移 0、载荷在偏移 4、整体大小 8、对齐 4。样例把 ASCII 数字转换成 usize，并读取构造时已知的活跃成员。该样例读取构造时已知的成员。需要分支证明的类声明见下一节。
 
 [统一验收](../build/verification/4d25a15492564754916f31d95f0fcf77/report.json)八项门槛通过，覆盖 368 项 Rust 测试和 67 个固定用例。两套 Coq 源码轮廓分别通过 17 / 24 和 7 / 17 项裁决及范围检查，17 个核心模块的假设与不安全检查标记审计为空。
+
+## 有限标签不变量
+
+[双模块样例](../bootstrap/examples/tagged_result/cappu.toml)在库模块声明带私有整数标签和私有 union 的 Result。检查器验证关联覆盖且不重叠，标签与成员不符的构造报告 E3014。接收函数使用 `if result.tag == 0` 或不等式，在分支中缩小同一位置的可能成员。汇合取可能成员的并集。整值替换或可能修改该存储的独占调用后，须重新读取当前标签。复制出来的旧标量和别处的标签都不能帮助投影。
+
+首批支持项目中的有限 `invariant` 声明、具名字面量构造、共享审视、按值拆出可丢弃的载荷及整值替换。样例对照普通 Copy 值与非 Copy 名义载荷。E2015 诊断不合法的有限关系，E3013 继续用于没有已证活跃成员的读取。内部原地打开不变量仍报告 E0002。标准库接入、普通 match 展开、需要真实清理或有线性义务的原载荷及 Coq 表示证明继续待做。[项目专项](../bootstrap/tests/projects.rs)
+
+[统一验收](../build/verification/0e0210b388004535a157e5d077b47908/report.json)八项门槛通过，覆盖 372 项 Rust 测试和 68 个固定用例。两套 Coq 源码轮廓分别通过 17 / 24 和 7 / 17 项裁决及范围检查，17 个核心模块的假设与不安全检查标记审计为空。双模块泛型样例在解释器与独立本机程序中均返回 42。另以派生共享引用审视堆上的同类对象，两端各记录一次 8 字节分配和一次释放。

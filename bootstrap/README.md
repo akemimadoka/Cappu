@@ -110,6 +110,6 @@ R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式�
 
 [单元素堆所有权](../docs/bootstrap-owned.md)已支持实际分配、装入、整值取出、自动清理与受控失败。先用 heap_reserve::<T>() 得到 Option<HeapSlot<T>>，再用 heap_init(slot, value) 得到 Owned<T>。可用 owned_into_inner(owner) 取出原值，或用 owned_borrow(&owner) 与 owned_borrow_mut(&mut owner) 重借用载荷。解释器及生成的程序接受 --heap-budget N 与 --trace-heap yes，默认不注入分配失败。公开 try_own / Result 接口待接通。
 
-[裸 union 子集](../docs/bootstrap-union.md)接通重叠布局、活跃成员、移动与重建、重叠借用及泛型类型。原生采用不含标签的 C union。显式标签库变体与已证明的成员清理路径仍待接通。
+[裸 union 子集](../docs/bootstrap-union.md)接通重叠布局、活跃成员、移动与重建、重叠借用及泛型类型。原生采用不含标签的 C union。项目中的有限标签不变量已支持构造、直接分支和整值替换。标准库匹配、条件归宿与成员清理待接通。[双模块样例](examples/tagged_result/cappu.toml)
 
 `check`、`emit-ir`、`run`、`emit-c` 与 `build` 可接收项目清单 `cappu.toml`。根包 `main` 模块提供运行入口。项目支持明确导入、公开顶层声明和封闭文件身份。类字段支持 `pub`、`pub read` 和显式或默认的 `priv`。接收者能力门控和受信原语仍待实现。[项目示例与范围](../docs/bootstrap-module-authority.md#已接通的项目入口)

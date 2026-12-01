@@ -1,0 +1,36 @@
+union Payload<T, E> { ok: T, err: E }
+
+pub class Result<T: allow drop, E: allow drop> {
+    priv tag: u8,
+    priv payload: Payload<T, E>,
+    invariant(
+        (self.tag == 0 && active(self.payload.ok))
+        || (self.tag == 1 && active(self.payload.err))
+    )
+}
+
+pub fn ok<T: allow drop, E: allow drop>(value: T) -> Result<T, E> {
+    return Result::<T, E> {tag: 0, payload: Payload::<T, E> {ok: value}};
+}
+
+pub fn err<T: allow drop, E: allow drop>(value: E) -> Result<T, E> {
+    return Result::<T, E> {tag: 1, payload: Payload::<T, E> {err: value}};
+}
+
+pub fn value<T: allow drop>(result: Result<T, T>) -> T {
+    if result.tag == 0 {
+        return result.payload.ok;
+    }
+    return result.payload.err;
+}
+
+pub fn read(result: &Result<u32, u32>) -> u32 {
+    if 1 != result.tag {
+        return result.payload.ok;
+    }
+    return result.payload.err;
+}
+
+pub fn set_error(result: &mut Result<u32, u32>, value: u32) {
+    let _ = replace(result, err::<u32, u32>(value));
+}

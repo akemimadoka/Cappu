@@ -57,6 +57,7 @@ pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
     let linear = p.bound == Bound::Any;
     Arc::new(RecordTy {
         is_union: false,
+        invariant: None,
         destructor: None,
         nominal: None,
         parameter: Some(p.clone()),

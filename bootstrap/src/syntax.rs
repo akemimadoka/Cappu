@@ -218,6 +218,7 @@ pub struct Field {
 #[derive(Clone, Debug)]
 pub struct RecordTy {
     pub is_union: bool,
+    pub(crate) invariant: Option<crate::tagged::Invariant>,
     pub destructor: Option<DestructorInstance>,
     pub nominal: Option<NominalIdentity>,
     pub parameter: Option<GenericParam>,
@@ -277,10 +278,18 @@ struct ParsedDestructor {
     span: Span,
 }
 
+#[derive(Default)]
+struct ParsedFields {
+    fields: Vec<Field>,
+    destructor: Option<ParsedDestructor>,
+    invariant: Option<crate::tagged::Declaration>,
+}
+
 #[derive(Clone, Debug)]
 pub struct TypeDecl {
     pub public: bool,
     pub destructor: Option<DestructorDecl>,
+    pub(crate) invariant: Option<crate::tagged::Declaration>,
     pub generics: Vec<GenericParam>,
     pub fields: Vec<Field>,
     pub name: String,
@@ -1589,20 +1598,30 @@ impl Parser {
         })
     }
 
-    fn fields(
-        &mut self,
-        nominal: bool,
-    ) -> Result<(Vec<Field>, Option<ParsedDestructor>), Diagnostic> {
+    fn fields(&mut self, nominal: bool) -> Result<ParsedFields, Diagnostic> {
         self.expect("{")?;
-        let mut fields = Vec::new();
-        let mut destructor = None;
+        let mut parsed = ParsedFields::default();
         while !self.take("}") {
             let span = self.token().span;
+            if nominal && self.project && self.take("invariant") {
+                if parsed.invariant.is_some() {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "only one finite tag invariant is supported",
+                    ));
+                }
+                self.expect("(")?;
+                let predicate = self.expr()?;
+                self.expect(")")?;
+                parsed.invariant = Some(crate::tagged::Declaration::parse(&predicate, span)?);
+                self.take(",");
+                continue;
+            }
             if self.is("drop") && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "(") {
-                if !nominal || destructor.is_some() {
+                if !nominal || parsed.destructor.is_some() {
                     return Err(Diagnostic::error("E2014",span,"a class can declare exactly one destructor; transparent structs cannot declare one"));
                 }
-                destructor = Some(self.destructor()?);
+                parsed.destructor = Some(self.destructor()?);
                 self.take(",");
                 continue;
             }
@@ -1630,7 +1649,7 @@ impl Parser {
                 self.expect(":")?;
                 (field, self.ty(false)?.0)
             };
-            fields.push(Field {
+            parsed.fields.push(Field {
                 visibility,
                 name: field,
                 ty,
@@ -1643,7 +1662,7 @@ impl Parser {
                 self.take(",");
             }
         }
-        Ok((fields, destructor))
+        Ok(parsed)
     }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {
@@ -1669,11 +1688,12 @@ impl Parser {
                 };
                 let name = self.name()?;
                 let generics = self.generic_params(false, span)?;
-                let (fields, _) = self.fields(false)?;
+                let fields = self.fields(false)?.fields;
                 self.take(";");
                 program.types.push(TypeDecl {
                     public,
                     destructor: None,
+                    invariant: None,
                     name,
                     kind,
                     generics,
@@ -1710,7 +1730,11 @@ impl Parser {
                         "class inheritance and concept implementation are not implemented yet",
                     ));
                 }
-                let (fields, parsed_destructor) = if kind == DeclKind::Class {
+                let ParsedFields {
+                    fields,
+                    destructor: parsed_destructor,
+                    invariant,
+                } = if kind == DeclKind::Class {
                     self.fields(true)?
                 } else {
                     self.expect("{")?;
@@ -1720,7 +1744,7 @@ impl Parser {
                             "capability declarations must be empty in this subset",
                         ));
                     }
-                    (Vec::new(), None)
+                    ParsedFields::default()
                 };
                 if fields.is_empty() && parsed_destructor.is_none() && !generics.is_empty() {
                     return Err(Diagnostic::unsupported(span,"empty nominal templates need a later ordinary zero-storage class interface"));
@@ -1784,6 +1808,7 @@ impl Parser {
                 program.types.push(TypeDecl {
                     public,
                     destructor,
+                    invariant,
                     generics,
                     name,
                     kind,

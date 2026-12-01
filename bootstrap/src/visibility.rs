@@ -8,6 +8,7 @@ use crate::{
 pub(crate) enum Access {
     Read,
     Write,
+    Move,
     PublicMutableReturn,
 }
 
@@ -15,6 +16,13 @@ impl Access {
     pub fn from_write(write: bool) -> Self {
         if write {
             Self::Write
+        } else {
+            Self::Read
+        }
+    }
+    pub fn from_move(moving: bool) -> Self {
+        if moving {
+            Self::Move
         } else {
             Self::Read
         }
@@ -69,6 +77,17 @@ pub(crate) fn projection(
         };
         let member = &record.fields[*index];
         field(module_lines, member, access, span)?;
+        if matches!(access, Access::Write | Access::PublicMutableReturn)
+            && record
+                .invariant
+                .as_ref()
+                .is_some_and(|rule| *index == rule.tag || *index == rule.payload)
+        {
+            return Err(Diagnostic::unsupported(
+                span,
+                "in-place writes to a tag invariant require checked reopening; replace the whole value",
+            ));
+        }
         ty = &member.ty;
     }
     Ok(())

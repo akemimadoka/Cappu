@@ -43,11 +43,16 @@ impl ValueInfo {
         }
     }
     pub fn record(record: Arc<RecordTy>, fields: BTreeMap<usize, Option<Self>>) -> Self {
+        let content = if fields.is_empty() {
+            Content::Declared
+        } else {
+            Content::Fields(fields)
+        };
         Self {
             ty: Ty::Record(record),
             origin: None,
             reference: None,
-            content: Content::Fields(fields),
+            content,
         }
     }
     pub fn union(record: Arc<RecordTy>, index: usize, member: Self) -> Self {
@@ -66,6 +71,47 @@ impl ValueInfo {
             reference: None,
             content,
         }
+    }
+
+    pub fn active_member(&self) -> Option<usize> {
+        let Ty::Record(record) = &self.ty else {
+            return None;
+        };
+        if !record.is_union {
+            return None;
+        }
+        match &self.content {
+            Content::Declared if record.fields.len() == 1 => Some(0),
+            Content::Union {
+                members,
+                maybe_uninitialized: false,
+            } if members.len() == 1 => {
+                let (index, member) = members.first_key_value().unwrap();
+                member.initialized().then_some(*index)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn restrict_union(&self, mut selected: impl FnMut(usize) -> bool) -> Option<Self> {
+        let Ty::Record(record) = &self.ty else {
+            unreachable!("tagged payload")
+        };
+        let (mut members, maybe_uninitialized) = self.union_choices(record);
+        if maybe_uninitialized {
+            return None;
+        }
+        let before = members.len();
+        members.retain(|index, _| selected(*index));
+        if members.is_empty() || members.len() == before {
+            return None;
+        }
+        let mut result = self.clone();
+        result.content = Content::Union {
+            members,
+            maybe_uninitialized: false,
+        };
+        Some(result)
     }
 
     pub fn some(inner: Self) -> Self {
@@ -375,14 +421,24 @@ impl ValueInfo {
                             members.insert(index, value);
                         }
                     }
+                    let maybe_uninitialized = a_uninitialized || b_uninitialized;
+                    let content = if !maybe_uninitialized
+                        && members.len() == record.fields.len()
+                        && members.iter().all(|(index, value)| {
+                            *value == Self::new(record.fields[*index].ty.clone())
+                        }) {
+                        Content::Declared
+                    } else {
+                        Content::Union {
+                            members,
+                            maybe_uninitialized,
+                        }
+                    };
                     return Some(Some(Self {
                         ty: a.ty.clone(),
                         origin: None,
                         reference: None,
-                        content: Content::Union {
-                            members,
-                            maybe_uninitialized: a_uninitialized || b_uninitialized,
-                        },
+                        content,
                     }));
                 }
                 let keys: std::collections::BTreeSet<_> = [&a.content, &b.content]
@@ -395,7 +451,10 @@ impl ValueInfo {
                     .collect();
                 let mut fields = BTreeMap::new();
                 for index in keys {
-                    fields.insert(index, Self::join_slot(&a.field(index), &b.field(index))?);
+                    let joined = Self::join_slot(&a.field(index), &b.field(index))?;
+                    if joined.as_ref() != Some(&Self::new(record.fields[index].ty.clone())) {
+                        fields.insert(index, joined);
+                    }
                 }
                 Some(Some(Self::record(record.clone(), fields)))
             }

@@ -691,3 +691,141 @@ fn json_entrypoints_do_not_publish_private_storage() {
     assert_eq!(vm.message, native.message);
     assert!(vm.message.contains("private field"));
 }
+const TAGGED_RESULT: &str = include_str!("../examples/tagged_result/result.cappu");
+
+fn tagged_project(extra: &str) -> PathBuf {
+    project(&[
+        (
+            "cappu.toml",
+            "[modules]\nmain='main.cappu'\nresult='result.cappu'",
+        ),
+        ("main.cappu", "fn main() {}"),
+        ("result.cappu", &format!("{TAGGED_RESULT}\n{extra}")),
+    ])
+}
+
+#[test]
+fn a_checked_tagged_class_runs_independently_with_affine_and_copy_payloads() {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tagged_result/cappu.toml");
+    let project = project.to_str().unwrap();
+    let run = cli(&["run", project]);
+    assert!(run.status.success(), "{run:?}");
+    let dir = common::directory("native tagged result");
+    let exe = dir.join(format!("result{}", std::env::consts::EXE_SUFFIX));
+    let built = cli(&["build", project, "-o", exe.to_str().unwrap()]);
+    assert!(built.status.success(), "{built:?}");
+    let native = Command::new(&exe)
+        .current_dir(dir)
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert!(native.status.success(), "{native:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&native.stdout).trim(),
+        String::from_utf8_lossy(&run.stdout).trim()
+    );
+    assert!(String::from_utf8_lossy(&run.stdout).contains(r#""value":42"#));
+}
+
+#[test]
+fn a_finite_tag_invariant_is_checked_at_definition_and_construction() {
+    let root = tagged_project("");
+    for (before, after) in [
+        ("priv tag: u8", "pub tag: u8"),
+        ("self.tag == 1", "self.tag == 0"),
+        ("self.tag == 1", "self.tag == 256"),
+        ("self.tag == 1", "self.tag == 1u32"),
+        ("active(self.payload.err)", "active(self.payload.ok)"),
+        ("active(self.payload.err)", "active(self.payload.missing)"),
+        ("|| (self.tag == 1 && active(self.payload.err))", ""),
+    ] {
+        write(&root, "result.cappu", &TAGGED_RESULT.replace(before, after));
+        assert!(rejection(&root, "E2015").path.ends_with("result.cappu"));
+    }
+    for extra in [
+        "fn bad()->Result<u32,u32> { return Result::<u32,u32>{tag:0,payload:Payload::<u32,u32>{err:7}}; }",
+        "fn bad()->Result<u32,u32> { return Result::<u32,u32>{tag:7,payload:Payload::<u32,u32>{ok:7}}; }",
+        "fn bad(p:Payload<u32,u32>)->Result<u32,u32> { return Result::<u32,u32>{tag:0,payload:p}; }",
+    ] {
+        write(&root, "result.cappu", &format!("{TAGGED_RESULT}\n{extra}"));
+        rejection(&root, "E3014");
+    }
+    write(&root, "result.cappu", TAGGED_RESULT);
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::result as r;
+        fn main()->u32 { let s=r::ok::<u32,u32>(1); return s.tag; }
+    ",
+    );
+    assert!(rejection(&root, "E1012").path.ends_with("main.cappu"));
+}
+
+#[test]
+fn tag_proofs_are_for_one_current_storage_location() {
+    let root = tagged_project("");
+    for extra in [
+        "fn bad(p:&Result<u32,u32>)->u32 { return p.payload.ok; }",
+        "fn bad(p:&Result<u32,u32>)->u32 { if p.tag==0 { return p.payload.err; } return 0; }",
+        "fn bad(p:&Result<u32,u32>,q:&Result<u32,u32>)->u32 { if p.tag==0 { return q.payload.ok; } return 0; }",
+        "fn bad(p:&mut Result<u32,u32>)->u32 { let old=p.tag; set_error(p,7); if old==0 { return p.payload.ok; } return 0; }",
+        "fn bad(p:&mut Result<u32,u32>)->u32 { if p.tag==0 { set_error(p,7); return p.payload.ok; } return 0; }",
+    ] {
+        write(&root, "result.cappu", &format!("{TAGGED_RESULT}\n{extra}"));
+        rejection(&root, "E3013");
+    }
+    for extra in [
+        "fn bad(p:&mut Result<u32,u32>) { p.tag=1; }",
+        "fn bad(p:&mut Result<u32,u32>) { p.payload.err=3; }",
+        "fn bad(p:&mut Result<u32,u32>) { let tag=&mut p.tag; *tag=1; }",
+        "fn bad(p:&mut Result<u32,u32>) { if p.tag==0 { let part=&mut p.payload.ok; *part=1; } }",
+    ] {
+        write(&root, "result.cappu", &format!("{TAGGED_RESULT}\n{extra}"));
+        rejection(&root, "E0002");
+    }
+}
+
+#[test]
+fn tag_branches_handle_multiple_cases_and_preserve_the_loop_header() {
+    let root = tagged_project(
+        r"
+        union Case { a:u32, b:u32, c:u32 }
+        pub class Three {
+            priv tag:usize, priv body:Case,
+            invariant((self.tag==4 && active(self.body.a))
+                || (self.tag==9 && active(self.body.b))
+                || (self.tag==10 && active(self.body.c)))
+        }
+        pub fn middle() -> Three { return Three{tag:9, body:Case{b:7}}; }
+        pub fn read_loop(p:&Three) -> u32 {
+            let mut offset=0u32;
+            let mut last=0u32;
+            while offset<3 {
+                if p.tag==4 { last=p.body.a; } else {
+                    if p.tag==9 { last=p.body.b; } else { last=p.body.c; }
+                }
+                offset=offset+1;
+            }
+            return last;
+        }
+    ",
+    );
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::result as r;
+        fn main()->u32 {let item=r::middle(); return r::read_loop(&item);}
+    ",
+    );
+    let program = compile_project(&root.join("cappu.toml")).unwrap();
+    assert_eq!(
+        program
+            .program
+            .run("main", Config::default())
+            .unwrap()
+            .value,
+        Value::Integer(7, IntTy::U32)
+    );
+}

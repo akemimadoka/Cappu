@@ -1794,6 +1794,26 @@
           }
         }
       ]
+    },
+    {
+      "name": "finite_tag_invariant",
+      "source": "bootstrap/examples/tagged_result/cappu.toml",
+      "decision": "accepted",
+      "bindings": {},
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

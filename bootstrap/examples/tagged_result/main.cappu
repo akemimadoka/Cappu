@@ -1,0 +1,12 @@
+import root::result as result;
+
+class Item { value: u32 }
+
+fn main() -> u32 {
+    let mut first = result::ok::<u32, u32>(10);
+    let start = result::read(&first);
+    result::set_error(&mut first, 20);
+    let changed = result::read(&first);
+    let owned = result::value(result::err::<Item, Item>(Item {value: 12}));
+    return start + changed + owned.value;
+}

@@ -112,7 +112,15 @@ impl Checker<'_> {
     }
 
     fn write_stored(&mut self, reference: &Reference, value: ValueInfo) {
-        let root = if reference.indirect {
+        let root = self
+            .stored_root_mut(reference)
+            .expect("initialized storage");
+        root.set_owned(&reference.path, value, true);
+        root.forget_copy_facts();
+    }
+
+    fn stored_root_mut(&mut self, reference: &Reference) -> Option<&mut ValueInfo> {
+        if reference.indirect {
             self.env.storage.get_mut(&reference.local)
         } else {
             self.env
@@ -120,9 +128,49 @@ impl Checker<'_> {
                 .get_mut(&reference.local)
                 .and_then(Option::as_mut)
         }
-        .expect("initialized storage");
-        root.set_owned(&reference.path, value, true);
-        root.forget_copy_facts();
+    }
+
+    fn refine_tag(&mut self, condition: &Expr, truth: bool) {
+        let Some((tag, value, equal)) = crate::tagged::test(condition) else {
+            return;
+        };
+        let (local, path, indirect) = match &tag.kind {
+            ExprKind::ReadPlace { local, path, .. } => (*local, path, false),
+            ExprKind::ReadRef { local, path, .. } => (*local, path, true),
+            _ => return,
+        };
+        if path.is_empty() {
+            return;
+        }
+        let mut parent = self.canonical(local, path, indirect);
+        let Some(Step::Field(tag_index)) = parent.path.pop() else {
+            return;
+        };
+        let Ok(object) = self.stored(&parent, tag.span) else {
+            return;
+        };
+        let Ty::Record(record) = &object.ty else {
+            return;
+        };
+        let Some(rule) = record
+            .invariant
+            .as_ref()
+            .filter(|rule| rule.tag == tag_index)
+        else {
+            return;
+        };
+        let selected = rule.members.get(&value).copied();
+        let matches_branch = |member| (Some(member) == selected) == (equal == truth);
+        let Some(payload) = object
+            .projected(&[rule.payload])
+            .and_then(|payload| payload.restrict_union(matches_branch))
+        else {
+            return;
+        };
+        parent.path.push(Step::Field(rule.payload));
+        self.stored_root_mut(&parent)
+            .expect("refined storage")
+            .set_owned(&parent.path, payload, true);
     }
     fn complete_storage(
         &self,
@@ -916,13 +964,7 @@ impl Checker<'_> {
             } => {
                 let selected = self.selected(*local, path, false, expr.span)?;
                 let moving = !selected.ty.copyable();
-                self.check_field_access(
-                    *local,
-                    path,
-                    false,
-                    Access::from_write(moving),
-                    expr.span,
-                )?;
+                self.check_field_access(*local, path, false, Access::from_move(moving), expr.span)?;
                 let root_ty = &self.env.slots[local].as_ref().unwrap().ty;
                 crate::destruction::partial_move(root_ty, path, moving, expr.span)?;
                 self.access(*local, path, false, moving, expr.span)?;
@@ -948,6 +990,7 @@ impl Checker<'_> {
                 }
                 let mut seen = BTreeSet::new();
                 let mut members = BTreeMap::new();
+                let mut tag_value = None;
                 for (name, value) in fields {
                     if !seen.insert(name.clone()) {
                         return Err(Diagnostic::error(
@@ -969,6 +1012,13 @@ impl Checker<'_> {
                             )
                         })?;
                     members.insert(index, Some(self.expr(value, Some(&field.ty))?));
+                    if record
+                        .invariant
+                        .as_ref()
+                        .is_some_and(|rule| rule.tag == index)
+                    {
+                        tag_value = crate::tagged::literal(value);
+                    }
                 }
                 if record.is_union {
                     if members.len() != 1 {
@@ -987,6 +1037,24 @@ impl Checker<'_> {
                             expr.span,
                             "missing constructor fields",
                         ));
+                    }
+                    if let Some(rule) = &record.invariant {
+                        if !self.types_only {
+                            let tag = tag_value.ok_or_else(|| {
+                                Diagnostic::unsupported(
+                                    expr.span,
+                                    "tag invariant constructors currently require a literal tag",
+                                )
+                            })?;
+                            let member = members[&rule.payload].as_ref().unwrap().active_member();
+                            if member.is_none() || member != rule.members.get(&tag).copied() {
+                                return Err(Diagnostic::error(
+                                    "E3014",
+                                    expr.span,
+                                    "constructor does not establish the tag invariant",
+                                ));
+                            }
+                        }
                     }
                     ValueInfo::record(record.clone(), members)
                 }
@@ -1047,7 +1115,7 @@ impl Checker<'_> {
                         self.module_lines,
                         &value.ty,
                         path,
-                        Access::from_write(!selected.ty.copyable()),
+                        Access::from_move(!selected.ty.copyable()),
                         expr.span,
                     )?;
                     if !selected.initialized() {
@@ -1691,9 +1759,11 @@ impl Checker<'_> {
                     return self.block(if truth { then_body } else { else_body });
                 }
                 let original = self.env.clone();
+                self.refine_tag(condition, true);
                 let then_normal = self.block(then_body)?;
                 let then_env = self.env.clone();
                 self.env = original;
+                self.refine_tag(condition, false);
                 let else_normal = self.block(else_body)?;
                 match (then_normal, else_normal) {
                     (true, true) => self.env = self.join(then_env, self.env.clone(), stmt.span)?,
@@ -1856,6 +1926,12 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                 if crate::records::contains_untagged_union(inner) {
                     // A write in this body can establish an active member
                     // without publishing that fact at an opaque call site.
+                    env.storage
+                        .insert(param.local, ValueInfo::new(*inner.clone()));
+                }
+            }
+            if let Ty::SharedRef(inner) = &param.ty {
+                if crate::records::contains_tagged(inner) {
                     env.storage
                         .insert(param.local, ValueInfo::new(*inner.clone()));
                 }

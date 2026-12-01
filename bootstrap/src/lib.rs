@@ -21,6 +21,7 @@ mod resolve;
 pub mod runtime;
 mod scalar;
 mod syntax;
+mod tagged;
 mod value_info;
 mod visibility;
 

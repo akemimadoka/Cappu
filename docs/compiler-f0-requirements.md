@@ -28,7 +28,7 @@ F0 同时要求 R06 选定源码 / 调用摘要证明与新增所有权、布局
 | F02 | 精确共享 / 独占引用与词法再借用 | lexer 读 Source，parser 更新自己的游标；读取 token 后再扩容序列 | R07；悬垂、冲突写入及扩容失效引用须拒绝，返回视图不得超过 Source 存活期 |
 | F03 | 字节与 token 的共享切片、范围检查 | 用 start / end 取得标识符文本，用索引读取 token | R07 / R10；越界有检查，零长度与 EOF 正确，不制造越界指针 |
 | F04 | 普通类型参数与 allow drop / Copy 约束 | 同一 Vec 实现保存 u8、Token、Node 和解析任务 | R08；定义期检查泛型体，实例化保留完整能力；不为编译器逐类型硬编码容器 |
-| F05 | union、显式标签、Option / Result 最小库实现 | TokenKind / NodeKind 的不同载荷，parse 返回 AST 或诊断 | R09；[裸 union](bootstrap-union.md)已接通选定的 active member、取出 / 切换及布局。库变体已有类字段封装。标签与活跃成员的不变量、原值归宿及可验证清理仍待接通，并须对照逻辑 Option 和 C11 表示 |
+| F05 | union、显式标签、Option / Result 最小库实现 | TokenKind / NodeKind 的不同载荷，parse 返回 AST 或诊断 | R09；[裸 union](bootstrap-union.md)已接通选定的 active member、取出 / 切换及布局。已支持类字段封装以及有限标签不变量的构造和分支检查。原值的条件归宿、匹配语法和可验证清理待接通，并须对照逻辑 Option 和 C11 表示 |
 | F06 | 动态容器的分配、扩容、追加、读取、弹出和释放 | 收集不预知数量的 token；操作符栈；AST 节点追加后按索引访问 | R10；容量算术检查，扩容只移动已初始化元素，失败路径交代旧存储；泛型线性载荷也不能遗失 |
 | F07 | 非 Copy 可变 place 与借用目标摘要 | 向 &mut Vec<T> push 拥有值，pop 转交原元素；更新 parser 游标 | R07 / R10；不以 R05 返回路径摘要代替 stash / enqueue，须定义固定存储恢复与旧值处置 |
 | F08 | 最小堆所有权、析构与受信分配边界 | Source / Vec 释放存储；遇到词法 / 语法错误提前返回 | R08 / R10；[析构顺序、部分移动与 Trap](bootstrap-destruction.md)已定义，所选场景通过解释器与原生对照。[单元素堆所有权契约](bootstrap-owned.md)已冻结，空槽与已初始化 Owned 的实际申请、转移、派生借用和释放已接通，公开 Result 与动态存储待实现。协议线性义务须显式核销 |
