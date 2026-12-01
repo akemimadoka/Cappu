@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 
 use cappu_bootstrap::{
@@ -46,7 +50,7 @@ fn main() -> u32 { return read(Same { y: 4294967295, x: -1 }); }";
     assert!(parity(source, Config::default())
         .0
         .contains(r#""value":4294967295"#));
-    let reordered = source.replace(
+    let reordered = source.replace_source(
         "struct Same { x: i32, y: u32 }",
         "struct Same { y: u32, x: i32 }",
     );

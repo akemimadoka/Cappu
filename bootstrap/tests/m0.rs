@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 use cappu_bootstrap::{
     compile,
     runtime::{Config, HostOp, Outcome, Value},
@@ -350,10 +354,10 @@ fn all_two_acquisition_traces_preserve_the_ledger() {
 #[test]
 fn binding_names_are_not_hardcoded() {
     let text = include_str!("../examples/p1_cleanup.cappu")
-        .replace("acquire", "request_lease")
-        .replace("release", "return_lease")
-        .replace("Ticket", "Lease")
-        .replace("Live", "Outstanding");
+        .replace_source("acquire", "request_lease")
+        .replace_source("release", "return_lease")
+        .replace_source("Ticket", "Lease")
+        .replace_source("Live", "Outstanding");
     let mut cfg = Config {
         choices: vec![true],
         ..Config::default()

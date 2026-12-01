@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 use cappu_bootstrap::{
     compile, emit_call_coq, emit_coq,
@@ -137,7 +141,7 @@ fn data_classes_embed_real_subobjects_without_inheritance_or_erasing_their_ident
 fn nominal_partial_moves_keep_remaining_resource_obligations() {
     let src=format!("{RESOURCE} class Pair{{left:Ticket +Live,right:Ticket +Live}} fn main(){{let p=Pair{{left:issue(),right:issue()}};release(p.right);release(p.left);}}");
     assert_eq!(parity(&src, config()).consumed, [1, 0]);
-    rejects(&src.replace("release(p.left);", ""), "E3002");
+    rejects(&src.replace_source("release(p.left);", ""), "E3002");
 }
 #[test]
 fn nominal_type_depth_includes_non_stored_identity_arguments() {

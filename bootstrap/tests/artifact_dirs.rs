@@ -1,4 +1,17 @@
 mod common;
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
+#[test]
+fn mutations_normalize_crlf_and_require_a_real_change() {
+    assert_eq!(
+        "first\r\nsecond\r\n".replace_source("second\n", "changed\n"),
+        "first\nchanged\n"
+    );
+    assert!(std::panic::catch_unwind(|| "source".replace_source("missing", "new")).is_err());
+    assert!(std::panic::catch_unwind(|| "source".replace_source("source", "source")).is_err());
+}
 
 use std::{collections::BTreeSet, fs, sync::atomic::AtomicUsize};
 

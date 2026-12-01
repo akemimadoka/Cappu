@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 
 use cappu_bootstrap::{
@@ -218,7 +222,7 @@ fn main() {}";
         emit_coq(valid, &bindings).is_ok(),
         "unreachable ownership transfers must not become live obligations"
     );
-    let invalid_ownership = valid.replace(
+    let invalid_ownership = valid.replace_source(
         "release(t); return; release(t); release(t);",
         "let moved = t; release(t);",
     );

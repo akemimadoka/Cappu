@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 
 use cappu_bootstrap::{
@@ -342,11 +346,15 @@ fn native_guards_reject_omitted_wrong_and_duplicate_capability_steps() {
     assert_eq!(c.matches(step).count(), 1);
     for replacement in [
         String::new(),
-        step.replace("[0]=1", "[1]=1"),
+        step.replace_source("[0]=1", "[1]=1"),
         format!("{step}\n{step}"),
     ] {
         let dir = common::directory("partial capability fault injection");
-        fs::write(dir.join("corrupted.c"), c.replace(step, &replacement)).unwrap();
+        fs::write(
+            dir.join("corrupted.c"),
+            c.replace_source(step, &replacement),
+        )
+        .unwrap();
         let output = dir.join(format!("corrupted{}", std::env::consts::EXE_SUFFIX));
         let compiler = std::env::var_os("CC")
             .unwrap_or_else(|| if cfg!(windows) { "gcc" } else { "cc" }.into());

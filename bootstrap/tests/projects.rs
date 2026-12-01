@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 
 use cappu_bootstrap::{
@@ -739,7 +743,11 @@ fn a_finite_tag_invariant_is_checked_at_definition_and_construction() {
         ("active(self.payload.err)", "active(self.payload.missing)"),
         ("|| (self.tag == 1 && active(self.payload.err))", ""),
     ] {
-        write(&root, "result.cappu", &TAGGED_RESULT.replace(before, after));
+        write(
+            &root,
+            "result.cappu",
+            &TAGGED_RESULT.replace_source(before, after),
+        );
         assert!(rejection(&root, "E2015").path.ends_with("result.cappu"));
     }
     for extra in [
@@ -1107,8 +1115,8 @@ fn another_module_can_forward_a_linear_input_through_public_tagged_routes() {
         .filter(|line| !line.starts_with("extern "))
         .collect::<Vec<_>>()
         .join("\n")
-        .replace("fn try_own", "pub fn try_own")
-        .replace("fn into_inner", "pub fn into_inner");
+        .replace_source("fn try_own", "pub fn try_own")
+        .replace_source("fn into_inner", "pub fn into_inner");
     let root = project(&[
         (
             "cappu.toml",
@@ -1186,13 +1194,13 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
         write(
             &root,
             "main.cappu",
-            &format!("{}\nfn main(){{}}", PUBLIC_CASES.replace(from, to)),
+            &format!("{}\nfn main(){{}}", PUBLIC_CASES.replace_source(from, to)),
         );
         rejection(&root, "E2015");
     }
     let aliases = PUBLIC_CASES
-        .replace("First: left", "Some: left")
-        .replace("Empty: empty", "None: empty");
+        .replace_source("First: left", "Some: left")
+        .replace_source("Empty: empty", "None: empty");
     for pattern in ["Option.Some(x)", "Option.None"] {
         write(
             &root,
@@ -1223,7 +1231,7 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
     assert!(vm.status.success(), "{vm:?}");
     assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
     let private =
-        PUBLIC_CASES.replace("pub match { First: left, Second: right, Empty: empty }", "");
+        PUBLIC_CASES.replace_source("pub match { First: left, Second: right, Empty: empty }", "");
     write(
         &root,
         "main.cappu",

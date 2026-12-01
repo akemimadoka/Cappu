@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 use cappu_bootstrap::{
     compile, emit_call_coq, emit_coq,
@@ -102,8 +106,8 @@ let old = install(&mut p, issue()); release(old); release(p.keep); release(p.slo
     );
     assert_eq!(parity(&source, cfg(), Value::Unit).consumed, [0, 1, 2]);
     let forwarded = source
-        .replace("fn install(", &format!("{EXCHANGE}\nfn install("))
-        .replace(
+        .replace_source("fn install(", &format!("{EXCHANGE}\nfn install("))
+        .replace_source(
             "return replace(&mut p.slot, incoming)",
             "return exchange(&mut p.slot, incoming)",
         );
@@ -385,7 +389,7 @@ fn main() {{ let mut p = issue(); let old = exchange(&mut p,issue()); release(ol
         .lines()
         .find(|line| line.starts_with("*tmp") && line.ends_with(" = v1;"))
         .expect("replace store");
-    let corrupted = generated.replacen(assignment, &assignment.replace("v1", old_name), 1);
+    let corrupted = generated.replacen(assignment, &assignment.replace_source("v1", old_name), 1);
     assert_ne!(generated, corrupted);
     let dir = common::directory("borrowed storage guard");
     std::fs::write(dir.join("corrupted.c"), corrupted).unwrap();

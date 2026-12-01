@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 
 use cappu_bootstrap::{
@@ -93,7 +97,7 @@ fn main() -> Ticket +Live {{ return replace(issue()); }}"
     let outcome = parity(&source);
     assert_eq!(outcome.consumed, [0]);
     assert_eq!(outcome.value, Value::Resource(1));
-    let invalid = source.replace("original: Ticket ~Live", "original: Ticket +Live");
+    let invalid = source.replace_source("original: Ticket ~Live", "original: Ticket +Live");
     assert_eq!(compile(&invalid).unwrap_err().code, "E3004");
     assert_eq!(
         compile(include_str!("m1/replace_preserved_input.cappu"))
@@ -194,7 +198,7 @@ fn main() -> Ticket +Live {{
 }}"
     );
     assert_eq!(parity(&source).value, Value::Resource(0));
-    let unknown = source.replace("Some(issue())", "None");
+    let unknown = source.replace_source("Some(issue())", "None");
     assert_eq!(compile(&unknown).unwrap_err().code, "E2004");
 }
 

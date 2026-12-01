@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 
 use cappu_bootstrap::{
@@ -131,11 +135,11 @@ fn main() -> usize {{
     );
     assert_eq!(parity(&source).consumed, [0, 1]);
     rejects(
-        &source.replace("release(outer.extra);", "release(outer.Base.pending);"),
+        &source.replace_source("release(outer.extra);", "release(outer.Base.pending);"),
         "E3001",
     );
     rejects(
-        &source.replace("release(outer.extra);", "let base = outer.Base;"),
+        &source.replace_source("release(outer.extra);", "let base = outer.Base;"),
         "E3001",
     );
 }
@@ -152,7 +156,7 @@ fn main() -> usize {{
     assert!(outcome.issued.is_empty());
     assert!(outcome.to_json().contains("\"value\":9"));
     rejects(
-        &source.replace("package.pending;", "let moved = package; moved;"),
+        &source.replace_source("package.pending;", "let moved = package; moved;"),
         "E3001",
     );
 }
@@ -169,7 +173,7 @@ fn main() -> Ticket +Live {{
     );
     assert_eq!(parity(&source).consumed, [0]);
     rejects(
-        &source.replace("return pair.right;", "return issue();"),
+        &source.replace_source("return pair.right;", "return issue();"),
         "E3002",
     );
     let absent = format!(
@@ -196,7 +200,7 @@ fn main() -> Ticket +Live {{ cleanup(issue()); return relay(issue()); }}"
     assert_eq!(outcome.value, Value::Resource(1));
     assert_eq!(outcome.consumed, [0]);
     rejects(
-        &source.replace("return box.item;", "release(box.item); return issue();"),
+        &source.replace_source("return box.item;", "release(box.item); return issue();"),
         "E3004",
     );
 }
@@ -211,7 +215,7 @@ fn main() -> Ticket +Live {{ return make().item; }}"
     );
     assert_eq!(parity(&source).value, Value::Resource(0));
     rejects(
-        &source.replace(
+        &source.replace_source(
             "fn main() -> Ticket +Live { return make().item; }",
             "fn main() -> usize { return make().count; }",
         ),
@@ -239,7 +243,7 @@ fn main() {{ work(false); work(true); }}"
     );
     assert_eq!(parity(&source).consumed, [0, 1, 2, 3]);
     rejects(
-        &source.replace("else { release(pair.left); }", "else {}"),
+        &source.replace_source("else { release(pair.left); }", "else {}"),
         "E3003",
     );
     let absent = format!(

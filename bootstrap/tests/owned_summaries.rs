@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 
 use cappu_bootstrap::{
@@ -18,7 +22,7 @@ fn allocation_cases_forward_the_same_ticket_and_both_capabilities() {
 #[test]
 fn standard_result_allocation_forwards_the_same_two_capability_ticket() {
     // The test host is currently available only at the single-file entry point.
-    let library = include_str!("../../stdlib/result.cappu").replace("\npub ", "\n");
+    let library = include_str!("../../stdlib/result.cappu").replace_source("\npub ", "\n");
     let source = format!(
         "{library}\n{}",
         r"
@@ -104,7 +108,7 @@ fn assert_allocation_returns_original(source: &str) {
 #[test]
 fn a_specialized_aggregate_keeps_separate_original_leaves_through_case_routes() {
     let head = LINEAR_ALLOCATION.split("fn main()").next().unwrap();
-    let head = head.replace(
+    let head = head.replace_source(
         "    match result {",
         "    if result.tag == 0 { let _ = result.tag; }\n    match result {",
     );
@@ -127,18 +131,18 @@ fn a_specialized_aggregate_keeps_separate_original_leaves_through_case_routes() 
 fn tagged_routes_reject_missing_duplicate_and_replacement_identities() {
     for (source, code) in [
         (
-            LINEAR_ALLOCATION.replace("        return.payload.err <- value;\n", ""),
+            LINEAR_ALLOCATION.replace_source("        return.payload.err <- value;\n", ""),
             "E3004",
         ),
         (
-            LINEAR_ALLOCATION.replace(
+            LINEAR_ALLOCATION.replace_source(
                 "        return.payload.err <- value;",
                 "        return.payload.ok.payload <- value;",
             ),
             "E2009",
         ),
         (
-            LINEAR_ALLOCATION.replace(
+            LINEAR_ALLOCATION.replace_source(
                 "        return <- result.payload.err;",
                 "        return <- result.payload.ok.payload;",
             ),
@@ -340,7 +344,7 @@ fn main() {{ clean(None); clean(Some(None)); clean(Some(Some(Pair {{ left: issue
         &source
             .strip_prefix(PRELUDE)
             .unwrap()
-            .replace("release(pair.left);", "pair.left;"),
+            .replace_source("release(pair.left);", "pair.left;"),
         "E3002",
     );
 }
@@ -457,15 +461,15 @@ fn main() {{ let output = refill(Box {{ pending: None }});
         &source
             .strip_prefix(PRELUDE)
             .unwrap()
-            .replace("Some(t) => { release(t); }, None => {},", "None => {},"),
+            .replace_source("Some(t) => { release(t); }, None => {},", "None => {},"),
         "E2004",
     );
     let present = source
-        .replace(
+        .replace_source(
             "refill(Box { pending: None })",
             "refill(Box { pending: Some(issue()) })",
         )
-        .replace(
+        .replace_source(
             "Some(t) => { release(t); }, None => {},",
             "Some(t) => { release(t); },",
         );
@@ -536,7 +540,7 @@ fn main() -> Pair {{ return pair(issue(), issue()); }}");
         .unwrap();
     // Corrupt only the returned payload after normal checked lowering. Equal
     // resource counts must not hide the swapped identity-to-position relation.
-    let swapped = c.replace(".f0 = v0, .f1 = v1", ".f0 = v1, .f1 = v0");
+    let swapped = c.replace_source(".f0 = v0, .f1 = v1", ".f0 = v1, .f1 = v0");
     assert_ne!(c, swapped, "locate the emitted checked constructor");
     let dir = directory();
     let input = dir.join("corrupted.c");

@@ -1,3 +1,7 @@
+#[path = "common/mutation.rs"]
+mod mutation;
+use mutation::SourceMutation;
+
 mod common;
 use cappu_bootstrap::{
     compile, emit_call_coq, emit_coq,
@@ -387,7 +391,7 @@ fn main(){{let mut o:Option<Ticket +Live>=None;refill(&mut o);match o{{Some(t)=>
     assert_eq!(result.issued.len(), 1);
     assert_eq!(result.consumed, [0]);
     rejects(
-        &refill.replace("match o{Some(t)=>{release(t);},None=>{},}", ""),
+        &refill.replace_source("match o{Some(t)=>{release(t);},None=>{},}", ""),
         "E3002",
     );
 }
