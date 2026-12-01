@@ -23,6 +23,7 @@ mod scalar;
 mod syntax;
 mod tagged;
 mod value_info;
+mod vector;
 mod visibility;
 
 pub use coq::emit_coq;

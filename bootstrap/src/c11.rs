@@ -81,6 +81,14 @@ impl Emitter<'_> {
         self.cap_checks.push((ty.clone(), String::new()));
         let mut body = String::new();
         match ty {
+            Ty::Vector(item) => {
+                let data = if item.has_storage() {
+                    "((value.cap == 0) != (value.data == NULL))"
+                } else {
+                    "(value.data != NULL)"
+                };
+                writeln!(body, "if (value.len > value.cap || {data}) cp_fail(ctx, line, column, \"E4003\", \"invalid vector descriptor\");").unwrap();
+            }
             Ty::HeapSlot(_) => body.push_str(
                 "if (!value) cp_fail(ctx, line, column, \"E4003\", \"null heap owner\");\n",
             ),
@@ -334,6 +342,72 @@ impl Emitter<'_> {
         name
     }
 
+    fn vector_operation(
+        &mut self,
+        op: crate::vector::Op,
+        args: &[Expr],
+        ty: &Ty,
+        span: Span,
+    ) -> Option<String> {
+        use crate::vector::Op;
+        if op == Op::New {
+            let name = self.types.name(ty);
+            return Some(self.temporary(ty, &format!("({name}){{0}}")));
+        }
+        let owner = self.expression(&args[0]).unwrap();
+        let item = crate::vector::reference_item(args[0].checked_ty.as_ref().unwrap()).unwrap();
+        let location = format!("{}, {}", span.line, span.column);
+        match op {
+            Op::Len => Some(self.temporary(ty, &format!("{owner}->len"))),
+            Op::GetCopy => {
+                let index = self.expression(&args[1]).unwrap();
+                self.line(format!("if ({index} >= {owner}->len) cp_fail(ctx, {location}, \"E4006\", \"vector index out of bounds\");"));
+                item.has_storage().then(|| {
+                    let element = self.types.name(item);
+                    self.temporary(ty, &format!("((const {element} *){owner}->data)[{index}]"))
+                })
+            }
+            Op::TryPush => {
+                let value = self.expression(&args[1]);
+                let layout = crate::layout::Layout::of(item).unwrap();
+                let name = self.types.name(ty);
+                let result = self.temporary(ty, &format!("({name}){{0}}"));
+                self.line(format!(
+                    "if (cp_vec_grow(ctx, {owner}, (size_t)UINT64_C({}), {}, {location})) {{",
+                    layout.size, layout.align
+                ));
+                if let Some(value) = &value {
+                    let element = self.types.name(item);
+                    self.line(format!(
+                        "(({element} *){owner}->data)[{owner}->len] = {value};"
+                    ));
+                }
+                self.line(format!("++{owner}->len;\n}} else {{\n{result}.tag = 1;"));
+                if let Some(value) = &value {
+                    self.line(format!("{result}.payload.some = {value};"));
+                }
+                self.line("}");
+                Some(result)
+            }
+            Op::Pop => {
+                let name = self.types.name(ty);
+                let result = self.temporary(ty, &format!("({name}){{0}}"));
+                self.line(format!(
+                    "if ({owner}->len != 0) {{\n--{owner}->len;\n{result}.tag = 1;"
+                ));
+                if item.has_storage() {
+                    let element = self.types.name(item);
+                    self.line(format!(
+                        "{result}.payload.some = (({element} *){owner}->data)[{owner}->len];"
+                    ));
+                }
+                self.line("}");
+                Some(result)
+            }
+            Op::New => unreachable!(),
+        }
+    }
+
     fn expression(&mut self, expr: &Expr) -> Option<String> {
         let ty = expr
             .checked_ty
@@ -341,6 +415,7 @@ impl Emitter<'_> {
             .expect("reachable checked expression");
         self.tick(expr.span);
         match &expr.kind {
+            ExprKind::Vector { op, args, .. } => self.vector_operation(*op, args, ty, expr.span),
             ExprKind::HeapReserve(item) => {
                 let layout = crate::layout::Layout::of(item).expect("checked heap element layout");
                 let size = layout.size;

@@ -87,6 +87,13 @@ impl CheckedProgram {
 
 fn expression(expr: &Expr) -> String {
     match &expr.kind {
+        ExprKind::Vector { op, element, args } => {
+            let types = element
+                .as_ref()
+                .map_or(String::new(), |ty| format!("::<{ty}>"));
+            let arguments = args.iter().map(expression).collect::<Vec<_>>().join(", ");
+            format!("{}{types}({arguments})", op.name())
+        }
         ExprKind::HeapReserve(item) => format!("heap_reserve::<{item}>()"),
         ExprKind::HeapInit { slot, value } => {
             format!("heap_init({}, {})", expression(slot), expression(value))

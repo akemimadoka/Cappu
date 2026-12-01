@@ -95,6 +95,161 @@ fn observed_config() -> Config {
 }
 
 #[test]
+fn vector_growth_is_contiguous_and_keeps_the_order_of_all_nine_values() {
+    let config = Config::default();
+    let (program, binary) = artifact(include_str!("../examples/vector_storage.cappu"), &config);
+    let mut expected = Vec::new();
+    for size in [4, 8, 16, 32, 64] {
+        expected.push(HeapAllocated { size, align: 4 });
+        if size > 4 {
+            expected.push(HeapReleased);
+        }
+    }
+    expected.push(HeapReleased);
+    assert_eq!(
+        compare(&program, &binary, config, None, &expected).value,
+        Value::Integer(42, IntTy::U32)
+    );
+}
+
+#[test]
+fn vector_failure_returns_the_input_and_preserves_old_elements() {
+    let source = r"
+        class Item { number:u32 }
+        fn main()->u32 {
+            let mut values=vec_new::<Item>();
+            match vec_try_push(&mut values,Item{number:21}) {
+                Some(first)=>{return first.number + 21 + (vec_len(&values) as u32);},
+                None=>{},
+            }
+            match vec_try_push(&mut values,Item{number:22}) {
+                Some(second)=>{
+                    match vec_pop(&mut values) {
+                        Some(first)=>{return first.number + second.number - 1 + (vec_len(&values) as u32);},
+                        None=>{return 0;},
+                    }
+                },
+                None=>{return 0;},
+            }
+        }
+    ";
+    let config = Config::default();
+    let (program, binary) = artifact(source, &config);
+    for (budget, expected) in [
+        (0, vec![HeapFailed { size: 4, align: 4 }]),
+        (
+            1,
+            vec![
+                HeapAllocated { size: 4, align: 4 },
+                HeapFailed { size: 8, align: 4 },
+                HeapReleased,
+            ],
+        ),
+    ] {
+        assert_eq!(
+            compare(&program, &binary, config.clone(), Some(budget), &expected).value,
+            Value::Integer(42, IntTy::U32)
+        );
+    }
+}
+
+#[test]
+fn vector_cleanup_is_reverse_order_without_double_cleanup_after_pop() {
+    let source = r"
+        class Item {
+            number:u32,
+            drop(&mut self) {
+                if self.number==1 { let _=heap_reserve::<u8>(); }
+                if self.number==2 { let _=heap_reserve::<u32>(); }
+                if self.number==3 { let _=heap_reserve::<usize>(); }
+            }
+        }
+        fn main()->u32 {
+            let mut v=vec_new::<Item>();
+            let _=vec_try_push(&mut v,Item{number:1});
+            let _=vec_try_push(&mut v,Item{number:2});
+            let _=vec_try_push(&mut v,Item{number:3});
+            match vec_pop(&mut v) {
+                Some(item)=>{return 39+item.number;},
+                None=>{return 0;},
+            }
+        }
+    ";
+    let config = Config::default();
+    let (program, binary) = artifact(source, &config);
+    let events = [
+        HeapAllocated { size: 4, align: 4 },
+        HeapAllocated { size: 8, align: 4 },
+        HeapReleased,
+        HeapAllocated { size: 16, align: 4 },
+        HeapReleased,
+        HeapAllocated {
+            size: size_of::<usize>(),
+            align: align_of::<usize>(),
+        },
+        HeapReleased,
+        HeapAllocated { size: 4, align: 4 },
+        HeapReleased,
+        HeapAllocated { size: 1, align: 1 },
+        HeapReleased,
+        HeapReleased,
+    ];
+    assert_eq!(
+        compare(&program, &binary, config, None, &events).value,
+        Value::Integer(42, IntTy::U32)
+    );
+}
+
+#[test]
+fn zero_storage_vector_grows_and_pops_without_backing_bytes() {
+    let source = r"
+        fn main()->u32 {
+            let mut v=vec_new::<void>();
+            if vec_len(&v)!=0 {return 0;}
+            let _=vec_try_push(&mut v,());
+            let _=vec_try_push(&mut v,());
+            vec_get_copy(&v,1);
+            match vec_pop(&mut v) { Some(_)=>{}, None=>{return 0;} }
+            match vec_pop(&mut v) { Some(_)=>{}, None=>{return 0;} }
+            match vec_pop(&mut v) { Some(_)=>{return 0;}, None=>{return 42;} }
+        }
+    ";
+    let config = Config::default();
+    let (program, binary) = artifact(source, &config);
+    assert_eq!(
+        compare(&program, &binary, config, Some(0), &[]).value,
+        Value::Integer(42, IntTy::U32)
+    );
+}
+
+#[test]
+fn vector_checks_bounds_types_and_conflicting_loans() {
+    for (source, code) in [
+        ("fn main(){let v=vec_new::<u32>();let _=vec_pop(&v);}", "E2007"),
+        ("class Item{n:u32} fn main(){let v=vec_new::<Item>();let _=vec_get_copy(&v,0);}", "E2013"),
+        ("linear concept Live{} class Ticket{} fn main(){let _=vec_new::<Ticket +Live>();}", "E0002"),
+        ("fn main(){let mut v=vec_new::<u32>();let view=&v;let _=vec_try_push(&mut v,42);let _=vec_len(view);}", "E3006"),
+    ] {
+        assert_eq!(compile(source).unwrap_err().code, code, "{source}");
+    }
+    let source = "fn main()->u32{let mut v=vec_new::<u32>();let _=vec_try_push(&mut v,42);return vec_get_copy(&v,1);}";
+    let config = Config::default();
+    let (program, binary) = artifact(source, &config);
+    let interpreted = program.run("main", config).unwrap_err();
+    assert_eq!(interpreted.code, "E4006");
+    let native = execute(&binary, None);
+    assert_eq!(native.status.code(), Some(3));
+    let error = String::from_utf8_lossy(&native.stderr);
+    assert!(
+        error.contains(&format!(
+            ":{}:{}: error[E4006]: vector index out of bounds",
+            interpreted.span.line, interpreted.span.column
+        )),
+        "{error}"
+    );
+}
+
+#[test]
 fn success_and_failure_preserve_the_same_input_and_both_capabilities() {
     let config = config();
     let source = include_str!("../examples/heap_reservation.cappu");

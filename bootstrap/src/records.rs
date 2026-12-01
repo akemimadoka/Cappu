@@ -91,9 +91,12 @@ fn same_nominal(a: &Option<NominalIdentity>, b: &Option<NominalIdentity>) -> boo
 pub fn depth(ty: &Ty) -> usize {
     match ty {
         Ty::Record(r) => r.depth,
-        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) | Ty::HeapSlot(t) | Ty::Owned(t) => {
-            1 + depth(t)
-        }
+        Ty::Option(t, _)
+        | Ty::SharedRef(t)
+        | Ty::MutRef(t)
+        | Ty::HeapSlot(t)
+        | Ty::Owned(t)
+        | Ty::Vector(t) => 1 + depth(t),
         Ty::Apply(_, args) => 1 + args.iter().map(depth).max().unwrap_or(0),
         _ => 1,
     }
@@ -110,10 +113,11 @@ impl Context {
             | Ty::SharedRef(t)
             | Ty::MutRef(t)
             | Ty::HeapSlot(t)
-            | Ty::Owned(t) => self.expand(t, scope, span)?,
+            | Ty::Owned(t)
+            | Ty::Vector(t) => self.expand(t, scope, span)?,
             Ty::Apply(name, args)
                 if name == "HeapSlot"
-                    || (name == "Owned"
+                    || (matches!(name.as_str(), "Owned" | "Vec")
                         && !scope.contains_key(name)
                         && !self.declarations.contains_key(name)) =>
             {
@@ -126,10 +130,14 @@ impl Context {
                 }
                 let mut item = args.pop().unwrap();
                 self.expand(&mut item, scope, span)?;
-                *ty = if name == "Owned" {
-                    Ty::Owned(Box::new(item))
-                } else {
-                    Ty::HeapSlot(Box::new(item))
+                let item = Box::new(item);
+                *ty = match name.as_str() {
+                    "Vec" => {
+                        crate::vector::validate(&item, span)?;
+                        Ty::Vector(item)
+                    }
+                    "Owned" => Ty::Owned(item),
+                    _ => Ty::HeapSlot(item),
                 };
             }
             Ty::Apply(name, args) => {
@@ -461,9 +469,12 @@ fn replace_parameters(
             }
             *ty = scope[name].clone();
         }
-        Ty::Option(t, _) | Ty::SharedRef(t) | Ty::MutRef(t) | Ty::HeapSlot(t) | Ty::Owned(t) => {
-            replace_parameters(t, scope, span)?
-        }
+        Ty::Option(t, _)
+        | Ty::SharedRef(t)
+        | Ty::MutRef(t)
+        | Ty::HeapSlot(t)
+        | Ty::Owned(t)
+        | Ty::Vector(t) => replace_parameters(t, scope, span)?,
         Ty::Apply(name, args) => {
             if scope.contains_key(name) {
                 return Err(Diagnostic::error(
@@ -604,6 +615,11 @@ pub fn substitute(
             Ty::Option(t, c) => Ty::Option(Box::new(go(t, map, context, span, memo)?), *c),
             Ty::HeapSlot(t) => Ty::HeapSlot(Box::new(go(t, map, context, span, memo)?)),
             Ty::Owned(t) => Ty::Owned(Box::new(go(t, map, context, span, memo)?)),
+            Ty::Vector(t) => {
+                let item = go(t, map, context, span, memo)?;
+                crate::vector::validate(&item, span)?;
+                Ty::Vector(Box::new(item))
+            }
             Ty::SharedRef(t) => Ty::SharedRef(Box::new(go(t, map, context, span, memo)?)),
             Ty::MutRef(t) => Ty::MutRef(Box::new(go(t, map, context, span, memo)?)),
             Ty::Apply(_, _) => unreachable!("unexpanded type application"),

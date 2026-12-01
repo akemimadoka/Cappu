@@ -32,6 +32,7 @@ impl Layout {
             | Ty::Resource(_, _)
             | Ty::SharedRef(_)
             | Ty::MutRef(_) => Some(Self::scalar(size_of::<usize>(), align_of::<usize>())),
+            Ty::Vector(_) => Some(Self::scalar(3 * size_of::<usize>(), align_of::<usize>())),
             Ty::Record(record) => Some(record.layout.clone()),
             Ty::Option(inner, _) => {
                 let inner = Self::of(inner)?;

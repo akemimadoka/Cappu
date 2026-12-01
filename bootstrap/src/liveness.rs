@@ -40,7 +40,9 @@ impl Liveness {
             | ExprKind::BorrowPlace { local, .. } => {
                 before.insert(*local);
             }
-            ExprKind::Call { args, .. } | ExprKind::CallName { args, .. } => {
+            ExprKind::Call { args, .. }
+            | ExprKind::CallName { args, .. }
+            | ExprKind::Vector { args, .. } => {
                 for arg in args.iter().rev() {
                     before = self.expr(arg, before);
                 }

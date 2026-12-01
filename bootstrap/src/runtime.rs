@@ -81,6 +81,7 @@ pub enum Value {
     Resource(usize),
     HeapSlot(usize),
     HeapOwned(usize),
+    Vector(usize),
 }
 
 impl Value {
@@ -164,7 +165,7 @@ impl Value {
             Self::Reference { mutable, .. } => !mutable,
             Self::Some(value) => value.copyable(),
             Self::Union { member, .. } => member.as_ref().as_ref().is_some_and(Self::copyable),
-            Self::Resource(_) | Self::HeapSlot(_) | Self::HeapOwned(_) => false,
+            Self::Resource(_) | Self::HeapSlot(_) | Self::HeapOwned(_) | Self::Vector(_) => false,
         }
     }
 }
@@ -229,7 +230,7 @@ impl Outcome {
                 Value::Union { .. } => {
                     unreachable!("untagged unions cannot escape the entry result")
                 }
-                Value::HeapSlot(_) | Value::HeapOwned(_) => {
+                Value::HeapSlot(_) | Value::HeapOwned(_) | Value::Vector(_) => {
                     unreachable!("private heap owners cannot escape the entry result")
                 }
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
@@ -269,6 +270,7 @@ struct Vm<'a> {
     events: &'a mut Vec<RuntimeEvent>,
     heap: HeapOptions,
     heap_slots: BTreeMap<usize, ReservedSlot>,
+    vectors: BTreeMap<usize, VectorState>,
     next_heap_id: usize,
     issued: Vec<Resource>,
     active: Vec<BTreeSet<String>>,
@@ -283,6 +285,13 @@ struct ReservedSlot {
     item: Ty,
     allocation: Option<crate::heap::Allocation>,
     payload: Option<Value>,
+}
+
+struct VectorState {
+    item: Ty,
+    allocation: Option<crate::heap::Allocation>,
+    elements: Vec<Value>,
+    capacity: usize,
 }
 
 struct Frame {
@@ -312,6 +321,8 @@ enum Task<'a> {
         span: Span,
     },
     Replace(Span),
+    Vector(crate::vector::Op, &'a Ty, Span),
+    VectorRelease(Option<crate::heap::Allocation>),
     HeapInit(&'a Ty, Span),
     HeapTake(&'a Ty, Span),
     HeapRelease {
@@ -513,38 +524,54 @@ impl<'a> Vm<'a> {
         self.config.fuel -= 1;
         Ok(())
     }
+    fn allocate(&mut self, layout: &crate::layout::Layout) -> Option<crate::heap::Allocation> {
+        let allocation = (self.heap.budget != Some(0))
+            .then(|| crate::heap::Allocation::reserve(layout))
+            .flatten();
+        if allocation.is_some() {
+            if let Some(budget) = &mut self.heap.budget {
+                *budget -= 1;
+            }
+        }
+        if self.heap.trace {
+            let size = layout.size;
+            let align = layout.align;
+            self.events.push(if allocation.is_some() {
+                RuntimeEvent::HeapAllocated { size, align }
+            } else {
+                RuntimeEvent::HeapFailed { size, align }
+            });
+        }
+        allocation
+    }
+
+    fn release_allocation(&mut self, allocation: Option<crate::heap::Allocation>) {
+        let physical = allocation.is_some();
+        drop(allocation);
+        if physical && self.heap.trace {
+            self.events.push(RuntimeEvent::HeapReleased);
+        }
+    }
+
+    fn storage_id(&mut self, span: Span) -> Result<usize, Diagnostic> {
+        let id = self.next_heap_id;
+        self.next_heap_id = id
+            .checked_add(1)
+            .ok_or_else(|| Diagnostic::runtime("E4005", span, "heap identity limit exceeded"))?;
+        Ok(id)
+    }
+
     fn reserve_heap(&mut self, item: &Ty, span: Span) -> Result<Value, Diagnostic> {
         let layout = crate::layout::Layout::of(item).expect("checked heap element layout");
         let allocation = if layout.size == 0 {
             None
         } else {
-            let allocation = (self.heap.budget != Some(0))
-                .then(|| crate::heap::Allocation::reserve(&layout))
-                .flatten();
-            let Some(allocation) = allocation else {
-                if self.heap.trace {
-                    self.events.push(RuntimeEvent::HeapFailed {
-                        size: layout.size,
-                        align: layout.align,
-                    });
-                }
+            let Some(allocation) = self.allocate(&layout) else {
                 return Ok(Value::None);
             };
-            if let Some(budget) = &mut self.heap.budget {
-                *budget -= 1;
-            }
-            if self.heap.trace {
-                self.events.push(RuntimeEvent::HeapAllocated {
-                    size: layout.size,
-                    align: layout.align,
-                });
-            }
             Some(allocation)
         };
-        let id = self.next_heap_id;
-        self.next_heap_id = id
-            .checked_add(1)
-            .ok_or_else(|| Diagnostic::runtime("E4005", span, "heap identity limit exceeded"))?;
+        let id = self.storage_id(span)?;
         self.heap_slots.insert(
             id,
             ReservedSlot {
@@ -562,12 +589,126 @@ impl<'a> Vm<'a> {
             .remove(&id)
             .filter(|slot| slot.item.same_shape(item) && slot.payload.is_none())
             .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid heap release"))?;
-        let physical = slot.allocation.is_some();
-        drop(slot);
-        if physical && self.heap.trace {
-            self.events.push(RuntimeEvent::HeapReleased);
-        }
+        self.release_allocation(slot.allocation);
         Ok(())
+    }
+
+    fn vector_operation(
+        &mut self,
+        op: crate::vector::Op,
+        item: &Ty,
+        span: Span,
+        frames: &[Frame],
+        values: &mut Vec<Value>,
+    ) -> Result<Value, Diagnostic> {
+        use crate::vector::Op;
+        if op == Op::New {
+            let id = self.storage_id(span)?;
+            self.vectors.insert(
+                id,
+                VectorState {
+                    item: item.clone(),
+                    allocation: None,
+                    elements: Vec::new(),
+                    capacity: 0,
+                },
+            );
+            return Ok(Value::Vector(id));
+        }
+        let argument = (op.arity() == 2).then(|| values.pop().unwrap());
+        let owner = values.pop().unwrap();
+        if op.exclusive() && !matches!(&owner, Value::Reference { mutable: true, .. }) {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "vector mutation requires an exclusive reference",
+            ));
+        }
+        let Some(&Value::Vector(id)) = self.reference(&owner, frames) else {
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "invalid vector reference",
+            ));
+        };
+        let vector = self
+            .vectors
+            .get(&id)
+            .filter(|v| v.item.same_shape(item))
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid vector owner"))?;
+        match op {
+            Op::Len => Ok(Value::Integer(vector.elements.len() as i128, IntTy::Usize)),
+            Op::GetCopy => {
+                let Some(Value::Integer(index, IntTy::Usize)) = argument else {
+                    unreachable!("checked vector index")
+                };
+                let value = vector.elements.get(index as usize).ok_or_else(|| {
+                    Diagnostic::runtime("E4006", span, "vector index out of bounds")
+                })?;
+                if !value.copyable() {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "vector element cannot be copied",
+                    ));
+                }
+                Ok(value.clone())
+            }
+            Op::Pop => Ok(self
+                .vectors
+                .get_mut(&id)
+                .unwrap()
+                .elements
+                .pop()
+                .map_or(Value::None, |value| Value::Some(Box::new(value)))),
+            Op::TryPush => self.vector_push(id, argument.unwrap(), item, span),
+            Op::New => unreachable!(),
+        }
+    }
+
+    fn vector_push(
+        &mut self,
+        id: usize,
+        value: Value,
+        item: &Ty,
+        span: Span,
+    ) -> Result<Value, Diagnostic> {
+        let vector = self.vectors.get_mut(&id).unwrap();
+        if vector.elements.len() == vector.capacity {
+            let layout = crate::layout::Layout::of(item).unwrap();
+            let maximum = (isize::MAX as usize)
+                .checked_div(layout.size)
+                .unwrap_or(usize::MAX);
+            if vector.capacity >= maximum {
+                return Ok(Value::Some(Box::new(value)));
+            }
+            let capacity = vector.capacity.saturating_mul(2).max(1).min(maximum);
+            vector
+                .elements
+                .try_reserve_exact(capacity - vector.elements.len())
+                .map_err(|_| {
+                    Diagnostic::runtime(
+                        "E4005",
+                        span,
+                        "interpreter vector bookkeeping allocation failed",
+                    )
+                })?;
+            let allocation = if layout.size == 0 {
+                None
+            } else {
+                let requested = crate::layout::Layout::scalar(layout.size * capacity, layout.align);
+                let Some(allocation) = self.allocate(&requested) else {
+                    return Ok(Value::Some(Box::new(value)));
+                };
+                Some(allocation)
+            };
+            let vector = self.vectors.get_mut(&id).unwrap();
+            vector.capacity = capacity;
+            let previous = std::mem::replace(&mut vector.allocation, allocation);
+            self.release_allocation(previous);
+        }
+        self.vectors.get_mut(&id).unwrap().elements.push(value);
+        Ok(Value::None)
     }
 
     fn initialize_heap(
@@ -709,6 +850,10 @@ impl<'a> Vm<'a> {
             (Value::Some(value), Ty::Option(t, cases)) => {
                 cases.some() && self.fits(value, t, frames)
             }
+            (Value::Vector(id), Ty::Vector(item)) => self
+                .vectors
+                .get(id)
+                .is_some_and(|v| v.item.same_shape(item) && v.elements.len() <= v.capacity),
             (Value::HeapSlot(id), Ty::HeapSlot(item)) => self
                 .heap_slots
                 .get(id)
@@ -909,6 +1054,14 @@ impl<'a> Vm<'a> {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
                     match &expr.kind {
+                        ExprKind::Vector { op, element, args } => {
+                            let item = element.as_deref().unwrap_or_else(|| {
+                                crate::vector::reference_item(args[0].checked_ty.as_ref().unwrap())
+                                    .unwrap()
+                            });
+                            tasks.push(Task::Vector(*op, item, expr.span));
+                            tasks.extend(args.iter().rev().map(Task::Eval));
+                        }
                         ExprKind::HeapReserve(item) => {
                             values.push(self.reserve_heap(item, expr.span)?)
                         }
@@ -1300,6 +1453,11 @@ impl<'a> Vm<'a> {
                     ty: ty.clone(),
                     span,
                 }),
+                Task::Vector(op, item, span) => {
+                    let result = self.vector_operation(op, item, span, &frames, &mut values)?;
+                    values.push(result);
+                }
+                Task::VectorRelease(allocation) => self.release_allocation(allocation),
                 Task::HeapInit(item, span) => {
                     let payload = values.pop().unwrap();
                     let Some(Value::HeapSlot(id)) = values.pop() else {
@@ -1358,6 +1516,23 @@ impl<'a> Vm<'a> {
                 }
                 Task::HeapRelease { id, item, span } => self.release_heap(id, &item, span)?,
                 Task::DropValue { value, ty, span } => match (&ty, value) {
+                    (Ty::Vector(item), Value::Vector(id)) => {
+                        let vector = self
+                            .vectors
+                            .remove(&id)
+                            .filter(|v| v.item.same_shape(item))
+                            .ok_or_else(|| {
+                                Diagnostic::runtime("E4003", span, "invalid vector release")
+                            })?;
+                        tasks.push(Task::VectorRelease(vector.allocation));
+                        for value in vector.elements {
+                            tasks.push(Task::DropValue {
+                                value,
+                                ty: (**item).clone(),
+                                span,
+                            });
+                        }
+                    }
                     (Ty::Owned(item), Value::HeapOwned(id)) => {
                         if !item.droppable() {
                             return Err(Diagnostic::runtime(
@@ -1959,6 +2134,7 @@ impl CheckedProgram {
             events,
             heap,
             heap_slots: BTreeMap::new(),
+            vectors: BTreeMap::new(),
             next_heap_id: 0,
             issued: Vec::new(),
             active: Vec::new(),
@@ -1969,7 +2145,7 @@ impl CheckedProgram {
             choices_used: 0,
         };
         let value = vm.execute(id, self.program.functions[id].span)?;
-        if !vm.heap_slots.is_empty() {
+        if !vm.heap_slots.is_empty() || !vm.vectors.is_empty() {
             return Err(Diagnostic::runtime(
                 "E4003",
                 Span::default(),

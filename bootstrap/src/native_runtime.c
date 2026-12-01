@@ -75,6 +75,28 @@ void cp_heap_release(cp_context *ctx, void *address, size_t line, size_t column)
     }
 }
 
+typedef struct { void *data; size_t len, cap; } cp_vector;
+
+int cp_vec_grow(cp_context *ctx, cp_vector *vector, size_t size, size_t align,
+                size_t line, size_t column) {
+    if (vector->len < vector->cap) return 1;
+    size_t maximum = size ? (size_t)PTRDIFF_MAX / size : SIZE_MAX;
+    if (vector->cap >= maximum) return 0;
+    size_t capacity = vector->cap > maximum / 2 ? maximum : vector->cap * 2;
+    if (capacity == 0) capacity = 1;
+    if (size) {
+        void *data = cp_heap_reserve(ctx, capacity * size, align);
+        if (!data) return 0;
+        if (vector->data) {
+            memcpy(data, vector->data, vector->len * size);
+            cp_heap_release(ctx, vector->data, line, column);
+        }
+        vector->data = data;
+    }
+    vector->cap = capacity;
+    return 1;
+}
+
 int cp_choice(cp_context *ctx, size_t line, size_t column) {
     char choice = ctx->choices[ctx->choices_used];
     if (!choice) cp_fail(ctx, line, column, "E4002",

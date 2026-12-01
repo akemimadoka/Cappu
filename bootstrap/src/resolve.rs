@@ -29,7 +29,7 @@ fn validate_ty_once(
             Ok(())
         }
         Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
-        Ty::HeapSlot(item) | Ty::Owned(item) => {
+        Ty::HeapSlot(item) | Ty::Owned(item) | Ty::Vector(item) => {
             crate::heap::validate_item(item, span)?;
             validate_ty_once(item, types, span, visited)
         }
@@ -179,6 +179,28 @@ impl Resolver<'_> {
                 if let Some(modules) = self.modules {
                     modules.function(name, expr.span)?;
                 }
+                if let Some(op) =
+                    crate::vector::Op::by_name(name).filter(|_| !self.functions.contains_key(name))
+                {
+                    if types.len() != usize::from(op == crate::vector::Op::New)
+                        || args.len() != op.arity()
+                    {
+                        return Err(Diagnostic::error(
+                            "E2012",
+                            expr.span,
+                            format!("invalid type or value argument count for {name}"),
+                        ));
+                    }
+                    for arg in args.iter_mut() {
+                        self.expr(arg)?;
+                    }
+                    expr.kind = ExprKind::Vector {
+                        op,
+                        element: types.pop().map(Box::new),
+                        args: std::mem::take(args),
+                    };
+                    return Ok(());
+                }
                 if name == "heap_reserve" && !self.functions.contains_key(name) {
                     if types.len() != 1 || !args.is_empty() {
                         return Err(Diagnostic::error("E2012", expr.span,
@@ -275,6 +297,7 @@ impl Resolver<'_> {
             ExprKind::Unit | ExprKind::None => {}
             ExprKind::Read { .. }
             | ExprKind::Replace { .. }
+            | ExprKind::Vector { .. }
             | ExprKind::HeapReserve(_)
             | ExprKind::HeapInit { .. }
             | ExprKind::HeapTake(_)

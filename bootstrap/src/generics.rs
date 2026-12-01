@@ -29,7 +29,8 @@ pub fn contains_parameter(ty: &Ty) -> bool {
             | Ty::SharedRef(t)
             | Ty::MutRef(t)
             | Ty::HeapSlot(t)
-            | Ty::Owned(t) => go(t, seen),
+            | Ty::Owned(t)
+            | Ty::Vector(t) => go(t, seen),
             _ => false,
         }
     }
@@ -135,6 +136,7 @@ fn unify(
         (Ty::Option(p, _), Ty::Option(a, _))
         | (Ty::HeapSlot(p), Ty::HeapSlot(a))
         | (Ty::Owned(p), Ty::Owned(a))
+        | (Ty::Vector(p), Ty::Vector(a))
         | (Ty::SharedRef(p), Ty::SharedRef(a) | Ty::MutRef(a))
         | (Ty::MutRef(p), Ty::MutRef(a)) => unify(p, a, map, span, weak, seen)?,
         _ => {}
@@ -355,6 +357,14 @@ fn expr_types(
         ExprKind::HeapReserve(item) => {
             *item = crate::records::substitute(item, map, context, expr.span)?;
         }
+        ExprKind::Vector { element, args, .. } => {
+            if let Some(item) = element {
+                **item = crate::records::substitute(item, map, context, expr.span)?;
+            }
+            for argument in args {
+                expr_types(argument, map, context)?;
+            }
+        }
         ExprKind::Call { types, args, .. } => {
             for ty in types {
                 *ty = crate::records::substitute(ty, map, context, Span::default())?;
@@ -504,7 +514,9 @@ impl Instances<'_> {
                     self.cleanup_type(&field.ty, span)?;
                 }
             }
-            Ty::Option(inner, _) | Ty::Owned(inner) => self.cleanup_type(inner, span)?,
+            Ty::Option(inner, _) | Ty::Owned(inner) | Ty::Vector(inner) => {
+                self.cleanup_type(inner, span)?
+            }
             _ => {}
         }
         Ok(())
@@ -514,6 +526,11 @@ impl Instances<'_> {
             self.cleanup_type(ty, expr.span)?;
         }
         match &mut expr.kind {
+            ExprKind::Vector { args, .. } => {
+                for argument in args {
+                    self.expr(argument)?;
+                }
+            }
             ExprKind::Call {
                 function,
                 types,

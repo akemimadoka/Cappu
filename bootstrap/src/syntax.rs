@@ -50,6 +50,7 @@ pub enum Ty {
     Record(Arc<RecordTy>),
     HeapSlot(Box<Ty>),
     Owned(Box<Ty>),
+    Vector(Box<Ty>),
     Option(Box<Ty>, Cases),
     Apply(String, Vec<Ty>),
 }
@@ -58,9 +59,10 @@ impl Ty {
     pub fn contains_reference(&self) -> bool {
         match self {
             Self::SharedRef(_) | Self::MutRef(_) => true,
-            Self::Option(inner, _) | Self::HeapSlot(inner) | Self::Owned(inner) => {
-                inner.contains_reference()
-            }
+            Self::Option(inner, _)
+            | Self::HeapSlot(inner)
+            | Self::Owned(inner)
+            | Self::Vector(inner) => inner.contains_reference(),
             Self::Apply(_, args) => args.iter().any(Self::contains_reference),
             // Reference-bearing records are rejected before shape expansion.
             _ => false,
@@ -75,6 +77,7 @@ impl Ty {
             Self::Option(inner, _) => Self::Option(Box::new(inner.widened()), Cases::BOTH),
             Self::HeapSlot(inner) => Self::HeapSlot(Box::new(inner.widened())),
             Self::Owned(inner) => Self::Owned(Box::new(inner.widened())),
+            Self::Vector(inner) => Self::Vector(Box::new(inner.widened())),
             _ => self.clone(),
         }
     }
@@ -91,7 +94,7 @@ impl Ty {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => true,
             Self::HeapSlot(_) => true,
-            Self::Owned(inner) => inner.droppable(),
+            Self::Owned(inner) | Self::Vector(inner) => inner.droppable(),
             Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
@@ -102,7 +105,7 @@ impl Ty {
         match self {
             Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => false,
             Self::HeapSlot(_) => false,
-            Self::Owned(inner) => inner.has_linear(),
+            Self::Owned(inner) | Self::Vector(inner) => inner.has_linear(),
             Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
@@ -119,7 +122,8 @@ impl Ty {
             (Self::MutRef(a), Self::MutRef(b)) => a.same_shape(b),
             (Self::Option(a, _), Self::Option(b, _))
             | (Self::HeapSlot(a), Self::HeapSlot(b))
-            | (Self::Owned(a), Self::Owned(b)) => a.same_shape(b),
+            | (Self::Owned(a), Self::Owned(b))
+            | (Self::Vector(a), Self::Vector(b)) => a.same_shape(b),
             (Self::Apply(a, aa), Self::Apply(b, ba)) => a == b && aa == ba,
             _ => false,
         }
@@ -177,6 +181,7 @@ impl std::fmt::Display for Ty {
             Self::Option(t, _) => write!(f, "Option<{t}>"),
             Self::HeapSlot(t) => write!(f, "HeapSlot<{t}>"),
             Self::Owned(t) => write!(f, "Owned<{t}>"),
+            Self::Vector(t) => write!(f, "Vec<{t}>"),
             Self::Apply(name, args) => {
                 write!(f, "{name}<")?;
                 for (i, arg) in args.iter().enumerate() {
@@ -492,6 +497,11 @@ pub struct Expr {
 #[derive(Clone, Debug)]
 pub enum ExprKind {
     HeapReserve(Ty),
+    Vector {
+        op: crate::vector::Op,
+        element: Option<Box<Ty>>,
+        args: Vec<Expr>,
+    },
     HeapInit {
         slot: Box<Expr>,
         value: Box<Expr>,

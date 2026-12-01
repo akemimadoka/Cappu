@@ -583,6 +583,13 @@ impl Checker<'_> {
     fn hint(&self, expr: &Expr) -> Option<Ty> {
         match &expr.kind {
             ExprKind::Unit => Some(Ty::Unit),
+            ExprKind::Vector { op, element, args } => {
+                let item = match element {
+                    Some(item) => item.as_ref().clone(),
+                    None => crate::vector::reference_item(&self.hint(args.first()?)?)?.clone(),
+                };
+                Some(op.result(&item))
+            }
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
             ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
                 Ty::HeapSlot(item) => Some(Ty::Owned(item)),
@@ -830,6 +837,59 @@ impl Checker<'_> {
             _ => Ok(None),
         }
     }
+    fn vector_operation(
+        &mut self,
+        op: crate::vector::Op,
+        element: Option<&Ty>,
+        args: &mut [Expr],
+        span: Span,
+    ) -> Result<ValueInfo, Diagnostic> {
+        use crate::vector::Op;
+        if let Some(item) = element {
+            crate::vector::validate(item, span)?;
+            return Ok(ValueInfo::new(op.result(item)));
+        }
+        let before = self.loans.len();
+        let reference_hint = self.hint(&args[0]).map(|ty| match (ty, op.exclusive()) {
+            (Ty::MutRef(inner), false) => Ty::SharedRef(inner),
+            (ty, _) => ty,
+        });
+        let owner = self.expr(&mut args[0], reference_hint.as_ref())?;
+        let item = crate::vector::reference_item(&owner.ty).ok_or_else(|| {
+            Diagnostic::error(
+                "E2001",
+                span,
+                "vector operation requires a reference to Vec",
+            )
+        })?;
+        if op.exclusive() && !matches!(owner.ty, Ty::MutRef(_)) {
+            return Err(Diagnostic::error(
+                "E2007",
+                span,
+                "changing vector length requires an exclusive reference",
+            ));
+        }
+        match op {
+            Op::TryPush => {
+                self.expr(&mut args[1], Some(item))?;
+            }
+            Op::GetCopy => {
+                if !item.copyable() {
+                    return Err(Diagnostic::error(
+                        "E2013",
+                        span,
+                        "vector indexed copy requires a Copy element type",
+                    ));
+                }
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::Len | Op::Pop => {}
+            Op::New => unreachable!("vector constructor has an explicit type"),
+        }
+        self.loans.truncate(before);
+        Ok(ValueInfo::new(op.result(item)))
+    }
+
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
         self.expr_with_cleanup(expr, expected, false)
     }
@@ -903,6 +963,9 @@ impl Checker<'_> {
             }
         }
         let value = match &mut expr.kind {
+            ExprKind::Vector { op, element, args } => {
+                self.vector_operation(*op, element.as_deref(), args, expr.span)?
+            }
             ExprKind::HeapReserve(item) => {
                 crate::heap::validate_item(item, expr.span)?;
                 ValueInfo::new(crate::heap::reserve_type(item))

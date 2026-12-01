@@ -115,7 +115,7 @@ impl Cleanup {
                 self.roots.insert(record.id, result.clone());
                 return result;
             }
-            Ty::Record(_) | Ty::HeapSlot(_) | Ty::Owned(_) => true,
+            Ty::Record(_) | Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(_) => true,
             Ty::Option(inner, _) => needs_cleanup(inner),
             _ => false,
         };
@@ -264,6 +264,20 @@ impl Emitter<'_> {
             Ty::Option(inner, _) => {
                 let call = self.drop_call(inner, "value->payload.some", "line, column");
                 writeln!(body, "if (value->tag == 1) {{ {call} }}").unwrap();
+            }
+            Ty::Vector(item) => {
+                if needs_cleanup(item) {
+                    let place = if item.has_storage() {
+                        format!("(({} *)value->data)[i]", self.types.name(item))
+                    } else {
+                        String::new()
+                    };
+                    let drop = self.drop_call(item, &place, "line, column");
+                    writeln!(body, "for (size_t i = value->len; i-- != 0;) {{ {drop} }}").unwrap();
+                }
+                body.push_str(
+                    "if (value->data) cp_heap_release(ctx, value->data, line, column);\n",
+                );
             }
             Ty::Owned(item) => {
                 if needs_cleanup(item) {

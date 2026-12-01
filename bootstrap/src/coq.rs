@@ -22,7 +22,8 @@ fn coq_ty(ty: &Ty) -> String {
     match ty {
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),
         Ty::Unit => "UnitT".to_owned(),
-        Ty::HeapSlot(_)
+        Ty::Vector(_)
+        | Ty::HeapSlot(_)
         | Ty::Owned(_)
         | Ty::Bool
         | Ty::Int(_)
@@ -47,7 +48,8 @@ struct Shapes<'a> {
 impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
-            ExprKind::HeapReserve(_)
+            ExprKind::Vector { .. }
+            | ExprKind::HeapReserve(_)
             | ExprKind::HeapInit { .. }
             | ExprKind::HeapTake(_)
             | ExprKind::HeapBorrow { .. } => {
@@ -484,7 +486,8 @@ impl Lower<'_> {
                     }
                 },
                 Task::Eval(expr, frame) => match expr.kind {
-                    ExprKind::HeapReserve(_)
+                    ExprKind::Vector { .. }
+                    | ExprKind::HeapReserve(_)
                     | ExprKind::HeapInit { .. }
                     | ExprKind::HeapTake(_)
                     | ExprKind::HeapBorrow { .. } => {
@@ -706,7 +709,7 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
-        Ty::HeapSlot(_) | Ty::Owned(_) => {
+        Ty::Vector(_) | Ty::HeapSlot(_) | Ty::Owned(_) => {
             return Err(outside(span, "heap storage is outside this projection"))
         }
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),
