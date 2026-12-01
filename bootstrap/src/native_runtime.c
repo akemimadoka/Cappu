@@ -5,6 +5,11 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <sys/stat.h>
+#endif
 
 typedef struct {
     const char *type_name;
@@ -18,6 +23,7 @@ typedef struct { size_t resource, capability; } cp_cap_event;
 typedef struct {
     const char *source;
     const char *choices;
+    const char *input_path, *output_path;
     size_t choices_used, fuel, cleanup_depth, call_depth;
     size_t heap_live, heap_budget;
     int heap_limited, trace_heap;
@@ -95,6 +101,56 @@ int cp_vec_grow(cp_context *ctx, cp_vector *vector, size_t size, size_t align,
     }
     vector->cap = capacity;
     return 1;
+}
+
+/* The runtime grants access only to the two paths passed explicitly by the caller. */
+uint8_t cp_read_input(cp_context *ctx, cp_vector *target, size_t line, size_t column) {
+    if (!ctx->input_path) return 1;
+    FILE *input = fopen(ctx->input_path, "rb");
+    if (!input) return 2;
+    cp_vector pending = {0};
+    uint8_t status = 0;
+    int byte;
+    while ((byte = fgetc(input)) != EOF) {
+        if (!cp_vec_grow(ctx, &pending, 1, 1, line, column)) {
+            status = 4;
+            break;
+        }
+        ((uint8_t *)pending.data)[pending.len++] = (uint8_t)byte;
+    }
+    if (status == 0 && ferror(input)) status = 3;
+    if (fclose(input) != 0 && status == 0) status = 3;
+    if (status == 0) {
+        if (target->data) cp_heap_release(ctx, target->data, line, column);
+        *target = pending;
+    } else if (pending.data) {
+        cp_heap_release(ctx, pending.data, line, column);
+    }
+    return status;
+}
+
+FILE *cp_create_output(const char *path) {
+#ifdef _WIN32
+    /* Some MinGW targets use an MSVCRT without the C11 fopen x mode. */
+    int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+    if (fd < 0) return NULL;
+    FILE *stream = _fdopen(fd, "wb");
+    if (!stream) _close(fd);
+    return stream;
+#else
+    return fopen(path, "wbx");
+#endif
+}
+
+uint8_t cp_write_output(cp_context *ctx, const cp_vector *source) {
+    if (!ctx->output_path) return 1;
+    FILE *output = cp_create_output(ctx->output_path);
+    if (!output) return 2;
+    uint8_t status = 0;
+    if (source->len && fwrite(source->data, 1, source->len, output) != source->len)
+        status = 3;
+    if (fclose(output) != 0) status = 3;
+    return status;
 }
 
 int cp_choice(cp_context *ctx, size_t line, size_t column) {
@@ -260,7 +316,7 @@ void cp_outcome_tail(cp_context *ctx) {
 }
 
 _Noreturn void cp_usage(const char *message) {
-    fprintf(stderr, "cappu native: %s\nUsage: program [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no]\n", message);
+    fprintf(stderr, "cappu native: %s\nUsage: program [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]\n", message);
     exit(2);
 }
 
@@ -291,6 +347,10 @@ void cp_arguments(cp_context *ctx, int argc, char **argv) {
             if (strcmp(value, "yes") == 0) ctx->trace_heap = 1;
             else if (strcmp(value, "no") == 0) ctx->trace_heap = 0;
             else cp_usage("--trace-heap accepts yes or no");
+        } else if (strcmp(argv[i], "--input") == 0) {
+            ctx->input_path = value;
+        } else if (strcmp(argv[i], "--output") == 0) {
+            ctx->output_path = value;
         } else cp_usage("unknown option");
     }
 }

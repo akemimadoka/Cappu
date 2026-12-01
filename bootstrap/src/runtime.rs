@@ -5,7 +5,12 @@ use crate::{
     syntax::*,
     Diagnostic,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::File,
+    io::{BufReader, BufWriter, Read, Write},
+    path::PathBuf,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostOp {
@@ -39,6 +44,12 @@ impl Default for Config {
 pub struct HeapOptions {
     pub budget: Option<usize>,
     pub trace: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct IoOptions {
+    pub input: Option<PathBuf>,
+    pub output: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -269,6 +280,7 @@ struct Vm<'a> {
     config: Config,
     events: &'a mut Vec<RuntimeEvent>,
     heap: HeapOptions,
+    io: IoOptions,
     heap_slots: BTreeMap<usize, ReservedSlot>,
     vectors: BTreeMap<usize, VectorState>,
     next_heap_id: usize,
@@ -593,6 +605,77 @@ impl<'a> Vm<'a> {
         Ok(())
     }
 
+    fn new_vector(&mut self, item: &Ty, span: Span) -> Result<usize, Diagnostic> {
+        let id = self.storage_id(span)?;
+        self.vectors.insert(
+            id,
+            VectorState {
+                item: item.clone(),
+                allocation: None,
+                elements: Vec::new(),
+                capacity: 0,
+            },
+        );
+        Ok(id)
+    }
+
+    fn read_input(&mut self, target: usize, item: &Ty, span: Span) -> Result<u8, Diagnostic> {
+        let Some(path) = &self.io.input else {
+            return Ok(1);
+        };
+        let Ok(file) = File::open(path) else {
+            return Ok(2);
+        };
+        let pending = self.new_vector(item, span)?;
+        let mut status = 0;
+        for byte in BufReader::new(file).bytes() {
+            let Ok(byte) = byte else {
+                status = 3;
+                break;
+            };
+            let value = Value::Integer(i128::from(byte), IntTy::U8);
+            if matches!(
+                self.vector_push(pending, value, item, span)?,
+                Value::Some(_)
+            ) {
+                status = 4;
+                break;
+            }
+        }
+        let mut buffer = self.vectors.remove(&pending).expect("input owner");
+        if status == 0 {
+            std::mem::swap(
+                self.vectors.get_mut(&target).expect("target owner"),
+                &mut buffer,
+            );
+        }
+        self.release_allocation(buffer.allocation);
+        Ok(status)
+    }
+
+    fn write_output(&self, source: &VectorState) -> u8 {
+        let Some(path) = &self.io.output else {
+            return 1;
+        };
+        let Ok(file) = File::create_new(path) else {
+            return 2;
+        };
+        let mut writer = BufWriter::new(file);
+        for value in &source.elements {
+            let Value::Integer(byte, IntTy::U8) = *value else {
+                unreachable!("checked byte vector")
+            };
+            if writer.write_all(&[byte as u8]).is_err() {
+                return 3;
+            }
+        }
+        if writer.flush().is_err() {
+            3
+        } else {
+            0
+        }
+    }
+
     fn vector_operation(
         &mut self,
         op: crate::vector::Op,
@@ -603,17 +686,7 @@ impl<'a> Vm<'a> {
     ) -> Result<Value, Diagnostic> {
         use crate::vector::Op;
         if op == Op::New {
-            let id = self.storage_id(span)?;
-            self.vectors.insert(
-                id,
-                VectorState {
-                    item: item.clone(),
-                    allocation: None,
-                    elements: Vec::new(),
-                    capacity: 0,
-                },
-            );
-            return Ok(Value::Vector(id));
+            return Ok(Value::Vector(self.new_vector(item, span)?));
         }
         let argument = (op.arity() == 2).then(|| values.pop().unwrap());
         let owner = values.pop().unwrap();
@@ -637,6 +710,14 @@ impl<'a> Vm<'a> {
             .filter(|v| v.item.same_shape(item))
             .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid vector owner"))?;
         match op {
+            Op::ReadInput => Ok(Value::Integer(
+                i128::from(self.read_input(id, item, span)?),
+                IntTy::U8,
+            )),
+            Op::WriteOutput => Ok(Value::Integer(
+                i128::from(self.write_output(vector)),
+                IntTy::U8,
+            )),
             Op::Len => Ok(Value::Integer(vector.elements.len() as i128, IntTy::Usize)),
             Op::GetCopy => {
                 let Some(Value::Integer(index, IntTy::Usize)) = argument else {
@@ -2111,6 +2192,18 @@ impl CheckedProgram {
         heap: HeapOptions,
         events: &mut Vec<RuntimeEvent>,
     ) -> Result<Outcome, Diagnostic> {
+        self.run_with_io(entry, config, heap, IoOptions::default(), events)
+    }
+
+    /// Expose explicitly configured file endpoints to byte I/O operations.
+    pub fn run_with_io(
+        &self,
+        entry: &str,
+        config: Config,
+        heap: HeapOptions,
+        io: IoOptions,
+        events: &mut Vec<RuntimeEvent>,
+    ) -> Result<Outcome, Diagnostic> {
         validate_bindings(&self.program, &config.bindings)?;
         let id = self.entry_index(entry).ok_or_else(|| {
             Diagnostic::runtime(
@@ -2133,6 +2226,7 @@ impl CheckedProgram {
             config,
             events,
             heap,
+            io,
             heap_slots: BTreeMap::new(),
             vectors: BTreeMap::new(),
             next_heap_id: 0,

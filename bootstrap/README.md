@@ -115,3 +115,5 @@ R08 [普通泛型函数](../docs/bootstrap-generics.md)已接通推断 / 显式�
 `check`、`emit-ir`、`run`、`emit-c` 与 `build` 可接收项目清单 `cappu.toml`。根包 `main` 模块提供运行入口。项目支持明确导入、公开顶层声明和封闭文件身份。类字段支持 `pub`、`pub read` 和显式或默认的 `priv`。接收者能力门控和受信原语仍待实现。[项目示例与范围](../docs/bootstrap-module-authority.md#已接通的项目入口)
 
 [R10 连续向量](../docs/bootstrap-vector.md)支持可丢弃元素的创建、可失败插入、弹出、长度和受检复制。真实扩容先申请再移交初始化前缀，失败保留旧分配并退还原值。[固定样例](examples/vector_storage.cappu)覆盖循环增长和索引。
+
+为文件程序提供 `--input path` 和 `--output path`，在程序中通过字节向量传输数据。输出独占创建，读取失败保留目标缓冲。[Stage 0 文件接口](../docs/bootstrap-vector.md#stage-0-文件字节接口)

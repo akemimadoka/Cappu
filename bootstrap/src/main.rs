@@ -2,7 +2,7 @@ use cappu_bootstrap::{
     compile, emit_call_coq, emit_coq,
     native::BuildConfig,
     project::compile_project,
-    runtime::{Config, HeapOptions, HostOp},
+    runtime::{Config, HeapOptions, HostOp, IoOptions},
     Category, Diagnostic,
 };
 use std::{
@@ -18,7 +18,7 @@ Usage: cappu check <file.cappu | cappu.toml>\n\
        cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit|observe] [--cc path] [--cc-arg arg]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
-       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no]";
+       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]";
 
 fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
     eprintln!(
@@ -64,6 +64,7 @@ fn run() -> Result<ExitCode, String> {
     let path = args.get(1).ok_or_else(|| USAGE.to_owned())?;
     let mut config = Config::default();
     let mut heap = HeapOptions::default();
+    let mut io = IoOptions::default();
     let mut entry = "main".to_owned();
     let mut native = BuildConfig::default();
     let mut output = None;
@@ -82,7 +83,9 @@ fn run() -> Result<ExitCode, String> {
         let allowed = match option.as_str() {
             "--bind" => true,
             "--entry" => command != "emit-coq",
-            "--choices" | "--fuel" | "--heap-budget" | "--trace-heap" => command == "run",
+            "--choices" | "--fuel" | "--heap-budget" | "--trace-heap" | "--input" | "--output" => {
+                command == "run"
+            }
             "-o" | "--cc" | "--cc-arg" => command == "build",
             _ => false,
         };
@@ -91,6 +94,8 @@ fn run() -> Result<ExitCode, String> {
         }
         match option.as_str() {
             "--entry" => entry = value.clone(),
+            "--input" => io.input = Some(PathBuf::from(value)),
+            "--output" => io.output = Some(PathBuf::from(value)),
             "-o" => output = Some(PathBuf::from(value)),
             "--cc" => native.cc = value.into(),
             "--cc-arg" => native.cc_args.push(value.into()),
@@ -266,7 +271,7 @@ fn run() -> Result<ExitCode, String> {
         }
         "run" => {
             let mut events = Vec::new();
-            let result = program.run_with_events(&entry, config, heap, &mut events);
+            let result = program.run_with_io(&entry, config, heap, io, &mut events);
             for event in events {
                 eprintln!("{event}");
             }

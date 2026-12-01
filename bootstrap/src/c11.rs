@@ -358,6 +358,10 @@ impl Emitter<'_> {
         let item = crate::vector::reference_item(args[0].checked_ty.as_ref().unwrap()).unwrap();
         let location = format!("{}, {}", span.line, span.column);
         match op {
+            Op::ReadInput => {
+                Some(self.temporary(ty, &format!("cp_read_input(ctx, {owner}, {location})")))
+            }
+            Op::WriteOutput => Some(self.temporary(ty, &format!("cp_write_output(ctx, {owner})"))),
             Op::Len => Some(self.temporary(ty, &format!("{owner}->len"))),
             Op::GetCopy => {
                 let index = self.expression(&args[1]).unwrap();

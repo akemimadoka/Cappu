@@ -883,6 +883,15 @@ impl Checker<'_> {
                 }
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
             }
+            Op::ReadInput | Op::WriteOutput => {
+                if *item != Ty::Int(IntTy::U8) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "file byte I/O requires Vec<u8>",
+                    ));
+                }
+            }
             Op::Len | Op::Pop => {}
             Op::New => unreachable!("vector constructor has an explicit type"),
         }

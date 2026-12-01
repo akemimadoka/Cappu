@@ -12,6 +12,8 @@ pub enum Op {
     Pop,
     Len,
     GetCopy,
+    ReadInput,
+    WriteOutput,
 }
 
 impl Op {
@@ -22,6 +24,8 @@ impl Op {
             "vec_pop" => Some(Self::Pop),
             "vec_len" => Some(Self::Len),
             "vec_get_copy" => Some(Self::GetCopy),
+            "io_read_input" => Some(Self::ReadInput),
+            "io_write_output" => Some(Self::WriteOutput),
             _ => None,
         }
     }
@@ -33,6 +37,8 @@ impl Op {
             Self::Pop => "vec_pop",
             Self::Len => "vec_len",
             Self::GetCopy => "vec_get_copy",
+            Self::ReadInput => "io_read_input",
+            Self::WriteOutput => "io_write_output",
         }
     }
 
@@ -40,12 +46,12 @@ impl Op {
         match self {
             Self::New => 0,
             Self::TryPush | Self::GetCopy => 2,
-            Self::Pop | Self::Len => 1,
+            Self::Pop | Self::Len | Self::ReadInput | Self::WriteOutput => 1,
         }
     }
 
     pub fn exclusive(self) -> bool {
-        matches!(self, Self::TryPush | Self::Pop)
+        matches!(self, Self::TryPush | Self::Pop | Self::ReadInput)
     }
 
     pub fn result(self, item: &Ty) -> Ty {
@@ -54,6 +60,7 @@ impl Op {
             Self::TryPush | Self::Pop => Ty::Option(Box::new(item.clone()), Cases::BOTH),
             Self::Len => Ty::Int(IntTy::Usize),
             Self::GetCopy => item.clone(),
+            Self::ReadInput | Self::WriteOutput => Ty::Int(IntTy::U8),
         }
     }
 }
