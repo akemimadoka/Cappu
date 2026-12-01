@@ -9,7 +9,7 @@ import shutil
 
 
 COMPILER_MANIFEST = Path(__file__).resolve().with_name("cappu.toml")
-FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "f0-components.json"
+FIXTURES_DIR = COMPILER_MANIFEST.parent / "fixtures"
 REQUIRED = {"lexer": {"C01", "C02", "C03", "C04"}, "parser": {"C05", "C06", "C07", "C08"}}
 REQUIRED["parser"].update(f"C{i:02d}" for i in range(79, 87))
 REQUIRED["binding"] = {f"C{i:02d}" for i in range(22, 79)}
@@ -33,20 +33,59 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def fixtures(component="lexer"):
-    data = json.loads(FIXTURES.read_text(encoding="utf-8"))
-    if data["schema"] != 1 or data["implementation_status"].get(component) != "active":
+def manifest_path(component):
+    return FIXTURES_DIR / f"{component}.json"
+
+
+def all_manifests():
+    if not FIXTURES_DIR.is_dir():
+        return {}
+    return {path.stem: path for path in sorted(FIXTURES_DIR.glob("*.json"))}
+
+
+def _load_manifest(component, path):
+    if not path.is_file():
+        raise LexerFailure("manifest_error", f"missing fixture manifest for {component}: {path}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise LexerFailure("manifest_error", f"unreadable fixture manifest {path}: {error}") from error
+    if (
+        not isinstance(data, dict)
+        or data.get("schema") != 1
+        or data.get("component") != component
+        or data.get("status") != "active"
+        or not isinstance(data.get("cases"), list)
+    ):
         raise LexerFailure("manifest_error", f"the fixed {component} gate requires an active schema-1 manifest")
+    return data["cases"]
+
+
+def fixtures(component="lexer", *, required=None):
+    cases = _load_manifest(component, manifest_path(component))
     seen = set()
-    cases = []
-    for case in data["cases"]:
+    for case in cases:
+        if not isinstance(case, dict) or "id" not in case or "component" not in case:
+            raise LexerFailure("manifest_error", f"malformed F0 fixture in {component}.json")
         name = case["id"]
-        if not re.fullmatch(r"C[0-9]{2,}", name) or name in seen:
+        if not isinstance(name, str) or not re.fullmatch(r"C[0-9]{2,}", name) or name in seen:
             raise LexerFailure("manifest_error", f"invalid or duplicate F0 fixture {name}")
+        if case["component"] != component:
+            raise LexerFailure("manifest_error", f"fixture {name} in {component}.json has component {case['component']}")
         seen.add(name)
-        if case["component"] == component:
-            cases.append(case)
-    missing = REQUIRED[component].difference(case["id"] for case in cases)
+    for other_component, other_path in all_manifests().items():
+        if other_component == component:
+            continue
+        other_cases = _load_manifest(other_component, other_path)
+        for case in other_cases:
+            if not isinstance(case, dict) or "id" not in case:
+                raise LexerFailure("manifest_error", f"malformed F0 fixture in {other_component}.json")
+            name = case["id"]
+            if not isinstance(name, str) or not re.fullmatch(r"C[0-9]{2,}", name) or name in seen:
+                raise LexerFailure("manifest_error", f"invalid or duplicate F0 fixture {name}")
+            seen.add(name)
+    mandatory = REQUIRED.get(component, set()) if required is None else set(required)
+    missing = mandatory.difference(case["id"] for case in cases)
     if missing:
         raise LexerFailure("manifest_error", f"missing mandatory {component} fixtures: {sorted(missing)}")
     return cases
@@ -177,8 +216,8 @@ def accept(recorder, binary, cc):
                             check_output)
 
 
-def accept_component(recorder, binary, cc, component, make_driver, check):
-    cases = fixtures(component)
+def accept_component(recorder, binary, cc, component, make_driver, check, *, required=None):
+    cases = fixtures(component, required=required)
     recorder.run([binary, "check", COMPILER_MANIFEST], kind="decision_mismatch")
     records = []
     for case in cases:

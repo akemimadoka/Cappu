@@ -2,10 +2,14 @@
 
 No gate is optional. Missing tools and timeouts mean incomplete verification.
 Each run uses a new artifact directory; previously built files cannot pass it.
+All acceptance gates are registered in GATES; adding a new gate requires adding
+one entry there.
 """
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
+import importlib
 import json
 import os
 from pathlib import Path
@@ -14,14 +18,17 @@ import shutil
 import subprocess
 import sys
 import time
+from typing import Callable
 import uuid
 
-from compiler import verify_binding, verify_driver, verify_lexer, verify_parser, verify_typed
+from formal.verify import coq_environment
 
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "bootstrap" / "acceptance.json"
 M1_MANIFEST = ROOT / "bootstrap" / "m1-cases.json"
+VALID_LANES = ("a", "b", "c")
+KNOWN_TOOLS = ("cargo", "rustc", "coqc", "coqchk", "cc")
 
 
 class Failure(Exception):
@@ -138,21 +145,248 @@ def native_acceptance(recorder, binary, cc):
     return records
 
 
+@dataclass
+class GateContext:
+    recorder: Recorder
+    report: dict
+    binary: Path
+    cc: str
+    root: Path = ROOT
+
+
+@dataclass(frozen=True)
+class Gate:
+    name: str
+    run: Callable[[GateContext], None]
+    dependencies: tuple[str, ...] = ()
+    lanes: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
+    description: str = ""
+
+
+def _command_gate(name, command, *, dependencies=(), lanes=(), tools=(),
+                  kind="gate_failure", on_pass=None, description=""):
+    def run(ctx):
+        resolved = command(ctx) if callable(command) else command
+        ctx.recorder.run(resolved, kind=kind)
+        if on_pass is not None:
+            on_pass(ctx)
+
+    return Gate(name=name, run=run, dependencies=tuple(dependencies),
+                lanes=tuple(lanes), tools=tuple(tools), description=description)
+
+
+def _f0_gate(name, module_name, report_key, *, fixture_component=None,
+             dependencies=("release",), lanes=("a",), tools=("cc",), description=""):
+    def run(ctx):
+        if fixture_component is not None:
+            verify_lexer = importlib.import_module("compiler.verify_lexer")
+            manifests = ctx.report.setdefault("f0_manifest_sha256", {})
+            manifests[fixture_component] = digest(verify_lexer.manifest_path(fixture_component))
+        module = importlib.import_module(module_name)
+        ctx.report[report_key] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+    return Gate(name=name, run=run, dependencies=tuple(dependencies),
+                lanes=tuple(lanes), tools=tuple(tools), description=description)
+
+
+def _record_compiler_sha256(ctx):
+    ctx.report["compiler_sha256"] = digest(ctx.binary)
+
+
+def _run_native_fixtures(ctx):
+    ctx.report["native"] = native_acceptance(ctx.recorder, ctx.binary, ctx.cc)
+
+
+# Single registry of all acceptance gates. Adding a gate only adds one entry here.
+GATES = (
+    _command_gate(
+        "verifier-tests",
+        [sys.executable, "-m", "unittest", "discover", "-s", "tools/tests"],
+        lanes=("c",),
+        tools=("coqc", "coqchk"),
+        description="Acceptance driver failure-path and Coq assumption audit tests",
+    ),
+    _command_gate(
+        "rust-format",
+        ["cargo", "fmt", "--all", "--", "--check"],
+        lanes=("b",),
+        tools=("cargo", "rustc"),
+        description="Rust formatting check for stage 0",
+    ),
+    _command_gate(
+        "rust-clippy",
+        ["cargo", "clippy", "--workspace", "--all-targets", "--offline", "--", "-D", "warnings"],
+        lanes=("b",),
+        tools=("cargo", "rustc"),
+        description="Strict Clippy lint check for stage 0",
+    ),
+    _command_gate(
+        "rust-tests",
+        ["cargo", "test", "--workspace", "--offline"],
+        lanes=("b",),
+        tools=("cargo", "rustc"),
+        description="Stage 0 Rust unit and integration tests",
+    ),
+    _command_gate(
+        "release",
+        ["cargo", "build", "--release", "--offline"],
+        lanes=("a", "b", "c"),
+        tools=("cargo", "rustc"),
+        on_pass=_record_compiler_sha256,
+        description="Stage 0 release compiler build",
+    ),
+    Gate(
+        name="native-fixtures",
+        run=_run_native_fixtures,
+        dependencies=("release",),
+        lanes=("b",),
+        tools=("cc",),
+        description="M0 and M1 bootstrap interpreter vs standalone native acceptance",
+    ),
+    _f0_gate(
+        "f0-lexer",
+        "compiler.verify_lexer",
+        "f0_lexer",
+        fixture_component="lexer",
+        description="F0 Cappu lexer component acceptance",
+    ),
+    _f0_gate(
+        "f0-parser",
+        "compiler.verify_parser",
+        "f0_parser",
+        fixture_component="parser",
+        description="F0 Cappu parser component acceptance",
+    ),
+    _f0_gate(
+        "f0-binding",
+        "compiler.verify_binding",
+        "f0_binding",
+        fixture_component="binding",
+        description="F0 Cappu name and signature binding acceptance",
+    ),
+    _f0_gate(
+        "f0-typed",
+        "compiler.verify_typed",
+        "f0_typed",
+        fixture_component="typed",
+        description="F0 Cappu scalar typed IR acceptance",
+    ),
+    _f0_gate(
+        "f0-driver",
+        "compiler.verify_driver",
+        "f0_driver",
+        fixture_component="parser",
+        description="F0 Cappu standalone file driver acceptance",
+    ),
+    _command_gate(
+        "coq-projection",
+        lambda ctx: [sys.executable, "formal/verify_bootstrap.py", "--cappu", ctx.binary],
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("coqc", "coqchk"),
+        kind="proof_failure",
+        description="Rust-to-Coq P1 projection and R06 direct-call proof bridge",
+    ),
+    _command_gate(
+        "coq-core",
+        [sys.executable, "formal/verify.py"],
+        lanes=("c",),
+        tools=("coqc", "coqchk"),
+        kind="proof_failure",
+        description="Full ResourceCore Coq proofs and closed-context coqchk audit",
+    ),
+)
+
+
+def validate_registry(gates=GATES):
+    if not gates:
+        raise Failure("registry_error", "gate registry must not be empty")
+    seen = set()
+    for gate in gates:
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", gate.name) or gate.name in seen:
+            raise Failure("registry_error", f"invalid or duplicate gate name: {gate.name}")
+        unknown_deps = [dep for dep in gate.dependencies if dep not in seen]
+        if unknown_deps:
+            raise Failure("registry_error",
+                          f"gate {gate.name} depends on unknown or later gates: {unknown_deps}")
+        unknown_lanes = [lane for lane in gate.lanes if lane not in VALID_LANES]
+        if unknown_lanes:
+            raise Failure("registry_error", f"gate {gate.name} has unknown lanes: {unknown_lanes}")
+        unknown_tools = [tool for tool in gate.tools if tool not in KNOWN_TOOLS]
+        if unknown_tools:
+            raise Failure("registry_error", f"gate {gate.name} has unknown tools: {unknown_tools}")
+        seen.add(gate.name)
+    return gates
+
+
+def resolve_gates(*, names=(), lanes=(), gates=GATES):
+    validate_registry(gates)
+    if not names and not lanes:
+        return list(gates)
+    by_name = {gate.name: gate for gate in gates}
+    normalized_lanes = []
+    for lane in lanes:
+        key = lane.lower()
+        if key not in VALID_LANES:
+            raise ValueError(f"unknown lane {lane!r}; expected one of {list(VALID_LANES)}")
+        normalized_lanes.append(key)
+    unknown_names = [name for name in names if name not in by_name]
+    if unknown_names:
+        raise ValueError(f"unknown gates: {unknown_names}")
+    selected = set(names)
+    for gate in gates:
+        if any(lane in gate.lanes for lane in normalized_lanes):
+            selected.add(gate.name)
+    if not selected:
+        raise ValueError("no gates matched the requested selection")
+    queue = list(selected)
+    while queue:
+        current = queue.pop()
+        for dep in by_name[current].dependencies:
+            if dep not in selected:
+                selected.add(dep)
+                queue.append(dep)
+    return [gate for gate in gates if gate.name in selected]
+
+
+def required_tools(selected_gates, cc):
+    needed = {tool for gate in selected_gates for tool in gate.tools}
+    ordered = [tool for tool in KNOWN_TOOLS if tool in needed]
+    return [cc if tool == "cc" else tool for tool in ordered]
+
+
+def format_gates(gates=GATES):
+    validate_registry(gates)
+    lines = []
+    for index, gate in enumerate(gates, start=1):
+        lanes = ",".join(lane.upper() for lane in gate.lanes) or "-"
+        deps = ",".join(gate.dependencies) or "-"
+        lines.append(f"{index:2d}. {gate.name:<16} lanes={lanes:<7} deps={deps:<10} {gate.description}")
+    return "\n".join(lines)
+
+
 def overall(stages):
     if any(stage["status"] == "failed" for stage in stages):
         return "failed"
     return "passed" if stages and all(stage["status"] == "passed" for stage in stages) else "incomplete"
 
 
-def verify(directory, timeout=600):
+def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, selection=None):
     recorder = Recorder(directory, timeout)
     cc = os.environ.get("CC", "gcc" if os.name == "nt" else "cc")
     report = {"schema": 1, "started_utc": datetime.now(timezone.utc).isoformat(),
               "status": "incomplete", "manifest_sha256": digest(MANIFEST),
               "m1_manifest_sha256": digest(M1_MANIFEST),
               "stages": [], "commands": recorder.commands}
+    if not complete_acceptance:
+        report["mode"] = "quick"
+        report["complete_acceptance"] = False
+        if selection is not None:
+            report["selection"] = selection
     try:
-        tools = ["cargo", "rustc", "coqc", "coqchk", cc]
+        selected = list(validate_registry(gates))
+        tools = required_tools(selected, cc)
         missing = [tool for tool in tools if shutil.which(tool) is None]
         if missing:
             raise Failure("tool_missing", f"missing tools: {missing}", incomplete=True)
@@ -163,63 +397,35 @@ def verify(directory, timeout=600):
             paths = recorder.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0")
             report["inputs"] = {name: digest(ROOT / name) for name in paths
                                 if name and (ROOT / name).is_file()}
-        report["versions"] = {
-            "rustc": recorder.run(["rustc", "--version"]).strip(),
-            "cc": recorder.run([cc, "--version"]).splitlines()[0],
-            "coqc": recorder.run(["coqc", "--version"]).strip(),
-        }
+        versions = {}
+        if "rustc" in report["tools"]:
+            versions["rustc"] = recorder.run(["rustc", "--version"]).strip()
+        if cc in report["tools"]:
+            versions["cc"] = recorder.run([cc, "--version"]).splitlines()[0]
+        if "coqc" in report["tools"]:
+            versions["coqc"] = recorder.run(["coqc", "--version"], env=coq_environment(ROOT)).strip()
+        report["versions"] = versions
         binary = ROOT / "build/stage0/release" / ("cappu.exe" if os.name == "nt" else "cappu")
-        stages = [
-            ("verifier-tests", [sys.executable, "-m", "unittest", "discover", "-s", "tools/tests"], ()),
-            ("rust-format", ["cargo", "fmt", "--all", "--", "--check"], ()),
-            ("rust-clippy", ["cargo", "clippy", "--workspace", "--all-targets", "--offline", "--", "-D", "warnings"], ()),
-            ("rust-tests", ["cargo", "test", "--workspace", "--offline"], ()),
-            ("release", ["cargo", "build", "--release", "--offline"], ()),
-            ("native-fixtures", None, ("release",)),
-            ("f0-lexer", None, ("release",)),
-            ("f0-parser", None, ("release",)),
-            ("f0-binding", None, ("release",)),
-            ("f0-typed", None, ("release",)),
-            ("f0-driver", None, ("release",)),
-            ("coq-projection", [sys.executable, "formal/verify_bootstrap.py", "--cappu", binary], ("release",)),
-            ("coq-core", [sys.executable, "formal/verify.py"], ()),
-        ]
+        context = GateContext(recorder=recorder, report=report, binary=binary, cc=cc, root=ROOT)
         passed = set()
-        for name, command, dependencies in stages:
-            item = {"name": name, "status": "incomplete"}
+        for gate in selected:
+            item = {"name": gate.name, "status": "incomplete"}
             report["stages"].append(item)
-            if not set(dependencies) <= passed:
-                item.update(kind="dependency_not_passed", error=str(dependencies))
+            if not set(gate.dependencies) <= passed:
+                item.update(kind="dependency_not_passed", error=str(gate.dependencies))
                 continue
-            print(f"Checking {name}", flush=True)
+            print(f"Checking {gate.name}", flush=True)
             try:
-                if name == "f0-lexer":
-                    report["f0_manifest_sha256"] = digest(verify_lexer.FIXTURES)
-                    report["f0_lexer"] = verify_lexer.accept(recorder, binary, cc)
-                elif name == "f0-parser":
-                    report["f0_parser"] = verify_parser.accept(recorder, binary, cc)
-                elif name == "f0-binding":
-                    report["f0_binding"] = verify_binding.accept(recorder, binary, cc)
-                elif name == "f0-typed":
-                    report["f0_typed"] = verify_typed.accept(recorder, binary, cc)
-                elif name == "f0-driver":
-                    report["f0_driver"] = verify_driver.accept(recorder, binary, cc)
-                elif command is None:
-                    report["native"] = native_acceptance(recorder, binary, cc)
-                else:
-                    recorder.run(command, kind="proof_failure" if name.startswith("coq-") else "gate_failure")
-                if name == "release":
-                    report["compiler_sha256"] = digest(binary)
+                gate.run(context)
                 item["status"] = "passed"
-                passed.add(name)
+                passed.add(gate.name)
             except Failure as error:
                 item.update(status="incomplete" if error.incomplete else "failed",
                             kind=error.kind, error=str(error))
-            except verify_lexer.LexerFailure as error:
-                item.update(status="failed", kind=error.kind, error=str(error))
             except (OSError, ValueError, KeyError, TypeError) as error:
-                item.update(status="failed", kind="verification_error", error=str(error))
-            print(f"{name}: {item['status']}", flush=True)
+                kind = error.kind if isinstance(getattr(error, "kind", None), str) else "verification_error"
+                item.update(status="failed", kind=kind, error=str(error))
+            print(f"{gate.name}: {item['status']}", flush=True)
         report["status"] = overall(report["stages"])
         changed = [name for name, before in report.get("inputs", {}).items()
                    if not (ROOT / name).is_file() or digest(ROOT / name) != before]
@@ -235,11 +441,19 @@ def verify(directory, timeout=600):
     return report
 
 
+def verify(directory, timeout=600):
+    return run_gates(directory, timeout=timeout, gates=GATES, complete_acceptance=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="new, nonexistent evidence directory")
     parser.add_argument("--timeout", type=float, default=600, help="per-command timeout in seconds")
+    parser.add_argument("--list", action="store_true", help="list registered acceptance gates and exit")
     args = parser.parse_args()
+    if args.list:
+        print(format_gates())
+        return 0
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     directory = args.output or ROOT / "build/verification" / uuid.uuid4().hex

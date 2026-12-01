@@ -49,7 +49,7 @@ Source 拥有字节，Token 保存文件 ID 与字节范围；标识符和错误
 
 ## 固定输入与验收状态
 
-[组件输入清单](../../compiler/fixtures/f0-components.json)保留手写的结构、裁决及运行预期。C01–C04、C09–C13、C19–C20 由词法门槛执行，C05–C08、C14–C18、C21、C79–C86 由解析门槛执行。C22–C78 由名称绑定门槛执行，C87–C133 由类型化 IR 门槛执行。输入均为组件的外部源码。
+组件输入清单按组件拆分在 [compiler/fixtures/](../../compiler/fixtures/)（[lexer.json](../../compiler/fixtures/lexer.json)、[parser.json](../../compiler/fixtures/parser.json)、[binding.json](../../compiler/fixtures/binding.json)、[typed.json](../../compiler/fixtures/typed.json)），保留手写的结构、裁决及运行预期。C01–C04、C09–C13、C19–C20 由词法门槛执行，C05–C08、C14–C18、C21、C79–C86 由解析门槛执行。C22–C78 由名称绑定门槛执行，C87–C133 由类型化 IR 门槛执行。输入均为组件的外部源码。
 
 | 验收 | 固定内容与通过条件 |
 | --- | --- |

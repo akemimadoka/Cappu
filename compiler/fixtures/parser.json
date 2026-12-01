@@ -1,0 +1,406 @@
+{
+  "schema": 1,
+  "component": "parser",
+  "status": "active",
+  "scope": "External source input for the Cappu compiler parser component.",
+  "cases": [
+    {
+      "id": "C05",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 1 + 2 * 3; }",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "binary": "+",
+                  "left": {
+                    "integer": 1
+                  },
+                  "right": {
+                    "binary": "*",
+                    "left": {
+                      "integer": 2
+                    },
+                    "right": {
+                      "integer": 3
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C06",
+      "component": "parser",
+      "source": "fn sum(a: i32, b: i32) -> i32 { return a + b; }\nfn main() -> i32 { return sum((1 + 2), 3); }",
+      "expected": {
+        "functions": [
+          {
+            "name": "sum",
+            "params": [
+              {
+                "name": "a",
+                "type": "i32"
+              },
+              {
+                "name": "b",
+                "type": "i32"
+              }
+            ],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "binary": "+",
+                  "left": {
+                    "name": "a"
+                  },
+                  "right": {
+                    "name": "b"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "call": "sum",
+                  "args": [
+                    {
+                      "binary": "+",
+                      "left": {
+                        "integer": 1
+                      },
+                      "right": {
+                        "integer": 2
+                      }
+                    },
+                    {
+                      "integer": 3
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C07",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 1 + ; }",
+      "expected": {
+        "diagnostic": "expected_expression",
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C08",
+      "component": "parser",
+      "source": "fn main() {} 0",
+      "expected": {
+        "diagnostic": "expected_declaration",
+        "byte_offset": 13
+      }
+    },
+    {
+      "id": "C14",
+      "component": "parser",
+      "source": "fn main(x: i32) -> i32 { { return f(g(), (x + 1) * 2) - 3 - 4; } }",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [
+              {
+                "name": "x",
+                "type": "i32"
+              }
+            ],
+            "result": "i32",
+            "body": [
+              {
+                "block": [
+                  {
+                    "return": {
+                      "binary": "-",
+                      "left": {
+                        "binary": "-",
+                        "left": {
+                          "call": "f",
+                          "args": [
+                            {
+                              "call": "g",
+                              "args": []
+                            },
+                            {
+                              "binary": "*",
+                              "left": {
+                                "binary": "+",
+                                "left": {
+                                  "name": "x"
+                                },
+                                "right": {
+                                  "integer": 1
+                                }
+                              },
+                              "right": {
+                                "integer": 2
+                              }
+                            }
+                          ]
+                        },
+                        "right": {
+                          "integer": 3
+                        }
+                      },
+                      "right": {
+                        "integer": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C15",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 9 + f(1 +); }",
+      "expected": {
+        "diagnostic": "expected_expression",
+        "byte_offset": 35
+      }
+    },
+    {
+      "id": "C16",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 2147483648; }",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "integer": 2147483648
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C17",
+      "component": "parser",
+      "source": "",
+      "expected": {
+        "functions": []
+      }
+    },
+    {
+      "id": "C18",
+      "component": "parser",
+      "source": "fn a() {}",
+      "heap_budget": 9,
+      "expected": {
+        "diagnostic": "storage_exhausted",
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C21",
+      "component": "parser",
+      "source": "fn a(){\u000b}",
+      "expected": {
+        "diagnostic": "unexpected_byte",
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C79",
+      "component": "parser",
+      "source": "fn f()->u32{return 2147483648;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "u32",
+            "body": [
+              {
+                "return": {
+                  "integer": 2147483648
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C80",
+      "component": "parser",
+      "source": "fn f()->usize{return 4294967296;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 4294967296
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C81",
+      "component": "parser",
+      "source": "fn f()->usize{return 18446744073709551616;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 18446744073709551616
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C82",
+      "component": "parser",
+      "source": "fn f()->usize{return 18446744073709551615;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 18446744073709551615
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C83",
+      "component": "parser",
+      "source": "fn f()->u32{return 0000000004294967295;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "u32",
+            "body": [
+              {
+                "return": {
+                  "integer": 4294967295
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C84",
+      "component": "parser",
+      "source": "fn f()->i32{return 000000;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "integer": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C85",
+      "component": "parser",
+      "source": "fn f()->u32{return 12abc;}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 21
+      }
+    },
+    {
+      "id": "C86",
+      "component": "parser",
+      "source": "fn f()->usize{return 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

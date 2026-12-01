@@ -1,4 +1,6 @@
 """Failure paths for the acceptance driver: never turn missing evidence green."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -8,6 +10,7 @@ from unittest.mock import Mock, patch
 
 import verify
 from compiler import verify_binding, verify_driver, verify_lexer, verify_parser, verify_typed
+from tools import quick_check
 
 
 class EvidenceTests(unittest.TestCase):
@@ -88,16 +91,129 @@ class EvidenceTests(unittest.TestCase):
 
     def test_f0_lexer_gate_rejects_missing_required_inputs(self):
         fixtures = {
-            "schema": 1, "implementation_status": {"lexer": "active"},
+            "schema": 1, "component": "lexer", "status": "active",
             "cases": [{"id": "C01", "component": "lexer"}],
         }
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "lexer.json"
-            path.write_text(json.dumps(fixtures), encoding="utf-8")
-            with patch.object(verify_lexer, "FIXTURES", path):
+            root = Path(tmp)
+            (root / "lexer.json").write_text(json.dumps(fixtures), encoding="utf-8")
+            with patch.object(verify_lexer, "FIXTURES_DIR", root):
                 with self.assertRaises(verify_lexer.LexerFailure) as raised:
-                    verify_lexer.fixtures()
+                    verify_lexer.fixtures("lexer")
         self.assertEqual(raised.exception.kind, "manifest_error")
+
+    def test_f0_fixtures_reject_cross_manifest_duplicate_ids(self):
+        lexer = {
+            "schema": 1, "component": "lexer", "status": "active",
+            "cases": [{"id": cid, "component": "lexer"} for cid in sorted(verify_lexer.REQUIRED["lexer"])],
+        }
+        parser = {
+            "schema": 1, "component": "parser", "status": "active",
+            "cases": [{"id": "C01", "component": "parser"}],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "lexer.json").write_text(json.dumps(lexer), encoding="utf-8")
+            (root / "parser.json").write_text(json.dumps(parser), encoding="utf-8")
+            with patch.object(verify_lexer, "FIXTURES_DIR", root):
+                with self.assertRaises(verify_lexer.LexerFailure) as raised:
+                    verify_lexer.fixtures("lexer")
+        self.assertEqual(raised.exception.kind, "manifest_error")
+        self.assertIn("duplicate", str(raised.exception))
+
+    def test_f0_fixtures_reject_mismatched_component_entry(self):
+        lexer = {
+            "schema": 1, "component": "lexer", "status": "active",
+            "cases": [{"id": "C01", "component": "parser"}],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "lexer.json").write_text(json.dumps(lexer), encoding="utf-8")
+            with patch.object(verify_lexer, "FIXTURES_DIR", root):
+                with self.assertRaises(verify_lexer.LexerFailure) as raised:
+                    verify_lexer.fixtures("lexer")
+        self.assertEqual(raised.exception.kind, "manifest_error")
+
+    def test_f0_split_manifests_load_all_components_without_duplicates(self):
+        counts = {comp: len(verify_lexer.fixtures(comp)) for comp in ("lexer", "parser", "binding", "typed")}
+        self.assertEqual(counts, {"lexer": 11, "parser": 18, "binding": 57, "typed": 47})
+
+    def test_gate_registry_validation_rejects_invalid_definitions(self):
+        noop = lambda ctx: None
+        bad_registries = [
+            (),
+            (verify.Gate("dup", noop), verify.Gate("dup", noop)),
+            (verify.Gate("child", noop, dependencies=("later",)), verify.Gate("later", noop)),
+            (verify.Gate("bad-lane", noop, lanes=("z",)),),
+            (verify.Gate("bad-tool", noop, tools=("llvm",)),),
+        ]
+        for registry in bad_registries:
+            with self.subTest(registry=registry):
+                with self.assertRaises(verify.Failure) as raised:
+                    verify.validate_registry(registry)
+                self.assertEqual(raised.exception.kind, "registry_error")
+
+    def test_resolve_gates_pulls_dependencies_in_canonical_order(self):
+        self.assertEqual(
+            [g.name for g in verify.resolve_gates(names=("f0-typed",))],
+            ["release", "f0-typed"],
+        )
+        self.assertEqual(
+            [g.name for g in verify.resolve_gates(lanes=("a",))],
+            ["release", "f0-lexer", "f0-parser", "f0-binding", "f0-typed", "f0-driver"],
+        )
+        self.assertEqual(
+            [g.name for g in verify.resolve_gates(lanes=("b",))],
+            ["rust-format", "rust-clippy", "rust-tests", "release", "native-fixtures"],
+        )
+        self.assertEqual(
+            [g.name for g in verify.resolve_gates(lanes=("c",))],
+            ["verifier-tests", "release", "coq-projection", "coq-core"],
+        )
+        with self.assertRaises(ValueError):
+            verify.resolve_gates(lanes=("z",))
+        with self.assertRaises(ValueError):
+            verify.resolve_gates(names=("nonexistent-gate",))
+
+    def test_quick_check_marks_report_partial_and_scopes_required_tools(self):
+        ran = []
+        fake_gate = verify.Gate(
+            name="toy-rust",
+            run=lambda ctx: ran.append(ctx.binary.name),
+            lanes=("b",),
+            tools=("cargo",),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "quick"
+            fake_which = lambda tool: f"/bin/{tool}" if tool in {"cargo", "git"} else None
+            with patch("verify.shutil.which", side_effect=fake_which), contextlib.redirect_stdout(io.StringIO()):
+                report = verify.run_gates(
+                    output,
+                    gates=(fake_gate,),
+                    complete_acceptance=False,
+                    selection={"lanes": ["b"], "gates": [], "resolved": ["toy-rust"]},
+                )
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["mode"], "quick")
+            self.assertFalse(report["complete_acceptance"])
+            self.assertEqual(report["selection"]["resolved"], ["toy-rust"])
+            self.assertEqual(len(ran), 1)
+
+            missing_output = Path(tmp) / "quick-missing"
+            with patch("verify.shutil.which", return_value=None), contextlib.redirect_stdout(io.StringIO()):
+                missing_report = verify.run_gates(
+                    missing_output,
+                    gates=(fake_gate,),
+                    complete_acceptance=False,
+                )
+            self.assertEqual(missing_report["status"], "incomplete")
+            self.assertEqual(missing_report["kind"], "tool_missing")
+            self.assertFalse(missing_report["complete_acceptance"])
+
+    def test_quick_check_cli_requires_lane_or_gate(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exited:
+            quick_check.main([])
+        self.assertEqual(exited.exception.code, 2)
 
     def test_f0_lexer_checks_observed_byte_spans_and_unicode_columns(self):
         case = {"id": "C03", "expected": {

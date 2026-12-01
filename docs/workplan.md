@@ -75,7 +75,7 @@
 
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
-| C0 | **降低冲突的基础设施**：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令；可选的 CI | — | M |
+| C0 | **降低冲突的基础设施**（已完成，`gemini/C0-gate-registry`）：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令 `tools/quick_check.py`；可选的 CI 留待确认目标 Coq 8.20 运行环境后补充 | — | M |
 | C1 | R06 扩展：Coq 调用层支持聚合 / 可选摘要路由，扩展 `coq_calls.rs` 导出器 | — | L–XL |
 | C2 | R09 表示关系：逻辑 Option（TOptional）与显式标签加 union 存储的对应证明 | — | L |
 | C3 | L21 / R10 固定存储的可观察点语义（`guard_flow`） | — | XL |
