@@ -994,6 +994,51 @@ fn affine_library_variants_can_replace_values_with_different_cases() {
 }
 
 #[test]
+fn library_option_cases_join_across_branches_and_loop_backedges() {
+    let dependency = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../stdlib/cappu.toml")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let root = project(&[
+        (
+            "cappu.toml",
+            &format!("[modules]\nmain='main.cappu'\n[dependencies]\nstd='{dependency}'"),
+        ),
+        (
+            "main.cappu",
+            r"
+            import std::option as option;
+            fn count(flag:bool,n:i32)->i32 {
+                let mut value=option::none::<Vec<u8>>();
+                if flag {value=option::some(vec_new::<u8>());}
+                let mut i=0;
+                while i<n {
+                    let mut items=vec_new::<u8>();
+                    let _=vec_try_push(&mut items,i as u8);
+                    value=option::some(items);
+                    i=i+1;
+                }
+                match value {
+                    Some(items)=>{return vec_len(&items) as i32;},
+                    None=>{return 7;},
+                }
+            }
+            fn main()->i32 {
+                return count(false,0)+count(true,0)+count(false,3)+count(true,3);
+            }
+            ",
+        ),
+    ]);
+    let (vm, native) = traced_project(&root.join("cappu.toml"));
+    assert!(
+        vm.status.success() && native.status.success(),
+        "{vm:?} {native:?}"
+    );
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":9"#));
+    assert_eq!(heap_trace(&vm), heap_trace(&native));
+}
+
+#[test]
 fn cleanup_uses_the_old_tag_after_replace_and_the_new_tag_at_scope_exit() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tagged_cleanup/cappu.toml");
     let (vm, native) = traced_project(&manifest);

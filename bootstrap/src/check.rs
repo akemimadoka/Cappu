@@ -2110,29 +2110,44 @@ impl Checker<'_> {
                 }
             }
             StmtKind::While { condition, body } => {
-                let header = self.env.clone();
-                self.expr(condition, Some(&Ty::Bool))?;
-                if self.types_only {
-                    self.block(body)?;
-                    self.env = header;
-                    return Ok(true);
-                }
-                let after_condition = self.env.clone();
-                let truth = known_bool(condition);
-                if truth == Some(false) {
-                    return Ok(true);
-                }
-                let body_normal = self.block(body)?;
-                if body_normal && self.env != header {
-                    return Err(Diagnostic::error(
-                        "E3003",
-                        stmt.span,
-                        "loop backedge changes ownership or an input consumption obligation",
-                    ));
-                }
-                self.env = after_condition;
-                if truth == Some(true) {
-                    return Ok(false);
+                let mut header = self.env.clone();
+                loop {
+                    self.env = header.clone();
+                    self.expr(condition, Some(&Ty::Bool))?;
+                    if self.types_only {
+                        self.block(body)?;
+                        self.env = header;
+                        return Ok(true);
+                    }
+                    let after_condition = self.env.clone();
+                    let truth = known_bool(condition);
+                    if truth == Some(false) {
+                        return Ok(true);
+                    }
+                    let body_normal = self.block(body)?;
+                    if body_normal {
+                        if self.env.consumed != header.consumed || self.env.absent != header.absent
+                        {
+                            return Err(Diagnostic::error(
+                                "E3003",
+                                stmt.span,
+                                "loop backedge changes an input consumption obligation",
+                            ));
+                        }
+                        let joined = self.join(header.clone(), self.env.clone(), stmt.span)?;
+                        if joined != header {
+                            // The next iteration must be checked with every
+                            // case admitted by the backedge, including reads
+                            // that were safe only on the first iteration.
+                            header = joined;
+                            continue;
+                        }
+                    }
+                    self.env = after_condition;
+                    if truth == Some(true) {
+                        return Ok(false);
+                    }
+                    break;
                 }
             }
             StmtKind::Eval(value) => {

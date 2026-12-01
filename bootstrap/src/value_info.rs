@@ -461,7 +461,32 @@ impl ValueInfo {
         }
         match (a, b) {
             (Some(value), None) | (None, Some(value)) if value.droppable() => Some(None),
-            (Some(a), Some(b)) if a.ty == b.ty && a.origin == b.origin => {
+            (Some(a), Some(b))
+                if a.ty.same_shape(&b.ty) && a.origin == b.origin && a.reference == b.reference =>
+            {
+                if let (Ty::Option(inner, ac), Ty::Option(_, bc)) = (&a.ty, &b.ty) {
+                    let payload = match (ac.some(), bc.some()) {
+                        (true, true) => Self::join_slot(&Some(a.payload()), &Some(b.payload()))??,
+                        (true, false) => a.payload(),
+                        (false, true) => b.payload(),
+                        (false, false) => Self::new(inner.widened()),
+                    };
+                    let mut joined = a.clone();
+                    joined.ty = Ty::Option(Box::new(payload.ty.clone()), Cases(ac.0 | bc.0));
+                    joined.content = if payload == Self::with_origin(payload.ty.clone(), a.origin) {
+                        Content::Declared
+                    } else {
+                        Content::Payload(Box::new(payload))
+                    };
+                    return Some(Some(joined));
+                }
+                if matches!(a.ty, Ty::Owned(_)) {
+                    let payload = Self::join_slot(&Some(a.payload()), &Some(b.payload()))??;
+                    let mut joined = Self::owned(payload.ty.clone(), payload);
+                    joined.origin = a.origin;
+                    joined.reference = a.reference.clone();
+                    return Some(Some(joined));
+                }
                 let Ty::Record(record) = &a.ty else {
                     return None;
                 };
@@ -491,8 +516,8 @@ impl ValueInfo {
                     };
                     return Some(Some(Self {
                         ty: a.ty.clone(),
-                        origin: None,
-                        reference: None,
+                        origin: a.origin,
+                        reference: a.reference.clone(),
                         content,
                     }));
                 }
@@ -511,7 +536,10 @@ impl ValueInfo {
                         fields.insert(index, joined);
                     }
                 }
-                Some(Some(Self::record(record.clone(), fields)))
+                let mut joined = Self::record(record.clone(), fields);
+                joined.origin = a.origin;
+                joined.reference = a.reference.clone();
+                Some(Some(joined))
             }
             _ => None,
         }
