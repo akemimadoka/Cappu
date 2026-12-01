@@ -1,0 +1,10 @@
+import root::protocol as api;
+
+fn main() -> usize {
+    unsafe {
+        let ticket = api::issue_raw();
+        let received = api::serial(&ticket);
+        api::release(ticket);
+        return received;
+    }
+}

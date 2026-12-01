@@ -274,6 +274,31 @@
       }
     },
     {
+      "name": "trusted_primitive_cannot_be_public",
+      "litmus": [
+        "L79"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "trusted_primitive_must_be_private"
+      },
+      "protocol_replace": {
+        "from": "unsafe extern fn issue_raw() -> Ticket +Live;",
+        "to": "pub unsafe extern fn issue_raw() -> Ticket +Live;"
+      }
+    },
+    {
+      "name": "unsafe_import_cannot_call_trusted_primitive",
+      "litmus": [
+        "L79"
+      ],
+      "expected": {
+        "decision": "invalid",
+        "reason": "trusted_primitive_private_to_defining_module"
+      },
+      "main": "foreign_primitive_call.cappu"
+    },
+    {
       "name": "direct_call_requires_unsafe",
       "litmus": [
         "L79"
