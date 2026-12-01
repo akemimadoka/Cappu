@@ -199,16 +199,38 @@ impl Checker<'_> {
     fn check_tagged_match(
         &mut self,
         value: &ValueInfo,
-        record: &RecordTy,
+        operand: crate::tagged::MatchOperand,
         arms: &mut [Arm],
         span: Span,
     ) -> Result<bool, Diagnostic> {
+        let record = operand.record();
         let rule = record.invariant.as_ref().expect("tagged match input");
         let patterns = rule.patterns.as_ref().ok_or_else(|| {
             Diagnostic::unsupported(span, "the tagged class has no public match table")
         })?;
+        let borrowed = matches!(operand, crate::tagged::MatchOperand::Borrowed { .. });
+        // A borrowed operand names existing storage. Each arm narrows that
+        // storage in place and binds a reference derived from the operand loan.
+        let (source, object) = if !borrowed {
+            (None, value.clone())
+        } else if self.types_only {
+            let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &value.ty else {
+                unreachable!("borrowed operand")
+            };
+            (None, ValueInfo::new(*inner.clone()))
+        } else {
+            let source = value.reference.clone().expect("borrowed match provenance");
+            if source.indirect && !self.env.storage.contains_key(&source.local) {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "borrowed match needs tracked storage behind the reference",
+                ));
+            }
+            let object = self.stored(&source, span)?;
+            (Some(source), object)
+        };
         let original = self.env.clone();
-        let mut remaining = value
+        let mut remaining = object
             .tagged_members()
             .expect("checked initialized tagged value");
         let mut normal = Vec::new();
@@ -228,13 +250,20 @@ impl Checker<'_> {
             } else {
                 None
             };
+            if let (true, Some(_), Some(member)) = (borrowed, arm.pattern.local(), member) {
+                if !rule.payload_type(record, member).has_storage() {
+                    return Err(Diagnostic::unsupported(
+                        arm.span,
+                        "borrowing a zero-storage case payload requires later address rules",
+                    ));
+                }
+            }
             if self.types_only {
                 self.env = original.clone();
                 if let (Some(local), Some(member)) = (arm.pattern.local(), member) {
-                    self.env.slots.insert(
-                        local,
-                        Some(ValueInfo::new(rule.payload_type(record, member).widened())),
-                    );
+                    self.env
+                        .slots
+                        .insert(local, Some(ValueInfo::new(operand.binding_type(member))));
                 }
                 self.block(&mut arm.body)?;
                 continue;
@@ -250,16 +279,38 @@ impl Checker<'_> {
             arm.reachable = !arm.members.is_empty();
             for member in &arm.members {
                 self.env = original.clone();
-                let mut selected = value.clone();
+                let mut selected = object.clone();
                 selected.restrict_tagged(&BTreeSet::from([*member]));
-                self.note_absent_tagged(value, &selected);
-                if let Some(local) = arm.pattern.local() {
-                    let payload = selected
-                        .take(&[rule.payload, *member])
-                        .expect("checked active member");
-                    self.env.slots.insert(local, Some(payload));
+                if let Some(source) = &source {
+                    self.stored_root_mut(source)
+                        .expect("borrowed match storage")
+                        .set_owned(&source.path, selected.clone(), true);
+                    self.note_absent_tagged(&object, &selected);
+                    if let Some(local) = arm.pattern.local() {
+                        // The binding reborrows the operand loan, so the whole
+                        // variant stays borrowed for as long as the binding lives.
+                        let mut reference = source.clone();
+                        reference.parents.insert(source.id);
+                        reference
+                            .path
+                            .extend([Step::Field(rule.payload), Step::Field(*member)]);
+                        reference.id = self.next_loan;
+                        self.next_loan += 1;
+                        self.origins.insert(reference.id, reference.clone());
+                        let mut binding = ValueInfo::new(operand.binding_type(*member));
+                        binding.reference = Some(reference);
+                        self.env.slots.insert(local, Some(binding));
+                    }
+                } else {
+                    self.note_absent_tagged(&object, &selected);
+                    if let Some(local) = arm.pattern.local() {
+                        let payload = selected
+                            .take(&[rule.payload, *member])
+                            .expect("checked active member");
+                        self.env.slots.insert(local, Some(payload));
+                    }
+                    self.drop_value(&selected, arm.span, "remaining match value")?;
                 }
-                self.drop_value(&selected, arm.span, "remaining match value")?;
                 if self.block(&mut arm.body)? {
                     if let Some(local) = arm.pattern.local() {
                         if let Some(payload) = self.env.slots.remove(&local).flatten() {
@@ -2178,17 +2229,32 @@ impl Checker<'_> {
             }
             StmtKind::Block(body) => return self.block(body),
             StmtKind::Match { value, arms } => {
+                let explicit_borrow = matches!(
+                    value.kind,
+                    ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::BorrowPlace { .. }
+                );
+                let loans_before = self.loans.len();
                 let value = self.expr(value, None)?;
-                if let Ty::Record(record) = &value.ty {
-                    if record.invariant.is_some() {
-                        return self.check_tagged_match(&value, record, arms, stmt.span);
+                let ty = value.ty.clone();
+                if let Some(operand) = crate::tagged::MatchOperand::of(&ty) {
+                    if let crate::tagged::MatchOperand::Borrowed { .. } = operand {
+                        if !explicit_borrow {
+                            return Err(Diagnostic::unsupported(
+                                stmt.span,
+                                "a borrowed match names its place explicitly, as in 'match &*reference'",
+                            ));
+                        }
+                        // Arm bindings carry the operand loan; arms without a
+                        // binding leave the variant unborrowed.
+                        self.loans.truncate(loans_before);
                     }
+                    return self.check_tagged_match(&value, operand, arms, stmt.span);
                 }
-                if matches!(&value.ty, Ty::SharedRef(inner) | Ty::MutRef(inner) if matches!(inner.as_ref(), Ty::Record(record) if record.invariant.is_some()))
+                if matches!(&value.ty, Ty::SharedRef(inner) | Ty::MutRef(inner) if matches!(inner.as_ref(), Ty::Option(..)))
                 {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
-                        "borrowed match on a tagged class is not supported",
+                        "borrowed match on the built-in logical Option is not supported; use the library Option",
                     ));
                 }
                 let cases = match &value.ty {

@@ -95,18 +95,21 @@ pub(crate) fn local_types(function: &Function) -> Vec<Option<Ty>> {
                 StmtKind::Match { value, arms } => {
                     for arm in arms {
                         if let Some(local) = arm.pattern.local() {
-                            let payload = match value.checked_ty.as_ref() {
-                                Some(Ty::Option(inner, _)) => inner.as_ref(),
-                                Some(Ty::Record(record)) => {
+                            let operand = value.checked_ty.as_ref();
+                            let binding = match operand {
+                                Some(Ty::Option(inner, _)) => inner.widened(),
+                                _ => {
+                                    let operand = operand
+                                        .and_then(crate::tagged::MatchOperand::of)
+                                        .expect("checked match binding");
+                                    let record = operand.record();
                                     let rule =
                                         record.invariant.as_ref().expect("checked tagged match");
                                     let (case, _) = arm.pattern.member_name().unwrap();
-                                    let member = rule.patterns.as_ref().unwrap()[case];
-                                    rule.payload_type(record, member)
+                                    operand.binding_type(rule.patterns.as_ref().unwrap()[case])
                                 }
-                                _ => unreachable!("checked match binding"),
                             };
-                            locals[local] = Some(payload.widened());
+                            locals[local] = Some(binding);
                         }
                         block(&arm.body, locals);
                     }
