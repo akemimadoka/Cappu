@@ -77,6 +77,29 @@ Proof.
     destruct (remaining_caps s) eqn:C; simpl; intuition congruence.
 Qed.
 
+(** [None] uses the implicit direct return convention. An explicit summary
+    must name the unique original return when capabilities remain, and must
+    not route an already fully consumed input. Counts preserve duplicates. *)
+Definition valid_direct_routes (s : signature) (routes : option nat) : Prop :=
+  match routes with
+  | None => True
+  | Some count => count = match remaining_caps s with [] => 0 | _ => 1 end
+  end.
+
+Definition check_direct_routes (s : signature) (routes : option nat) : bool :=
+  match routes with
+  | None => true
+  | Some count => Nat.eqb count (match remaining_caps s with [] => 0 | _ => 1 end)
+  end.
+
+Theorem check_direct_routes_spec s routes :
+  check_direct_routes s routes = true <-> valid_direct_routes s routes.
+Proof.
+  destruct routes as [count|]; unfold check_direct_routes, valid_direct_routes.
+  - apply Nat.eqb_eq.
+  - tauto.
+Qed.
+
 Record owned := Owned {
   object_id : nat;
   object_class : nat;
@@ -511,6 +534,28 @@ Inductive definition :=
 
 Definition declared_signature (d : definition) :=
   match d with SourceDefinition s _ | TrustedDefinition s => s end.
+
+Fixpoint check_source_routes (program : list definition)
+                            (routes : list (option nat)) : bool :=
+  match program, routes with
+  | [], [] => true
+  | d :: previous, r :: rest =>
+      check_direct_routes (declared_signature d) r &&
+      check_source_routes previous rest
+  | _, _ => false
+  end.
+
+Theorem check_source_routes_spec program routes :
+  check_source_routes program routes = true <->
+  Forall2 (fun d r => valid_direct_routes (declared_signature d) r) program routes.
+Proof.
+  revert routes. induction program as [|d previous IH]; intros [|r rest]; simpl.
+  - split; constructor.
+  - split; [discriminate|intro H; inversion H].
+  - split; [discriminate|intro H; inversion H].
+  - rewrite andb_true_iff, check_direct_routes_spec, IH.
+    split; [intros [H T]; now constructor|intro H; inversion H; auto].
+Qed.
 
 Definition program_signatures (program : list definition) : signature_table :=
   fun function => option_map declared_signature (nth_error program function).

@@ -1,0 +1,5 @@
+linear concept A {}
+class Ticket {}
+fn consumed(t: Ticket ~A) -> Ticket
+ensures ownership { return <- t; }
+{ return t; }

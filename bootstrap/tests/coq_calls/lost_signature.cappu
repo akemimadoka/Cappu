@@ -1,0 +1,3 @@
+linear concept A {}
+class Ticket {}
+fn lost(t: Ticket +A) {}

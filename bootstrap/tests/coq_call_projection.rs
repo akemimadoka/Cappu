@@ -20,6 +20,67 @@ fn raw_source_bodies_and_public_signatures_are_exported_before_rust_checking() {
 }
 
 #[test]
+fn invalid_capability_partitions_are_exported_before_signature_validation() {
+    for (source, signature) in [
+        (
+            include_str!("coq_calls/gain_signature.cappu"),
+            "Signature 0 [0] [0;1] [] true",
+        ),
+        (
+            include_str!("coq_calls/lost_signature.cappu"),
+            "Signature 0 [0] [] [] false",
+        ),
+        (
+            include_str!("coq_calls/overlap_signature.cappu"),
+            "Signature 0 [0] [0] [0] true",
+        ),
+        (
+            include_str!("coq_calls/duplicate_consumption.cappu"),
+            "Signature 0 [0] [] [0;0] true",
+        ),
+        (
+            include_str!("coq_calls/outside_consumption.cappu"),
+            "Signature 0 [0] [] [1] true",
+        ),
+    ] {
+        assert!(compile(source).is_err());
+        let coq = emit_call_coq(source, &BTreeMap::new()).unwrap();
+        assert!(coq.contains(signature), "{coq}");
+        assert!(coq.contains("check_source_routes cappu_call_program cappu_route_counts"));
+    }
+}
+
+#[test]
+fn explicit_route_counts_are_preserved_for_independent_coq_checking() {
+    for (source, count) in [
+        (include_str!("coq_calls/missing_route.cappu"), 0),
+        (include_str!("coq_calls/duplicate_route.cappu"), 2),
+        (include_str!("coq_calls/consumed_route.cappu"), 1),
+    ] {
+        assert!(compile(source).is_err());
+        let coq = emit_call_coq(source, &BTreeMap::new()).unwrap();
+        assert!(coq.contains(&format!("list (option nat) := [(Some {count})]")));
+    }
+    let source = include_str!("coq_calls/explicit_summary.cappu");
+    compile(source).unwrap();
+    let coq = emit_call_coq(source, &bindings()).unwrap();
+    assert!(coq.contains("Signature 0 [0;1] [1] [0] true"));
+    assert!(coq.contains("list (option nat) := [(Some 0);(Some 1);None;None]"));
+}
+
+#[test]
+fn invalid_primitive_partitions_are_exported_without_granting_authority() {
+    let source = include_str!("coq_calls/invalid_primitive_signature.cappu");
+    assert!(compile(source).is_err());
+    let coq = emit_call_coq(
+        source,
+        &BTreeMap::from([("invalid".into(), HostOp::Consume)]),
+    )
+    .unwrap();
+    assert!(coq.contains("TrustedDefinition (Signature 0 [0;1] [0;1] [0] true)"));
+}
+
+#[test]
 fn functions_have_scoped_indices_and_calls_use_declared_summaries() {
     let coq = emit_call_coq(include_str!("coq_calls/partial.cappu"), &bindings()).unwrap();
     assert_eq!(coq.matches("SourceDefinition").count(), 3);

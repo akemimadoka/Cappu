@@ -444,6 +444,20 @@ pub(crate) fn resolve_with_scopes(
     program: &mut Program,
     modules: Option<&crate::project::Scopes>,
 ) -> Result<(), Diagnostic> {
+    resolve_inner(program, modules, true)
+}
+
+/// Export the bounded source-call syntax without pre-validating its owned
+/// capability partition. The independent Coq checker must see invalid ones.
+pub(crate) fn resolve_call_syntax(program: &mut Program) -> Result<(), Diagnostic> {
+    resolve_inner(program, None, false)
+}
+
+fn resolve_inner(
+    program: &mut Program,
+    modules: Option<&crate::project::Scopes>,
+    check_ownership: bool,
+) -> Result<(), Diagnostic> {
     let mut types = BTreeMap::new();
     for decl in &program.types {
         validate_type_name(&decl.name, decl.span)?;
@@ -544,7 +558,9 @@ pub(crate) fn resolve_with_scopes(
     }
     for function in &mut program.functions {
         crate::borrow::resolve(function, &program.module_lines)?;
-        crate::ownership::resolve(function, &program.module_lines)?;
+        if check_ownership {
+            crate::ownership::resolve(function, &program.module_lines)?;
+        }
     }
     let mut colors = vec![0; program.functions.len()];
     let mut heights = vec![0; program.functions.len()];

@@ -58,7 +58,7 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
             "return case postconditions are outside this source-call profile",
         ));
     }
-    resolve::resolve(&mut program)?;
+    resolve::resolve_call_syntax(&mut program)?;
     if program.functions.len() > 256 {
         return Err(outside(
             Span::default(),
@@ -99,6 +99,7 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
         )
     };
     let mut signatures = Vec::new();
+    let mut route_counts = Vec::new();
     let mut bodies = Vec::new();
     let mut used_bindings = BTreeSet::new();
     for function in &program.functions {
@@ -124,17 +125,62 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
                 ))
             }
         };
-        let consumed = function
-            .contract
-            .first()
-            .map(|leaf| leaf.consumed.clone())
-            .unwrap_or_default();
+        let mut consumed: Vec<_> = parameter.consumed.iter().cloned().collect();
+        let mut route_count = 0;
+        if let Some(clauses) = &function.ownership {
+            for clause in clauses {
+                let input = match clause {
+                    crate::ownership::Clause::Route { input, output } => {
+                        if output.root != "return" || !output.segments.is_empty() {
+                            return Err(outside(
+                                output.span,
+                                "only a direct return route is supported",
+                            ));
+                        }
+                        route_count += 1;
+                        input
+                    }
+                    crate::ownership::Clause::Consume { input, caps: spent } => {
+                        // Preserve duplicate claims from different clauses;
+                        // Coq's multiset partition must reject them itself.
+                        for cap in spent {
+                            if !caps.contains_key(cap) {
+                                return Err(Diagnostic::error(
+                                    "E1003",
+                                    input.span,
+                                    format!("unknown capability '{cap}'"),
+                                ));
+                            }
+                            consumed.push(cap.clone());
+                        }
+                        input
+                    }
+                };
+                if input.root != parameter.name || !input.segments.is_empty() {
+                    return Err(outside(
+                        input.span,
+                        "only the direct owned parameter can be a summary input",
+                    ));
+                }
+            }
+            route_counts.push(format!("(Some {route_count})"));
+        } else {
+            route_counts.push("None".into());
+        }
+        let spent = format!(
+            "[{}]",
+            consumed
+                .iter()
+                .map(|cap| caps[cap].to_string())
+                .collect::<Vec<_>>()
+                .join(";")
+        );
         signatures.push(format!(
             "(Signature {} {} {} {} {})",
             classes[class],
             cap_list(entry),
             cap_list(&remaining),
-            cap_list(&consumed),
+            spent,
             returned
         ));
         if let Some(body) = &function.body {
@@ -156,11 +202,11 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
             }
             used_bindings.insert(function.name.clone());
             // Trusted primitive shape, checked independently of source bodies.
-            if entry.is_empty()
-                || consumed.is_empty()
-                || remaining != entry.difference(&consumed).cloned().collect()
-            {
-                return Err(outside(function.span, "consume binding must remove a nonempty subset and return exactly the remaining capabilities"));
+            if entry.is_empty() || consumed.is_empty() {
+                return Err(outside(
+                    function.span,
+                    "consume binding must declare a nonempty input and consumption",
+                ));
             }
             bodies.push(None);
         }
@@ -186,7 +232,9 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
         visit(id, &bodies, &mut order);
     }
     let mut definitions = Vec::new();
+    let mut ordered_routes = Vec::new();
     for (position, id) in order.iter().enumerate() {
+        ordered_routes.push(route_counts[*id].clone());
         let definition = if let Some((unit, chain)) = &bodies[*id] {
             let term = if *unit {
                 "ReturnUnit".into()
@@ -219,5 +267,6 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
         ));
     }
     definitions.reverse();
-    Ok(format!("From Coq Require Import List.\nFrom ResourceCore Require Import CallContracts.\nImport ListNotations ResourceCore.CallContracts.CallContracts.\n\n(* Bounded source call profile; Rust elaboration and C11 translation remain trusted. *)\nDefinition cappu_call_program : list definition := [\n{}\n].\nDefinition cappu_calls_checked : bool := check_program cappu_call_program.\n", definitions.join(";\n")))
+    ordered_routes.reverse();
+    Ok(format!("From Coq Require Import List Bool.\nFrom ResourceCore Require Import CallContracts.\nImport ListNotations ResourceCore.CallContracts.CallContracts.\n\n(* Bounded source call profile; Rust elaboration and C11 translation remain trusted. *)\nDefinition cappu_call_program : list definition := [\n{}\n].\nDefinition cappu_route_counts : list (option nat) := [{}].\nDefinition cappu_calls_checked : bool := check_program cappu_call_program && check_source_routes cappu_call_program cappu_route_counts.\n", definitions.join(";\n"), ordered_routes.join(";")))
 }

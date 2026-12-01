@@ -1,0 +1,3 @@
+linear concept A {}
+class Ticket {}
+fn overlap(t: Ticket ~A) -> Ticket +A { return t; }

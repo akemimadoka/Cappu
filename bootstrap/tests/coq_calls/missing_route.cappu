@@ -1,0 +1,5 @@
+linear concept A {}
+class Ticket {}
+fn missing(t: Ticket +A) -> Ticket +A
+ensures ownership {}
+{ return t; }

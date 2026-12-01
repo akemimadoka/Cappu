@@ -1,0 +1,6 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+fn outside(t: Ticket +A) -> Ticket
+ensures ownership { consume t ~B; }
+{ return t; }

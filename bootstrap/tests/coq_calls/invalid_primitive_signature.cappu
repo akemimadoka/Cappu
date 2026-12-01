@@ -1,0 +1,4 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+extern fn invalid(t: Ticket ~A +B) -> Ticket +A +B;

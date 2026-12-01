@@ -1,0 +1,11 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+extern fn strip(t: Ticket ~A +B) -> Ticket +B;
+extern fn release(t: Ticket ~B);
+fn relay(t: Ticket +A +B) -> Ticket +B
+ensures ownership { consume t ~A; return <- t; }
+{ return strip(t); }
+fn cleanup(t: Ticket +A +B)
+ensures ownership { consume t ~A ~B; }
+{ return release(relay(t)); }

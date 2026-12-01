@@ -1,0 +1,4 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+fn gain(t: Ticket +A) -> Ticket +A +B { return t; }

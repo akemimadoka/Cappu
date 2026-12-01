@@ -1,0 +1,5 @@
+linear concept A {}
+class Ticket {}
+fn duplicate(t: Ticket +A) -> Ticket +A
+ensures ownership { return <- t; return <- t; }
+{ return t; }
