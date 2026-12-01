@@ -1,0 +1,43 @@
+# Cappu 文档
+
+## 语言与项目
+
+| 文档 | 内容 |
+| --- | --- |
+| [语言设计规范](language-design.md) | 语言裁决的唯一依据，含验收场景 L1–L88 与安全命题 P1–P3 |
+| [设计讨论与决策记录](design-discussions.md) | 每项决策的问题、结论、替代方案和重新讨论条件 |
+| [开发与验证路线](roadmap.md) | 优先级队列、当前基线、里程碑和证明覆盖 |
+| [统一验收](verification.md) | `verify.py` 的门槛、依赖、报告格式和证据规则 |
+| [实现反馈](implementation-findings.md) | 实现过程中发现的规范问题与处理 |
+| [Review 跟进](review-followups.md) | 各轮审查发现的处理状态 |
+| [审查报告](reviews/) | 历次独立审查全文 |
+
+## Stage 0 实现（[bootstrap/](../bootstrap/)）
+
+| 文档 | 内容 |
+| --- | --- |
+| [实现概览](bootstrap/implementation.md) | 源码组织与各子集的专项验收 |
+| [M0 子集](bootstrap/m0.md) · [M1 子集](bootstrap/m1.md) | 首批资源子集与 M1 冻结范围、综合正反例 |
+| [调用摘要](bootstrap/ownership.md) | 聚合归宿、借用存储与逐能力跃迁 |
+| [引用](bootstrap/references.md) | R07 调用期共享 / 独占引用与固定来源返回 |
+| [普通泛型](bootstrap/generics.md) · [结构模板](bootstrap/generic-records.md) · [名义数据类](bootstrap/nominal-data.md) | R08 泛型与数据类型 |
+| [确定性清理](bootstrap/destruction.md) | 析构入口、清理顺序与 Trap 边界 |
+| [单元素堆](bootstrap/owned.md) · [连续向量与文件接口](bootstrap/vector.md) | HeapSlot / Owned、Vec、Stage 0 I/O 端点 |
+| [union 与显式变体](bootstrap/union.md) | 裸 union、有限标签不变量、标准库变体 |
+| [封闭模块](bootstrap/module-authority.md) | 项目清单、可见性与原语授权 |
+| [C11 后端](bootstrap/native.md) | 本机代码生成与原生验收 |
+| [P1 源码投影](bootstrap/coq-projection.md) · [直接调用证明](bootstrap/call-proofs.md) | Rust 前端到 Coq 的对照范围 |
+
+## F0 编译器（[compiler/](../compiler/)）
+
+| 文档 | 内容 |
+| --- | --- |
+| [组件需求](compiler/f0-requirements.md) | F0 所需语言子集、库与验收状态 |
+| [组件实现与验收](compiler/f0-components.md) | 词法、解析、文件驱动、名称绑定的接口与固定输入 |
+| [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
+
+## 形式化（[formal/](../formal/)）
+
+| 文档 | 内容 |
+| --- | --- |
+| [Coq 模型与证明范围](formal/coq-model.md) | 模块结构、推理规则、已证命题与覆盖边界 |

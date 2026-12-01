@@ -1,6 +1,6 @@
 # R09 / R16 模块、能力授权与单独检查
 
-规范 v0.4.15 定义封闭模块身份、受信原语及单独检查，处理 [R3-H1 / H2](reviews/project-review-r3.md#一语言设计)。实现从 [L77–L82](language-design.md#9-规范验收矩阵l1l88与跨章组合语义裁决追踪)的独立场景开始。Stage 0 已接通封闭项目和跨文件运行。v0.4.16 的类字段权限已接入项目模式。[模块取舍](design-discussions.md#d028) · [字段取舍](design-discussions.md#d029)
+规范 v0.4.15 定义封闭模块身份、受信原语及单独检查，处理 [R3-H1 / H2](../reviews/project-review-r3.md#一语言设计)。实现从 [L77–L82](../language-design.md#9-规范验收矩阵l1l88与跨章组合语义裁决追踪)的独立场景开始。Stage 0 已接通封闭项目和跨文件运行。v0.4.16 的类字段权限已接入项目模式。[模块取舍](../design-discussions.md#d028) · [字段取舍](../design-discussions.md#d029)
 
 ## 已接通的项目入口
 
@@ -16,7 +16,7 @@ Stage 0 使用路径值 TOML 子集，支持 `[modules]`、`[dependencies]` 和�
 
 程序通过导入别名访问公开顶层类型、能力与函数。项目支持普通 `pub`、`pub read`、显式和默认 `priv` 字段。跨模块访问按每一级真实字段检查，包含字面量构造、非 Copy 移出、独占借用及显式摘要。受检函数可以从定义模块返回共享 getter 的结果。向外公开受保护字段的独占引用会报 E1012。JSON 入口拒绝含私有字段的结果类型。两端对 `priv(Cap)` 和受信外部声明仍报告 E0002。名称解析先验证声明的定义身份和可见性，再合并已规范化的符号进入同次构建的既有检查器。接口产物的独立导出和链接一致性另有验收。编译错误与两种执行路径的 Trap 都能定位到原始模块。输出若和输入共用同一物理文件，构建拒绝。
 
-[三文件原生样例](../bootstrap/examples/module_project/cappu.toml)通过公开导入组合泛型 Token 与普通函数并返回 42；样例用于验证工程接口，实际词法和语法分析组件仍待编写。[项目专项](../bootstrap/tests/projects.rs)另外验证同名包类型和能力分离、顶层私有项、重复导入、导入环、根目录越界、文件身份以及诊断位置。Windows 物理文件身份比较使用卷号及 128 位 File ID。[Windows 文件身份](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info)
+[三文件原生样例](../../bootstrap/examples/module_project/cappu.toml)通过公开导入组合泛型 Token 与普通函数并返回 42；样例用于验证工程接口，实际词法和语法分析组件仍待编写。[项目专项](../../bootstrap/tests/projects.rs)另外验证同名包类型和能力分离、顶层私有项、重复导入、导入环、根目录越界、文件身份以及诊断位置。Windows 物理文件身份比较使用卷号及 128 位 File ID。[Windows 文件身份](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info)
 
 ## 后续实现边界
 
@@ -28,7 +28,7 @@ Stage 0 使用路径值 TOML 子集，支持 `[modules]`、`[dependencies]` 和�
 
 ## 独立验收
 
-[计划清单](../bootstrap/tests/planned/module-authority/cases.json)列出源码、项目组合、目标裁决及执行轨迹。默认项目包含两个模块。用例可替换入口源码、追加模块、指定另一个包或提供完整模块条目。`module_entries` 保留输入次序与重复项，未来的验收驱动按原条目生成构建输入。`protocol_replace` 是对定义模块源码的固定小改动。其余未改字段沿用默认项目。
+[计划清单](../../bootstrap/tests/planned/module-authority/cases.json)列出源码、项目组合、目标裁决及执行轨迹。默认项目包含两个模块。用例可替换入口源码、追加模块、指定另一个包或提供完整模块条目。`module_entries` 保留输入次序与重复项，未来的验收驱动按原条目生成构建输入。`protocol_replace` 是对定义模块源码的固定小改动。其余未改字段沿用默认项目。
 
 | 规范 | 独立检查 |
 | --- | --- |
@@ -39,8 +39,8 @@ Stage 0 使用路径值 TOML 子集，支持 `[modules]`、`[dependencies]` 和�
 | L81 | 用分别检查通过的两版定义对照返回归宿、借用来源、写域和清理资格变化。匹配接口可以复用。接口测试比较编译器实际生成的产物，清单里的文字说明指定变异和裁决。 |
 | L82 | 变体分支往返同一原载荷。客户端不能直接改私有标签或伪造表示，定义模块出错也不能带着打开的不变量返回。 |
 
-L77 的模块图、文件身份和同名包区分已有实际检查。L80 的普通字段通过[双模块固定样例](../bootstrap/examples/protected_fields/cappu.toml)及[项目专项](../bootstrap/tests/projects.rs)验收，含泛型构造、公开取出原值、共享 getter 及私有 union 切换拒绝。L78–L79 与 L80 的能力门控保留在计划清单，仍待接入实际授权。L81 的接口产物仍待接入。L82 已有[有限标签样例](../bootstrap/examples/tagged_result/cappu.toml)，完整原身份转交和出口重封闭仍待接入。正例最终须对照解释器与实际编译的独立原生程序，反例须拒绝并避免生成产物。现有 M0 单文件宿主与 Coq 抽象协议步的证据继续有效，模块解析、授权判定、接口链接及私有变体表示属于新增验收范围。M0 本地 fixtures 使用原有显式宿主绑定，项目模式需走模块权限和受信绑定规则。[形式化范围](../formal/coq/README.md)
+L77 的模块图、文件身份和同名包区分已有实际检查。L80 的普通字段通过[双模块固定样例](../../bootstrap/examples/protected_fields/cappu.toml)及[项目专项](../../bootstrap/tests/projects.rs)验收，含泛型构造、公开取出原值、共享 getter 及私有 union 切换拒绝。L78–L79 与 L80 的能力门控保留在计划清单，仍待接入实际授权。L81 的接口产物仍待接入。L82 已有[有限标签样例](../../bootstrap/examples/tagged_result/cappu.toml)，完整原身份转交和出口重封闭仍待接入。正例最终须对照解释器与实际编译的独立原生程序，反例须拒绝并避免生成产物。现有 M0 单文件宿主与 Coq 抽象协议步的证据继续有效，模块解析、授权判定、接口链接及私有变体表示属于新增验收范围。M0 本地 fixtures 使用原有显式宿主绑定，项目模式需走模块权限和受信绑定规则。[形式化范围](../formal/coq-model.md)
 
-项目入口的[统一验收](../build/verification/7c0af79efeb84a689ac629376459fdd7/report.json)八项通过，含 358 项 Rust 测试及 65 份固定源码或项目裁决。正例含实际原生执行，三文件样例返回 42。两套 Coq profile 分别通过 17 / 23 与 7 / 16 项裁决和范围检查，17 个核心模块的公理和不安全检查标记审计为空。
+项目入口的[统一验收](../../build/verification/7c0af79efeb84a689ac629376459fdd7/report.json)八项通过，含 358 项 Rust 测试及 65 份固定源码或项目裁决。正例含实际原生执行，三文件样例返回 42。两套 Coq profile 分别通过 17 / 23 与 7 / 16 项裁决和范围检查，17 个核心模块的公理和不安全检查标记审计为空。
 
-普通字段权限的[统一验收](../build/verification/3a6305606d624cfda101e38b29ca9eea/report.json)八项门槛通过，含 365 项 Rust 测试及 66 份固定裁决。两份 Coq profile 分别通过 17 / 23 与 7 / 16 项裁决和范围检查，17 个核心模块的公理和不安全检查标记审计为空。双模块样例在解释器和独立本机程序上均返回 42。
+普通字段权限的[统一验收](../../build/verification/3a6305606d624cfda101e38b29ca9eea/report.json)八项门槛通过，含 365 项 Rust 测试及 66 份固定裁决。两份 Coq profile 分别通过 17 / 23 与 7 / 16 项裁决和范围检查，17 个核心模块的公理和不安全检查标记审计为空。双模块样例在解释器和独立本机程序上均返回 42。

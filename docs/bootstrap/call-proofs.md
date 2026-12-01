@@ -1,6 +1,6 @@
 # R06：直接拥有调用的源码模型
 
-2026-11-30，R06 的直接拥有子集。函数层位于 [CallContracts.v](../formal/coq/theories/CallContracts.v)，到 P1 的逐能力模拟位于 [CallSimulation.v](../formal/coq/theories/CallSimulation.v)，实际 Cappu 导出器位于 [coq_calls.rs](../bootstrap/src/coq_calls.rs)。调用者只按公开摘要检查；Coq 内已证明这个函数层到 P1 执行的投影与类型保持。Rust 解析 / 导出器、实际解释器与 C11 后端仍未验证；聚合、可选和借用等更广范围不由此推定完成。
+2026-11-30，R06 的直接拥有子集。函数层位于 [CallContracts.v](../../formal/coq/theories/CallContracts.v)，到 P1 的逐能力模拟位于 [CallSimulation.v](../../formal/coq/theories/CallSimulation.v)，实际 Cappu 导出器位于 [coq_calls.rs](../../bootstrap/src/coq_calls.rs)。调用者只按公开摘要检查；Coq 内已证明这个函数层到 P1 执行的投影与类型保持。Rust 解析 / 导出器、实际解释器与 C11 后端仍未验证；聚合、可选和借用等更广范围不由此推定完成。
 
 ## 范围与示例
 
@@ -45,7 +45,7 @@ TrustedDefinition 与 SourceDefinition 分开。前者的模型实现保留原�
 
 旧 P1 的一个 VLive 只代表一项义务，不能用它代表整个多能力对象。新桥接对每个能力 c 生成一份 P1 程序：源对象携带 c 时映射为 VLive(id)，否则为 VSpent(id)；void 映射为 VUnit。各投影保留同一个原身份，只筛选该能力的核销日志，P1 的前插日志与源码顺序用反转关系对应。未出现的能力不凭空产生核销。
 
-lower_program / lower_body 在 Coq 内以 continuation-passing 形式降低实际源码体，并按无环环境展开调用。caller 的 infer_body 仍只用签名，目标投影的展开不会增强调用者可用事实；这与用私有实现事实替代公开摘要的做法不同。选择背景见 [D017](design-discussions.md#d017)。
+lower_program / lower_body 在 Coq 内以 continuation-passing 形式降低实际源码体，并按无环环境展开调用。caller 的 infer_body 仍只用签名，目标投影的展开不会增强调用者可用事实；这与用私有实现事实替代公开摘要的做法不同。选择背景见 [D017](../design-discussions.md#d017)。
 
 | 定理 | 已证明的对应 |
 | --- | --- |
@@ -72,9 +72,9 @@ emit-coq-calls 使用单独的名称解析入口，不运行 ownership::resolve 
 
 整体裁决同时要求 check_program 和 check_source_routes。接受后从该合取提取原 check_program 证明，再应用既有履约、总性、P1 模拟及目标类型化定理；拒绝证明针对整体检查，不把只由路由元数据拒绝的源码误报为原函数体模型拒绝。
 
-[固定清单](../formal/call-cases.json)的十七项裁决和十八项边界独立于两个检查器，名义数据类继续明确排除。正例含部分核销链、空壳及前向调用；反例含假部分 / 全核销、不同名义输入及未清理剩余能力。每个正例生成履约、执行存在性、P1 模拟 / 类型化，以及同一源码结果对应整个投影族的定理；反例证明模型的布尔检查拒绝，不强化为错误源码必然故障。Coq 另有原身份替换、重复 / 缺失能力和 frame 回归。
+[固定清单](../../formal/call-cases.json)的十七项裁决和十八项边界独立于两个检查器，名义数据类继续明确排除。正例含部分核销链、空壳及前向调用；反例含假部分 / 全核销、不同名义输入及未清理剩余能力。每个正例生成履约、执行存在性、P1 模拟 / 类型化，以及同一源码结果对应整个投影族的定理；反例证明模型的布尔检查拒绝，不强化为错误源码必然故障。Coq 另有原身份替换、重复 / 缺失能力和 frame 回归。
 
-新清单与旧 [P1 投影](bootstrap-coq-projection.md)分开统计，默认 formal/verify_bootstrap.py 同时执行；--case 仅选择旧投影专项范围。全部生成模块进入同一 coqchk -o 无假设 / 无不安全检查标记审计。
+新清单与旧 [P1 投影](coq-projection.md)分开统计，默认 formal/verify_bootstrap.py 同时执行；--case 仅选择旧投影专项范围。全部生成模块进入同一 coqchk -o 无假设 / 无不安全检查标记审计。
 
 ## 尚未覆盖的对应与后续范围
 
@@ -83,13 +83,13 @@ emit-coq-calls 使用单独的名称解析入口，不运行 ownership::resolve 
 3. 明确 Rust elaboration / 导出器与实际解释器的对应；源码对照是回归证据，不是所有程序的检查器等价证明。
 4. 数值、引用、存储和 C11 后端继续各自建立义务，不从本子集守恒推出其正确性。
 
-2026-11-30，[调用层首轮报告](../build/verification/dcbda7b1819d4a468ed03d7e037a2b70/report.json)八项门槛通过：158 项 Rust 测试、两份实际原生清单、旧 P1 的 17 / 10 项与新调用层的 7 / 3 项裁决 / 边界，以及当时 16 个 Coq 模块的无假设审计。新增模拟模块的验收另行记录，不以该旧报告证明新模块。
+2026-11-30，[调用层首轮报告](../../build/verification/dcbda7b1819d4a468ed03d7e037a2b70/report.json)八项门槛通过：158 项 Rust 测试、两份实际原生清单、旧 P1 的 17 / 10 项与新调用层的 7 / 3 项裁决 / 边界，以及当时 16 个 Coq 模块的无假设审计。新增模拟模块的验收另行记录，不以该旧报告证明新模块。
 
-2026-11-30，[模拟单元统一报告](../build/verification/eb52589c184a4cc8898aeb6aa4493ff2/report.json)八项门槛通过，包含 158 项 Rust、两份实际原生清单、旧 P1 的 17 / 10 项与调用层的 7 / 3 项裁决 / 边界，以及全部 17 个 Coq 模块。接受的源码用例均生成 P1 模拟、目标类型化及同源结果投影族定理。报告 / 编译器哈希见 [roadmap](roadmap.md)；验收后仅补文档证据，不改已验证源码。
+2026-11-30，[模拟单元统一报告](../../build/verification/eb52589c184a4cc8898aeb6aa4493ff2/report.json)八项门槛通过，包含 158 项 Rust、两份实际原生清单、旧 P1 的 17 / 10 项与调用层的 7 / 3 项裁决 / 边界，以及全部 17 个 Coq 模块。接受的源码用例均生成 P1 模拟、目标类型化及同源结果投影族定理。报告 / 编译器哈希见 [roadmap](../roadmap.md)；验收后仅补文档证据，不改已验证源码。
 
 
 ## R3G-M3 独立签名复核
 
 此前通用 resolve 会先执行 ownership::resolve，非法签名无法到达 Coq。该入口已与正常编译分开，正常编译仍执行原验证。新增固定源码含显式摘要正例，以及能力增加、遗失、剩余 / 核销重叠、重复核销、核销入口外能力、遗漏 / 重复路由、全部核销后仍路由和非法受信原语签名。清单分别声明签名、路由和原函数体模型的预期，生成独立 vm_compute 定理。旧函数体反例仍证明原 check_program 拒绝；遗漏和重复路由另证明原模型可接受而新增路由检查拒绝，不能用新增合取掩盖旧检查退化。新的路由条件没有补足多输入、聚合 / 条件路由或真实宿主实现的证明。
 
-[本修正统一验收](../build/verification/2013f83c7d05479997f4dfffe6157366/report.json)十一项通过，包含 416 项 Rust、72 个 bootstrap 固定用例、18 个组件输入与 14 个文件驱动场景。旧投影通过 17 / 25 项，调用投影通过 17 / 18 项，17 个核心模块通过 coqc / coqchk 及无假设审计。基线 f77511b 加工作区快照，288 份输入哈希复核一致；验收后只补本文、路线图和 review 跟进表的状态 / 证据，并修正文档换行。
+[本修正统一验收](../../build/verification/2013f83c7d05479997f4dfffe6157366/report.json)十一项通过，包含 416 项 Rust、72 个 bootstrap 固定用例、18 个组件输入与 14 个文件驱动场景。旧投影通过 17 / 25 项，调用投影通过 17 / 18 项，17 个核心模块通过 coqc / coqchk 及无假设审计。基线 f77511b 加工作区快照，288 份输入哈希复核一致；验收后只补本文、路线图和 review 跟进表的状态 / 证据，并修正文档换行。

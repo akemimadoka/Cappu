@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-本目录包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见 [v0.4.14 语言设计规范](../../docs/language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -8,24 +8,23 @@
 
 | 层级 | 模块 | 内容 |
 | --- | --- | --- |
-| P1 最小核心 | [Calculus.v](theories/Calculus.v) | 无名指令、控制流、按槽位移动 |
-| P1 最小核心 | [Typing.v](theories/Typing.v) | 指令上下文推导、程序判断与可执行检查器 |
-| 源码投影目标桥接 | [BootstrapBridge.v](theories/BootstrapBridge.v) | 目标函数集合、逐函数检查与整体类型化的等价定理；不定义源码翻译 |
-| P1 最小核心 | [Machine.v](theories/Machine.v) | 无类型小步语义与逐票账本 |
-| P1 最小核心 | [Safety.v](theories/Safety.v) | 进展、保持、正常返回及逐票守恒 |
-| P1 最小核心 | [Examples.v](theories/Examples.v) | P1 可接受程序与原始机器错误轨迹 |
-| Core-Cap 扩展核心 | [CoreSyntax.v](theories/CoreSyntax.v) | 品牌化资源类型、`droppable`/`copyable`/`region_storable`/`borrowable`、分支 `join_ctx`、调用步解析 `resolve_ty`、25 条原子操作与 14 类结构化控制流 |
-| Core-Cap 扩展核心 | [CoreMachine.v](theories/CoreMachine.v) | 含票据/区域/环三账本、代际堆、词法帧槽与调用结果历史的无类型小步机，显式区分 `MTrapped` 与 `MFault` |
-| Core-Cap 扩展核心 | [CoreTyping.v](theories/CoreTyping.v) | 拥有值检查 `check_stmt`、间接存储来源检查 `guard_flow`，以及同时要求两者通过的 `check_prog` 与反射定理 |
-| Core-Cap 扩展核心 | [CoreLemmas.v](theories/CoreLemmas.v) | 栈与续体帧资源质量恒等式、向量拆分重组引理、静态品牌环境单调性与良构性保持 |
-| Core-Cap 扩展核心 | [CoreVal.v](theories/CoreVal.v) | 基于单调幽灵区域表（`g_store`）与品牌赋值（`valuation`）的结构递归值类型关系，以及堆增长与区域/环/借用帧定向退役引理 |
-| Core-Cap 扩展核心 | [CoreSafety.v](theories/CoreSafety.v) | 续体类型系统 `typed_k`、全局堆与借用帧不变量 `heap_wf`、保持性、进展性、无故障、CPU 活票阻止环退役的保证及三维精确守恒定理 |
-| Core-Cap 扩展核心 | [CoreExamples.v](theories/CoreExamples.v) | 硬件非确定性轨迹驱动器 `mdrive` 及覆盖 P1–P3 与 L1/L6/L8/L10/L14/L16/L17/L21/L22/L28/L30 的正反例及 L29 的具体类型分类 |
-| 异步设备状态 | [CoreDMA.v](theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
-| 修复回归 | [CoreRegression.v](theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
-
-| R06 源码调用 | [CallContracts.v](theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
-| R06 核心模拟 | [CallSimulation.v](theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
+| P1 最小核心 | [Calculus.v](../../formal/coq/theories/Calculus.v) | 无名指令、控制流、按槽位移动 |
+| P1 最小核心 | [Typing.v](../../formal/coq/theories/Typing.v) | 指令上下文推导、程序判断与可执行检查器 |
+| 源码投影目标桥接 | [BootstrapBridge.v](../../formal/coq/theories/BootstrapBridge.v) | 目标函数集合、逐函数检查与整体类型化的等价定理；不定义源码翻译 |
+| P1 最小核心 | [Machine.v](../../formal/coq/theories/Machine.v) | 无类型小步语义与逐票账本 |
+| P1 最小核心 | [Safety.v](../../formal/coq/theories/Safety.v) | 进展、保持、正常返回及逐票守恒 |
+| P1 最小核心 | [Examples.v](../../formal/coq/theories/Examples.v) | P1 可接受程序与原始机器错误轨迹 |
+| Core-Cap 扩展核心 | [CoreSyntax.v](../../formal/coq/theories/CoreSyntax.v) | 品牌化资源类型、`droppable`/`copyable`/`region_storable`/`borrowable`、分支 `join_ctx`、调用步解析 `resolve_ty`、25 条原子操作与 14 类结构化控制流 |
+| Core-Cap 扩展核心 | [CoreMachine.v](../../formal/coq/theories/CoreMachine.v) | 含票据/区域/环三账本、代际堆、词法帧槽与调用结果历史的无类型小步机，显式区分 `MTrapped` 与 `MFault` |
+| Core-Cap 扩展核心 | [CoreTyping.v](../../formal/coq/theories/CoreTyping.v) | 拥有值检查 `check_stmt`、间接存储来源检查 `guard_flow`，以及同时要求两者通过的 `check_prog` 与反射定理 |
+| Core-Cap 扩展核心 | [CoreLemmas.v](../../formal/coq/theories/CoreLemmas.v) | 栈与续体帧资源质量恒等式、向量拆分重组引理、静态品牌环境单调性与良构性保持 |
+| Core-Cap 扩展核心 | [CoreVal.v](../../formal/coq/theories/CoreVal.v) | 基于单调幽灵区域表（`g_store`）与品牌赋值（`valuation`）的结构递归值类型关系，以及堆增长与区域/环/借用帧定向退役引理 |
+| Core-Cap 扩展核心 | [CoreSafety.v](../../formal/coq/theories/CoreSafety.v) | 续体类型系统 `typed_k`、全局堆与借用帧不变量 `heap_wf`、保持性、进展性、无故障、CPU 活票阻止环退役的保证及三维精确守恒定理 |
+| Core-Cap 扩展核心 | [CoreExamples.v](../../formal/coq/theories/CoreExamples.v) | 硬件非确定性轨迹驱动器 `mdrive` 及覆盖 P1–P3 与 L1/L6/L8/L10/L14/L16/L17/L21/L22/L28/L30 的正反例及 L29 的具体类型分类 |
+| 异步设备状态 | [CoreDMA.v](../../formal/coq/theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
+| 修复回归 | [CoreRegression.v](../../formal/coq/theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
+| R06 源码调用 | [CallContracts.v](../../formal/coq/theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
+| R06 核心模拟 | [CallSimulation.v](../../formal/coq/theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
 
 在配置好逻辑路径的 Coq 环境中打开 `CoreExamples.v`，可直接计算静态裁决与原始机器轨迹：
 
@@ -53,7 +52,7 @@ $\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 
 
 ## 抽象边界
 
-核心只认识资源类型、容器变体、绑定位置和协议的分支结果。[bootstrap M0](../../bootstrap/README.md) 已有独立的 Rust 源码前端与 IR 解释器，并增加了 [受限 P1 源码投影](../../docs/bootstrap-coq-projection.md)。该投影只覆盖单种单能力资源、可选签发和 void 源码调用等共同范围，不是完整 M0 或 Core-Cap 翻译。旧 Rust P1 导出器尚未证明源码与目标执行的模拟；新增直接调用层的 Coq 内逐能力 P1 模拟单列于下文。M0 源码测试和运行账本不能直接计入下述核心定理的证明范围。
+核心只认识资源类型、容器变体、绑定位置和协议的分支结果。[bootstrap M0](../../bootstrap/README.md) 已有独立的 Rust 源码前端与 IR 解释器，并增加了 [受限 P1 源码投影](../bootstrap/coq-projection.md)。该投影只覆盖单种单能力资源、可选签发和 void 源码调用等共同范围，不是完整 M0 或 Core-Cap 翻译。旧 Rust P1 导出器尚未证明源码与目标执行的模拟；新增直接调用层的 Coq 内逐能力 P1 模拟单列于下文。M0 源码测试和运行账本不能直接计入下述核心定理的证明范围。
 
 | v0.4.1 操作或事实 | 核心表示 | 模型含义 |
 | --- | --- | --- |
@@ -67,9 +66,9 @@ $\operatorname{held}$ 递归计入包裹内的活票，$\operatorname{retired}$ 
 
 ## M0 源码投影的机检范围
 
-在仓库根目录运行 `python formal/verify_bootstrap.py`，按 [固定清单](../bootstrap-cases.json) 分别检查 Rust 与 Coq 的预期裁决。导出器位于 Rust 所有权检查之前，错误资源程序也会进入 Coq 目标判定；不支持的投影范围另报 E0002。
+在仓库根目录运行 `python formal/verify_bootstrap.py`，按 [固定清单](../../formal/bootstrap-cases.json) 分别检查 Rust 与 Coq 的预期裁决。导出器位于 Rust 所有权检查之前，错误资源程序也会进入 Coq 目标判定；不支持的投影范围另报 E0002。
 
-`check_bundle_spec` 证明目标函数集合的布尔检查成功当且仅当每个函数满足已有的 typed 判断。脚本为每个生成文件证明清单中的布尔结果，随后导出目标集合可类型化或不可整体类型化的闭合定理，并用 coqchk 复核。当前有 17 份源码对照与 18 项范围边界；新增[共享 / 独占及局部引用](../../docs/bootstrap-references.md)在源码前端接受，两个现有源码 profile 均明确报告范围不支持，不据此宣称已建立共享存储模拟。
+`check_bundle_spec` 证明目标函数集合的布尔检查成功当且仅当每个函数满足已有的 typed 判断。脚本为每个生成文件证明清单中的布尔结果，随后导出目标集合可类型化或不可整体类型化的闭合定理，并用 coqchk 复核。当前有 17 份源码对照与 18 项范围边界；新增[共享 / 独占及局部引用](../bootstrap/references.md)在源码前端接受，两个现有源码 profile 均明确报告范围不支持，不据此宣称已建立共享存储模拟。
 
 这不证明投影器正确，也不证明所有 Cappu / M0 源码程序与 Coq 等价。特别是返回值的私有实现事实不能替代模块化签名，因此源码调用目前只展开 void 结果；多个能力、必成功签发和更一般的身份关系仍不在此投影范围。
 
@@ -186,7 +185,7 @@ $$
 | `live_accounting`、`return_accounting` | 逐票等式在每个运行状态和正常返回处成立，返回值符合所检查的结果类型 |
 | `issued_exactly_once` | 等式推出每张已发行票恰有一个持有者，或恰有一条核销记录 |
 
-[可执行用例](theories/Examples.v)还演示了三种不同的错误观测。未拆包的义务可以随返回丢失，直接对空壳再次核销会到达 `Fault`，复制活票后分别核销两个副本则能正常返回、却留下同一票号的两条核销记录。最后一种情形说明为何需要单独证明账本守恒。
+[可执行用例](../../formal/coq/theories/Examples.v)还演示了三种不同的错误观测。未拆包的义务可以随返回丢失，直接对空壳再次核销会到达 `Fault`，复制活票后分别核销两个副本则能正常返回、却留下同一票号的两条核销记录。最后一种情形说明为何需要单独证明账本守恒。
 
 ## Core-Cap 扩展演算与多维守恒证明
 
@@ -256,7 +255,7 @@ union、标准库变体表示、有限类型参数包、usize 值参数及 `Valu
 
 v0.4.5 §5.3 增加只读 active pattern。完整模式返回有限库变体视图，部分模式返回 Option，共享输入和 Copy / 共享借用载荷服从纯函数契约与来源锁。其解析、顺序展开、读取域与源版本对应、视图引用存活及穷尽检查尚未在当前模型中实现或证明，L43–L48 为待实现规范场景。
 
-v0.4.6 §2.1 / §2.9 明确精确结构引用、名称类别、class 双重视角、参数位置的 `&..A` 静态行视图及真实子对象投影，L49–L54 为新增规范场景。现有模型没有通用名称解析或开放行，也没有证明完整类型见证、字段布局特化及来源借用保持；既有 L11 / L12 的结构行场景同样仍待机械化。静态视图不引入运行期字段表，`&dyn ..A` 及动态字段 ABI 列为后续扩展。讨论理由见 [D001–D003](../../docs/design-discussions.md#d001)。
+v0.4.6 §2.1 / §2.9 明确精确结构引用、名称类别、class 双重视角、参数位置的 `&..A` 静态行视图及真实子对象投影，L49–L54 为新增规范场景。现有模型没有通用名称解析或开放行，也没有证明完整类型见证、字段布局特化及来源借用保持；既有 L11 / L12 的结构行场景同样仍待机械化。静态视图不引入运行期字段表，`&dyn ..A` 及动态字段 ABI 列为后续扩展。讨论理由见 [D001–D003](../design-discussions.md#d001)。
 
 ## 适用范围与后续边界
 
@@ -270,54 +269,54 @@ v0.4.6 §2.1 / §2.9 明确精确结构引用、名称类别、class 双重视�
 
 ## v0.4.7 拥有聚合摘要的覆盖边界
 
-[规范](../../docs/language-design.md) §3.5 / L55–L58 增加固定字段身份归宿、条件载荷核销和逐能力履约。现有核心的票据守恒不能替代这些源签名规则；聚合精确返回位置及条件路径尚未机械化；[R06 直接拥有子集](../../docs/bootstrap-call-proofs.md)已证明单输入部分跃迁、源码函数层的模块化履约 / 守恒与逐能力 P1 模拟；更广源码范围仍未覆盖。R05 的执行验收和 R06 的源码模拟分别推进，既有受限导出器继续显式排除新增摘要。
+[规范](../language-design.md) §3.5 / L55–L58 增加固定字段身份归宿、条件载荷核销和逐能力履约。现有核心的票据守恒不能替代这些源签名规则；聚合精确返回位置及条件路径尚未机械化；[R06 直接拥有子集](../bootstrap/call-proofs.md)已证明单输入部分跃迁、源码函数层的模块化履约 / 守恒与逐能力 P1 模拟；更广源码范围仍未覆盖。R05 的执行验收和 R06 的源码模拟分别推进，既有受限导出器继续显式排除新增摘要。
 
 L59 的普通类型 / 可达性分离已有 Rust / 原生回归；普通类型不一致源码在受限投影外，另对类型正确的不可达拥有转移导出目标定理。现有核心没有完整源码普通类型系统，不以新增目标用例替代 R06 的模拟证明。
 
 ## 区域指针派生引用的覆盖边界
 
-[D013](../../docs/design-discussions.md#d013) / L60 规定共享凭证只读、写入须独占再借用，以及派生引用锁定凭证和 Arena。现有 TRegionCap 在机器栈中按值使用；OpPtrRead 仅复制值，未产生安全引用，OpPtrWrite 也未建模共享 / 独占引用模式。现有区域与品牌定理不覆盖“派生共享引用存活时禁止别名写入”或回调引用不逃逸。R07 纳入这些源码接口前须新增凭证借用帧、冲突 / 来源不变量及对应证明；当前 bootstrap 仍明确不支持这类接口。
+[D013](../design-discussions.md#d013) / L60 规定共享凭证只读、写入须独占再借用，以及派生引用锁定凭证和 Arena。现有 TRegionCap 在机器栈中按值使用；OpPtrRead 仅复制值，未产生安全引用，OpPtrWrite 也未建模共享 / 独占引用模式。现有区域与品牌定理不覆盖“派生共享引用存活时禁止别名写入”或回调引用不逃逸。R07 纳入这些源码接口前须新增凭证借用帧、冲突 / 来源不变量及对应证明；当前 bootstrap 仍明确不支持这类接口。
 
-R06 新增 [直接拥有源码函数层](../../docs/bootstrap-call-proofs.md)，由七项源码裁决 / 十项边界对照。它与旧 P1 投影是不同入口和模型；普通源码契约由 check_program 推出，受信原语、Rust 导出器和真实后端仍有明确边界，所有模块默认经统一无假设审计。
+R06 新增 [直接拥有源码函数层](../bootstrap/call-proofs.md)，由七项源码裁决 / 十项边界对照。它与旧 P1 投影是不同入口和模型；普通源码契约由 check_program 推出，受信原语、Rust 导出器和真实后端仍有明确边界，所有模块默认经统一无假设审计。
 
 ## v0.4.8 引用返回固定来源的覆盖边界
 
-§3.3 / L61 的 ensures borrows { return <- p.field; } 已接入 bootstrap 的定义处检查、调用者来源替换、解释器与 C11 来源守卫，并有静态正反例及实际原生故障注入；两份源码 profile 均明确报告范围不支持。现有抽象 TRef、区域或逐能力调用模拟没有证明该路径关系、退栈存活和真实返回地址保持。源码对应、一般来源 / 聚合引用及后端证明仍待补，不能把固定清单边界检查计作 L61 已机械化。取舍见 [D021](../../docs/design-discussions.md#d021)。
+§3.3 / L61 的 ensures borrows { return <- p.field; } 已接入 bootstrap 的定义处检查、调用者来源替换、解释器与 C11 来源守卫，并有静态正反例及实际原生故障注入；两份源码 profile 均明确报告范围不支持。现有抽象 TRef、区域或逐能力调用模拟没有证明该路径关系、退栈存活和真实返回地址保持。源码对应、一般来源 / 聚合引用及后端证明仍待补，不能把固定清单边界检查计作 L61 已机械化。取舍见 [D021](../design-discussions.md#d021)。
 
 ## v0.4.9 固定借用存储的覆盖边界
 
-§3.5 / L62–L63 的入口 / 出口存储路径、完整类型边界和原子 replace 已接入 bootstrap 及 18 项专项验收，含四条可选轨迹与原生故障注入。现有两份源码 profile 均明确不支持借用存储：直接拥有 CallContracts / CallSimulation 没有位置状态、交换或出口存储，Core-Cap 的容器规则也不提供此 Rust / C11 表示关系。固定接口的源码模拟、动态 / 泛型存储及后端证明仍待完成；不能从旧逐能力守恒或本轮边界裁决推定 L62–L63 已机械化。见 [D022](../../docs/design-discussions.md#d022)。
+§3.5 / L62–L63 的入口 / 出口存储路径、完整类型边界和原子 replace 已接入 bootstrap 及 18 项专项验收，含四条可选轨迹与原生故障注入。现有两份源码 profile 均明确不支持借用存储：直接拥有 CallContracts / CallSimulation 没有位置状态、交换或出口存储，Core-Cap 的容器规则也不提供此 Rust / C11 表示关系。固定接口的源码模拟、动态 / 泛型存储及后端证明仍待完成；不能从旧逐能力守恒或本轮边界裁决推定 L62–L63 已机械化。见 [D022](../design-discussions.md#d022)。
 
 ## v0.4.10 普通泛型函数的覆盖边界
 
-§2.7 / L64 的定义期不透明性、Copy / allow drop、完整实例及独占存储见证已有 Rust / 原生专项。两份源码 profile 均报告泛型不支持；本目录的具体类型分类没有量化、替换或特化关系，直接拥有模拟也没证明一项未知整值义务与多个具体叶的对应。不能把 L29 的具体分类、单态化后二次检查或范围边界通过视作泛型模拟。类型模板、真实析构和端到端正确性仍待完成，见 [D023](../../docs/design-discussions.md#d023)。
+§2.7 / L64 的定义期不透明性、Copy / allow drop、完整实例及独占存储见证已有 Rust / 原生专项。两份源码 profile 均报告泛型不支持；Coq 模型中的具体类型分类没有量化、替换或特化关系，直接拥有模拟也没证明一项未知整值义务与多个具体叶的对应。不能把 L29 的具体分类、单态化后二次检查或范围边界通过视作泛型模拟。类型模板、真实析构和端到端正确性仍待完成，见 [D023](../design-discussions.md#d023)。
 
 ## v0.4.11 透明结构模板的覆盖边界
 
-§2.7 / L65 的结构模板、字段替换、完整形状、布局和 phantom 参数已有 Rust / 实际原生专项，两份 Coq profile 明确不支持，即使模板未被使用。现有具体类型分类和直接拥有模拟没有证明符号结构替换、规范化图共享、布局实例化或 phantom 参数的对应；源投影边界通过仍不是泛型语义定理。动态容器、真实析构、名义模板和端到端验证继续另行推进，见 [D024](../../docs/design-discussions.md#d024)。
+§2.7 / L65 的结构模板、字段替换、完整形状、布局和 phantom 参数已有 Rust / 实际原生专项，两份 Coq profile 明确不支持，即使模板未被使用。现有具体类型分类和直接拥有模拟没有证明符号结构替换、规范化图共享、布局实例化或 phantom 参数的对应；源投影边界通过仍不是泛型语义定理。动态容器、真实析构、名义模板和端到端验证继续另行推进，见 [D024](../design-discussions.md#d024)。
 
 ## v0.4.12 确定性清理的覆盖边界
 
-§2.3.1 / L66–L71 已定义析构声明、资格、顺序、部分移动及 Trap / 最终不变量。14 份源码均 planned，bootstrap 仍报不支持；本目录没有用户本体、隐式调度、析构借用使用、堆释放或生命周期终结关系。具体类型 droppable 分类、资源守恒和 Trap 终态定理不能替代这些义务，旧 17 个模块通过不代表新增析构已机械化。实现与证明按[析构计划](../../docs/bootstrap-destruction.md)分别推进。
+§2.3.1 / L66–L71 已定义析构声明、资格、顺序、部分移动及 Trap / 最终不变量。14 份源码均 planned，bootstrap 仍报不支持；Coq 模型没有用户本体、隐式调度、析构借用使用、堆释放或生命周期终结关系。具体类型 droppable 分类、资源守恒和 Trap 终态定理不能替代这些义务，旧 17 个模块通过不代表新增析构已机械化。实现与证明按[析构计划](../bootstrap/destruction.md)分别推进。
 
 ## v0.4.13 名义数据类的覆盖边界
 
-[名义数据类源码子集](../../docs/bootstrap-nominal-data.md)已接通普通成员、完整类型实参身份及真实布局，但两份源码 profile 继续明确排除，分别保留固定范围边界。17 个核心模块未因此增加名义数据布局、phantom 替换或单态化的语义关系；现有类型分类 / 守恒定理不证明 L72。L66–L71 的析构调度、实际堆释放及一般模块权限也仍未机械化。
+[名义数据类源码子集](../bootstrap/nominal-data.md)已接通普通成员、完整类型实参身份及真实布局，但两份源码 profile 继续明确排除，分别保留固定范围边界。17 个核心模块未因此增加名义数据布局、phantom 替换或单态化的语义关系；现有类型分类 / 守恒定理不证明 L72。L66–L71 的析构调度、实际堆释放及一般模块权限也仍未机械化。
 
-Rust 的[析构入口检查](../../docs/bootstrap-destruction.md#入口检查的当前实现)现已包含条件资格与部分移动拒绝，但有效析构源码仍报告清理 lowering 不支持，两份源码 profile 也未扩展。本轮没有修改 Coq 理论；静态反例通过不证明 L66–L71 的清理执行、来源、Trap 或实际释放。
+Rust 的[析构入口检查](../bootstrap/destruction.md#入口检查的当前实现)现已包含条件资格与部分移动拒绝，但有效析构源码仍报告清理 lowering 不支持，两份源码 profile 也未扩展。本轮没有修改 Coq 理论；静态反例通过不证明 L66–L71 的清理执行、来源、Trap 或实际释放。
 
 解释器已执行一组 D025 清理轨迹。两份 Coq 源码 profile 仍排除这些析构形式，清理调度、析构 Trap 与实际分配清理的源码模拟仍待建立。
 
-C11 和解释器已对照执行 D025 的受支持清理轨迹。新增固定析构示例在两份源码 profile 中均列为超出证明范围，当前清理执行、析构 Trap 和实际释放均未机械化。[析构证据](../../docs/bootstrap-destruction.md)
+C11 和解释器已对照执行 D025 的受支持清理轨迹。新增固定析构示例在两份源码 profile 中均列为超出证明范围，当前清理执行、析构 Trap 和实际释放均未机械化。[析构证据](../bootstrap/destruction.md)
 
-§3.6 的 [Owned 单元素堆所有权契约](../../docs/bootstrap-owned.md)与 L73–L76 已定义。实际分配、失败时原值归宿、后备存储释放及其借用关系尚未纳入 Coq 模型。
+§3.6 的 [Owned 单元素堆所有权契约](../bootstrap/owned.md)与 L73–L76 已定义。实际分配、失败时原值归宿、后备存储释放及其借用关系尚未纳入 Coq 模型。
 
-空槽、初始化堆载荷及派生载荷借用均列入两份源码 profile 的范围边界。Coq 尚未覆盖真实分配、失败、未初始化槽、堆中的身份转移、堆借用或后备存储释放。[单元素堆验收](../../docs/bootstrap-owned.md)
+空槽、初始化堆载荷及派生载荷借用均列入两份源码 profile 的范围边界。Coq 尚未覆盖真实分配、失败、未初始化槽、堆中的身份转移、堆借用或后备存储释放。[单元素堆验收](../bootstrap/owned.md)
 
 
 ### 封闭模块、受信原语和库表示（L77–L82）
 
-[v0.4.15 的模块与授权子集](../../docs/bootstrap-module-authority.md)已区分封闭定义身份、能力变化原语及受检包装。现有模型从已经授权的协议操作和已知签名开始。项目入口可检查封闭模块图、顶层及普通类字段权限。两个单文件 Coq 源码 profile 将项目作为范围边界。模块与接口身份、字段权限、外部实现绑定和实际协议配对仍需建立源码到模型的对应。两份源码 profile 将[裸 union](../../docs/bootstrap-union.md)列为明确边界。Stage 0 现检查显式标签与 active member 的有限关系。两套源码 profile 仍排除这些项目。标签表示、分支精化和原生翻译的对应关系仍待机械化。
+[v0.4.15 的模块与授权子集](../bootstrap/module-authority.md)已区分封闭定义身份、能力变化原语及受检包装。现有模型从已经授权的协议操作和已知签名开始。项目入口可检查封闭模块图、顶层及普通类字段权限。两个单文件 Coq 源码 profile 将项目作为范围边界。模块与接口身份、字段权限、外部实现绑定和实际协议配对仍需建立源码到模型的对应。两份源码 profile 将[裸 union](../bootstrap/union.md)列为明确边界。Stage 0 现检查显式标签与 active member 的有限关系。两套源码 profile 仍排除这些项目。标签表示、分支精化和原生翻译的对应关系仍待机械化。
 
 ### 首批整数转换（L83）
 
@@ -325,25 +324,25 @@ u8 和整数 as 由解释器及实际 C11 二进制对照验收。两份源码 p
 
 ### 活跃成员清理（L84）
 
-C11 依据显式标签和初始化标志清理，解释器依据实际活跃成员执行。固定样例和专项事件对照覆盖置换、部分移出与 Trap。源码到清理计划的模拟、线性载荷归宿和原生清理对应仍待机械化。[清理验收](../../docs/bootstrap-union.md#带标签载荷的清理)
+C11 依据显式标签和初始化标志清理，解释器依据实际活跃成员执行。固定样例和专项事件对照覆盖置换、部分移出与 Trap。源码到清理计划的模拟、线性载荷归宿和原生清理对应仍待机械化。[清理验收](../bootstrap/union.md#带标签载荷的清理)
 
 ### 标签条件归宿（L85）
 
-Stage 0 支持有限标签路径及泛型往返。L85 的单文件样例在两个 Coq 源码轮廓均作为范围边界。现有逻辑 Option 与固定归宿定理尚未模拟显式标签、分支替换、真实背后存储和逐出口原身份验证。[条件摘要](../../docs/bootstrap-ownership.md#有限标签路径)
+Stage 0 支持有限标签路径及泛型往返。L85 的单文件样例在两个 Coq 源码轮廓均作为范围边界。现有逻辑 Option 与固定归宿定理尚未模拟显式标签、分支替换、真实背后存储和逐出口原身份验证。[条件摘要](../bootstrap/ownership.md#有限标签路径)
 
 ### 公开具名按值匹配（L86）
 
-两个源码 profile 保留逻辑 Option 的匹配。Stage 0 的显式标签类已能按公开成员表选臂并转交实际载荷。[标准库 Option / Either / Result](../../stdlib/README.md)沿用这一机制且经普通项目依赖导入。两套源码轮廓继续以逻辑 Option 为输入，显式库类型的表示、载荷转交和残余清理尚待模拟。[匹配验收](../../docs/bootstrap-union.md#拥有值的公开匹配)
+两个源码 profile 保留逻辑 Option 的匹配。Stage 0 的显式标签类已能按公开成员表选臂并转交实际载荷。[标准库 Option / Either / Result](../../stdlib/README.md)沿用这一机制且经普通项目依赖导入。两套源码轮廓继续以逻辑 Option 为输入，显式库类型的表示、载荷转交和残余清理尚待模拟。[匹配验收](../bootstrap/union.md#拥有值的公开匹配)
 
 ### 返回成员契约（L87）
 
-Stage 0 检查公开返回成员的承诺，并用它缩小调用结果的标签候选。两套 Coq 源码轮廓将此后置条件列为范围边界。源码轮廓中的逻辑 Option 区分已知和未知构造器，但尚未对应显式库变体的此项调用契约。[验收](../../docs/bootstrap-union.md#返回成员契约)
+Stage 0 检查公开返回成员的承诺，并用它缩小调用结果的标签候选。两套 Coq 源码轮廓将此后置条件列为范围边界。源码轮廓中的逻辑 Option 区分已知和未知构造器，但尚未对应显式库变体的此项调用契约。[验收](../bootstrap/union.md#返回成员契约)
 
 ### 连续向量存储（L88）
 
-Core-Cap 的逻辑向量已有逐项转移和排空回归。目标地址范围、容量、真实分配失败、移动初始化前缀、清理和实际释放需要新的对应。已接通的 [R10 连续存储](../../docs/bootstrap-vector.md)独立对照解释器与实际 C11，源码轮廓仍列为范围边界。L21 的元素借用观察点定理继续是扩展动态位置借用的前置工作。
+Core-Cap 的逻辑向量已有逐项转移和排空回归。目标地址范围、容量、真实分配失败、移动初始化前缀、清理和实际释放需要新的对应。已接通的 [R10 连续存储](../bootstrap/vector.md)独立对照解释器与实际 C11，源码轮廓仍列为范围边界。L21 的元素借用观察点定理继续是扩展动态位置借用的前置工作。
 
 
 ## 调用投影的独立签名与直接路由检查
 
-R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核销子句和路由数量构造原始数据。CallContracts 的 check_signature 独立检查能力分割，check_direct_routes / check_source_routes 及其等价定理核对显式直接路由和函数表的对应。既有程序履约 / 总性和 CallSimulation 定理继续从原 check_program 证明使用；导出裁决还须通过路由检查。非法签名与非法路由分别具有固定反例和计算定理，Rust 导出器、更多源码形状以及 C11 仍在证明边界之外。[源码范围与验收](../../docs/bootstrap-call-proofs.md#r3g-m3-独立签名复核)
+R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核销子句和路由数量构造原始数据。CallContracts 的 check_signature 独立检查能力分割，check_direct_routes / check_source_routes 及其等价定理核对显式直接路由和函数表的对应。既有程序履约 / 总性和 CallSimulation 定理继续从原 check_program 证明使用；导出裁决还须通过路由检查。非法签名与非法路由分别具有固定反例和计算定理，Rust 导出器、更多源码形状以及 C11 仍在证明边界之外。[源码范围与验收](../bootstrap/call-proofs.md#r3g-m3-独立签名复核)

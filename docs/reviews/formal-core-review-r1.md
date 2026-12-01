@@ -2,7 +2,7 @@
 
 审查后的修复已进入当前模型。F1 由 `CoreDMA.v` 的异步状态与退役证明处理，F2 由 `guard_flow` 的逐操作存储约束处理，F3 增加了嵌套 Trap 的推导与保持性证明，F4 已收窄 L29 的覆盖声明。当前回归位于 [CoreRegression.v](../../formal/coq/theories/CoreRegression.v)，四个原始复现程序的检查结果现为 `(false, false, true, true)`。下文保留修复前的审查观察与旧行号。
 
-审查日期为 2026-11-29。审查对象为当前 `CoreSyntax.v`、`CoreMachine.v`、`CoreTyping.v`、`CoreLemmas.v`、`CoreVal.v`、`CoreSafety.v`、`CoreExamples.v`，以及 [形式化说明](../../formal/coq/README.md)、[路线图](../roadmap.md) 与 [v0.4.3 规范](../language-design.md) 的对应声明。仓库尚无提交，本轮按当前文件核对，使用原 P1 模型作对照。
+审查日期为 2026-11-29。审查对象为当前 `CoreSyntax.v`、`CoreMachine.v`、`CoreTyping.v`、`CoreLemmas.v`、`CoreVal.v`、`CoreSafety.v`、`CoreExamples.v`，以及 [形式化说明](../formal/coq-model.md)、[路线图](../roadmap.md) 与 [v0.4.3 规范](../language-design.md) 的对应声明。仓库尚无提交，本轮按当前文件核对，使用原 P1 模型作对照。
 
 运行 `python verify.py`，全部 12 个模块均通过 `coqc` 与 `coqchk`。未检出 `Admitted`、`admit`、`Axiom`、`Parameter` 或外部假设声明，主要安全性定理输出 `Closed under the global context`。本轮发现 1 项 P1 和 3 项 P2，涉及模型覆盖范围、检查器与规范的裁决差异，以及验收覆盖说明。
 

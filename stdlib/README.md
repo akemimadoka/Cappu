@@ -29,4 +29,4 @@ fn number(value: option::Option<u32>) -> result::Result<u32, bool> {
 
 当前 Stage 0 调用方可显式导入库的 `Option`，并可在同一模块使用 M0 的非限定 `Option<T>` 与 `Option.Some` / `Option.None`。这两种类型保持独立的名义身份。单分支构造器用 `ensures case` 公开保证，`none::<T>()` 因此可以在调用方直接清理，即使 T 带线性义务。`is_some` 返回布尔值，跨调用的版本事实仍待接通。条件 Copy、借用匹配与形式化表示对应仍待接通。
 
-[跨包验收样例](../bootstrap/examples/stdlib_variants/cappu.toml)覆盖同型 Either 载荷、显式和逻辑 Option 共存，以及 try_own 的分配成功与失败。[设计与实现边界](../docs/bootstrap-union.md#标准库变体)
+[跨包验收样例](../bootstrap/examples/stdlib_variants/cappu.toml)覆盖同型 Either 载荷、显式和逻辑 Option 共存，以及 try_own 的分配成功与失败。[设计与实现边界](../docs/bootstrap/union.md#标准库变体)

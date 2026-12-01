@@ -1,6 +1,6 @@
 # F08：最小堆所有权
 
-F0 的 Source 与 Vec 都需要实际分配、转移及释放，并在错误返回时交代原值。首轮冻结一个完整元素的堆所有权。当前 bootstrap 已接通类型化空槽和已初始化的 Owned，包括派生借用、整值取出和自动清理。下一步接入公开 Result 接口。[语言规范 §3.6](language-design.md#36-单元素堆所有权) · [设计取舍](design-discussions.md#d027)
+F0 的 Source 与 Vec 都需要实际分配、转移及释放，并在错误返回时交代原值。首轮冻结一个完整元素的堆所有权。当前 bootstrap 已接通类型化空槽和已初始化的 Owned，包括派生借用、整值取出和自动清理。下一步接入公开 Result 接口。[语言规范 §3.6](../language-design.md#36-单元素堆所有权) · [设计取舍](../design-discussions.md#d027)
 
 ## 实施顺序
 
@@ -24,7 +24,7 @@ F0 的 Source 与 Vec 都需要实际分配、转移及释放，并在错误返�
 
 普通源码函数可在自身调用之间转交 HeapSlot，CLI 的 JSON 入口不能把私有堆拥有者交到执行环境之外。入口返回类型实际持有空槽时报告 E4001。类型参数仅出现在没有实际字段的 phantom 身份中，不属于该限制。源码对空槽的任意读取、复制或跨类型替换仍受静态检查约束。
 
-10 项专项包含成功和注入失败的逐能力原票据对照、大小与对齐、独立持有、部分移动与旧值清理、零存储、过大布局、Trap 及静态拒绝。固定样例经转发后返回 1，签发及核销同一票据的 A / B 能力，在无工具链 PATH 的目录中也独立执行。注入分配失败时专项得到返回 0 和同一核销记录。这些轨迹在搬入原 T 前进行分配，公开 try_own 的 Ok / Err 仍待实现。[专项验收](../bootstrap/tests/heap_reservation.rs) · [固定样例](../bootstrap/examples/heap_reservation.cappu)
+10 项专项包含成功和注入失败的逐能力原票据对照、大小与对齐、独立持有、部分移动与旧值清理、零存储、过大布局、Trap 及静态拒绝。固定样例经转发后返回 1，签发及核销同一票据的 A / B 能力，在无工具链 PATH 的目录中也独立执行。注入分配失败时专项得到返回 0 和同一核销记录。这些轨迹在搬入原 T 前进行分配，公开 try_own 的 Ok / Err 仍待实现。[专项验收](../../bootstrap/tests/heap_reservation.rs) · [固定样例](../../bootstrap/examples/heap_reservation.cappu)
 
 ### `Owned<T>` 的载荷转移
 
@@ -32,7 +32,7 @@ F0 的 Source 与 Vec 都需要实际分配、转移及释放，并在错误返�
 
 C11 使用具体 C 类型在后备存储中写入和取出。归宿守卫在函数入口记录线性叶的存在性和身份，出口用快照核对原身份。解释器的分配保护器持有真实分配，类型化解释器值存放在对应的逻辑槽中。两端正常清理时先清理载荷再释放。取出后由结果的新拥有者负责清理。载荷析构发生 Trap 时，事件停在已执行的一步。
 
-新增固定样例以普通泛型分别装入和取出两个原始对象，包含可选载荷及两项线性能力。两端在预留成功与注入失败的轨迹中核销相同的原对象。专项还执行固定借用位置内交换整个拥有者、递归清理、零存储载荷、Trap 和静态拒绝。完整 T 含线性义务时，已知 None 不使外层 Owned 可隐式丢弃。[固定样例](../bootstrap/examples/owned_payload.cappu) · [专项验收](../bootstrap/tests/heap_reservation.rs)
+新增固定样例以普通泛型分别装入和取出两个原始对象，包含可选载荷及两项线性能力。两端在预留成功与注入失败的轨迹中核销相同的原对象。专项还执行固定借用位置内交换整个拥有者、递归清理、零存储载荷、Trap 和静态拒绝。完整 T 含线性义务时，已知 None 不使外层 Owned 可隐式丢弃。[固定样例](../../bootstrap/examples/owned_payload.cappu) · [专项验收](../../bootstrap/tests/heap_reservation.rs)
 
 ### 共享与独占载荷借用
 
@@ -40,7 +40,7 @@ C11 使用具体 C 类型在后备存储中写入和取出。归宿守卫在函�
 
 解释器从源帧位置追踪到堆中的载荷，C11 指向实际分配的载荷地址。两端都检查返回引用的公开来源。直接借用零存储载荷报告 E0002。聚合引用及一般借用返回继续受 R07 的范围限制。
 
-[固定样例](../bootstrap/examples/owned_borrows.cappu)通过公开摘要更新两层堆分配中的字段，再经共享引用读取并取出原值。专项另测循环与分支、双能力原值交换、共享写入、错误来源、与活借用冲突的取出或覆盖。[专项验收](../bootstrap/tests/heap_reservation.rs)
+[固定样例](../../bootstrap/examples/owned_borrows.cappu)通过公开摘要更新两层堆分配中的字段，再经共享引用读取并取出原值。专项另测循环与分支、双能力原值交换、共享写入、错误来源、与活借用冲突的取出或覆盖。[专项验收](../../bootstrap/tests/heap_reservation.rs)
 
 ## 完整契约的验收场景
 
@@ -57,14 +57,14 @@ C11 使用具体 C 类型在后备存储中写入和取出。归宿守卫在函�
 | 取名义拥有者的共享 / 独占载荷引用，随后提前移动、取出或释放 | 活派生引用跨越冲突操作时静态拒绝；最后使用后取出通过 |
 | 空槽当 T 读、复制拥有者、重复初始化、从裸地址伪造拥有者 | 静态拒绝；相关失败源码不生成原生产物 |
 
-实现阶段须分别核对固定裁决、固定事件次序和原始身份。Coq 的两份源码投影都将空槽、初始化堆载荷和派生借用列为范围边界。F06 的动态容量、未初始化后缀与扩容失败恢复保留独立验收。[F0 需求](compiler-f0-requirements.md) · [析构验收](bootstrap-destruction.md)
+实现阶段须分别核对固定裁决、固定事件次序和原始身份。Coq 的两份源码投影都将空槽、初始化堆载荷和派生借用列为范围边界。F06 的动态容量、未初始化后缀与扩容失败恢复保留独立验收。[F0 需求](../compiler/f0-requirements.md) · [析构验收](destruction.md)
 
-空槽单元的[统一验收](../build/verification/9f7c83bfe65649d99b3dbb49029eb14d/report.json)八项通过，包含 331 项 Rust 测试、57 份固定源码裁决及正例实际原生执行。两份 Coq profile 分别通过 17 / 20 与 7 / 13 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。[发布版注入失败重放](../build/verification/9f7c83bfe65649d99b3dbb49029eb14d/heap-failure-replay.json)
+空槽单元的[统一验收](../../build/verification/9f7c83bfe65649d99b3dbb49029eb14d/report.json)八项通过，包含 331 项 Rust 测试、57 份固定源码裁决及正例实际原生执行。两份 Coq profile 分别通过 17 / 20 与 7 / 13 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。[发布版注入失败重放](../../build/verification/9f7c83bfe65649d99b3dbb49029eb14d/heap-failure-replay.json)
 
-初始化载荷单元的[统一验收](../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/report.json)八项通过，包含 338 项 Rust 测试、59 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 21 与 7 / 14 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。[发布版成功及注入失败重放](../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/owned-payload-replay.json)
+初始化载荷单元的[统一验收](../../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/report.json)八项通过，包含 338 项 Rust 测试、59 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 21 与 7 / 14 项裁决和范围检查，17 个核心模块的假设及不安全标记审计为空。[发布版成功及注入失败重放](../../build/verification/cc6bf2a94262449fa8033e7abc06b6f9/owned-payload-replay.json)
 
-派生载荷借用单元的[统一验收](../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/report.json)八项通过，含 343 项 Rust 测试、61 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 22 与 7 / 15 项裁决和范围检查，17 个核心模块无公理或不安全检查标记。[发布版本机重放](../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/owned-borrow-replay.json)
+派生载荷借用单元的[统一验收](../../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/report.json)八项通过，含 343 项 Rust 测试、61 份固定源码裁决和正例实际原生执行。两份 Coq profile 分别通过 17 / 22 与 7 / 15 项裁决和范围检查，17 个核心模块无公理或不安全检查标记。[发布版本机重放](../../build/verification/acb7f6e1e3bb41db9fe3a6ae95e10a8c/owned-borrow-replay.json)
 
 ## 分配结果的条件归宿
 
-[线性样例](../bootstrap/examples/linear_try_own.cappu)实现泛型 try_own 的成功与失败归宿，经普通函数取回同一份带 `+Mapping +Slot` 的原值。分配成功先装入堆槽再取出并释放，分配失败直接交回原值。已用实际本机执行与解释器对照两个路径。样例使用单文件测试宿主。[标准库 Result](../stdlib/result.cappu)提供同一成功、失败归宿及公开具名匹配。项目受信绑定和 Coq 对应仍待接入。[公开摘要](bootstrap-ownership.md#有限标签路径)
+[线性样例](../../bootstrap/examples/linear_try_own.cappu)实现泛型 try_own 的成功与失败归宿，经普通函数取回同一份带 `+Mapping +Slot` 的原值。分配成功先装入堆槽再取出并释放，分配失败直接交回原值。已用实际本机执行与解释器对照两个路径。样例使用单文件测试宿主。[标准库 Result](../../stdlib/result.cappu)提供同一成功、失败归宿及公开具名匹配。项目受信绑定和 Coq 对应仍待接入。[公开摘要](ownership.md#有限标签路径)

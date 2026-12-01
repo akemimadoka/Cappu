@@ -37,7 +37,7 @@
 - 这些语句本身是否受检，能否出现在任意分支；
 - 是否必须与外部状态的变化配对。例如 `abort` 若只核销票据而不归还槽位，`outstanding` 账目就会失真。
 
-目前唯一实际存在的“授权操作”是 bootstrap 的 `extern` 加宿主绑定，[M0 子集](../bootstrap-m0.md)把它列为可信基。Core-Cap 也把 `OpReserve`、`OpAbortPkt` 等作为原语。
+目前唯一实际存在的“授权操作”是 bootstrap 的 `extern` 加宿主绑定，[M0 子集](../bootstrap/m0.md)把它列为可信基。Core-Cap 也把 `OpReserve`、`OpAbortPkt` 等作为原语。
 
 **影响**：
 
@@ -157,7 +157,7 @@ fn enqueue(q: &mut Vec<Ticket +Live>, t: Ticket +Live) { q.push(t); }
 
 Core-Cap 的全部安全与守恒定理都只依赖 `typed_prog`；`storage_checked`（即 `guard_flow`）不参与任何语义定理。第 1 轮 F2 的两个反例现在被 `guard_flow` 拒绝。但 `review_elem_replace_runs` 同时证明，同一程序在原始机器上正常返回，账本平衡：机器语义中不存在一条会被它违反的性质。因此 L21 目前的“已机械化”是“检查器裁决与规范一致”，不是“被拒绝的程序会出错”。
 
-另外，[形式化说明](../../formal/coq/README.md)的验收表中，L21 一行写着“破坏元素类型后弹出再核销到达 MFault”。该反例 `l21_elem_mut_consume_bad` 本来就会被 `check_stmt` 的块出口类型检查拒绝，与 `guard_flow` 无关。
+另外，[形式化说明](../formal/coq-model.md)的验收表中，L21 一行写着“破坏元素类型后弹出再核销到达 MFault”。该反例 `l21_elem_mut_consume_bad` 本来就会被 `check_stmt` 的块出口类型检查拒绝，与 `guard_flow` 无关。
 
 **影响**：以后若为 R10 放宽 `guard_flow`，没有任何定理能发现这次放宽是否破坏安全，也无法判断这条规则是必要的还是过于保守。
 
@@ -236,7 +236,7 @@ fn main() -> Ticket +Live {
 
 ### R3-L5 · 低 · 文档计数、提交顺序与证据可复核性
 
-- [形式化说明](../../formal/coq/README.md)写的是“16 份源码对照与 3 项范围边界”，而清单和实际运行都是 7 项。
+- [形式化说明](../formal/coq-model.md)写的是“16 份源码对照与 3 项范围边界”，而清单和实际运行都是 7 项。
 - [roadmap](../roadmap.md) 的基线表写 117 项 Rust 测试，“里程碑与推进方式”一节仍写“即使已有 104 项测试通过”。
 - `d0abc08` 提交的 roadmap、`bootstrap-native.md` 和 `bootstrap-m1.md` 已经引用 `partial_records.rs` 和 117 项测试，对应代码到 `e81c300` 才提交，中间一个提交的文档描述了不存在的文件。按 AGENTS.md“一个工作单元对应一次提交”，文档应与代码在同一提交落地。
 - 工作区有未提交改动时，`verify.py` 仍可报告 passed，只在报告里记录工作区状态。roadmap 引用的证据目录位于被忽略的 `build/` 下，他人无法复核。建议工作区不干净时总状态降为 incomplete（或显式标注 dirty），并把报告摘要（状态、revision、清单与编译器哈希）写入提交信息或文档。
