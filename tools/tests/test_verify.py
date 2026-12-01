@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import verify
-from compiler import verify_driver, verify_lexer, verify_parser
+from compiler import verify_binding, verify_driver, verify_lexer, verify_parser
 
 
 class EvidenceTests(unittest.TestCase):
@@ -139,6 +139,15 @@ class EvidenceTests(unittest.TestCase):
                     path.write_text(json.dumps([[], [], [], [], expressions, []]), encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, "expression index"):
                         verify_driver.read_tree(path)
+
+    def test_f0_binding_gate_rejects_unobserved_parameter_records(self):
+        case = {"id": "C32", "expected": {"functions": [], "bindings": [], "order": []}}
+        output = {"status": "returned", "value": {
+            "data": {"Some": {"functions": 0, "parameters": 1, "bindings": 0, "source_length": 0}},
+            "failure": {"None": True},
+        }}
+        with self.assertRaisesRegex(verify_lexer.LexerFailure, "table sizes differ"):
+            verify_binding.check_output(case, b"", output)
 
 
 if __name__ == "__main__":

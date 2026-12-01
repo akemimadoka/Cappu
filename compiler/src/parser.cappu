@@ -9,8 +9,9 @@ pub struct Statement { kind: u8, item: Option<usize> }
 pub struct Diagnostic { code: u8, byte_offset: usize }
 
 struct Binary { operator: lex::Token, left: usize, right: usize }
-struct Call { callee: usize, arguments: Range }
-union ExprPayload { integer: u32, name: lex::Token, binary: Binary, call: Call }
+struct Integer { value: u32, token: lex::Token }
+struct Call { callee: usize, arguments: Range, token: lex::Token }
+union ExprPayload { integer: Integer, name: lex::Token, binary: Binary, call: Call }
 class Expr {
     priv tag: u8, priv payload: ExprPayload,
     invariant((self.tag == 1 && active(self.payload.integer))
@@ -100,7 +101,7 @@ fn atom(p: &mut Parser, source: &text::Source, token: lex::Token) -> Option<Expr
         number = number * 10 + digit;
         at = at + 1;
     }
-    return Some(Expr { tag: 1, payload: ExprPayload { integer: number } });
+    return Some(Expr { tag: 1, payload: ExprPayload { integer: Integer { value: number, token: token } } });
 }
 
 fn precedence(source: &text::Source, token: lex::Token) -> u8 {
@@ -198,7 +199,7 @@ fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_
             match append_links(&mut *p, &mut s.values, frame.base, token.start) {
                 Some(arguments) => {
                     return emit(p, s, Expr { tag: 4, payload: ExprPayload {
-                        call: Call { callee: frame.callee, arguments: arguments }
+                        call: Call { callee: frame.callee, arguments: arguments, token: frame.token }
                     } }, token.start);
                 },
                 None => { return false; },
@@ -432,13 +433,13 @@ pub fn link(ast: &Ast, at: usize) -> usize { return vec_get_copy(&ast.links, at)
 fn observe(expression: Expr) -> Expression {
     let blank = Range { start: 0, count: 0 };
     match expression {
-        Integer(value) => { return Expression { kind: 1, integer: value, token: None, left: 0, right: 0, arguments: blank }; },
+        Integer(value) => { return Expression { kind: 1, integer: value.value, token: Some(value.token), left: 0, right: 0, arguments: blank }; },
         Name(token) => { return Expression { kind: 2, integer: 0, token: Some(token), left: 0, right: 0, arguments: blank }; },
         BinaryExpr(binary) => { return Expression {
             kind: 3, integer: 0, token: Some(binary.operator), left: binary.left, right: binary.right, arguments: blank
         }; },
         CallExpr(call) => { return Expression {
-            kind: 4, integer: 0, token: None, left: call.callee, right: 0, arguments: call.arguments
+            kind: 4, integer: 0, token: Some(call.token), left: call.callee, right: 0, arguments: call.arguments
         }; },
     }
 }

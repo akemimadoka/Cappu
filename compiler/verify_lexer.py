@@ -11,6 +11,7 @@ import shutil
 COMPILER_MANIFEST = Path(__file__).resolve().with_name("cappu.toml")
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "f0-components.json"
 REQUIRED = {"lexer": {"C01", "C02", "C03", "C04"}, "parser": {"C05", "C06", "C07", "C08"}}
+REQUIRED["binding"] = {f"C{i:02d}" for i in range(22, 44)}
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
     2: "unexpected_byte",

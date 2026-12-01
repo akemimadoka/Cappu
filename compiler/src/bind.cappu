@@ -1,0 +1,363 @@
+import root::source as text;
+import root::lexer as lex;
+import root::parser as parser;
+import std::result as result;
+
+// Type IDs: void=0, i32=1, bool=2, u8=3, u32=4, usize=5.
+pub struct Parameter { name: lex::Token, type_id: u8 }
+pub struct Signature { name: lex::Token, parameters: parser::Range, result_type: u8, body: usize }
+// Binding kinds: parameter=1, function=2, boolean literal=3.
+pub struct Binding { expression: usize, function: usize, token: lex::Token, kind: u8, index: usize }
+struct Failure { code: u8, byte_offset: usize }
+class Data {
+    priv ast: parser::Ast, priv expressions: Vec<parser::Expression>,
+    priv signatures: Vec<Signature>, priv parameters: Vec<Parameter>,
+    priv bindings: Vec<Binding>, priv order: Vec<usize>
+}
+struct Edge { caller: usize, callee: usize }
+struct Task { kind: u8, index: usize }
+class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, error: Failure }
+
+fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
+    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, }
+}
+
+fn fail(b: &mut Binder, code: u8, at: usize) -> bool {
+    b.error = Failure { code: code, byte_offset: at };
+    return false;
+}
+
+fn equal(source: &text::Source, a: lex::Token, c: lex::Token) -> bool {
+    let length = a.end - a.start;
+    if length != c.end - c.start { return false; }
+    let mut i = 0usize;
+    while i < length {
+        if text::byte_at(source, a.start + i) != text::byte_at(source, c.start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn boolean(source: &text::Source, token: lex::Token) -> u8 {
+    let length = token.end - token.start;
+    if length == 4 && text::byte_at(source, token.start) == 116
+        && text::byte_at(source, token.start + 1) == 114
+        && text::byte_at(source, token.start + 2) == 117
+        && text::byte_at(source, token.start + 3) == 101 { return 1; }
+    if length == 5 && text::byte_at(source, token.start) == 102
+        && text::byte_at(source, token.start + 1) == 97
+        && text::byte_at(source, token.start + 2) == 108
+        && text::byte_at(source, token.start + 3) == 115
+        && text::byte_at(source, token.start + 4) == 101 { return 2; }
+    return 0;
+}
+
+fn type_id(source: &text::Source, token: lex::Token) -> Option<u8> {
+    let at = token.start;
+    let length = token.end - at;
+    if length == 2 && text::byte_at(source, at) == 117
+        && text::byte_at(source, at + 1) == 56 { return Some(3); }
+    if length == 3 && text::byte_at(source, at + 1) == 51
+        && text::byte_at(source, at + 2) == 50 {
+        if text::byte_at(source, at) == 105 { return Some(1); }
+        if text::byte_at(source, at) == 117 { return Some(4); }
+    }
+    if length == 4 && text::byte_at(source, at) == 98
+        && text::byte_at(source, at + 1) == 111
+        && text::byte_at(source, at + 2) == 111
+        && text::byte_at(source, at + 3) == 108 { return Some(2); }
+    if length == 4 && text::byte_at(source, at) == 118
+        && text::byte_at(source, at + 1) == 111
+        && text::byte_at(source, at + 2) == 105
+        && text::byte_at(source, at + 3) == 100 { return Some(0); }
+    if length == 5 && text::byte_at(source, at) == 117
+        && text::byte_at(source, at + 1) == 115
+        && text::byte_at(source, at + 2) == 105
+        && text::byte_at(source, at + 3) == 122
+        && text::byte_at(source, at + 4) == 101 { return Some(5); }
+    return None;
+}
+
+fn declare(b: &mut Binder, source: &text::Source) -> bool {
+    let count = parser::function_count(&b.program.ast);
+    let mut function = 0usize;
+    while function < count {
+        let item = parser::function(&b.program.ast, function);
+        if boolean(source, item.name) != 0 { return fail(b, 8, item.name.start); }
+        let mut previous = 0usize;
+        while previous < function {
+            let old = vec_get_copy(&b.program.signatures, previous);
+            if equal(source, item.name, old.name) { return fail(b, 1, item.name.start); }
+            previous = previous + 1;
+        }
+        let mut result_type = 0u8;
+        match item.result_type {
+            Some(name) => {
+                match type_id(source, name) {
+                    Some(id) => { result_type = id; },
+                    None => { return fail(b, 3, name.start); },
+                }
+            },
+            None => {},
+        }
+        let mut parameter = 0usize;
+        while parameter < item.parameters.count {
+            let entry = parser::parameter(&b.program.ast, item.parameters.start + parameter);
+            if boolean(source, entry.name) != 0 { return fail(b, 8, entry.name.start); }
+            let mut other = 0usize;
+            while other < parameter {
+                let old = vec_get_copy(&b.program.parameters, item.parameters.start + other);
+                if equal(source, entry.name, old.name) { return fail(b, 2, entry.name.start); }
+                other = other + 1;
+            }
+            match type_id(source, entry.type_name) {
+                Some(id) => {
+                    if !push(&mut b.program.parameters, Parameter { name: entry.name, type_id: id }) {
+                        return fail(b, 7, entry.name.start);
+                    }
+                },
+                None => { return fail(b, 3, entry.type_name.start); },
+            }
+            parameter = parameter + 1;
+        }
+        if !push(&mut b.program.signatures, Signature {
+            name: item.name, parameters: item.parameters, result_type: result_type, body: item.body
+        }) { return fail(b, 7, item.name.start); }
+        function = function + 1;
+    }
+    return true;
+}
+
+fn lookup(b: &Binder, source: &text::Source, function: usize, expression: usize, token: lex::Token) -> Option<Binding> {
+    let literal = boolean(source, token);
+    if literal != 0 {
+        let mut value = 0usize;
+        if literal == 1 { value = 1; }
+        return Some(Binding { expression: expression, function: function, token: token, kind: 3, index: value });
+    }
+    let current = vec_get_copy(&b.program.signatures, function);
+    let mut i = 0usize;
+    while i < current.parameters.count {
+        let parameter = vec_get_copy(&b.program.parameters, current.parameters.start + i);
+        if equal(source, parameter.name, token) {
+            return Some(Binding { expression: expression, function: function, token: token, kind: 1, index: i });
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&b.program.signatures) {
+        let signature = vec_get_copy(&b.program.signatures, i);
+        if equal(source, signature.name, token) {
+            return Some(Binding { expression: expression, function: function, token: token, kind: 2, index: i });
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn raw(program: &Data, index: usize) -> parser::Expression {
+    let _ = vec_get_copy(&program.expressions, index);
+    return vec_get_copy(&program.expressions, vec_len(&program.expressions) - 1 - index);
+}
+
+fn task(b: &mut Binder, kind: u8, index: usize) -> bool {
+    if !push(&mut b.work, Task { kind: kind, index: index }) { return fail(b, 7, 0); }
+    return true;
+}
+
+fn name(b: &mut Binder, source: &text::Source, function: usize, index: usize, token: lex::Token, callable: bool) -> bool {
+    match lookup(&*b, source, function, index, token) {
+        Some(binding) => {
+            if callable && binding.kind != 2 { return fail(b, 5, token.start); }
+            if !push(&mut b.program.bindings, binding) { return fail(b, 7, token.start); }
+            if callable {
+                if !push(&mut b.edges, Edge { caller: function, callee: binding.index }) {
+                    return fail(b, 7, token.start);
+                }
+            }
+            return true;
+        },
+        None => { return fail(b, 4, token.start); },
+    }
+}
+
+fn expression(b: &mut Binder, source: &text::Source, function: usize, index: usize) -> bool {
+    let entry = raw(&b.program, index);
+    if entry.kind == 2 {
+        match entry.token {
+            Some(token) => { return name(b, source, function, index, token, false); },
+            None => { return fail(b, 4, 0); },
+        }
+    }
+    if entry.kind == 3 {
+        return task(&mut *b, 3, entry.right) && task(b, 3, entry.left);
+    }
+    if entry.kind == 4 {
+        let callee = raw(&b.program, entry.left);
+        match callee.token {
+            Some(token) => {
+                if callee.kind != 2 { return fail(b, 5, token.start); }
+                if !name(&mut *b, source, function, entry.left, token, true) { return false; }
+            },
+            None => { return fail(b, 5, 0); },
+        }
+        let mut remaining = entry.arguments.count;
+        while remaining != 0 {
+            remaining = remaining - 1;
+            let argument = parser::link(&b.program.ast, entry.arguments.start + remaining);
+            if !task(&mut *b, 3, argument) { return false; }
+        }
+    }
+    return true;
+}
+
+fn body(b: &mut Binder, source: &text::Source, function: usize) -> bool {
+    let signature = vec_get_copy(&b.program.signatures, function);
+    if !task(&mut *b, 1, signature.body) { return false; }
+    while vec_len(&b.work) != 0 {
+        match vec_pop(&mut b.work) {
+            Some(work) => {
+                if work.kind == 1 {
+                    let block = parser::block(&b.program.ast, work.index);
+                    let mut remaining = block.count;
+                    while remaining != 0 {
+                        remaining = remaining - 1;
+                        let statement = parser::link(&b.program.ast, block.start + remaining);
+                        if !task(&mut *b, 2, statement) { return false; }
+                    }
+                } else if work.kind == 2 {
+                    let statement = parser::statement(&b.program.ast, work.index);
+                    match statement.item {
+                        Some(index) => {
+                            let mut kind = 3u8;
+                            if statement.kind == 3 { kind = 1; }
+                            if !task(&mut *b, kind, index) { return false; }
+                        },
+                        None => {},
+                    }
+                } else {
+                    if !expression(&mut *b, source, function, work.index) { return false; }
+                }
+            },
+            None => { return false; },
+        }
+    }
+    return true;
+}
+
+fn contains(order: &Vec<usize>, value: usize) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(order) {
+        if vec_get_copy(order, i) == value { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn order(b: &mut Binder) -> bool {
+    let count = vec_len(&b.program.signatures);
+    while vec_len(&b.program.order) < count {
+        let mut progress = false;
+        let mut function = 0usize;
+        while function < count {
+            if !contains(&b.program.order, function) {
+                let mut ready = true;
+                let mut i = 0usize;
+                while i < vec_len(&b.edges) {
+                    let edge = vec_get_copy(&b.edges, i);
+                    if edge.caller == function && !contains(&b.program.order, edge.callee) { ready = false; }
+                    i = i + 1;
+                }
+                if ready {
+                    let signature = vec_get_copy(&b.program.signatures, function);
+                    if !push(&mut b.program.order, function) { return fail(b, 7, signature.name.start); }
+                    progress = true;
+                }
+            }
+            function = function + 1;
+        }
+        if !progress {
+            let mut i = 0usize;
+            while i < count {
+                if !contains(&b.program.order, i) {
+                    let signature = vec_get_copy(&b.program.signatures, i);
+                    return fail(b, 6, signature.name.start);
+                }
+                i = i + 1;
+            }
+        }
+    }
+    return true;
+}
+
+fn bind_ast(source: &text::Source, ast: parser::Ast) -> result::Result<Data, Failure> {
+    let mut b = Binder {
+        program: Data {
+            ast: ast, expressions: vec_new::<parser::Expression>(), signatures: vec_new::<Signature>(),
+            parameters: vec_new::<Parameter>(), bindings: vec_new::<Binding>(), order: vec_new::<usize>()
+        }, edges: vec_new::<Edge>(), work: vec_new::<Task>(), error: Failure { code: 0, byte_offset: 0 }
+    };
+    let mut remaining = parser::expression_count(&b.program.ast);
+    while remaining != 0 {
+        remaining = remaining - 1;
+        match parser::pop_expression(&mut b.program.ast) {
+            Some(entry) => {
+                if !push(&mut b.program.expressions, entry) {
+                    return result::err::<Data, Failure>(Failure { code: 7, byte_offset: 0 });
+                }
+            },
+            None => { return result::err::<Data, Failure>(Failure { code: 7, byte_offset: 0 }); },
+        }
+    }
+    if !declare(&mut b, source) { return result::err::<Data, Failure>(b.error); }
+    let mut function = 0usize;
+    while function < vec_len(&b.program.signatures) {
+        if !body(&mut b, source, function) { return result::err::<Data, Failure>(b.error); }
+        function = function + 1;
+    }
+    if !order(&mut b) { return result::err::<Data, Failure>(b.error); }
+    return result::ok::<Data, Failure>(b.program);
+}
+
+pub class Program { priv source: text::Source, priv data: Data }
+pub struct Diagnostic { code: u8, position: text::Position }
+
+pub fn bind(source: text::Source) -> result::Result<Program, Diagnostic> {
+    match parser::parse(&source) {
+        Err(error) => {
+            return result::err::<Program, Diagnostic>(Diagnostic {
+                code: 32 + error.code, position: text::position(&source, error.byte_offset)
+            });
+        },
+        Ok(ast) => {
+            match bind_ast(&source, ast) {
+                Err(error) => {
+                    return result::err::<Program, Diagnostic>(Diagnostic {
+                        code: error.code, position: text::position(&source, error.byte_offset)
+                    });
+                },
+                Ok(data) => { return result::ok::<Program, Diagnostic>(Program { source: source, data: data }); },
+            }
+        },
+    }
+}
+
+pub fn function_count(program: &Program) -> usize { return vec_len(&program.data.signatures); }
+pub fn function(program: &Program, at: usize) -> Signature { return vec_get_copy(&program.data.signatures, at); }
+pub fn parameter_count(program: &Program) -> usize { return vec_len(&program.data.parameters); }
+pub fn parameter(program: &Program, at: usize) -> Parameter { return vec_get_copy(&program.data.parameters, at); }
+pub fn binding_count(program: &Program) -> usize { return vec_len(&program.data.bindings); }
+pub fn binding(program: &Program, at: usize) -> Binding { return vec_get_copy(&program.data.bindings, at); }
+pub fn dependency(program: &Program, at: usize) -> usize { return vec_get_copy(&program.data.order, at); }
+pub fn expression_count(program: &Program) -> usize { return vec_len(&program.data.expressions); }
+pub fn expression_at(program: &Program, at: usize) -> parser::Expression { return raw(&program.data, at); }
+pub fn block_count(program: &Program) -> usize { return parser::block_count(&program.data.ast); }
+pub fn block(program: &Program, at: usize) -> parser::Range { return parser::block(&program.data.ast, at); }
+pub fn statement_count(program: &Program) -> usize { return parser::statement_count(&program.data.ast); }
+pub fn statement(program: &Program, at: usize) -> parser::Statement { return parser::statement(&program.data.ast, at); }
+pub fn link_count(program: &Program) -> usize { return parser::link_count(&program.data.ast); }
+pub fn link(program: &Program, at: usize) -> usize { return parser::link(&program.data.ast, at); }
+
+pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
+pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
+pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }

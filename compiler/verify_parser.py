@@ -123,6 +123,9 @@ class AstReader:
         value = self.arenas["expressions"].pop(index)["Some"]
         kind = value["kind"]
         if kind == 1:
+            token = value["token"]["Some"]
+            if token["kind"] != 2 or int(self.spelling(token)) != value["integer"]:
+                raise ValueError("integer token does not match its value")
             return {"integer": value["integer"]}
         if kind == 2:
             return {"name": self.spelling(value["token"]["Some"])}
@@ -130,6 +133,9 @@ class AstReader:
             return {"binary": self.spelling(value["token"]["Some"]),
                     "left": self.expression(value["left"]), "right": self.expression(value["right"])}
         if kind == 4:
+            token = value["token"]["Some"]
+            if token["kind"] != 3 or self.spelling(token) != "(":
+                raise ValueError("call token does not identify its opening parenthesis")
             callee = self.expression(value["left"])
             args = self.take_range("links", value["arguments"])
             return {"call": callee.get("name", callee), "args": [self.expression(i) for i in args]}

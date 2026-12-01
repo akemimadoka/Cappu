@@ -6,6 +6,7 @@ main = "src/main.cappu"
 source = "src/source.cappu"
 lexer = "src/lexer.cappu"
 parser = "src/parser.cappu"
+bind = "src/bind.cappu"
 
 [dependencies]
 std = "../stdlib/cappu.toml"
