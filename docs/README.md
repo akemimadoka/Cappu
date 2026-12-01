@@ -7,6 +7,8 @@
 | [语言设计规范](language-design.md) | 语言裁决的唯一依据，含验收场景 L1–L88 与安全命题 P1–P3 |
 | [设计讨论与决策记录](design-discussions.md) | 每项决策的问题、结论、替代方案和重新讨论条件 |
 | [开发与验证路线](roadmap.md) | 优先级队列、当前基线、里程碑和证明覆盖 |
+| [并行任务与协作计划](workplan.md) | 任务拆分与依赖、车道归属、分支 / PR 与共享文件规则 |
+| [验收证据记录](evidence-log.md) | 历史单元的验收报告编号、哈希与输入基线 |
 | [统一验收](verification.md) | `verify.py` 的门槛、依赖、报告格式和证据规则 |
 | [实现反馈](implementation-findings.md) | 实现过程中发现的规范问题与处理 |
 | [Review 跟进](review-followups.md) | 各轮审查发现的处理状态 |
