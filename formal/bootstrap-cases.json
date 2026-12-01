@@ -40,6 +40,7 @@
     {"name": "heap_storage_boundary", "source": "bootstrap/tests/coq/heap_storage_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
     {"name": "heap_owned_boundary", "source": "bootstrap/tests/coq/heap_owned_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
     {"name": "owned_borrow_boundary", "source": "bootstrap/tests/coq/owned_borrow_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
-    {"name": "untagged_union_boundary", "source": "bootstrap/tests/coq/untagged_union_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false}
+    {"name": "untagged_union_boundary", "source": "bootstrap/tests/coq/untagged_union_boundary.cappu", "frontend": true, "bindings": {}, "projectable": false},
+    {"name": "byte_tags_boundary", "source": "bootstrap/examples/byte_tags.cappu", "frontend": true, "bindings": {}, "projectable": false}
   ]
 }

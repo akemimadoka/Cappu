@@ -82,7 +82,7 @@ fn unsigned_boundaries_and_context_are_preserved() {
         &format!("fn main() -> usize {{ return {}usize; }}", usize::MAX),
         Value::Integer(usize::MAX as i128, IntTy::Usize),
     );
-    for kind in [IntTy::U32, IntTy::Usize] {
+    for kind in [IntTy::U8, IntTy::U32, IntTy::Usize] {
         let maximum = kind.bounds().1;
         for (operator, expected) in [("/", maximum / 2), ("%", maximum % 2), ("-", maximum - 1)] {
             let rhs = if operator == "-" { 1 } else { 2 };
@@ -125,7 +125,9 @@ fn integer_failures_are_traps_instead_of_wrapping_or_c_undefined_behavior() {
     traps("fn main() -> u32 { return 0u32 - 1; }");
     traps("fn main() -> u32 { return 4294967295u32 + 1; }");
     traps("fn main() -> u32 { return 65536u32 * 65536; }");
-    for kind in ["u32", "usize"] {
+    traps("fn main() -> u8 { return 255u8 + 1; }");
+    traps("fn main() -> u8 { return 255u8 * 255; }");
+    for kind in ["u8", "u32", "usize"] {
         for expression in [
             format!("0{kind} - 1"),
             format!("1{kind} / 0"),
@@ -217,6 +219,12 @@ fn operand_types_and_literal_ranges_are_checked_before_execution() {
         "fn main() -> i32 { return 1u32 + 2i32; }",
         "fn main() -> bool { return true < false; }",
         "fn main() -> u32 { let n = 1u32; return -n; }",
+        "fn main() -> u8 { return 256u8; }",
+        "fn main() -> u8 { return -1u8; }",
+        "fn main() -> u8 { return 42u32; }",
+        "fn main() -> u8 { return true as u8; }",
+        "fn main() -> bool { return 1u8 as bool; }",
+        "fn bad<T>(x:T)->u8 { return x as u8; } fn main() {}",
     ] {
         assert_eq!(
             compile(source).unwrap_err().category,
@@ -227,12 +235,59 @@ fn operand_types_and_literal_ranges_are_checked_before_execution() {
 }
 
 #[test]
+fn checked_conversions_preserve_mathematical_values_between_integer_kinds() {
+    for (source, kind, expected) in [
+        ("255u8 as i32", IntTy::I32, 255),
+        ("u32_max() as usize", IntTy::Usize, u32::MAX as i128),
+        ("255usize as u8", IntTy::U8, 255),
+        ("-2147483648 as i32", IntTy::I32, i32::MIN as i128),
+        ("2147483647usize as i32", IntTy::I32, i32::MAX as i128),
+        ("2 * 5u8 as usize + 1", IntTy::Usize, 11),
+        ("(2i32 + 5) as u8 as u32", IntTy::U32, 7),
+        ("250u8 + 5", IntTy::U8, 255),
+    ] {
+        parity(
+            &format!("fn u32_max()->u32 {{ return 4294967295; }} fn main()->{kind} {{ return {source}; }}"),
+            Value::Integer(expected, kind),
+        );
+    }
+    parity(
+        "fn next(p:&mut u8)->u8 { *p=*p+1; return *p; }
+         fn main()->usize { let mut p=5u8; let n=next(&mut p) as usize; return n*(p as usize); }",
+        Value::Integer(36, IntTy::Usize),
+    );
+}
+
+#[test]
+fn checked_conversions_trap_before_unsigned_or_signed_narrowing() {
+    for (source, kind) in [
+        ("256 as u8", "u8"),
+        ("256usize as u8", "u8"),
+        ("-1 as u8", "u8"),
+        ("-1 as usize", "usize"),
+        ("2147483648u32 as i32", "i32"),
+        ("2147483648usize as i32", "i32"),
+    ] {
+        traps(&format!("fn main()->{kind} {{ return {source}; }}"));
+    }
+    if usize::BITS > u32::BITS {
+        traps("fn main()->u32 { return 4294967296usize as u32; }");
+    }
+    parity(
+        "fn main()->bool { return false && 256 as u8 == 0u8; }",
+        Value::Boolean(false),
+    );
+}
+
+#[test]
 fn new_expressions_have_bounded_depth_and_explicit_projection_boundaries() {
     let long = format!(
         "fn main() -> i32 {{ return {}; }}",
         vec!["1"; 4000].join(" + ")
     );
     assert_eq!(compile(&long).unwrap_err().category, Category::Unsupported);
+    let casts = format!("fn main()->u8 {{ return 1{}; }}", " as u8".repeat(4000));
+    assert_eq!(compile(&casts).unwrap_err().category, Category::Unsupported);
     assert_eq!(
         compile("fn main() -> u32 { return 1u32 +% 2; }")
             .unwrap_err()

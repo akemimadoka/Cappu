@@ -24,3 +24,7 @@ fn main() -> u32 {
 [固定原生样例](../bootstrap/examples/untagged_union.cappu)同时验证不同成员、活借用结束后的覆盖、原票移出和重建。[专项](../bootstrap/tests/untagged_unions.rs)另对照布局、泛型类型、分支 / 循环、别名冲突及受限边界。固定负例包括[错误成员](../bootstrap/tests/acceptance/union_wrong_member.cappu)和[活引用跨越切换](../bootstrap/tests/acceptance/union_switch_live_borrow.cappu)。
 
 [统一验收](../build/verification/06e878f4a36b41ea88055bb5b1a2afd5/report.json)八项通过，含 351 项 Rust 测试、64 份固定源码的裁决及正例的实际原生执行。两份 Coq profile 分别通过 17 / 23 与 7 / 16 项裁决和范围检查，17 个核心模块的公理和不安全标记审计为空。
+
+[一字节标签样例](../bootstrap/examples/byte_tags.cappu)使用普通结构放置 u8 标签和裸 union。C11 的静态断言核对标签在偏移 0、载荷在偏移 4、整体大小 8、对齐 4。样例把 ASCII 数字转换成 usize，并读取构造时已知的活跃成员。标签分支本身未提供活跃成员证明，L38 的不变量和 L82 的公开归宿仍待实现。
+
+[统一验收](../build/verification/4d25a15492564754916f31d95f0fcf77/report.json)八项门槛通过，覆盖 368 项 Rust 测试和 67 个固定用例。两套 Coq 源码轮廓分别通过 17 / 24 和 7 / 17 项裁决及范围检查，17 个核心模块的假设与不安全检查标记审计为空。

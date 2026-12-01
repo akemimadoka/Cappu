@@ -105,7 +105,7 @@ impl Types {
             match repr {
                 Repr::Bool => writeln!(out, "typedef _Bool cp_t{id};").unwrap(),
                 Repr::Int(kind) => writeln!(out, "typedef {} cp_t{id};", match kind {
-                    IntTy::I32 => "int32_t", IntTy::U32 => "uint32_t", IntTy::Usize => "size_t",
+                    IntTy::I32 => "int32_t", IntTy::U8 => "uint8_t", IntTy::U32 => "uint32_t", IntTy::Usize => "size_t",
                 }).unwrap(),
                 Repr::Ticket(_) => writeln!(out, "typedef struct {{ size_t id; }} cp_t{id};").unwrap(),
                 Repr::HeapOwner => {
@@ -182,6 +182,7 @@ impl Types {
                     }
                     Repr::Int(kind) if show => out.push_str(match kind {
                         IntTy::I32 => "printf(\"%\" PRId32, value);\n",
+                        IntTy::U8 => "printf(\"%u\", (unsigned int)value);\n",
                         IntTy::U32 => "printf(\"%\" PRIu32, value);\n",
                         IntTy::Usize => "printf(\"%zu\", value);\n",
                     }),

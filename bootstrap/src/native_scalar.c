@@ -34,6 +34,29 @@ int32_t cp_i32_neg(cp_context *ctx, int32_t value, size_t line, size_t column) {
     return -value;
 }
 
+uint8_t cp_u8_add(cp_context *ctx, uint8_t a, uint8_t b, size_t line, size_t column) {
+    unsigned int value = (unsigned int)a + b;
+    if (value > UINT8_MAX) cp_scalar_trap(ctx, line, column);
+    return (uint8_t)value;
+}
+uint8_t cp_u8_sub(cp_context *ctx, uint8_t a, uint8_t b, size_t line, size_t column) {
+    if (a < b) cp_scalar_trap(ctx, line, column);
+    return a - b;
+}
+uint8_t cp_u8_mul(cp_context *ctx, uint8_t a, uint8_t b, size_t line, size_t column) {
+    unsigned int value = (unsigned int)a * b;
+    if (value > UINT8_MAX) cp_scalar_trap(ctx, line, column);
+    return (uint8_t)value;
+}
+uint8_t cp_u8_div(cp_context *ctx, uint8_t a, uint8_t b, size_t line, size_t column) {
+    if (!b) cp_scalar_trap(ctx, line, column);
+    return a / b;
+}
+uint8_t cp_u8_rem(cp_context *ctx, uint8_t a, uint8_t b, size_t line, size_t column) {
+    if (!b) cp_scalar_trap(ctx, line, column);
+    return a % b;
+}
+
 uint32_t cp_u32_add(cp_context *ctx, uint32_t a, uint32_t b, size_t line, size_t column) {
     uint64_t value = (uint64_t)a + (uint64_t)b;
     if (value > UINT32_MAX) cp_scalar_trap(ctx, line, column);

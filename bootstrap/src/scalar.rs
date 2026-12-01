@@ -4,14 +4,26 @@ use crate::{Diagnostic, Span};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum IntTy {
     I32,
+    U8,
     U32,
     Usize,
 }
 
 impl IntTy {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "i32" => Some(Self::I32),
+            "u8" => Some(Self::U8),
+            "u32" => Some(Self::U32),
+            "usize" => Some(Self::Usize),
+            _ => None,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::I32 => "i32",
+            Self::U8 => "u8",
             Self::U32 => "u32",
             Self::Usize => "usize",
         }
@@ -19,6 +31,7 @@ impl IntTy {
     pub fn bounds(self) -> (i128, i128) {
         match self {
             Self::I32 => (i32::MIN.into(), i32::MAX.into()),
+            Self::U8 => (0, u8::MAX.into()),
             Self::U32 => (0, u32::MAX.into()),
             Self::Usize => (0, usize::MAX as i128),
         }
@@ -103,6 +116,7 @@ impl BinaryOp {
 pub enum UnaryOp {
     Neg,
     Not,
+    Cast(IntTy),
 }
 
 pub(crate) fn trap(span: Span) -> Diagnostic {

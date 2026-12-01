@@ -1,0 +1,22 @@
+union Payload { value: u32, error: u8 }
+struct Tagged { tag: u8, payload: Payload }
+
+fn decimal_digit(byte: u8) -> Option<usize> {
+    if byte < 48 || byte > 57 {
+        return None;
+    }
+    return Some((byte - 48) as usize);
+}
+
+fn main() -> u32 {
+    let frame = Tagged { tag: 48, payload: Payload { value: 42 } };
+    match decimal_digit(frame.tag) {
+        Some(digit) => {
+            if digit == 0 {
+                return frame.payload.value;
+            }
+        },
+        None => {},
+    }
+    return 0;
+}

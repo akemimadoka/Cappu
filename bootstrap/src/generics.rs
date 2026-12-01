@@ -39,7 +39,7 @@ pub fn contains_parameter(ty: &Ty) -> bool {
 pub fn validate_parameters(parameters: &[GenericParam]) -> Result<(), Diagnostic> {
     for p in parameters {
         if [
-            "bool", "void", "i32", "u32", "usize", "Copy", "Option", "HeapSlot",
+            "bool", "void", "i32", "u8", "u32", "usize", "Copy", "Option", "HeapSlot",
         ]
         .contains(&p.name.as_str())
         {

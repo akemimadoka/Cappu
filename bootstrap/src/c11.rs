@@ -483,6 +483,7 @@ impl Emitter<'_> {
                     Ty::Int(IntTy::I32) if *value == i32::MIN as i128 => "INT32_MIN".into(),
                     Ty::Int(IntTy::I32) if *value < 0 => format!("(-INT32_C({}))", -value),
                     Ty::Int(IntTy::I32) => format!("INT32_C({value})"),
+                    Ty::Int(IntTy::U8) => format!("UINT8_C({value})"),
                     Ty::Int(IntTy::U32) => format!("UINT32_C({value})"),
                     Ty::Int(IntTy::Usize) => format!("((size_t)UINT64_C({value}))"),
                     _ => unreachable!("typed integer"),
@@ -490,6 +491,7 @@ impl Emitter<'_> {
                 Some(self.temporary(ty, &literal))
             }
             ExprKind::Unary { op, value } => {
+                let source_type = value.checked_ty.as_ref().unwrap();
                 let value = self.expression(value).unwrap();
                 let expression = match op {
                     UnaryOp::Not => format!("!{value}"),
@@ -497,6 +499,33 @@ impl Emitter<'_> {
                         "cp_i32_neg(ctx, {value}, {}, {})",
                         expr.span.line, expr.span.column
                     ),
+                    UnaryOp::Cast(target) => {
+                        let Ty::Int(source) = source_type else {
+                            unreachable!("checked integer cast");
+                        };
+                        let (source_minimum, source_maximum) = source.bounds();
+                        let (target_minimum, target_maximum) = target.bounds();
+                        let line = expr.span.line;
+                        let column = expr.span.column;
+                        if source_minimum < target_minimum {
+                            self.line(format!(
+                                "if ({value} < 0) cp_scalar_trap(ctx, {line}, {column});"
+                            ));
+                        }
+                        if source_maximum > target_maximum {
+                            let limit = match target {
+                                IntTy::I32 => "INT32_MAX",
+                                IntTy::U8 => "UINT8_MAX",
+                                IntTy::U32 => "UINT32_MAX",
+                                IntTy::Usize => "SIZE_MAX",
+                            };
+                            self.line(format!(
+                                "if ((uintmax_t){value} > {limit}) cp_scalar_trap(ctx, {line}, {column});"
+                            ));
+                        }
+                        let target = self.types.name(ty);
+                        format!("({target}){value}")
+                    }
                 };
                 Some(self.temporary(ty, &expression))
             }

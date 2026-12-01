@@ -811,8 +811,7 @@ impl Parser {
     fn ty(&mut self, consuming: bool) -> Result<(Ty, BTreeSet<String>), Diagnostic> {
         self.enter()?;
         if [
-            "char", "str", "u8", "u16", "u64", "u128", "i8", "i16", "i64", "i128", "isize", "f32",
-            "f64",
+            "char", "str", "u16", "u64", "u128", "i8", "i16", "i64", "i128", "isize", "f32", "f64",
         ]
         .contains(&self.token().text.as_str())
         {
@@ -843,12 +842,9 @@ impl Parser {
             ));
         } else if self.take("bool") {
             Ty::Bool
-        } else if self.take("i32") {
-            Ty::Int(IntTy::I32)
-        } else if self.take("u32") {
-            Ty::Int(IntTy::U32)
-        } else if self.take("usize") {
-            Ty::Int(IntTy::Usize)
+        } else if let Some(kind) = IntTy::from_name(&self.token().text) {
+            self.at += 1;
+            Ty::Int(kind)
         } else if self.take("void") {
             Ty::Unit
         } else if self.take("Option") {
@@ -1108,6 +1104,34 @@ impl Parser {
         self.enter()?;
         let mut left = self.expr_prefix()?;
         let span = left.span;
+        let mut casts = 0;
+        while self.is("as") {
+            let span = self.token().span;
+            self.at += 1;
+            let kind = IntTy::from_name(&self.token().text).ok_or_else(|| {
+                Diagnostic::error(
+                    "E2005",
+                    self.token().span,
+                    "expected an integer conversion target",
+                )
+            })?;
+            self.at += 1;
+            left = Expr {
+                kind: ExprKind::Unary {
+                    op: UnaryOp::Cast(kind),
+                    value: Box::new(left),
+                },
+                span,
+                checked_ty: None,
+            };
+            casts += 1;
+            if casts > 128 {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "expression chain limit exceeded",
+                ));
+            }
+        }
         let mut chain = 0;
         loop {
             let op = match self.token().text.as_str() {
@@ -1326,17 +1350,15 @@ impl Parser {
         let text = self.token().text.clone();
         self.at += 1;
         let end = text.bytes().take_while(u8::is_ascii_digit).count();
-        let suffix = match &text[end..] {
-            "" => None,
-            "i32" => Some(IntTy::I32),
-            "u32" => Some(IntTy::U32),
-            "usize" => Some(IntTy::Usize),
-            _ => {
-                return Err(Diagnostic::unsupported(
+        let suffix = if end == text.len() {
+            None
+        } else {
+            Some(IntTy::from_name(&text[end..]).ok_or_else(|| {
+                Diagnostic::unsupported(
                     span,
-                    "M1 supports decimal literals with i32/u32/usize suffixes",
-                ))
-            }
+                    "expected a decimal literal with i32/u8/u32/usize suffix",
+                )
+            })?)
         };
         let value = text[..end]
             .parse()

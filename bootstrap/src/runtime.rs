@@ -1146,6 +1146,12 @@ impl<'a> Vm<'a> {
                             }
                             Value::Integer(-value, kind)
                         }
+                        (UnaryOp::Cast(kind), Value::Integer(value, _)) => {
+                            if !kind.contains(value) {
+                                return Err(crate::scalar::trap(span));
+                            }
+                            Value::Integer(value, kind)
+                        }
                         _ => unreachable!(),
                     };
                     values.push(value);

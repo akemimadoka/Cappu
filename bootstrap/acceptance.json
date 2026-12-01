@@ -1774,6 +1774,26 @@
           }
         }
       ]
+    },
+    {
+      "name": "byte_tags_and_checked_conversions",
+      "source": "bootstrap/examples/byte_tags.cappu",
+      "decision": "accepted",
+      "bindings": {},
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

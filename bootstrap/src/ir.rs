@@ -145,6 +145,10 @@ fn expression(expr: &Expr) -> String {
                 .map(ToString::to_string)
                 .unwrap_or_else(|| "unchecked".into())
         ),
+        ExprKind::Unary {
+            op: crate::scalar::UnaryOp::Cast(kind),
+            value,
+        } => format!("({} as {kind})", expression(value)),
         ExprKind::Unary { op, value } => format!("{op:?}({})", expression(value)),
         ExprKind::Binary { op, left, right } => {
             format!("({} {} {})", expression(left), op.text(), expression(right))

@@ -123,6 +123,30 @@ fn native_union_uses_maximum_member_layout_and_offset_zero() {
 }
 
 #[test]
+fn a_byte_tag_and_untagged_payload_use_the_explicit_c11_layout() {
+    let (result, native) = parity(
+        include_str!("../examples/byte_tags.cappu"),
+        Config::default(),
+        &[],
+    );
+    assert_eq!(result.value, Value::Integer(42, IntTy::U32));
+    let record = native
+        .split("typedef struct {")
+        .skip(1)
+        .find_map(|declaration| {
+            let (fields, rest) = declaration.split_once('}')?;
+            (fields.lines().any(|l| l.contains(" f0;"))
+                && fields.lines().any(|l| l.contains(" f1;")))
+            .then(|| rest.split_once(';').unwrap().0.trim())
+        })
+        .unwrap();
+    assert!(native.contains(&format!("sizeof({record}) == 8")));
+    assert!(native.contains(&format!("_Alignof({record}) == 4")));
+    assert!(native.contains(&format!("offsetof({record}, f0) == 0")));
+    assert!(native.contains(&format!("offsetof({record}, f1) == 4")));
+}
+
+#[test]
 fn switches_across_branches_and_loop_backedges_preserve_selected_members() {
     let source = r"
         union Choice<T> { left:T, right:T }

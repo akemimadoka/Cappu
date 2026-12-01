@@ -46,7 +46,7 @@ emit-c 的标准输出仅含生成代码。需要保存时应使用 UTF-8 文本
 | --- | --- |
 | 调用期 &T / &mut T | const T* / T*，真实字段 / 子对象地址；能力只检查所需子集，不转移原所有权；独占引用可更新固定 Copy 存储；[范围与限制](bootstrap-references.md) |
 | 闭合 struct | 按声明顺序的 C 结构与完整子对象；单位 / 空结构擦除存储，逻辑类型与值形状保留；size / align / offset 有 C11 静态断言 |
-| bool / i32 / u32 / usize | C _Bool / int32_t / uint32_t / size_t；usize 宽度在编译时检查，整数运算先检查定义域 |
+| bool / i32 / u8 / u32 / usize | C _Bool / int32_t / uint8_t / uint32_t / size_t。usize 宽度在编译时检查。算术和整数转换先检查定义域。 |
 | void | C void；单位参数、局部值和载荷不分配存储，表达式效果仍保留 |
 | 普通数据 class | 真实有序成员与完整子对象，无隐藏对象头 / 类型标签；名义实参身份由静态检查保留，零存储值按值传递时擦除 C 存储 |
 | 空资源 class 签名 | 每个名义类型独立的结构体，内含 size_t 票据身份；表示测试宿主的不透明资源句柄 |

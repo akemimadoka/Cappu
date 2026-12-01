@@ -511,6 +511,10 @@ impl Checker<'_> {
                 suffix: Some(kind), ..
             } => Some(Ty::Int(*kind)),
             ExprKind::Boolean(_) => Some(Ty::Bool),
+            ExprKind::Unary {
+                op: UnaryOp::Cast(kind),
+                ..
+            } => Some(Ty::Int(*kind)),
             ExprKind::Unary { value, .. } => self.hint(value),
             ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
                 self.hint(left).or_else(|| self.hint(right))
@@ -1085,24 +1089,23 @@ impl Checker<'_> {
                 ValueInfo::new(Ty::Int(kind))
             }
             ExprKind::Unary { op, value } => {
-                let hint = if *op == UnaryOp::Not {
-                    Some(Ty::Bool)
-                } else {
-                    expected.cloned()
+                let hint = match op {
+                    UnaryOp::Not => Some(&Ty::Bool),
+                    UnaryOp::Neg => expected,
+                    UnaryOp::Cast(_) => None,
                 };
-                let value = self.expr(value, hint.as_ref())?;
-                let valid = match op {
-                    UnaryOp::Not => value.ty == Ty::Bool,
-                    UnaryOp::Neg => value.ty == Ty::Int(IntTy::I32),
-                };
-                if !valid {
-                    return Err(Diagnostic::error(
-                        "E2005",
-                        expr.span,
-                        "invalid unary operand type",
-                    ));
+                let value = self.expr(value, hint)?;
+                match (op, &value.ty) {
+                    (UnaryOp::Not, Ty::Bool) | (UnaryOp::Neg, Ty::Int(IntTy::I32)) => value,
+                    (UnaryOp::Cast(kind), Ty::Int(_)) => ValueInfo::new(Ty::Int(*kind)),
+                    _ => {
+                        return Err(Diagnostic::error(
+                            "E2005",
+                            expr.span,
+                            "invalid unary operand type",
+                        ))
+                    }
                 }
-                value
             }
             ExprKind::Binary { op, left, right } => {
                 let hint = if op.logical() {
