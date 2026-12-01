@@ -132,7 +132,21 @@ fn statements(w: &mut Writer, ast: &parser::Ast) {
     put(w, 93);
 }
 
-fn expressions(w: &mut Writer, ast: &mut parser::Ast) {
+fn literal(w: &mut Writer, source: &text::Source, token: Option<lex::Token>) {
+    match token {
+        Some(span) => {
+            let mut at = span.start;
+            while at + 1 < span.end && text::byte_at(source, at) == 48 { at = at + 1; }
+            while at < span.end && !w.failed {
+                put(&mut *w, text::byte_at(source, at));
+                at = at + 1;
+            }
+        },
+        None => { w.failed = true; },
+    }
+}
+
+fn expressions(w: &mut Writer, ast: &mut parser::Ast, source: &text::Source) {
     let count = parser::expression_count(&*ast);
     let mut remaining = count;
     put(&mut *w, 91);
@@ -144,7 +158,9 @@ fn expressions(w: &mut Writer, ast: &mut parser::Ast) {
                 put(&mut *w, 91);
                 number(&mut *w, remaining);
                 item(&mut *w, entry.kind as usize);
-                item(&mut *w, entry.integer as usize);
+                put(&mut *w, 44);
+                if entry.kind == 1 { literal(&mut *w, source, entry.token); }
+                else { put(&mut *w, 48); }
                 put(&mut *w, 44);
                 optional_token(&mut *w, entry.token);
                 item(&mut *w, entry.left);
@@ -171,7 +187,7 @@ fn links(w: &mut Writer, ast: &parser::Ast) {
     put(w, 93);
 }
 
-fn write_ast(ast: parser::Ast) -> u8 {
+fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let mut tree = ast;
     let mut writer = Writer { bytes: vec_new::<u8>(), failed: false };
     put(&mut writer, 91);
@@ -183,7 +199,7 @@ fn write_ast(ast: parser::Ast) -> u8 {
     put(&mut writer, 44);
     statements(&mut writer, &tree);
     put(&mut writer, 44);
-    expressions(&mut writer, &mut tree);
+    expressions(&mut writer, &mut tree, source);
     put(&mut writer, 44);
     links(&mut writer, &tree);
     put(&mut writer, 93);
@@ -209,7 +225,7 @@ fn main() -> Outcome {
                     return outcome(3, error.code, Some(text::position(&source, error.byte_offset)));
                 },
                 Ok(ast) => {
-                    let status = write_ast(ast);
+                    let status = write_ast(ast, &source);
                     if status != 0 { return outcome(4, status, None); }
                     return outcome(0, 0, None);
                 },

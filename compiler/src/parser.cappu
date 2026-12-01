@@ -9,9 +9,8 @@ pub struct Statement { kind: u8, item: Option<usize> }
 pub struct Diagnostic { code: u8, byte_offset: usize }
 
 struct Binary { operator: lex::Token, left: usize, right: usize }
-struct Integer { value: u32, token: lex::Token }
 struct Call { callee: usize, arguments: Range, token: lex::Token }
-union ExprPayload { integer: Integer, name: lex::Token, binary: Binary, call: Call }
+union ExprPayload { integer: lex::Token, name: lex::Token, binary: Binary, call: Call }
 class Expr {
     priv tag: u8, priv payload: ExprPayload,
     invariant((self.tag == 1 && active(self.payload.integer))
@@ -23,7 +22,7 @@ class Expr {
 
 // The shallow observation contains indices into the original flat arenas.
 pub struct Expression {
-    kind: u8, integer: u32, token: Option<lex::Token>,
+    kind: u8, token: Option<lex::Token>,
     left: usize, right: usize, arguments: Range
 }
 pub class Ast {
@@ -43,7 +42,7 @@ fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
 }
 
 // Codes 1 and 2 are expected_expression and expected_declaration.
-// 3 is expected_token, 4 integer_out_of_range, 5 storage_exhausted, 6 nesting_limit.
+// 3 is expected_token, 4 reserved, 5 storage_exhausted, 6 nesting_limit.
 fn fail(p: &mut Parser, code: u8, offset: usize) -> bool {
     p.error = Diagnostic { code: code, byte_offset: offset };
     return false;
@@ -89,19 +88,12 @@ fn atom(p: &mut Parser, source: &text::Source, token: lex::Token) -> Option<Expr
     }
     if token.kind != 2 { let _ = fail(p, 1, token.start); return None; }
     let mut at = token.start;
-    let mut number = 0u32;
     while at < token.end {
         let byte = text::byte_at(source, at);
         if byte < 48 || byte > 57 { let _ = fail(p, 3, at); return None; }
-        let digit = (byte - 48) as u32;
-        if number > 214748364 || (number == 214748364 && digit > 7) {
-            let _ = fail(p, 4, token.start);
-            return None;
-        }
-        number = number * 10 + digit;
         at = at + 1;
     }
-    return Some(Expr { tag: 1, payload: ExprPayload { integer: Integer { value: number, token: token } } });
+    return Some(Expr { tag: 1, payload: ExprPayload { integer: token } });
 }
 
 fn precedence(source: &text::Source, token: lex::Token) -> u8 {
@@ -433,13 +425,13 @@ pub fn link(ast: &Ast, at: usize) -> usize { return vec_get_copy(&ast.links, at)
 fn observe(expression: Expr) -> Expression {
     let blank = Range { start: 0, count: 0 };
     match expression {
-        Integer(value) => { return Expression { kind: 1, integer: value.value, token: Some(value.token), left: 0, right: 0, arguments: blank }; },
-        Name(token) => { return Expression { kind: 2, integer: 0, token: Some(token), left: 0, right: 0, arguments: blank }; },
+        Integer(token) => { return Expression { kind: 1, token: Some(token), left: 0, right: 0, arguments: blank }; },
+        Name(token) => { return Expression { kind: 2, token: Some(token), left: 0, right: 0, arguments: blank }; },
         BinaryExpr(binary) => { return Expression {
-            kind: 3, integer: 0, token: Some(binary.operator), left: binary.left, right: binary.right, arguments: blank
+            kind: 3, token: Some(binary.operator), left: binary.left, right: binary.right, arguments: blank
         }; },
         CallExpr(call) => { return Expression {
-            kind: 4, integer: 0, token: Some(call.token), left: call.callee, right: 0, arguments: call.arguments
+            kind: 4, token: Some(call.token), left: call.callee, right: 0, arguments: call.arguments
         }; },
     }
 }

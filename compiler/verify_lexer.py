@@ -11,6 +11,7 @@ import shutil
 COMPILER_MANIFEST = Path(__file__).resolve().with_name("cappu.toml")
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "f0-components.json"
 REQUIRED = {"lexer": {"C01", "C02", "C03", "C04"}, "parser": {"C05", "C06", "C07", "C08"}}
+REQUIRED["parser"].update(f"C{i:02d}" for i in range(79, 87))
 REQUIRED["binding"] = {f"C{i:02d}" for i in range(22, 79)}
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
@@ -184,12 +185,17 @@ def accept_component(recorder, binary, cc, component, make_driver, check):
         directory.mkdir()
         source = case["source"].encode("utf-8") if "source" in case else bytes(case["source_bytes"])
         (directory / "input.bin").write_bytes(source)
-        if "bootstrap_accepts" in case:
-            if not isinstance(case["bootstrap_accepts"], bool):
+        if "bootstrap_accepts" in case or "bootstrap_decision" in case:
+            if "bootstrap_accepts" in case and "bootstrap_decision" in case:
+                raise LexerFailure("manifest_error", "ambiguous bootstrap control decision")
+            if "bootstrap_accepts" in case and not isinstance(case["bootstrap_accepts"], bool):
                 raise LexerFailure("manifest_error", "bootstrap_accepts must be a boolean")
+            decision = case.get("bootstrap_decision", "accepted" if case.get("bootstrap_accepts") else "invalid")
+            if not isinstance(decision, str) or decision not in {"accepted", "invalid", "unsupported"}:
+                raise LexerFailure("manifest_error", "invalid bootstrap control decision")
             control = directory / "source.cappu"
             control.write_bytes(source)
-            recorder.run([binary, "check", control], expected=0 if case["bootstrap_accepts"] else 1,
+            recorder.run([binary, "check", control], expected={"accepted": 0, "invalid": 1, "unsupported": 2}[decision],
                          kind="decision_mismatch")
         (directory / "main.cappu").write_text(make_driver(case, source), encoding="utf-8", newline="\n")
         manifest = directory / "cappu.toml"

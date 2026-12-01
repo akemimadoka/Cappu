@@ -124,9 +124,13 @@ class AstReader:
         kind = value["kind"]
         if kind == 1:
             token = value["token"]["Some"]
-            if token["kind"] != 2 or int(self.spelling(token)) != value["integer"]:
-                raise ValueError("integer token does not match its value")
-            return {"integer": value["integer"]}
+            spelling = self.spelling(token)
+            if token["kind"] != 2 or not spelling.isdecimal():
+                raise ValueError("integer token is not decimal digits")
+            number = int(spelling)
+            if "integer" in value and (type(value["integer"]) is not int or value["integer"] != number):
+                raise ValueError("serialized integer does not match its original token")
+            return {"integer": number}
         if kind == 2:
             return {"name": self.spelling(value["token"]["Some"])}
         if kind == 3:

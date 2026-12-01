@@ -154,7 +154,23 @@
       "id": "C16",
       "component": "parser",
       "source": "fn main() -> i32 { return 2147483648; }",
-      "expected": {"diagnostic": "integer_out_of_range", "byte_offset": 26}
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "integer": 2147483648
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "bootstrap_accepts": false
     },
     {
       "id": "C17",
@@ -925,6 +941,170 @@
         ],
         "order": [
           0
+        ]
+      }
+    },
+    {
+      "id": "C79",
+      "component": "parser",
+      "source": "fn f()->u32{return 2147483648;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "u32",
+            "body": [
+              {
+                "return": {
+                  "integer": 2147483648
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C80",
+      "component": "parser",
+      "source": "fn f()->usize{return 4294967296;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 4294967296
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C81",
+      "component": "parser",
+      "source": "fn f()->usize{return 18446744073709551616;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 18446744073709551616
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C82",
+      "component": "parser",
+      "source": "fn f()->usize{return 18446744073709551615;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 18446744073709551615
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C83",
+      "component": "parser",
+      "source": "fn f()->u32{return 0000000004294967295;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "u32",
+            "body": [
+              {
+                "return": {
+                  "integer": 4294967295
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C84",
+      "component": "parser",
+      "source": "fn f()->i32{return 000000;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "integer": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C85",
+      "component": "parser",
+      "source": "fn f()->u32{return 12abc;}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 21
+      }
+    },
+    {
+      "id": "C86",
+      "component": "parser",
+      "source": "fn f()->usize{return 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
+                }
+              }
+            ]
+          }
         ]
       }
     }

@@ -149,6 +149,17 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(verify_lexer.LexerFailure, "table sizes differ"):
             verify_binding.check_output(case, b"", output)
 
+    def test_f0_serialized_integer_must_match_its_source_token(self):
+        tree = dict.fromkeys(verify_parser.ARENAS, 0)
+        for invalid in [2, True, 1.0]:
+            with self.subTest(invalid=invalid):
+                tree.update(expressions=1, e0={"Some": {
+                    "kind": 1, "integer": invalid,
+                    "token": {"Some": {"kind": 2, "start": 0, "end": 3}},
+                }})
+                with self.assertRaisesRegex(ValueError, "serialized integer"):
+                    verify_parser.AstReader(b"001", tree).expression(0)
+
 
 if __name__ == "__main__":
     unittest.main()
