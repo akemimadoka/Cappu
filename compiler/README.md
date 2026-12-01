@@ -53,6 +53,12 @@ build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json -
 
 [统一验收](../build/verification/b0df6d1f62e446e6bff5534a0eab9d1b/report.json)十一项门槛全部通过，覆盖 402 项 Rust、72 个 bootstrap 固定用例、18 个组件输入和 14 个真实文件驱动场景。报告记录的 277 份输入哈希已逐项复核；验收后只在本文与路线图登记结果。
 
+## 后端与正式编译器验收
+
+Cappu 文件驱动目前输出 AST。下一阶段按 [B01–B06](../docs/compiler-f0-backend.md) 接通名称绑定、类型 / 所有权检查、检查后 IR、C11 生成及构建驱动，最终输出用户程序的本机可执行文件。先实现现有标量 / 函数语法的最小链路，再按 M1 选定资源 / 聚合、多文件接口和固定正反例完成 F0。标量程序可运行也只是中间阶段。
+
+当前能生成本机程序的后端仍是 Rust stage 0；不能将它的能力记为 Cappu 后端已实现。LLVM 后续可接入同一检查后 IR，当前不实施。
+
 ## 自托管
 
 完整自托管的首次构建由 [stage 0](../bootstrap/) 完成，得到 stage 1。用 stage 1 编译同一份源码，得到 stage 2。两个阶段共用此目录，阶段名称标识构建产物。
