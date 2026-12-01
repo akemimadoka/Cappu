@@ -1,0 +1,219 @@
+import root::source as text;
+import root::parser as parser;
+import root::lexer as lex;
+
+struct Outcome { stage: u8, code: u8, position: Option<text::Position> }
+
+class Writer { bytes: Vec<u8>, failed: bool }
+
+fn put(w: &mut Writer, byte: u8) {
+    if !w.failed {
+        match vec_try_push(&mut w.bytes, byte) {
+            Some(_) => { w.failed = true; },
+            None => {},
+        }
+    }
+}
+
+fn comma(w: &mut Writer, index: usize) {
+    if index != 0 { put(w, 44); }
+}
+
+fn null(w: &mut Writer) {
+    put(&mut *w, 110);
+    put(&mut *w, 117);
+    put(&mut *w, 108);
+    put(w, 108);
+}
+
+fn number(w: &mut Writer, value: usize) {
+    let mut divisor = 1usize;
+    while value / divisor >= 10 { divisor = divisor * 10; }
+    while divisor != 0 && !w.failed {
+        put(&mut *w, ((value / divisor) % 10) as u8 + 48);
+        divisor = divisor / 10;
+    }
+}
+
+fn item(w: &mut Writer, value: usize) {
+    put(&mut *w, 44);
+    number(w, value);
+}
+
+fn token(w: &mut Writer, span: lex::Token) {
+    put(&mut *w, 91);
+    number(&mut *w, span.kind as usize);
+    item(&mut *w, span.start);
+    item(&mut *w, span.end);
+    put(w, 93);
+}
+
+fn optional_token(w: &mut Writer, span: Option<lex::Token>) {
+    match span {
+        Some(value) => { token(w, value); },
+        None => { null(w); },
+    }
+}
+
+fn range(w: &mut Writer, span: parser::Range) {
+    put(&mut *w, 91);
+    number(&mut *w, span.start);
+    item(&mut *w, span.count);
+    put(w, 93);
+}
+
+// Emit the arenas in function, parameter, block, statement, expression, link order.
+fn functions(w: &mut Writer, ast: &parser::Ast) {
+    let mut i = 0usize;
+    let count = parser::function_count(ast);
+    put(&mut *w, 91);
+    while i < count && !w.failed {
+        let entry = parser::function(ast, i);
+        comma(&mut *w, i);
+        put(&mut *w, 91);
+        token(&mut *w, entry.name);
+        put(&mut *w, 44);
+        range(&mut *w, entry.parameters);
+        put(&mut *w, 44);
+        optional_token(&mut *w, entry.result_type);
+        item(&mut *w, entry.body);
+        put(&mut *w, 93);
+        i = i + 1;
+    }
+    put(w, 93);
+}
+
+fn parameters(w: &mut Writer, ast: &parser::Ast) {
+    let mut i = 0usize;
+    let count = parser::parameter_count(ast);
+    put(&mut *w, 91);
+    while i < count && !w.failed {
+        let entry = parser::parameter(ast, i);
+        comma(&mut *w, i);
+        put(&mut *w, 91);
+        token(&mut *w, entry.name);
+        put(&mut *w, 44);
+        token(&mut *w, entry.type_name);
+        put(&mut *w, 93);
+        i = i + 1;
+    }
+    put(w, 93);
+}
+
+fn blocks(w: &mut Writer, ast: &parser::Ast) {
+    let mut i = 0usize;
+    let count = parser::block_count(ast);
+    put(&mut *w, 91);
+    while i < count && !w.failed {
+        comma(&mut *w, i);
+        range(&mut *w, parser::block(ast, i));
+        i = i + 1;
+    }
+    put(w, 93);
+}
+
+fn statements(w: &mut Writer, ast: &parser::Ast) {
+    let mut i = 0usize;
+    let count = parser::statement_count(ast);
+    put(&mut *w, 91);
+    while i < count && !w.failed {
+        let entry = parser::statement(ast, i);
+        comma(&mut *w, i);
+        put(&mut *w, 91);
+        number(&mut *w, entry.kind as usize);
+        put(&mut *w, 44);
+        match entry.item {
+            Some(index) => { number(&mut *w, index); },
+            None => { null(&mut *w); },
+        }
+        put(&mut *w, 93);
+        i = i + 1;
+    }
+    put(w, 93);
+}
+
+fn expressions(w: &mut Writer, ast: &mut parser::Ast) {
+    let count = parser::expression_count(&*ast);
+    let mut remaining = count;
+    put(&mut *w, 91);
+    while remaining != 0 && !w.failed {
+        comma(&mut *w, count - remaining);
+        remaining = remaining - 1;
+        match parser::pop_expression(&mut *ast) {
+            Some(entry) => {
+                put(&mut *w, 91);
+                number(&mut *w, remaining);
+                item(&mut *w, entry.kind as usize);
+                item(&mut *w, entry.integer as usize);
+                put(&mut *w, 44);
+                optional_token(&mut *w, entry.token);
+                item(&mut *w, entry.left);
+                item(&mut *w, entry.right);
+                put(&mut *w, 44);
+                range(&mut *w, entry.arguments);
+                put(&mut *w, 93);
+            },
+            None => { w.failed = true; },
+        }
+    }
+    put(w, 93);
+}
+
+fn links(w: &mut Writer, ast: &parser::Ast) {
+    let mut i = 0usize;
+    let count = parser::link_count(ast);
+    put(&mut *w, 91);
+    while i < count && !w.failed {
+        comma(&mut *w, i);
+        number(&mut *w, parser::link(ast, i));
+        i = i + 1;
+    }
+    put(w, 93);
+}
+
+fn write_ast(ast: parser::Ast) -> u8 {
+    let mut tree = ast;
+    let mut writer = Writer { bytes: vec_new::<u8>(), failed: false };
+    put(&mut writer, 91);
+    functions(&mut writer, &tree);
+    put(&mut writer, 44);
+    parameters(&mut writer, &tree);
+    put(&mut writer, 44);
+    blocks(&mut writer, &tree);
+    put(&mut writer, 44);
+    statements(&mut writer, &tree);
+    put(&mut writer, 44);
+    expressions(&mut writer, &mut tree);
+    put(&mut writer, 44);
+    links(&mut writer, &tree);
+    put(&mut writer, 93);
+    put(&mut writer, 10);
+    if writer.failed { return 4; }
+    return io_write_output(&writer.bytes);
+}
+
+fn outcome(stage: u8, code: u8, at: Option<text::Position>) -> Outcome {
+    io_set_exit(stage);
+    return Outcome { stage: stage, code: code, position: at };
+}
+
+fn main() -> Outcome {
+    let mut bytes = vec_new::<u8>();
+    let status = io_read_input(&mut bytes);
+    if status != 0 { return outcome(1, status, None); }
+    match text::from_bytes(bytes) {
+        Err(at) => { return outcome(2, 1, Some(at)); },
+        Ok(source) => {
+            match parser::parse(&source) {
+                Err(error) => {
+                    return outcome(3, error.code, Some(text::position(&source, error.byte_offset)));
+                },
+                Ok(ast) => {
+                    let status = write_ast(ast);
+                    if status != 0 { return outcome(4, status, None); }
+                    return outcome(0, 0, None);
+                },
+            }
+        },
+    }
+}

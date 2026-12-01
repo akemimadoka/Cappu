@@ -14,6 +14,7 @@ pub enum Op {
     GetCopy,
     ReadInput,
     WriteOutput,
+    SetExit,
 }
 
 impl Op {
@@ -26,6 +27,7 @@ impl Op {
             "vec_get_copy" => Some(Self::GetCopy),
             "io_read_input" => Some(Self::ReadInput),
             "io_write_output" => Some(Self::WriteOutput),
+            "io_set_exit" => Some(Self::SetExit),
             _ => None,
         }
     }
@@ -39,6 +41,7 @@ impl Op {
             Self::GetCopy => "vec_get_copy",
             Self::ReadInput => "io_read_input",
             Self::WriteOutput => "io_write_output",
+            Self::SetExit => "io_set_exit",
         }
     }
 
@@ -46,7 +49,7 @@ impl Op {
         match self {
             Self::New => 0,
             Self::TryPush | Self::GetCopy => 2,
-            Self::Pop | Self::Len | Self::ReadInput | Self::WriteOutput => 1,
+            Self::Pop | Self::Len | Self::ReadInput | Self::WriteOutput | Self::SetExit => 1,
         }
     }
 
@@ -61,6 +64,7 @@ impl Op {
             Self::Len => Ty::Int(IntTy::Usize),
             Self::GetCopy => item.clone(),
             Self::ReadInput | Self::WriteOutput => Ty::Int(IntTy::U8),
+            Self::SetExit => Ty::Unit,
         }
     }
 }

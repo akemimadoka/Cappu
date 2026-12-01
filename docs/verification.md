@@ -19,8 +19,9 @@ python verify.py
 | 6 | [M0 / 已增补清单](../bootstrap/acceptance.json)与 [M1 综合清单](../bootstrap/m1-cases.json) | 正例分别与固定预期、解释器及原生输出核对；反例核对静态拒绝且不产生目标；范围外用例单报不支持；另验证复制后 PATH 为空的独立执行 |
 | 7 | [F0 词法组件](../compiler/README.md#f0-词法组件) | 固定输入逐项核对 token、UTF-8 字节跨度、行列、EOF 及诊断。解释器和独立 C11 程序分别对照预期，保存输入、生成 C、二进制与结构化返回。 |
 | 8 | [F0 解析组件](../compiler/README.md#f0-解析组件) | 从解释器及独立 C11 的浅层记录重建 AST，对照固定树结构和字节诊断。核对索引范围、重复归属和不可达记录。 |
-| 9 | [Coq 源码投影对照](bootstrap-coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap-call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
-| 10 | [完整 Coq 核心](../formal/coq/README.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
+| 9 | [F0 文件驱动](../compiler/README.md#f0-文件驱动) | 真实输入 / 输出路径、完整 AST 文件及带位置的诊断，解释器与复制后的独立本机程序逐项对照；覆盖 I/O、UTF-8 及分配失败并核对进程退出码。 |
+| 10 | [Coq 源码投影对照](bootstrap-coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap-call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
+| 11 | [完整 Coq 核心](../formal/coq/README.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
 
 发布构建失败时不执行依赖它的原生、F0 组件和源码投影验收，旧二进制不能替代这次构建的证据。其余独立门槛继续运行并分别记录。
 

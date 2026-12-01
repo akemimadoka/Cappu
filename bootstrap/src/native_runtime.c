@@ -27,6 +27,7 @@ typedef struct {
     size_t choices_used, fuel, cleanup_depth, call_depth;
     size_t heap_live, heap_budget;
     int heap_limited, trace_heap;
+    uint8_t exit_status;
     cp_record *issued;
     size_t *consumed;
     size_t count, capacity, consumed_count;

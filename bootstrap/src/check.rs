@@ -584,6 +584,9 @@ impl Checker<'_> {
         match &expr.kind {
             ExprKind::Unit => Some(Ty::Unit),
             ExprKind::Vector { op, element, args } => {
+                if *op == crate::vector::Op::SetExit {
+                    return Some(Ty::Unit);
+                }
                 let item = match element {
                     Some(item) => item.as_ref().clone(),
                     None => crate::vector::reference_item(&self.hint(args.first()?)?)?.clone(),
@@ -845,6 +848,10 @@ impl Checker<'_> {
         span: Span,
     ) -> Result<ValueInfo, Diagnostic> {
         use crate::vector::Op;
+        if op == Op::SetExit {
+            self.expr(&mut args[0], Some(&Ty::Int(IntTy::U8)))?;
+            return Ok(ValueInfo::new(Ty::Unit));
+        }
         if let Some(item) = element {
             crate::vector::validate(item, span)?;
             return Ok(ValueInfo::new(op.result(item)));
@@ -893,7 +900,7 @@ impl Checker<'_> {
                 }
             }
             Op::Len | Op::Pop => {}
-            Op::New => unreachable!("vector constructor has an explicit type"),
+            Op::New | Op::SetExit => unreachable!("special primitive handled before borrowing"),
         }
         self.loans.truncate(before);
         Ok(ValueInfo::new(op.result(item)))

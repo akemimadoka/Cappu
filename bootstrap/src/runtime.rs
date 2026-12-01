@@ -190,6 +190,7 @@ pub struct Resource {
 
 #[derive(Clone, Debug)]
 pub struct Outcome {
+    pub exit_status: u8,
     pub value: Value,
     pub issued: Vec<Resource>,
     pub consumed: Vec<usize>,
@@ -276,6 +277,7 @@ impl Outcome {
 }
 
 struct Vm<'a> {
+    exit_status: u8,
     checked: &'a CheckedProgram,
     config: Config,
     events: &'a mut Vec<RuntimeEvent>,
@@ -685,6 +687,13 @@ impl<'a> Vm<'a> {
         values: &mut Vec<Value>,
     ) -> Result<Value, Diagnostic> {
         use crate::vector::Op;
+        if op == Op::SetExit {
+            let Some(Value::Integer(code, IntTy::U8)) = values.pop() else {
+                unreachable!("checked process status")
+            };
+            self.exit_status = code as u8;
+            return Ok(Value::Unit);
+        }
         if op == Op::New {
             return Ok(Value::Vector(self.new_vector(item, span)?));
         }
@@ -743,7 +752,7 @@ impl<'a> Vm<'a> {
                 .pop()
                 .map_or(Value::None, |value| Value::Some(Box::new(value)))),
             Op::TryPush => self.vector_push(id, argument.unwrap(), item, span),
-            Op::New => unreachable!(),
+            Op::New | Op::SetExit => unreachable!(),
         }
     }
 
@@ -1136,10 +1145,16 @@ impl<'a> Vm<'a> {
                     self.tick(expr.span)?;
                     match &expr.kind {
                         ExprKind::Vector { op, element, args } => {
-                            let item = element.as_deref().unwrap_or_else(|| {
-                                crate::vector::reference_item(args[0].checked_ty.as_ref().unwrap())
+                            let item = if *op == crate::vector::Op::SetExit {
+                                &Ty::Unit
+                            } else {
+                                element.as_deref().unwrap_or_else(|| {
+                                    crate::vector::reference_item(
+                                        args[0].checked_ty.as_ref().unwrap(),
+                                    )
                                     .unwrap()
-                            });
+                                })
+                            };
                             tasks.push(Task::Vector(*op, item, expr.span));
                             tasks.extend(args.iter().rev().map(Task::Eval));
                         }
@@ -2222,6 +2237,7 @@ impl CheckedProgram {
         let header = &self.program.functions[id];
         check_entry_result(&header.result, header.span)?;
         let mut vm = Vm {
+            exit_status: 0,
             checked: self,
             config,
             events,
@@ -2271,6 +2287,7 @@ impl CheckedProgram {
             }
         }
         Ok(Outcome {
+            exit_status: vm.exit_status,
             value,
             issued: vm.issued,
             consumed: vm.consumption_order,

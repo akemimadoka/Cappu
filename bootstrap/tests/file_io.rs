@@ -148,7 +148,7 @@ fn failed_input_reservation_preserves_the_previous_vector() {
 }
 
 #[test]
-fn file_io_requires_the_right_byte_vector_borrow() {
+fn file_endpoints_require_correct_argument_types() {
     for (source, code) in [
         (
             "fn f(){let v=vec_new::<u8>(); let _=io_read_input(&v);}",
@@ -160,5 +160,59 @@ fn file_io_requires_the_right_byte_vector_borrow() {
         ),
     ] {
         assert_eq!(compile(source).unwrap_err().code, code);
+    }
+    for call in [
+        "io_set_exit(true)",
+        "io_set_exit(256)",
+        "io_set_exit(-1)",
+        "io_set_exit(7u32)",
+        "io_set_exit::<u8>(7)",
+        "io_set_exit()",
+    ] {
+        assert!(compile(&format!("fn main(){{{call};}}")).is_err());
+    }
+}
+
+#[test]
+fn process_status_is_applied_after_normal_cleanup() {
+    let source = r"
+        class Marker { drop(&mut self) { let _=heap_reserve::<u8>(); } }
+        fn main()->u32 { let marker=Marker{}; io_set_exit(3); io_set_exit(7); return 42; }
+    ";
+    let program = compile(source).unwrap();
+    let outcome = program.run("main", Default::default()).unwrap();
+    assert_eq!(outcome.exit_status, 7);
+    let root = common::directory("process status");
+    let input = root.join("status.cappu");
+    fs::write(&input, source).unwrap();
+    let compiler = Path::new(env!("CARGO_BIN_EXE_cappu"));
+    let binary = root.join(format!("status{}", std::env::consts::EXE_SUFFIX));
+    let built = Command::new(compiler)
+        .args([
+            "build",
+            input.to_str().unwrap(),
+            "-o",
+            binary.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{built:?}");
+    let vm = Command::new(compiler)
+        .args(["run", input.to_str().unwrap(), "--trace-heap", "yes"])
+        .output()
+        .unwrap();
+    let native = Command::new(&binary)
+        .args(["--trace-heap", "yes"])
+        .output()
+        .unwrap();
+    for result in [&vm, &native] {
+        assert_eq!(result.status.code(), Some(7));
+        assert!(String::from_utf8_lossy(&result.stdout).contains("\"value\":42"));
+        assert_eq!(
+            String::from_utf8_lossy(&result.stderr)
+                .lines()
+                .collect::<Vec<_>>(),
+            ["heap[allocated:1:1]", "heap[released]"]
+        );
     }
 }

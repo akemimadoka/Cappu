@@ -23,13 +23,41 @@ C05–C08 和 C14–C18 进入独立解析门槛。驱动按原 AST 的索引读
 
 [统一验收](../build/verification/4fb14f50d42b470e8e7df062478c5348/report.json)十项门槛全部通过。独立深度探针在两种执行路径解析 1024 层括号，并对第 1025 层返回同一字节位置的诊断。
 
-当前清单提供编译器库组件。验收专用入口由测试生成，实际文件驱动和面向用户的输出仍待接入。
+## F0 文件驱动
+
+[main.cappu](src/main.cappu)从真实文件取得源码，调用同一份 Source 和解析器，把 AST 序列化至新建的 JSON 文件。读入、UTF-8 验证、解析和序列化都由正常返回路径释放拥有值。构建及运行示例：
+
+```powershell
+build/stage0/release/cappu build compiler/cappu.toml -o build/f0/cappu-f0.exe
+build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json --fuel 3000000
+```
+
+先创建输入文件，例如内容为 `fn main() -> i32 { return 2 + 3 * 4; }`。首轮解析语法见上节。输出路径须尚不存在。运行产物不依赖 stage 0、编译器源码或外部 C 编译器。
+
+进程 stdout 沿用 Stage 0 的 JSON 观察格式，其中 `value` 为 `{stage, code, position}`。进程退出码等于 stage。0 表示成功，1 表示输入 I/O 错误，2 表示无效 UTF-8，3 表示词法 / 语法错误，4 表示输出失败。I/O code 沿用[文件端点](../docs/bootstrap-vector.md#stage-0-文件字节接口)，输出序列化申请失败使用 code 4。语法诊断 code 来自解析器，position 为从一开始的行列及从零开始的字节偏移。无源码位置时 position 为 None。缺路径、已有输出及分配失败均可观察。
+
+目标文件保存六个数组，顺序为 functions、parameters、blocks、statements、expressions、links。token 为 `[kind,start,end]`，range 为 `[start,count]`，可选值使用 JSON null。
+
+| 表 | 每项格式 |
+| --- | --- |
+| functions | `[name_token,parameter_range,result_token_or_null,body_index]` |
+| parameters | `[name_token,type_token]` |
+| blocks | `[statement_link_start,statement_link_count]` |
+| statements | `[kind,item_index_or_null]` |
+| expressions | `[original_index,kind,integer,token_or_null,left,right,argument_range]` |
+| links | 节点索引 |
+
+其他表按原索引排列。表达式通过末尾移出消费，文件按原索引逆序输出，并在每项保留 original_index。词素按 token 的字节区间从输入取得。此格式用于首轮组件验收，尚非稳定的编译器交换 ABI。
+
+统一验收的 `f0-driver` 门槛用真实文件重放九个解析用例，重建并对照同一组固定 AST / 诊断；另覆盖输入缺失、已有输出、读入与序列化申请失败、无效 UTF-8。路径含空格，独立产物在 PATH 为空时运行；两端的结果、进程退出码和输出文件逐字节对照。
+
+[统一验收](../build/verification/b0df6d1f62e446e6bff5534a0eab9d1b/report.json)十一项门槛全部通过，覆盖 402 项 Rust、72 个 bootstrap 固定用例、18 个组件输入和 14 个真实文件驱动场景。报告记录的 277 份输入哈希已逐项复核；验收后只在本文与路线图登记结果。
 
 ## 自托管
 
 完整自托管的首次构建由 [stage 0](../bootstrap/) 完成，得到 stage 1。用 stage 1 编译同一份源码，得到 stage 2。两个阶段共用此目录，阶段名称标识构建产物。
 
-规划中的首个自举验收点是从 stage 0 完成两轮构建，并让 stage 1 和 stage 2 运行同一组语言验收用例。当前 [Rust M0 种子编译器](../bootstrap/README.md) 能检查、解释执行首个资源子集并经 C11 生成独立本机程序，尚不能编译本目录的自托管源码。已验证的核心规则位于 [Coq 模型](../formal/coq/)，受限 P1 源码投影已有判定对照和生成目标定理，完整 M0 翻译与保持性证明仍待建立。
+规划中的首个自举验收点是从 stage 0 完成两轮构建，并让 stage 1 和 stage 2 运行同一组语言验收用例。当前 [Rust M0 种子编译器](../bootstrap/README.md) 能检查、解释执行首个资源子集并经 C11 生成独立本机程序，已能编译上述组件及文件驱动，尚无能继续编译自身的 stage 1 编译器。已验证的核心规则位于 [Coq 模型](../formal/coq/)，受限 P1 源码投影已有判定对照和生成目标定理，完整 M0 翻译与保持性证明仍待建立。
 
 自托管准备与验收分别对应 [路线图](../docs/roadmap.md) R16 / R17：先由小型词法器 / 解析器和构建驱动确定所需模块、数据结构、I/O 与最小语言子集，再编写此目录的编译器。active pattern、行多态和 suspend 等不自动成为前置条件。stage 1 / stage 2 须对照源码裁决与运行结果；字节一致性另需可复现构建条件。
 

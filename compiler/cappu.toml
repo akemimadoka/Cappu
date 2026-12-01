@@ -2,6 +2,7 @@
 name = "cappu-compiler"
 
 [modules]
+main = "src/main.cappu"
 source = "src/source.cappu"
 lexer = "src/lexer.cappu"
 parser = "src/parser.cappu"

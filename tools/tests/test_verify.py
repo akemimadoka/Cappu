@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import verify
-from compiler import verify_lexer, verify_parser
+from compiler import verify_driver, verify_lexer, verify_parser
 
 
 class EvidenceTests(unittest.TestCase):
@@ -129,6 +129,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(raised.exception.kind, "outcome_mismatch")
         self.assertIn("unreferenced AST records", str(raised.exception))
         self.assertEqual(verify.overall([{"status": "passed"}]), "passed")
+
+    def test_f0_driver_rejects_duplicate_or_out_of_range_expression_indices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tree.json"
+            expression = [0, 0, 0, None, 0, 0, [0, 0]]
+            for expressions in ([expression, expression], [[1, *expression[1:]]]):
+                with self.subTest(expressions=expressions):
+                    path.write_text(json.dumps([[], [], [], [], expressions, []]), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "expression index"):
+                        verify_driver.read_tree(path)
 
 
 if __name__ == "__main__":

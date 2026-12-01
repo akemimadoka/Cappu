@@ -16,7 +16,7 @@ import sys
 import time
 import uuid
 
-from compiler import verify_lexer, verify_parser
+from compiler import verify_driver, verify_lexer, verify_parser
 
 
 ROOT = Path(__file__).resolve().parent
@@ -178,6 +178,7 @@ def verify(directory, timeout=600):
             ("native-fixtures", None, ("release",)),
             ("f0-lexer", None, ("release",)),
             ("f0-parser", None, ("release",)),
+            ("f0-driver", None, ("release",)),
             ("coq-projection", [sys.executable, "formal/verify_bootstrap.py", "--cappu", binary], ("release",)),
             ("coq-core", [sys.executable, "formal/verify.py"], ()),
         ]
@@ -195,6 +196,8 @@ def verify(directory, timeout=600):
                     report["f0_lexer"] = verify_lexer.accept(recorder, binary, cc)
                 elif name == "f0-parser":
                     report["f0_parser"] = verify_parser.accept(recorder, binary, cc)
+                elif name == "f0-driver":
+                    report["f0_driver"] = verify_driver.accept(recorder, binary, cc)
                 elif command is None:
                     report["native"] = native_acceptance(recorder, binary, cc)
                 else:

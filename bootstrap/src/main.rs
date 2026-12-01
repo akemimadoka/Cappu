@@ -276,7 +276,10 @@ fn run() -> Result<ExitCode, String> {
                 eprintln!("{event}");
             }
             match result {
-                Ok(outcome) => println!("{}", outcome.to_json()),
+                Ok(outcome) => {
+                    println!("{}", outcome.to_json());
+                    return Ok(ExitCode::from(outcome.exit_status));
+                }
                 Err(error) => return Ok(diagnostic(error)),
             }
         }

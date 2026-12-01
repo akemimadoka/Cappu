@@ -350,6 +350,11 @@ impl Emitter<'_> {
         span: Span,
     ) -> Option<String> {
         use crate::vector::Op;
+        if op == Op::SetExit {
+            let code = self.expression(&args[0]).unwrap();
+            self.line(format!("ctx->exit_status = {code};"));
+            return None;
+        }
         if op == Op::New {
             let name = self.types.name(ty);
             return Some(self.temporary(ty, &format!("({name}){{0}}")));
@@ -408,7 +413,7 @@ impl Emitter<'_> {
                 self.line("}");
                 Some(result)
             }
-            Op::New => unreachable!(),
+            Op::New | Op::SetExit => unreachable!(),
         }
     }
 
@@ -1174,7 +1179,7 @@ impl CheckedProgram {
             let id = ty.trim_start_matches("cp_t");
             emitter.line(format!("{ty} result = {call};\ncp_hold_{id}(ctx, result);\ncp_validate(ctx);\nfputs(\"{{\\\"status\\\":\\\"returned\\\",\\\"value\\\":\", stdout);\ncp_show_{id}(ctx, result);"));
         }
-        emitter.line("cp_outcome_tail(ctx);\nreturn 0;\n}");
+        emitter.line("cp_outcome_tail(ctx);\nreturn ctx->exit_status;\n}");
         let cap_names = emitter
             .cap_names
             .iter()
