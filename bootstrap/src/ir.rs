@@ -54,6 +54,9 @@ impl CheckedProgram {
                 }
             }
             writeln!(out, ") -> {}", function.result).unwrap();
+            if let Some(case) = &function.return_case {
+                writeln!(out, "; ensures case {case}").unwrap();
+            }
             if let Some(source) = &function.borrow_contract {
                 writeln!(
                     out,

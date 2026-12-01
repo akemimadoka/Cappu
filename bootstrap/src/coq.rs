@@ -776,6 +776,12 @@ fn emit_coq_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<S
             "explicit ownership summaries are outside this projection",
         ));
     }
+    if let Some(function) = program.functions.iter().find(|f| f.return_case.is_some()) {
+        return Err(outside(
+            function.span,
+            "return case postconditions are outside this projection",
+        ));
+    }
     resolve::resolve(&mut program)?;
     validate_bindings(&program, bindings)?;
     let mut resource = None;

@@ -11,12 +11,13 @@ pub class Option<T> {
 }
 
 pub fn some<T>(value: T) -> Option<T>
+    ensures case Some
     ensures ownership { return.payload.some <- value; }
 {
     return Option::<T> { tag: 1, payload: OptionPayload::<T> { some: value } };
 }
 
-pub fn none<T>() -> Option<T> {
+pub fn none<T>() -> Option<T> ensures case None {
     return Option::<T> { tag: 0, payload: OptionPayload::<T> { none: () } };
 }
 

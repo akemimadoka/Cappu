@@ -3,6 +3,12 @@ import std::option as option;
 import std::result as result;
 
 class Item { number: u32 }
+linear concept Live {}
+class Ticket {}
+
+fn empty_ticket() -> option::Option<Ticket +Live> ensures case None {
+    return option::none::<Ticket +Live>();
+}
 
 fn allocation(value: u32) -> u32 {
     match result::try_own(Item { number: value }) {
@@ -33,6 +39,7 @@ fn bootstrap_number(value: Option<u32>) -> u32 {
 }
 
 fn main() -> u32 {
+    let _ = empty_ticket();
     let present = option::some(2u32);
     let absent = option::none::<u32>();
     if !option::is_some(&present) || option::is_some(&absent) { return 0; }

@@ -275,6 +275,7 @@ pub fn signature(
         storage_params: function.storage_params.clone(),
         borrow_return: function.borrow_return.clone(),
         borrow_contract: function.borrow_contract.clone(),
+        return_case: function.return_case.clone(),
         result: function.result.clone(),
         body: None,
         locals: function.locals.clone(),

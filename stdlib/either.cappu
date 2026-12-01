@@ -11,12 +11,14 @@ pub class Either<L, R> {
 }
 
 pub fn left<L, R>(value: L) -> Either<L, R>
+    ensures case Left
     ensures ownership { return.payload.left <- value; }
 {
     return Either::<L, R> { tag: 0, payload: EitherPayload::<L, R> { left: value } };
 }
 
 pub fn right<L, R>(value: R) -> Either<L, R>
+    ensures case Right
     ensures ownership { return.payload.right <- value; }
 {
     return Either::<L, R> { tag: 1, payload: EitherPayload::<L, R> { right: value } };

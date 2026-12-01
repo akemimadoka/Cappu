@@ -52,6 +52,12 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
             "ordinary type parameters and specialization are outside this source-call profile",
         ));
     }
+    if let Some(function) = program.functions.iter().find(|f| f.return_case.is_some()) {
+        return Err(outside(
+            function.span,
+            "return case postconditions are outside this source-call profile",
+        ));
+    }
     resolve::resolve(&mut program)?;
     if program.functions.len() > 256 {
         return Err(outside(

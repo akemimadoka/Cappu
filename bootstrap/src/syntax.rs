@@ -335,6 +335,7 @@ pub struct Function {
     pub storage_params: BTreeSet<usize>,
     pub borrow_return: Option<crate::ownership::NamedPath>,
     pub borrow_contract: Option<crate::borrow::ReturnSource>,
+    pub return_case: Option<String>,
     pub result: Ty,
     pub body: Option<Block>,
     pub locals: Vec<(String, Span)>,
@@ -1901,6 +1902,7 @@ impl Parser {
                         storage_params: BTreeSet::new(),
                         borrow_return: None,
                         borrow_contract: None,
+                        return_case: None,
                         result: Ty::Unit,
                         body: Some(parsed.body),
                         locals: Vec::new(),
@@ -1978,6 +1980,7 @@ impl Parser {
             };
             let mut ownership = None;
             let mut borrow_return = None;
+            let mut return_case = None;
             while self.take("ensures") {
                 if self.is("ownership") {
                     if ownership.is_some() {
@@ -2014,10 +2017,19 @@ impl Parser {
                             "one direct reference return source is required",
                         ));
                     }
+                } else if self.take("case") {
+                    if external || return_case.is_some() {
+                        return Err(Diagnostic::error(
+                            "E2016",
+                            span,
+                            "a case postcondition requires a body and may appear only once",
+                        ));
+                    }
+                    return_case = Some(self.match_case_name()?);
                 } else {
                     return Err(Diagnostic::unsupported(
                         self.token().span,
-                        "only ownership and borrows summaries are implemented",
+                        "expected an ownership, borrows, or case postcondition",
                     ));
                 }
             }
@@ -2046,6 +2058,7 @@ impl Parser {
                 storage_params: BTreeSet::new(),
                 borrow_return,
                 borrow_contract: None,
+                return_case,
                 result,
                 body,
                 locals: Vec::new(),

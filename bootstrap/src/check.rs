@@ -29,8 +29,10 @@ struct Place {
 struct Checker<'a> {
     module_lines: &'a [usize],
     signatures: &'a [Function],
+    result_members: &'a [Option<usize>],
     context: crate::records::SharedContext,
     result: &'a Ty,
+    result_member: Option<usize>,
     return_source: Option<(usize, Path)>,
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
@@ -1541,7 +1543,9 @@ impl Checker<'_> {
                     }
                 }
                 let mut return_routes: BTreeMap<Path, (ValueInfo, bool)> = BTreeMap::new();
-                let mut result_cases: Option<BTreeSet<usize>> = None;
+                let mut result_cases = self.result_members[*function]
+                    .filter(|_| !self.types_only)
+                    .map(|member| BTreeSet::from([member]));
                 for (leaf, snapshot) in signature
                     .contract
                     .iter()
@@ -1628,6 +1632,18 @@ impl Checker<'_> {
     fn finish_return(&self, span: Span, result: Option<&ValueInfo>) -> Result<(), Diagnostic> {
         if self.types_only {
             return Ok(());
+        }
+        if let Some(member) = self.result_member {
+            if !result
+                .and_then(ValueInfo::tagged_members)
+                .is_some_and(|possible| possible == BTreeSet::from([member]))
+            {
+                return Err(Diagnostic::error(
+                    "E3016",
+                    span,
+                    "return does not establish the declared case",
+                ));
+            }
         }
         if let Some((local, path)) = &self.return_source {
             if !result
@@ -2152,7 +2168,37 @@ impl Checker<'_> {
 
 pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
     let signatures = program.functions.clone();
-    for function in &mut program.functions {
+    let result_members = signatures
+        .iter()
+        .map(|function| {
+            let Some(case) = &function.return_case else {
+                return Ok(None);
+            };
+            let patterns = match &function.result {
+                Ty::Record(record) => record
+                    .invariant
+                    .as_ref()
+                    .and_then(|rule| rule.patterns.as_ref()),
+                _ => None,
+            };
+            patterns
+                .and_then(|patterns| patterns.get(case))
+                .copied()
+                .map(Some)
+                .ok_or_else(|| {
+                    Diagnostic::error(
+                        "E2016",
+                        function.span,
+                        format!("'{case}' is not a public case of {}", function.result),
+                    )
+                })
+        })
+        .collect::<Result<Vec<_>, Diagnostic>>()?;
+    for (function, result_member) in program
+        .functions
+        .iter_mut()
+        .zip(result_members.iter().copied())
+    {
         crate::destruction::check_cleanup_shape(&function.result, false, function.span)?;
         for param in &function.params {
             crate::destruction::check_cleanup_shape(&param.ty, false, param.span)?;
@@ -2224,8 +2270,10 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         let mut checker = Checker {
             module_lines: &program.module_lines,
             signatures: &signatures,
+            result_members: &result_members,
             context: program.records.clone(),
             result: &function.result,
+            result_member,
             return_source: function
                 .borrow_contract
                 .as_ref()

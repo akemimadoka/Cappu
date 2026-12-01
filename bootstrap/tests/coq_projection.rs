@@ -1,4 +1,4 @@
-use cappu_bootstrap::{compile, emit_coq, runtime::HostOp, Category};
+use cappu_bootstrap::{compile, emit_call_coq, emit_coq, runtime::HostOp, Category};
 use std::{collections::BTreeMap, path::Path, process::Command};
 
 fn bindings() -> BTreeMap<String, HostOp> {
@@ -51,6 +51,20 @@ fn profile_preserves_modular_signature_boundaries() {
     let error = emit_coq(text, &BTreeMap::new()).unwrap_err();
     assert_eq!(error.category, Category::Unsupported);
     assert!(error.message.contains("modular signature"));
+}
+
+#[test]
+fn source_projections_do_not_erase_return_case_postconditions() {
+    let source = r"
+        class Item {}
+        fn relay(value: Item) -> Item ensures case Unknown { return value; }
+    ";
+    assert_eq!(compile(source).unwrap_err().code, "E2016");
+    for project in [emit_coq, emit_call_coq] {
+        let error = project(source, &BTreeMap::new()).unwrap_err();
+        assert_eq!(error.category, Category::Unsupported);
+        assert!(error.message.contains("return case postconditions"));
+    }
 }
 
 #[test]

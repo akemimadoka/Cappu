@@ -1242,6 +1242,62 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
 }
 
 #[test]
+fn every_normal_return_must_establish_the_public_case() {
+    let root = project(&[("cappu.toml", "[modules]\nmain='main.cappu'")]);
+    for (signature, body, code) in [
+        (
+            "fn unknown()->Choice ensures case Missing",
+            "return choose(6);",
+            "E2016",
+        ),
+        (
+            "fn no_match_table()->u32 ensures case Empty",
+            "return 0;",
+            "E2016",
+        ),
+        (
+            "fn unknown_case(n:usize)->Choice ensures case Empty",
+            "return choose(n);",
+            "E3016",
+        ),
+        (
+            "fn one_wrong_exit(flag:bool)->Choice ensures case Empty",
+            "if flag{return Choice{tag:6,payload:Payload{empty:()}};} return Choice{tag:1,payload:Payload{left:4}};",
+            "E3016",
+        ),
+        (
+            "fn duplicate()->Choice ensures case Empty ensures case First",
+            "return choose(6);",
+            "E2016",
+        ),
+    ] {
+        write(
+            &root,
+            "main.cappu",
+            &format!("{PUBLIC_CASES}\n{signature}{{{body}}}\nfn main(){{}}"),
+        );
+        rejection(&root, code);
+    }
+    write(
+        &root,
+        "main.cappu",
+        &format!(
+            "{PUBLIC_CASES}\n{}",
+            r"
+            fn confirmed()->Choice ensures case Empty {
+                if false {return Choice{tag:1,payload:Payload{left:5}};}
+                return Choice{tag:6,payload:Payload{empty:()}};
+            }
+            fn main()->u32 { match confirmed(){Empty=>{return 42;}} }
+            ",
+        ),
+    );
+    let (vm, _) = traced_project(&root.join("cappu.toml"));
+    assert!(vm.status.success(), "{vm:?}");
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+}
+
+#[test]
 fn same_type_cases_select_by_name_and_wildcard_covers_remaining_cases() {
     let source = format!(
         "{PUBLIC_CASES}\n{}",

@@ -11,12 +11,14 @@ pub class Result<T, E> {
 }
 
 pub fn ok<T, E>(value: T) -> Result<T, E>
+    ensures case Ok
     ensures ownership { return.payload.ok <- value; }
 {
     return Result::<T, E> { tag: 0, payload: ResultPayload::<T, E> { ok: value } };
 }
 
 pub fn err<T, E>(value: E) -> Result<T, E>
+    ensures case Err
     ensures ownership { return.payload.err <- value; }
 {
     return Result::<T, E> { tag: 1, payload: ResultPayload::<T, E> { err: value } };
