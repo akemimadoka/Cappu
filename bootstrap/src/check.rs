@@ -5,6 +5,7 @@ use crate::{
     scalar::{IntTy, UnaryOp},
     syntax::*,
     value_info::ValueInfo,
+    visibility::{self, Access},
     Diagnostic,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +27,7 @@ struct Place {
 }
 
 struct Checker<'a> {
+    module_lines: &'a [usize],
     signatures: &'a [Function],
     context: crate::records::SharedContext,
     result: &'a Ty,
@@ -324,6 +326,33 @@ impl Checker<'_> {
             ))
         }
     }
+    fn check_field_access(
+        &self,
+        local: usize,
+        path: &[usize],
+        indirect: bool,
+        access: Access,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        if path.is_empty() {
+            return Ok(());
+        }
+        let mut ty = &self
+            .env
+            .slots
+            .get(&local)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| Diagnostic::error("E3001", span, "field access after whole-value move"))?
+            .ty;
+        if indirect {
+            let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = ty else {
+                unreachable!()
+            };
+            ty = inner;
+        }
+        visibility::projection(self.module_lines, ty, path, access, span)
+    }
+
     fn storage_type(&self, local: usize, path: &[usize], indirect: bool) -> Ty {
         let root = &self.env.slots[&local].as_ref().unwrap().ty;
         let mut ty = if indirect {
@@ -807,6 +836,13 @@ impl Checker<'_> {
                 mutable,
                 ..
             } => {
+                self.check_field_access(
+                    *local,
+                    path,
+                    *indirect,
+                    Access::from_write(*mutable),
+                    expr.span,
+                )?;
                 let selected = self.selected(*local, path, *indirect, expr.span)?;
                 if selected.ty.contains_reference() || !selected.ty.has_storage() {
                     return Err(Diagnostic::unsupported(
@@ -837,6 +873,7 @@ impl Checker<'_> {
                 value
             }
             ExprKind::ReadRef { local, path, .. } => {
+                self.check_field_access(*local, path, true, Access::Read, expr.span)?;
                 let value = self.selected(*local, path, true, expr.span)?;
                 let root_ty = &self.env.slots[local].as_ref().unwrap().ty;
                 let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = root_ty else {
@@ -875,6 +912,13 @@ impl Checker<'_> {
             } => {
                 let selected = self.selected(*local, path, false, expr.span)?;
                 let moving = !selected.ty.copyable();
+                self.check_field_access(
+                    *local,
+                    path,
+                    false,
+                    Access::from_write(moving),
+                    expr.span,
+                )?;
                 let root_ty = &self.env.slots[local].as_ref().unwrap().ty;
                 crate::destruction::partial_move(root_ty, path, moving, expr.span)?;
                 self.access(*local, path, false, moving, expr.span)?;
@@ -895,6 +939,9 @@ impl Checker<'_> {
             }
             ExprKind::Construct { .. } => unreachable!("resolved record"),
             ExprKind::Record { record, fields } => {
+                for field in &record.fields {
+                    visibility::field(self.module_lines, field, Access::Write, expr.span)?;
+                }
                 let mut seen = BTreeSet::new();
                 let mut members = BTreeMap::new();
                 for (name, value) in fields {
@@ -954,6 +1001,13 @@ impl Checker<'_> {
                     *path = record.projections.get(name).cloned().ok_or_else(|| {
                         Diagnostic::error("E2008", expr.span, format!("unknown field '{name}'"))
                     })?;
+                    visibility::projection(
+                        self.module_lines,
+                        inner,
+                        path,
+                        Access::Read,
+                        expr.span,
+                    )?;
                     let steps: Path = path.iter().copied().map(Step::Field).collect();
                     let selected = if let Some(reference) = &value.reference {
                         let mut projected = reference.clone();
@@ -985,6 +1039,13 @@ impl Checker<'_> {
                     })?;
                     let steps: Path = path.iter().copied().map(Step::Field).collect();
                     let selected = self.project(&value, &steps, expr.span)?;
+                    visibility::projection(
+                        self.module_lines,
+                        &value.ty,
+                        path,
+                        Access::from_write(!selected.ty.copyable()),
+                        expr.span,
+                    )?;
                     if !selected.initialized() {
                         return Err(Diagnostic::error(
                             "E3001",
@@ -1550,6 +1611,7 @@ impl Checker<'_> {
                 value,
                 ..
             } => {
+                self.check_field_access(*local, path, *indirect, Access::Write, stmt.span)?;
                 if *union_member {
                     self.writable(*local, *indirect, stmt.span)?;
                     let (member, prefix) = path.split_last().unwrap();
@@ -1839,6 +1901,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             }
         }
         let mut checker = Checker {
+            module_lines: &program.module_lines,
             signatures: &signatures,
             context: program.records.clone(),
             result: &function.result,

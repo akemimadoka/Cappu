@@ -524,8 +524,8 @@ pub(crate) fn resolve_with_scopes(
         graph.push(resolver.calls);
     }
     for function in &mut program.functions {
-        crate::borrow::resolve(function)?;
-        crate::ownership::resolve(function)?;
+        crate::borrow::resolve(function, &program.module_lines)?;
+        crate::ownership::resolve(function, &program.module_lines)?;
     }
     let mut colors = vec![0; program.functions.len()];
     let mut heights = vec![0; program.functions.len()];

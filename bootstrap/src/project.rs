@@ -454,6 +454,7 @@ impl Scopes {
 
     fn merge(&self, modules: Vec<Module>) -> Result<Program, Diagnostic> {
         let mut output = Program {
+            module_lines: self.0.iter().map(|scope| scope.first_line).collect(),
             records: Default::default(),
             types: Vec::new(),
             functions: Vec::new(),

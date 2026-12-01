@@ -377,7 +377,10 @@ impl Context {
                 && same_nominal(&candidate.nominal, &nominal)
                 && candidate.fields.len() == fields.len()
                 && candidate.fields.iter().zip(&fields).all(|(a, b)| {
-                    a.name == b.name && a.embedded == b.embedded && a.ty.same_shape(&b.ty)
+                    a.name == b.name
+                        && a.embedded == b.embedded
+                        && a.visibility == b.visibility
+                        && a.ty.same_shape(&b.ty)
                 })
         });
         let record = if let Some(record) = equivalent {

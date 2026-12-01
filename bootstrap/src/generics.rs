@@ -64,6 +64,7 @@ pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
         name: p.name.clone(),
         fields: if linear {
             vec![Field {
+                visibility: FieldVisibility::Public,
                 name: "$whole".into(),
                 ty: Ty::Resource(format!("$type:{}", p.id), BTreeSet::from(["$whole".into()])),
                 embedded: false,

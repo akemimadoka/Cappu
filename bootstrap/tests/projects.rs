@@ -320,7 +320,7 @@ fn project_mode_preserves_current_trust_boundary_and_input_files() {
     write(
         &directory,
         "main.cappu",
-        "class T{priv value:u32} fn main(){}",
+        "linear concept Live{} class T{priv(Live) value:u32} fn main(){}",
     );
     rejection(&directory, "E0002");
     write(&directory, "main.cappu", "fn main()->u32{return 5;}");
@@ -339,4 +339,355 @@ fn project_mode_preserves_current_trust_boundary_and_input_files() {
         fs::read_to_string(alias).unwrap(),
         "fn main()->u32{return 5;}"
     );
+}
+
+const CELLS: &str = include_str!("../examples/protected_fields/cell.cappu");
+
+fn cells(main: &str) -> PathBuf {
+    project(&[
+        (
+            "cappu.toml",
+            "[modules]\nmain='main.cappu'\ncell='cell.cappu'",
+        ),
+        ("main.cappu", main),
+        ("cell.cappu", CELLS),
+    ])
+}
+
+#[test]
+fn protected_fields_can_be_used_through_checked_cross_module_functions() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/protected_fields");
+    let manifest = root.join("cappu.toml");
+    let manifest = manifest.to_str().unwrap();
+    let vm = cli(&["run", manifest]);
+    assert!(vm.status.success(), "{vm:?}");
+    assert!(String::from_utf8_lossy(&vm.stdout).contains(r#""value":42"#));
+    let target = common::directory("project protected fields")
+        .join(format!("app{}", std::env::consts::EXE_SUFFIX));
+    let build = cli(&["build", manifest, "-o", target.to_str().unwrap()]);
+    assert!(build.status.success(), "{build:?}");
+    let native = Command::new(&target).env("PATH", "").output().unwrap();
+    assert!(native.status.success(), "{native:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&vm.stdout).trim(),
+        String::from_utf8_lossy(&native.stdout).trim(),
+    );
+}
+
+#[test]
+fn external_field_reads_writes_borrows_and_construction_respect_visibility() {
+    let root = cells("fn main(){}");
+    for (body, reason) in [
+        ("return cell::make::<u32>(9).payload;", "private"),
+        ("let v=cell::make::<u32>(9); return v.internal;", "private"),
+        (
+            "let v=cell::make::<u32>(9); let p=&v.payload; return *p;",
+            "private",
+        ),
+        (
+            "let mut v=cell::make::<u32>(9); v.payload=7; return 0;",
+            "private",
+        ),
+        (
+            "let mut v=cell::make::<u32>(9); let p=&mut v.payload; *p=7; return 0;",
+            "private",
+        ),
+        (
+            "let mut v=cell::make::<u32>(9); v.status=77; return v.status;",
+            "read-only",
+        ),
+        (
+            "let mut v=cell::make::<u32>(9); let p=&mut v.status; return *p;",
+            "read-only",
+        ),
+        (
+            "let mut v=cell::make::<u32>(9); return replace(&mut v.status, 7);",
+            "read-only",
+        ),
+        (
+            "let _=cell::Cell::<u32>{payload:2,status:3,internal:4}; return 0;",
+            "private",
+        ),
+        (
+            "if false { cell::make::<u32>(9).payload; } return 0;",
+            "private",
+        ),
+        (
+            "let mut v=cell::make::<u32>(9); if false { v.status=5; } return 0;",
+            "read-only",
+        ),
+    ] {
+        write(
+            &root,
+            "main.cappu",
+            &format!("import root::cell as cell;\nfn main()->u32{{ {body} }}"),
+        );
+        let error = rejection(&root, "E1012");
+        assert!(error.path.ends_with("main.cappu"), "{error:?}");
+        assert!(error.diagnostic.message.contains(reason), "{error:?}");
+    }
+    write(
+        &root,
+        "main.cappu",
+        "import root::cell as cell; fn main()->u32{return cell::make::<u32>(9).status;}",
+    );
+    let program = compile_project(&root.join("cappu.toml")).unwrap();
+    assert_eq!(
+        program
+            .program
+            .run("main", Config::default())
+            .unwrap()
+            .value,
+        Value::Integer(11, IntTy::U32),
+    );
+}
+
+#[test]
+fn a_promoted_field_does_not_skip_its_protected_parent() {
+    let root = project(&[
+        (
+            "cappu.toml",
+            "[modules]\nmain='main.cappu'\nlib='lib.cappu'",
+        ),
+        (
+            "lib.cappu",
+            r"
+            struct Inner { value: u32 }
+            pub class Container { priv ..Inner }
+            pub fn create() -> Container { return Container { Inner: Inner { value: 8 } }; }
+        ",
+        ),
+        (
+            "main.cappu",
+            r"
+            import root::lib as library;
+            fn main()->u32 { let object=library::create(); return object.value; }
+        ",
+        ),
+    ]);
+    let error = rejection(&root, "E1012");
+    assert!(error.diagnostic.message.contains("field 'Inner'"));
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::lib as library;
+        fn main()->u32 { let object=library::create(); return object.Inner.value; }
+    ",
+    );
+    rejection(&root, "E1012");
+    write(
+        &root,
+        "cappu.toml",
+        "[modules]\nmain='main.cappu'\nlib='lib.cappu'\n'lib::child'='child.cappu'",
+    );
+    write(&root, "main.cappu", "fn main() {}");
+    write(
+        &root,
+        "child.cappu",
+        r"
+        import root::lib as parent;
+        fn read(object: &parent::Container)->u32 { return object.value; }
+    ",
+    );
+    assert!(rejection(&root, "E1012").path.ends_with("child.cappu"));
+}
+
+#[test]
+fn a_client_cannot_switch_a_union_inside_protected_storage() {
+    let root = project(&[
+        (
+            "cappu.toml",
+            "[modules]\nmain='main.cappu'\nlib='lib.cappu'",
+        ),
+        (
+            "lib.cappu",
+            r"
+            union Payload { number: u32, flag: bool }
+            pub class Box { priv value: Payload }
+            pub fn make() -> Box {
+                let mut b=Box { value: Payload { flag: true } };
+                b.value.number=42;
+                return b;
+            }
+        ",
+        ),
+        (
+            "main.cappu",
+            "import root::lib as lib; fn main() { let _=lib::make(); }",
+        ),
+    ]);
+    compile_project(&root.join("cappu.toml")).unwrap();
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::lib as lib;
+        fn main() { let mut b=lib::make(); b.value.flag=false; }
+    ",
+    );
+    let error = rejection(&root, "E1012");
+    assert!(error.diagnostic.message.contains("field 'value'"));
+    let output = root.join(format!("app{}", std::env::consts::EXE_SUFFIX));
+    let manifest = root.join("cappu.toml");
+    let rejected = cli(&[
+        "build",
+        manifest.to_str().unwrap(),
+        "-o",
+        output.to_str().unwrap(),
+    ]);
+    assert!(!rejected.status.success(), "{rejected:?}");
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("E1012"));
+    assert!(!output.exists());
+    assert!(!output.with_extension("c").exists());
+}
+
+#[test]
+fn a_readonly_affine_field_can_be_shared_but_cannot_be_moved_or_mutated() {
+    let root = project(&[
+        ("cappu.toml", "[modules]\nmain='main.cappu'\nlib='lib.cappu'"),
+        ("lib.cappu", r"
+            pub class Affine { pub count: u32 }
+            pub class Holder { pub read item: Affine }
+            pub fn make() -> Holder { return Holder { item: Affine { count: 9 } }; }
+        "),
+        ("main.cappu", "import root::lib as lib; fn main()->u32 { let v=lib::make(); let p=&v.item; return p.count; }"),
+    ]);
+    let program = compile_project(&root.join("cappu.toml")).unwrap();
+    assert_eq!(
+        program
+            .program
+            .run("main", Config::default())
+            .unwrap()
+            .value,
+        Value::Integer(9, IntTy::U32)
+    );
+    for body in [
+        "let v=lib::make(); let item=v.item; return item.count;",
+        "return lib::make().item.count;",
+        "let mut v=lib::make(); v.item.count=7; return v.item.count;",
+        "let mut v=lib::make(); let p=&mut v.item.count; return *p;",
+        "let _=lib::Holder{item:lib::Affine{count:9}}; return 0;",
+    ] {
+        write(
+            &root,
+            "main.cappu",
+            &format!("import root::lib as lib;\nfn main()->u32{{ {body} }}"),
+        );
+        let error = rejection(&root, "E1012");
+        assert!(error.diagnostic.message.contains("read-only"));
+    }
+}
+
+#[test]
+fn protected_fields_cannot_be_named_in_foreign_summaries_or_exported_as_mutable_references() {
+    let root = cells(
+        r"
+        import root::cell as cell;
+        fn fake(p:&cell::Cell<u32>)->&u32 ensures borrows{ return <- p.payload; }
+        { return cell::view(p); }
+        fn main(){}
+    ",
+    );
+    assert!(rejection(&root, "E1012").path.ends_with("main.cappu"));
+    write(&root, "main.cappu", "fn main(){}");
+    for field in ["payload", "status"] {
+        let decl = format!(
+            r"
+            pub fn leak(p:&mut Cell<u32>)->&mut u32
+                ensures borrows {{ return <- p.{field}; }}
+            {{ return &mut p.{field}; }}
+        "
+        );
+        write(&root, "cell.cappu", &format!("{CELLS}\n{decl}"));
+        let error = rejection(&root, "E1012");
+        assert!(error.path.ends_with("cell.cappu"));
+        assert!(error.diagnostic.message.contains("public mutable borrow"));
+    }
+    write(
+        &root,
+        "cell.cappu",
+        r"
+        pub class Public { pub value: u32 }
+        pub fn get(p:&mut Public)->&mut u32
+            ensures borrows { return <- p.value; }
+        { return &mut p.value; }
+    ",
+    );
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::cell as cell;
+        fn main()->u32 {
+            let mut v=cell::Public{value:1};
+            let p=cell::get(&mut v);
+            *p=7;
+            return v.value;
+        }
+    ",
+    );
+    let program = compile_project(&root.join("cappu.toml")).unwrap();
+    assert_eq!(
+        program
+            .program
+            .run("main", Config::default())
+            .unwrap()
+            .value,
+        Value::Integer(7, IntTy::U32)
+    );
+    write(
+        &root,
+        "cell.cappu",
+        r"
+        pub linear concept Live {}
+        pub class Ticket {}
+        pub class Packet { priv payload: Ticket +Live }
+        pub fn take(value:Packet)->Ticket +Live
+            ensures ownership { return <- value.payload; }
+        { return value.payload; }
+    ",
+    );
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::cell as cell;
+        fn forward(value:cell::Packet)->cell::Ticket +cell::Live
+            ensures ownership { return <- value.payload; }
+        { return cell::take(value); }
+        fn main(){}
+    ",
+    );
+    assert!(rejection(&root, "E1012").path.ends_with("main.cappu"));
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::cell as cell;
+        fn forward(value:cell::Packet)->cell::Ticket +cell::Live { return cell::take(value); }
+        fn main(){}
+    ",
+    );
+    compile_project(&root.join("cappu.toml")).unwrap();
+}
+
+#[test]
+fn json_entrypoints_do_not_publish_private_storage() {
+    let root = cells(
+        r"
+        import root::cell as cell;
+        struct Wrapper{field:cell::Cell<u32>}
+        fn main()->Option<Wrapper> {return Some(Wrapper{field:cell::make::<u32>(7)});}
+    ",
+    );
+    let project = compile_project(&root.join("cappu.toml")).unwrap();
+    let vm = project.program.run("main", Config::default()).unwrap_err();
+    let native = project
+        .program
+        .emit_c11("main", &Default::default(), "cappu.toml")
+        .unwrap_err();
+    assert_eq!(vm.code, "E4001");
+    assert_eq!(vm.message, native.message);
+    assert!(vm.message.contains("private field"));
 }

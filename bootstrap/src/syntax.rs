@@ -199,8 +199,16 @@ pub enum DeclKind {
     Linear,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldVisibility {
+    Public,
+    PublicRead,
+    Private,
+}
+
 #[derive(Clone, Debug)]
 pub struct Field {
+    pub visibility: FieldVisibility,
     pub name: String,
     pub ty: Ty,
     pub embedded: bool,
@@ -332,6 +340,7 @@ pub struct Import {
 
 #[derive(Clone, Debug)]
 pub struct Program {
+    pub module_lines: Vec<usize>,
     pub imports: Vec<Import>,
     pub records: crate::records::SharedContext,
     pub types: Vec<TypeDecl>,
@@ -1508,6 +1517,56 @@ impl Parser {
             span,
         })
     }
+    fn field_visibility(&mut self, nominal: bool) -> Result<FieldVisibility, Diagnostic> {
+        if !nominal {
+            return Ok(FieldVisibility::Public);
+        }
+        let span = self.token().span;
+        if ["fn", "pure", "invariant"].contains(&self.token().text.as_str()) {
+            return Err(Diagnostic::unsupported(
+                span,
+                "class methods and invariants are not implemented yet",
+            ));
+        }
+        if self.take("pub") {
+            if self.take("read") {
+                if !self.project {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "pub read fields require a project module",
+                    ));
+                }
+                return Ok(FieldVisibility::PublicRead);
+            }
+            if ["fn", "pure", "invariant", "priv"].contains(&self.token().text.as_str()) {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "class methods and invariants are not implemented yet",
+                ));
+            }
+            return Ok(FieldVisibility::Public);
+        }
+        if self.take("priv") {
+            if self.is("(") {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "capability-gated fields require receiver capability checking",
+                ));
+            }
+            if !self.project {
+                return Err(Diagnostic::unsupported(
+                    span,
+                    "private fields require a project module",
+                ));
+            }
+        }
+        Ok(if self.project {
+            FieldVisibility::Private
+        } else {
+            FieldVisibility::Public
+        })
+    }
+
     fn fields(
         &mut self,
         nominal: bool,
@@ -1525,22 +1584,7 @@ impl Parser {
                 self.take(",");
                 continue;
             }
-            if nominal {
-                let public = self.take("pub");
-                if self.project && !public {
-                    return Err(Diagnostic::unsupported(
-                        span, "project class fields require explicit pub until private fields are implemented",
-                    ));
-                }
-                if (public && self.is("read"))
-                    || ["priv", "fn", "pure", "invariant"].contains(&self.token().text.as_str())
-                {
-                    return Err(Diagnostic::unsupported(
-                        self.token().span,
-                        "class methods, protected fields and invariants are not implemented yet",
-                    ));
-                }
-            }
+            let visibility = self.field_visibility(nominal)?;
             let embedded = self.take(".");
             let (field, ty) = if embedded {
                 self.expect(".")?;
@@ -1565,6 +1609,7 @@ impl Parser {
                 (field, self.ty(false)?.0)
             };
             fields.push(Field {
+                visibility,
                 name: field,
                 ty,
                 embedded,
@@ -1580,6 +1625,7 @@ impl Parser {
     }
     fn program(&mut self) -> Result<Program, Diagnostic> {
         let mut program = Program {
+            module_lines: Vec::new(),
             imports: Vec::new(),
             records: Default::default(),
             types: Vec::new(),

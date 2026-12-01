@@ -22,6 +22,7 @@ pub mod runtime;
 mod scalar;
 mod syntax;
 mod value_info;
+mod visibility;
 
 pub use coq::emit_coq;
 pub use coq_calls::emit_call_coq;

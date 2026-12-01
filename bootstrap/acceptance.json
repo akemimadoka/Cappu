@@ -1754,6 +1754,26 @@
           }
         }
       ]
+    },
+    {
+      "name": "project_protected_fields",
+      "source": "bootstrap/examples/protected_fields/cappu.toml",
+      "decision": "accepted",
+      "bindings": {},
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [],
+            "consumed": [],
+            "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
     }
   ]
 }

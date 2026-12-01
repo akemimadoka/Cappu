@@ -1,0 +1,36 @@
+pub class Cell<T> {
+    priv payload: T,
+    pub read status: u32,
+    internal: u32,
+}
+
+pub fn make<T>(value: T) -> Cell<T>
+    ensures ownership { return.payload <- value; }
+{
+    return Cell::<T> {payload: value, status: 11, internal: 6};
+}
+
+pub fn take<T>(cell: Cell<T>) -> T
+    ensures ownership { return <- cell.payload; }
+{
+    return cell.payload;
+}
+
+pub fn view(cell: &Cell<u32>) -> &u32
+    ensures borrows { return <- cell.payload; }
+{
+    return &cell.payload;
+}
+
+fn mutable_view(cell: &mut Cell<u32>) -> &mut u32
+    ensures borrows { return <- cell.payload; }
+{
+    return &mut cell.payload;
+}
+
+pub fn advance(cell: &mut Cell<u32>) {
+    let increment = cell.internal;
+    let payload = mutable_view(cell);
+    *payload = *payload + increment;
+    cell.status = cell.status + 1;
+}

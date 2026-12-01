@@ -1,6 +1,7 @@
 use crate::{
     ownership::{NamedPath, Path, Step},
     syntax::*,
+    visibility::{self, Access},
     Diagnostic,
 };
 use std::collections::BTreeSet;
@@ -11,7 +12,7 @@ pub(crate) struct ReturnSource {
     pub path: Path,
 }
 
-pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
+pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnostic> {
     let invalid = |message| Diagnostic::error("E2010", function.span, message);
     let result = match &function.result {
         Ty::SharedRef(inner) | Ty::MutRef(inner) => inner.as_ref(),
@@ -34,7 +35,11 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
             "external reference results require an FFI lifetime contract",
         ));
     }
-    let NamedPath { root, segments, .. } = function.borrow_return.as_ref().ok_or_else(|| {
+    let NamedPath {
+        root,
+        segments,
+        span,
+    } = function.borrow_return.as_ref().ok_or_else(|| {
         Diagnostic::unsupported(
             function.span,
             "reference result needs an explicit ensures borrows source",
@@ -57,6 +62,11 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
             "exclusive result requires an exclusive source parameter",
         ));
     }
+    let access = if matches!(function.result, Ty::MutRef(_)) && function.public {
+        Access::PublicMutableReturn
+    } else {
+        Access::from_write(matches!(function.result, Ty::MutRef(_)))
+    };
     let mut selected = inner.as_ref();
     let mut path = Vec::new();
     for name in segments {
@@ -66,6 +76,7 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
                     .projections
                     .get(name)
                     .ok_or_else(|| invalid("unknown reference source field"))?;
+                visibility::projection(module_lines, selected, projection, access, *span)?;
                 selected = record.projected_type(projection);
                 path.extend(projection.iter().copied().map(Step::Field));
             }

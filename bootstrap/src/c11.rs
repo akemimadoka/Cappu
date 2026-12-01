@@ -889,7 +889,7 @@ impl CheckedProgram {
                 "entry function must have no parameters",
             ));
         }
-        crate::heap::check_entry_result(&function.result, function.span)?;
+        crate::runtime::check_entry_result(&function.result, function.span)?;
         let mut emitter = Emitter {
             program: &self.program,
             checked: self,

@@ -1800,6 +1800,33 @@ pub(crate) fn validate_bindings(
     Ok(())
 }
 
+/// An entry result crosses an observation-only boundary and is rendered
+/// without source-level access privileges or an active-member contract.
+pub(crate) fn check_entry_result(ty: &Ty, span: Span) -> Result<(), Diagnostic> {
+    if crate::records::contains_untagged_union(ty) {
+        return Err(Diagnostic::runtime(
+            "E4001",
+            span,
+            "entry result cannot display an untagged union without an active-member contract",
+        ));
+    }
+    if crate::heap::owns_heap(ty) {
+        return Err(Diagnostic::runtime(
+            "E4001",
+            span,
+            "entry result cannot transfer a private heap owner",
+        ));
+    }
+    if crate::visibility::has_private_field(ty) {
+        return Err(Diagnostic::runtime(
+            "E4001",
+            span,
+            "entry result cannot display a private field",
+        ));
+    }
+    Ok(())
+}
+
 impl CheckedProgram {
     pub fn run(&self, entry: &str, config: Config) -> Result<Outcome, Diagnostic> {
         self.run_with_events(entry, config, HeapOptions::default(), &mut Vec::new())
@@ -1845,7 +1872,7 @@ impl CheckedProgram {
             ));
         }
         let header = &self.program.functions[id];
-        crate::heap::check_entry_result(&header.result, header.span)?;
+        check_entry_result(&header.result, header.span)?;
         let mut vm = Vm {
             checked: self,
             config,

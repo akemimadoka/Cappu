@@ -118,7 +118,7 @@ pub(crate) fn leaves(
     Ok(())
 }
 
-fn path(ty: &Ty, named: &NamedPath) -> Result<(Path, Ty), Diagnostic> {
+fn path(ty: &Ty, named: &NamedPath, module_lines: &[usize]) -> Result<(Path, Ty), Diagnostic> {
     let mut ty = ty;
     let mut resolved = Vec::new();
     for segment in &named.segments {
@@ -141,6 +141,13 @@ fn path(ty: &Ty, named: &NamedPath) -> Result<(Path, Ty), Diagnostic> {
                 let indices = record.projections.get(segment).ok_or_else(|| {
                     invalid(named.span, format!("unknown ownership field '{segment}'"))
                 })?;
+                crate::visibility::projection(
+                    module_lines,
+                    ty,
+                    indices,
+                    crate::visibility::Access::Read,
+                    named.span,
+                )?;
                 resolved.extend(indices.iter().map(|index| Step::Field(*index)));
                 ty = record.projected_type(indices);
             }
@@ -171,7 +178,11 @@ fn path(ty: &Ty, named: &NamedPath) -> Result<(Path, Ty), Diagnostic> {
     Ok((resolved, ty.clone()))
 }
 
-fn input_path(function: &Function, named: &NamedPath) -> Result<(usize, Path), Diagnostic> {
+fn input_path(
+    function: &Function,
+    named: &NamedPath,
+    module_lines: &[usize],
+) -> Result<(usize, Path), Diagnostic> {
     let param = function
         .params
         .iter()
@@ -192,7 +203,7 @@ fn input_path(function: &Function, named: &NamedPath) -> Result<(usize, Path), D
         }
         ty => ty,
     };
-    Ok((param, path(ty, named)?.0))
+    Ok((param, path(ty, named, module_lines)?.0))
 }
 
 pub(crate) fn output_type<'a>(function: &'a Function, destination: &Destination) -> &'a Ty {
@@ -215,7 +226,7 @@ pub(crate) fn output_type<'a>(function: &'a Function, destination: &Destination)
     ty
 }
 
-pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
+pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnostic> {
     // A type variable denotes its complete instantiation, unlike a concrete
     // capability-subset view. This witness is preserved by specialization.
     // A closed affine record has no linear subset to hide; its exact shape
@@ -283,7 +294,7 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
             let input = match clause {
                 Clause::Route { input, .. } | Clause::Consume { input, .. } => input,
             };
-            let (param, selected) = input_path(function, input)?;
+            let (param, selected) = input_path(function, input, module_lines)?;
             let leaf = inputs
                 .iter_mut()
                 .find(|leaf| leaf.param == param && leaf.path == selected)
@@ -293,9 +304,9 @@ pub(crate) fn resolve(function: &mut Function) -> Result<(), Diagnostic> {
             match clause {
                 Clause::Route { output, .. } => {
                     let destination = if output.root == "return" {
-                        Destination::Return(path(&function.result, output)?.0)
+                        Destination::Return(path(&function.result, output, module_lines)?.0)
                     } else {
-                        let (param, selected) = input_path(function, output)?;
+                        let (param, selected) = input_path(function, output, module_lines)?;
                         if !function.storage_params.contains(&param) {
                             return Err(invalid(
                                 output.span,

@@ -1,0 +1,11 @@
+import root::cell as cell;
+
+fn main() -> u32 {
+    let mut current = cell::make::<u32>(9);
+    cell::advance(&mut current);
+    let status = &current.status;
+    let view = cell::view(&current);
+    let snapshot = *view + *status;
+    let original = cell::take(current);
+    return original + snapshot;
+}

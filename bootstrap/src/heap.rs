@@ -33,26 +33,6 @@ pub(crate) fn owns_heap(ty: &Ty) -> bool {
     contains_owner(ty, &mut BTreeSet::new())
 }
 
-/// An entry result is rendered and the execution context then ends. A live
-/// heap owner cannot be transferred through that observation-only interface.
-pub(crate) fn check_entry_result(ty: &Ty, span: Span) -> Result<(), Diagnostic> {
-    if crate::records::contains_untagged_union(ty) {
-        return Err(Diagnostic::runtime(
-            "E4001",
-            span,
-            "entry result cannot display an untagged union without an active-member contract",
-        ));
-    }
-    if owns_heap(ty) {
-        return Err(Diagnostic::runtime(
-            "E4001",
-            span,
-            "entry result cannot transfer a private heap owner",
-        ));
-    }
-    Ok(())
-}
-
 /// The interpreter owns actual backing storage without reading uninitialized
 /// bytes. Dropping this allocation on VM termination is host teardown. Only a
 /// language cleanup action records a release event.
