@@ -55,7 +55,7 @@ fn skip_trivia(source: &text::Source, start: usize, limit: usize) -> result::Res
     let mut at = start;
     while at < limit {
         let byte = text::byte_at(source, at);
-        if byte == 32 || (byte >= 9 && byte <= 13) {
+        if byte == 32 || byte == 9 || byte == 10 || byte == 12 || byte == 13 {
             at = at + 1;
         } else if starts_with(source, at, limit, 47, 47) {
             at = line_end(source, at, limit);

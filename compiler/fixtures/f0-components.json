@@ -168,6 +168,9 @@
       "source": "fn a() {}",
       "heap_budget": 9,
       "expected": {"diagnostic": "storage_exhausted", "byte_offset": 7}
-    }
+    },
+    {"id": "C19", "component": "lexer", "source": "fn\u000bmain", "expected": {"diagnostic": "unexpected_byte", "byte_offset": 2, "line": 1, "column": 3}},
+    {"id": "C20", "component": "lexer", "source": "a\tb\nc\fd\re f", "expected": {"tokens": ["a", "b", "c", "d", "e", "f"], "positions": [{"text": "c", "byte_offset": 4, "line": 2, "column": 1}, {"text": "f", "byte_offset": 10, "line": 2, "column": 7}], "eof_byte_offset": 11}},
+    {"id": "C21", "component": "parser", "source": "fn a(){\u000b}", "expected": {"diagnostic": "unexpected_byte", "byte_offset": 7}}
   ]
 }
