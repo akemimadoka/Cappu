@@ -16,7 +16,7 @@ import sys
 import time
 import uuid
 
-from compiler import verify_lexer
+from compiler import verify_lexer, verify_parser
 
 
 ROOT = Path(__file__).resolve().parent
@@ -177,6 +177,7 @@ def verify(directory, timeout=600):
             ("release", ["cargo", "build", "--release", "--offline"], ()),
             ("native-fixtures", None, ("release",)),
             ("f0-lexer", None, ("release",)),
+            ("f0-parser", None, ("release",)),
             ("coq-projection", [sys.executable, "formal/verify_bootstrap.py", "--cappu", binary], ("release",)),
             ("coq-core", [sys.executable, "formal/verify.py"], ()),
         ]
@@ -192,6 +193,8 @@ def verify(directory, timeout=600):
                 if name == "f0-lexer":
                     report["f0_manifest_sha256"] = digest(verify_lexer.FIXTURES)
                     report["f0_lexer"] = verify_lexer.accept(recorder, binary, cc)
+                elif name == "f0-parser":
+                    report["f0_parser"] = verify_parser.accept(recorder, binary, cc)
                 elif command is None:
                     report["native"] = native_acceptance(recorder, binary, cc)
                 else:

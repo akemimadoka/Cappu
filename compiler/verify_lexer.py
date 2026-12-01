@@ -10,7 +10,7 @@ import shutil
 
 COMPILER_MANIFEST = Path(__file__).resolve().with_name("cappu.toml")
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "f0-components.json"
-REQUIRED = {"C01", "C02", "C03", "C04"}
+REQUIRED = {"lexer": {"C01", "C02", "C03", "C04"}, "parser": {"C05", "C06", "C07", "C08"}}
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
     2: "unexpected_byte",
@@ -30,10 +30,10 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def fixtures():
+def fixtures(component="lexer"):
     data = json.loads(FIXTURES.read_text(encoding="utf-8"))
-    if data["schema"] != 1 or data["implementation_status"]["lexer"] != "active":
-        raise LexerFailure("manifest_error", "the fixed lexer gate requires an active schema-1 manifest")
+    if data["schema"] != 1 or data["implementation_status"].get(component) != "active":
+        raise LexerFailure("manifest_error", f"the fixed {component} gate requires an active schema-1 manifest")
     seen = set()
     cases = []
     for case in data["cases"]:
@@ -41,11 +41,11 @@ def fixtures():
         if not re.fullmatch(r"C[0-9]{2}", name) or name in seen:
             raise LexerFailure("manifest_error", f"invalid or duplicate F0 fixture {name}")
         seen.add(name)
-        if case["component"] == "lexer":
+        if case["component"] == component:
             cases.append(case)
-    missing = REQUIRED.difference(case["id"] for case in cases)
+    missing = REQUIRED[component].difference(case["id"] for case in cases)
     if missing:
-        raise LexerFailure("manifest_error", f"missing mandatory lexer fixtures: {sorted(missing)}")
+        raise LexerFailure("manifest_error", f"missing mandatory {component} fixtures: {sorted(missing)}")
     return cases
 
 
@@ -169,28 +169,33 @@ def check_output(case, data, output):
 
 
 def accept(recorder, binary, cc):
-    cases = fixtures()
+    return accept_component(recorder, binary, cc, "lexer",
+                            lambda case, source: driver(source, len(case["expected"].get("tokens", []))),
+                            check_output)
+
+
+def accept_component(recorder, binary, cc, component, make_driver, check):
+    cases = fixtures(component)
     recorder.run([binary, "check", COMPILER_MANIFEST], kind="decision_mismatch")
     records = []
     for case in cases:
-        directory = recorder.directory / ("f0-lexer-" + case["id"])
+        directory = recorder.directory / (f"f0-{component}-" + case["id"])
         directory.mkdir()
         source = case["source"].encode("utf-8") if "source" in case else bytes(case["source_bytes"])
         (directory / "input.bin").write_bytes(source)
-        (directory / "main.cappu").write_text(driver(source, len(case["expected"].get("tokens", []))),
-                                               encoding="utf-8", newline="\n")
+        (directory / "main.cappu").write_text(make_driver(case, source), encoding="utf-8", newline="\n")
         manifest = directory / "cappu.toml"
         manifest.write_text(
             '[modules]\nmain = "main.cappu"\n[dependencies]\ncompiler = '
             + json.dumps(COMPILER_MANIFEST.as_posix(), ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-        binary_name = "lexer-fixture.exe" if os.name == "nt" else "lexer-fixture"
+        binary_name = f"{component}-fixture" + (".exe" if os.name == "nt" else "")
         artifact = directory / binary_name
         recorder.run([binary, "build", manifest, "-o", artifact, "--cc", cc],
                      kind="native_build_failure")
         if not artifact.is_file() or not artifact.with_suffix(".c").is_file():
-            raise LexerFailure("artifact_failure", f"{case['id']}: missing lexer native artifacts")
+            raise LexerFailure("artifact_failure", f"{case['id']}: missing {component} native artifacts")
         isolated = directory / "standalone"
         isolated.mkdir()
         copied = isolated / binary_name
@@ -200,10 +205,10 @@ def accept(recorder, binary, cc):
                                                kind="execution_failure"))
         native = json.loads(recorder.run([copied, *options], cwd=isolated,
                                           env={**os.environ, "PATH": ""}, kind="execution_failure"))
-        check_output(case, source, interpreted)
-        check_output(case, source, native)
+        check(case, source, interpreted)
+        check(case, source, native)
         if native != interpreted:
-            raise LexerFailure("outcome_mismatch", f"{case['id']}: lexer backends disagree")
+            raise LexerFailure("outcome_mismatch", f"{case['id']}: {component} backends disagree")
         records.append({
             "id": case["id"], "status": "passed", "input_sha256": digest(directory / "input.bin"),
             "binary_sha256": digest(copied), "c_sha256": digest(artifact.with_suffix(".c")),

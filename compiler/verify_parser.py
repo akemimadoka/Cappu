@@ -1,0 +1,192 @@
+"""Execute the F0 parser and reconstruct its public flat AST for verification."""
+
+from compiler.verify_lexer import LexerFailure, accept_component
+
+
+ARENAS = {
+    "functions": ("f", "parser::Function", "function"),
+    "parameters": ("p", "parser::Parameter", "parameter"),
+    "blocks": ("b", "parser::Range", "block"),
+    "statements": ("s", "parser::Statement", "statement"),
+    "expressions": ("e", "Option<parser::Expression>", "pop_expression"),
+    "links": ("l", "usize", "link"),
+}
+ERRORS = {
+    1: "expected_expression", 2: "expected_declaration", 3: "expected_token",
+    4: "integer_out_of_range", 5: "storage_exhausted", 6: "nesting_limit",
+}
+
+
+def sizes(expected):
+    """Determine the widths of the fixed observation records from the oracle."""
+    counts = dict.fromkeys(ARENAS, 0)
+
+    def expression(node):
+        counts["expressions"] += 1
+        if "binary" in node:
+            expression(node["left"])
+            expression(node["right"])
+        if "call" in node:
+            counts["links"] += len(node["args"])
+            callee = node["call"]
+            expression({"name": callee} if isinstance(callee, str) else callee)
+            for argument in node["args"]:
+                expression(argument)
+
+    def block(body):
+        counts["blocks"] += 1
+        counts["statements"] += len(body)
+        counts["links"] += len(body)
+        for statement in body:
+            if "block" in statement:
+                block(statement["block"])
+            else:
+                expr = next(iter(statement.values()))
+                if expr is not None:
+                    expression(expr)
+
+    for function in expected.get("functions", []):
+        counts["functions"] += 1
+        counts["parameters"] += len(function["params"])
+        block(function["body"])
+    return counts
+
+
+def driver(case, source):
+    fields, values, checks = [], [], []
+    for arena, size in sizes(case["expected"]).items():
+        prefix, ty, accessor = ARENAS[arena]
+        fields.append(f"{arena}:usize")
+        values.append(f"{arena}:parser::{arena[:-1]}_count(&ast)")
+        checks.append(f"parser::{arena[:-1]}_count(&ast) < {size}")
+        for index in reversed(range(size)):
+            fields.append(f"{prefix}{index}:{ty}")
+            call = "&mut ast" if arena == "expressions" else f"&ast,{index}"
+            values.append(f"{prefix}{index}:parser::{accessor}({call})")
+    load = "\n".join(f"if !append_byte(&mut bytes,{byte}) {{ return failure(255,0); }}" for byte in source)
+    return f"""import compiler::source as text;
+import compiler::parser as parser;
+struct Tree {{ {','.join(fields)} }}
+struct Output {{ tree:Option<Tree>, failure:Option<parser::Diagnostic> }}
+fn failure(code:u8,offset:usize)->Output {{
+    return Output {{tree:None,failure:Some(parser::Diagnostic{{code:code,byte_offset:offset}})}};
+}}
+fn append_byte(bytes:&mut Vec<u8>,byte:u8)->bool {{
+    match vec_try_push(bytes,byte) {{
+        None=>{{return true;}}, Some(_)=>{{return false;}},
+    }}
+}}
+fn main()->Output {{
+    let mut bytes=vec_new::<u8>();
+    {load}
+    match text::from_bytes(bytes) {{
+        Err(at)=>{{return failure(254,at.byte_offset);}},
+        Ok(source)=>{{
+            match parser::parse(&source) {{
+                Err(error)=>{{return failure(error.code,error.byte_offset);}},
+                Ok(parsed)=>{{
+                    let mut ast=parsed;
+                    if {' || '.join(checks)} {{ return failure(253,0); }}
+                    return Output {{tree:Some(Tree{{{','.join(values)}}}),failure:None}};
+                }},
+            }}
+        }},
+    }}
+}}
+"""
+
+
+class AstReader:
+    def __init__(self, source, tree):
+        self.source = source
+        self.limits = {name: tree[name] for name in ARENAS}
+        self.arenas = {
+            name: {i: tree[f"{prefix}{i}"] for i in range(tree[name])}
+            for name, (prefix, _, _) in ARENAS.items()
+        }
+
+    def spelling(self, token):
+        start, end = token["start"], token["end"]
+        if not 0 <= start < end <= len(self.source):
+            raise ValueError("token span is outside the source")
+        return self.source[start:end].decode("ascii")
+
+    def take_range(self, arena, span):
+        start = span["start"]
+        end = start + span["count"]
+        if not 0 <= start <= end <= self.limits[arena]:
+            raise ValueError("AST range is outside its arena")
+        return [self.arenas[arena].pop(i) for i in range(start, end)]
+
+    def expression(self, index):
+        value = self.arenas["expressions"].pop(index)["Some"]
+        kind = value["kind"]
+        if kind == 1:
+            return {"integer": value["integer"]}
+        if kind == 2:
+            return {"name": self.spelling(value["token"]["Some"])}
+        if kind == 3:
+            return {"binary": self.spelling(value["token"]["Some"]),
+                    "left": self.expression(value["left"]), "right": self.expression(value["right"])}
+        if kind == 4:
+            callee = self.expression(value["left"])
+            args = self.take_range("links", value["arguments"])
+            return {"call": callee.get("name", callee), "args": [self.expression(i) for i in args]}
+        raise ValueError("unknown expression")
+
+    def block(self, index):
+        items = self.take_range("links", self.arenas["blocks"].pop(index))
+        body = []
+        for entry in items:
+            statement = self.arenas["statements"].pop(entry)
+            kind, item = statement["kind"], statement["item"]
+            if kind == 1:
+                body.append({"return": self.expression(item["Some"]) if "Some" in item else None})
+            elif kind == 2:
+                body.append({"expression": self.expression(item["Some"])})
+            elif kind == 3:
+                body.append({"block": self.block(item["Some"])})
+            else:
+                raise ValueError("unknown statement")
+        return body
+
+    def read(self):
+        functions = []
+        for index in range(len(self.arenas["functions"])):
+            function = self.arenas["functions"].pop(index)
+            params = self.take_range("parameters", function["parameters"])
+            result = function["result_type"].get("Some")
+            functions.append({
+                "name": self.spelling(function["name"]),
+                "params": [{"name": self.spelling(p["name"]), "type": self.spelling(p["type_name"])} for p in params],
+                "result": self.spelling(result) if result else None,
+                "body": self.block(function["body"]),
+            })
+        if any(self.arenas.values()):
+            raise ValueError("unreferenced AST records")
+        return {"functions": functions}
+
+
+def check_output(case, source, output):
+    expected = case["expected"]
+    try:
+        if output["status"] != "returned":
+            raise ValueError("parser did not return")
+        value = output["value"]
+        if "diagnostic" in expected:
+            failure = value["failure"]["Some"]
+            actual = {"diagnostic": ERRORS.get(failure["code"]), "byte_offset": failure["byte_offset"]}
+            if value["tree"] != {"None": True}:
+                raise ValueError("unexpected AST with failure")
+        else:
+            if value["failure"] != {"None": True}:
+                raise ValueError(f"unexpected diagnostic {value['failure']!r}")
+            actual = AstReader(source, value["tree"]["Some"]).read()
+        if actual != expected:
+            raise ValueError(f"expected {expected!r}, observed {actual!r}")
+    except (KeyError, ValueError, TypeError) as error:
+        raise LexerFailure("outcome_mismatch", f"{case['id']}: {error}") from error
+
+
+def accept(recorder, binary, cc):
+    return accept_component(recorder, binary, cc, "parser", driver, check_output)

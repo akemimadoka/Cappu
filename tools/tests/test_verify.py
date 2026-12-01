@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import verify
-from compiler import verify_lexer
+from compiler import verify_lexer, verify_parser
 
 
 class EvidenceTests(unittest.TestCase):
@@ -117,6 +117,17 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(verify_lexer.LexerFailure) as raised:
             verify_lexer.check_output(case, data, output)
         self.assertEqual(raised.exception.kind, "outcome_mismatch")
+
+    def test_f0_parser_rejects_unreferenced_ast_records(self):
+        case = {"id": "C17", "expected": {"functions": []}}
+        tree = dict.fromkeys(verify_parser.ARENAS, 0)
+        output = {"status": "returned", "value": {"tree": {"Some": tree}, "failure": {"None": True}}}
+        verify_parser.check_output(case, b"", output)
+        tree.update(links=1, l0=0)
+        with self.assertRaises(verify_lexer.LexerFailure) as raised:
+            verify_parser.check_output(case, b"", output)
+        self.assertEqual(raised.exception.kind, "outcome_mismatch")
+        self.assertIn("unreferenced AST records", str(raised.exception))
         self.assertEqual(verify.overall([{"status": "passed"}]), "passed")
 
 

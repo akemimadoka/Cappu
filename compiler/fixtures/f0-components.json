@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "implementation_status": {"lexer": "active", "parser": "planned"},
+  "implementation_status": {"lexer": "active", "parser": "active"},
   "scope": "External source input for the Cappu lexer and parser components.",
   "cases": [
     {
@@ -128,6 +128,46 @@
       "source": "fn main()\n",
       "heap_budget": 6,
       "expected": {"diagnostic": "token_storage_exhausted", "byte_offset": 3, "line": 1, "column": 4}
+    },
+    {
+      "id": "C14",
+      "component": "parser",
+      "source": "fn main(x: i32) -> i32 { { return f(g(), (x + 1) * 2) - 3 - 4; } }",
+      "expected": {"functions": [
+        {"name": "main", "params": [{"name": "x", "type": "i32"}], "result": "i32", "body": [
+          {"block": [{"return": {"binary": "-", "left": {
+            "binary": "-", "left": {"call": "f", "args": [
+              {"call": "g", "args": []},
+              {"binary": "*", "left": {"binary": "+", "left": {"name": "x"}, "right": {"integer": 1}}, "right": {"integer": 2}}
+            ]}, "right": {"integer": 3}
+          }, "right": {"integer": 4}}}]}
+        ]}
+      ]}
+    },
+    {
+      "id": "C15",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 9 + f(1 +); }",
+      "expected": {"diagnostic": "expected_expression", "byte_offset": 35}
+    },
+    {
+      "id": "C16",
+      "component": "parser",
+      "source": "fn main() -> i32 { return 2147483648; }",
+      "expected": {"diagnostic": "integer_out_of_range", "byte_offset": 26}
+    },
+    {
+      "id": "C17",
+      "component": "parser",
+      "source": "",
+      "expected": {"functions": []}
+    },
+    {
+      "id": "C18",
+      "component": "parser",
+      "source": "fn a() {}",
+      "heap_budget": 9,
+      "expected": {"diagnostic": "storage_exhausted", "byte_offset": 7}
     }
   ]
 }
