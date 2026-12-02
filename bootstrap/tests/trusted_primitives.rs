@@ -257,6 +257,24 @@ unsafe extern fn dupe(t: api::Ticket +api::Live) -> Pair ensures ownership { ret
         let message = rejects(&project(&[("client.cappu", &source)]), "E1013");
         assert!(message.contains("another module declares"), "{message}");
     }
+    // Storage write-back routes (review of #5, second round): moving a slot's
+    // ticket out, or refilling the slot from a conditional input, would leave
+    // a written-back leaf uncovered. Externs cannot take reference parameters
+    // yet, so these are rejected at resolution; trust.rs also accounts the
+    // slot leaves per path, for when external references are allowed.
+    for primitive in [
+        "unsafe extern fn clone_from_mut(slot: &mut api::Ticket +api::Live) -> api::Ticket +api::Live
+    ensures ownership { return <- slot; };",
+        "unsafe extern fn conjure_into_slot(slot: &mut api::Ticket +api::Live, o: Option<api::Ticket +api::Live>)
+    -> api::Ticket +api::Live
+    ensures ownership { return <- slot; slot <- o.Some; };",
+        "extern fn plain_clone(slot: &mut api::Ticket +api::Live) -> api::Ticket +api::Live
+    ensures ownership { return <- slot; };",
+    ] {
+        let source = format!("import root::protocol as api;\n{primitive}\n");
+        let message = rejects(&project(&[("client.cappu", &source)]), "E0002");
+        assert!(message.contains("reference parameters"), "{message}");
+    }
     // A different host type with the same capability is a new grant even when
     // the input's route is implicit.
     let protocol = PROTOCOL.replace(
