@@ -239,3 +239,100 @@ fn main() -> u32 { let t = issue(); unsafe { release_raw(t); } return 7; }
     let error = single_rejection("unsafe fn f() {} fn main() {}");
     assert_eq!(error.code, "E0002");
 }
+
+/// Review of #5: capabilities are accounted per result leaf, so forwarding
+/// one capability cannot cover a second copy, another host type, or a value
+/// that exists only when an optional input is present.
+#[test]
+fn forwarding_one_capability_does_not_cover_other_result_leaves() {
+    for primitive in [
+        // A second copy beside the forwarded original.
+        "struct Pair { a: api::Ticket +api::Live, b: api::Ticket +api::Live }
+unsafe extern fn dupe(t: api::Ticket +api::Live) -> Pair ensures ownership { return.a <- t; };",
+        // A conditional input cannot vouch for an unconditional result.
+        "unsafe extern fn conjure(o: Option<api::Ticket +api::Live>) -> api::Ticket +api::Live
+    ensures ownership { return <- o.Some; };",
+    ] {
+        let source = format!("import root::protocol as api;\n{primitive}\n");
+        let message = rejects(&project(&[("client.cappu", &source)]), "E1013");
+        assert!(message.contains("another module declares"), "{message}");
+    }
+    // A different host type with the same capability is a new grant even when
+    // the input's route is implicit.
+    let protocol = PROTOCOL.replace(
+        "pub class Ticket {}",
+        "pub class Ticket {}\npub class Admin {}",
+    );
+    let escalate = "import root::protocol as api;
+struct Pair { a: api::Ticket +api::Live, b: api::Admin +api::Live }
+unsafe extern fn escalate(t: api::Ticket +api::Live) -> Pair;
+";
+    let directory = project(&[("protocol.cappu", &protocol), ("client.cappu", escalate)]);
+    let Err(error) = compile_project(&directory.join("cappu.toml")) else {
+        panic!("accepted a primitive granting a foreign capability");
+    };
+    assert_eq!(
+        error.diagnostic.category,
+        Category::InvalidProgram,
+        "{error:?}"
+    );
+}
+
+#[test]
+fn optional_and_aggregate_results_are_classified_after_resolution() {
+    // An optional result type no longer panics while parsing a project.
+    let optional = PROTOCOL.replace(
+        "unsafe extern fn release_raw",
+        "unsafe extern fn try_issue_raw() -> Option<Ticket +Live>;\nunsafe extern fn release_raw",
+    );
+    compile_project(&project(&[("protocol.cappu", &optional)]).join("cappu.toml")).unwrap();
+    // Ordinary externs: a capability in an aggregate result is a change; a
+    // pure pass-through is not, and stays an unsupported FFI form.
+    let wrapped = "import root::protocol as api;
+struct Wrap { t: api::Ticket +api::Live }
+extern fn wrap() -> Wrap;
+";
+    rejects(&project(&[("client.cappu", wrapped)]), "E1013");
+    let identity = "import root::protocol as api;
+extern fn id(t: api::Ticket +api::Live) -> api::Ticket +api::Live;
+";
+    let Err(error) = compile_project(&project(&[("client.cappu", identity)]).join("cappu.toml"))
+    else {
+        panic!("accepted a project extern");
+    };
+    assert_eq!(error.diagnostic.code, "E0002", "{error:?}");
+}
+
+#[test]
+fn bindings_use_source_spellings_and_externs_are_not_entries() {
+    let manifest =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/trusted_protocol/cappu.toml");
+    let manifest = manifest.to_str().unwrap();
+    for (extra, message) in [
+        (
+            vec![
+                "--bind",
+                "$p0::protocol::issue_raw=issue",
+                "--bind",
+                "protocol::release_raw=consume",
+            ],
+            "must use the source spelling",
+        ),
+        (
+            vec![
+                "--bind",
+                "protocol::issue_raw=issue",
+                "--bind",
+                "protocol::release_raw=consume",
+                "--entry",
+                "protocol::issue_raw",
+            ],
+            "unknown entry function",
+        ),
+    ] {
+        let run = cli(&[&["run", manifest][..], &extra].concat());
+        assert!(!run.status.success(), "{run:?}");
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(stderr.contains(message), "{stderr}");
+    }
+}

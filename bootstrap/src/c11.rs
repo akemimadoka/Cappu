@@ -1116,7 +1116,7 @@ impl CheckedProgram {
         bindings: &BTreeMap<String, HostOp>,
         source_name: &str,
     ) -> Result<String, Diagnostic> {
-        let bindings = &crate::runtime::resolve_bindings(&self.program, bindings);
+        let bindings = &crate::runtime::resolve_bindings(&self.program, bindings)?;
         crate::runtime::validate_bindings(&self.program, bindings)?;
         let entry_id = self.entry_index(entry).ok_or_else(|| {
             Diagnostic::runtime(
