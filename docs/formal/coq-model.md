@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型及后续 R09 表示对应，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 18 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型及后续 R09 表示对应，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 19 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -26,6 +26,7 @@
 | R06 源码调用 | [CallContracts.v](../../formal/coq/theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
 | R06 核心模拟 | [CallSimulation.v](../../formal/coq/theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
 | R09 表示关系 | [OptionRepresentation.v](../../formal/coq/theories/OptionRepresentation.v) | 逻辑 `TAbsent`/`TPresent`/`TOptional` 与 §2.6 显式 `tag: u8` 加裸 `union { none: void, some: T }` 的双射、谓词 / 汇合等价、分支模拟、六维资源守恒等价与 L40 布局对应 |
+| R09 变体规则 | [UnionVariantRules.v](../../formal/coq/theories/UnionVariantRules.v) | 一般多成员裸 union 与显式标签变体规则机械化，覆盖 L35–L40、L84–L87 的通用健全性定理与正反例回归 |
 
 在配置好逻辑路径的 Coq 环境中打开 `CoreExamples.v`，可直接计算静态裁决与原始机器轨迹：
 
@@ -357,4 +358,15 @@ R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核�
 - **操作模拟与清理**：证明 `tagged_none` / `tagged_some` / 展宽、标签判断精化（`tagged_tag_zero_refines_none` / `tagged_tag_one_refines_some` / `tagged_is_some_spec`，L38②）、移出 `some` 后留下 `UUninit`、按标签分派的 `tagged_branch` 与 Core-Cap `SBranchOpt` 一步模拟且无故障（`tagged_branch_simulates_sbranch_opt`、`tagged_branch_never_faults`），以及 `CandNone` 跳过载荷清理（L84 / L87）。
 - **六维资源守恒与布局对应**：`opt_rep_preserves_all_resources` 与 `tagged_droppable_zero_obligations` 证明活跃成员计数在 `pkt`、`ring_out`、`arena`、`ring_own`、`cap`、`locked` 六维上与 Core-Cap 完全相等；`option_layout_invariants` 与 L40 具体定理核对 `Option<u32>`（tag 偏移 0、payload 偏移 4、总大小 8、对齐 4）及 `Word` union 布局（大小 4、对齐 4）。
 
-**证明边界**：本模块覆盖二成员 `Option<T>` 的逻辑-显式表示对应，尚未机械化一般多成员裸 union 切换 / 重叠借用锁（L35–L37）、完整 `Either`/`Result`/`Variant` 拆解与析构 Trap（L39、L84–L86，留待 C4），也不证明 Rust 前端或 C11 后端代码生成的正确性。
+**证明边界**：本模块覆盖二成员 `Option<T>` 的逻辑-显式表示对应；一般多成员裸 union 与显式变体规则由下节 `UnionVariantRules.v`（C4）补充，Rust 前端与 C11 后端代码生成的翻译正确性仍不在本证明范围内。
+
+## R09 union 与显式变体规则机械化（C4）
+
+[UnionVariantRules.v](../../formal/coq/theories/UnionVariantRules.v) 在 `OptionRepresentation` 之上机械化 §2.5–§2.6 的一般多成员裸 union 与显式标签变体规则，覆盖 L35–L40 与 L84–L87，全部定理无公理闭合并通过 `coqchk -o` 审计：
+
+- **L35–L37（活跃成员读、线性切换与重叠借用锁）**：`union_read_sound` / `union_read_wrong_member_rejected` 证明读取要求静态活跃成员相等；`union_take_sound` 证明移出后留下未初始化态 `GUUninit`；`union_switch_sound` / `union_switch_rejects_live_borrow` / `union_switch_rejects_linear_active_member` 证明切换必须无活借用且旧活跃成员满足 `droppable`（零线性义务）。
+- **L38（带版本号有限标签不变量）**：`valid_tag_obs_proves_active_member` 证明对象身份与版本号一致的有效标签观察唯一确定活跃成员；`replace_invalidates_stale_tag_obs` 与 `foreign_obj_tag_obs_rejected` 证明整值替换递增版本号使旧标签观察失效，且跨对象标签不可复用。
+- **L39–L40（成员选择与一般布局）**：`select_by_name` / `select_by_index` / `duplicate_type_selection_ambiguous` 区分具名 / 索引选择与重复类型的歧义拒绝；`union_n_layout_invariants` / `tagged_variant_layout_invariants` 证明一般 $n$ 成员 union 与显式标签变体的偏移、对齐与总大小不变量。
+- **L84–L87（清理与 Trap、条件归宿、公开匹配与返回成员契约）**：`moved_out_member_skips_cleanup`、`inactive_member_never_cleaned`、`cleanup_trap_aborts_remaining` 机械化按活跃成员清理与 Trap 中止；`cond_routes_valid_spec` 核对跨分支原线性身份一致归宿；`pub_match_table_valid`、`match_missing_candidate_rejected`、`match_wildcard_rejects_linear_payload` 机械化公开匹配双射、穷尽性与通配臂不得丢弃线性载荷；`ensures_case_sound` 与 `l87_ensures_none_droppable_and_single_arm` 核对 `ensures case C` 及其对 `Option<Ticket +Live>` 的单臂 / 可丢弃传播。
+
+**证明边界**：本模块在 Core-Cap 值与类型语义之上给出静态规则与抽象操作语义的机械化定理及正反例回归，不替代 Rust 前端导出器或 C11 后端翻译的端到端模拟证明。
