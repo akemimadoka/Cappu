@@ -12,11 +12,13 @@ Import ListNotations.
        whenever [guards_fit g gs = true] and [ctx_matches ga rho h vs g], every
        guarded borrowed-storage slot satisfies its fixed storage type and any
        suspended [Vec] container reconstructs as a valid [TVec elem false].
-    3. Proves unconditional branch/entry preservation of [guards_fit],
-       [guards_no_pending], and [guards_val_ok] across ALL Core-Cap constructs
-       (atomic ops, branch joins, call-step resolution [SMatchRes], dynamic
-       vector [SPopBranch]/[SWhilePop] using runtime non-emptiness, [SRetry],
-       [SWithUnique], [SWithBorrow], [SWithElemMut], and [SRingTryDestroy]).
+    3. Proves local lattice, atomic-op and selected entry/branch lemmas:
+       branch joins, call-step resolution [SMatchRes], dynamic vector
+       [SPopBranch]/[SWhilePop] using runtime non-emptiness, and [SWithElemMut]
+       entry. Each theorem retains its stated typing/guard premises; in
+       particular, atomic-op soundness assumes post-state [ctx_matches].
+       This module does not establish a complete [typed_k] multi-step
+       preservation theorem for all Core-Cap constructs.
     4. Proves necessity and boundary separation for L21:
        - [OpWritePayload] (stripping ChecksumValid) and [OpAbortPkt] (spending
          a live ticket) inside [SWithElemMut] immediately violate
@@ -420,7 +422,7 @@ Proof.
   apply Forall_app; split; [exact Hbef | constructor; auto].
 Qed.
 
-(** * 4. Unconditional Observable-Point Preservation for Guarded Steps *)
+(** * 4. Local Observable-Point Lemmas Under Their Typing Premises *)
 
 Theorem guard_flow_op_observable_sound ar ret e g gs o gs' ga' rho' h' vs' g' :
   guards_no_pending gs = true ->
