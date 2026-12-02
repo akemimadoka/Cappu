@@ -284,66 +284,89 @@ struct AggTables {
     caps: BTreeMap<String, usize>,
 }
 
-fn flatten_agg_ty(
-    ty: &Ty,
-    span: Span,
-    prefix: &mut Vec<String>,
-    optional: bool,
-    tables: &AggTables,
-    out: &mut Vec<AggLeaf>,
-) -> Result<(), Diagnostic> {
-    match ty {
-        Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
-        Ty::Resource(name, cap_set) => {
-            if let Some(fields) = tables.structs.get(name) {
-                if !cap_set.is_empty() {
-                    return Err(outside(
-                        span,
-                        "capabilities on aggregate struct types are outside the aggregate Coq profile",
-                    ));
-                }
-                for (field_name, field_ty) in fields {
-                    prefix.push(field_name.clone());
-                    flatten_agg_ty(field_ty, span, prefix, optional, tables, out)?;
-                    prefix.pop();
-                }
-                Ok(())
-            } else if let Some(&class_id) = tables.classes.get(name) {
-                let mut cap_ids = Vec::with_capacity(cap_set.len());
-                for cap in cap_set {
-                    let Some(&cap_id) = tables.caps.get(cap) else {
-                        return Err(Diagnostic::error(
-                            "E1003",
+const AGG_PATH_LIMIT: usize = 128;
+const AGG_EXPANSION_LIMIT: usize = 4096;
+
+struct AggFlattener<'a> {
+    tables: &'a AggTables,
+    active: BTreeSet<String>,
+    remaining: usize,
+}
+
+impl AggFlattener<'_> {
+    fn flatten(
+        &mut self,
+        ty: &Ty,
+        span: Span,
+        prefix: &mut Vec<String>,
+        optional: bool,
+        out: &mut Vec<AggLeaf>,
+    ) -> Result<(), Diagnostic> {
+        if prefix.len() > AGG_PATH_LIMIT || self.remaining == 0 {
+            return Err(outside(
+                span,
+                "aggregate signature expansion limit exceeded",
+            ));
+        }
+        self.remaining -= 1;
+        let tables = self.tables;
+        match ty {
+            Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
+            Ty::Resource(name, cap_set) => {
+                if let Some(fields) = tables.structs.get(name) {
+                    if !cap_set.is_empty() {
+                        return Err(outside(
                             span,
-                            format!("unknown capability '{cap}'"),
+                            "capabilities on aggregate struct types are outside the aggregate Coq profile",
                         ));
-                    };
-                    cap_ids.push(cap_id);
+                    }
+                    if !self.active.insert(name.clone()) {
+                        return Err(outside(span, "recursive aggregate signatures are unsupported"));
+                    }
+                    for (field_name, field_ty) in fields {
+                        prefix.push(field_name.clone());
+                        self.flatten(field_ty, span, prefix, optional, out)?;
+                        prefix.pop();
+                    }
+                    self.active.remove(name);
+                    Ok(())
+                } else if let Some(&class_id) = tables.classes.get(name) {
+                    let mut cap_ids = Vec::with_capacity(cap_set.len());
+                    for cap in cap_set {
+                        let Some(&cap_id) = tables.caps.get(cap) else {
+                            return Err(Diagnostic::error(
+                                "E1003",
+                                span,
+                                format!("unknown capability '{cap}'"),
+                            ));
+                        };
+                        cap_ids.push(cap_id);
+                    }
+                    out.push(AggLeaf {
+                        path: prefix.clone(),
+                        class_id,
+                        caps: cap_ids,
+                        optional,
+                    });
+                    Ok(())
+                } else {
+                    Err(outside(
+                        span,
+                        "unknown or unsupported nominal type in aggregate Coq call profile",
+                    ))
                 }
-                out.push(AggLeaf {
-                    path: prefix.clone(),
-                    class_id,
-                    caps: cap_ids,
-                    optional,
-                });
-                Ok(())
-            } else {
-                Err(outside(
-                    span,
-                    "unknown or unsupported nominal type in aggregate Coq call profile",
-                ))
             }
-        }
-        Ty::Option(inner, _) => {
-            prefix.push("Some".into());
-            flatten_agg_ty(inner, span, prefix, true, tables, out)?;
-            prefix.pop();
-            Ok(())
-        }
-        _ => Err(outside(
-            span,
-            "references, heap slots, vectors and type applications are outside the aggregate Coq call profile",
-        )),
+            Ty::Option(inner, _) => {
+                prefix.push("Some".into());
+                self.flatten(inner, span, prefix, true, out)?;
+                prefix.pop();
+                Ok(())
+            }
+            _ => Err(outside(
+                span,
+                "references, heap slots, vectors and type applications are outside the aggregate Coq call profile",
+            )),
+    }
     }
 }
 
@@ -434,19 +457,17 @@ fn emit_agg_inner(source: &str) -> Result<String, Diagnostic> {
         if function.body.is_none() {
             continue;
         }
+        let mut flattener = AggFlattener {
+            tables: &tables,
+            active: BTreeSet::new(),
+            remaining: AGG_EXPANSION_LIMIT,
+        };
         let mut inputs = Vec::new();
         let mut consumed = Vec::new();
         for param in &function.params {
             let start = inputs.len();
             let mut prefix = vec![param.name.clone()];
-            flatten_agg_ty(
-                &param.ty,
-                param.span,
-                &mut prefix,
-                false,
-                &tables,
-                &mut inputs,
-            )?;
+            flattener.flatten(&param.ty, param.span, &mut prefix, false, &mut inputs)?;
             if !param.consumed.is_empty() {
                 if inputs.len() != start + 1 {
                     return Err(outside(
@@ -470,12 +491,11 @@ fn emit_agg_inner(source: &str) -> Result<String, Diagnostic> {
         }
         let mut outputs = Vec::new();
         let mut ret_prefix = vec!["return".into()];
-        flatten_agg_ty(
+        flattener.flatten(
             &function.result,
             function.span,
             &mut ret_prefix,
             false,
-            &tables,
             &mut outputs,
         )?;
         let in_index: BTreeMap<Vec<String>, usize> = inputs
@@ -580,6 +600,47 @@ Definition cappu_agg_checked : bool := forallb check_agg_signature cappu_agg_sig
 mod tests {
     use super::emit_agg_call_coq;
     use crate::{compile, Category};
+
+    #[test]
+    fn recursive_aggregate_signatures_are_rejected_without_overflow() {
+        for source in [
+            "struct Loop { next:Loop } fn f(x:Loop) {}",
+            "struct A { b:B } struct B { a:A } fn f(x:A) {}",
+            "struct Loop { next:Option<Loop> } fn f(x:Loop) {}",
+        ] {
+            let error = emit_agg_call_coq(source).unwrap_err();
+            assert_eq!(error.category, Category::Unsupported);
+            assert!(error.message.contains("recursive aggregate"));
+        }
+    }
+
+    #[test]
+    fn shared_acyclic_aggregate_types_are_not_treated_as_cycles() {
+        let source = "class Ticket {} struct Pair { left:Ticket, right:Ticket }
+                      fn f(a:Pair,b:Pair) {}";
+        compile(source).unwrap();
+        let coq = emit_agg_call_coq(source).unwrap();
+        assert_eq!(coq.matches("(LeafSlot 0 [] false)").count(), 4);
+    }
+
+    #[test]
+    fn deep_and_exponential_aggregate_expansion_is_bounded() {
+        for (levels, duplicate) in [(140, false), (24, true)] {
+            let mut source = "struct S0 { value:bool }\n".to_owned();
+            for i in 1..=levels {
+                let previous = i - 1;
+                source.push_str(&format!("struct S{i} {{ left:S{previous}"));
+                if duplicate {
+                    source.push_str(&format!(", right:S{previous}"));
+                }
+                source.push_str(" }\n");
+            }
+            source.push_str(&format!("fn f(x:S{levels}) {{}}"));
+            let error = emit_agg_call_coq(&source).unwrap_err();
+            assert_eq!(error.category, Category::Unsupported);
+            assert!(error.message.contains("expansion limit"));
+        }
+    }
 
     #[test]
     fn aggregate_and_optional_summaries_export_flattened_leaf_routes() {
