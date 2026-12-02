@@ -3,13 +3,13 @@ name: Cappu full verification
 on:
   pull_request:
     branches: [main]
-    types: [labeled]
+    types: [ready_for_review]
 
 permissions:
   contents: read
 
 concurrency:
-  group: cappu-full-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name == 'full-verification' && 'requested' || 'filter' }}
+  group: cappu-full-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,9 +23,7 @@ env:
 
 jobs:
   verify:
-    # An unrelated label must not create a skipped SUCCESS under the required name.
-    name: ${{ github.event.label.name == 'full-verification' && 'Full verification (Ubuntu 24.04)' || 'Full request filter' }}
-    if: github.event.label.name == 'full-verification'
+    name: Full verification (Ubuntu 24.04)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
