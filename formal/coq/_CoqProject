@@ -17,3 +17,4 @@ theories/CoreSafety.v
 theories/CoreExamples.v
 theories/CoreDMA.v
 theories/CoreRegression.v
+theories/OptionRepresentation.v
