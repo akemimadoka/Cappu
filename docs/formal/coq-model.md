@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 18 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -24,6 +24,7 @@
 | 异步设备状态 | [CoreDMA.v](../../formal/coq/theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
 | 修复回归 | [CoreRegression.v](../../formal/coq/theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
 | R06 源码调用 | [CallContracts.v](../../formal/coq/theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
+| R06 聚合路由 | [CallAggregateContracts.v](../../formal/coq/theories/CallAggregateContracts.v) | 多叶聚合 struct 与 `Option<T>` 可选载荷的叶级路由摘要判定（`check_agg_signature_spec`）与多叶多重集守恒定理（`agg_contract_conservation`） |
 | R06 核心模拟 | [CallSimulation.v](../../formal/coq/theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
 
 在配置好逻辑路径的 Coq 环境中打开 `CoreExamples.v`，可直接计算静态裁决与原始机器轨迹：
@@ -346,3 +347,13 @@ Core-Cap 的逻辑向量已有逐项转移和排空回归。目标地址范围�
 ## 调用投影的独立签名与直接路由检查
 
 R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核销子句和路由数量构造原始数据。CallContracts 的 check_signature 独立检查能力分割，check_direct_routes / check_source_routes 及其等价定理核对显式直接路由和函数表的对应。既有程序履约 / 总性和 CallSimulation 定理继续从原 check_program 证明使用；导出裁决还须通过路由检查。非法签名与非法路由分别具有固定反例和计算定理，Rust 导出器、更多源码形状以及 C11 仍在证明边界之外。[源码范围与验收](../bootstrap/call-proofs.md#r3g-m3-独立签名复核)
+
+## R06 聚合与可选摘要路由扩展（C1）
+
+[CallAggregateContracts.v](../../formal/coq/theories/CallAggregateContracts.v) 与 [coq_calls.rs](../../bootstrap/src/coq_calls.rs) 中的 `emit_agg_call_coq` 将 R06 调用层从单直接拥有参数扩展到多叶 `struct` 聚合与 `Option<T>` 可选资源载荷，全部定理无公理闭合并通过 `coqchk -o` 审计：
+
+- **可判定摘要检查与等价定理**：`check_agg_signature_spec` 证明 `check_agg_signature` 当且仅当 `valid_agg_signature` 成立——检查每条路由的类型类一致、可选性单调（可选输入叶不得无条件填充非可选输出叶）、输入叶无线性复制（最多路由到一个输出叶）、每叶入口能力与“路由输出能力 ++ 核销能力”的多重集等价，以及每个输出叶恰有一条输入路由填充。
+- **单叶与多叶守恒**：`agg_leaf_conservation` 与 `agg_contract_conservation` 证明当各输入叶满足 `leaf_accepts` 与 `leaf_honors` 时（含可选叶取 `None` 时输出与日志均为空），整个签名的输入原子足迹与“输出原子足迹 ++ 核销原子日志”满足 `Permutation` 守恒。
+- **Rust 原始签名导出**：`emit_agg_call_coq` 在 Rust 所有权检查之前解析原始源码，将非泛型 `struct` 与 `Option<T>` 递归展平为 `LeafSlot`，导出显式 `ensures ownership` 路由与核销列表供 Coq 独立裁决（含重复路由、可选到必选路由等非法反例），同时保持原 `emit_call_coq` 直接拥有 profile 的范围边界不变。
+
+**证明边界**：本扩展覆盖签名级聚合 / 可选路由检查与多叶守恒定理，不含函数体到 P1 的多叶 CPS 模拟、借用存储路由或 C11 后端翻译证明。
