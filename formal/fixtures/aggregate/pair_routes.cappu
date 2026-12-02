@@ -1,0 +1,10 @@
+linear concept Live {}
+class Ticket {}
+extern fn release(t: Ticket ~Live);
+struct Pair { left:Ticket +Live, right:Ticket +Live }
+fn combine(a:Ticket +Live,b:Ticket +Live)->Pair
+ ensures ownership { return.left <- a; return.right <- b; }
+{ return Pair { left:a, right:b }; }
+fn keep_right(p:Pair)->Ticket +Live
+ ensures ownership { consume p.left ~Live; return <- p.right; }
+{ release(p.left); return p.right; }
