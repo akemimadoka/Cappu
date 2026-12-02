@@ -86,6 +86,8 @@ fn main() -> u32 {
 | 载荷访问 | 不可经共享绑定写入，非 Copy 载荷不能经绑定移出。线性载荷的义务仍归原对象，查看后须另行转交或核销 |
 | 执行 | 解释器在引用路径后追加 payload 与成员；C11 对指针所指对象的标签字段分派，绑定为成员地址。两端都不移动、不清理载荷 |
 
+泛型函数中的借用匹配在单态化后按具体载荷类型再检查一次，实例化为零存储载荷时同样报告不支持，不会生成取成员地址的 C 代码；只写 `Some(_)` 的臂照常在两端执行。经 `ensures borrows` 返回的载荷引用若先存入局部再读取（`let r = f(&a); return *r;`），读取处要求调用方能证明对象当前的成员，否则报 E3013；直接 `*f(&a)` 由被调函数定义处已证明的来源担保，可以通过。这是保守的限制，不影响健全性。
+
 以下形式报告范围不支持（E0002）：操作数是引用值而未写出借用的 place，如 `match r`，应写为 `match &*r`；绑定零存储的载荷，与零存储借用的现有边界一致；M0 内建的逻辑 Option，可改用库 Option；引用背后没有受追踪存储的操作数。
 
 [固定样例](../../bootstrap/examples/borrowed_match.cappu)经引用形参查看和更新节点，在循环中更新，并在查看线性载荷后由按值匹配核销原票据，两端均返回 42。固定反例覆盖[绑定存活时整值替换](../../bootstrap/tests/acceptance/borrowed_match_live_switch.cappu)（E3006）、[经共享绑定写入](../../bootstrap/tests/acceptance/borrowed_match_shared_write.cappu)（E2007）及[只查看线性载荷](../../bootstrap/tests/acceptance/borrowed_match_linear_view.cappu)（E3002）。[专项](../../bootstrap/tests/borrowed_match.rs)另对照字段与再借用路径、引用返回来源、按存储事实判断穷尽性、跨包泛型的标准库 Option / Result，以及上述不支持形式。取舍见 [I034](../implementation-findings.md#i034借用匹配的绑定是操作数借用的再借用)。
