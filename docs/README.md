@@ -38,6 +38,7 @@
 | [组件需求](compiler/f0-requirements.md) | F0 所需语言子集、库与验收状态 |
 | [组件实现与验收](compiler/f0-components.md) | 词法、解析、文件驱动、名称绑定和类型阶段的入口与固定输入 |
 | [标量类型化 IR](compiler/f0-typed-ir.md) | B02 的类型检查、指令语义、源码位置与独立验收边界 |
+| [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
 
 ## 形式化（[formal/](../formal/)）

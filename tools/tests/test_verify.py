@@ -225,7 +225,9 @@ class EvidenceTests(unittest.TestCase):
             cases = [("ok", "fn main() {}"), ("bad", "fn main() -> i32 { return true; }")]
             verdict = lambda p: "accepted" if p.stem == "ok" else "rejected"
             summary = f0_diff.run_verdicts(cases, verdict, verdict, root / "pass")
-            self.assertEqual(summary, {"total": 2, "accepted": 1, "rejected": 1})
+            self.assertEqual({key: summary[key] for key in ("total", "accepted", "rejected")},
+                             {"total": 2, "accepted": 1, "rejected": 1})
+            self.assertEqual([case["status"] for case in summary["cases"]], ["passed", "passed"])
             with self.assertRaises(f0_diff.DiffFailure) as mismatch:
                 f0_diff.run_verdicts(cases, verdict, lambda _: "accepted", root / "mismatch")
             self.assertEqual(mismatch.exception.kind, "differential_mismatch")

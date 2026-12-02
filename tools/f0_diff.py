@@ -12,16 +12,17 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import shutil
-import subprocess
 import sys
-import tempfile
+import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from compiler import verify_lexer
+import verify
 
 DEFAULT_SEED = 20261202
 DEFAULT_COUNT = 120
@@ -115,6 +116,68 @@ class DiffFailure(ValueError):
     def __init__(self, kind, message):
         self.kind = kind
         super().__init__(message)
+
+
+def classify_stage0(exit_code, output, diagnostic):
+    if exit_code == 0 and not diagnostic and re.fullmatch(r"checked [0-9]+ functions\s*", output):
+        return "accepted"
+    if exit_code == 1 and not output and re.search(r"error\[E(?:0001|[123][0-9]{3})\]", diagnostic):
+        return "rejected"
+    if exit_code == 2 and not output and "error[E0002]" in diagnostic:
+        return "unsupported"
+    raise DiffFailure("execution_failure", "Stage 0 did not return a valid static-check result")
+
+
+def _unique_fields(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError(f"duplicate JSON key: {key}")
+        value[key] = item
+    return value
+
+
+def classify_f0(exit_code, output, diagnostic):
+    if exit_code == 3 and "error[E4004]" in diagnostic:
+        raise verify.Failure("execution_fuel_exhausted", "F0 checker exhausted execution fuel", incomplete=True)
+    if diagnostic:
+        raise DiffFailure("execution_failure", "F0 checker produced a runtime diagnostic")
+    try:
+        data = json.loads(output, object_pairs_hook=_unique_fields)
+        if not isinstance(data, dict) or set(data) != {
+            "status", "value", "issued", "consumed", "capabilities_consumed", "choices_used",
+        }:
+            raise ValueError("unknown outcome shape")
+        if data["status"] != "returned" or type(data["choices_used"]) is not int or data["choices_used"] != 0:
+            raise ValueError("checker did not return normally without choices")
+        if any(data[name] != [] for name in ("issued", "consumed", "capabilities_consumed")):
+            raise ValueError("unexpected resource events in scalar checker")
+        value = data["value"]
+        if not isinstance(value, dict) or set(value) != {"stage", "phase", "code"}:
+            raise ValueError("missing checker stage/phase/code")
+        if any(type(v) is not int or not 0 <= v <= 255 for v in value.values()):
+            raise ValueError("checker fields must be u8 integers")
+    except (ValueError, TypeError, KeyError) as error:
+        raise DiffFailure("protocol_failure", f"invalid F0 checker JSON: {error}") from error
+    stage, phase, code = (value[k] for k in ("stage", "phase", "code"))
+    if exit_code != stage:
+        raise DiffFailure("protocol_failure", "F0 exit code disagrees with the returned stage")
+    if (stage, phase, code) == (0, 0, 0):
+        return "accepted"
+    if stage == 1 and phase == 0:
+        raise verify.Failure("input_io_failure", f"F0 input operation failed: {code}", incomplete=True)
+    if stage == 3:
+        if (phase, code) in {(1, 7), (1, 37), (1, 51), (2, 7)}:
+            raise verify.Failure("allocation_failure", "F0 analysis allocation failed", incomplete=True)
+        if (phase, code) == (1, 38):
+            raise verify.Failure("profile_limit", "F0 parser nesting limit exceeded", incomplete=True)
+        # B01 wraps parser codes with +32, which wraps lexer codes with +16.
+        # Allocation, limits and internal/target failures are deliberately absent.
+        language_codes = {1: {1, 2, 3, 4, 5, 6, 8, 33, 34, 35, 49, 50},
+                          2: {1, 2, 3, 4, 5, 6, 8}}
+        if code in language_codes.get(phase, set()):
+            return "rejected"
+    raise DiffFailure("protocol_failure", f"unexpected F0 static-check result: {value}")
 
 
 def _digest_bytes(data):
@@ -318,110 +381,148 @@ def run_verdicts(cases, stage0_check, f0_check, work_dir):
     `stage0_check(path)` returns "accepted" | "rejected" | "unsupported".
     `f0_check(path)` returns "accepted" | "rejected".
     """
-    accepted = 0
-    rejected = 0
+    accepted = rejected = 0
     corpus_dir = work_dir / "corpus"
     corpus_dir.mkdir(parents=True, exist_ok=True)
-    mismatches = []
-    for name, source in cases:
-        path = corpus_dir / f"{name}.cappu"
-        path.write_text(source, encoding="utf-8", newline="\n")
-        s0 = stage0_check(path)
-        if s0 == "unsupported":
-            raise DiffFailure(
-                "unsupported_in_diff_corpus",
-                f"{name}: Stage 0 reported unsupported (exit 2) for generated case\n{source}",
-            )
-        f0 = f0_check(path)
-        if s0 != f0:
-            mismatches.append({"name": name, "stage0": s0, "f0": f0, "source": source})
-            continue
-        if s0 == "accepted":
-            accepted += 1
-        else:
-            rejected += 1
-    if mismatches:
-        first = mismatches[0]
-        raise DiffFailure(
-            "differential_mismatch",
-            f"{len(mismatches)} verdict mismatch(es); first={first['name']} "
-            f"(stage0={first['stage0']}, f0={first['f0']}):\n{first['source']}",
-        )
-    if accepted == 0 or rejected == 0:
-        raise DiffFailure(
-            "degenerate_corpus",
-            f"differential corpus must contain both accepted and rejected cases "
-            f"(got accepted={accepted}, rejected={rejected})",
-        )
-    return {"total": len(cases), "accepted": accepted, "rejected": rejected}
+    mismatches, records, names = [], [], set()
+    try:
+        for name, source in cases:
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in names:
+                raise DiffFailure("corpus_error", f"invalid or duplicate case name: {name}")
+            names.add(name)
+            path = corpus_dir / f"{name}.cappu"
+            path.write_text(source, encoding="utf-8", newline="\n")
+            item = {"name": name, "source": path.relative_to(work_dir).as_posix(),
+                    "source_sha256": verify.digest(path), "status": "incomplete"}
+            records.append(item)
+            try:
+                s0 = stage0_check(path)
+                item["stage0"] = s0
+                if s0 == "unsupported":
+                    raise DiffFailure("unsupported_in_diff_corpus", f"{name}: Stage 0 reported unsupported")
+                if s0 not in {"accepted", "rejected"}:
+                    raise DiffFailure("protocol_failure", f"{name}: unknown Stage 0 verdict {s0!r}")
+                f0 = f0_check(path)
+                item["f0"] = f0
+                if f0 not in {"accepted", "rejected"}:
+                    raise DiffFailure("protocol_failure", f"{name}: unknown F0 verdict {f0!r}")
+                if s0 != f0:
+                    item.update(status="failed", kind="differential_mismatch")
+                    mismatches.append(item)
+                    continue
+                item["status"] = "passed"
+                if s0 == "accepted":
+                    accepted += 1
+                else:
+                    rejected += 1
+            except (verify.Failure, DiffFailure) as error:
+                item.update(status="incomplete" if getattr(error, "incomplete", False) else "failed",
+                            kind=error.kind, error=str(error))
+                raise
+        if mismatches:
+            first = mismatches[0]
+            raise DiffFailure("differential_mismatch", f"{len(mismatches)} verdict mismatches; first={first['name']}")
+        if accepted == 0 or rejected == 0:
+            raise DiffFailure("degenerate_corpus", f"need accepted and rejected cases; got {accepted}/{rejected}")
+    finally:
+        (work_dir / "cases.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    return {"total": len(cases), "accepted": accepted, "rejected": rejected, "cases": records}
+
 
 
 def accept(recorder, binary, cc, *, seed=DEFAULT_SEED, count=DEFAULT_COUNT, fuel=DEFAULT_FUEL):
+    if type(count) is not int or count < 0 or type(fuel) is not int or fuel <= 0:
+        raise DiffFailure("configuration_error", "count must be nonnegative and fuel must be positive")
     work_dir = recorder.directory / "f0-diff"
     work_dir.mkdir()
     checker, c_source = build_f0_checker(recorder, binary, cc, work_dir)
     cases = ProgramGenerator(seed).corpus(count)
     isolated_env = {**os.environ, "PATH": ""}
+    observations = {}
+
+    def recorded(command, path, label, allowed, *, cwd=ROOT, env=None):
+        index = len(recorder.commands)
+        try:
+            output = recorder.run(command, expected=allowed, cwd=cwd, env=env,
+                                  kind="execution_failure", separate_stderr=True)
+        finally:
+            if len(recorder.commands) > index:
+                record = recorder.commands[index]
+                observations.setdefault(path.stem, {})[label] = {
+                    "exit": record.get("exit"), "status": record["status"],
+                    "stdout_log": record["log"], "stderr_log": record["stderr_log"],
+                }
+        record = recorder.commands[index]
+        diagnostic = (recorder.directory / record["stderr_log"]).read_text(encoding="utf-8", errors="replace")
+        return record["exit"], output, diagnostic
 
     def stage0_check(path):
-        result = subprocess.run(
-            [str(binary), "check", str(path)],
-            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
-        )
-        if result.returncode == 0:
-            return "accepted"
-        if result.returncode == 1:
-            return "rejected"
-        if result.returncode == 2:
-            return "unsupported"
-        raise DiffFailure("execution_failure", f"Stage 0 unexpected exit {result.returncode} on {path.name}")
+        return classify_stage0(*recorded([binary, "check", path], path, "stage0", (0, 1, 2)))
 
     def f0_check(path):
-        result = subprocess.run(
-            [str(checker), "--input", str(path), "--fuel", str(fuel)],
-            cwd=checker.parent, env=isolated_env,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
-        )
-        if result.returncode == 0:
-            return "accepted"
-        if result.returncode in (2, 3):
-            return "rejected"
-        raise DiffFailure(
-            "execution_failure",
-            f"F0 checker unexpected exit {result.returncode} on {path.name}: "
-            f"{result.stdout.decode('utf-8', errors='replace')}",
-        )
+        return classify_f0(*recorded([checker, "--input", path, "--fuel", fuel], path, "f0", (0, 1, 2, 3),
+                                     cwd=checker.parent, env=isolated_env))
 
-    summary = run_verdicts(cases, stage0_check, f0_check, work_dir)
-    corpus_digest = _digest_bytes(
-        "\n---\n".join(f"{name}\n{src}" for name, src in cases).encode("utf-8")
-    )
+    controls = []
+    try:
+        summary = run_verdicts(cases, stage0_check, f0_check, work_dir)
+        # The old gate counted this real runtime exit as a language rejection.
+        # Keep actual negative controls beside the normal corpus on every run.
+        control_source = work_dir / "corpus/u8_overflow_literal.cappu"
+        for label, options, expected_kind in [
+            ("fuel-control", ["--fuel", "1"], "execution_fuel_exhausted"),
+            ("allocation-control", ["--heap-budget", "0"], "input_io_failure"),
+        ]:
+            result = recorded([checker, "--input", control_source, *options], control_source,
+                              label, (0, 1, 2, 3), cwd=checker.parent, env=isolated_env)
+            try:
+                verdict = classify_f0(*result)
+            except verify.Failure as error:
+                if not error.incomplete or error.kind != expected_kind:
+                    raise
+                controls.append({"name": label, "status": "passed", "result": "incomplete",
+                                 "kind": error.kind, "source_sha256": verify.digest(control_source)})
+            else:
+                raise DiffFailure("fault_control_failure", f"{label} became a static verdict: {verdict}")
+    finally:
+        (work_dir / "commands.json").write_text(json.dumps(observations, indent=2) + "\n", encoding="utf-8")
+    corpus_digest = _digest_bytes("\n---\n".join(f"{name}\n{src}" for name, src in cases).encode("utf-8"))
     return {
-        "status": "passed",
-        "seed": seed,
-        "generated_count": count,
-        "curated_count": len(CURATED_EDGE_CASES),
-        "corpus_sha256": corpus_digest,
-        "checker_sha256": verify_lexer.digest(checker),
-        "c_sha256": verify_lexer.digest(c_source),
-        **summary,
+        "status": "passed", "scope": "static-verdicts", "seed": seed, "fuel": fuel,
+        "generated_count": count, "curated_count": len(CURATED_EDGE_CASES),
+        "corpus_sha256": corpus_digest, "checker_sha256": verify_lexer.digest(checker),
+        "c_sha256": verify_lexer.digest(c_source), "commands": observations,
+        "fault_controls": controls, **summary,
     }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="RNG seed for generated corpus")
-    parser.add_argument("--count", type=int, default=DEFAULT_COUNT, help="number of generated programs")
-    parser.add_argument("--cappu", type=Path, help="path to stage 0 cappu binary")
-    parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument("--count", type=int, default=DEFAULT_COUNT)
+    parser.add_argument("--fuel", type=int, default=DEFAULT_FUEL)
+    parser.add_argument("--cappu", type=Path, help="existing stage 0 binary; otherwise build release")
+    parser.add_argument("--output", type=Path, help="new retained evidence directory")
+    parser.add_argument("--timeout", type=float, default=600)
     args = parser.parse_args(argv)
-    import verify
-    binary = args.cappu or (ROOT / "build/stage0/release" / ("cappu.exe" if os.name == "nt" else "cappu"))
-    with tempfile.TemporaryDirectory(prefix="cappu-f0-diff-") as tmp:
-        recorder = verify.Recorder(Path(tmp) / "run", timeout=120)
-        result = accept(recorder, binary.resolve(), args.cc, seed=args.seed, count=args.count)
-    print(json.dumps(result, indent=2))
-    return 0
+    if args.count < 0 or args.fuel <= 0 or args.timeout <= 0:
+        parser.error("count must be nonnegative; fuel and timeout must be positive")
+    def run(ctx):
+        binary = args.cappu
+        if binary is None:
+            ctx.recorder.run(["cargo", "build", "--release", "--offline", "--bin", "cappu"])
+            binary = ROOT / "build/stage0/release" / ("cappu.exe" if os.name == "nt" else "cappu")
+        ctx.report["f0_diff"] = accept(ctx.recorder, binary.resolve(), ctx.cc,
+                                     seed=args.seed, count=args.count, fuel=args.fuel)
+    gate = verify.Gate("f0-diff", run, tools=("cc",) + (() if args.cappu else ("cargo", "rustc")))
+    directory = args.output or ROOT / "build/verification" / uuid.uuid4().hex
+    try:
+        report = verify.run_gates(directory.resolve(), args.timeout, gates=(gate,), complete_acceptance=False)
+    except (OSError, ValueError) as error:
+        print(f"verification[incomplete]: {error}", file=sys.stderr)
+        return 2
+    print(f"F0 differential check {report['status']} (scoped): {directory.resolve() / 'report.json'}")
+    return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
 
 
 if __name__ == "__main__":
