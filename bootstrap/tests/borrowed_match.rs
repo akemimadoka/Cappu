@@ -375,3 +375,73 @@ fn main() -> u32 {
         interpreted.trim()
     );
 }
+
+/// Review of #3: a generic borrowed match instantiated with a zero-storage
+/// payload is checked again after instantiation, so a binding is rejected
+/// before any C is generated; without a binding it runs in both backends.
+#[test]
+fn zero_storage_payloads_are_rechecked_after_instantiation() {
+    let directory = common::directory("borrowed match zero storage");
+    let stdlib = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../stdlib/cappu.toml")
+        .canonicalize()
+        .unwrap();
+    let stdlib = stdlib.to_str().unwrap().replace('\\', "/");
+    let stdlib = stdlib.strip_prefix("//?/").unwrap_or(&stdlib);
+    fs::write(
+        directory.join("cappu.toml"),
+        format!("[modules]\nmain = \"main.cappu\"\n\n[dependencies]\nstd = \"{stdlib}\"\n"),
+    )
+    .unwrap();
+    let program = |arm: &str| {
+        format!(
+            "import std::option as option;
+import std::result as result;
+struct Empty {{}}
+fn peek<T: allow drop>(o: &option::Option<T>) -> u32 {{
+    match &*o {{ {arm} => {{ return 1; }}, None => {{ return 0; }} }}
+}}
+fn left<T: allow drop>(r: &result::Result<T, u32>) -> u32 {{
+    match &*r {{ Ok(_) => {{ return 2; }}, Err(code) => {{ return *code; }} }}
+}}
+fn main() -> u32 {{
+    let o = option::some::<Empty>(Empty {{}});
+    let r = result::ok::<Empty, u32>(Empty {{}});
+    return peek::<Empty>(&o) + left::<Empty>(&r);
+}}
+"
+        )
+    };
+    let manifest = directory.join("cappu.toml");
+    let manifest = manifest.to_str().unwrap();
+    let cli = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_cappu"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let binary = directory.join(format!("app{}", std::env::consts::EXE_SUFFIX));
+    fs::write(directory.join("main.cappu"), program("Some(x)")).unwrap();
+    for args in [
+        vec!["run", manifest],
+        vec!["build", manifest, "-o", binary.to_str().unwrap()],
+    ] {
+        let output = cli(&args);
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("zero-storage case payload"));
+    }
+    assert!(!binary.exists() && !binary.with_extension("c").exists());
+    fs::write(directory.join("main.cappu"), program("Some(_)")).unwrap();
+    let run = cli(&["run", manifest]);
+    assert!(run.status.success(), "{run:?}");
+    let interpreted = String::from_utf8(run.stdout).unwrap();
+    assert!(interpreted.contains("\"value\":3"), "{interpreted}");
+    let build = cli(&["build", manifest, "-o", binary.to_str().unwrap()]);
+    assert!(build.status.success(), "{build:?}");
+    let native = Command::new(&binary).output().unwrap();
+    assert!(native.status.success(), "{native:?}");
+    assert_eq!(
+        String::from_utf8(native.stdout).unwrap().trim(),
+        interpreted.trim()
+    );
+}

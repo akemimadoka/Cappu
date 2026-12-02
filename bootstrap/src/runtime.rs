@@ -1769,9 +1769,16 @@ impl<'a> Vm<'a> {
                 }
                 Task::Match(arms, ty, base, span) => {
                     let mut value = values.pop().unwrap();
-                    if let Some(crate::tagged::MatchOperand::Borrowed { record, .. }) =
+                    if let Some(crate::tagged::MatchOperand::Borrowed { record, exclusive }) =
                         crate::tagged::MatchOperand::of(ty)
                     {
+                        if exclusive && !matches!(&value, Value::Reference { mutable: true, .. }) {
+                            return Err(Diagnostic::runtime(
+                                "E4003",
+                                span,
+                                "exclusive borrowed match needs an exclusive reference",
+                            ));
+                        }
                         let rule = record.invariant.as_ref().expect("checked tagged match");
                         let object = self.reference(&value, &frames).ok_or_else(|| {
                             Diagnostic::runtime(
