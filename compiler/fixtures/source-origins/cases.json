@@ -5,7 +5,7 @@
   "purpose": "Frozen before the A1 diagnostic-origin implementation. Origins are expression-start token offsets, distinct from operator token offsets. Reference controls alone do not validate Cappu IR or C11 generation.",
   "cases": [
     {
-      "id": "C134",
+      "id": "C159",
       "name": "plain-binary",
       "source": "fn main()->i32{return 1/0;}",
       "expected": {
@@ -22,7 +22,7 @@
       }
     },
     {
-      "id": "C135",
+      "id": "C160",
       "name": "grouped-left",
       "source": "fn main()->i32{return (1)/0;}",
       "expected": {
@@ -39,7 +39,7 @@
       }
     },
     {
-      "id": "C136",
+      "id": "C161",
       "name": "grouped-root",
       "source": "fn main()->i32{return ((1/0));}",
       "expected": {
@@ -56,7 +56,7 @@
       }
     },
     {
-      "id": "C137",
+      "id": "C162",
       "name": "grouped-inner",
       "source": "fn main()->i32{return 1+(2/0);}",
       "expected": {
@@ -75,7 +75,7 @@
       }
     },
     {
-      "id": "C138",
+      "id": "C163",
       "name": "long-left",
       "source": "fn main()->i32{return (2147483647)+1;}",
       "expected": {
@@ -92,7 +92,7 @@
       }
     },
     {
-      "id": "C139",
+      "id": "C164",
       "name": "utf8-crlf",
       "source": "// 夏日咖啡\r\nfn main()->i32{return ((1/0));}",
       "expected": {
@@ -109,7 +109,7 @@
       }
     },
     {
-      "id": "C140",
+      "id": "C165",
       "name": "forwarding-call",
       "source": "fn inner()->i32{return 1/0;}fn main()->i32{return inner();}",
       "expected": {
@@ -128,7 +128,7 @@
       }
     },
     {
-      "id": "C141",
+      "id": "C166",
       "name": "two-grouped-operands",
       "source": "fn main()->i32{return (1+2)/(3-3);}",
       "expected": {
@@ -149,7 +149,7 @@
       }
     },
     {
-      "id": "C142",
+      "id": "C167",
       "name": "void-grouped-call",
       "source": "fn v(){}fn main(){(v());}",
       "expected": {
@@ -164,7 +164,7 @@
       }
     },
     {
-      "id": "C143",
+      "id": "C168",
       "name": "grouped-parameter",
       "source": "fn f(x:i32)->i32{return (x)+1;}fn main()->i32{return f(1);}",
       "expected": {
@@ -182,5 +182,17 @@
         }
       }
     }
-  ]
+  ],
+  "id_migration": {
+    "C134": "C159",
+    "C135": "C160",
+    "C136": "C161",
+    "C137": "C162",
+    "C138": "C163",
+    "C139": "C164",
+    "C140": "C165",
+    "C141": "C166",
+    "C142": "C167",
+    "C143": "C168"
+  }
 }
