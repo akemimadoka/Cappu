@@ -2060,8 +2060,11 @@ impl Checker<'_> {
                 let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
                     Diagnostic::error("E2007", stmt.span, "assignment requires a mutable local")
                 })?;
+                // Linear storage is replaced like droppable storage: the old
+                // value below must carry no live obligation (E3002).
                 if !storage.copyable()
                     && !storage.droppable()
+                    && !storage.has_linear()
                     && !crate::destruction::needs_cleanup(&storage)
                 {
                     return Err(Diagnostic::unsupported(
