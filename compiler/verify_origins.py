@@ -1,18 +1,21 @@
 """Check Cappu expression origins against frozen rows and actual seed execution."""
 
 import argparse
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from compiler import verify_lexer
 
 
-ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "compiler/fixtures/source-origins/cases.json"
 
 
@@ -147,42 +150,40 @@ def accept(recorder, compiler, cc):
     return records
 
 
-def main():
-    from verify import Failure, Recorder
-
+def main(argv=None):
+    import verify
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cappu", required=True, type=Path)
-    parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
+    parser.add_argument("--cc", help="override the CC environment variable")
     parser.add_argument("--output", type=Path)
-    args = parser.parse_args()
+    parser.add_argument("--timeout", type=float, default=600)
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    def run(ctx):
+        binary = args.cappu.resolve()
+        if not binary.is_file():
+            raise verify.Failure("tool_missing", "stage 0 executable is missing", incomplete=True)
+        ctx.report["compiler_sha256"] = verify_lexer.digest(binary)
+        ctx.report["f0_origins_manifest_sha256"] = verify_lexer.digest(FIXTURES)
+        ctx.report["f0_origins"] = accept(ctx.recorder, binary, ctx.cc)
+    gate = verify.Gate("f0-origins", run, tools=("cc",))
     directory = (args.output or ROOT / "build/source-origins" / uuid.uuid4().hex).resolve()
-    recorder = Recorder(directory, 600)
-    report = {"schema": 1, "scope": "source_origin_component", "complete_acceptance": False,
-              "status": "incomplete", "started_utc": datetime.now(timezone.utc).isoformat(),
-              "commands": recorder.commands}
+    previous_cc = os.environ.get("CC")
     try:
-        if not args.cappu.is_file() or shutil.which(args.cc) is None:
-            raise Failure("tool_missing", "stage 0 executable or C compiler is missing", incomplete=True)
-        report["compiler_sha256"] = verify_lexer.digest(args.cappu)
-        report["manifest_sha256"] = verify_lexer.digest(FIXTURES)
-        report["revision"] = recorder.run(["git", "rev-parse", "HEAD"]).strip()
-        paths = recorder.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]).split("\0")
-        report["inputs"] = {name: verify_lexer.digest(ROOT / name) for name in paths if name and (ROOT / name).is_file()}
-        report["cases"] = accept(recorder, args.cappu.resolve(), args.cc)
-        report["status"] = "passed"
-        changed = [name for name, digest in report["inputs"].items()
-                   if not (ROOT / name).is_file() or verify_lexer.digest(ROOT / name) != digest]
-        if changed:
-            report.update(status="incomplete", kind="inputs_changed", changed=changed)
-    except (Failure, OriginFailure, OSError, ValueError, KeyError, TypeError) as error:
-        report.update(status="incomplete" if getattr(error, "incomplete", False) else "failed",
-                      kind=getattr(error, "kind", "verification_error"), error=str(error))
+        if args.cc is not None:
+            os.environ["CC"] = args.cc
+        report = verify.run_gates(directory, args.timeout, gates=(gate,), complete_acceptance=False)
+    except (OSError, ValueError) as error:
+        print(f"verification[incomplete]: {error}", file=sys.stderr)
+        return 2
     finally:
-        report["finished_utc"] = datetime.now(timezone.utc).isoformat()
-        (directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
-                                               encoding="utf-8", newline="\n")
-    print(f"Source origins {report['status']}: {directory / 'report.json'}", flush=True)
-    return 0 if report["status"] == "passed" else 1
+        if previous_cc is None:
+            os.environ.pop("CC", None)
+        else:
+            os.environ["CC"] = previous_cc
+    print(f"Source origins {report['status']} (scoped): {directory / 'report.json'}", flush=True)
+    return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
 
 
 if __name__ == "__main__":
