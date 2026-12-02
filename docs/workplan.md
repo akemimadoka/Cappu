@@ -51,7 +51,7 @@
 
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
-| A0 | **进行中：Codex，[#2](https://github.com/akemimadoka/Cappu/issues/2)**。将 B02 约束求解改为并查集；将 B01 依赖排序改为线性拓扑排序；加规模回归（R3-F13 / F14） | B02 ✓；已基于 B 的 [Copy 索引写入 PR #4](https://github.com/akemimadoka/Cappu/pull/4)，现有全量与独立规模验收通过，待 C0 注册 | S–M |
+| A0 | **Codex：实现与门槛已接通，待复审合入，[PR #6](https://github.com/akemimadoka/Cappu/pull/6)**。并查集、拓扑排序与固定 fuel 规模回归（R3-F13 / F14） | B02 ✓；Copy 索引写入和 C0 已在 main，规模门槛仅进入合入前全量 | S–M |
 | A1 | B03 标量 C11 后端：从显式 IR 生成函数、临时值、短路控制流和整数 Trap；验收端编译并运行生成的程序，对照 N01–N03 | A0（建议先做） | L |
 | A2 | 前端扩展 M1 控制流子集：`let`、赋值、`if` / `else`、`while`，延伸到解析与 B01。**已实现，待车道 A 复审**（Claude，#21，`claude/A2-control-flow-frontend`） | S1 | M |
 | A3 | 带控制流的类型化 IR：局部变量、路径和返回分析、循环；扩展 A1 的代码生成 | A1、A2 | L |

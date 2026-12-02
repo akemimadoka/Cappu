@@ -16,7 +16,7 @@ class ProfileTests(unittest.TestCase):
     def test_core_needs_only_rust_and_excludes_native_and_coq(self):
         selected = verify.profile_gates("core")
         self.assertEqual([g.name for g in selected], [
-            "verifier-core", "rust-format", "rust-clippy", "rust-core-tests",
+            "verifier-core", "compiler-tests", "rust-format", "rust-clippy", "rust-core-tests",
         ])
         self.assertEqual(verify.required_tools(selected, "missing-cc"), ["cargo", "rustc"])
         self.assertTrue(set(g.name for g in selected) < set(g.name for g in verify.profile_gates("full")))
