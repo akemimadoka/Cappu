@@ -2184,21 +2184,31 @@ impl<'a> Vm<'a> {
 pub(crate) fn resolve_bindings(
     program: &Program,
     bindings: &BTreeMap<String, HostOp>,
-) -> BTreeMap<String, HostOp> {
-    bindings
-        .iter()
-        .map(|(name, op)| {
-            let internal = format!("$p0::{name}");
-            let name = if program.functions.iter().any(|f| f.name == *name) {
-                name.clone()
-            } else if program.functions.iter().any(|f| f.name == internal) {
-                internal
-            } else {
-                name.clone()
-            };
-            (name, *op)
-        })
-        .collect()
+) -> Result<BTreeMap<String, HostOp>, Diagnostic> {
+    let project = program.functions.iter().any(|f| f.name.starts_with("$p"));
+    let mut resolved = BTreeMap::new();
+    for (name, op) in bindings {
+        if name.contains('$') {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("binding '{name}' must use the source spelling of an extern"),
+            ));
+        }
+        let internal = if project {
+            format!("$p0::{name}")
+        } else {
+            name.clone()
+        };
+        if resolved.insert(internal, *op).is_some() {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("duplicate host binding for '{name}'"),
+            ));
+        }
+    }
+    Ok(resolved)
 }
 
 pub(crate) fn validate_bindings(
@@ -2222,6 +2232,12 @@ pub(crate) fn validate_bindings(
         }
     }
     for function in program.functions.iter().filter(|f| f.body.is_none()) {
+        if function.name.starts_with("$p") && !function.name.starts_with("$p0::") {
+            return Err(Diagnostic::unsupported(
+                function.span,
+                "externs of dependency packages cannot be bound yet",
+            ));
+        }
         let op = bindings.get(&function.name).ok_or_else(|| {
             Diagnostic::runtime(
                 "E4001",
@@ -2338,7 +2354,7 @@ impl CheckedProgram {
         events: &mut Vec<RuntimeEvent>,
     ) -> Result<Outcome, Diagnostic> {
         let mut config = config;
-        config.bindings = resolve_bindings(&self.program, &config.bindings);
+        config.bindings = resolve_bindings(&self.program, &config.bindings)?;
         validate_bindings(&self.program, &config.bindings)?;
         let id = self.entry_index(entry).ok_or_else(|| {
             Diagnostic::runtime(

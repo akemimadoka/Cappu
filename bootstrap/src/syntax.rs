@@ -1990,11 +1990,6 @@ impl Parser {
                 ));
             }
             let external = self.take("extern");
-            if trusted && !external {
-                return Err(
-                    self.syntax("'unsafe' at item level must introduce an extern primitive")
-                );
-            }
             self.expect("fn")?;
             let name = self.name()?;
             let generics = self.generic_params(external, span)?;
@@ -2096,30 +2091,14 @@ impl Parser {
             } else {
                 Some(self.block()?)
             };
-            if external {
-                let changes_capability =
-                    result.has_linear() || params.iter().any(|param| !param.consumed.is_empty());
-                if trusted && public {
-                    return Err(Diagnostic::error(
-                        "E1013",
-                        span,
-                        "a capability primitive stays private to its defining module",
-                    ));
-                }
-                if self.project && !trusted {
-                    return Err(if changes_capability {
-                        Diagnostic::error(
-                            "E1013",
-                            span,
-                            "only an 'unsafe extern fn' primitive can establish or discharge a capability",
-                        )
-                    } else {
-                        Diagnostic::unsupported(
-                            span,
-                            "project extern declarations without capability changes need a later FFI interface",
-                        )
-                    });
-                }
+            // Capability changes are classified after resolution (trust.rs),
+            // when the result type and ownership routes are fully known.
+            if trusted && public {
+                return Err(Diagnostic::error(
+                    "E1013",
+                    span,
+                    "a capability primitive stays private to its defining module",
+                ));
             }
             program.functions.push(Function {
                 public,

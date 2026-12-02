@@ -101,7 +101,7 @@ fn check_program(
     scopes: Option<&project::Scopes>,
 ) -> Result<CheckedProgram, Diagnostic> {
     resolve::resolve_with_scopes(&mut program, scopes)?;
-    trust::check(&program)?;
+    trust::check(&program, scopes.is_some())?;
     check::check(&mut program)?;
     let mut destructors = Default::default();
     if program

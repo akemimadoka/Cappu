@@ -1,6 +1,7 @@
 //! Capability primitives (§2.2.1): an `unsafe extern fn` may grant or
 //! discharge only capabilities declared by its own module.
 use crate::{
+    ownership::{leaves, Destination, Step},
     syntax::{Function, Program, Ty},
     Diagnostic,
 };
@@ -12,69 +13,81 @@ fn module_of(name: &str) -> &str {
     name.rsplit_once("::").map_or("", |(module, _)| module)
 }
 
-/// Capabilities named anywhere in a value of this type, including nested
-/// record fields, since returning such a value hands them to the caller.
-fn capabilities(ty: &Ty, out: &mut BTreeSet<String>, seen: &mut BTreeSet<usize>) {
-    match ty {
-        Ty::Resource(_, caps) => out.extend(caps.iter().cloned()),
-        Ty::Option(inner, _)
-        | Ty::HeapSlot(inner)
-        | Ty::Owned(inner)
-        | Ty::Vector(inner)
-        | Ty::SharedRef(inner)
-        | Ty::MutRef(inner) => capabilities(inner, out, seen),
-        Ty::Record(record) if seen.insert(record.id) => {
-            for field in &record.fields {
-                capabilities(&field.ty, out, seen);
-            }
-        }
-        Ty::Apply(_, args) => {
-            for arg in args {
-                capabilities(arg, out, seen);
-            }
-        }
-        _ => {}
-    }
+/// Whether a path is reached only on some executions (an Option payload or
+/// one case of a tagged value). Such an input cannot vouch for an output.
+fn conditional(path: &[Step]) -> bool {
+    path.iter()
+        .any(|step| matches!(step, Step::Some | Step::Variant { .. }))
 }
 
-/// Capabilities the primitive newly grants or explicitly discharges.
-/// Capabilities routed unchanged from an input to the result are preserved.
-fn changed(function: &Function) -> BTreeSet<String> {
-    let mut granted = BTreeSet::new();
-    capabilities(&function.result, &mut granted, &mut BTreeSet::new());
+/// Capabilities the primitive newly grants or explicitly discharges, counted
+/// per result leaf. A capability on a result leaf is preserved only when one
+/// unconditional input leaf is routed to exactly that leaf and still holds it
+/// afterwards; anything else on that leaf is a new grant. Each input leaf has
+/// at most one destination, so a forwarded capability cannot be duplicated.
+fn changed(function: &Function) -> Result<BTreeSet<String>, Diagnostic> {
+    let mut outputs = Vec::new();
+    leaves(
+        &function.result,
+        &mut Vec::new(),
+        &mut outputs,
+        function.span,
+    )?;
     let mut changed = BTreeSet::new();
-    for leaf in &function.contract {
-        changed.extend(leaf.consumed.iter().cloned());
-        if leaf
-            .output
-            .as_ref()
-            .is_some_and(|output| !output.return_paths().is_empty())
-        {
-            for cap in leaf.capabilities().difference(&leaf.consumed) {
-                granted.remove(cap);
+    for (path, ty) in &outputs {
+        let Ty::Resource(_, caps) = ty else {
+            continue;
+        };
+        let mut preserved = BTreeSet::new();
+        for leaf in &function.contract {
+            let reaches =
+                matches!(&leaf.output, Some(Destination::Return(target)) if target == path);
+            if reaches && !conditional(&leaf.path) {
+                preserved.extend(leaf.capabilities().difference(&leaf.consumed).cloned());
             }
         }
+        changed.extend(caps.difference(&preserved).cloned());
+    }
+    for leaf in &function.contract {
+        changed.extend(leaf.consumed.iter().cloned());
     }
     for param in &function.params {
         changed.extend(param.consumed.iter().cloned());
     }
-    changed.extend(granted);
-    changed
+    Ok(changed)
 }
 
-pub(crate) fn check(program: &Program) -> Result<(), Diagnostic> {
-    for function in program.functions.iter().filter(|f| f.trusted) {
+pub(crate) fn check(program: &Program, project: bool) -> Result<(), Diagnostic> {
+    for function in program.functions.iter().filter(|f| f.body.is_none()) {
+        let changes = changed(function)?;
+        if !function.trusted {
+            // In a project only a trusted primitive may change a capability;
+            // other foreign functions are a later FFI interface.
+            if project {
+                return Err(if changes.is_empty() {
+                    Diagnostic::unsupported(
+                        function.span,
+                        "project extern declarations without capability changes need a later FFI interface",
+                    )
+                } else {
+                    Diagnostic::error(
+                        "E1013",
+                        function.span,
+                        "only an 'unsafe extern fn' primitive can establish or discharge a capability",
+                    )
+                });
+            }
+            continue;
+        }
         let module = module_of(&function.name);
-        if let Some(foreign) = changed(function)
-            .into_iter()
-            .find(|cap| module_of(cap) != module)
-        {
+        if let Some(foreign) = changes.iter().find(|cap| module_of(cap) != module) {
             return Err(Diagnostic::error(
                 "E1013",
                 function.span,
                 format!(
                     "capability primitive '{}' cannot change '{}', which another module declares",
-                    function.name, foreign
+                    crate::c11::display_name(&function.name),
+                    crate::c11::display_name(foreign)
                 ),
             ));
         }

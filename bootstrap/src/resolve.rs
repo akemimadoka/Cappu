@@ -286,7 +286,10 @@ impl Resolver<'_> {
                     return Err(Diagnostic::error(
                         "E1014",
                         expr.span,
-                        format!("calling capability primitive '{name}' requires an unsafe block"),
+                        format!(
+                            "calling capability primitive '{}' requires an unsafe block",
+                            crate::c11::display_name(name)
+                        ),
                     ));
                 }
                 if !types.is_empty() && types.len() != self.type_parameter_counts[function] {
