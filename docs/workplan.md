@@ -78,7 +78,7 @@
 | C0 | **降低冲突的基础设施**：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令；可选的 CI | — | M |
 | C1 | R06 扩展：Coq 调用层支持聚合 / 可选摘要路由，扩展 `coq_calls.rs` 导出器 | — | L–XL |
 | C2 | R09 表示关系：逻辑 Option（TOptional）与显式标签加 union 存储的对应证明 | — | L |
-| C3 | L21 / R10 固定存储的可观察点语义（`guard_flow`） | — | XL |
+| C3 | L21 / R10 固定存储的可观察点语义（已完成，`gemini/C3-guard-flow-semantics`；`CoreGuardSafety.v`） | — | XL |
 | C4 | union 与显式变体规则的机械化（L35–L40、L84–L87） | C2 | L |
 | C5 | stage 0 与 F0 的差分测试门槛：随机程序裁决对照，第五次复核的做法；随 A 的子集扩展 | A0 | M |
 | C6 | 合并区间的独立审查：探针、干净克隆验收、`review-followups.md` 跟进 | 持续 | — |

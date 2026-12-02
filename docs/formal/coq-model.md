@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 18 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -23,6 +23,7 @@
 | Core-Cap 扩展核心 | [CoreExamples.v](../../formal/coq/theories/CoreExamples.v) | 硬件非确定性轨迹驱动器 `mdrive` 及覆盖 P1–P3 与 L1/L6/L8/L10/L14/L16/L17/L21/L22/L28/L30 的正反例及 L29 的具体类型分类 |
 | 异步设备状态 | [CoreDMA.v](../../formal/coq/theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
 | 修复回归 | [CoreRegression.v](../../formal/coq/theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
+| L21 可观察点 | [CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) | `guard_flow` 可观察点存储不变量 `guards_val_ok`、容器重建定型、各控制流与原子操作保持定理，以及 L21 必要性与源身份边界分离定理 |
 | R06 源码调用 | [CallContracts.v](../../formal/coq/theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
 | R06 核心模拟 | [CallSimulation.v](../../formal/coq/theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
 
@@ -346,3 +347,13 @@ Core-Cap 的逻辑向量已有逐项转移和排空回归。目标地址范围�
 ## 调用投影的独立签名与直接路由检查
 
 R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核销子句和路由数量构造原始数据。CallContracts 的 check_signature 独立检查能力分割，check_direct_routes / check_source_routes 及其等价定理核对显式直接路由和函数表的对应。既有程序履约 / 总性和 CallSimulation 定理继续从原 check_program 证明使用；导出裁决还须通过路由检查。非法签名与非法路由分别具有固定反例和计算定理，Rust 导出器、更多源码形状以及 C11 仍在证明边界之外。[源码范围与验收](../bootstrap/call-proofs.md#r3g-m3-独立签名复核)
+
+## L21 / R10 固定存储的可观察点语义（C3）
+
+[CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) 为 `CoreTyping.v` 中的 `guard_flow` / `storage_checked` 建立了可观察点语义与边界分离定理，全部定理无公理闭合并通过 `coqchk -o` 审计：
+
+- **可观察点存储不变量与容器重建**：`guards_fit_implies_val_ok` 证明当 `ctx_matches ga rho h vs g` 且 `guards_fit g gs = true` 时，每个受保护槽位 `Some req` 在运行时均满足 `val_has_type ga rho h v req`；`observable_vec_reconstruct_typed` 证明在 `SWithElemMut` 的任意中间可观察点将受保护元素放回 `KEndElemMut before after` 重建的 `VVec (before ++ v_elem :: after)` 恒满足 `TVec elem false`。
+- **原子操作与结构控制流保持**：`guard_flow_op_observable_sound`、`elem_mut_entry_observable_sound`、`vec_pop_runtime_branches_observable_sound`（利用非空运行态强制 `ke = false`，无需对嵌套向量加额外假设）与 `match_res_observable_sound`（基于非挂起不变量 `guards_no_pending`）证明各可观察点保持 `guards_val_ok`、非挂起不变量与受保护槽位计数。
+- **必要性与 R10 / B5 放宽判据**：`l21_write_payload_violates_observable_storage` 与 `l21_abort_pkt_violates_observable_storage` 证明在 `SWithElemMut` 内执行 `OpWritePayload` 摘除印章或 `OpAbortPkt` 核销活票会立即破坏可观察点存储类型不变量；`l21_same_type_swap_separates_type_obs_from_identity` 进一步证明以同类型另一张活票替换仍满足纯类型级可观察不变量，而 `guard_op` 拒绝 `OpDrop`/`OpVecPush` 源于其同时强制了源身份保持——为 R10 / B5 的受控整值替换与动态容器协议提供明确的语义边界。
+
+**证明边界**：上述定理在 Core-Cap 值、上下文与单步/入口边界上建立了可观察点存储类型安全与边界分离；将 `guard_flow` 完整嵌入 `CoreSafety.v` 的多步续体归纳（`typed_k`）以及源码前端 / C11 的端到端对应仍列在后续范围。
