@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "component": "source-origins",
-  "implementation_status": "planned",
+  "implementation_status": "active",
   "purpose": "Frozen before the A1 diagnostic-origin implementation. Origins are expression-start token offsets, distinct from operator token offsets. Reference controls alone do not validate Cappu IR or C11 generation.",
   "cases": [
     {
