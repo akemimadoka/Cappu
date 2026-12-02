@@ -10,7 +10,7 @@ import uuid
 
 from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure
 
-FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "analysis-scale.json"
+FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "analysis-scale" / "cases.json"
 REQUIRED = {"context-1000", "context-1024", "context-2048", "functions-256", "chain-128", "chain-256",
             "duplicate-chain-128", "mixed-order", "cycle-128", "range-1024"}
 
