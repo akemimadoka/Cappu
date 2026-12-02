@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型及后续 R09 表示对应，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 18 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -25,6 +25,7 @@
 | 修复回归 | [CoreRegression.v](../../formal/coq/theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
 | R06 源码调用 | [CallContracts.v](../../formal/coq/theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
 | R06 核心模拟 | [CallSimulation.v](../../formal/coq/theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
+| R09 表示关系 | [OptionRepresentation.v](../../formal/coq/theories/OptionRepresentation.v) | 逻辑 `TAbsent`/`TPresent`/`TOptional` 与 §2.6 显式 `tag: u8` 加裸 `union { none: void, some: T }` 的双射、谓词 / 汇合等价、分支模拟、六维资源守恒等价与 L40 布局对应 |
 
 在配置好逻辑路径的 Coq 环境中打开 `CoreExamples.v`，可直接计算静态裁决与原始机器轨迹：
 
@@ -346,3 +347,14 @@ Core-Cap 的逻辑向量已有逐项转移和排空回归。目标地址范围�
 ## 调用投影的独立签名与直接路由检查
 
 R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核销子句和路由数量构造原始数据。CallContracts 的 check_signature 独立检查能力分割，check_direct_routes / check_source_routes 及其等价定理核对显式直接路由和函数表的对应。既有程序履约 / 总性和 CallSimulation 定理继续从原 check_program 证明使用；导出裁决还须通过路由检查。非法签名与非法路由分别具有固定反例和计算定理，Rust 导出器、更多源码形状以及 C11 仍在证明边界之外。[源码范围与验收](../bootstrap/call-proofs.md#r3g-m3-独立签名复核)
+
+## R09 逻辑 Option 与显式标签 + union 表示关系（C2）
+
+[OptionRepresentation.v](../../formal/coq/theories/OptionRepresentation.v) 在 `CoreSafety` 之上建立了 Core-Cap 逻辑可选类型（`TAbsent` / `TPresent` / `TOptional`、`VNone` / `VSome`）与 §2.6 标准库显式表示（`tag: u8` 后接 `union { none: void, some: T }`，含 `UUninit` 未初始化态与幽灵活跃成员）之间的机检对应，全部定理无公理闭合并通过 `coqchk -o` 审计：
+
+- **双射与类型等价**：`encode_decode_inv`、`decode_encode_inv`、`tagged_has_type_iff_logical`、`logical_has_type_iff_tagged` 证明闭合不变量 `opt_invariant` 下的显式标签对象与逻辑 Option 一一对应；另证 L38① 反例（标签与活跃成员不符、越界标签 `t >= 2`、未初始化联合体 `UUninit` 均无法满足 `opt_invariant`）。
+- **静态谓词与汇合等价**：`tagged_predicates_agree_with_logical`、`tagged_join_agrees_with_logical`、`tagged_resolve_agrees_with_logical` 证明逐成员定义的 `droppable` / `copyable` / `region_storable` / `can_move` / `borrowable`、候选集汇合与调用步解析与 Core-Cap 逻辑版本逐比特一致。
+- **操作模拟与清理**：证明 `tagged_none` / `tagged_some` / 展宽、标签判断精化（`tagged_tag_zero_refines_none` / `tagged_tag_one_refines_some` / `tagged_is_some_spec`，L38②）、移出 `some` 后留下 `UUninit`、按标签分派的 `tagged_branch` 与 Core-Cap `SBranchOpt` 一步模拟且无故障（`tagged_branch_simulates_sbranch_opt`、`tagged_branch_never_faults`），以及 `CandNone` 跳过载荷清理（L84 / L87）。
+- **六维资源守恒与布局对应**：`opt_rep_preserves_all_resources` 与 `tagged_droppable_zero_obligations` 证明活跃成员计数在 `pkt`、`ring_out`、`arena`、`ring_own`、`cap`、`locked` 六维上与 Core-Cap 完全相等；`option_layout_invariants` 与 L40 具体定理核对 `Option<u32>`（tag 偏移 0、payload 偏移 4、总大小 8、对齐 4）及 `Word` union 布局（大小 4、对齐 4）。
+
+**证明边界**：本模块覆盖二成员 `Option<T>` 的逻辑-显式表示对应，尚未机械化一般多成员裸 union 切换 / 重叠借用锁（L35–L37）、完整 `Either`/`Result`/`Variant` 拆解与析构 Trap（L39、L84–L86，留待 C4），也不证明 Rust 前端或 C11 后端代码生成的正确性。

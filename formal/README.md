@@ -4,7 +4,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| [coq/theories/](coq/theories/) | 17 个 Coq 模块，逻辑命名空间 `ResourceCore`，分为两层：P1 最小票据演算；Core-Cap 扩展演算，含代际区域、封存印章、调用步结果、动态向量和异步 DMA |
+| [coq/theories/](coq/theories/) | 18 个 Coq 模块，逻辑命名空间 `ResourceCore`，包含 P1 最小票据演算、Core-Cap 扩展演算（代际区域、封存印章、调用步结果、动态向量、异步 DMA）与 R09 Option 显式标签 + union 表示对应 |
 | [verify.py](verify.py) | 在临时目录编译全部模块和正反例，用 `coqchk` 审计假设 |
 | [verify_bootstrap.py](verify_bootstrap.py) | 用 Coq 独立判定 Rust 前端导出的源码投影，见 [P1 源码投影](../docs/bootstrap/coq-projection.md) 与[直接调用证明](../docs/bootstrap/call-proofs.md) |
 | [bootstrap-cases.json](bootstrap-cases.json) | P1 投影对照用例 |
