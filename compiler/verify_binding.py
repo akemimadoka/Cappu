@@ -4,7 +4,7 @@ from compiler.verify_lexer import LexerFailure, accept_component, position
 
 
 TYPES = {0: "void", 1: "i32", 2: "bool", 3: "u8", 4: "u32", 5: "usize"}
-KINDS = {1: "parameter", 2: "function", 3: "boolean"}
+KINDS = {1: "parameter", 2: "function", 3: "boolean", 4: "local"}
 
 
 def driver(case, source):
@@ -12,27 +12,32 @@ def driver(case, source):
     functions = len(expected.get("functions", []))
     parameters = sum(len(f["params"]) for f in expected.get("functions", []))
     bindings = len(expected.get("bindings", []))
-    fields = ["functions:usize", "parameters:usize", "bindings:usize", "source_length:usize"]
+    targets = len(expected.get("targets", []))
+    fields = ["functions:usize", "parameters:usize", "bindings:usize", "targets:usize", "source_length:usize"]
     values = ["functions:bind::function_count(&program)", "parameters:bind::parameter_count(&program)",
-              "bindings:bind::binding_count(&program)", "source_length:bind::source_length(&program)"]
+              "bindings:bind::binding_count(&program)", "targets:bind::target_count(&program)",
+              "source_length:bind::source_length(&program)"]
     checks = []
     for name, count, ty, accessor in [
         ("f", functions, "bind::Signature", "function"),
         ("p", parameters, "bind::Parameter", "parameter"),
         ("b", bindings, "Observation", "inspect"),
         ("o", functions, "usize", "dependency"),
+        ("t", targets, "TargetObservation", "target"),
     ]:
         for i in range(count):
             fields.append(f"{name}{i}:{ty}")
-            call = "inspect" if name == "b" else f"bind::{accessor}"
+            call = {"b": "inspect", "t": "inspect_target"}.get(name, f"bind::{accessor}")
             values.append(f"{name}{i}:{call}(&program,{i})")
-    for kind, count in [("function", functions), ("parameter", parameters), ("binding", bindings)]:
+    for kind, count in [("function", functions), ("parameter", parameters), ("binding", bindings),
+                        ("target", targets)]:
         checks.append(f"bind::{kind}_count(&program)<{count}")
     load = "\n".join(f"if !append(&mut bytes,{byte}) {{return failure(1,255,zero);}}" for byte in source)
     return f"""import compiler::source as text;
 import compiler::bind as bind;
 import compiler::parser as parser;
-struct Observation {{ binding:bind::Binding, expression:parser::Expression, position:text::Position }}
+struct Observation {{ binding:bind::Binding, expression:parser::Expression, position:text::Position, declared_at:usize }}
+struct TargetObservation {{ target:bind::Target, at:usize, declared_at:usize }}
 struct Data {{ {','.join(fields)} }}
 struct Failure {{ phase:u8, code:u8, position:text::Position }}
 struct Output {{ data:Option<Data>, failure:Option<Failure> }}
@@ -44,7 +49,15 @@ fn append(bytes:&mut Vec<u8>,byte:u8)->bool {{
 }}
 fn inspect(program:&bind::Program,at:usize)->Observation {{
     let item=bind::binding(program,at);
-    return Observation{{binding:item,expression:bind::expression_at(program,item.expression),position:bind::position(program,item.token.start)}};
+    let mut declared_at=0usize;
+    if item.kind==4 {{ declared_at=bind::statement(program,item.index).byte_offset; }}
+    return Observation{{binding:item,expression:bind::expression_at(program,item.expression),position:bind::position(program,item.token.start),declared_at:declared_at}};
+}}
+fn inspect_target(program:&bind::Program,at:usize)->TargetObservation {{
+    let item=bind::target(program,at);
+    let mut declared_at=0usize;
+    if item.kind==4 {{ declared_at=bind::statement(program,item.index).byte_offset; }}
+    return TargetObservation{{target:item,at:bind::statement(program,item.statement).byte_offset,declared_at:declared_at}};
 }}
 fn main()->Output {{
     let zero=text::Position{{byte_offset:0,line:1,column:1}};
@@ -118,10 +131,21 @@ def check_output(case, source, output):
             seen.add(b["expression"])
             if observed["position"] != position(source, b["token"]["start"]):
                 raise ValueError("wrong name coordinates")
+            index = observed["declared_at"] if b["kind"] == 4 else b["index"]
             bindings.append({"name": spelling(b["token"]), "function": b["function"],
-                             "kind": KINDS[b["kind"]], "index": b["index"], "byte_offset": b["token"]["start"]})
+                             "kind": KINDS[b["kind"]], "index": index, "byte_offset": b["token"]["start"]})
         actual = {"functions": functions, "bindings": bindings,
                   "order": [data[f"o{i}"] for i in range(data["functions"])]}
+        if data["targets"] != len(expected.get("targets", [])):
+            raise ValueError("assignment target count differs from the fixed expectation")
+        if data["targets"]:
+            actual["targets"] = []
+            for i in range(data["targets"]):
+                observed = data[f"t{i}"]
+                kind = observed["target"]["kind"]
+                actual["targets"].append({
+                    "byte_offset": observed["at"], "kind": KINDS[kind],
+                    "index": observed["declared_at"] if kind == 4 else observed["target"]["index"]})
         if actual != expected:
             raise ValueError(f"expected {expected!r}, observed {actual!r}")
     except (KeyError, ValueError, TypeError) as error:

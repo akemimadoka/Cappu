@@ -41,6 +41,16 @@ def sizes(expected):
         for statement in body:
             if "block" in statement:
                 block(statement["block"])
+            elif "let" in statement or "assign" in statement:
+                expression(statement["value"])
+            elif "if" in statement:
+                expression(statement["if"])
+                block(statement["then"])
+                if statement["else"] is not None:
+                    block(statement["else"])
+            elif "while" in statement:
+                expression(statement["while"])
+                block(statement["body"])
             else:
                 expr = next(iter(statement.values()))
                 if expr is not None:
@@ -157,6 +167,22 @@ class AstReader:
                 body.append({"expression": self.expression(item["Some"])})
             elif kind == 3:
                 body.append({"block": self.block(item["Some"])})
+            elif kind in (4, 5):
+                annotation = statement["type_name"].get("Some")
+                body.append({"let": self.spelling(statement["name"]["Some"]), "mut": kind == 5,
+                             "type": self.spelling(annotation) if annotation else None,
+                             "value": self.expression(item["Some"])})
+            elif kind == 6:
+                body.append({"assign": self.spelling(statement["name"]["Some"]),
+                             "value": self.expression(item["Some"])})
+            elif kind == 7:
+                otherwise = statement["else_block"].get("Some")
+                body.append({"if": self.expression(item["Some"]),
+                             "then": self.block(statement["then_block"]["Some"]),
+                             "else": None if otherwise is None else self.block(otherwise)})
+            elif kind == 8:
+                body.append({"while": self.expression(item["Some"]),
+                             "body": self.block(statement["then_block"]["Some"])})
             else:
                 raise ValueError("unknown statement")
         return body

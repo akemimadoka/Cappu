@@ -401,6 +401,296 @@
           }
         ]
       }
+    },
+    {
+      "id": "C134",
+      "component": "parser",
+      "source": "fn main() -> i32 { let x: i32 = 1; let mut y = x + 2; y = y * 3; return y; }",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "let": "x",
+                "mut": false,
+                "type": "i32",
+                "value": {
+                  "integer": 1
+                }
+              },
+              {
+                "let": "y",
+                "mut": true,
+                "type": null,
+                "value": {
+                  "binary": "+",
+                  "left": {
+                    "name": "x"
+                  },
+                  "right": {
+                    "integer": 2
+                  }
+                }
+              },
+              {
+                "assign": "y",
+                "value": {
+                  "binary": "*",
+                  "left": {
+                    "name": "y"
+                  },
+                  "right": {
+                    "integer": 3
+                  }
+                }
+              },
+              {
+                "return": {
+                  "name": "y"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C135",
+      "component": "parser",
+      "source": "fn f(a: i32) -> i32 { if a < 0 { return 0; } else if a == 0 { return 1; } else { return 2; } }",
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "a",
+                "type": "i32"
+              }
+            ],
+            "result": "i32",
+            "body": [
+              {
+                "if": {
+                  "binary": "<",
+                  "left": {
+                    "name": "a"
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "then": [
+                  {
+                    "return": {
+                      "integer": 0
+                    }
+                  }
+                ],
+                "else": [
+                  {
+                    "if": {
+                      "binary": "==",
+                      "left": {
+                        "name": "a"
+                      },
+                      "right": {
+                        "integer": 0
+                      }
+                    },
+                    "then": [
+                      {
+                        "return": {
+                          "integer": 1
+                        }
+                      }
+                    ],
+                    "else": [
+                      {
+                        "return": {
+                          "integer": 2
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C136",
+      "component": "parser",
+      "source": "fn main() { let mut i = 0; while i < 3 { if i == 1 { { i = i + 1; } } i = i + 1; } }",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": [
+              {
+                "let": "i",
+                "mut": true,
+                "type": null,
+                "value": {
+                  "integer": 0
+                }
+              },
+              {
+                "while": {
+                  "binary": "<",
+                  "left": {
+                    "name": "i"
+                  },
+                  "right": {
+                    "integer": 3
+                  }
+                },
+                "body": [
+                  {
+                    "if": {
+                      "binary": "==",
+                      "left": {
+                        "name": "i"
+                      },
+                      "right": {
+                        "integer": 1
+                      }
+                    },
+                    "then": [
+                      {
+                        "block": [
+                          {
+                            "assign": "i",
+                            "value": {
+                              "binary": "+",
+                              "left": {
+                                "name": "i"
+                              },
+                              "right": {
+                                "integer": 1
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "else": null
+                  },
+                  {
+                    "assign": "i",
+                    "value": {
+                      "binary": "+",
+                      "left": {
+                        "name": "i"
+                      },
+                      "right": {
+                        "integer": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C137",
+      "component": "parser",
+      "source": "fn f(a: bool) { if a { } else if a { } }",
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "a",
+                "type": "bool"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "if": {
+                  "name": "a"
+                },
+                "then": [],
+                "else": [
+                  {
+                    "if": {
+                      "name": "a"
+                    },
+                    "then": [],
+                    "else": null
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C138",
+      "component": "parser",
+      "source": "fn main() { else { } }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 12
+      }
+    },
+    {
+      "id": "C139",
+      "component": "parser",
+      "source": "fn main() { let = 1; }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 16
+      }
+    },
+    {
+      "id": "C140",
+      "component": "parser",
+      "source": "fn main() { if 1 < 2 return; }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 21
+      }
+    },
+    {
+      "id": "C141",
+      "component": "parser",
+      "source": "fn main() { let x = 1 }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 22
+      }
+    },
+    {
+      "id": "C142",
+      "component": "parser",
+      "source": "fn main() { if 1 < 2 { } else return; }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C143",
+      "component": "parser",
+      "source": "fn main() { while 1 < 2 { }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 27
+      }
     }
   ]
 }

@@ -5,7 +5,13 @@ import std::result as result;
 pub struct Range { start: usize, count: usize }
 pub struct Parameter { name: lex::Token, type_name: lex::Token }
 pub struct Function { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize }
-pub struct Statement { kind: u8, item: Option<usize>, byte_offset: usize }
+// Statement kinds: return=1, expression=2, block=3, let=4, let mut=5,
+// assignment=6, if=7, while=8. `item` is the value or condition expression.
+pub struct Statement {
+    kind: u8, item: Option<usize>, byte_offset: usize,
+    name: Option<lex::Token>, type_name: Option<lex::Token>,
+    then_block: Option<usize>, else_block: Option<usize>
+}
 pub struct Diagnostic { code: u8, byte_offset: usize }
 
 struct Binary { operator: lex::Token, left: usize, right: usize }
@@ -71,7 +77,28 @@ fn word_return(source: &text::Source, token: lex::Token) -> bool {
         && text::byte_at(source, token.start + 4) == 114 && text::byte_at(source, token.start + 5) == 110;
 }
 
+fn spelled(source: &text::Source, token: lex::Token, a: u8, b: u8, c: u8, d: u8, e: u8, length: usize) -> bool {
+    if token.kind != 1 || token.end - token.start != length { return false; }
+    if text::byte_at(source, token.start) != a || text::byte_at(source, token.start + 1) != b { return false; }
+    if length > 2 && text::byte_at(source, token.start + 2) != c { return false; }
+    if length > 3 && text::byte_at(source, token.start + 3) != d { return false; }
+    if length > 4 && text::byte_at(source, token.start + 4) != e { return false; }
+    return true;
+}
+
+// Statement keywords: let=3, mut=4, if=5, else=6, while=7; 0 otherwise.
+fn keyword(source: &text::Source, token: lex::Token) -> u8 {
+    if spelled(source, token, 108, 101, 116, 0, 0, 3) { return 3; }
+    if spelled(source, token, 109, 117, 116, 0, 0, 3) { return 4; }
+    if spelled(source, token, 105, 102, 0, 0, 0, 2) { return 5; }
+    if spelled(source, token, 101, 108, 115, 101, 0, 4) { return 6; }
+    if spelled(source, token, 119, 104, 105, 108, 101, 5) { return 7; }
+    return 0;
+}
+
 fn identifier(source: &text::Source, token: lex::Token) -> bool {
+    // Statement keywords are only special where a statement begins; elsewhere
+    // they stay names, and B01 reports them as reserved.
     return token.kind == 1 && !word_fn(source, token) && !word_return(source, token);
 }
 
@@ -267,9 +294,17 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
     return vec_pop(&mut s.values);
 }
 
-fn emit_statement(p: &mut Parser, ids: &mut Vec<usize>, kind: u8, item: Option<usize>, offset: usize) -> bool {
+fn new_statement(kind: u8, item: Option<usize>, offset: usize) -> Statement {
+    return Statement {
+        kind: kind, item: item, byte_offset: offset, name: None, type_name: None,
+        then_block: None, else_block: None
+    };
+}
+
+fn emit_statement(p: &mut Parser, ids: &mut Vec<usize>, entry: Statement) -> bool {
     let index = vec_len(&p.ast.statements);
-    if !push(&mut p.ast.statements, Statement { kind: kind, item: item, byte_offset: offset }) {
+    let offset = entry.byte_offset;
+    if !push(&mut p.ast.statements, entry) {
         return fail(p, 5, offset);
     }
     match vec_try_push(ids, index) {
@@ -278,48 +313,175 @@ fn emit_statement(p: &mut Parser, ids: &mut Vec<usize>, kind: u8, item: Option<u
     }
 }
 
+// Frame kinds: plain block=0, if-then=1, else=2, else-if=3, while body=4.
+// An else-if frame holds exactly the nested if and closes once it is complete.
+struct Frame { kind: u8, base: usize, condition: usize, then_block: usize, offset: usize }
+
+fn close_block(p: &mut Parser, ids: &mut Vec<usize>, base: usize, at: usize) -> Option<usize> {
+    match append_links(&mut *p, &mut *ids, base, at) {
+        Some(items) => {
+            let block = vec_len(&p.ast.blocks);
+            if !push(&mut p.ast.blocks, items) { let _ = fail(p, 5, at); return None; }
+            return Some(block);
+        },
+        None => { return None; },
+    }
+}
+
+fn conditional(frame: Frame, else_block: Option<usize>) -> Statement {
+    let mut entry = new_statement(7, Some(frame.condition), frame.offset);
+    entry.then_block = Some(frame.then_block);
+    entry.else_block = else_block;
+    return entry;
+}
+
+// Emit a finished statement, then close every else-if frame it completes.
+fn finish(p: &mut Parser, frames: &mut Vec<Frame>, ids: &mut Vec<usize>, entry: Statement) -> bool {
+    if !emit_statement(&mut *p, &mut *ids, entry) { return false; }
+    while vec_len(&*frames) > 0 {
+        let top = vec_get_copy(&*frames, vec_len(&*frames) - 1);
+        if top.kind != 3 { return true; }
+        let _ = vec_pop(&mut *frames);
+        match close_block(&mut *p, &mut *ids, top.base, top.offset) {
+            Some(block) => {
+                if !emit_statement(&mut *p, &mut *ids, conditional(top, Some(block))) { return false; }
+            },
+            None => { return false; },
+        }
+    }
+    return true;
+}
+
+fn open(p: &mut Parser, frames: &mut Vec<Frame>, frame: Frame) -> bool {
+    if vec_len(&*frames) >= 1024 { return fail(p, 6, frame.offset); }
+    match vec_try_push(&mut *frames, frame) {
+        None => { return true; },
+        Some(_) => { return fail(p, 5, frame.offset); },
+    }
+}
+
 fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<usize> {
     let first = peek(tokens, p.at);
     if !take_symbol(&mut *p, source, tokens, 123) { return None; }
-    let mut frames = vec_new::<usize>();
+    let mut frames = vec_new::<Frame>();
     let mut ids = vec_new::<usize>();
-    if !push(&mut frames, 0) { let _ = fail(p, 5, first.start); return None; }
+    if !open(&mut *p, &mut frames, Frame { kind: 0, base: 0, condition: 0, then_block: 0, offset: first.start }) {
+        return None;
+    }
     while vec_len(&frames) > 0 {
         let token = peek(tokens, p.at);
+        let word = keyword(source, token);
         if symbol(source, token, 123) {
-            if vec_len(&frames) >= 1024 { let _ = fail(p, 6, token.start); return None; }
-            if !push(&mut frames, vec_len(&ids)) { let _ = fail(p, 5, token.start); return None; }
+            if !open(&mut *p, &mut frames, Frame {
+                kind: 0, base: vec_len(&ids), condition: 0, then_block: 0, offset: token.start
+            }) { return None; }
             p.at = p.at + 1;
         } else if symbol(source, token, 125) {
             p.at = p.at + 1;
             match vec_pop(&mut frames) {
-                Some(base) => {
-                    match append_links(&mut *p, &mut ids, base, token.start) {
-                        Some(items) => {
-                            let block = vec_len(&p.ast.blocks);
-                            if !push(&mut p.ast.blocks, items) { let _ = fail(p, 5, token.start); return None; }
+                Some(frame) => {
+                    match close_block(&mut *p, &mut ids, frame.base, token.start) {
+                        Some(block) => {
                             if vec_len(&frames) == 0 { return Some(block); }
-                            if !emit_statement(&mut *p, &mut ids, 3, Some(block), token.start) { return None; }
+                            if frame.kind == 0 {
+                                if !finish(&mut *p, &mut frames, &mut ids, new_statement(3, Some(block), token.start)) { return None; }
+                            } else if frame.kind == 1 {
+                                let next = peek(tokens, p.at);
+                                if keyword(source, next) == 6 {
+                                    let after = peek(tokens, p.at + 1);
+                                    let mut branch = frame;
+                                    branch.base = vec_len(&ids);
+                                    branch.then_block = block;
+                                    if symbol(source, after, 123) {
+                                        branch.kind = 2;
+                                        p.at = p.at + 2;
+                                    } else if keyword(source, after) == 5 {
+                                        branch.kind = 3;
+                                        p.at = p.at + 1;
+                                    } else { let _ = fail(p, 3, after.start); return None; }
+                                    if !open(&mut *p, &mut frames, branch) { return None; }
+                                } else {
+                                    let mut done = frame;
+                                    done.then_block = block;
+                                    if !finish(&mut *p, &mut frames, &mut ids, conditional(done, None)) { return None; }
+                                }
+                            } else if frame.kind == 2 {
+                                if !finish(&mut *p, &mut frames, &mut ids, conditional(frame, Some(block))) { return None; }
+                            } else {
+                                let mut entry = new_statement(8, Some(frame.condition), frame.offset);
+                                entry.then_block = Some(block);
+                                if !finish(&mut *p, &mut frames, &mut ids, entry) { return None; }
+                            }
                         },
                         None => { return None; },
                     }
                 },
                 None => { let _ = fail(p, 3, token.start); return None; },
             }
+        } else if word == 5 || word == 7 {
+            p.at = p.at + 1;
+            match parse_expression(&mut *p, source, tokens) {
+                Some(condition) => {
+                    if !take_symbol(&mut *p, source, tokens, 123) { return None; }
+                    let mut kind = 1u8;
+                    if word == 7 { kind = 4; }
+                    if !open(&mut *p, &mut frames, Frame {
+                        kind: kind, base: vec_len(&ids), condition: condition, then_block: 0, offset: token.start
+                    }) { return None; }
+                },
+                None => { return None; },
+            }
+        } else if word == 3 {
+            p.at = p.at + 1;
+            let mut kind = 4u8;
+            if keyword(source, peek(tokens, p.at)) == 4 { kind = 5; p.at = p.at + 1; }
+            let name = peek(tokens, p.at);
+            if !identifier(source, name) { let _ = fail(p, 3, name.start); return None; }
+            p.at = p.at + 1;
+            let mut type_name: Option<lex::Token> = None;
+            if symbol(source, peek(tokens, p.at), 58) {
+                p.at = p.at + 1;
+                let annotation = peek(tokens, p.at);
+                if !identifier(source, annotation) { let _ = fail(p, 3, annotation.start); return None; }
+                p.at = p.at + 1;
+                type_name = Some(annotation);
+            }
+            if !take_symbol(&mut *p, source, tokens, 61) { return None; }
+            match parse_expression(&mut *p, source, tokens) {
+                Some(value) => {
+                    if !take_symbol(&mut *p, source, tokens, 59) { return None; }
+                    let mut entry = new_statement(kind, Some(value), token.start);
+                    entry.name = Some(name);
+                    entry.type_name = type_name;
+                    if !finish(&mut *p, &mut frames, &mut ids, entry) { return None; }
+                },
+                None => { return None; },
+            }
+        } else if identifier(source, token) && symbol(source, peek(tokens, p.at + 1), 61) {
+            p.at = p.at + 2;
+            match parse_expression(&mut *p, source, tokens) {
+                Some(value) => {
+                    if !take_symbol(&mut *p, source, tokens, 59) { return None; }
+                    let mut entry = new_statement(6, Some(value), token.start);
+                    entry.name = Some(token);
+                    if !finish(&mut *p, &mut frames, &mut ids, entry) { return None; }
+                },
+                None => { return None; },
+            }
         } else {
-            if token.kind == 0 { let _ = fail(p, 3, token.start); return None; }
+            if token.kind == 0 || word != 0 { let _ = fail(p, 3, token.start); return None; }
             let returning = word_return(source, token);
             if returning { p.at = p.at + 1; }
             if returning && symbol(source, peek(tokens, p.at), 59) {
                 p.at = p.at + 1;
-                if !emit_statement(&mut *p, &mut ids, 1, None, token.start) { return None; }
+                if !finish(&mut *p, &mut frames, &mut ids, new_statement(1, None, token.start)) { return None; }
             } else {
                 match parse_expression(&mut *p, source, tokens) {
                     Some(expr) => {
                         if !take_symbol(&mut *p, source, tokens, 59) { return None; }
                         let mut kind = 2u8;
                         if returning { kind = 1; }
-                        if !emit_statement(&mut *p, &mut ids, kind, Some(expr), token.start) { return None; }
+                        if !finish(&mut *p, &mut frames, &mut ids, new_statement(kind, Some(expr), token.start)) { return None; }
                     },
                     None => { return None; },
                 }
