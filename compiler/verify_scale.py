@@ -6,7 +6,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure
 
@@ -175,29 +180,39 @@ def accept(recorder, binary, cc):
     return records
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cappu", type=Path, required=True)
-    parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
+    parser.add_argument("--cc", help="override the CC environment variable")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--timeout", type=float, default=600)
-    args = parser.parse_args()
-    from verify import Failure, Recorder
-    directory = (args.output or COMPILER_MANIFEST.parent.parent/"build"/"analysis-scale"/uuid.uuid4().hex).resolve()
-    recorder = Recorder(directory, args.timeout)
-    report = {"status": "incomplete", "manifest_sha256": digest(FIXTURES), "commands": recorder.commands}
-    try:
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    import verify
+    def run(ctx):
         binary = args.cappu.resolve()
-        cc = shutil.which(args.cc)
-        if not binary.is_file() or cc is None:
-            raise Failure("tool_missing", "requires a stage 0 binary and C compiler", incomplete=True)
-        report.update(compiler_sha256=digest(binary), cases=accept(recorder, binary, cc), status="passed")
-    except (Failure, LexerFailure) as error:
-        report.update(status="incomplete" if getattr(error, "incomplete", False) else "failed",
-                      kind=error.kind, error=str(error))
+        if not binary.is_file():
+            raise verify.Failure("tool_missing", "requires a stage 0 binary", incomplete=True)
+        ctx.report["compiler_sha256"] = digest(binary)
+        ctx.report["f0_scale_manifest_sha256"] = digest(FIXTURES)
+        ctx.report["f0_scale"] = accept(ctx.recorder, binary, ctx.cc)
+    gate = verify.Gate("f0-analysis-scale", run, tools=("cc",))
+    directory = (args.output or ROOT/"build/analysis-scale"/uuid.uuid4().hex).resolve()
+    previous_cc = os.environ.get("CC")
+    try:
+        if args.cc is not None:
+            os.environ["CC"] = args.cc
+        report = verify.run_gates(directory, args.timeout, gates=(gate,), complete_acceptance=False)
+    except (OSError, ValueError) as error:
+        print(f"verification[incomplete]: {error}", file=sys.stderr)
+        return 2
     finally:
-        (directory/"report.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
-    print(f"Analysis scale verification {report['status']}: {directory/'report.json'}")
+        if previous_cc is None:
+            os.environ.pop("CC", None)
+        else:
+            os.environ["CC"] = previous_cc
+    print(f"Analysis scale verification {report['status']} (scoped): {directory/'report.json'}")
     return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
 
 

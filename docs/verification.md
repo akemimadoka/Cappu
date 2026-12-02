@@ -8,7 +8,7 @@ python verify.py --full          # 所有门槛；合入前必须通过
 python verify.py --profile full  # 等价写法
 ```
 
-核心检查包含五个必过门槛：`verifier-core`（验证器失败路径和 CI 报告边界）、`docs-check`（本地 Markdown 链接、标题锚点与禁止链接 `build/` 审计）、`rust-format`、`rust-clippy`、`rust-core-tests`（Rust 库测试及七项前端 / 解释器回归，含 F0 项目类型检查）。需要 Python 与 Rust（含 rustfmt / Clippy）。它覆盖代表性语义回归，不包含真实本机对照、全部 F0 场景或 Coq 证明。
+核心检查包含六个必过门槛：`verifier-core`（验证器失败路径和 CI 报告边界）、`docs-check`（本地 Markdown 链接、标题锚点与禁止链接 `build/` 审计）、`compiler-tests`（无需工具链的编译器验收控制）、`rust-format`、`rust-clippy`、`rust-core-tests`（Rust 库测试及七项前端 / 解释器回归，含 F0 项目类型检查）。需要 Python 与 Rust（含 rustfmt / Clippy）。它覆盖代表性语义回归，不包含真实本机对照、全部 F0 场景或 Coq 证明。
 
 本地单项提交按影响范围检查：文档检查内容与链接；Rust 修改补充相关测试、格式与 Clippy；Coq 修改运行 `python formal/verify.py`；P1、调用接口或投影修改另运行 `python formal/verify_bootstrap.py`；C11 后端修改必须实际编译执行并对照解释器。可用下文按门槛入口执行专项检查。无需每次提交或开 PR 都全量运行。
 
@@ -20,19 +20,20 @@ python verify.py --profile full  # 等价写法
 
 所有门槛在 [verify.py](../verify.py) 的 `GATES` 注册表中集中声明，新增门槛只需在该注册表追加一项。运行 `python verify.py --list` 可列出全部注册门槛、所属车道与依赖关系。
 
-| 顺序 | 阶段 | 证据 |
+| 门槛 | 阶段 | 证据 |
 | --- | --- | --- |
-| 1–3 | 核心验证器测试、本地 Markdown 链接/锚点检查及完整失败路径 / 实际 Coq 审计测试 | 工具缺失、超时、判定 / 证明失败、已有目录、未执行门槛、断链与 `build/` 链接均不能变绿；真实 Coq 反例另验证未闭合假设和不安全递归不能通过 |
-| 4–8 | Rust 格式、严格 Clippy、核心 / 全部测试和发布构建 | 保留原 M0 的 56 项测试，包含 11 项真实 C11 编译 / 原生执行；后续新增测试继续一起运行 |
-| 9 | [M0 / 已增补清单](../bootstrap/acceptance.json)与 [M1 综合清单](../bootstrap/m1-cases.json) | 正例分别与固定预期、解释器及原生输出核对；反例核对静态拒绝且不产生目标；范围外用例单报不支持；另验证复制后 PATH 为空的独立执行 |
-| 10 | [F0 词法组件](compiler/f0-components.md#f0-词法组件) | 固定输入逐项核对 token、UTF-8 字节跨度、行列、EOF 及诊断。解释器和独立 C11 程序分别对照预期，保存输入、生成 C、二进制与结构化返回。 |
-| 11 | [F0 解析组件](compiler/f0-components.md#f0-解析组件) | 从解释器及独立 C11 的浅层记录重建 AST，对照固定树结构和字节诊断。核对索引范围、重复归属和不可达记录。 |
-| 12 | [F0 名称绑定](compiler/f0-components.md#f0-名称与签名绑定) | 固定输入核对签名、参数范围、每个名字的目标和原表达式位置，检测调用环；解释器及独立 C11 产物分别对照预期。 |
-| 13 | [F0 标量类型化 IR](compiler/f0-typed-ir.md) | 实际 Cappu 类型检查器分别在解释器及独立本机程序中处理固定输入；核对定型、值域、诊断、指令定义及短路汇合，再按独立预期重放 IR 的结果、调用顺序和 Trap。 |
-| 14 | [F0 文件驱动](compiler/f0-components.md#f0-文件驱动) | 真实输入 / 输出路径、完整 AST 文件及带位置的诊断，解释器与复制后的独立本机程序逐项对照；覆盖 I/O、UTF-8 及分配失败并核对进程退出码。 |
-| 15 | [Coq 源码投影对照](bootstrap/coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap/call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
-| 16 | [聚合调用签名](formal/aggregate-signatures.md) | 独立固定的前端 / 范围 / 签名结构与布尔预期；实际生成 Coq 的有效 / 拒绝命题及 coqchk 闭合审计；不构成函数体模拟 |
-| 17 | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
+| `verifier-core` / `docs-check` / `verifier-tests` / `compiler-tests` | 核心验证器 / 编译器控制测试、文档链接 / 锚点审计及完整失败路径 / 实际 Coq 审计测试 | 工具缺失、超时、判定 / 证明失败、已有目录、未执行门槛均不能变绿；真实 Coq 反例另验证未闭合假设和不安全递归不能通过 |
+| Rust / release | Rust 格式、严格 Clippy、核心 / 全部测试和发布构建 | 保留原 M0 的 56 项测试，包含 11 项真实 C11 编译 / 原生执行；后续新增测试继续一起运行 |
+| `native-fixtures` | [M0 / 已增补清单](../bootstrap/acceptance.json)与 [M1 综合清单](../bootstrap/m1-cases.json) | 正例分别与固定预期、解释器及原生输出核对；反例核对静态拒绝且不产生目标；范围外用例单报不支持；另验证复制后 PATH 为空的独立执行 |
+| `f0-lexer` | [F0 词法组件](compiler/f0-components.md#f0-词法组件) | 固定输入逐项核对 token、UTF-8 字节跨度、行列、EOF 及诊断。解释器和独立 C11 程序分别对照预期，保存输入、生成 C、二进制与结构化返回。 |
+| `f0-parser` | [F0 解析组件](compiler/f0-components.md#f0-解析组件) | 从解释器及独立 C11 的浅层记录重建 AST，对照固定树结构和字节诊断。核对索引范围、重复归属和不可达记录。 |
+| `f0-binding` | [F0 名称绑定](compiler/f0-components.md#f0-名称与签名绑定) | 固定输入核对签名、参数范围、每个名字的目标和原表达式位置，检测调用环；解释器及独立 C11 产物分别对照预期。 |
+| `f0-typed` | [F0 标量类型化 IR](compiler/f0-typed-ir.md) | 实际 Cappu 类型检查器分别在解释器及独立本机程序中处理固定输入；核对定型、值域、诊断、指令定义及短路汇合，再按独立预期重放 IR 的结果、调用顺序和 Trap。 |
+| `f0-analysis-scale` | [F0 分析规模](compiler/analysis-algorithms.md) | 固定输入、fuel、类型 / 节点 / 指令计数、依赖顺序和诊断；解释器及实际独立本机执行逐项核对 |
+| `f0-driver` | [F0 文件驱动](compiler/f0-components.md#f0-文件驱动) | 真实输入 / 输出路径、完整 AST 文件及带位置的诊断，解释器与复制后的独立本机程序逐项对照；覆盖 I/O、UTF-8 及分配失败并核对进程退出码。 |
+| `coq-projection` | [Coq 源码投影对照](bootstrap/coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap/call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
+| `coq-aggregate` | [聚合调用签名](formal/aggregate-signatures.md) | 独立固定的前端 / 范围 / 签名结构与布尔预期；实际生成 Coq 的有效 / 拒绝命题及 coqchk 闭合审计；不构成函数体模拟 |
+| `coq-core` | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
 
 发布构建失败时不执行依赖它的原生、F0 组件和源码投影验收，旧二进制不能替代这次构建的证据。其余独立门槛继续运行并分别记录。
 
@@ -45,7 +46,7 @@ python verify.py --profile full  # 等价写法
 | `verifier-tests`、`coq-core` | `formal/` |
 | `coq-projection`、`coq-aggregate` | `formal/`、`bootstrap/`、`Cargo.toml`、`Cargo.lock`、`.cargo/`（两者从 stage 0 源码与清单生成 Coq，改 Rust 也可能使其失败） |
 
-`python verify.py --full --changed-since <base>` 取与 `<base>` 合并基之后的提交改动、未提交改动和未跟踪文件。改动集合关闭重命名识别，移出某目录的文件同时记录旧路径。当改动集合非空且全部属于纯文档白名单（`docs/**/*.md`、`README.md`、`AGENTS.md`、`LICENSE` 及非 `tools/` / `.github/` 下的顶层 `*/README.md`）时，跳过全部需要 Rust / C / Coq 外部工具的门槛，仅运行无工具依赖的门槛（`verifier-core` 与 `docs-check`）；其余情况下上述 Coq 门槛只在有路径匹配时运行，非 Coq 门槛照常全部运行。改动 `verify.py`、`tools/` 或 `.github/` 等验收机制本身时，所有门槛都运行；git 无法给出改动集合时也全部运行。今后若新增读取 Markdown 文档内容的门槛，须保持无外部工具依赖或显式声明不适用纯文档跳过。`docs-check` 同时扫描已跟踪与未跟踪（未被忽略）的 Markdown 文件，校验行内链接（含 `<...>` 目标）、引用式链接定义 `[id]: target`、ATX 标题锚点及禁止链接 `build/`（不含 HTML `<a id>` 锚点）。
+`python verify.py --full --changed-since <base>` 取与 `<base>` 合并基之后的提交改动、未提交改动和未跟踪文件。改动集合关闭重命名识别，移出某目录的文件同时记录旧路径。当改动集合非空且全部属于纯文档白名单（`docs/**/*.md`、`README.md`、`AGENTS.md`、`LICENSE` 及非 `tools/` / `.github/` 下的顶层 `*/README.md`）时，跳过全部需要 Rust / C / Coq 外部工具的门槛，仅运行无工具依赖的门槛（`verifier-core`、`docs-check` 与 `compiler-tests`）；其余情况下上述 Coq 门槛只在有路径匹配时运行，非 Coq 门槛照常全部运行。改动 `verify.py`、`tools/` 或 `.github/` 等验收机制本身时，所有门槛都运行；git 无法给出改动集合时也全部运行。今后若新增读取 Markdown 文档内容的门槛，须保持无外部工具依赖或显式声明不适用纯文档跳过。`docs-check` 同时扫描已跟踪与未跟踪（未被忽略）的 Markdown 文件，校验行内链接（含 `<...>` 目标）、引用式链接定义 `[id]: target`、ATX 标题锚点及禁止链接 `build/`（不含 HTML `<a id>` 锚点）。
 
 未运行的门槛在报告中记为 `skipped`，`kind` 为 `unaffected`，不需要相应工具。报告 `scope` 记录 base、改动文件和跳过的门槛，并逐门槛记录 `seconds`。按范围的运行即使全部通过，`complete_acceptance` 仍为 false，另记 `affected_acceptance: true`。PR 的全量 CI 采用这一模式（见 [GitHub CI](ci.md)）；本地宣称全量通过仍运行不带 `--changed-since` 的 `--full`。`--plan` 只打印将运行和跳过的门槛及所需工具，不执行验收。
 

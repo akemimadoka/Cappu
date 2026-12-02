@@ -265,6 +265,12 @@ def _run_aggregate_projection(ctx):
     ctx.report["aggregate_calls"] = module.accept(ctx.recorder, ctx.binary)
 
 
+def _run_analysis_scale(ctx):
+    module = importlib.import_module("compiler.verify_scale")
+    ctx.report["f0_scale_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_scale"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -286,6 +292,12 @@ GATES = (
         tools=("coqc", "coqchk"),
         paths=("formal/",),
         description="Acceptance driver failure-path and Coq assumption audit tests",
+    ),
+    _command_gate(
+        "compiler-tests",
+        [sys.executable, "-m", "unittest", "discover", "-s", "compiler/tests"],
+        lanes=("a",), core=True,
+        description="Tool-independent compiler acceptance controls",
     ),
     _command_gate(
         "rust-format",
@@ -359,6 +371,11 @@ GATES = (
         "f0_typed",
         fixture_component="typed",
         description="F0 Cappu scalar typed IR acceptance",
+    ),
+    Gate(
+        name="f0-analysis-scale", run=_run_analysis_scale,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Fixed-fuel F0 analysis scale regressions in VM and standalone native execution",
     ),
     _f0_gate(
         "f0-driver",
