@@ -706,6 +706,8 @@ struct Parser {
     at: usize,
     depth: usize,
     record_literals: bool,
+    /// The last `expr_bp` result is an unparenthesized comparison (§4.1).
+    bare_comparison: bool,
 }
 
 impl Parser {
@@ -1237,6 +1239,8 @@ impl Parser {
             }
         }
         let mut chain = 0;
+        // A parenthesized comparison reaches here as a primary operand.
+        let mut left_bare = false;
         loop {
             let op = match self.token().text.as_str() {
                 "||" => (BinaryOp::Or, 1),
@@ -1274,8 +1278,26 @@ impl Parser {
                     "shifts are not implemented",
                 ));
             }
+            let operator = self.token().span;
             self.at += 1;
             let right = self.expr_bp(op.1 + 1)?;
+            let comparison = matches!(
+                op.0,
+                BinaryOp::Eq
+                    | BinaryOp::Ne
+                    | BinaryOp::Lt
+                    | BinaryOp::Le
+                    | BinaryOp::Gt
+                    | BinaryOp::Ge
+            );
+            if comparison && (left_bare || self.bare_comparison) {
+                return Err(Diagnostic::error(
+                    "E0001",
+                    operator,
+                    "comparison and equality operators do not chain; add parentheses",
+                ));
+            }
+            left_bare = comparison;
             left = Expr {
                 kind: ExprKind::Binary {
                     op: op.0,
@@ -1294,6 +1316,7 @@ impl Parser {
             }
         }
         self.depth -= 1;
+        self.bare_comparison = left_bare;
         Ok(left)
     }
 
@@ -2104,6 +2127,7 @@ fn parse_with_scope(
         at: 0,
         depth: 0,
         record_literals: true,
+        bare_comparison: false,
     };
     let program = parser.program()?;
     *next_parameter = parser.next_parameter;
