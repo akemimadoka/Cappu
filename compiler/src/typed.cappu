@@ -449,6 +449,8 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
 }
 pub fn node_count(program: &Program) -> usize { return vec_len(&program.data.nodes); }
 pub fn node(program: &Program, at: usize) -> Node { return vec_get_copy(&program.data.nodes, at); }
+// The original expression-start token can differ from Node.start (operator).
+pub fn origin(program: &Program, at: usize) -> usize { return bind::expression_at(&program.bound, at).origin.start; }
 pub fn step_count(program: &Program) -> usize { return vec_len(&program.data.steps); }
 pub fn instruction(program: &Program, at: usize) -> Step { return vec_get_copy(&program.data.steps, at); }
 pub fn label_count(program: &Program) -> usize { return program.data.labels; }

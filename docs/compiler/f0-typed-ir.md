@@ -27,6 +27,8 @@ fn main() -> bool { return eq(3); }
 
 节点保留原表达式索引及 token 半开区间。kind 1–6 依次是整数、参数读取、二元运算、直接调用、bool 和函数描述记录。参数读取保存所属函数及相对参数索引，调用保存已绑定的函数身份及连续实参索引范围。函数描述记录不占运行期值槽。Statement 增加内部 byte_offset，以便返回错误和返回指令指向 return；AST 文件观察格式中的语句记录为 A2 的六项（见[组件说明](f0-components.md#f0-文件驱动)）。
 
+`origin(program, index)` 另提供表达式起始 token 的字节偏移，供后端对齐参考执行器的 Trap 位置，包括括号分组对起点的更新；它不改变节点既有的运算符 / 调用括号区间。索引仍属于同一个 Program，查询不扫描源码。[A1 来源回归](f0-codegen.md)记录接口、固定输入和证明边界。
+
 诊断包含 phase、code 及原 Source 的字节偏移 / 行列。phase 1 转交 B01 错误（包括 32 加解析错误码），phase 2 表示本阶段：
 
 | code | 含义 |
