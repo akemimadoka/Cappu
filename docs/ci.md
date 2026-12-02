@@ -15,7 +15,7 @@
 
 main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main 保持最新，并对管理员同样生效。核心检查通过仅表示核心通过。工作流以 PR 事件验证测试合并提交；手动核心运行只用于排查，不用于替代 PR 合入检查。
 
-全量只监听 PR 的 `labeled` 事件。其他标签触发的是名为 `Full request filter` 的跳过项，绝不会在必需的全量检查名下产生跳过成功；普通提交只运行核心，当前提交缺少全量结果时保持不可合入。若 PR 有冲突，先解决冲突再请求全量。此行为依据 [GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)。
+全量只监听 PR 的 `labeled` 事件。其他标签只产生非必需的跳过项（GitHub 可能显示名称表达式原文），绝不会在必需的全量检查名下产生跳过成功；普通提交只运行核心，当前提交缺少全量结果时保持不可合入。若 PR 有冲突，先解决冲突再请求全量。此行为依据 [GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)。
 
 ## 工具与证据
 
@@ -23,7 +23,7 @@ main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main �
 
 每次报告独立保存在 `build/verification/ci-run_id-attempt`，记录 profile、实际命令、工具版本、Git 提交和输入哈希。job summary 校验当前 Git SHA、干净工作区、精确门槛列表、全部 passed 以及 `complete_acceptance` 标志。缺报告、缺工具、超时、部分报告或失败均不能通过。两个 workflow 总是尝试上传证据，artifact 前缀区分 core / full，保留七天。
 
-核心与全量各有独立并发组；新核心运行取消旧核心运行，不会取消准备合入的全量运行。产物与检查针对当次快照，不扩大 Coq 证明范围，也不代替其他目标平台的验收。
+核心与全量各有独立并发组；全量请求与其他标签的过滤事件也分别分组。新核心运行或其他标签事件均不会取消准备合入的全量运行。产物与检查针对当次快照，不扩大 Coq 证明范围，也不代替其他目标平台的验收。
 
 ## 核心 / 全量拆分验收
 
