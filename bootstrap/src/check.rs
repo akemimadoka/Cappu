@@ -726,10 +726,15 @@ impl Checker<'_> {
     ) -> Result<ValueInfo, Diagnostic> {
         if let Some(expected) = expected {
             if !value.ty.fits(expected) {
+                let (mut wanted, mut found) = (expected.to_string(), value.ty.to_string());
+                // Transparent template instances share a name; show the shapes.
+                if wanted == found {
+                    (wanted, found) = (expected.shape(), value.ty.shape());
+                }
                 return Err(Diagnostic::error(
                     "E2001",
                     span,
-                    format!("expected {expected}, found {}", value.ty),
+                    format!("expected {wanted}, found {found}"),
                 ));
             }
         }
@@ -1387,6 +1392,13 @@ impl Checker<'_> {
                 match (op, &value.ty) {
                     (UnaryOp::Not, Ty::Bool) | (UnaryOp::Neg, Ty::Int(IntTy::I32)) => value,
                     (UnaryOp::Cast(kind), Ty::Int(_)) => ValueInfo::new(Ty::Int(*kind)),
+                    (UnaryOp::Cast(kind), other) => {
+                        return Err(Diagnostic::error(
+                            "E2005",
+                            expr.span,
+                            format!("cannot convert {other} to {kind}: 'as' converts only integer values"),
+                        ));
+                    }
                     _ => {
                         return Err(Diagnostic::error(
                             "E2005",
