@@ -26,7 +26,7 @@ def fixtures():
             or data.get("implementation_status") != "active"):
         raise OriginFailure("manifest_error", "invalid source-origin manifest")
     cases = data["cases"]
-    if [case["id"] for case in cases] != [f"C{i}" for i in range(134, 144)]:
+    if [case["id"] for case in cases] != [f"C{i}" for i in range(159, 169)]:
         raise OriginFailure("manifest_error", "missing or duplicate frozen source-origin case")
     for case in cases:
         source = case["source"].encode("utf-8")
