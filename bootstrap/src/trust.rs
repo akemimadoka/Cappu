@@ -1,7 +1,7 @@
 //! Capability primitives (§2.2.1): an `unsafe extern fn` may grant or
 //! discharge only capabilities declared by its own module.
 use crate::{
-    ownership::{leaves, Destination, Step},
+    ownership::{leaves, Destination, Path, Step},
     syntax::{Function, Program, Ty},
     Diagnostic,
 };
@@ -21,27 +21,43 @@ fn conditional(path: &[Step]) -> bool {
 }
 
 /// Capabilities the primitive newly grants or explicitly discharges, counted
-/// per result leaf. A capability on a result leaf is preserved only when one
-/// unconditional input leaf is routed to exactly that leaf and still holds it
-/// afterwards; anything else on that leaf is a new grant. Each input leaf has
-/// at most one destination, so a forwarded capability cannot be duplicated.
+/// per output leaf: each result leaf, and each leaf written back into an
+/// exclusive storage parameter. A capability on an output leaf is preserved
+/// only when one unconditional input leaf is routed to exactly that leaf and
+/// still holds it afterwards; anything else on that leaf is a new grant. Each
+/// input leaf has at most one destination, so a forwarded capability cannot
+/// be duplicated between the result and a storage slot.
 fn changed(function: &Function) -> Result<BTreeSet<String>, Diagnostic> {
-    let mut outputs = Vec::new();
-    leaves(
-        &function.result,
-        &mut Vec::new(),
-        &mut outputs,
-        function.span,
-    )?;
+    let mut outputs: Vec<(Option<usize>, Path, Ty)> = Vec::new();
+    let mut found = Vec::new();
+    leaves(&function.result, &mut Vec::new(), &mut found, function.span)?;
+    outputs.extend(found.into_iter().map(|(path, ty)| (None, path, ty)));
+    for &param in &function.storage_params {
+        let Ty::MutRef(inner) = &function.params[param].ty else {
+            continue;
+        };
+        let mut found = Vec::new();
+        leaves(inner, &mut Vec::new(), &mut found, function.span)?;
+        outputs.extend(found.into_iter().map(|(path, ty)| (Some(param), path, ty)));
+    }
     let mut changed = BTreeSet::new();
-    for (path, ty) in &outputs {
+    for (slot, path, ty) in &outputs {
         let Ty::Resource(_, caps) = ty else {
             continue;
         };
         let mut preserved = BTreeSet::new();
         for leaf in &function.contract {
-            let reaches =
-                matches!(&leaf.output, Some(Destination::Return(target)) if target == path);
+            let reaches = match (&leaf.output, slot) {
+                (Some(Destination::Return(target)), None) => target == path,
+                (
+                    Some(Destination::Storage {
+                        param,
+                        path: target,
+                    }),
+                    Some(slot),
+                ) => param == slot && target == path,
+                _ => false,
+            };
             if reaches && !conditional(&leaf.path) {
                 preserved.extend(leaf.capabilities().difference(&leaf.consumed).cloned());
             }
