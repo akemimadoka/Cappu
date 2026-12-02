@@ -796,8 +796,7 @@ impl Emitter<'_> {
                         let binding = operand_kind.binding_type(*member);
                         let binding_ty = self.types.name(&binding);
                         self.line(format!(
-                            "{binding_ty} v{local} = &({name}.f{}.f{member});
-(void)v{local};",
+                            "{binding_ty} v{local} = &({name}.f{}.f{member});\n(void)v{local};",
                             rule.payload
                         ));
                     }
