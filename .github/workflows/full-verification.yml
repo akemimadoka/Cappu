@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cappu-full-${{ github.event.pull_request.number || github.ref }}
+  group: cappu-full-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name == 'full-verification' && 'requested' || 'filter' }}
   cancel-in-progress: true
 
 env:
