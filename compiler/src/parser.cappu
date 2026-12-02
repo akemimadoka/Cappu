@@ -457,7 +457,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> O
                 },
                 None => { return None; },
             }
-        } else if identifier(source, token) && symbol(source, peek(tokens, p.at + 1), 61) {
+        } else if word == 0 && identifier(source, token) && symbol(source, peek(tokens, p.at + 1), 61) {
             p.at = p.at + 2;
             match parse_expression(&mut *p, source, tokens) {
                 Some(value) => {
