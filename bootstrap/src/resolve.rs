@@ -95,6 +95,7 @@ struct Resolver<'a> {
     generics: &'a [GenericParam],
     functions: &'a BTreeMap<String, usize>,
     type_parameter_counts: &'a [usize],
+    trusted: &'a [bool],
     types: &'a BTreeMap<String, DeclKind>,
     aliases: &'a records::Aliases,
     scopes: Vec<BTreeMap<String, usize>>,
@@ -165,7 +166,12 @@ impl Resolver<'_> {
                 })?;
                 expr.kind = ExprKind::Read { local, copy: None };
             }
-            ExprKind::CallName { name, types, args } => {
+            ExprKind::CallName {
+                name,
+                types,
+                args,
+                in_unsafe,
+            } => {
                 for ty in types.iter_mut() {
                     self.prepare_ty(ty, expr.span)?;
                 }
@@ -276,6 +282,13 @@ impl Resolver<'_> {
                 let function = *self.functions.get(name).ok_or_else(|| {
                     Diagnostic::error("E1002", expr.span, format!("unknown function '{name}'"))
                 })?;
+                if self.trusted[function] && !*in_unsafe {
+                    return Err(Diagnostic::error(
+                        "E1014",
+                        expr.span,
+                        format!("calling capability primitive '{name}' requires an unsafe block"),
+                    ));
+                }
                 if !types.is_empty() && types.len() != self.type_parameter_counts[function] {
                     return Err(Diagnostic::error(
                         "E2012",
@@ -531,6 +544,7 @@ fn resolve_inner(
     let mut graph = Vec::new();
     let type_parameter_counts: Vec<_> =
         program.functions.iter().map(|f| f.generics.len()).collect();
+    let trusted: Vec<_> = program.functions.iter().map(|f| f.trusted).collect();
     for function in program.functions.iter_mut() {
         let mut local_aliases = aliases.clone();
         for p in &function.generics {
@@ -541,6 +555,7 @@ fn resolve_inner(
             generics: &function.generics,
             functions: &functions,
             type_parameter_counts: &type_parameter_counts,
+            trusted: &trusted,
             types: &types,
             aliases: &local_aliases,
             scopes: vec![BTreeMap::new()],

@@ -1,0 +1,3 @@
+[modules]
+main = "main.cappu"
+protocol = "protocol.cappu"

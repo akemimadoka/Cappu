@@ -347,6 +347,8 @@ pub struct GenericParam {
 #[derive(Clone, Debug)]
 pub struct Function {
     pub public: bool,
+    /// An `unsafe extern fn` capability primitive (§2.2.1).
+    pub trusted: bool,
     pub destructor: Option<String>,
     pub generics: Vec<GenericParam>,
     pub name: String,
@@ -592,6 +594,8 @@ pub enum ExprKind {
         name: String,
         types: Vec<Ty>,
         args: Vec<Expr>,
+        /// Lexically inside an `unsafe { ... }` block.
+        in_unsafe: bool,
     },
     Call {
         function: usize,
@@ -722,6 +726,7 @@ struct Parser {
     at: usize,
     depth: usize,
     record_literals: bool,
+    in_unsafe: bool,
 }
 
 impl Parser {
@@ -1132,6 +1137,14 @@ impl Parser {
                 }
             }
             StmtKind::Match { value, arms }
+        } else if self.is("unsafe")
+            && self.tokens.get(self.at + 1).map(|t| t.text.as_str()) == Some("{")
+        {
+            self.at += 1;
+            let outer = std::mem::replace(&mut self.in_unsafe, true);
+            let body = self.block();
+            self.in_unsafe = outer;
+            StmtKind::Block(body?)
         } else if self.is("{") {
             StmtKind::Block(self.block()?)
         } else {
@@ -1539,7 +1552,12 @@ impl Parser {
             }
             self.expect(")")?;
             self.record_literals = previous;
-            Ok(ExprKind::CallName { name, types, args })
+            Ok(ExprKind::CallName {
+                name,
+                types,
+                args,
+                in_unsafe: self.in_unsafe,
+            })
         } else {
             Ok(ExprKind::Name(name))
         }
@@ -1808,6 +1826,11 @@ impl Parser {
                 continue;
             }
             let public = self.project && self.take("pub");
+            let trusted = self.is("unsafe")
+                && self.tokens.get(self.at + 1).map(|t| t.text.as_str()) == Some("extern");
+            if trusted {
+                self.at += 1;
+            }
             if self.is("struct") || self.is("union") {
                 let kind = if self.take("union") {
                     DeclKind::Union
@@ -1911,6 +1934,7 @@ impl Parser {
                     let function = program.functions.len();
                     program.functions.push(Function {
                         public: false,
+                        trusted: false,
                         destructor: Some(name.clone()),
                         generics: effective,
                         name: format!("$drop{}{}", "$", name),
@@ -1966,11 +1990,10 @@ impl Parser {
                 ));
             }
             let external = self.take("extern");
-            if self.project && external {
-                return Err(Diagnostic::unsupported(
-                    span,
-                    "project extern declarations require the module trust interface",
-                ));
+            if trusted && !external {
+                return Err(
+                    self.syntax("'unsafe' at item level must introduce an extern primitive")
+                );
             }
             self.expect("fn")?;
             let name = self.name()?;
@@ -2073,8 +2096,34 @@ impl Parser {
             } else {
                 Some(self.block()?)
             };
+            if external {
+                let changes_capability =
+                    result.has_linear() || params.iter().any(|param| !param.consumed.is_empty());
+                if trusted && public {
+                    return Err(Diagnostic::error(
+                        "E1013",
+                        span,
+                        "a capability primitive stays private to its defining module",
+                    ));
+                }
+                if self.project && !trusted {
+                    return Err(if changes_capability {
+                        Diagnostic::error(
+                            "E1013",
+                            span,
+                            "only an 'unsafe extern fn' primitive can establish or discharge a capability",
+                        )
+                    } else {
+                        Diagnostic::unsupported(
+                            span,
+                            "project extern declarations without capability changes need a later FFI interface",
+                        )
+                    });
+                }
+            }
             program.functions.push(Function {
                 public,
+                trusted,
                 destructor: None,
                 generics,
                 name,
@@ -2120,6 +2169,7 @@ fn parse_with_scope(
         at: 0,
         depth: 0,
         record_literals: true,
+        in_unsafe: false,
     };
     let program = parser.program()?;
     *next_parameter = parser.next_parameter;

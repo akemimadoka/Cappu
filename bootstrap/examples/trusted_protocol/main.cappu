@@ -1,0 +1,14 @@
+import root::protocol as api;
+
+// Clients hold and hand back tickets only through checked wrappers.
+fn keep(ticket: api::Ticket +api::Live) -> api::Ticket +api::Live {
+    return ticket;
+}
+
+fn main() -> u32 {
+    let first = api::issue();
+    let second = keep(api::issue());
+    api::release(second);
+    api::release(first);
+    return 42;
+}
