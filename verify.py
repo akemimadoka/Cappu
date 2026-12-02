@@ -248,6 +248,12 @@ def _run_analysis_scale(ctx):
     ctx.report["f0_scale"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
 
 
+def _run_expression_origins(ctx):
+    module = importlib.import_module("compiler.verify_origins")
+    ctx.report["f0_origins_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_origins"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -354,6 +360,11 @@ GATES = (
         "f0_driver",
         fixture_component="parser",
         description="F0 Cappu standalone file driver acceptance",
+    ),
+    Gate(
+        name="f0-origins", run=_run_expression_origins,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Expression-origin metadata and runtime trap reference in VM and native execution",
     ),
     _command_gate(
         "coq-projection",
