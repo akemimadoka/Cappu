@@ -494,6 +494,49 @@ Definition active_cleanup_action (dtors : list (nat * bool)) (obj : tagged_obj)
       end
   end.
 
+(** Checked entry point: absence of an active member's action is an error,
+    distinct from the empty schedule for moved-out storage. The legacy
+    selector above is only an observation under a known-present table item. *)
+Definition checked_active_cleanup (dtors : list (nat * bool)) (obj : tagged_obj)
+  : option (list (nat * bool)) :=
+  match tobj_cell obj with
+  | GUUninit => Some []
+  | GUActive idx _ => option_map (fun act => [act]) (nth_error dtors idx)
+  end.
+
+Theorem checked_moved_out_skips_cleanup dtors id ver tag :
+  checked_active_cleanup dtors (TaggedObj id ver tag GUUninit) = Some [].
+Proof. reflexivity. Qed.
+
+Theorem checked_cleanup_missing_item_rejected dtors obj idx w :
+  tobj_cell obj = GUActive idx w ->
+  nth_error dtors idx = None ->
+  checked_active_cleanup dtors obj = None.
+Proof.
+  unfold checked_active_cleanup. intros -> ->; reflexivity.
+Qed.
+
+Theorem checked_cleanup_active_has_action dtors obj idx w actions :
+  tobj_cell obj = GUActive idx w ->
+  checked_active_cleanup dtors obj = Some actions ->
+  exists act, nth_error dtors idx = Some act /\ actions = [act].
+Proof.
+  unfold checked_active_cleanup. intros -> H.
+  destruct (nth_error dtors idx) as [act |] eqn:Hact; cbn in H;
+    [inversion H; subst; exists act; auto | discriminate].
+Qed.
+
+Theorem checked_cleanup_agrees_with_selector dtors obj actions :
+  checked_active_cleanup dtors obj = Some actions ->
+  active_cleanup_action dtors obj = actions.
+Proof.
+  unfold checked_active_cleanup, active_cleanup_action.
+  destruct (tobj_cell obj) as [| idx w]; cbn.
+  - intro H; inversion H; reflexivity.
+  - destruct (nth_error dtors idx); cbn; intro H;
+      [inversion H; reflexivity | discriminate].
+Qed.
+
 Theorem moved_out_member_skips_cleanup dtors id ver tag :
   active_cleanup_action dtors (TaggedObj id ver tag GUUninit) = [].
 Proof. reflexivity. Qed.
@@ -584,6 +627,7 @@ Definition check_match_arms (shape : union_shape) (candidates : list nat)
                             (arms : match_arms) : bool :=
   forallb
     (fun idx =>
+       (idx <? length shape) &&
        if nat_mem idx (ma_covered arms) then true
        else
          ma_has_wildcard arms &&
@@ -592,6 +636,27 @@ Definition check_match_arms (shape : union_shape) (candidates : list nat)
          | None => false
          end)
     candidates.
+
+Theorem checked_match_candidates_in_bounds shape candidates arms :
+  check_match_arms shape candidates arms = true ->
+  Forall (fun idx => idx < length shape) candidates.
+Proof.
+  unfold check_match_arms. rewrite forallb_forall.
+  intro H. apply Forall_forall. intros idx Hin.
+  specialize (H idx Hin). apply andb_true_iff in H as [Hbound _].
+  apply Nat.ltb_lt; exact Hbound.
+Qed.
+
+Theorem match_out_of_bounds_candidate_rejected shape candidates arms idx :
+  In idx candidates ->
+  length shape <= idx ->
+  check_match_arms shape candidates arms = false.
+Proof.
+  intros Hin Hbound.
+  destruct (check_match_arms shape candidates arms) eqn:Hcheck; [| reflexivity].
+  apply checked_match_candidates_in_bounds in Hcheck.
+  rewrite Forall_forall in Hcheck. specialize (Hcheck idx Hin). lia.
+Qed.
 
 Theorem match_missing_candidate_rejected shape candidates arms idx :
   In idx candidates ->
@@ -604,6 +669,7 @@ Proof.
   destruct (forallb _ candidates) eqn:Hfa; [| reflexivity].
   rewrite forallb_forall in Hfa.
   specialize (Hfa idx Hin).
+  apply andb_true_iff in Hfa as [_ Hfa].
   rewrite Hnot, Hnowild in Hfa; discriminate.
 Qed.
 
@@ -619,6 +685,7 @@ Proof.
   destruct (forallb _ candidates) eqn:Hfa; [| reflexivity].
   rewrite forallb_forall in Hfa.
   specialize (Hfa idx Hin).
+  apply andb_true_iff in Hfa as [_ Hfa].
   rewrite Hnot, Hty, Hnd, Bool.andb_false_r in Hfa; discriminate.
 Qed.
 
@@ -751,6 +818,24 @@ Example reg_l87_ensures_case :
 Proof. repeat split; reflexivity. Qed.
 
 Print Assumptions union_read_sound.
+Example reg_invalid_covered_candidate_rejected :
+  check_match_arms [] [0] (MatchArms [0] false) = false.
+Proof. reflexivity. Qed.
+
+Example reg_active_missing_cleanup_rejected :
+  checked_active_cleanup [] (TaggedObj 0 0 0 (GUActive 0 VUnit)) = None.
+Proof. reflexivity. Qed.
+
+Example reg_checked_active_cleanup_selected :
+  checked_active_cleanup [(7, false)] (TaggedObj 0 0 0 (GUActive 0 VUnit)) =
+    Some [(7, false)].
+Proof. reflexivity. Qed.
+
+Print Assumptions checked_match_candidates_in_bounds.
+Print Assumptions match_out_of_bounds_candidate_rejected.
+Print Assumptions checked_cleanup_missing_item_rejected.
+Print Assumptions checked_cleanup_active_has_action.
+Print Assumptions checked_cleanup_agrees_with_selector.
 Print Assumptions union_take_sound.
 Print Assumptions union_switch_sound.
 Print Assumptions valid_tag_obs_proves_active_member.
