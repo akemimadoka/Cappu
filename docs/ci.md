@@ -5,17 +5,19 @@
 | 场景 | 入口 | 检查名 |
 | --- | --- | --- |
 | main push、PR 创建 / 更新 / 重开 / 转为可审阅、手动核心检查 | [核心 workflow](../.github/workflows/verification.yml)：`python verify.py` | `Core verification (Ubuntu 24.04)` |
-| PR 加上 `full-verification` 标签 | [全量 workflow](../.github/workflows/full-verification.yml)：`python verify.py --full` | `Full verification (Ubuntu 24.04)` |
+| PR 转为 Ready for review | [全量 workflow](../.github/workflows/full-verification.yml)：`python verify.py --full` | `Full verification (Ubuntu 24.04)` |
 
 ## 合入门槛
 
-1. 将分支 rebase 到最新 main，完成核心及本次改动的专项检查，提交并开 PR。无需先跑全量。
-2. 准备合入时加上 `full-verification` 标签。已带该标签时，先移除再重新添加即可请求新运行。
-3. 当前提交的核心与全量检查均通过后合入。推入新提交不会自动重跑全量，但旧提交的通过结果不能用于新提交；重新请求全量即可。main 前进后须更新分支并重新验证。
+1. 将分支 rebase 到最新 main，完成核心及本次改动的专项检查，提交并开 draft PR。无需先跑全量。
+2. 准备合入时将 PR 从 draft 转为 **Ready for review**，请求全量验收。已为 ready 的 PR 先转回 draft，再转 ready 即可请求新运行；网页按钮或 `gh pr ready <PR> --undo` / `gh pr ready <PR>` 均可。
+3. 当前提交的核心与全量检查均通过后合入。推入新提交不会自动重跑全量，但旧提交的通过结果不能用于新提交；重新切换 draft → ready 请求全量即可。main 前进后须更新分支并重新验证。
 
 main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main 保持最新，并对管理员同样生效。核心检查通过仅表示核心通过。工作流以 PR 事件验证测试合并提交；手动核心运行只用于排查，不用于替代 PR 合入检查。
 
-全量只监听 PR 的 `labeled` 事件。其他标签只产生非必需的跳过项（GitHub 可能显示名称表达式原文），绝不会在必需的全量检查名下产生跳过成功；普通提交只运行核心，当前提交缺少全量结果时保持不可合入。若 PR 有冲突，先解决冲突再请求全量。此行为依据 [GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)。
+全量只监听 PR 的 `ready_for_review` 事件，任务名称固定且没有 job 级条件跳过。普通提交与标签事件均不会启动全量 workflow，也不会在必需检查名下产生跳过成功。新提交没有全量结果时保持不可合入；重新 ready 后对当前提交验证。若 PR 有冲突，先解决冲突再请求全量。[GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)说明了条件跳过与当前提交检查的限制。
+
+曾实测按标签触发、动态命名过滤任务的方案：完整任务通过后，后续过滤运行仍使保护规则将全量判为 expected（API 合入被拒绝），因此当前方案直接在 workflow 事件层隔离请求，保留固定检查名。完整验收报告不替代 GitHub 合入门槛的实际验证。
 
 ## 工具与证据
 
@@ -23,7 +25,7 @@ main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main �
 
 每次报告独立保存在 `build/verification/ci-run_id-attempt`，记录 profile、实际命令、工具版本、Git 提交和输入哈希。job summary 校验当前 Git SHA、干净工作区、精确门槛列表、全部 passed 以及 `complete_acceptance` 标志。缺报告、缺工具、超时、部分报告或失败均不能通过。两个 workflow 总是尝试上传证据，artifact 前缀区分 core / full，保留七天。
 
-核心与全量各有独立并发组；全量请求与其他标签的过滤事件也分别分组。新核心运行或其他标签事件均不会取消准备合入的全量运行。产物与检查针对当次快照，不扩大 Coq 证明范围，也不代替其他目标平台的验收。
+核心与全量各有独立并发组。新核心运行不会取消准备合入的全量运行，标签事件不触发全量 workflow。产物与检查针对当次快照，不扩大 Coq 证明范围，也不代替其他目标平台的验收。
 
 ## 核心 / 全量拆分验收
 
