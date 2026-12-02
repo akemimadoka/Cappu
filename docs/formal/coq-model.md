@@ -23,7 +23,7 @@
 | Core-Cap 扩展核心 | [CoreExamples.v](../../formal/coq/theories/CoreExamples.v) | 硬件非确定性轨迹驱动器 `mdrive` 及覆盖 P1–P3 与 L1/L6/L8/L10/L14/L16/L17/L21/L22/L28/L30 的正反例及 L29 的具体类型分类 |
 | 异步设备状态 | [CoreDMA.v](../../formal/coq/theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
 | 修复回归 | [CoreRegression.v](../../formal/coq/theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
-| L21 可观察点 | [CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) | `guard_flow` 可观察点存储不变量 `guards_val_ok`、容器重建定型、各控制流与原子操作保持定理，以及 L21 必要性与源身份边界分离定理 |
+| L21 可观察点 | [CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) | `guard_flow` 可观察点存储不变量 `guards_val_ok`、容器重建定型、局部原子操作及部分入口 / 分支引理，以及 L21 必要性与源身份边界分离定理 |
 | R06 源码调用 | [CallContracts.v](../../formal/coq/theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
 | R06 聚合路由 | [CallAggregateContracts.v](../../formal/coq/theories/CallAggregateContracts.v) | 多叶聚合 struct 与 `Option<T>` 可选载荷的叶级路由摘要判定（`check_agg_signature_spec`）与多叶多重集守恒定理（`agg_contract_conservation`） |
 | R09 表示关系 | [OptionRepresentation.v](../../formal/coq/theories/OptionRepresentation.v) | 逻辑 `TAbsent`/`TPresent`/`TOptional` 与 §2.6 显式 `tag: u8` 加裸 `union { none: void, some: T }` 的双射、谓词 / 汇合等价、分支模拟、六维资源守恒等价与 L40 布局对应 |
@@ -394,8 +394,8 @@ R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核�
 [UnionVariantRules.v](../../formal/coq/theories/UnionVariantRules.v) 在 `OptionRepresentation` 之上机械化 §2.5–§2.6 的一般多成员裸 union 与显式标签变体规则，覆盖 L35–L40 与 L84–L87，全部定理无公理闭合并通过 `coqchk -o` 审计：
 
 - **L35–L37（活跃成员读、线性切换与重叠借用锁）**：`union_read_sound` / `union_read_wrong_member_rejected` 证明读取要求静态活跃成员相等；`union_take_sound` 证明移出后留下未初始化态 `GUUninit`；`union_switch_sound` / `union_switch_rejects_live_borrow` / `union_switch_rejects_linear_active_member` 证明切换必须无活借用且旧活跃成员满足 `droppable`（零线性义务）。
-- **L38（带版本号有限标签不变量）**：`valid_tag_obs_proves_active_member` 证明对象身份与版本号一致的有效标签观察唯一确定活跃成员；`replace_invalidates_stale_tag_obs` 与 `foreign_obj_tag_obs_rejected` 证明整值替换递增版本号使旧标签观察失效，且跨对象标签不可复用。
+- **L38（带版本号有限标签不变量）**：`valid_tag_obs_proves_active_member` 在封闭标签不变量、身份 / 版本检查以及显式的“观察标签等于当前标签”前提下，证明标签唯一确定活跃成员；身份 / 版本相等本身不推出该标签等式。`replace_invalidates_stale_tag_obs` 与 `foreign_obj_tag_obs_rejected` 证明抽象整值替换递增版本号使旧标签观察失效，且跨对象观察检查拒绝复用。尚未给出源码中读取、别名更新与版本追踪之间的完整模拟。
 - **L39–L40（成员选择与一般布局）**：`select_by_name` / `select_by_index` / `duplicate_type_selection_ambiguous` 区分具名 / 索引选择与重复类型的歧义拒绝；`union_n_layout_invariants` / `tagged_variant_layout_invariants` 证明一般 $n$ 成员 union 与显式标签变体的偏移、对齐与总大小不变量。
 - **L84–L87（清理与 Trap、条件归宿、公开匹配与返回成员契约）**：`moved_out_member_skips_cleanup`、`inactive_member_never_cleaned`、`cleanup_trap_aborts_remaining` 机械化按活跃成员清理与 Trap 中止；`cond_routes_valid_spec` 核对跨分支原线性身份一致归宿；`pub_match_table_valid`、`match_missing_candidate_rejected`、`match_wildcard_rejects_linear_payload` 机械化公开匹配双射、穷尽性与通配臂不得丢弃线性载荷；`ensures_case_sound` 与 `l87_ensures_none_droppable_and_single_arm` 核对 `ensures case C` 及其对 `Option<Ticket +Live>` 的单臂 / 可丢弃传播。
 
-**证明边界**：本模块在 Core-Cap 值与类型语义之上给出静态规则与抽象操作语义的机械化定理及正反例回归，不替代 Rust 前端导出器或 C11 后端翻译的端到端模拟证明。
+**证明边界**：本模块在 Core-Cap 值与类型语义之上给出静态规则与抽象操作语义的机械化定理及正反例回归，不替代 Rust 前端导出器或 C11 后端翻译的端到端模拟证明。`exec_union_read` 是纯观察函数，不能把其返回值当作额外的线性所有权；模型中的按值移出使用留下未初始化态的 `exec_union_take`。布局定理针对自然数布局公式，尚未建立目标 ABI 的合法对齐集合及实际成员布局的兼容性对应。
