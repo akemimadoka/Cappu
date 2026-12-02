@@ -382,7 +382,7 @@ R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核�
 [CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) 为 `CoreTyping.v` 中的 `guard_flow` / `storage_checked` 建立了可观察点语义与边界分离定理，全部定理无公理闭合并通过 `coqchk -o` 审计：
 
 - **可观察点存储不变量与容器重建**：`guards_fit_implies_val_ok` 证明当 `ctx_matches ga rho h vs g` 且 `guards_fit g gs = true` 时，每个受保护槽位 `Some req` 在运行时均满足 `val_has_type ga rho h v req`；`observable_vec_reconstruct_typed` 证明在 `SWithElemMut` 的任意中间可观察点将受保护元素放回 `KEndElemMut before after` 重建的 `VVec (before ++ v_elem :: after)` 恒满足 `TVec elem false`。
-- **原子操作与结构控制流保持**：`guard_flow_op_observable_sound`、`elem_mut_entry_observable_sound`、`vec_pop_runtime_branches_observable_sound`（利用非空运行态强制 `ke = false`，无需对嵌套向量加额外假设）与 `match_res_observable_sound`（基于非挂起不变量 `guards_no_pending`）证明各可观察点保持 `guards_val_ok`、非挂起不变量与受保护槽位计数。
+- **原子操作及部分入口 / 分支边界**：`guard_flow_op_observable_sound` 在已给定操作后 `ctx_matches` 的前提下，把静态槽位检查连接到运行值不变量，同时保持非挂起约束与受保护槽位计数；它不自行推出操作后上下文类型正确。`elem_mut_entry_observable_sound`、`vec_pop_runtime_branches_observable_sound`（利用非空运行态强制 `ke = false`，无需对嵌套向量加额外假设）与 `match_res_observable_sound`（基于非挂起不变量 `guards_no_pending`）各自证明声明前提下的局部边界，不构成所有语句的完整多步保持性证明。
 - **必要性与 R10 / B5 放宽判据**：`l21_write_payload_violates_observable_storage` 与 `l21_abort_pkt_violates_observable_storage` 证明在 `SWithElemMut` 内执行 `OpWritePayload` 摘除印章或 `OpAbortPkt` 核销活票会立即破坏可观察点存储类型不变量；`l21_same_type_swap_separates_type_obs_from_identity` 进一步证明以同类型另一张活票替换仍满足纯类型级可观察不变量，而 `guard_op` 拒绝 `OpDrop`/`OpVecPush` 源于其同时强制了源身份保持——为 R10 / B5 的受控整值替换与动态容器协议提供明确的语义边界。
 
 **证明边界**：上述定理在 Core-Cap 值、上下文与单步/入口边界上建立了可观察点存储类型安全与边界分离；将 `guard_flow` 完整嵌入 `CoreSafety.v` 的多步续体归纳（`typed_k`）以及源码前端 / C11 的端到端对应仍列在后续范围。
