@@ -9,7 +9,8 @@ pub struct Signature { name: lex::Token, parameters: parser::Range, result_type:
 // Binding kinds: parameter=1, function=2, boolean literal=3, local=4.
 // A local binding's index is the statement index of its `let`.
 pub struct Binding { expression: usize, function: usize, token: lex::Token, kind: u8, index: usize }
-// An assignment statement and the parameter (kind 1) or local (kind 4) it writes.
+// An assignment statement and the mutable local (kind 4) it writes; writes to
+// parameters, immutable locals and functions are rejected with code 9.
 pub struct Target { statement: usize, kind: u8, index: usize }
 struct Local { name: lex::Token, statement: usize, mutable: bool }
 struct Failure { code: u8, byte_offset: usize }

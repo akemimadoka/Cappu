@@ -691,6 +691,115 @@
         "diagnostic": "expected_token",
         "byte_offset": 27
       }
+    },
+    {
+      "id": "C254",
+      "component": "parser",
+      "source": "fn main() { else = 1; }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 12
+      }
+    },
+    {
+      "id": "C255",
+      "component": "parser",
+      "source": "fn main() { mut = 1; }",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 12
+      }
+    },
+    {
+      "id": "C256",
+      "component": "parser",
+      "source": "fn f(a: i32) -> i32 { if a < 0 { return 0; } else if a == 0 { return 1; } else if a == 1 { return 2; } else { return 3; } return 4; }",
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "a",
+                "type": "i32"
+              }
+            ],
+            "result": "i32",
+            "body": [
+              {
+                "if": {
+                  "binary": "<",
+                  "left": {
+                    "name": "a"
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "then": [
+                  {
+                    "return": {
+                      "integer": 0
+                    }
+                  }
+                ],
+                "else": [
+                  {
+                    "if": {
+                      "binary": "==",
+                      "left": {
+                        "name": "a"
+                      },
+                      "right": {
+                        "integer": 0
+                      }
+                    },
+                    "then": [
+                      {
+                        "return": {
+                          "integer": 1
+                        }
+                      }
+                    ],
+                    "else": [
+                      {
+                        "if": {
+                          "binary": "==",
+                          "left": {
+                            "name": "a"
+                          },
+                          "right": {
+                            "integer": 1
+                          }
+                        },
+                        "then": [
+                          {
+                            "return": {
+                              "integer": 2
+                            }
+                          }
+                        ],
+                        "else": [
+                          {
+                            "return": {
+                              "integer": 3
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "return": {
+                  "integer": 4
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
