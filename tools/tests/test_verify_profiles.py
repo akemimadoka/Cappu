@@ -16,7 +16,7 @@ class ProfileTests(unittest.TestCase):
     def test_core_needs_only_rust_and_excludes_native_and_coq(self):
         selected = verify.profile_gates("core")
         self.assertEqual([g.name for g in selected], [
-            "verifier-core", "docs-check", "rust-format", "rust-clippy", "rust-core-tests",
+            "verifier-core", "docs-check", "compiler-tests", "rust-format", "rust-clippy", "rust-core-tests",
         ])
         self.assertEqual(verify.required_tools(selected, "missing-cc"), ["cargo", "rustc"])
         self.assertTrue(set(g.name for g in selected) < set(g.name for g in verify.profile_gates("full")))
@@ -134,7 +134,7 @@ class ScopedFullTests(unittest.TestCase):
             with self.subTest(pure_docs=pure_docs):
                 self.assertTrue(verify.docs_only(pure_docs))
                 to_run, skipped = verify.plan(verify.GATES, pure_docs)
-                self.assertEqual([g.name for g in to_run], ["verifier-core", "docs-check"])
+                self.assertEqual([g.name for g in to_run], ["verifier-core", "docs-check", "compiler-tests"])
                 self.assertEqual(verify.required_tools(to_run, "gcc"), [])
                 self.assertTrue(all(g.tools for g in skipped))
         for non_docs in [
@@ -212,7 +212,7 @@ class ScopedFullTests(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             self.assertEqual(verify.main(["--full", "--changed-since", "main", "--plan"]), 0)
         plan = json.loads(out.getvalue())
-        self.assertEqual(plan["run"], ["verifier-core", "docs-check"])
+        self.assertEqual(plan["run"], ["verifier-core", "docs-check", "compiler-tests"])
         self.assertEqual(plan["tools"], [])
         out = io.StringIO()
         with patch("verify.changed_since", return_value=(["compiler/src/parser.cappu"], None)), \

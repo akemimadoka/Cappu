@@ -1,6 +1,6 @@
 # A0 分析算法与规模回归
 
-状态：实现已接入 B 车道 [PR #4](https://github.com/akemimadoka/Cappu/pull/4) 的真实 Copy 索引写入，10 项规模验收和现有 13 项全量门槛已通过，A0 PR 仍待收口，见 [A0 #2](https://github.com/akemimadoka/Cappu/issues/2)。C0 的门槛注册表及 fixture 拆分按协作计划先合并；规模清单位于独立子目录，与 C0 的顶层组件清单分离。
+状态：并查集约束求解和拓扑排序已实现；B 的 Copy 索引写入与 C0 注册表已在主线。规模清单位于独立子目录，`f0-analysis-scale` 已接入全量注册表；普通核心只运行编译器验收控制，不编译规模本机驱动。合入状态见 [A0 PR #6](https://github.com/akemimadoka/Cappu/pull/6) 和 [A0 #2](https://github.com/akemimadoka/Cappu/issues/2)。
 
 本单元处理第五次复核的 [R3-F14 及 R3-F13 排序部分](../reviews/project-review-r3.md#十第五次复核bb4880ff9251a3)，保持 [B02](f0-typed-ir.md) 的基础类型规则、公开接口、原索引及诊断格式。保留字表的表示不属于本单元。
 
@@ -63,7 +63,7 @@ B 接口到位前的隔离副本以适配函数通过了 47 个类型 / IR 和 5
 
 B 原语另在 PR #4 的干净克隆 082de23 上执行了 `cargo test --offline --test vector_set_copy`，4 项全部通过，涵盖真实 C11、越界源位置和分配预算 / 事件。该复验不代替 A0 全量验收。
 
-原规模工具提交 471f446 在叠加 PR #4 时变基为 9f09402；规模清单与 C0 加载器的隔离修正为 cf9258f。算法已通过现有完整验收；默认全量入口仍为现有 13 项，规模场景目前单独执行，接入 C0 注册表后须成为必选门槛。
+原规模工具提交 471f446 在叠加 PR #4 时变基为 9f09402；规模清单与 C0 加载器的隔离修正为 cf9258f。算法已通过当时的 13 项完整验收；当前注册表另将规模场景列为合入前必选门槛。可运行 `python tools/quick_check.py --gate f0-analysis-scale` 执行本次 release 构建与规模专项，或用原有独立命令指定编译器。独立 / 快检报告均明确 `complete_acceptance: false`，不是全量通过。
 
 ## 完整验收与审阅记录
 
@@ -73,4 +73,4 @@ B 原语另在 PR #4 的干净克隆 082de23 上执行了 `cargo test --offline 
 
 根报告 SHA-256 为 6f864ddd9a76be9084167a8bf6aa291ad6bb33d07f5697d409a5126459617053，规模报告为 3028cb53af8215c75a4e6ce7c8161f50e4fdd320e416355fbcb649e88eca7f6e，两者使用的真实 stage 0 编译器均为 832dc594f5ec6f86c8f3ad34d37148a2cd603a0922e83b8e0df9f1ec90598e82。验收后仅补本文与 workplan 的状态 / 证据；代码、清单和规范未变。
 
-C0 的 e1f9fb5 另在干净克隆通过了 28 项验收设施测试，实际快检正确保持 complete_acceptance=false；拆分后的 133 个原始 case 与此前逐项相等。该独立复验不表示 C0 已合入 main；规模门槛注册须在其可用后经 C 车道复审接通。
+C0 的 e1f9fb5 另在干净克隆通过了 28 项验收设施测试，实际快检正确保持 complete_acceptance=false；拆分后的 133 个原始 case 与此前逐项相等。上述为合入前的独立复验记录；C0 后由 PR #22 合入 main，本次规模注册及 scoped 报告修订已在 PR #6 请求 C 车道复审。旧报告仍只说明其当时快照，最终合入需要当前提交的全量验收。
