@@ -1,0 +1,105 @@
+name: Cappu full verification
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cappu-full-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: nightly-2026-11-20
+  OCAML_VERSION: '4.14.2'
+  COQ_VERSION: '8.20.1'
+  COQ_SWITCH: cappu-ci
+  OPAMJOBS: '2'
+  CC: gcc
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  verify:
+    # An unrelated label must not create a skipped SUCCESS under the required name.
+    name: ${{ github.event.label.name == 'full-verification' && 'Full verification (Ubuntu 24.04)' || 'Full request filter' }}
+    if: github.event.label.name == 'full-verification'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Locate tool storage outside the source snapshot
+        run: echo "OPAMROOT=$RUNNER_TEMP/cappu-opam" >> "$GITHUB_ENV"
+
+      - name: Restore Coq toolchain
+        id: coq-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ${{ env.OPAMROOT }}
+          key: coq-ubuntu24-${{ runner.arch }}-ocaml-${{ env.OCAML_VERSION }}-coq-${{ env.COQ_VERSION }}-v1
+
+      - name: Install system build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential opam m4 pkg-config libgmp-dev
+          python3 --version
+          gcc --version
+
+      - name: Install the verified Rust snapshot
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
+          rustc --version
+          cargo --version
+
+      - name: Install and check Coq
+        id: coq
+        run: |
+          if [[ ! -f "$OPAMROOT/config" ]]; then
+            opam init --bare --no-setup --disable-sandboxing --yes
+          fi
+          if ! opam switch list --short | grep -Fxq "$COQ_SWITCH"; then
+            opam switch create "$COQ_SWITCH" "ocaml-base-compiler.$OCAML_VERSION" --yes
+          fi
+          opam install --switch="$COQ_SWITCH" "coq.$COQ_VERSION" --yes
+          opam exec --switch="$COQ_SWITCH" -- coqc --version | tee "$RUNNER_TEMP/coq-version.txt"
+          grep -F "version $COQ_VERSION" "$RUNNER_TEMP/coq-version.txt"
+          actual_ocaml=$(opam exec --switch="$COQ_SWITCH" -- ocamlc -version)
+          test "$actual_ocaml" = "$OCAML_VERSION"
+
+      - name: Save the checked Coq toolchain
+        if: steps.coq-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: ${{ env.OPAMROOT }}
+          key: coq-ubuntu24-${{ runner.arch }}-ocaml-${{ env.OCAML_VERSION }}-coq-${{ env.COQ_VERSION }}-v1
+
+      - name: Run complete acceptance
+        run: |
+          opam exec --switch="$COQ_SWITCH" -- python3 verify.py --full --output "build/verification/ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+      - name: Summarize and require full acceptance for this revision
+        if: always()
+        run: >-
+          python3 tools/ci_report.py --profile full --revision "$GITHUB_SHA"
+          --report "build/verification/ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/report.json"
+          --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain verification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/verification/
+          if-no-files-found: warn
+          retention-days: 7

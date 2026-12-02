@@ -16,7 +16,7 @@
 
 多个 agent 并行工作时遵循[并行任务与协作计划](docs/workplan.md)，要点如下：
 
-- 只在自己的 worktree 和分支（`<agent>/<任务ID>-<简述>`）上工作，通过 PR 合入 `main`，不直接提交到 `main`。开 PR 前先 rebase 到最新的 `main` 并运行 `python verify.py`。
+- 只在自己的 worktree 和分支（`<agent>/<任务ID>-<简述>`）上工作，通过 PR 合入 `main`，不直接提交到 `main`。开 PR 前先 rebase 到最新的 `main`，完成核心及本次改动的专项检查；合入前要求当前提交的全量验收通过。
 - 修改其他车道独占的目录前，先在 PR 中请该车道负责人复审。同一时间只允许一个打开的规范 PR。
 - D、I、L 等编号在 rebase 时取 `main` 上的下一个空号；撞号时由后合并的一方重新编号。
 - 验收证据写在 PR 描述和子系统文档中；`docs/roadmap.md` 只更新状态。
@@ -29,7 +29,7 @@
 - 提交前检查工作区和暂存区差异，只暂存本次工作涉及的修改，保留其他已有修改。
 - 按改动范围执行必要检查。文档修改检查内容、引用和链接；修改 Coq 模型或证明时，在仓库根目录运行 `python formal/verify.py`。验证失败或无法执行时，明确说明原因，不把未完成的工作报告为已完成。
 - C11 原生后端的验收须实际编译并执行 Cappu 生成的本机二进制，和解释器对照；缺少 C 编译器时报告验证未完成，不静默跳过。产物使用 build/ 下的隔离目录。
-- 全量验收统一运行 `python verify.py`，保留 build/verification/ 中的报告与日志；工具缺失、超时及未执行门槛不能报告为通过。单项工作仍按变更范围执行检查，详见 [统一验收](docs/verification.md)。
+- 本地与普通提交 CI 默认运行核心检查 `python verify.py`；单项工作按改动范围补充专项检查，文档修改只需内容、引用和链接检查。无需每次本地提交或开 PR 都跑全量。核心通过不代表全量通过。PR 合入前，在最新 `main` 基线上要求当前提交的 `python verify.py --full` 全量验收通过，保留 build/verification/ 中的报告与日志；缺工具、超时及未执行门槛不能报告为通过。请求全量 CI 与合入门槛见 [GitHub CI](docs/ci.md)，范围说明见 [统一验收](docs/verification.md)。
 - 修改 bootstrap 时执行相应 Rust 测试、格式检查及 Clippy；涉及 P1 投影、共享调用接口或桥接证明时，另运行 `python formal/verify_bootstrap.py`，区分范围不支持、判定不一致和证明失败。
 
 ## Conventional Commits

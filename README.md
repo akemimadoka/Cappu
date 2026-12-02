@@ -123,7 +123,7 @@ cargo run --bin cappu -- build bootstrap/examples/tour/send.cappu -o build/nativ
     --bind reserve=issue --bind commit=consume --bind rollback=consume
 ```
 
-全量验收为 `python verify.py`，覆盖 Rust 测试、本机执行对照、F0 组件和 Coq 证明，另需 Python 3 与 Coq 8.20。说明见[统一验收](docs/verification.md)。
+默认核心检查为 `python verify.py`；合入前全量验收为 `python verify.py --full`，覆盖 Rust 测试、本机执行对照、F0 组件和 Coq 证明，另需 Python 3 与 Coq 8.20。说明见[统一验收](docs/verification.md)。
 
 ## 项目状态
 
