@@ -45,3 +45,4 @@
 | 文档 | 内容 |
 | --- | --- |
 | [Coq 模型与证明范围](formal/coq-model.md) | 模块结构、推理规则、已证命题与覆盖边界 |
+| [聚合调用签名验收](formal/aggregate-signatures.md) | 原始签名导出、固定结构与裁决、生成 Coq 和函数体证明边界 |

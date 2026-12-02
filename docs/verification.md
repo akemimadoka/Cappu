@@ -31,7 +31,8 @@ python verify.py --profile full  # 等价写法
 | 12 | [F0 标量类型化 IR](compiler/f0-typed-ir.md) | 实际 Cappu 类型检查器分别在解释器及独立本机程序中处理固定输入；核对定型、值域、诊断、指令定义及短路汇合，再按独立预期重放 IR 的结果、调用顺序和 Trap。 |
 | 13 | [F0 文件驱动](compiler/f0-components.md#f0-文件驱动) | 真实输入 / 输出路径、完整 AST 文件及带位置的诊断，解释器与复制后的独立本机程序逐项对照；覆盖 I/O、UTF-8 及分配失败并核对进程退出码。 |
 | 14 | [Coq 源码投影对照](bootstrap/coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap/call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
-| 15 | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
+| 15 | [聚合调用签名](formal/aggregate-signatures.md) | 独立固定的前端 / 范围 / 签名结构与布尔预期；实际生成 Coq 的有效 / 拒绝命题及 coqchk 闭合审计；不构成函数体模拟 |
+| 16 | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
 
 发布构建失败时不执行依赖它的原生、F0 组件和源码投影验收，旧二进制不能替代这次构建的证据。其余独立门槛继续运行并分别记录。
 

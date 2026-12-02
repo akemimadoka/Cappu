@@ -1,0 +1,507 @@
+{
+  "schema": 1,
+  "scope": "aggregate-signatures",
+  "cases": [
+    {
+      "name": "pair_routes",
+      "source": "formal/fixtures/aggregate/pair_routes.cappu",
+      "frontend": "accepted",
+      "projectable": true,
+      "signature_valid": true,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            },
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            },
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "consumed": []
+        },
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            },
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              1,
+              0
+            ]
+          ],
+          "consumed": [
+            [
+              0,
+              [
+                0
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "partial_capabilities",
+      "source": "formal/fixtures/aggregate/partial_capabilities.cappu",
+      "frontend": "accepted",
+      "projectable": true,
+      "signature_valid": true,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0,
+                1
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                1
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ]
+          ],
+          "consumed": [
+            [
+              0,
+              [
+                0
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested_optional",
+      "source": "formal/fixtures/aggregate/nested_optional.cappu",
+      "frontend": "accepted",
+      "projectable": true,
+      "signature_valid": true,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": true
+            }
+          ],
+          "outputs": [],
+          "routes": [],
+          "consumed": [
+            [
+              0,
+              [
+                0
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scalar_only",
+      "source": "formal/fixtures/aggregate/scalar_only.cappu",
+      "frontend": "accepted",
+      "projectable": true,
+      "signature_valid": true,
+      "signatures": [
+        {
+          "inputs": [],
+          "outputs": [],
+          "routes": [],
+          "consumed": []
+        }
+      ]
+    },
+    {
+      "name": "body_identity_violation",
+      "source": "formal/fixtures/aggregate/body_identity_violation.cappu",
+      "frontend": "invalid",
+      "projectable": true,
+      "signature_valid": true,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ]
+          ],
+          "consumed": []
+        }
+      ]
+    },
+    {
+      "name": "duplicate_route",
+      "source": "formal/fixtures/aggregate/duplicate_route.cappu",
+      "frontend": "invalid",
+      "projectable": true,
+      "signature_valid": false,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            },
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ],
+          "consumed": []
+        }
+      ]
+    },
+    {
+      "name": "duplicate_output_source",
+      "source": "formal/fixtures/aggregate/duplicate_output_source.cappu",
+      "frontend": "invalid",
+      "projectable": true,
+      "signature_valid": false,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            },
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ],
+          "consumed": []
+        }
+      ]
+    },
+    {
+      "name": "optional_to_required",
+      "source": "formal/fixtures/aggregate/optional_to_required.cappu",
+      "frontend": "invalid",
+      "projectable": true,
+      "signature_valid": false,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": true
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ]
+          ],
+          "consumed": []
+        }
+      ]
+    },
+    {
+      "name": "capability_loss",
+      "source": "formal/fixtures/aggregate/capability_loss.cappu",
+      "frontend": "invalid",
+      "projectable": true,
+      "signature_valid": false,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0,
+                1
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                1
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ]
+          ],
+          "consumed": []
+        }
+      ]
+    },
+    {
+      "name": "wrong_class",
+      "source": "formal/fixtures/aggregate/wrong_class.cappu",
+      "frontend": "invalid",
+      "projectable": true,
+      "signature_valid": false,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 1,
+              "caps": [
+                0
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ]
+          ],
+          "consumed": []
+        }
+      ]
+    },
+    {
+      "name": "borrowed",
+      "source": "formal/fixtures/aggregate/borrowed.cappu",
+      "frontend": "accepted",
+      "projectable": false
+    },
+    {
+      "name": "vector",
+      "source": "formal/fixtures/aggregate/vector.cappu",
+      "frontend": "accepted",
+      "projectable": false
+    },
+    {
+      "name": "generic",
+      "source": "formal/fixtures/aggregate/generic.cappu",
+      "frontend": "accepted",
+      "projectable": false
+    },
+    {
+      "name": "cycle",
+      "source": "formal/fixtures/aggregate/cycle.cappu",
+      "frontend": "invalid",
+      "projectable": false
+    },
+    {
+      "name": "implicit_unique_leaves",
+      "source": "formal/fixtures/aggregate/implicit_unique_leaves.cappu",
+      "frontend": "accepted",
+      "projectable": true,
+      "signature_valid": true,
+      "signatures": [
+        {
+          "inputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            },
+            {
+              "class": 0,
+              "caps": [
+                1
+              ],
+              "optional": false
+            }
+          ],
+          "outputs": [
+            {
+              "class": 0,
+              "caps": [
+                0
+              ],
+              "optional": false
+            },
+            {
+              "class": 0,
+              "caps": [
+                1
+              ],
+              "optional": false
+            }
+          ],
+          "routes": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "consumed": []
+        }
+      ]
+    }
+  ]
+}
