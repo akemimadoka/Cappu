@@ -188,7 +188,7 @@ P3 不表示永不实现。尤其并发与设备内存模型只是当前原型�
 
 首版变体布局仍按 §2.6 采用显式库字段。TOptional / TPresent / TAbsent 等现有逻辑构造与实际标签 / union 存储之间，需要 R09 的表示关系。静态行视图还须保持完整实参类型、字段布局、原所有权、能力与借用来源；空行尾不表示完整类型相等。active pattern 须在共享读取域、版本契约与普通变体匹配基础上验证展开。
 
-全量验收入口为 `python verify.py`（[门槛与报告](verification.md)）；单项入口为 `cargo test --workspace --offline`、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`python formal/verify_bootstrap.py` 及 `python formal/verify.py`；具体依赖和当前可信基见 [bootstrap 说明](../bootstrap/README.md)、[投影说明](bootstrap/coq-projection.md)与[形式化说明](formal/coq-model.md)。
+默认核心检查为 `python verify.py`，合入前全量验收入口为 `python verify.py --full`（[门槛与报告](verification.md)）；单项入口为 `cargo test --workspace --offline`、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`python formal/verify_bootstrap.py` 及 `python formal/verify.py`；具体依赖和当前可信基见 [bootstrap 说明](../bootstrap/README.md)、[投影说明](bootstrap/coq-projection.md)与[形式化说明](formal/coq-model.md)。
 
 R05 的公开归宿与条件核销规格见 [D011](design-discussions.md#d011)及[摘要子集](bootstrap/ownership.md)；L55–L58 的固定源码执行验收均已接通，L57 含逐能力核销及原身份保持；单输入直接跃迁已有源码函数层及逐能力 P1 模拟；聚合 / 可选、Rust 导出器及实际后端仍有对应缺口。
 

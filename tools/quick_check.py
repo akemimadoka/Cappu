@@ -1,7 +1,7 @@
 """Run fast per-lane or per-gate checks using the verify.py gate registry.
 
 This script is for local iteration only and NEVER counts as full acceptance.
-Run `python verify.py` before opening a PR or claiming full verification.
+Use `python verify.py` for core checks and `python verify.py --full` before merging.
 """
 import argparse
 from pathlib import Path
@@ -36,7 +36,7 @@ def main(argv=None):
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     if not args.lane and not args.gate:
-        parser.error("specify at least one --lane or --gate (for full acceptance, run `python verify.py`)")
+        parser.error("specify at least one --lane or --gate (for full acceptance, run `python verify.py --full`)")
 
     try:
         selected = verify.resolve_gates(names=args.gate, lanes=args.lane)
@@ -63,7 +63,7 @@ def main(argv=None):
         return 2
     print(
         f"Quick check {report['status']} (partial check, NOT full acceptance; "
-        f"run `python verify.py` before opening a PR): {directory.resolve() / 'report.json'}",
+        f"run `python verify.py --full` before merging): {directory.resolve() / 'report.json'}",
         flush=True,
     )
     return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]

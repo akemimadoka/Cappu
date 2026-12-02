@@ -1,6 +1,7 @@
-"""Run Cappu's complete acceptance gates and retain machine-readable evidence.
+"""Run Cappu's core checks (default) or full acceptance (--full).
 
-No gate is optional. Missing tools and timeouts mean incomplete verification.
+Every gate in the selected profile is required. Missing tools and timeouts
+mean incomplete verification. Core checks never count as full acceptance.
 Each run uses a new artifact directory; previously built files cannot pass it.
 All acceptance gates are registered in GATES; adding a new gate requires adding
 one entry there.
@@ -162,10 +163,11 @@ class Gate:
     lanes: tuple[str, ...] = ()
     tools: tuple[str, ...] = ()
     description: str = ""
+    core: bool = False
 
 
 def _command_gate(name, command, *, dependencies=(), lanes=(), tools=(),
-                  kind="gate_failure", on_pass=None, description=""):
+                  kind="gate_failure", on_pass=None, description="", core=False):
     def run(ctx):
         resolved = command(ctx) if callable(command) else command
         ctx.recorder.run(resolved, kind=kind)
@@ -173,7 +175,7 @@ def _command_gate(name, command, *, dependencies=(), lanes=(), tools=(),
             on_pass(ctx)
 
     return Gate(name=name, run=run, dependencies=tuple(dependencies),
-                lanes=tuple(lanes), tools=tuple(tools), description=description)
+                lanes=tuple(lanes), tools=tuple(tools), description=description, core=core)
 
 
 def _f0_gate(name, module_name, report_key, *, fixture_component=None,
@@ -201,6 +203,12 @@ def _run_native_fixtures(ctx):
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
+        "verifier-core",
+        [sys.executable, "-m", "unittest", "discover", "-s", "tools/tests", "-p", "test_verify*.py"],
+        lanes=("c",), core=True,
+        description="Tool-independent acceptance driver and report failure-path tests",
+    ),
+    _command_gate(
         "verifier-tests",
         [sys.executable, "-m", "unittest", "discover", "-s", "tools/tests"],
         lanes=("c",),
@@ -213,6 +221,7 @@ GATES = (
         lanes=("b",),
         tools=("cargo", "rustc"),
         description="Rust formatting check for stage 0",
+        core=True,
     ),
     _command_gate(
         "rust-clippy",
@@ -220,6 +229,13 @@ GATES = (
         lanes=("b",),
         tools=("cargo", "rustc"),
         description="Strict Clippy lint check for stage 0",
+        core=True,
+    ),
+    _command_gate(
+        "rust-core-tests",
+        ["cargo", "test", "--lib", "--test", "core", "--offline"],
+        lanes=("b",), tools=("cargo", "rustc"), core=True,
+        description="Stage 0 frontend, ownership and interpreter smoke tests (no C/Coq)",
     ),
     _command_gate(
         "rust-tests",
@@ -356,13 +372,25 @@ def required_tools(selected_gates, cc):
     return [cc if tool == "cc" else tool for tool in ordered]
 
 
+def profile_gates(profile):
+    if profile == "full":
+        return list(validate_registry())
+    if profile == "core":
+        names = [gate.name for gate in GATES if gate.core]
+        if not names:
+            raise Failure("registry_error", "core profile must not be empty")
+        return resolve_gates(names=names)
+    raise ValueError(f"unknown verification profile: {profile}")
+
+
 def format_gates(gates=GATES):
     validate_registry(gates)
     lines = []
     for index, gate in enumerate(gates, start=1):
         lanes = ",".join(lane.upper() for lane in gate.lanes) or "-"
         deps = ",".join(gate.dependencies) or "-"
-        lines.append(f"{index:2d}. {gate.name:<16} lanes={lanes:<7} deps={deps:<10} {gate.description}")
+        profile = "core/full" if gate.core else "full"
+        lines.append(f"{index:2d}. {gate.name:<16} profile={profile:<9} lanes={lanes:<7} deps={deps:<10} {gate.description}")
     return "\n".join(lines)
 
 
@@ -372,13 +400,16 @@ def overall(stages):
     return "passed" if stages and all(stage["status"] == "passed" for stage in stages) else "incomplete"
 
 
-def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, selection=None):
+def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, selection=None,
+              profile=None):
     recorder = Recorder(directory, timeout)
     cc = os.environ.get("CC", "gcc" if os.name == "nt" else "cc")
     report = {"schema": 1, "started_utc": datetime.now(timezone.utc).isoformat(),
               "status": "incomplete", "manifest_sha256": digest(MANIFEST),
               "m1_manifest_sha256": digest(M1_MANIFEST),
-              "stages": [], "commands": recorder.commands}
+              "stages": [], "commands": recorder.commands,
+              "profile": profile or ("full" if complete_acceptance else "scoped"),
+              "complete_acceptance": False}
     if not complete_acceptance:
         report["mode"] = "quick"
         report["complete_acceptance"] = False
@@ -435,22 +466,31 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
         report.update(status="incomplete" if error.incomplete else "failed",
                       kind=error.kind, error=str(error))
     finally:
+        report["complete_acceptance"] = (
+            complete_acceptance and report["profile"] == "full" and report["status"] == "passed"
+            and [stage["name"] for stage in report["stages"]] == [gate.name for gate in GATES]
+        )
         report["finished_utc"] = datetime.now(timezone.utc).isoformat()
         (recorder.directory / "report.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
 
-def verify(directory, timeout=600):
-    return run_gates(directory, timeout=timeout, gates=GATES, complete_acceptance=True)
+def verify(directory, timeout=600, *, profile="core"):
+    return run_gates(directory, timeout=timeout, gates=profile_gates(profile),
+                     complete_acceptance=profile == "full", profile=profile)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="new, nonexistent evidence directory")
     parser.add_argument("--timeout", type=float, default=600, help="per-command timeout in seconds")
     parser.add_argument("--list", action="store_true", help="list registered acceptance gates and exit")
-    args = parser.parse_args()
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--profile", choices=("core", "full"), default="core")
+    profiles.add_argument("--full", dest="profile", action="store_const", const="full",
+                          help="run every acceptance gate (required before merging a PR)")
+    args = parser.parse_args(argv)
     if args.list:
         print(format_gates())
         return 0
@@ -458,11 +498,11 @@ def main():
         parser.error("--timeout must be positive")
     directory = args.output or ROOT / "build/verification" / uuid.uuid4().hex
     try:
-        report = verify(directory.resolve(), args.timeout)
+        report = verify(directory.resolve(), args.timeout, profile=args.profile)
     except (OSError, ValueError) as error:
         print(f"verification[incomplete]: {error}", file=sys.stderr)
         return 2
-    print(f"Verification {report['status']}: {directory.resolve() / 'report.json'}", flush=True)
+    print(f"Verification ({args.profile}) {report['status']}: {directory.resolve() / 'report.json'}", flush=True)
     return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
 
 

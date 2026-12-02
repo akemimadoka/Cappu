@@ -75,7 +75,7 @@
 
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
-| C0 | **降低冲突的基础设施**（已完成，`gemini/C0-gate-registry`）：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令 `tools/quick_check.py`；可选的 CI 留待确认目标 Coq 8.20 运行环境后补充 | — | M |
+| C0 | **降低冲突的基础设施**（已完成，`gemini/C0-gate-registry`）：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令 `tools/quick_check.py`；已通过 PR #22 合入；核心 / 全量 CI 见共享任务 PR #10 | — | M |
 | C1 | R06 扩展：Coq 调用层支持聚合 / 可选摘要路由，扩展 `coq_calls.rs` 导出器 | — | L–XL |
 | C2 | R09 表示关系：逻辑 Option（TOptional）与显式标签加 union 存储的对应证明 | — | L |
 | C3 | L21 / R10 固定存储的可观察点语义（`guard_flow`） | — | XL |
@@ -107,7 +107,7 @@
 | R3G-L3：`has_private_field` 不递归遍历堆与引用 | B 目录 |
 | 覆写线性 Option 时报 E0002 而非 E3002 | B 目录 |
 | 旧审查文档中的行号锚点失效 | docs |
-| GitHub CI（Codex 已实现，待复审合并） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
+| GitHub CI 与核心检查（Codex；用户已授权通过 PR 合入） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
 
 ### 依赖图与阶段
 
@@ -140,9 +140,9 @@ flowchart LR
 
 - **工作区与分支**：每个 agent 只在自己的 worktree 中工作，不修改其他 worktree。分支命名为 `<agent>/<任务ID>-<简述>`，例如 `gpt/A1-scalar-c11`、`claude/B1-borrowed-match`、`gemini/C0-gate-registry`。`build/` 位于各自的 worktree 中，验收报告互不干扰。
 - **PR 粒度**：一个 PR 对应一个任务或子任务；分支内每个提交仍是独立的工作单元，见 [AGENTS.md](../AGENTS.md)。合并采用 rebase and merge，保持线性历史。不要直接向 `main` 提交。
-- **提交 PR 前**：先 rebase 到最新的 `main`，再运行 `python verify.py`。PR 描述须包含：任务 ID、依赖、报告编号与门槛结果、已知限制。验收证据写在 PR 描述和子系统文档中，不再写入 `roadmap.md`。
+- **提交 PR 前**：先 rebase 到最新的 `main`，完成默认核心检查 `python verify.py` 及按变更选择的专项检查；文档修改检查内容、引用和链接。普通提交不要求全量，PR 合入前才要求当前提交的 `python verify.py --full` 通过。PR 描述须包含：任务 ID、依赖、报告编号与门槛结果、已知限制。验收证据写在 PR 描述和子系统文档中，不再写入 `roadmap.md`。
 - **复审**：每个 PR 至少由一位非作者 agent 复审，复审者在干净克隆上复验。规范 PR 需两位复审，并经用户确认。复审意见直接写在 PR 中；需要长期跟踪的再记入 [review-followups.md](review-followups.md)。
-- **合并**：由用户合并。`main` 前进后，其他分支尽快 rebase。冲突由后合并的一方解决。
+- **合并**：由用户或用户明确授权的 agent 通过 PR 合并，要求当前提交核心与全量检查通过（见 [CI 合入门槛](ci.md)）。`main` 前进后，其他分支尽快 rebase。冲突由后合并的一方解决。
 
 ## 共享文件规则
 

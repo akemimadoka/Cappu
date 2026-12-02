@@ -1,27 +1,35 @@
 # GitHub CI
 
-[Cappu verification](../.github/workflows/verification.yml)在 main 的 push、所有 pull request 及手动 workflow_dispatch 时执行。检查名固定为 `Full verification (Ubuntu 24.04)`，供分支规则引用。新 PR 或更新会取消同一分支 / PR 的旧运行。
+普通提交运行核心检查，PR 准备合入时再请求全量检查。两个 workflow 调用同一个 [验证器注册表](../verify.py)，profile 与门槛由入口决定。
 
-CI 在 Ubuntu 24.04 x64 上调用同一个 `python verify.py` 全量入口，包括 Rust 格式、严格 Clippy、全部 Rust 测试、真实 C11 原生对照、F0 组件和两套 Coq 投影 / 核心审计。门槛以仓库当时的统一入口为准，workflow 不复制门槛列表；C0 注册表增加门槛后，CI 会随入口一起执行。
+| 场景 | 入口 | 检查名 |
+| --- | --- | --- |
+| main push、PR 创建 / 更新 / 重开 / 转为可审阅、手动核心检查 | [核心 workflow](../.github/workflows/verification.yml)：`python verify.py` | `Core verification (Ubuntu 24.04)` |
+| PR 加上 `full-verification` 标签 | [全量 workflow](../.github/workflows/full-verification.yml)：`python verify.py --full` | `Full verification (Ubuntu 24.04)` |
 
-## 工具与缓存
+## 合入门槛
 
-- Rust 使用当前已通过本地验收的 nightly-2026-11-20，安装 rustfmt / Clippy；该日期的官方 Linux 发行清单与本地编译器 commit 相同。
-- Coq 固定 8.20.1，OCaml 固定 4.14.2，通过 opam 的命名全局 switch 安装。OPAMROOT 位于 runner 临时目录，避免第三方工具文件进入项目输入哈希。
-- Python 3 与 GCC 使用 Ubuntu 24.04 runner 的系统工具。实际路径及版本继续由验收报告记录。
-- 三个官方 Actions 均锁定到完整发布 commit SHA，版本注释便于维护。
+1. 将分支 rebase 到最新 main，完成核心及本次改动的专项检查，提交并开 PR。无需先跑全量。
+2. 准备合入时加上 `full-verification` 标签。已带该标签时，先移除再重新添加即可请求新运行。
+3. 当前提交的核心与全量检查均通过后合入。推入新提交不会自动重跑全量，但旧提交的通过结果不能用于新提交；重新请求全量即可。main 前进后须更新分支并重新验证。
 
-Coq 缓存只复用工具安装；命中与否都会核对版本并执行全部验收。缓存服务失败时仍安装工具、运行验证。缓存键包含 Ubuntu、架构、OCaml / Coq 版本；调整安装策略时递增键中的 v1。Rust 构建与各次验收产物均在当前 checkout 新建。
+main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main 保持最新，并对管理员同样生效。核心检查通过仅表示核心通过。工作流以 PR 事件验证测试合并提交；手动核心运行只用于排查，不用于替代 PR 合入检查。
 
-## 结果与证据
+全量只监听 PR 的 `labeled` 事件。其他标签触发的是名为 `Full request filter` 的跳过项，绝不会在必需的全量检查名下产生跳过成功；普通提交只运行核心，当前提交缺少全量结果时保持不可合入。若 PR 有冲突，先解决冲突再请求全量。此行为依据 [GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)。
 
-每次运行保存独立的 ci-run_id-attempt 报告目录。workflow summary 列出各门槛状态，并要求存在完整 passed 报告、非空门槛列表及全部 passed；缺工具、超时、失败或部分检查不能成为成功状态。
+## 工具与证据
 
-`verification-run_id-attempt` artifact 保留七天，包含报告、逐命令日志、原始输入、生成 C 与实际本机产物。验证失败时也执行上传；安装阶段失败而尚无报告时，summary 明确说明验证未产生报告，job 保持失败。
+两个 workflow 使用 Ubuntu 24.04 x64、Python 3 和 Rust nightly-2026-11-20（含 rustfmt / Clippy）。核心无需安装 Coq 或 C 工具链，超时上限 10 分钟。全量使用 GCC、Coq 8.20.1 与 OCaml 4.14.2，超时上限 90 分钟，覆盖冷缓存工具安装。OPAMROOT 在 runner 临时目录，工具缓存失败时仍安装并检查版本。所有 Actions 均锁定发布 commit SHA。
 
-在 pull request 的 Checks 或 Actions 运行页打开 `Full verification (Ubuntu 24.04)`，查看摘要及 artifact。合入 main 后可在 Actions 页手动触发。该 job 验证 Linux 主机，不代替其他目标平台的实际执行证据，也不扩大 Coq 的证明范围。
+每次报告独立保存在 `build/verification/ci-run_id-attempt`，记录 profile、实际命令、工具版本、Git 提交和输入哈希。job summary 校验当前 Git SHA、干净工作区、精确门槛列表、全部 passed 以及 `complete_acceptance` 标志。缺报告、缺工具、超时、部分报告或失败均不能通过。两个 workflow 总是尝试上传证据，artifact 前缀区分 core / full，保留七天。
 
-## 当前验收
+核心与全量各有独立并发组；新核心运行取消旧核心运行，不会取消准备合入的全量运行。产物与检查针对当次快照，不扩大 Coq 证明范围，也不代替其他目标平台的验收。
+
+## 核心 / 全量拆分验收
+
+本地核心入口、profile / CLI 及报告边界测试通过；核心包含七项无需 C / Coq 的 Rust 回归。完整门槛在原有十三项基础上加入核心验证器和 Rust 核心测试，合计十五项。托管运行和 main 分支保护的实际配置记录在 [PR #10](https://github.com/akemimadoka/Cappu/pull/10)。
+
+## 拆分前的验收证据
 
 actionlint 1.17.1 静态检查和七项报告状态控制已通过：接受成功报告，拒绝失败、未完成、部分检查、空门槛、未执行门槛和报告缺失。相关文档的 45 个本地链接已检查。
 
@@ -33,4 +41,4 @@ actionlint 1.17.1 静态检查和七项报告状态控制已通过：接受成�
 
 [修复后的 GitHub 运行 46822946093](https://github.com/akemimadoka/Cappu/actions/runs/46822946093)完整通过，报告 `ci-46822946093-1` 对应测试合并提交 `6aa905dc46d935c9351e644c91ccecd2411efffe`（PR head `fef6893`）：13 个门槛全部 passed，420 项 Rust 测试通过，原生后端、F0 组件及文件驱动场景均通过。17 个源程序投影与 25 个范围边界、17 个调用场景与 18 个调用范围边界均完成对照；核心及投影的 coqchk 审计均无假设或不安全标记。
 
-成功报告的 313 个输入哈希已与 Git blob 对照，508 项 artifact 哈希复核通过；报告 SHA-256 为 `8b90a1fd361974d2025af92eab42bf6e727e85cf9e2b6a5dd49cb512fad2521d`。这次运行命中 Coq 缓存，核对版本约 1 秒完成；完整验收耗时约 12 分半，summary 和 artifact 上传均成功。最新 head 的运行及非作者复审记录见 [PR #10](https://github.com/akemimadoka/Cappu/pull/10)，由用户合入 main。
+成功报告的 313 个输入哈希已与 Git blob 对照，508 项 artifact 哈希复核通过；报告 SHA-256 为 `8b90a1fd361974d2025af92eab42bf6e727e85cf9e2b6a5dd49cb512fad2521d`。这次运行命中 Coq 缓存，核对版本约 1 秒完成；完整验收耗时约 12 分半，summary 和 artifact 上传均成功。最新 head 的运行及非作者复审记录见 [PR #10](https://github.com/akemimadoka/Cappu/pull/10)，本次已获用户授权通过 PR 合入 main。

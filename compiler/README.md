@@ -29,7 +29,7 @@ build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json -
 组件验收由统一验收的 `f0-lexer`、`f0-parser`、`f0-binding`、`f0-typed`、`f0-driver` 门槛执行：
 
 ```sh
-python verify.py
+python verify.py --full
 ```
 
 ## 边界
