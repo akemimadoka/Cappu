@@ -398,4 +398,6 @@ R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核�
 - **L39–L40（成员选择与一般布局）**：`select_by_name` / `select_by_index` / `duplicate_type_selection_ambiguous` 区分具名 / 索引选择与重复类型的歧义拒绝；`union_n_layout_invariants` / `tagged_variant_layout_invariants` 证明一般 $n$ 成员 union 与显式标签变体的偏移、对齐与总大小不变量。
 - **L84–L87（清理与 Trap、条件归宿、公开匹配与返回成员契约）**：`moved_out_member_skips_cleanup`、`inactive_member_never_cleaned`、`cleanup_trap_aborts_remaining` 机械化按活跃成员清理与 Trap 中止；`cond_routes_valid_spec` 核对跨分支原线性身份一致归宿；`pub_match_table_valid`、`match_missing_candidate_rejected`、`match_wildcard_rejects_linear_payload` 机械化公开匹配双射、穷尽性与通配臂不得丢弃线性载荷；`ensures_case_sound` 与 `l87_ensures_none_droppable_and_single_arm` 核对 `ensures case C` 及其对 `Option<Ticket +Live>` 的单臂 / 可丢弃传播。
 
-**证明边界**：本模块在 Core-Cap 值与类型语义之上给出静态规则与抽象操作语义的机械化定理及正反例回归，不替代 Rust 前端导出器或 C11 后端翻译的端到端模拟证明。`exec_union_read` 是纯观察函数，不能把其返回值当作额外的线性所有权；模型中的按值移出使用留下未初始化态的 `exec_union_take`。布局定理针对自然数布局公式，尚未建立目标 ABI 的合法对齐集合及实际成员布局的兼容性对应。
+**复审加固**：`check_match_arms` 先检查每个候选索引在 shape 范围内；`checked_match_candidates_in_bounds` 证明通过时的候选合法性，空 shape 上把索引 0 写为已覆盖也会拒绝。清理的新入口 `checked_active_cleanup` 对缺失的活跃成员动作返回 `None`，区别于已移出存储的 `Some []`；有效活跃选择必定有实际表项，且与旧纯选择器的结果相同。正反例及对应定理进入 Coq 审计。
+
+**证明边界**：本模块在 Core-Cap 值与类型语义之上给出静态规则与抽象操作语义的机械化定理及正反例回归，不替代 Rust 前端导出器或 C11 后端翻译的端到端模拟证明。`exec_union_read` 是纯观察函数，不能把其返回值当作额外的线性所有权；模型中的按值移出使用留下未初始化态的 `exec_union_take`。候选生成、清理表对所有成员的完备性及其与运行标签 / 幽灵活跃状态的完整连接仍需外层证明；旧 `active_cleanup_action` 仅在已知表项存在时作纯观察使用。布局定理针对自然数布局公式，尚未建立目标 ABI 的合法对齐集合及实际成员布局的兼容性对应。
