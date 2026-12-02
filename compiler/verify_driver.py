@@ -73,7 +73,7 @@ def accept(recorder, compiler, cc):
             if budget is not None:
                 arguments += ["--heap-budget", str(budget)]
             command = [compiler, "run", verify_lexer.COMPILER_MANIFEST] if backend == "interpreter" else [copied]
-            outcome = json.loads(recorder.run([*command, *arguments], expected=stage,
+            outcome = json.loads(recorder.run([*command, *arguments], expected=10 + stage if stage else 0,
                 kind="execution_failure", cwd=folder, env={**os.environ, "PATH": ""} if backend == "native" else None))
             value = outcome["value"]
             if value["stage"] != stage or (stage != 3 and value["code"] != status):

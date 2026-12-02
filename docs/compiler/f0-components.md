@@ -36,7 +36,7 @@ build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json -
 
 先创建输入文件，例如内容为 `fn main() -> i32 { return 2 + 3 * 4; }`。首轮解析语法见上节。输出路径须尚不存在。运行产物不依赖 stage 0、编译器源码或外部 C 编译器。
 
-进程 stdout 沿用 Stage 0 的 JSON 观察格式，其中 `value` 为 `{stage, code, position}`。进程退出码等于 stage。0 表示成功，1 表示输入 I/O 错误，2 表示无效 UTF-8，3 表示词法 / 语法错误，4 表示输出失败。I/O code 沿用[文件端点](../bootstrap/vector.md#stage-0-文件字节接口)，输出序列化申请失败使用 code 4。语法诊断 code 来自解析器，position 为从一开始的行列及从零开始的字节偏移。无源码位置时 position 为 None。缺路径、已有输出及分配失败均可观察。
+进程 stdout 沿用 Stage 0 的 JSON 观察格式，其中 `value` 为 `{stage, code, position}`。成功时进程退出码为 0，失败时为 10 加 stage：11 表示输入 I/O 错误，12 表示无效 UTF-8，13 表示词法 / 语法错误，14 表示输出失败。这样不会与 Stage 0 自身的 1–4（无效程序、不支持或命令行错误、运行失败含 Trap 与燃料耗尽、构建失败）及本机程序的 2 / 3 混淆（R3-F10）。I/O code 沿用[文件端点](../bootstrap/vector.md#stage-0-文件字节接口)，输出序列化申请失败使用 code 4。语法诊断 code 来自解析器，position 为从一开始的行列及从零开始的字节偏移。无源码位置时 position 为 None。缺路径、已有输出及分配失败均可观察。
 
 目标文件保存六个数组，顺序为 functions、parameters、blocks、statements、expressions、links。token 为 `[kind,start,end]`，range 为 `[start,count]`，可选值使用 JSON null。
 
