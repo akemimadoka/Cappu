@@ -1,6 +1,6 @@
 # B03 标量 C11 后端
 
-A1（[issue #19](https://github.com/akemimadoka/Cappu/issues/19)）基于 A0 草稿 PR #6 推进，当前先冻结来源定位用例，尚未实现 C11 生成。完整交付仍须执行 [N01–N03](f0-backend.md#固定验收队列)，从 Cappu 的类型化 IR 生成 C，再实际编译、独立执行，并与固定预期和 stage 0 对照。宿主只调度工具链，不承担语言分析或代码生成。
+A1（[issue #19](https://github.com/akemimadoka/Cappu/issues/19)）基于 A0 草稿 PR #6 推进，当前已接通表达式来源记录与查询，尚未实现 C11 生成。完整交付仍须执行 [N01–N03](f0-backend.md#固定验收队列)，从 Cappu 的类型化 IR 生成 C，再实际编译、独立执行，并与固定预期和 stage 0 对照。宿主只调度工具链，不承担语言分析或代码生成。
 
 ## 表达式起始 token
 
@@ -8,11 +8,13 @@ B02 的 `Node.start/end` 指向原 token；二元节点因此指向运算符，�
 
 stage 0 的执行诊断使用另一个来源：表达式起始 token。例如 `1/0` 指向 `1`，`(1)/0` 与 `((1/0))` 指向最外层左括号，`1+(2/0)` 的除零指向内层左括号。它保留起始 token 的区间，不是覆盖整个表达式的区间。只用运算符坐标生成 Trap 会违反 N03 的位置对照要求。
 
-计划在 Cappu 解析阶段保留这个来源，并通过 B02 的独立查询交付给后端。值名、整数词素、运算符和调用括号的既有 token 均保留；AST 文件的六表观察格式不变。来源元数据跟随同一个 Program，不从另一份源码拼装，也不在宿主重建表达式语法。
+Cappu 解析器在表达式和工作栈操作数上保留起始 token。归约把左操作数的来源传给二元节点，调用使用被调表达式的来源；分组闭合时更新该组根节点。根节点是后序 arena 的最后一项，解析器移出并放回它，在原容量内更新元数据，没有另加来源 arena。内部索引不符合这个前置条件时报告解析 code 4，不把不一致状态交给下游。
+
+`typed::origin(program, index) -> usize` 在 O(1) 时间查询起始字节。索引须来自同一个 Program 且小于 `node_count`；无表达式的返回等指令仍使用其自身 `byte_offset`。值名、整数词素、运算符和调用括号的既有 token 均保留，`Node.start/end` 及 AST 文件的六表观察格式不变。来源元数据跟随同一个 Program，不从另一份源码拼装，也不在宿主重建表达式语法。
 
 ## 已冻结的定位回归
 
-[C134–C143](../../compiler/fixtures/source-origins/cases.json)在来源实现前冻结，状态为 planned。每项固定原始 UTF-8 输入、全部表达式的起始字节及入口结果；Trap 使用公开类别 E4010 和精确字节位置，行列按原源码验证。
+[C134–C143](../../compiler/fixtures/source-origins/cases.json)在来源实现前冻结，完成来源实现后仅把状态从 planned 改为 active，十项输入和预期均未改变。每项固定原始 UTF-8 输入、全部表达式的起始字节及入口结果；Trap 使用公开类别 E4010 和精确字节位置，行列按原源码验证。
 
 | 用例 | 覆盖 |
 | --- | --- |
@@ -29,4 +31,21 @@ stage 0 的执行诊断使用另一个来源：表达式起始 token。例如 `1
 
 参考控制报告 `a850aa91dbdb446d92c8a8063550b8c1` 的十项均通过 stage 0 解释器和实际编译、复制后在空 PATH 运行的本机程序。报告明确 `complete_acceptance=false`：它只核对固定执行结果及诊断起点，未验证全部 IR 来源元数据，也不表示 Cappu 的 C11 后端已实现。报告和每条命令的日志保留在本地 build 的同编号目录；完整 N01–N03 验收仍待后续工作。
 
-报告 SHA-256 为 `592f912401d7915e2cc58103576bc05c04bd1ce6913d4d5966bf11dbfdae160d`，冻结清单为 `dd88e350a7a920fdb9eddd499907a0810be8f90a410c0888513d3cc20afc3bf7`。使用已通过 A0 验收的 stage 0，编译器 SHA-256 为 `832dc594f5ec6f86c8f3ad34d37148a2cd603a0922e83b8e0df9f1ec90598e82`。
+参考报告 SHA-256 为 `592f912401d7915e2cc58103576bc05c04bd1ce6913d4d5966bf11dbfdae160d`，冻结时的 planned 清单为 `dd88e350a7a920fdb9eddd499907a0810be8f90a410c0888513d3cc20afc3bf7`。使用已通过 A0 验收的 stage 0，编译器 SHA-256 为 `832dc594f5ec6f86c8f3ad34d37148a2cd603a0922e83b8e0df9f1ec90598e82`。
+
+## 来源组件验收
+
+```powershell
+python -m compiler.verify_origins --cappu build/stage0/release/cappu.exe
+python -m unittest compiler.tests.test_origins -v
+```
+
+验收先由 stage 0 编译一个普通 Cappu 文件查询器，再把真实输入文件交给其解释执行和独立本机执行，读取全部来源坐标；另运行同一用户源码的参考解释器及参考本机程序。宿主只核对固定行与结果，不重建来源语法。
+
+报告 `b512e0169a1347be93d0aef4dca8aa7d` 十项均通过，320 个输入哈希及 50 次产物哈希复核通过。报告 SHA-256 为 `47f315dc43ee08dde5bf17431c84cb3ed2b8aabfde9927d1ec46d09d2827ad8e`，active 清单为 `af772e4e437308d7f261fe5e880f05c78eb2d9f511d4a71ec6249d54894ec6d9`；本工作树种子为 `43f409b9d2946615073b78ce0ec2dd6f7a8e484c745d6285ca3b8731d5c6d608`。七项反例控制检查错误运算符坐标、漏节点、查询失败、错误 Trap 位置 / 类别、错误结果、隐藏效果及未启用 / 重复清单。缺工具控制返回 incomplete，未执行命令，也未计作通过。
+
+此为来源组件专项报告，`complete_acceptance=false`；它尚未注册为默认门槛，不表示完整 N01–N03 或 C11 生成已完成。既有组件及规模回归的合并验证另行记录，Coq 证明范围不变。
+
+来源扩展的统一验收报告 `304bd7d353dc45b68b83205aa46e87fb` 十三项门槛全部通过：424 项 Rust、21 项验收驱动测试、72 个 bootstrap 后端场景、11 个词法、18 个解析、57 个绑定、47 个类型化 IR 和 23 个文件驱动场景；两套 Coq 投影及核心审计均通过。320 个输入哈希和 340 个 C / 二进制哈希已复核，旧 AST 文件格式及既有分配失败场景保持通过。报告 SHA-256 为 `08b053a7e5dfc01f6e43ab4511c61ee95a386028866e66fda12310f8ee5c80ea`。
+
+A0 规模报告 `e416de70a514485ebb66c48d93681600` 十项也均通过，十组输入 / C / 本机产物及清单哈希已复核；报告 SHA-256 为 `7b330f1b18c4f9f994b93e0e1a9f1c08406287ba692c9a81e96440ac5e4bc37a`。上述报告使用同一个本工作树种子，验收后仅补充本节证据，源码和清单未变。
