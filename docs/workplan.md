@@ -107,7 +107,7 @@
 | R3G-L3：`has_private_field` 不递归遍历堆与引用 | B 目录 |
 | 覆写线性 Option 时报 E0002 而非 E3002 | B 目录 |
 | 旧审查文档中的行号锚点失效 | docs |
-| GitHub CI（用户要求，Codex 进行中） | `.github/workflows/`、[CI 说明](ci.md)；C 车道复审 |
+| GitHub CI（Codex 已实现，待复审合并） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
 
 ### 依赖图与阶段
 
