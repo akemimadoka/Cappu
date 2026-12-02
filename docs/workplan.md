@@ -76,7 +76,7 @@
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
 | C0 | **降低冲突的基础设施**（已完成，`gemini/C0-gate-registry`）：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令 `tools/quick_check.py`；已通过 PR #22 合入；核心 / 全量 CI 见共享任务 PR #10 | — | M |
-| C1 | R06 扩展（签名层已实现，复审修订中；[PR #24](https://github.com/akemimadoka/Cappu/pull/24)）：聚合 / 可选摘要路由与条件多叶守恒；原始导出补充循环 / 规模边界，实际生成 Coq 对照门槛及函数体多叶模拟仍待完成 | — | L–XL |
+| C1 | R06 扩展（签名层与生成 Coq 验收已实现，待复审合入；[PR #24](https://github.com/akemimadoka/Cappu/pull/24)）：聚合 / 可选摘要路由、条件多叶守恒、循环 / 规模边界；函数体多叶模拟仍待完成 | — | L–XL |
 | C2 | R09 表示关系：逻辑 Option（TOptional）与显式标签加 union 存储的对应证明 | — | L |
 | C3 | L21 / R10 固定存储的可观察点语义（`guard_flow`） | — | XL |
 | C4 | union 与显式变体规则的机械化（L35–L40、L84–L87） | C2 | L |

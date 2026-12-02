@@ -1,0 +1,7 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+extern fn strip(t:Ticket ~A +B)->Ticket +B;
+fn bad(t:Ticket +A +B)->Ticket +B
+ ensures ownership { return <- t; }
+{ return strip(t); }

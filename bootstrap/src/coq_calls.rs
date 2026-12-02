@@ -553,8 +553,34 @@ fn emit_agg_inner(source: &str) -> Result<String, Diagnostic> {
                     }
                 }
             }
-        } else if inputs.len() == 1 && outputs.len() == 1 && consumed.is_empty() {
-            routes.push((0, 0));
+        } else {
+            // Extract the unique type/capability destination from the raw
+            // declaration, including the capabilities retained after ~Cap.
+            // Keep absent/ambiguous routes absent for Coq to reject; do not
+            // invoke Rust's ownership validator to manufacture its verdict.
+            for (input, leaf) in inputs.iter().enumerate() {
+                let remaining: Vec<_> = leaf
+                    .caps
+                    .iter()
+                    .copied()
+                    .filter(|cap| {
+                        !consumed
+                            .iter()
+                            .any(|(i, caps)| *i == input && caps.contains(cap))
+                    })
+                    .collect();
+                let candidates: Vec<_> = outputs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, output)| {
+                        output.class_id == leaf.class_id && output.caps == remaining
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                if let [output] = candidates.as_slice() {
+                    routes.push((input, *output));
+                }
+            }
         }
 
         let in_str = inputs.iter().map(format_leaf).collect::<Vec<_>>().join(";");
@@ -621,6 +647,14 @@ mod tests {
         compile(source).unwrap();
         let coq = emit_agg_call_coq(source).unwrap();
         assert_eq!(coq.matches("(LeafSlot 0 [] false)").count(), 4);
+    }
+
+    #[test]
+    fn default_route_keeps_partial_consumption_and_remaining_capability() {
+        let source = include_str!("../../formal/fixtures/aggregate/partial_capabilities.cappu");
+        compile(source).unwrap();
+        let coq = emit_agg_call_coq(source).unwrap();
+        assert!(coq.contains("[(0,0)] [(0,[0])])"), "{coq}");
     }
 
     #[test]
