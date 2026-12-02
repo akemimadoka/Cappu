@@ -22,6 +22,7 @@ pub mod runtime;
 mod scalar;
 mod syntax;
 mod tagged;
+mod trust;
 mod value_info;
 mod vector;
 mod visibility;
@@ -100,6 +101,7 @@ fn check_program(
     scopes: Option<&project::Scopes>,
 ) -> Result<CheckedProgram, Diagnostic> {
     resolve::resolve_with_scopes(&mut program, scopes)?;
+    trust::check(&program)?;
     check::check(&mut program)?;
     let mut destructors = Default::default();
     if program
