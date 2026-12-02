@@ -19,3 +19,4 @@ theories/CoreDMA.v
 theories/CoreRegression.v
 theories/OptionRepresentation.v
 theories/CoreGuardSafety.v
+theories/UnionVariantRules.v

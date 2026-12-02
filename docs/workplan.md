@@ -79,7 +79,7 @@
 | C1 | R06 扩展（签名层与生成 Coq 验收已实现，待复审合入；[PR #24](https://github.com/akemimadoka/Cappu/pull/24)）：聚合 / 可选摘要路由、条件多叶守恒、循环 / 规模边界；函数体多叶模拟仍待完成 | — | L–XL |
 | C2 | R09 表示关系（已实现，待复审合入，`gemini/C2-option-representation`）：逻辑 Option（TOptional）与显式标签加 union 存储的对应证明（`OptionRepresentation.v`） | — | L |
 | C3 | L21 / R10 固定存储可观察点语义（局部定理已实现，复审中）：槽位类型不变量、元素借用入口与部分单步边界；完整 typed_k 多步嵌入仍待完成 | — | XL |
-| C4 | union 与显式变体规则的机械化（L35–L40、L84–L87） | C2 | L |
+| C4 | union 与显式变体规则机械化（已实现，待复审合入）：L35–L40、L84–L87 的抽象检查与局部操作定理；不含前端 / C11 翻译证明 | C2 | L |
 | C5 | stage 0 与 F0 的差分测试门槛：随机程序裁决对照，第五次复核的做法；随 A 的子集扩展 | A0 | M |
 | C6 | 合并区间的独立审查：探针、干净克隆验收、`review-followups.md` 跟进 | 持续 | — |
 
