@@ -10,6 +10,7 @@
 | [并行任务与协作计划](workplan.md) | 任务拆分与依赖、车道归属、分支 / PR 与共享文件规则 |
 | [验收证据记录](evidence-log.md) | 历史单元的验收报告编号、哈希与输入基线 |
 | [统一验收](verification.md) | `verify.py` 的门槛、依赖、报告格式和证据规则 |
+| [GitHub CI](ci.md) | 固定工具链、全量 workflow、检查状态和验收 artifact |
 | [实现反馈](implementation-findings.md) | 实现过程中发现的规范问题与处理 |
 | [Review 跟进](review-followups.md) | 各轮审查发现的处理状态 |
 | [审查报告](reviews/) | 历次独立审查全文 |
