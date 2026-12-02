@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 import verify
 from compiler import verify_binding, verify_driver, verify_lexer, verify_parser, verify_typed
-from tools import quick_check
+from tools import f0_diff, quick_check
 
 
 class EvidenceTests(unittest.TestCase):
@@ -160,7 +160,7 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("a",))],
-            ["release", "f0-lexer", "f0-parser", "f0-binding", "f0-typed", "f0-driver"],
+            ["release", "f0-lexer", "f0-parser", "f0-binding", "f0-typed", "f0-driver", "f0-diff"],
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("b",))],
@@ -168,7 +168,7 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("c",))],
-            ["verifier-core", "verifier-tests", "release", "coq-projection", "coq-aggregate", "coq-core"],
+            ["verifier-core", "verifier-tests", "release", "f0-diff", "coq-projection", "coq-aggregate", "coq-core"],
         )
         with self.assertRaises(ValueError):
             verify.resolve_gates(lanes=("z",))
@@ -214,6 +214,27 @@ class EvidenceTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exited:
             quick_check.main([])
         self.assertEqual(exited.exception.code, 2)
+
+    def test_f0_diff_generator_is_deterministic_and_verdicts_catch_mismatches(self):
+        c1 = f0_diff.ProgramGenerator(42).corpus(10)
+        c2 = f0_diff.ProgramGenerator(42).corpus(10)
+        self.assertEqual(c1, c2)
+        self.assertEqual(len(c1), len(f0_diff.CURATED_EDGE_CASES) + 10)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [("ok", "fn main() {}"), ("bad", "fn main() -> i32 { return true; }")]
+            verdict = lambda p: "accepted" if p.stem == "ok" else "rejected"
+            summary = f0_diff.run_verdicts(cases, verdict, verdict, root / "pass")
+            self.assertEqual(summary, {"total": 2, "accepted": 1, "rejected": 1})
+            with self.assertRaises(f0_diff.DiffFailure) as mismatch:
+                f0_diff.run_verdicts(cases, verdict, lambda _: "accepted", root / "mismatch")
+            self.assertEqual(mismatch.exception.kind, "differential_mismatch")
+            with self.assertRaises(f0_diff.DiffFailure) as degenerate:
+                f0_diff.run_verdicts([("ok", "fn main() {}")], lambda _: "accepted", lambda _: "accepted", root / "deg")
+            self.assertEqual(degenerate.exception.kind, "degenerate_corpus")
+            with self.assertRaises(f0_diff.DiffFailure) as unsupported:
+                f0_diff.run_verdicts([("u", "fn main() {}")], lambda _: "unsupported", lambda _: "accepted", root / "unsup")
+            self.assertEqual(unsupported.exception.kind, "unsupported_in_diff_corpus")
 
     def test_f0_lexer_checks_observed_byte_spans_and_unicode_columns(self):
         case = {"id": "C03", "expected": {

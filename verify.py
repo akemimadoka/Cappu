@@ -310,6 +310,13 @@ GATES = (
         fixture_component="parser",
         description="F0 Cappu standalone file driver acceptance",
     ),
+    _f0_gate(
+        "f0-diff",
+        "tools.f0_diff",
+        "f0_diff",
+        lanes=("a", "c"),
+        description="Stage 0 vs native F0 B02 differential verdict check",
+    ),
     _command_gate(
         "coq-projection",
         lambda ctx: [sys.executable, "formal/verify_bootstrap.py", "--cappu", ctx.binary],
