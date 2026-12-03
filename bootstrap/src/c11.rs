@@ -389,9 +389,11 @@ impl Emitter<'_> {
                 let end = self.expression(&args[2]).unwrap();
                 self.line(format!("if ({first} > {end} || {end} > {owner}.len) cp_fail(ctx, {location}, \"E4006\", \"slice range out of bounds\");"));
                 let name = self.types.name(ty);
-                // Zero-storage elements have no addresses to advance.
+                // Zero-storage elements have no addresses to advance. An empty
+                // vector that never allocated has a null data pointer, and C11
+                // leaves even `NULL + 0` undefined, so only advance from 1 on.
                 let data = if item.has_storage() {
-                    format!("{owner}.data + {first}")
+                    format!("({first} ? {owner}.data + {first} : {owner}.data)")
                 } else {
                     format!("{owner}.data")
                 };

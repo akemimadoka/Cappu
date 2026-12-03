@@ -642,10 +642,19 @@ struct Token {
     span: Span,
 }
 
+fn slice_open(tokens: &[Token]) -> bool {
+    match tokens {
+        [.., last] if last.text == "&" => true,
+        [.., amp, last] => amp.text == "&" && last.text == "mut",
+        _ => false,
+    }
+}
+
 fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
     let bytes = source.as_bytes();
     let (mut at, mut line, mut column) = (0, first_line, 1);
     let mut tokens = Vec::new();
+    let mut brackets = 0usize;
     while at < bytes.len() {
         let span = Span {
             offset: at,
@@ -720,7 +729,17 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
         .any(|op| bytes[at..].starts_with(op.as_bytes()))
         {
             at += 2;
-        } else if b"{}()<>:;,=+~.!-*/%&[]".contains(&b) {
+        } else if b"{}()<>:;,=+~.!-*/%&".contains(&b)
+            // `[` and `]` only form `&[T]` / `&mut [T]`; indexing and array
+            // syntax stay unsupported (D048).
+            || (b == b'[' && slice_open(&tokens))
+            || (b == b']' && brackets > 0)
+        {
+            if b == b'[' {
+                brackets += 1;
+            } else if b == b']' {
+                brackets -= 1;
+            }
             at += 1;
         } else if b"&[]@!|*-/%".contains(&b) || b == b'"' || b == b'\'' {
             return Err(Diagnostic::unsupported(

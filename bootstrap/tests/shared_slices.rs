@@ -158,6 +158,13 @@ fn element_views_lock_the_vector_until_their_last_use() {
         // A view used on the next iteration stays live across the back edge.
         "let mut v = items(); let r = slice_get(vec_as_slice(&v), 0); let mut i = 0u32;
          while i < 2 { i = i + r.n; push(&mut v, 3); } return i;",
+        // Copies of a slice or view keep the same borrow.
+        "let mut v = items(); let s = vec_as_slice(&v); let t = s; push(&mut v, 3); return slice_len(t) as u32;",
+        "let mut v = items(); let r = slice_get(vec_as_slice(&v), 0); let q = r; push(&mut v, 3); return q.n;",
+        // A field borrow derived from a view keeps it too.
+        "let mut v = items(); let r = slice_get(vec_as_slice(&v), 0); let n = &r.n; push(&mut v, 3); return *n;",
+        // Reassigning the vector would destroy the borrowed elements.
+        "let mut v = items(); let s = vec_as_slice(&v); v = items(); return slice_len(s) as u32;",
     ] {
         rejects(
             &program(&format!("fn main() -> u32 {{ {body} }}")),
@@ -208,6 +215,23 @@ fn out_of_range_access_traps_in_both_backends() {
     ] {
         bounds_trap(&program(&format!("fn main() -> u32 {{ {body} }}")), message);
     }
+    // An empty vector that never allocated: the empty range is valid (C11
+    // must not offset its null data pointer), and any index traps.
+    let unallocated = parity(
+        &program(
+            "fn main() -> u32 {
+    let v = vec_new::<Item>();
+    let s = slice_subslice(vec_as_slice(&v), 0, 0);
+    return (slice_len(s) as u32) + 7;
+}",
+        ),
+        "shared slices unallocated",
+    );
+    assert!(unallocated.contains("\"value\":7"), "{unallocated}");
+    bounds_trap(
+        &program("fn main() -> u32 { let v = vec_new::<Item>(); return slice_get(vec_as_slice(&v), 0).n; }"),
+        "slice index out of bounds",
+    );
     // Empty ranges are valid at either end, including after the last index.
     let empty = parity(
         &program(
@@ -268,6 +292,17 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
             "fn main() -> u32 { let v = items(); let mut s = vec_as_slice(&v); return 0; }",
             "reassignable reference storage",
         ),
+        // `&[T]` checks its element where written, like `Vec<T>`.
+        (
+            "fn count<T>(s: &[T]) -> usize { return slice_len(s); } fn main() -> u32 { return 0; }",
+            "complete allow drop type",
+        ),
+        // Brackets form only `&[T]`; indexing and arrays stay unsupported.
+        (
+            "fn main() -> u32 { let v = items(); return v[0].n; }",
+            "not implemented",
+        ),
+        ("fn f(a: [u32; 4]) {} fn main() -> u32 { return 0; }", "not implemented"),
     ] {
         let message = rejects(&program(source), Category::Unsupported, "E0002");
         assert!(message.contains(fragment), "{source}: {message}");

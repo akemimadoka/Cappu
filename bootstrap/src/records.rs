@@ -115,8 +115,13 @@ impl Context {
             | Ty::MutRef(t)
             | Ty::HeapSlot(t)
             | Ty::Owned(t)
-            | Ty::Vector(t)
-            | Ty::Slice(t) => self.expand(t, scope, span)?,
+            | Ty::Vector(t) => self.expand(t, scope, span)?,
+            // `&[T]` is parsed directly rather than from `Vec<T>`, so check
+            // its element like a vector element here.
+            Ty::Slice(t) => {
+                self.expand(t, scope, span)?;
+                crate::vector::validate(t, span)?;
+            }
             Ty::Apply(name, args)
                 if name == "HeapSlot"
                     || (matches!(name.as_str(), "Owned" | "Vec")

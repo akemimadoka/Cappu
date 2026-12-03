@@ -2007,6 +2007,7 @@ impl Checker<'_> {
         for (local, left) in &a.storage {
             // Element views made in one branch only have no shared root.
             let Some(right) = b.storage.get(local) else {
+                joined.storage.remove(local);
                 continue;
             };
             let Some(Some(value)) = ValueInfo::join_slot(&Some(left.clone()), &Some(right.clone()))
