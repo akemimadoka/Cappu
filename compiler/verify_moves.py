@@ -42,8 +42,9 @@ def fixtures():
     require(data["schema"] == 1 and type(data["schema"]) is int
             and data["component"] == "aggregate-moves" and data["scope"] == "whole-value-moves", "invalid move manifest")
     cases = data["cases"]
-    require([c["id"] for c in cases] == [f"C{i}" for i in range(522, 554)]
+    require([c["id"] for c in cases] == [f"C{i}" for i in range(522, 555)]
             and len({c["name"] for c in cases}) == len(cases), "missing or repeated move cases")
+    require(all(c["seed_decision"] in {"accepted", "invalid", "unsupported"} for c in cases), "invalid seed decision category")
     return cases
 
 
@@ -126,8 +127,10 @@ def accept(recorder, compiler, cc, result):
         source.write_text(case["source"], encoding="utf-8", newline="\n")
         record = {"id": case["id"], "status": "incomplete", "source_sha256": digest(source)}
         result["cases"].append(record)
-        seed = recorder.run([compiler, "check", source], expected=0 if case["seed_decision"] == "accepted" else 1)
-        require("checked" in seed if case["seed_decision"] == "accepted" else "error[E" in seed, "unexpected independent seed decision")
+        decision = case["seed_decision"]
+        seed = recorder.run([compiler, "check", source], expected={"accepted": 0, "invalid": 1, "unsupported": 2}[decision])
+        require(("checked" in seed) if decision == "accepted" else
+                (("error[E0002]" in seed) if decision == "unsupported" else ("error[E" in seed)), "unexpected independent seed decision")
         observed = []
         for mode, command in (("vm", [compiler, "run", manifest]), ("native", [copied])):
             output = recorder.run([*command, "--input", source, "--fuel", "30000000"], cwd=standalone,
