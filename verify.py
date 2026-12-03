@@ -272,6 +272,18 @@ def _run_control_flow(ctx):
     module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_control"])
 
 
+def _run_aggregate_c11(ctx):
+    module = importlib.import_module("compiler.verify_aggregate_c11")
+    manifests = (module.FIXTURES, module.verify_ir.FIXTURES,
+                 ctx.root / "compiler/fixtures/aggregate-layout/cases.json",
+                 module.scalar.FIXTURES, module.reference.FIXTURES)
+    ctx.report["f0_aggregate_c11_manifests"] = {
+        path.relative_to(ctx.root).as_posix(): digest(path) for path in manifests
+    }
+    ctx.report["f0_aggregate_c11"] = {}
+    module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_aggregate_c11"])
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -393,6 +405,11 @@ GATES = (
         name="f0-control", run=_run_control_flow,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Control-flow IR dataflow and replay, actual Cappu C11 generation and standalone execution",
+    ),
+    Gate(
+        name="f0-aggregate-c11", run=_run_aggregate_c11,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Move-checked aggregate C11 generation and actual optimized standalone user execution",
     ),
     _command_gate(
         "coq-projection",
