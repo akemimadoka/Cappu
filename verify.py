@@ -50,30 +50,40 @@ class Recorder:
         self.timeout = timeout
         self.commands = []
 
-    def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None):
+    def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
+            separate_stderr=False):
         command = [str(arg) for arg in command]
         log = self.directory / f"command-{len(self.commands):03d}.log"
         record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
                   "log": log.name}
         self.commands.append(record)
+        stderr_log = log.with_suffix(".stderr.log") if separate_stderr else None
+        if stderr_log is not None:
+            record["stderr_log"] = stderr_log.name
         started = time.monotonic()
         try:
             result = subprocess.run(command, cwd=cwd, env=env, timeout=self.timeout,
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                    stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT)
         except FileNotFoundError as error:
             record.update(status="incomplete", kind="tool_missing", error=str(error))
             raise Failure("tool_missing", str(error), incomplete=True) from error
         except subprocess.TimeoutExpired as error:
             log.write_bytes(error.stdout or b"")
+            if stderr_log is not None:
+                stderr_log.write_bytes(error.stderr or b"")
             record.update(status="incomplete", kind="timeout")
             raise Failure("timeout", f"command exceeded {self.timeout}s: {command}", incomplete=True) from error
         finally:
             record["seconds"] = round(time.monotonic() - started, 3)
         log.write_bytes(result.stdout)
+        if stderr_log is not None:
+            stderr_log.write_bytes(result.stderr)
         record["exit"] = result.returncode
         output = result.stdout.decode("utf-8", errors="replace")
         if result.returncode != expected:
-            markers = re.findall(r"verification\[([a-z_]+)\]", output)
+            combined = output + (result.stderr.decode("utf-8", errors="replace") if separate_stderr else "")
+            markers = re.findall(r"verification\[([a-z_]+)\]", combined)
             category = markers[-1] if markers else kind
             record.update(status="failed", kind=category)
             raise Failure(category, f"expected exit {expected}, got {result.returncode}; see {log}")
@@ -200,6 +210,11 @@ def _run_native_fixtures(ctx):
     ctx.report["native"] = native_acceptance(ctx.recorder, ctx.binary, ctx.cc)
 
 
+def _run_aggregate_projection(ctx):
+    module = importlib.import_module("formal.verify_aggregate")
+    ctx.report["aggregate_calls"] = module.accept(ctx.recorder, ctx.binary)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -303,6 +318,11 @@ GATES = (
         tools=("coqc", "coqchk"),
         kind="proof_failure",
         description="Rust-to-Coq P1 projection and R06 direct-call proof bridge",
+    ),
+    Gate(
+        name="coq-aggregate", run=_run_aggregate_projection,
+        dependencies=("release",), lanes=("c",), tools=("coqc", "coqchk"),
+        description="Raw aggregate signature structure and decision oracles, generated Coq and closed audit",
     ),
     _command_gate(
         "coq-core",
@@ -507,4 +527,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Gates import this module for Recorder/Failure. Preserve their identity
+    # when the CLI is running as __main__, including fail-closed exceptions.
+    sys.modules.setdefault("verify", sys.modules[__name__])
     raise SystemExit(main())

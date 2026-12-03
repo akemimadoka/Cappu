@@ -3,6 +3,7 @@ theories/Calculus.v
 theories/Typing.v
 theories/BootstrapBridge.v
 theories/CallContracts.v
+theories/CallAggregateContracts.v
 theories/Machine.v
 theories/Safety.v
 theories/CallSimulation.v
@@ -16,3 +17,4 @@ theories/CoreSafety.v
 theories/CoreExamples.v
 theories/CoreDMA.v
 theories/CoreRegression.v
+theories/OptionRepresentation.v

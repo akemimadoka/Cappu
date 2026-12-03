@@ -270,3 +270,496 @@ fn emit_inner(source: &str, bindings: &BTreeMap<String, HostOp>) -> Result<Strin
     ordered_routes.reverse();
     Ok(format!("From Coq Require Import List Bool.\nFrom ResourceCore Require Import CallContracts.\nImport ListNotations ResourceCore.CallContracts.CallContracts.\n\n(* Bounded source call profile; Rust elaboration and C11 translation remain trusted. *)\nDefinition cappu_call_program : list definition := [\n{}\n].\nDefinition cappu_route_counts : list (option nat) := [{}].\nDefinition cappu_calls_checked : bool := check_program cappu_call_program && check_source_routes cappu_call_program cappu_route_counts.\n", definitions.join(";\n"), ordered_routes.join(";")))
 }
+
+struct AggLeaf {
+    path: Vec<String>,
+    class_id: usize,
+    caps: Vec<usize>,
+    optional: bool,
+}
+
+struct AggTables {
+    classes: BTreeMap<String, usize>,
+    structs: BTreeMap<String, Vec<(String, Ty)>>,
+    caps: BTreeMap<String, usize>,
+}
+
+const AGG_PATH_LIMIT: usize = 128;
+const AGG_EXPANSION_LIMIT: usize = 4096;
+
+struct AggFlattener<'a> {
+    tables: &'a AggTables,
+    active: BTreeSet<String>,
+    remaining: usize,
+}
+
+impl AggFlattener<'_> {
+    fn flatten(
+        &mut self,
+        ty: &Ty,
+        span: Span,
+        prefix: &mut Vec<String>,
+        optional: bool,
+        out: &mut Vec<AggLeaf>,
+    ) -> Result<(), Diagnostic> {
+        if prefix.len() > AGG_PATH_LIMIT || self.remaining == 0 {
+            return Err(outside(
+                span,
+                "aggregate signature expansion limit exceeded",
+            ));
+        }
+        self.remaining -= 1;
+        let tables = self.tables;
+        match ty {
+            Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
+            Ty::Resource(name, cap_set) => {
+                if let Some(fields) = tables.structs.get(name) {
+                    if !cap_set.is_empty() {
+                        return Err(outside(
+                            span,
+                            "capabilities on aggregate struct types are outside the aggregate Coq profile",
+                        ));
+                    }
+                    if !self.active.insert(name.clone()) {
+                        return Err(outside(span, "recursive aggregate signatures are unsupported"));
+                    }
+                    for (field_name, field_ty) in fields {
+                        prefix.push(field_name.clone());
+                        self.flatten(field_ty, span, prefix, optional, out)?;
+                        prefix.pop();
+                    }
+                    self.active.remove(name);
+                    Ok(())
+                } else if let Some(&class_id) = tables.classes.get(name) {
+                    let mut cap_ids = Vec::with_capacity(cap_set.len());
+                    for cap in cap_set {
+                        let Some(&cap_id) = tables.caps.get(cap) else {
+                            return Err(Diagnostic::error(
+                                "E1003",
+                                span,
+                                format!("unknown capability '{cap}'"),
+                            ));
+                        };
+                        cap_ids.push(cap_id);
+                    }
+                    out.push(AggLeaf {
+                        path: prefix.clone(),
+                        class_id,
+                        caps: cap_ids,
+                        optional,
+                    });
+                    Ok(())
+                } else {
+                    Err(outside(
+                        span,
+                        "unknown or unsupported nominal type in aggregate Coq call profile",
+                    ))
+                }
+            }
+            Ty::Option(inner, _) => {
+                prefix.push("Some".into());
+                self.flatten(inner, span, prefix, true, out)?;
+                prefix.pop();
+                Ok(())
+            }
+            _ => Err(outside(
+                span,
+                "references, heap slots, vectors and type applications are outside the aggregate Coq call profile",
+            )),
+    }
+    }
+}
+
+fn named_path_key(path: &crate::ownership::NamedPath) -> Vec<String> {
+    let mut key = Vec::with_capacity(1 + path.segments.len());
+    key.push(path.root.clone());
+    key.extend(path.segments.iter().cloned());
+    key
+}
+
+/// R06 aggregate/optional summary exporter (C1). Exports raw parsed function
+/// signatures with flattened struct/Option resource leaves and explicit routes
+/// for independent checking in `ResourceCore.CallAggregateContracts`.
+pub fn emit_agg_call_coq(source: &str) -> Result<String, Diagnostic> {
+    crate::compiler_stack::run(|| emit_agg_inner(source))
+}
+
+fn emit_agg_inner(source: &str) -> Result<String, Diagnostic> {
+    let program = parse(source)?;
+    if let Some(decl) = program.types.iter().find(|d| !d.generics.is_empty()) {
+        return Err(outside(
+            decl.span,
+            "generic type templates are outside the aggregate Coq call profile",
+        ));
+    }
+    if let Some(func) = program.functions.iter().find(|f| !f.generics.is_empty()) {
+        return Err(outside(
+            func.span,
+            "generic functions are outside the aggregate Coq call profile",
+        ));
+    }
+    let mut class_names = BTreeSet::new();
+    let mut cap_names = BTreeSet::new();
+    let mut structs = BTreeMap::new();
+    for decl in &program.types {
+        match decl.kind {
+            DeclKind::Class if decl.fields.is_empty() => {
+                class_names.insert(decl.name.clone());
+            }
+            DeclKind::Struct => {
+                let fields = decl
+                    .fields
+                    .iter()
+                    .map(|f| (f.name.clone(), f.ty.clone()))
+                    .collect();
+                structs.insert(decl.name.clone(), fields);
+            }
+            DeclKind::Linear => {
+                cap_names.insert(decl.name.clone());
+            }
+            _ => {
+                return Err(outside(
+                    decl.span,
+                    "only empty resource classes, non-generic structs and linear concepts are supported",
+                ));
+            }
+        }
+    }
+    let tables = AggTables {
+        classes: class_names
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| (n, i))
+            .collect(),
+        structs,
+        caps: cap_names
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| (n, i))
+            .collect(),
+    };
+
+    let format_leaf = |leaf: &AggLeaf| {
+        let cap_str = leaf
+            .caps
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(";");
+        format!(
+            "(LeafSlot {} [{}] {})",
+            leaf.class_id, cap_str, leaf.optional
+        )
+    };
+
+    let mut exported = Vec::new();
+    for function in &program.functions {
+        if function.body.is_none() {
+            continue;
+        }
+        let mut flattener = AggFlattener {
+            tables: &tables,
+            active: BTreeSet::new(),
+            remaining: AGG_EXPANSION_LIMIT,
+        };
+        let mut inputs = Vec::new();
+        let mut consumed = Vec::new();
+        for param in &function.params {
+            let start = inputs.len();
+            let mut prefix = vec![param.name.clone()];
+            flattener.flatten(&param.ty, param.span, &mut prefix, false, &mut inputs)?;
+            if !param.consumed.is_empty() {
+                if inputs.len() != start + 1 {
+                    return Err(outside(
+                        param.span,
+                        "inline ~Cap consumption requires a direct resource parameter",
+                    ));
+                }
+                let mut spent = Vec::new();
+                for cap in &param.consumed {
+                    let Some(&cap_id) = tables.caps.get(cap) else {
+                        return Err(Diagnostic::error(
+                            "E1003",
+                            param.span,
+                            format!("unknown capability '{cap}'"),
+                        ));
+                    };
+                    spent.push(cap_id);
+                }
+                consumed.push((start, spent));
+            }
+        }
+        let mut outputs = Vec::new();
+        let mut ret_prefix = vec!["return".into()];
+        flattener.flatten(
+            &function.result,
+            function.span,
+            &mut ret_prefix,
+            false,
+            &mut outputs,
+        )?;
+        let in_index: BTreeMap<Vec<String>, usize> = inputs
+            .iter()
+            .enumerate()
+            .map(|(i, leaf)| (leaf.path.clone(), i))
+            .collect();
+        let out_index: BTreeMap<Vec<String>, usize> = outputs
+            .iter()
+            .enumerate()
+            .map(|(i, leaf)| (leaf.path.clone(), i))
+            .collect();
+
+        let mut routes = Vec::new();
+        if let Some(clauses) = &function.ownership {
+            for clause in clauses {
+                match clause {
+                    crate::ownership::Clause::Route { input, output } => {
+                        let in_key = named_path_key(input);
+                        let out_key = named_path_key(output);
+                        let Some(&in_idx) = in_index.get(&in_key) else {
+                            return Err(outside(
+                                input.span,
+                                "unknown input path in ownership route",
+                            ));
+                        };
+                        let Some(&out_idx) = out_index.get(&out_key) else {
+                            return Err(outside(
+                                output.span,
+                                "unknown return path in ownership route",
+                            ));
+                        };
+                        routes.push((in_idx, out_idx));
+                    }
+                    crate::ownership::Clause::Consume { input, caps: spent } => {
+                        let in_key = named_path_key(input);
+                        let Some(&in_idx) = in_index.get(&in_key) else {
+                            return Err(outside(
+                                input.span,
+                                "unknown input path in consume clause",
+                            ));
+                        };
+                        let mut cap_ids = Vec::new();
+                        for cap in spent {
+                            let Some(&cap_id) = tables.caps.get(cap) else {
+                                return Err(Diagnostic::error(
+                                    "E1003",
+                                    input.span,
+                                    format!("unknown capability '{cap}'"),
+                                ));
+                            };
+                            cap_ids.push(cap_id);
+                        }
+                        consumed.push((in_idx, cap_ids));
+                    }
+                }
+            }
+        } else {
+            // Extract the unique type/capability destination from the raw
+            // declaration, including the capabilities retained after ~Cap.
+            // Keep absent/ambiguous routes absent for Coq to reject; do not
+            // invoke Rust's ownership validator to manufacture its verdict.
+            for (input, leaf) in inputs.iter().enumerate() {
+                let remaining: Vec<_> = leaf
+                    .caps
+                    .iter()
+                    .copied()
+                    .filter(|cap| {
+                        !consumed
+                            .iter()
+                            .any(|(i, caps)| *i == input && caps.contains(cap))
+                    })
+                    .collect();
+                let candidates: Vec<_> = outputs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, output)| {
+                        output.class_id == leaf.class_id && output.caps == remaining
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                if let [output] = candidates.as_slice() {
+                    routes.push((input, *output));
+                }
+            }
+        }
+
+        let in_str = inputs.iter().map(format_leaf).collect::<Vec<_>>().join(";");
+        let out_str = outputs
+            .iter()
+            .map(format_leaf)
+            .collect::<Vec<_>>()
+            .join(";");
+        let route_str = routes
+            .iter()
+            .map(|(i, o)| format!("({i},{o})"))
+            .collect::<Vec<_>>()
+            .join(";");
+        let cons_str = consumed
+            .iter()
+            .map(|(i, cs)| {
+                let list = cs
+                    .iter()
+                    .map(usize::to_string)
+                    .collect::<Vec<_>>()
+                    .join(";");
+                format!("({i},[{list}])")
+            })
+            .collect::<Vec<_>>()
+            .join(";");
+        exported.push(format!(
+            "(* source function: {} *)\n(AggSignature [{}] [{}] [{}] [{}])",
+            function.name, in_str, out_str, route_str, cons_str
+        ));
+    }
+
+    Ok(format!(
+        "From Coq Require Import List Bool.\n\
+From ResourceCore Require Import CallAggregateContracts.\n\
+Import ListNotations ResourceCore.CallAggregateContracts.CallAggregateContracts.\n\n\
+Definition cappu_agg_signatures : list agg_signature := [\n{}\n].\n\
+Definition cappu_agg_checked : bool := forallb check_agg_signature cappu_agg_signatures.\n",
+        exported.join(";\n")
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::emit_agg_call_coq;
+    use crate::{compile, Category};
+
+    #[test]
+    fn recursive_aggregate_signatures_are_rejected_without_overflow() {
+        for source in [
+            "struct Loop { next:Loop } fn f(x:Loop) {}",
+            "struct A { b:B } struct B { a:A } fn f(x:A) {}",
+            "struct Loop { next:Option<Loop> } fn f(x:Loop) {}",
+        ] {
+            let error = emit_agg_call_coq(source).unwrap_err();
+            assert_eq!(error.category, Category::Unsupported);
+            assert!(error.message.contains("recursive aggregate"));
+        }
+    }
+
+    #[test]
+    fn shared_acyclic_aggregate_types_are_not_treated_as_cycles() {
+        let source = "class Ticket {} struct Pair { left:Ticket, right:Ticket }
+                      fn f(a:Pair,b:Pair) {}";
+        compile(source).unwrap();
+        let coq = emit_agg_call_coq(source).unwrap();
+        assert_eq!(coq.matches("(LeafSlot 0 [] false)").count(), 4);
+    }
+
+    #[test]
+    fn default_route_keeps_partial_consumption_and_remaining_capability() {
+        let source = include_str!("../../formal/fixtures/aggregate/partial_capabilities.cappu");
+        compile(source).unwrap();
+        let coq = emit_agg_call_coq(source).unwrap();
+        assert!(coq.contains("[(0,0)] [(0,[0])])"), "{coq}");
+    }
+
+    #[test]
+    fn deep_and_exponential_aggregate_expansion_is_bounded() {
+        for (levels, duplicate) in [(140, false), (24, true)] {
+            let mut source = "struct S0 { value:bool }\n".to_owned();
+            for i in 1..=levels {
+                let previous = i - 1;
+                source.push_str(&format!("struct S{i} {{ left:S{previous}"));
+                if duplicate {
+                    source.push_str(&format!(", right:S{previous}"));
+                }
+                source.push_str(" }\n");
+            }
+            source.push_str(&format!("fn f(x:S{levels}) {{}}"));
+            let error = emit_agg_call_coq(&source).unwrap_err();
+            assert_eq!(error.category, Category::Unsupported);
+            assert!(error.message.contains("expansion limit"));
+        }
+    }
+
+    #[test]
+    fn aggregate_and_optional_summaries_export_flattened_leaf_routes() {
+        let source = "\
+linear concept Live {}
+class Ticket {}
+struct Pair { left: Ticket +Live, right: Ticket +Live }
+extern fn release(t: Ticket ~Live);
+
+fn combine(first: Ticket +Live, second: Ticket +Live) -> Pair
+    ensures ownership { return.left <- first; return.right <- second; }
+{
+    return Pair { left: first, right: second };
+}
+
+fn keep_right(pair: Pair) -> Ticket +Live
+    ensures ownership { consume pair.left ~Live; return <- pair.right; }
+{
+    release(pair.left);
+    return pair.right;
+}
+
+fn clean(pending: Option<Ticket +Live>)
+    ensures ownership { consume pending.Some ~Live; }
+{
+    match pending {
+        Some(t) => { release(t); },
+        None => {},
+    }
+}
+";
+        compile(source).unwrap();
+        let coq = emit_agg_call_coq(source).unwrap();
+        assert!(coq.contains("From ResourceCore Require Import CallAggregateContracts."));
+        assert!(coq.contains("(AggSignature [(LeafSlot 0 [0] false);(LeafSlot 0 [0] false)] [(LeafSlot 0 [0] false);(LeafSlot 0 [0] false)] [(0,0);(1,1)] [])"), "{coq}");
+        assert!(coq.contains("(AggSignature [(LeafSlot 0 [0] false);(LeafSlot 0 [0] false)] [(LeafSlot 0 [0] false)] [(1,0)] [(0,[0])])"), "{coq}");
+        assert!(
+            coq.contains("(AggSignature [(LeafSlot 0 [0] true)] [] [] [(0,[0])])"),
+            "{coq}"
+        );
+    }
+
+    #[test]
+    fn invalid_aggregate_and_optional_routes_are_exported_before_rust_checking() {
+        let dup_route = "\
+linear concept Live {}
+class Ticket {}
+struct Pair { left: Ticket +Live, right: Ticket +Live }
+fn bad(first: Ticket +Live) -> Pair
+    ensures ownership { return.left <- first; return.right <- first; }
+{
+    return Pair { left: first, right: first };
+}
+";
+        assert!(compile(dup_route).is_err());
+        let coq = emit_agg_call_coq(dup_route).unwrap();
+        assert!(coq.contains("[(0,0);(0,1)]"), "{coq}");
+
+        let opt_to_req = "\
+linear concept Live {}
+class Ticket {}
+fn bad_opt(pending: Option<Ticket +Live>) -> Ticket +Live
+    ensures ownership { return <- pending.Some; }
+{
+    match pending {
+        Some(t) => { return t; },
+    }
+}
+";
+        assert!(compile(opt_to_req).is_err());
+        let coq = emit_agg_call_coq(opt_to_req).unwrap();
+        assert!(
+            coq.contains(
+                "(AggSignature [(LeafSlot 0 [0] true)] [(LeafSlot 0 [0] false)] [(0,0)] [])"
+            ),
+            "{coq}"
+        );
+    }
+
+    #[test]
+    fn borrowed_and_vector_types_remain_explicit_boundaries_in_agg_profile() {
+        let source = "linear concept Live {} class Ticket {} fn f(v: Vec<Ticket +Live>) {}";
+        assert_eq!(
+            emit_agg_call_coq(source).unwrap_err().category,
+            Category::Unsupported
+        );
+    }
+}

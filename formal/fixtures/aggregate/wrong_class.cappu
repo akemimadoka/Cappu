@@ -1,0 +1,6 @@
+linear concept Live {}
+class A {}
+class B {}
+fn bad(t:A +Live)->B +Live
+ ensures ownership { return <- t; }
+{ return t; }

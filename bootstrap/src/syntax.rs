@@ -147,6 +147,22 @@ impl Ty {
     }
 }
 
+impl Ty {
+    /// One level of a record's structure, for types whose names coincide.
+    pub(crate) fn shape(&self) -> String {
+        let Self::Record(record) = self else {
+            return self.to_string();
+        };
+        let fields = record
+            .fields
+            .iter()
+            .map(|field| format!("{}: {}", field.name, field.ty))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("{self} {{ {fields} }}")
+    }
+}
+
 impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
