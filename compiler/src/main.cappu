@@ -220,8 +220,12 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     return io_write_output(&writer.bytes);
 }
 
+// Failed stages exit with 10 + stage, outside stage 0's own statuses 1-4
+// (invalid program, unsupported / usage, runtime Trap, build failure).
 fn outcome(stage: u8, code: u8, at: Option<text::Position>) -> Outcome {
-    io_set_exit(stage);
+    let mut status = 0u8;
+    if stage != 0 { status = 10 + stage; }
+    io_set_exit(status);
     return Outcome { stage: stage, code: code, position: at };
 }
 
