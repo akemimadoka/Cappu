@@ -546,7 +546,7 @@
       "expected": {
         "error": {
           "phase": 1,
-          "code": 4,
+          "code": 8,
           "byte_offset": 25
         }
       }
@@ -842,6 +842,32 @@
           }
         ],
         "relations": []
+      }
+    },
+    {
+      "id": "C515",
+      "name": "nominal-owner-embedding-is-also-unsupported",
+      "source": "class B{x:i32}class A{..B}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C516",
+      "name": "primitive-embedding-boundary-unchanged",
+      "source": "struct A{..u32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 11
+        }
       }
     }
   ]

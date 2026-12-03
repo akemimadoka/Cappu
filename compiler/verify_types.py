@@ -206,7 +206,7 @@ def validate(data, source, expected):
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     require(type(data["schema"]) is int and data["schema"] == 1 and data["component"] == "aggregate-types", "wrong type manifest")
-    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in (*range(399, 424), 437)], "wrong type fixtures")
+    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in (*range(399, 424), 437, 515, 516)], "wrong type fixtures")
     original = protocol.decode(REFERENCES.read_text(encoding="utf-8"))["cases"]
     cases = [{**c, "expected": {"types": data["references"][c["id"]], "relations": []}} for c in original if c["id"] in data["references"]]
     require(len(cases) == 6, "missing original layout references")
@@ -307,6 +307,8 @@ def accept(recorder, compiler, cc, result):
         source = folder / "input.cappu"
         source.write_bytes(case["source"].encode("utf-8"))
         record = {"id": case["id"], "status": "incomplete", "directory": folder.relative_to(recorder.directory).as_posix(), "source_sha256": digest(source)}
+        error = case["expected"].get("error", {})
+        record["scope_unsupported"] = error.get("phase") == 1 and error.get("code") == 8
         result["cases"].append(record)
         manifest, binary = queries[case["target_bits"]]
         observed = []
@@ -330,6 +332,11 @@ def accept(recorder, compiler, cc, result):
                     result["negative_controls"] = negative_controls(value["data"]["Some"], source.read_bytes(), case["expected"])
             observed.append(decoded)
         require(protocol.exact(*observed), "VM/native type query differs")
+        if case["id"] in {"C411", "C515"}:
+            # The seed accepts nominal embedding. Do not manufacture parity by
+            # turning an F0 implementation restriction into a language error.
+            recorder.run([compiler, "check", source])
+            record["seed_decision"] = "accepted"
         record["output_sha256"] = digest(folder / "native.json")
         if "error" not in case["expected"]:
             probe = folder / "abi.c"
