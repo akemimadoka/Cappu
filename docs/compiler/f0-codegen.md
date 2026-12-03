@@ -61,3 +61,24 @@ A2 的公开 PR #25 使用 C134–C158；来源场景迁移为 C159–C168，清
 
 
 `f0-origins` 已接入全量注册表，依赖本次 release 编译器；来源 / 原程序的本机对照只在专项或合入前全量运行。`python tools/quick_check.py --gate f0-origins` 执行该专项，独立命令仍支持 `--cappu` / `--cc`，统一保留 `profile: scoped`、`complete_acceptance: false`；缺工具或超时返回未完成（退出 2），不会计作通过。普通核心只运行 Python 来源验收控制。
+
+## B03 执行用例与参考验证
+
+[标量后端清单 C169–C253](../../compiler/fixtures/scalar-backend/cases.json)在 Cappu C11 生成器实现前冻结，状态为 planned。共 85 项：31 个 N01 正例、22 个 N02 静态反例、30 个 N03 整数 Trap，以及两个入口接口边界。目标为当前 64 位宿主。结果、求值次序和 Trap 起点均写入固定预期，不由待实现的生成器产生。
+
+N01 覆盖 void、整数边界、完整 usize 词素、负数除法 / 余数、前向调用、参数、嵌套块、确定返回后的源码、比较与短路。void 形参可以在生成的 ABI 中擦除，但仍须执行其实际参数；另有 C 标识符冲突、前导零及无符号比较场景。N03 覆盖四种整数的溢出、下溢、除零、余零、i32 最小值与 -1，以及二元操作数 / 实参从左到右、短路右侧、括号和 UTF-8 / CRLF 定位。
+
+N02 的原始源码、B01 / B02 phase、code 和位置直接复用 C23 / C24 / C27 / C28 及既有类型化反例，`frozen_from` 保留来源。参考验证每次检查它们仍与原组件预期相同。种子的静态错误类别及行列另列为 `seed_diagnostic`，在生成器存在前核对；两个检查器可能按不同位置报告同一非法源码，不把两套坐标强行合并。缺少 main 与 main 需要参数的两个边界仍是合法源码，另记后端入口 code 1 / 2，不计为语言拒绝。
+
+```powershell
+python -m compiler.verify_scalar_reference --cappu build/stage0/release/cappu.exe
+python -m unittest compiler.tests.test_scalar_reference -v
+```
+
+[参考验证器](../../compiler/verify_scalar_reference.py)先编译一个普通 Cappu 查询程序，再把每项真实输入交给其 VM 和独立本机执行。查询调用 B02，读取实际诊断或已绑定的 main 签名；宿主不重建源语言语法。对 61 个可执行场景，另运行原用户源码的 stage 0 解释器，并实际编译、复制、在空 PATH 下运行种子生成的本机程序。两个入口边界只核对 B02 的接受、实际签名及种子静态接受。
+
+报告 `a1-scalar-reference-freeze` 的 85 项与 382 条命令通过；332 个输入和 209 项输入 / C / 本机产物哈希已复核。报告 SHA-256 为 `c461fc1d7ca8c77bba843f5a3169dc1b3d5526193c794b97855f202a60d47225`，清单为 `d1867231120983b0cf4f9e55566e4a6ef09ab2980119615464b9cf64713f5cb1`；种子 SHA-256 为 `43f409b9d2946615073b78ce0ec2dd6f7a8e484c745d6285ca3b8731d5c6d608`。报告基线为 `3d4a8d7` 加新增清单与验证器的工作区快照，之后补充八项验证器反例控制及本节记录；核心五项门槛通过。
+
+八项控制拒绝 bool / int / float 混同、错误返回状态、隐藏资源效果、漏字段、重复 JSON 键、非有限数值、错误或重复 Trap、错误查询 phase / code / 位置、入口误分类，以及删除用例或修改原反例预期；缺工具保持 scoped / incomplete。普通核心只运行这些 Python 控制，原生参考命令按需运行。
+
+该报告显式标记 `mode: seed-only`、`cappu_c11_producer_verified: false` 与 `complete_acceptance: false`。它确认参考输入和预期可执行，尚未验证 Cappu 生成的 C，也未注册为 B03 的生产验收门槛。后续仍须实现 Cappu C11 生成，再用同一清单实际编译、运行其产物，逐项对照固定预期和种子。
