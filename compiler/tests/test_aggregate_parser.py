@@ -1,9 +1,13 @@
 """The aggregate AST checker must reject corrupted observations without a toolchain."""
 
 import copy
+import json
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from compiler import verify_aggregate_parser as verifier
+from compiler import verify_aggregate_reference as reference
 
 
 def sample():
@@ -27,6 +31,15 @@ def sample():
 
 
 class AggregateParserFailures(unittest.TestCase):
+    def test_duplicate_fixture_names_cannot_hide_coverage(self):
+        for module in (verifier, reference):
+            data = json.loads(module.FIXTURES.read_text(encoding="utf-8"))
+            data["cases"][1]["name"] = data["cases"][0]["name"]
+            fake = SimpleNamespace(read_text=lambda **_: json.dumps(data))
+            with patch.object(module, "FIXTURES", fake):
+                with self.assertRaisesRegex(verifier.LexerFailure, "duplicate"):
+                    module.fixtures()
+
     def test_declaration_order_and_initializer_order_are_distinct(self):
         raw, source = sample()
         tree = verifier.read_tree(raw, source)

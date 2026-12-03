@@ -168,8 +168,11 @@ def read_tree(value, source):
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     if (type(data.get("schema")) is not int or data["schema"] != 1 or data.get("component") != "aggregate-parser"
-            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in range(357, 379)]):
+            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in (*range(357, 379), *range(424, 437))]):
         raise LexerFailure("manifest_error", "invalid aggregate parser fixtures")
+    names = [c.get("name") for c in data["cases"]]
+    if any(type(name) is not str or not name for name in names) or len(set(names)) != len(names):
+        raise LexerFailure("manifest_error", "missing or duplicate aggregate parser name")
     return data["cases"]
 
 
@@ -245,17 +248,19 @@ def accept(recorder, compiler, cc, result):
     recorder.run([compiler, "build", verify_c11.DRIVER, "-o", emitter, "--cc", cc], kind="native_build_failure")
     emitter_copy = isolated / emitter.name
     shutil.copy2(emitter, emitter_copy)
-    source = root / "C357/source input.cappu"
-    for mode in ("vm", "native"):
-        target = root / (mode + "-unsupported.c")
-        command = [compiler, "run", verify_c11.DRIVER] if mode == "vm" else [emitter_copy]
-        output = recorder.run([*command, "--input", source, "--output", target, "--fuel", "50000000"],
-                              expected=13, cwd=isolated,
-                              env={**os.environ, "PATH": ""} if mode == "native" else None)
-        verify_c11.check_driver("aggregate-semantics-pending", output, 3, 10, position(source.read_bytes(), 0))
-        if target.exists():
-            raise LexerFailure("artifact_mismatch", "unsupported aggregate produced C")
+    for case_id in ("C357", "C360"):
+        source = root / (case_id + "/source input.cappu")
+        for mode in ("vm", "native"):
+            target = root / (case_id + "-" + mode + "-unsupported.c")
+            command = [compiler, "run", verify_c11.DRIVER] if mode == "vm" else [emitter_copy]
+            output = recorder.run([*command, "--input", source, "--output", target, "--fuel", "50000000"],
+                                  expected=13, cwd=isolated,
+                                  env={**os.environ, "PATH": ""} if mode == "native" else None)
+            verify_c11.check_driver(case_id + "-aggregate-semantics-pending", output, 3, 10, position(source.read_bytes(), 0))
+            if target.exists():
+                raise LexerFailure("artifact_mismatch", "unsupported aggregate produced C")
     result["semantic_guard"] = {"status": "passed", "binary": emitter_copy.relative_to(recorder.directory).as_posix(),
+                                "cases": ["C357", "C360"],
                                 "binary_sha256": digest(emitter_copy), "c_sha256": digest(emitter.with_suffix(".c"))}
 
 

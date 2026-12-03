@@ -865,6 +865,227 @@
           "byte_offset": 25
         }
       }
+    },
+    {
+      "id": "C424",
+      "name": "missing-return-before-brace",
+      "source": "fn main(){return }",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 17
+        }
+      }
+    },
+    {
+      "id": "C425",
+      "name": "missing-let-before-brace",
+      "source": "fn main(){let x = }",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 18
+        }
+      }
+    },
+    {
+      "id": "C426",
+      "name": "missing-place-before-brace",
+      "source": "fn main(){p.x = }",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 16
+        }
+      }
+    },
+    {
+      "id": "C427",
+      "name": "missing-if-before-brace",
+      "source": "fn main(){if }",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 13
+        }
+      }
+    },
+    {
+      "id": "C428",
+      "name": "missing-call-argument-before-brace",
+      "source": "fn main(){f(1, }",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C429",
+      "name": "missing-group-value-before-brace",
+      "source": "fn main(){( }",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 12
+        }
+      }
+    },
+    {
+      "id": "C430",
+      "name": "missing-unary-before-brace",
+      "source": "fn main(){return !}",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 18
+        }
+      }
+    },
+    {
+      "id": "C431",
+      "name": "grouped-constructor-name",
+      "source": "fn main()->P{return (P){x:1};}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 23
+        }
+      }
+    },
+    {
+      "id": "C432",
+      "name": "nested-grouped-constructor-name",
+      "source": "fn main()->P{return (((P))){x:1};}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 27
+        }
+      }
+    },
+    {
+      "id": "C433",
+      "name": "struct-pub-modifier",
+      "source": "struct S{pub x:i32}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 13
+        }
+      }
+    },
+    {
+      "id": "C434",
+      "name": "struct-priv-modifier",
+      "source": "struct S{priv x:i32}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 14
+        }
+      }
+    },
+    {
+      "id": "C435",
+      "name": "priv-is-contextual-struct-field",
+      "source": "struct S{priv:i32}fn main()->S{return S{priv:1};}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "S",
+            "fields": [
+              {
+                "name": "priv",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "S",
+            "body": [
+              {
+                "return": {
+                  "record": "S",
+                  "fields": [
+                    {
+                      "name": "priv",
+                      "value": {
+                        "integer": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C436",
+      "name": "empty-record-and-trailing-field-comma",
+      "source": "struct P{x:i32}struct E{}fn main()->E{let p=P{x:1,};return E{};}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "P",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "struct",
+            "name": "E",
+            "fields": []
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "E",
+            "body": [
+              {
+                "let": "p",
+                "type": null,
+                "value": {
+                  "record": "P",
+                  "fields": [
+                    {
+                      "name": "x",
+                      "value": {
+                        "integer": 1
+                      }
+                    }
+                  ]
+                },
+                "mut": false
+              },
+              {
+                "return": {
+                  "record": "E",
+                  "fields": []
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }
