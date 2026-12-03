@@ -44,7 +44,7 @@ python compiler/verify_aggregate_reference.py --cappu build/stage0/release/cappu
 
 ## 聚合解析单元
 
-解析器已接通 struct / class 的单态字段声明、`..Base`、普通字段可见性、嵌套构造、字段投影、place 赋值，以及这些场景所需的前缀 `-` / `!` 和单位值 `()`。构造字段按源码顺序保存在独立 initializer 表中，声明字段保持另一份声明顺序；不把构造器名称当成运行时名字节点。条件的外层 `{` 仍开始块，括号 / 调用内的构造可正常嵌套。解析继续使用显式帧栈，存储或深度不足返回诊断。
+解析器已接通 struct / class 的单态字段声明、`..Base`、class 字段可见性、嵌套构造、字段投影、place 赋值，以及这些场景所需的前缀 `-` / `!` 和单位值 `()`。struct 不带字段可见性修饰符，`priv` 仍可作为其字段名。构造字段按源码顺序保存在独立 initializer 表中，声明字段保持另一份声明顺序；不把构造器名称当成运行时名字节点。条件的外层 `{` 仍开始块，括号 / 调用内的构造可正常嵌套。解析继续使用显式帧栈，存储或深度不足返回诊断。
 
 新增 Aggregate、Field、Initializer 观察表。Expression kind 5 为构造（token 为类型名，arguments 为 initializer 范围），6 为字段投影（token 为成员，left 为基值），7 为前缀（token 为运算符，left 为操作数），8 为单位。Statement kind 9 为 place 赋值，item 为右侧，then_block 在此 kind 下保存目标表达式身份；它不是语句块。其他既有记录与编号保留。
 
@@ -82,12 +82,27 @@ Diagnostic 的 phase 0 沿用解析器 code；phase 1 的 code 如下，位置�
 | 8 | 暂不支持的目标或无字段不透明类 |
 | 9 | 内部未消解的类型依赖，不能作为预期的源码拒绝 |
 
-[C399–C423](../../compiler/fixtures/aggregate-layout/types.json)固定布局、前向引用、同形 / 重排、类身份、零存储、嵌入、歧义、可见性、递归、溢出及阶段范围；另从原清单引用 C322、C335–C337、C340、C342 的六份源码。共 31 项分别运行解释器与独立本机 Cappu 查询程序，对照手写结构、精确诊断和路径归属，不从查询结果反推预期。查询容量仅限制观察驱动，超出容量不能算成源码拒绝。
+[C399–C423 及 C437](../../compiler/fixtures/aggregate-layout/types.json)固定布局、前向引用、同形 / 重排、类身份、零存储、嵌入、歧义、可见性、递归、溢出及阶段范围；另从原清单引用 C322、C335–C337、C340、C342 的六份源码。共 32 项分别运行解释器与独立本机 Cappu 查询程序，对照手写结构、精确诊断和路径归属，不从查询结果反推预期。查询容量仅限制观察驱动，超出容量不能算成源码拒绝。
 
 ```powershell
 python compiler/verify_types.py --cappu build/stage0/release/cappu.exe
 ```
 
-[专项入口](../../compiler/verify_types.py)还拒绝布尔类型 ID、错误偏移、未归属路径行及越过所属类型的投影路径四项变异；五个 Python 控制测试进入既有 compiler-tests。16 个正常场景另由手写 schema 生成独立 C11 ABI 探针，实际编译和空 PATH 执行，核对物理类型的 sizeof / _Alignof / offsetof；零存储类型不生成 C 对象。这些探针不是 F0 聚合后端的输出，`aggregate_codegen_verified` 与 `function_bodies_checked` 继续为 false。
+[专项入口](../../compiler/verify_types.py)还拒绝布尔类型 ID、错误偏移、未归属路径行及越过所属类型的投影路径四项变异；五个 Python 控制测试进入既有 compiler-tests。17 个正常场景另由手写 schema 生成独立 C11 ABI 探针，实际编译和空 PATH 执行，核对物理类型的 sizeof / _Alignof / offsetof；零存储类型不生成 C 对象。这些探针不是 F0 聚合后端的输出，`aggregate_codegen_verified` 与 `function_bodies_checked` 继续为 false。
 
-报告 a4a-types-abi 的 31 项、四项变异控制与 100 条命令通过；400 个工作区输入、98 项输入 / 观察 / C / 二进制哈希及全部命令日志复核通过，报告 SHA-256 为 8b9ef0bc650767983821db3b542f1b297999be638b4d9b3e204f2c5aedf29231。该证据对应本单元代码及测试快照，后补本段文档。尚未注册正式聚合执行门槛，也未宣称原 36 项的 F0 聚合用户程序已经运行。
+首批报告 a4a-types-abi 的 31 项、四项变异控制与 100 条命令通过；400 个工作区输入、98 项输入 / 观察 / C / 二进制哈希及全部命令日志复核通过，报告 SHA-256 为 8b9ef0bc650767983821db3b542f1b297999be638b4d9b3e204f2c5aedf29231。该证据对应本单元代码及测试快照，后补本段文档。尚未注册正式聚合执行门槛，也未宣称原 36 项的 F0 聚合用户程序已经运行。
+
+## 解析复审修正
+
+车道 C 对解析提交 b0437d1 的复审指出三个边界：空的操作数位置遇到 `}` 应报告 expected_expression（code 1），括号包裹的名字不能作为记录构造名，以及 struct 不应消费 class 的字段可见性修饰符。三项均以旧本机解析器复现，并与 Stage 0 裁决核对后修正。关闭记录帧时仍接受空记录和字段尾逗号；`priv` 作为 struct 字段的声明、构造和布局均保留。
+
+[C424–C436](../../compiler/fixtures/aggregate-layout/parser.json)追加 13 项手写预期，总解析清单为 35 项；C437 将上下文关键字字段补入声明 / 布局查询。语义拒绝控制同时覆盖含声明的 C357 和只有函数体 place 语法的 C360，两种输入均须由 VM / 本机生成器明确拒绝且不写 C。解析与参考清单另拒绝重复场景名，避免覆盖统计掩盖重复输入。括号位置赋值与移动仍待后续函数语义阶段检查。
+
+修正基于 main476d06d 与重基后的声明布局提交 8a67d48；原 18 个 A 车道提交的 range-diff 全等。最终代码快照的专项报告如下，均为 scoped，complete_acceptance=false：
+
+- a4a-review-boundaries-parser：35 项、四项观察变异和两种语义守卫通过，80 命令；402 个工作区输入、57 项产物哈希及日志复核。报告 SHA-256 为 75f92e86c10b7c243e8547ca8337bca95eebc03989c254291daed8ff4a0f9d1f。
+- a4a-review-boundaries-types：32 项、四项观察变异及 17 个实际编译执行的 C ABI 探针通过，104 命令；402 输入、102 项产物哈希及日志复核。报告 SHA-256 为 4a190f8bcef51c4d4ff66bc3058468bada5a20f0c50537aa493d46a7646dd6a2。
+- a4a-review-boundaries-seed：新增 13 项语法输入由 Stage 0 独立检查，接受 / 拒绝均符合冻结预期；仅作为种子语法裁决，报告 SHA-256 为 5987cc154c5754ec782bbd34f3c79e041f7946380eb6649f76fb6074e782b7bd。
+- a4a-review-boundaries-compat：release、10 项固定 fuel 规模、36 项文件驱动（含原 31 项解析预期）、85 项标量 C11 及 61 项控制流通过；实际 C 编译与空 PATH 原生执行均运行。918 命令、402 输入及 461 项产物 / 源码哈希复核，报告 SHA-256 为 8631c02f7bb2da4ad2ebc971f871e697d7d395a82b0538d32c16a1da8e2f23ca。
+
+此前 restack-main-476-scoped 在收到新反例后主动停止，标记 incomplete，不作为通过证据。当前专项之后只补本文与 JSON 清单换行规范化；后者不改变任何源码字符串或预期值。合入前仍需当前提交核心 / 全量及非作者复审。

@@ -206,7 +206,7 @@ def validate(data, source, expected):
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     require(type(data["schema"]) is int and data["schema"] == 1 and data["component"] == "aggregate-types", "wrong type manifest")
-    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in range(399, 424)], "wrong type fixtures")
+    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in (*range(399, 424), 437)], "wrong type fixtures")
     original = protocol.decode(REFERENCES.read_text(encoding="utf-8"))["cases"]
     cases = [{**c, "expected": {"types": data["references"][c["id"]], "relations": []}} for c in original if c["id"] in data["references"]]
     require(len(cases) == 6, "missing original layout references")

@@ -817,6 +817,32 @@
         ],
         "relations": []
       }
+    },
+    {
+      "id": "C437",
+      "name": "contextual-field-keeps-type-and-layout",
+      "source": "struct S{priv:i32}fn main()->i32{return S{priv:1}.priv;}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "S",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "priv",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      }
     }
   ]
 }
