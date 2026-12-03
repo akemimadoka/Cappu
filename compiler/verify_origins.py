@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from compiler import verify_lexer
+from compiler.verify_protocol import exact, returned, decode
 
 
 FIXTURES = ROOT / "compiler/fixtures/source-origins/cases.json"
@@ -72,32 +73,28 @@ fn main()->Output {{
 """
 
 
-def check_origins(case, output):
-    if output.get("status") != "returned":
-        raise OriginFailure("execution_failure", f"{case['id']}: query did not return")
-    result = output["value"]
-    if result["error"] != {"None": True} or "Some" not in result["data"]:
-        raise OriginFailure("outcome_mismatch", f"{case['id']}: query failed: {result}")
-    data = result["data"]["Some"]
-    expected = case["expected"]["origins"]
-    actual = [data[f"o{i}"] for i in range(len(expected))]
-    if data["nodes"] != len(expected) or actual != expected:
-        raise OriginFailure("outcome_mismatch", f"{case['id']}: expected {expected}, observed {data}")
+def check_origins(case, output, *, width=None):
+    origins = case["expected"]["origins"]
+    width = len(origins) if width is None else width
+    data = {"nodes": len(origins), **{f"o{i}": origins[i] if i < len(origins) else 0
+                                     for i in range(width)}}
+    expected = returned({"data": {"Some": data}, "error": {"None": True}})
+    if not exact(output, expected):
+        raise OriginFailure("outcome_mismatch", f"{case['id']}: wrong origin observation: {output}")
 
 
 def check_reference(case, output):
     expected = case["expected"]["outcome"]
     if expected["status"] == "returned":
-        actual = json.loads(output)
-        if actual["status"] != "returned" or actual["value"] != expected["value"]:
+        actual = decode(output, OriginFailure)
+        if not exact(actual, returned(expected["value"])):
             raise OriginFailure("reference_mismatch", f"{case['id']}: wrong seed value: {actual}")
-        if (any(actual.get(key, []) != [] for key in ("issued", "consumed", "capabilities_consumed"))
-                or actual.get("choices_used", 0) != 0):
-            raise OriginFailure("reference_mismatch", f"{case['id']}: unexpected resource effects")
         return
     position = verify_lexer.position(case["source"].encode("utf-8"), expected["byte_offset"])
     locations = re.findall(r":(\d+):(\d+): error\[(E[0-9]+)\]:", output)
-    if locations != [(str(position["line"]), str(position["column"]), expected["code"])]:
+    codes = re.findall(r"error\[(E[0-9]+)\]", output)
+    if (locations != [(str(position["line"]), str(position["column"]), expected["code"])]
+            or codes != [expected["code"]]):
         raise OriginFailure("reference_mismatch", f"{case['id']}: wrong seed Trap position: {output}")
 
 
@@ -106,7 +103,8 @@ def accept(recorder, compiler, cc):
     root = recorder.directory / "source-origins"
     root.mkdir()
     source = root / "main.cappu"
-    source.write_text(driver(max(len(case["expected"]["origins"]) for case in cases)),
+    width = max(len(case["expected"]["origins"]) for case in cases)
+    source.write_text(driver(width),
                       encoding="utf-8", newline="\n")
     manifest = root / "cappu.toml"
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
@@ -126,11 +124,11 @@ def accept(recorder, compiler, cc):
         source = folder / "source input.cappu"
         source.write_bytes(case["source"].encode("utf-8"))
         arguments = ["--input", source, "--fuel", "50000000"]
-        vm = json.loads(recorder.run([compiler, "run", manifest, *arguments], kind="execution_failure"))
-        native = json.loads(recorder.run([copied, *arguments], cwd=isolated,
-                                        env={**os.environ, "PATH": ""}, kind="execution_failure"))
-        check_origins(case, vm)
-        check_origins(case, native)
+        vm = decode(recorder.run([compiler, "run", manifest, *arguments], kind="execution_failure"), OriginFailure)
+        native = decode(recorder.run([copied, *arguments], cwd=isolated,
+                                     env={**os.environ, "PATH": ""}, kind="execution_failure"), OriginFailure)
+        check_origins(case, vm, width=width)
+        check_origins(case, native, width=width)
         if vm != native:
             raise OriginFailure("outcome_mismatch", f"{case['id']}: query backends disagree")
         expected_exit = 0 if case["expected"]["outcome"]["status"] == "returned" else 3
