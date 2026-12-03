@@ -1,6 +1,6 @@
 # R09 / R16 模块、能力授权与单独检查
 
-规范 v0.4.15 定义封闭模块身份、受信原语及单独检查，处理 [R3-H1 / H2](../reviews/project-review-r3.md#一语言设计)。实现从 [L77–L82](../language-design.md#9-规范验收矩阵l1l90与跨章组合语义裁决追踪)的独立场景开始。Stage 0 已接通封闭项目和跨文件运行。v0.4.16 的类字段权限已接入项目模式。[模块取舍](../design-discussions.md#d028) · [字段取舍](../design-discussions.md#d029)
+规范 v0.4.15 定义封闭模块身份、受信原语及单独检查，处理 [R3-H1 / H2](../reviews/project-review-r3.md#一语言设计)。实现从 [L77–L82](../language-design.md#9-规范验收矩阵l1l91与跨章组合语义裁决追踪)的独立场景开始。Stage 0 已接通封闭项目和跨文件运行。v0.4.16 的类字段权限已接入项目模式。[模块取舍](../design-discussions.md#d028) · [字段取舍](../design-discussions.md#d029)
 
 ## 已接通的项目入口
 
