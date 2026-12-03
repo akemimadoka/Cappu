@@ -43,9 +43,9 @@ python verify.py --profile full  # 等价写法
 | 门槛 | 触发路径 |
 | --- | --- |
 | `verifier-tests`、`coq-core` | `formal/` |
-| `coq-projection`、`coq-aggregate` | `formal/`、`bootstrap/`、`Cargo.toml`、`Cargo.lock`（两者从 stage 0 源码与清单生成 Coq，改 Rust 也可能使其失败） |
+| `coq-projection`、`coq-aggregate` | `formal/`、`bootstrap/`、`Cargo.toml`、`Cargo.lock`、`.cargo/`（两者从 stage 0 源码与清单生成 Coq，改 Rust 也可能使其失败） |
 
-`python verify.py --full --changed-since <base>` 取与 `<base>` 合并基之后的提交改动、未提交改动和未跟踪文件。上述门槛只在有路径匹配时运行，其余门槛照常全部运行。改动 `verify.py`、`tools/` 或 `.github/` 等验收机制本身时，所有门槛都运行；git 无法给出改动集合时也全部运行。
+`python verify.py --full --changed-since <base>` 取与 `<base>` 合并基之后的提交改动、未提交改动和未跟踪文件。改动集合关闭重命名识别，移出某目录的文件同时记录旧路径。上述门槛只在有路径匹配时运行，其余门槛照常全部运行。改动 `verify.py`、`tools/` 或 `.github/` 等验收机制本身时，所有门槛都运行；git 无法给出改动集合时也全部运行。
 
 未运行的门槛在报告中记为 `skipped`，`kind` 为 `unaffected`，不需要相应工具。报告 `scope` 记录 base、改动文件和跳过的门槛，并逐门槛记录 `seconds`。按范围的运行即使全部通过，`complete_acceptance` 仍为 false，另记 `affected_acceptance: true`。PR 的全量 CI 采用这一模式（见 [GitHub CI](ci.md)）；本地宣称全量通过仍运行不带 `--changed-since` 的 `--full`。`--plan` 只打印将运行和跳过的门槛及所需工具，不执行验收。
 
