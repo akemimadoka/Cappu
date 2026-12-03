@@ -129,7 +129,7 @@ cargo run --bin cappu -- build bootstrap/examples/tour/send.cappu -o build/nativ
 
 | 部分 | 状态 |
 | --- | --- |
-| [语言规范](docs/language-design.md) | v0.4.24，复审中，表面语法仍可能调整 |
+| [语言规范](docs/language-design.md) | v0.4.26，复审中，表面语法仍可能调整 |
 | [bootstrap/](bootstrap/) | Rust stage 0 编译器：检查、解释执行、C11 本机代码生成 |
 | [formal/](formal/) | 17 个 Coq 模块：P1 线性守恒与 Core-Cap 扩展演算的机器证明，以及与前端的投影对照 |
 | [compiler/](compiler/) | 用 Cappu 编写的 F0 编译器：词法、解析、名称绑定和标量类型化 IR 已运行，C11 代码生成待实现 |
