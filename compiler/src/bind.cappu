@@ -539,3 +539,9 @@ pub fn link(program: &Program, at: usize) -> usize { return parser::link(&progra
 pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
+
+pub fn statement_type(program: &Program, at: usize) -> Option<u8> {
+    match parser::statement(&program.data.ast, at).type_name {
+        Some(token) => { return type_id(&program.source, token); }, None => { return None; },
+    }
+}
