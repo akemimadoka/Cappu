@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_lexer
+from compiler.verify_protocol import exact, returned, decode as decode_json
 
 FIXTURES = ROOT / "compiler/fixtures/scalar-backend/cases.json"
 
@@ -25,31 +26,8 @@ class ReferenceFailure(verify_lexer.LexerFailure):
     pass
 
 
-def exact(actual, expected):
-    """JSON structural equality that distinguishes booleans, ints and floats."""
-    if type(actual) is not type(expected):
-        return False
-    if isinstance(expected, dict):
-        return actual.keys() == expected.keys() and all(exact(actual[k], v) for k, v in expected.items())
-    if isinstance(expected, list):
-        return len(actual) == len(expected) and all(exact(a, b) for a, b in zip(actual, expected))
-    return actual == expected
-
-
 def decode(output):
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError(f"duplicate JSON key {key}")
-            result[key] = value
-        return result
-    def constant(value):
-        raise ValueError(f"non-finite JSON number {value}")
-    try:
-        return json.loads(output, object_pairs_hook=pairs, parse_constant=constant)
-    except ValueError as error:
-        raise ReferenceFailure("protocol_error", str(error)) from error
+    return decode_json(output, ReferenceFailure)
 
 
 def fixtures():
@@ -100,11 +78,6 @@ def fixtures():
             if not exact(error, {"code": 1, "byte_offset": 0}) and not exact(error, {"code": 2, "byte_offset": 3}):
                 raise ReferenceFailure("manifest_error", "invalid fixed entry boundary")
     return cases
-
-
-def returned(value):
-    return {"status": "returned", "value": value, "issued": [], "consumed": [],
-            "capabilities_consumed": [], "choices_used": 0}
 
 
 def require_equal(case, actual, expected, kind):
