@@ -470,6 +470,11 @@ fn order(b: &mut Binder) -> bool {
 }
 
 fn bind_ast(source: &text::Source, ast: parser::Ast) -> result::Result<Data, Failure> {
+    // The scalar checker must not ignore newly parsed aggregate syntax while
+    // aggregate binding/type/ownership lowering is being connected.
+    if parser::extended(&ast) {
+        return result::err::<Data, Failure>(Failure { code: 10, byte_offset: 0 });
+    }
     let mut b = Binder {
         program: Data {
             ast: ast, expressions: vec_new::<parser::Expression>(), signatures: vec_new::<Signature>(),

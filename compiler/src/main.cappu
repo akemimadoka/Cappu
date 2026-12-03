@@ -199,9 +199,51 @@ fn links(w: &mut Writer, ast: &parser::Ast) {
     put(w, 93);
 }
 
+fn aggregates(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91);
+    let mut i = 0usize;
+    while i < parser::aggregate_count(ast) && !w.failed {
+        let entry = parser::aggregate(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); number(&mut *w, entry.kind as usize);
+        put(&mut *w, 44); token(&mut *w, entry.name);
+        put(&mut *w, 44); range(&mut *w, entry.fields); put(&mut *w, 93);
+        i = i + 1;
+    }
+    put(w, 93);
+}
+
+fn fields(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91);
+    let mut i = 0usize;
+    while i < parser::field_count(ast) && !w.failed {
+        let entry = parser::field(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.name);
+        put(&mut *w, 44); token(&mut *w, entry.type_name);
+        let mut embedded = 0usize; if entry.embedded { embedded = 1; }
+        item(&mut *w, embedded); item(&mut *w, entry.visibility as usize); put(&mut *w, 93);
+        i = i + 1;
+    }
+    put(w, 93);
+}
+
+fn initializers(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91);
+    let mut i = 0usize;
+    while i < parser::initializer_count(ast) && !w.failed {
+        let entry = parser::initializer(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.name);
+        item(&mut *w, entry.value); put(&mut *w, 93); i = i + 1;
+    }
+    put(w, 93);
+}
+
 fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let mut tree = ast;
     let mut writer = Writer { bytes: vec_new::<u8>(), failed: false };
+    // Extended syntax uses [2, old-six-arenas, declarations, fields, initializers].
+    // Old scalar trees keep their existing byte format.
+    let extended = parser::extended(&tree);
+    if extended { put(&mut writer, 91); number(&mut writer, 2); put(&mut writer, 44); }
     put(&mut writer, 91);
     functions(&mut writer, &tree);
     put(&mut writer, 44);
@@ -215,6 +257,11 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     put(&mut writer, 44);
     links(&mut writer, &tree);
     put(&mut writer, 93);
+    if extended {
+        put(&mut writer, 44); aggregates(&mut writer, &tree);
+        put(&mut writer, 44); fields(&mut writer, &tree);
+        put(&mut writer, 44); initializers(&mut writer, &tree); put(&mut writer, 93);
+    }
     put(&mut writer, 10);
     if writer.failed { return 4; }
     return io_write_output(&writer.bytes);
