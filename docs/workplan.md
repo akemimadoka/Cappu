@@ -54,7 +54,7 @@
 | A0 | **Codex：实现与门槛已接通，待复审合入，[PR #6](https://github.com/akemimadoka/Cappu/pull/6)**。并查集、拓扑排序与固定 fuel 规模回归（R3-F13 / F14） | B02 ✓；Copy 索引写入和 C0 已在 main，规模门槛仅进入合入前全量 | S–M |
 | A1 | **已实现并通过专项，待重基、复审及全量合入（PR #31）**：从显式 IR 生成函数、临时值、短路和整数 Trap；实际编译运行，对照固定 N01–N03。见 [B03 说明](compiler/f0-codegen.md) | A0（基于 PR #6） | L |
 | A2 | 前端扩展 M1 控制流子集：`let`、赋值、`if` / `else`、`while`，延伸到解析与 B01。**已实现，待车道 A 复审**（Claude，#21，`claude/A2-control-flow-frontend`） | S1 | M |
-| A3 | **Codex 已开始：先冻结 [54 个控制流场景](compiler/f0-control-flow.md)，IR / 生成器待实现**。局部变量、路径和返回分析、循环；扩展 A1 的代码生成 | A1（PR #31）、A2（PR #25） | L |
+| A3 | **Codex 已实现，正在验收（PR #33）**：局部固定类型、分支 / 循环 IR、路径和返回分析、C11 输出及 [54 个冻结场景](compiler/f0-control-flow.md) | A1（PR #31）、A2（PR #25，已合入 main） | L |
 | A4 | B04 资源与聚合，拆成三个 PR：A4a 为 struct / class 布局与字段；A4b 为线性资源、摘要、部分移动与清理计划；A4c 为 Option / 显式变体 | A3；M1 冻结子集 ✓ | XL |
 | A5 | B05 多文件接口与构建驱动 | A1、J1、J2 | L |
 | A6 | B06 综合验收 N01–N07，F0 里程碑 | A4、A5、B6 | M |

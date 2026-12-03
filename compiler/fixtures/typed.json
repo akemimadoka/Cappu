@@ -1069,9 +1069,25 @@
       "fuel": 50000000,
       "bootstrap_accepts": true,
       "expected": {
-        "diagnostic": 10,
-        "byte_offset": 15
-      }
+        "types": [
+          1,
+          1
+        ],
+        "steps": 4,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 2,
+        "locals": 1,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 1
+          }
+        ]
+      },
+      "control_ir": true
     },
     {
       "id": "C156",
@@ -1081,9 +1097,25 @@
       "fuel": 50000000,
       "bootstrap_accepts": true,
       "expected": {
-        "diagnostic": 10,
-        "byte_offset": 10
-      }
+        "types": [
+          1,
+          1
+        ],
+        "steps": 5,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 2,
+        "locals": 1,
+        "labels": 0,
+        "runs": [
+          {
+            "value": null
+          }
+        ]
+      },
+      "control_ir": true
     },
     {
       "id": "C157",
@@ -1093,9 +1125,33 @@
       "fuel": 50000000,
       "bootstrap_accepts": true,
       "expected": {
-        "diagnostic": 10,
-        "byte_offset": 16
-      }
+        "types": [
+          2
+        ],
+        "steps": 4,
+        "functions": [
+          "main"
+        ],
+        "parameters": 1,
+        "links": 1,
+        "locals": 0,
+        "labels": 1,
+        "runs": [
+          {
+            "args": [
+              false
+            ],
+            "value": null
+          },
+          {
+            "args": [
+              true
+            ],
+            "value": null
+          }
+        ]
+      },
+      "control_ir": true
     },
     {
       "id": "C158",
@@ -1105,9 +1161,24 @@
       "fuel": 50000000,
       "bootstrap_accepts": true,
       "expected": {
-        "diagnostic": 10,
-        "byte_offset": 10
-      }
+        "types": [
+          2
+        ],
+        "steps": 3,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 1,
+        "locals": 0,
+        "labels": 0,
+        "runs": [
+          {
+            "value": null
+          }
+        ]
+      },
+      "control_ir": true
     }
   ]
 }

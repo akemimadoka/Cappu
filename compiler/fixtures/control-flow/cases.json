@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "component": "control-flow",
-  "implementation_status": "planned",
-  "scope": "A3 scalar locals and structured control flow; fixed semantic oracles before IR/emitter implementation. This manifest is not an active F0 acceptance gate. Seed-only preflight does not prove F0 support.",
+  "implementation_status": "active",
+  "scope": "Selected 64-bit scalar A3 subset: locals, assignment, structured branches, loops and returns. Cases were frozen before IR/emitter implementation; static, integer-domain and execution-resource outcomes remain distinct.",
   "cases": [
     {
       "id": "C260",
