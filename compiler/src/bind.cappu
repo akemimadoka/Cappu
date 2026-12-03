@@ -587,6 +587,8 @@ pub fn initializer_syntax(program: &Program, at: usize) -> parser::Initializer {
 pub fn type_count(program: &Program) -> usize { return types::type_count(&program.syntax); }
 pub fn type_info(program: &Program, at: usize) -> types::Type { return types::type_info(&program.syntax, at); }
 pub fn field(program: &Program, at: usize) -> types::Field { return types::field(&program.syntax, at); }
+pub fn field_count(program: &Program) -> usize { return types::field_count(&program.syntax); }
+pub fn path_count(program: &Program) -> usize { return types::path_count(&program.syntax); }
 pub fn projection(program: &Program, at: usize) -> types::Projection { return types::projection(&program.syntax, at); }
 pub fn path_step(program: &Program, at: usize) -> usize { return types::path_step(&program.syntax, at); }
 
