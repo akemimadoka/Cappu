@@ -173,7 +173,8 @@ pub(crate) fn check_cleanup_shape(
             | Ty::Vector(inner)
             | Ty::HeapSlot(inner)
             | Ty::SharedRef(inner)
-            | Ty::MutRef(inner) => uncovered(inner, false, seen),
+            | Ty::MutRef(inner)
+            | Ty::Slice(inner) => uncovered(inner, false, seen),
             _ => false,
         }
     }

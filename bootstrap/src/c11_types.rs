@@ -18,6 +18,7 @@ enum Repr {
     Vector,
     SharedRef(String),
     MutRef(String),
+    Slice(String),
     Option { inner: String, stored: bool },
     Record(Vec<CField>),
     Union(Vec<CField>),
@@ -46,6 +47,7 @@ impl Types {
             Ty::Vector(_) => Repr::Vector,
             Ty::SharedRef(inner) => Repr::SharedRef(self.name(inner)),
             Ty::MutRef(inner) => Repr::MutRef(self.name(inner)),
+            Ty::Slice(inner) => Repr::Slice(self.name(inner)),
             Ty::Option(inner, _) => Repr::Option {
                 inner: self.name(inner),
                 stored: inner.has_storage(),
@@ -124,6 +126,10 @@ impl Types {
                     writeln!(out, "_Static_assert(sizeof(cp_t{id}) == {}, \"Cappu reference size mismatch\");", size_of::<usize>()).unwrap();
                     writeln!(out, "_Static_assert(_Alignof(cp_t{id}) == {}, \"Cappu reference alignment mismatch\");", align_of::<usize>()).unwrap();
                 }
+                Repr::Slice(inner) => {
+                    writeln!(out, "typedef struct {{ const {inner} *data; size_t len; }} cp_t{id};").unwrap();
+                    writeln!(out, "_Static_assert(sizeof(cp_t{id}) == {} && _Alignof(cp_t{id}) == {}, \"Cappu slice layout mismatch\");", 2 * size_of::<usize>(), align_of::<usize>()).unwrap();
+                }
                 Repr::Option { stored: false, .. } => writeln!(out, "typedef struct {{ uint8_t tag; }} cp_t{id};").unwrap(),
                 Repr::Option { inner, stored: true } =>
                     writeln!(out, "typedef struct {{ uint8_t tag; union {{ {inner} some; }} payload; }} cp_t{id};").unwrap(),
@@ -182,7 +188,7 @@ impl Types {
                 .unwrap();
                 match repr {
                     Repr::HeapOwner | Repr::Vector => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"private heap owners cannot escape the entry result\");\n"),
-                    Repr::SharedRef(_) | Repr::MutRef(_) => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"borrowed references cannot escape the entry result\");\n"),
+                    Repr::SharedRef(_) | Repr::MutRef(_) | Repr::Slice(_) => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"borrowed references cannot escape the entry result\");\n"),
                     Repr::Bool if show => {
                         out.push_str("fputs(value ? \"true\" : \"false\", stdout);\n")
                     }

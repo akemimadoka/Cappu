@@ -79,6 +79,14 @@ pub enum Value {
         local: usize,
         path: Vec<Step>,
     },
+    /// A shared slice: the borrowed vector's place plus an element range.
+    Slice {
+        frame: usize,
+        local: usize,
+        path: Vec<Step>,
+        start: usize,
+        len: usize,
+    },
     Unit,
     Record(Vec<(String, Option<Value>)>),
     Union {
@@ -174,6 +182,7 @@ impl Value {
                 .all(|(_, value)| value.as_ref().is_some_and(Self::copyable)),
             Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Reference { mutable, .. } => !mutable,
+            Self::Slice { .. } => true,
             Self::Some(value) => value.copyable(),
             Self::Union { member, .. } => member.as_ref().as_ref().is_some_and(Self::copyable),
             Self::Resource(_) | Self::HeapSlot(_) | Self::HeapOwned(_) | Self::Vector(_) => false,
@@ -219,7 +228,7 @@ impl Outcome {
     pub fn to_json(&self) -> String {
         fn render_value(value: &Value) -> String {
             match value {
-                Value::Reference { .. } => {
+                Value::Reference { .. } | Value::Slice { .. } => {
                     unreachable!("borrowed references cannot escape the entry result")
                 }
                 Value::Record(fields) => format!(
@@ -500,6 +509,9 @@ impl<'a> Vm<'a> {
                 (Step::HeapPayload, Value::HeapOwned(id)) => {
                     self.heap_slots.get(id)?.payload.as_ref()?
                 }
+                (Step::Element(index), Value::Vector(id)) => {
+                    self.vectors.get(id)?.elements.get(*index)?
+                }
                 _ => return None,
             };
         }
@@ -713,6 +725,9 @@ impl<'a> Vm<'a> {
         if op == Op::New {
             return Ok(Value::Vector(self.new_vector(item, span)?));
         }
+        if op == Op::AsSlice || op.on_slice() {
+            return self.slice_operation(op, span, frames, values);
+        }
         let value = (op == Op::SetCopy).then(|| values.pop().unwrap());
         let argument = (op.arity() >= 2).then(|| values.pop().unwrap());
         let owner = values.pop().unwrap();
@@ -793,7 +808,99 @@ impl<'a> Vm<'a> {
                 .pop()
                 .map_or(Value::None, |value| Value::Some(Box::new(value)))),
             Op::TryPush => self.vector_push(id, argument.unwrap(), item, span),
-            Op::New | Op::SetExit => unreachable!(),
+            Op::New | Op::SetExit | Op::AsSlice | Op::SliceLen | Op::SliceGet | Op::SliceRange => {
+                unreachable!()
+            }
+        }
+    }
+
+    fn slice_operation(
+        &self,
+        op: crate::vector::Op,
+        span: Span,
+        frames: &[Frame],
+        values: &mut Vec<Value>,
+    ) -> Result<Value, Diagnostic> {
+        use crate::vector::Op;
+        let mut args = values.split_off(values.len() - op.arity()).into_iter();
+        let owner = args.next().unwrap();
+        let mut index = || match args.next() {
+            Some(Value::Integer(value, IntTy::Usize)) => value as usize,
+            _ => unreachable!("checked slice index"),
+        };
+        let invalid = |message| Diagnostic::runtime("E4003", span, message);
+        let (frame, local, path, start, len) = match owner {
+            Value::Reference {
+                frame, local, path, ..
+            } if op == Op::AsSlice => (frame, local, path, 0, usize::MAX),
+            Value::Slice {
+                frame,
+                local,
+                path,
+                start,
+                len,
+            } if op != Op::AsSlice => (frame, local, path, start, len),
+            _ => return Err(invalid("invalid slice operand")),
+        };
+        let vector = Value::Reference {
+            mutable: false,
+            frame,
+            local,
+            path: path.clone(),
+        };
+        let Some(Value::Vector(id)) = self.reference(&vector, frames) else {
+            return Err(invalid("slice outlived its vector"));
+        };
+        let current = self.vectors.get(id).map_or(0, |v| v.elements.len());
+        let len = if op == Op::AsSlice { current } else { len };
+        if start.checked_add(len).is_none_or(|end| end > current) {
+            return Err(invalid("slice outlived its vector's elements"));
+        }
+        match op {
+            Op::AsSlice => Ok(Value::Slice {
+                frame,
+                local,
+                path,
+                start,
+                len,
+            }),
+            Op::SliceLen => Ok(Value::Integer(len as i128, IntTy::Usize)),
+            Op::SliceGet => {
+                let i = index();
+                if i >= len {
+                    return Err(Diagnostic::runtime(
+                        "E4006",
+                        span,
+                        "slice index out of bounds",
+                    ));
+                }
+                let mut path = path;
+                path.push(Step::Element(start + i));
+                Ok(Value::Reference {
+                    mutable: false,
+                    frame,
+                    local,
+                    path,
+                })
+            }
+            Op::SliceRange => {
+                let (first, end) = (index(), index());
+                if first > end || end > len {
+                    return Err(Diagnostic::runtime(
+                        "E4006",
+                        span,
+                        "slice range out of bounds",
+                    ));
+                }
+                Ok(Value::Slice {
+                    frame,
+                    local,
+                    path,
+                    start: start + first,
+                    len: end - first,
+                })
+            }
+            _ => unreachable!("slice operation"),
         }
     }
 
@@ -980,6 +1087,28 @@ impl<'a> Vm<'a> {
             (Value::None, Ty::Option(_, cases)) => cases.none(),
             (Value::Some(value), Ty::Option(t, cases)) => {
                 cases.some() && self.fits(value, t, frames)
+            }
+            (
+                Value::Slice {
+                    frame,
+                    local,
+                    path,
+                    start,
+                    len,
+                },
+                Ty::Slice(item),
+            ) => {
+                let owner = Value::Reference {
+                    mutable: false,
+                    frame: *frame,
+                    local: *local,
+                    path: path.clone(),
+                };
+                matches!(self.reference(&owner, frames), Some(Value::Vector(id))
+                if self.vectors.get(id).is_some_and(|v| {
+                    v.item.same_shape(item)
+                        && start.checked_add(*len).is_some_and(|end| end <= v.elements.len())
+                }))
             }
             (Value::Vector(id), Ty::Vector(item)) => self
                 .vectors
@@ -1190,7 +1319,8 @@ impl<'a> Vm<'a> {
                                 &Ty::Unit
                             } else {
                                 element.as_deref().unwrap_or_else(|| {
-                                    crate::vector::reference_item(
+                                    crate::vector::operand_item(
+                                        *op,
                                         args[0].checked_ty.as_ref().unwrap(),
                                     )
                                     .unwrap()

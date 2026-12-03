@@ -452,7 +452,7 @@ impl Scopes {
                     *ty = Ty::Option(Box::new(inner), Cases::BOTH);
                 }
             }
-            Ty::SharedRef(inner) | Ty::MutRef(inner) | Ty::Option(inner, _) => {
+            Ty::SharedRef(inner) | Ty::MutRef(inner) | Ty::Slice(inner) | Ty::Option(inner, _) => {
                 self.ty(inner, generics, span)?
             }
             _ => {}

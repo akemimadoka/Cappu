@@ -96,7 +96,8 @@ pub fn depth(ty: &Ty) -> usize {
         | Ty::MutRef(t)
         | Ty::HeapSlot(t)
         | Ty::Owned(t)
-        | Ty::Vector(t) => 1 + depth(t),
+        | Ty::Vector(t)
+        | Ty::Slice(t) => 1 + depth(t),
         Ty::Apply(_, args) => 1 + args.iter().map(depth).max().unwrap_or(0),
         _ => 1,
     }
@@ -114,7 +115,8 @@ impl Context {
             | Ty::MutRef(t)
             | Ty::HeapSlot(t)
             | Ty::Owned(t)
-            | Ty::Vector(t) => self.expand(t, scope, span)?,
+            | Ty::Vector(t)
+            | Ty::Slice(t) => self.expand(t, scope, span)?,
             Ty::Apply(name, args)
                 if name == "HeapSlot"
                     || (matches!(name.as_str(), "Owned" | "Vec")
@@ -504,7 +506,8 @@ fn replace_parameters(
         | Ty::MutRef(t)
         | Ty::HeapSlot(t)
         | Ty::Owned(t)
-        | Ty::Vector(t) => replace_parameters(t, scope, span)?,
+        | Ty::Vector(t)
+        | Ty::Slice(t) => replace_parameters(t, scope, span)?,
         Ty::Apply(name, args) => {
             if scope.contains_key(name) {
                 return Err(Diagnostic::error(
@@ -711,6 +714,11 @@ pub fn substitute(
                 let item = go(t, map, context, span, memo)?;
                 crate::vector::validate(&item, span)?;
                 Ty::Vector(Box::new(item))
+            }
+            Ty::Slice(t) => {
+                let item = go(t, map, context, span, memo)?;
+                crate::vector::validate(&item, span)?;
+                Ty::Slice(Box::new(item))
             }
             Ty::SharedRef(t) => Ty::SharedRef(Box::new(go(t, map, context, span, memo)?)),
             Ty::MutRef(t) => Ty::MutRef(Box::new(go(t, map, context, span, memo)?)),

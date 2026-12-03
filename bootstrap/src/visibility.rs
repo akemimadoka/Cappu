@@ -106,7 +106,8 @@ pub(crate) fn has_private_field(ty: &Ty) -> bool {
             | Ty::HeapSlot(inner)
             | Ty::Vector(inner)
             | Ty::SharedRef(inner)
-            | Ty::MutRef(inner) => visit(inner, seen),
+            | Ty::MutRef(inner)
+            | Ty::Slice(inner) => visit(inner, seen),
             _ => false,
         }
     }
