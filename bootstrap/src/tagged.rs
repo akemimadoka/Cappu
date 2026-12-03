@@ -41,6 +41,57 @@ impl Invariant {
     }
 }
 
+/// A tagged-class match operand, either owned or explicitly borrowed.
+pub(crate) enum MatchOperand<'a> {
+    Owned(&'a RecordTy),
+    Borrowed {
+        record: &'a RecordTy,
+        exclusive: bool,
+    },
+}
+
+impl<'a> MatchOperand<'a> {
+    pub(crate) fn of(ty: &'a Ty) -> Option<Self> {
+        match ty {
+            Ty::Record(record) if record.invariant.is_some() => Some(Self::Owned(record)),
+            Ty::SharedRef(inner) | Ty::MutRef(inner) => match inner.as_ref() {
+                Ty::Record(record) if record.invariant.is_some() => Some(Self::Borrowed {
+                    record,
+                    exclusive: matches!(ty, Ty::MutRef(_)),
+                }),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    pub(crate) fn record(&self) -> &'a RecordTy {
+        match self {
+            Self::Owned(record) | Self::Borrowed { record, .. } => record,
+        }
+    }
+
+    /// The arm binding owns the selected payload, or borrows it in place.
+    pub(crate) fn binding_type(&self, member: usize) -> Ty {
+        let record = self.record();
+        let payload = record
+            .invariant
+            .as_ref()
+            .expect("tagged match operand")
+            .payload_type(record, member)
+            .widened();
+        match self {
+            Self::Owned(_) => payload,
+            Self::Borrowed {
+                exclusive: false, ..
+            } => Ty::SharedRef(Box::new(payload)),
+            Self::Borrowed {
+                exclusive: true, ..
+            } => Ty::MutRef(Box::new(payload)),
+        }
+    }
+}
+
 fn payload(field: &Field) -> &RecordTy {
     let Ty::Record(union) = &field.ty else {
         unreachable!("checked tagged payload")
@@ -119,7 +170,10 @@ fn case(expr: &Expr) -> Option<(&str, &str, Case)> {
     let ExprKind::Integer { value, suffix } = literal.kind else {
         return None;
     };
-    let ExprKind::CallName { name, args, types } = &right.kind else {
+    let ExprKind::CallName {
+        name, args, types, ..
+    } = &right.kind
+    else {
         return None;
     };
     if name != "active" || !types.is_empty() || args.len() != 1 {

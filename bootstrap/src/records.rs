@@ -156,14 +156,28 @@ impl Context {
             Ty::Resource(name, caps) => {
                 if let Some(record) = scope.get(name) {
                     if !caps.is_empty() {
-                        return Err(Diagnostic::unsupported(span,"capabilities on a structural alias or type parameter are not implemented"));
+                        return Err(Diagnostic::unsupported(
+                            span,
+                            if record.parameter.is_some() {
+                                "capabilities on a type parameter are not implemented"
+                            } else if record.nominal.is_some() {
+                                "capabilities on a class with fields, invariants or a destructor are not implemented"
+                            } else {
+                                "capabilities on a structural alias are not implemented"
+                            },
+                        ));
                     }
                     *ty = Ty::Record(record.clone());
                 } else if self.declarations.get(name).is_some_and(data_declaration) {
                     if !caps.is_empty() {
+                        let declaration = &self.declarations[name];
                         return Err(Diagnostic::unsupported(
                             span,
-                            "capabilities on a structural alias are not implemented",
+                            if declaration.kind == DeclKind::Class {
+                                "capabilities on a class with fields, invariants or a destructor are not implemented"
+                            } else {
+                                "capabilities on a structural alias are not implemented"
+                            },
                         ));
                     }
                     *ty = Ty::Record(self.instantiate(name, &[], span)?);

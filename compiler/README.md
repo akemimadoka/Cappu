@@ -24,12 +24,12 @@ build/stage0/release/cappu build compiler/cappu.toml -o build/f0/cappu-f0.exe
 build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json --fuel 3000000
 ```
 
-输出路径须尚不存在。进程退出码表示失败阶段：0 表示成功，1 表示输入 I/O，2 表示无效 UTF-8，3 表示词法 / 语法错误，4 表示输出失败。stdout 中的 JSON 给出阶段、错误码和源码位置。
+输出路径须尚不存在。进程退出码表示失败阶段：0 表示成功，11 表示输入 I/O，12 表示无效 UTF-8，13 表示词法 / 语法错误，14 表示输出失败（10 加 stage），不与 stage 0 自身的 1–4（如燃料耗尽、命令行错误）混淆。stdout 中的 JSON 给出阶段（仍为 1–4）、错误码和源码位置。
 
 组件验收由统一验收的 `f0-lexer`、`f0-parser`、`f0-binding`、`f0-typed`、`f0-driver` 门槛执行：
 
 ```sh
-python verify.py
+python verify.py --full
 ```
 
 ## 边界

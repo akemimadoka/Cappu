@@ -385,6 +385,15 @@ fn check_data(program: &bind::Program, bits: u8) -> result::Result<Data, Failure
     };
     if bits != 32 && bits != 64 { return result::err::<Data, Failure>(Failure { code: 9, at: 0 }); }
     let mut i = 0usize;
+    // Locals, assignment and control flow are bound by B01 but typed by A3.
+    while i < bind::statement_count(program) {
+        let statement = bind::statement(program, i);
+        if statement.kind >= 4 {
+            return result::err::<Data, Failure>(Failure { code: 10, at: statement.byte_offset });
+        }
+        i = i + 1;
+    }
+    i = 0;
     while i < bind::expression_count(program) {
         if !initial_node(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
         i = i + 1;

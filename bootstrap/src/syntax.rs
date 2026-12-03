@@ -147,6 +147,22 @@ impl Ty {
     }
 }
 
+impl Ty {
+    /// One level of a record's structure, for types whose names coincide.
+    pub(crate) fn shape(&self) -> String {
+        let Self::Record(record) = self else {
+            return self.to_string();
+        };
+        let fields = record
+            .fields
+            .iter()
+            .map(|field| format!("{}: {}", field.name, field.ty))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("{self} {{ {fields} }}")
+    }
+}
+
 impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -331,6 +347,8 @@ pub struct GenericParam {
 #[derive(Clone, Debug)]
 pub struct Function {
     pub public: bool,
+    /// An `unsafe extern fn` capability primitive (§2.2.1).
+    pub trusted: bool,
     pub destructor: Option<String>,
     pub generics: Vec<GenericParam>,
     pub name: String,
@@ -576,6 +594,8 @@ pub enum ExprKind {
         name: String,
         types: Vec<Ty>,
         args: Vec<Expr>,
+        /// Lexically inside an `unsafe { ... }` block.
+        in_unsafe: bool,
     },
     Call {
         function: usize,
@@ -708,6 +728,7 @@ struct Parser {
     record_literals: bool,
     /// The last `expr_bp` result is an unparenthesized comparison (§4.1).
     bare_comparison: bool,
+    in_unsafe: bool,
 }
 
 impl Parser {
@@ -1118,6 +1139,14 @@ impl Parser {
                 }
             }
             StmtKind::Match { value, arms }
+        } else if self.is("unsafe")
+            && self.tokens.get(self.at + 1).map(|t| t.text.as_str()) == Some("{")
+        {
+            self.at += 1;
+            let outer = std::mem::replace(&mut self.in_unsafe, true);
+            let body = self.block();
+            self.in_unsafe = outer;
+            StmtKind::Block(body?)
         } else if self.is("{") {
             StmtKind::Block(self.block()?)
         } else {
@@ -1546,7 +1575,12 @@ impl Parser {
             }
             self.expect(")")?;
             self.record_literals = previous;
-            Ok(ExprKind::CallName { name, types, args })
+            Ok(ExprKind::CallName {
+                name,
+                types,
+                args,
+                in_unsafe: self.in_unsafe,
+            })
         } else {
             Ok(ExprKind::Name(name))
         }
@@ -1815,6 +1849,11 @@ impl Parser {
                 continue;
             }
             let public = self.project && self.take("pub");
+            let trusted = self.is("unsafe")
+                && self.tokens.get(self.at + 1).map(|t| t.text.as_str()) == Some("extern");
+            if trusted {
+                self.at += 1;
+            }
             if self.is("struct") || self.is("union") {
                 let kind = if self.take("union") {
                     DeclKind::Union
@@ -1918,6 +1957,7 @@ impl Parser {
                     let function = program.functions.len();
                     program.functions.push(Function {
                         public: false,
+                        trusted: false,
                         destructor: Some(name.clone()),
                         generics: effective,
                         name: format!("$drop{}{}", "$", name),
@@ -1973,12 +2013,6 @@ impl Parser {
                 ));
             }
             let external = self.take("extern");
-            if self.project && external {
-                return Err(Diagnostic::unsupported(
-                    span,
-                    "project extern declarations require the module trust interface",
-                ));
-            }
             self.expect("fn")?;
             let name = self.name()?;
             let generics = self.generic_params(external, span)?;
@@ -2080,8 +2114,18 @@ impl Parser {
             } else {
                 Some(self.block()?)
             };
+            // Capability changes are classified after resolution (trust.rs),
+            // when the result type and ownership routes are fully known.
+            if trusted && public {
+                return Err(Diagnostic::error(
+                    "E1013",
+                    span,
+                    "a capability primitive stays private to its defining module",
+                ));
+            }
             program.functions.push(Function {
                 public,
+                trusted,
                 destructor: None,
                 generics,
                 name,
@@ -2128,6 +2172,7 @@ fn parse_with_scope(
         depth: 0,
         record_literals: true,
         bare_comparison: false,
+        in_unsafe: false,
     };
     let program = parser.program()?;
     *next_parameter = parser.next_parameter;

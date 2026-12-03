@@ -101,9 +101,53 @@ pub(crate) fn has_private_field(ty: &Ty) -> bool {
             Ty::Record(record) if seen.insert(record.id) => record.fields.iter().any(|field| {
                 field.visibility == FieldVisibility::Private || visit(&field.ty, seen)
             }),
-            Ty::Option(inner, _) => visit(inner, seen),
+            Ty::Option(inner, _)
+            | Ty::Owned(inner)
+            | Ty::HeapSlot(inner)
+            | Ty::Vector(inner)
+            | Ty::SharedRef(inner)
+            | Ty::MutRef(inner) => visit(inner, seen),
             _ => false,
         }
     }
     visit(ty, &mut std::collections::BTreeSet::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_private_field;
+
+    /// R3G-L3: private fields stay visible to the check behind heap owners,
+    /// vectors and references, not only records and options.
+    #[test]
+    fn private_fields_are_found_through_every_wrapper() {
+        let program = crate::compile(
+            "class Secret { priv code: u32 }
+class Open { code: u32 }
+fn hidden(a: &Secret, b: &mut Secret, c: Owned<Secret>, d: HeapSlot<Secret>,
+          e: &Vec<Secret>, f: Option<Secret>) {}
+fn visible(a: &Open, b: Owned<Open>, c: &Vec<Open>) {}
+fn main() {}",
+        )
+        .unwrap();
+        let params = |name: &str| {
+            let function = program
+                .program
+                .functions
+                .iter()
+                .find(|f| f.name == name)
+                .unwrap();
+            function
+                .params
+                .iter()
+                .map(|p| p.ty.clone())
+                .collect::<Vec<_>>()
+        };
+        for ty in params("hidden") {
+            assert!(has_private_field(&ty), "{ty}");
+        }
+        for ty in params("visible") {
+            assert!(!has_private_field(&ty), "{ty}");
+        }
+    }
 }

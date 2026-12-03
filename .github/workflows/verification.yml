@@ -1,0 +1,60 @@
+name: Cappu core verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cappu-core-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUSTUP_TOOLCHAIN: nightly-2026-11-20
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  core:
+    name: Core verification (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the verified Rust snapshot
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
+          python3 --version
+          rustc --version
+          cargo --version
+
+      - name: Run core verification
+        run: python3 verify.py --output "build/verification/ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+      - name: Summarize and require core checks for this revision
+        if: always()
+        run: >-
+          python3 tools/ci_report.py --profile core --revision "$GITHUB_SHA"
+          --report "build/verification/ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/report.json"
+          --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain verification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/verification/
+          if-no-files-found: warn
+          retention-days: 7

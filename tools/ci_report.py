@@ -1,0 +1,89 @@
+"""Validate a CI report's exact profile and revision, and write its job summary."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import verify
+
+
+def validate(report, profile, revision, base=None):
+    """Accept only a passed report for exactly this profile and revision.
+
+    A full report may skip path-scoped gates only when CI scoped it against
+    `base`; each skip is re-derived here from the recorded changed files, so a
+    report cannot skip a gate that its own change set affects.
+    """
+    gates = verify.profile_gates(profile)
+    stages = report.get("stages", [])
+    if not (
+        report.get("schema") == 1
+        and report.get("status") == "passed"
+        and report.get("profile") == profile
+        and report.get("revision") == revision
+        and report.get("worktree") == []
+        and isinstance(stages, list)
+        and all(isinstance(stage, dict) for stage in stages)
+        and [stage.get("name") for stage in stages] == [gate.name for gate in gates]
+    ):
+        return False
+    skipped = [stage for stage in stages if stage.get("status") == "skipped"]
+    if not all(stage.get("status") == "passed"
+               or (stage.get("status") == "skipped" and stage.get("kind") == "unaffected")
+               for stage in stages):
+        return False
+    if profile != "full":
+        return report.get("complete_acceptance") is False and not skipped
+    if not skipped:
+        return report.get("complete_acceptance") is True
+    scope = report.get("scope")
+    if (not isinstance(scope, dict) or base is None or scope.get("base") != base
+            or "error" in scope
+            or scope.get("skipped") != [stage["name"] for stage in skipped]):
+        return False
+    changed = scope.get("changed")
+    if (report.get("complete_acceptance") is not False
+            or report.get("affected_acceptance") is not True
+            or not isinstance(changed, list)
+            or not all(isinstance(path, str) for path in changed)):
+        return False
+    by_name = {gate.name: gate for gate in gates}
+    return all(not verify.affected(by_name[stage["name"]], changed) for stage in skipped)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--profile", choices=("core", "full"), required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--base", help="base revision a scoped full run was allowed to skip against")
+    args = parser.parse_args(argv)
+    try:
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+        valid = validate(report, args.profile, args.revision, args.base or None)
+        stages = report.get("stages", [])
+        lines = [f"{args.profile} verification: **{report.get('status')}**", "",
+                 "| Gate | Result | Seconds |", "| --- | --- | --- |"]
+        lines += [f"| {stage.get('name')} | {stage.get('status')} | {stage.get('seconds', '')} |"
+                  for stage in stages]
+        lines += ["", f"Exact profile and revision check: **{'passed' if valid else 'failed'}**.",
+                  "Core checks are partial; only full verification can satisfy merge acceptance."]
+        scope = report.get("scope")
+        if isinstance(scope, dict) and scope.get("skipped"):
+            lines += ["", f"Scoped against `{scope.get('base')}`: skipped "
+                      + ", ".join(f"`{name}`" for name in scope["skipped"])
+                      + f" ({len(scope.get('changed') or [])} changed files match none of their paths)."]
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        valid = False
+        lines = [f"{args.profile} verification has no valid complete report: {error}"]
+    args.summary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return 0 if valid else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

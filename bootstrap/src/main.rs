@@ -1,5 +1,5 @@
 use cappu_bootstrap::{
-    compile, emit_call_coq, emit_coq,
+    compile, emit_agg_call_coq, emit_call_coq, emit_coq,
     native::BuildConfig,
     project::compile_project,
     runtime::{Config, HeapOptions, HostOp, IoOptions},
@@ -18,6 +18,7 @@ Usage: cappu check <file.cappu | cappu.toml>\n\
        cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit|observe] [--cc path] [--cc-arg arg]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
+       cappu emit-coq-aggregates <file.cappu>\n\
        cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]";
 
 fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
@@ -53,6 +54,7 @@ fn run() -> Result<ExitCode, String> {
         "emit-ir",
         "emit-coq",
         "emit-coq-calls",
+        "emit-coq-aggregates",
         "emit-c",
         "build",
         "run",
@@ -155,7 +157,7 @@ fn run() -> Result<ExitCode, String> {
     let project_input = Path::new(path)
         .file_name()
         .is_some_and(|name| name == "cappu.toml");
-    if project_input && ["emit-coq", "emit-coq-calls"].contains(&command) {
+    if project_input && ["emit-coq", "emit-coq-calls", "emit-coq-aggregates"].contains(&command) {
         return Ok(report(
             path,
             "",
@@ -186,11 +188,11 @@ fn run() -> Result<ExitCode, String> {
     } else {
         fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?
     };
-    if ["emit-coq", "emit-coq-calls"].contains(&command) {
-        let exported = if command == "emit-coq" {
-            emit_coq(&source, &config.bindings)
-        } else {
-            emit_call_coq(&source, &config.bindings)
+    if ["emit-coq", "emit-coq-calls", "emit-coq-aggregates"].contains(&command) {
+        let exported = match command {
+            "emit-coq" => emit_coq(&source, &config.bindings),
+            "emit-coq-calls" => emit_call_coq(&source, &config.bindings),
+            _ => emit_agg_call_coq(&source),
         };
         return match exported {
             Ok(coq) => {

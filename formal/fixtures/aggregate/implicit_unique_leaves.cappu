@@ -1,0 +1,5 @@
+linear concept A {}
+linear concept B {}
+class Ticket {}
+struct Pair { left:Ticket +A, right:Ticket +B }
+fn relay(p:Pair)->Pair { return p; }

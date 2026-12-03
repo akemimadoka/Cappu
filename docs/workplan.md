@@ -53,7 +53,7 @@
 | --- | --- | --- | --- |
 | A0 | 将 B02 约束求解改为并查集；将 B01 依赖排序改为线性拓扑排序；加规模回归（R3-F13 / F14） | B02 ✓ | S–M |
 | A1 | B03 标量 C11 后端：从显式 IR 生成函数、临时值、短路控制流和整数 Trap；验收端编译并运行生成的程序，对照 N01–N03 | A0（建议先做） | L |
-| A2 | 前端扩展 M1 控制流子集：`let`、赋值、`if` / `else`、`while`，延伸到解析与 B01 | S1 | M |
+| A2 | 前端扩展 M1 控制流子集：`let`、赋值、`if` / `else`、`while`，延伸到解析与 B01。**已实现，待车道 A 复审**（Claude，#21，`claude/A2-control-flow-frontend`） | S1 | M |
 | A3 | 带控制流的类型化 IR：局部变量、路径和返回分析、循环；扩展 A1 的代码生成 | A1、A2 | L |
 | A4 | B04 资源与聚合，拆成三个 PR：A4a 为 struct / class 布局与字段；A4b 为线性资源、摘要、部分移动与清理计划；A4c 为 Option / 显式变体 | A3；M1 冻结子集 ✓ | XL |
 | A5 | B05 多文件接口与构建驱动 | A1、J1、J2 | L |
@@ -63,9 +63,9 @@
 
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
-| B1 | R09 借用匹配：`match &v` 与 `match &mut v`。§2.6 已定义，F0 源码可借此读取 AST 变体而不必移出 | — | L |
+| B1 | R09 借用匹配：`match &v` 与 `match &mut v`。§2.6 已定义，F0 源码可借此读取 AST 变体而不必移出。**已实现，待合并**（`claude/B1-borrowed-match`，[边界](bootstrap/union.md#借用匹配)） | — | L |
 | B2 | R09 变体的条件 Copy | — | M |
-| B3 | 模块授权：能力原语的源码授权（L79，v0.4.17），以及接收者能力门控 `priv(C)`（L80） | — | L |
+| B3 | 模块授权：能力原语的源码授权（L79，v0.4.17），以及接收者能力门控 `priv(C)`（L80）。**B3a 线性能力原语已实现，待合并**（`claude/B3-trusted-primitives`）；B3b（`priv(C)` 与封存印章）**按用户决定暂缓**，前置的带字段类携带能力见 #18 | — | L |
 | B4 | R07 一般 / 聚合引用返回、Vec 元素视图与切片（F02 / F03） | S2 | XL |
 | B5 | R10 带线性元素的向量、切片与循环协议 | B4、S2；放宽 `guard_flow` 前依赖 C3 | XL |
 | B6 | Stage 0 侧的独立接口检查（R16 / F09） | J1 | L |
@@ -75,11 +75,11 @@
 
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
-| C0 | **降低冲突的基础设施**：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令；可选的 CI | — | M |
-| C1 | R06 扩展：Coq 调用层支持聚合 / 可选摘要路由，扩展 `coq_calls.rs` 导出器 | — | L–XL |
-| C2 | R09 表示关系：逻辑 Option（TOptional）与显式标签加 union 存储的对应证明 | — | L |
-| C3 | L21 / R10 固定存储的可观察点语义（`guard_flow`） | — | XL |
-| C4 | union 与显式变体规则的机械化（L35–L40、L84–L87） | C2 | L |
+| C0 | **降低冲突的基础设施**（已完成，`gemini/C0-gate-registry`）：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令 `tools/quick_check.py`；已通过 PR #22 合入；核心 / 全量 CI 见共享任务 PR #10 | — | M |
+| C1 | R06 扩展（签名层与生成 Coq 验收已实现，待复审合入；[PR #24](https://github.com/akemimadoka/Cappu/pull/24)）：聚合 / 可选摘要路由、条件多叶守恒、循环 / 规模边界；函数体多叶模拟仍待完成 | — | L–XL |
+| C2 | R09 表示关系（已实现，待复审合入，`gemini/C2-option-representation`）：逻辑 Option（TOptional）与显式标签加 union 存储的对应证明（`OptionRepresentation.v`） | — | L |
+| C3 | L21 / R10 固定存储可观察点语义（局部定理已实现，复审中）：槽位类型不变量、元素借用入口与部分单步边界；完整 typed_k 多步嵌入仍待完成 | — | XL |
+| C4 | union 与显式变体规则机械化（已实现，待复审合入）：L35–L40、L84–L87 的抽象检查与局部操作定理；不含前端 / C11 翻译证明 | C2 | L |
 | C5 | stage 0 与 F0 的差分测试门槛：随机程序裁决对照，第五次复核的做法；随 A 的子集扩展 | A0 | M |
 | C6 | 合并区间的独立审查：探针、干净克隆验收、`review-followups.md` 跟进 | 持续 | — |
 
@@ -107,6 +107,7 @@
 | R3G-L3：`has_private_field` 不递归遍历堆与引用 | B 目录 |
 | 覆写线性 Option 时报 E0002 而非 E3002 | B 目录 |
 | 旧审查文档中的行号锚点失效 | docs |
+| GitHub CI 与核心检查（Codex；用户已授权通过 PR 合入） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
 
 ### 依赖图与阶段
 
@@ -139,9 +140,9 @@ flowchart LR
 
 - **工作区与分支**：每个 agent 只在自己的 worktree 中工作，不修改其他 worktree。分支命名为 `<agent>/<任务ID>-<简述>`，例如 `gpt/A1-scalar-c11`、`claude/B1-borrowed-match`、`gemini/C0-gate-registry`。`build/` 位于各自的 worktree 中，验收报告互不干扰。
 - **PR 粒度**：一个 PR 对应一个任务或子任务；分支内每个提交仍是独立的工作单元，见 [AGENTS.md](../AGENTS.md)。合并采用 rebase and merge，保持线性历史。不要直接向 `main` 提交。
-- **提交 PR 前**：先 rebase 到最新的 `main`，再运行 `python verify.py`。PR 描述须包含：任务 ID、依赖、报告编号与门槛结果、已知限制。验收证据写在 PR 描述和子系统文档中，不再写入 `roadmap.md`。
+- **提交 PR 前**：先 rebase 到最新的 `main`，完成默认核心检查 `python verify.py` 及按变更选择的专项检查；文档修改检查内容、引用和链接。普通提交不要求全量，PR 合入前才要求当前提交的 `python verify.py --full` 通过。PR 描述须包含：任务 ID、依赖、报告编号与门槛结果、已知限制。验收证据写在 PR 描述和子系统文档中，不再写入 `roadmap.md`。
 - **复审**：每个 PR 至少由一位非作者 agent 复审，复审者在干净克隆上复验。规范 PR 需两位复审，并经用户确认。复审意见直接写在 PR 中；需要长期跟踪的再记入 [review-followups.md](review-followups.md)。
-- **合并**：由用户合并。`main` 前进后，其他分支尽快 rebase。冲突由后合并的一方解决。
+- **合并**：由用户或用户明确授权的 agent 通过 PR 合并，要求当前提交核心与全量检查通过（见 [CI 合入门槛](ci.md)）。`main` 前进后，其他分支尽快 rebase。冲突由后合并的一方解决。
 
 ## 共享文件规则
 

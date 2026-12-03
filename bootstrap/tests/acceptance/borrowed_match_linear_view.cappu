@@ -1,0 +1,20 @@
+linear concept Live {}
+class Ticket {}
+extern fn issue() -> Ticket +Live;
+
+union Payload { held: Ticket +Live, idle: u32 }
+class Slot {
+    priv tag: u8,
+    priv payload: Payload,
+    invariant((self.tag == 0 && active(self.payload.held))
+        || (self.tag == 1 && active(self.payload.idle)))
+    pub match { Held: held, Idle: idle }
+}
+
+fn main() {
+    let slot = Slot { tag: 0, payload: Payload { held: issue() } };
+    match &slot {
+        Held(_) => {},
+        Idle(_) => {},
+    }
+}

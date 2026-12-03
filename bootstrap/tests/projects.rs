@@ -317,10 +317,14 @@ fn project_mode_preserves_current_trust_boundary_and_input_files() {
             "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; fn main(){}",
         ),
     ]);
-    assert!(rejection(&directory, "E0002")
+    // Only a private `unsafe extern fn` can mint in a project (L79).
+    assert!(rejection(&directory, "E1013")
         .diagnostic
         .message
-        .contains("trust"));
+        .contains("unsafe extern fn"));
+    // Ordinary FFI without capability changes is not part of this subset.
+    write(&directory, "main.cappu", "extern fn tick(); fn main(){}");
+    rejection(&directory, "E0002");
     write(
         &directory,
         "main.cappu",
@@ -1262,7 +1266,10 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
             "match choose(1) { _=>{return 0;}, Second(x)=>{return true;} }",
             "E2001",
         ),
-        ("let c=choose(1); match &c { _=>{return 0;} }", "E0002"),
+        (
+            "let c=choose(1); let r=&c; match r { _=>{return 0;} }",
+            "E0002",
+        ),
     ] {
         write(
             &root,

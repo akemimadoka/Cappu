@@ -38,7 +38,7 @@ fn exercise(
     let source_path = root.join("fixture.cappu");
     fs::write(&source_path, source).unwrap();
     let compiler = Path::new(env!("CARGO_BIN_EXE_cappu"));
-    let executable = root.join(format!("native{}", std::env::consts::EXE_SUFFIX));
+    let executable = root.join(format!("program{}", std::env::consts::EXE_SUFFIX));
     let build = Command::new(compiler)
         .args([
             "build",

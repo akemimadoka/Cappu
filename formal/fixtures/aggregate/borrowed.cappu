@@ -1,0 +1,1 @@
+linear concept Live {} class Ticket {} fn f(t:&Ticket +Live) {}

@@ -122,14 +122,26 @@ fn statements(w: &mut Writer, ast: &parser::Ast) {
         put(&mut *w, 91);
         number(&mut *w, entry.kind as usize);
         put(&mut *w, 44);
-        match entry.item {
-            Some(index) => { number(&mut *w, index); },
-            None => { null(&mut *w); },
-        }
+        optional_index(&mut *w, entry.item);
+        put(&mut *w, 44);
+        optional_token(&mut *w, entry.name);
+        put(&mut *w, 44);
+        optional_token(&mut *w, entry.type_name);
+        put(&mut *w, 44);
+        optional_index(&mut *w, entry.then_block);
+        put(&mut *w, 44);
+        optional_index(&mut *w, entry.else_block);
         put(&mut *w, 93);
         i = i + 1;
     }
     put(w, 93);
+}
+
+fn optional_index(w: &mut Writer, value: Option<usize>) {
+    match value {
+        Some(index) => { number(w, index); },
+        None => { null(w); },
+    }
 }
 
 fn literal(w: &mut Writer, source: &text::Source, token: Option<lex::Token>) {
@@ -208,8 +220,12 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     return io_write_output(&writer.bytes);
 }
 
+// Failed stages exit with 10 + stage, outside stage 0's own statuses 1-4
+// (invalid program, unsupported / usage, runtime Trap, build failure).
 fn outcome(stage: u8, code: u8, at: Option<text::Position>) -> Outcome {
-    io_set_exit(stage);
+    let mut status = 0u8;
+    if stage != 0 { status = 10 + stage; }
+    io_set_exit(status);
     return Outcome { stage: stage, code: code, position: at };
 }
 

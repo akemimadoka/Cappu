@@ -29,8 +29,11 @@ def read_tree(path):
         tree[f"p{i}"] = {"name": token(name), "type_name": token(type_name)}
     for i, raw in enumerate(blocks):
         tree[f"b{i}"] = span(raw)
-    for i, (kind, item) in enumerate(statements):
-        tree[f"s{i}"] = {"kind": kind, "item": optional(item, lambda x: x)}
+    for i, (kind, item, name, type_name, then_block, else_block) in enumerate(statements):
+        tree[f"s{i}"] = {"kind": kind, "item": optional(item, lambda x: x),
+                         "name": optional(name, token), "type_name": optional(type_name, token),
+                         "then_block": optional(then_block, lambda x: x),
+                         "else_block": optional(else_block, lambda x: x)}
     for i, kind, integer, raw, left, right, args in expressions:
         key = f"e{i}"
         if key in tree or not 0 <= i < len(expressions):
@@ -73,7 +76,7 @@ def accept(recorder, compiler, cc):
             if budget is not None:
                 arguments += ["--heap-budget", str(budget)]
             command = [compiler, "run", verify_lexer.COMPILER_MANIFEST] if backend == "interpreter" else [copied]
-            outcome = json.loads(recorder.run([*command, *arguments], expected=stage,
+            outcome = json.loads(recorder.run([*command, *arguments], expected=10 + stage if stage else 0,
                 kind="execution_failure", cwd=folder, env={**os.environ, "PATH": ""} if backend == "native" else None))
             value = outcome["value"]
             if value["stage"] != stage or (stage != 3 and value["code"] != status):

@@ -1,0 +1,1 @@
+struct Loop { next:Loop } fn f(x:Loop) {}
