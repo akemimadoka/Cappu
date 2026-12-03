@@ -150,6 +150,9 @@ fn element_views_lock_the_vector_until_their_last_use() {
          match vec_pop(&mut v) { Some(_) => {}, None => {} } return slice_len(s) as u32;",
         "let mut v = items(); let r = slice_get(vec_as_slice(&v), 0);
          vec_set_copy(&mut v, 0, Item { n: 9, w: 9 }); return r.n;",
+        // A nested sub-slice inherits the same borrow.
+        "let mut v = items(); let s = slice_subslice(slice_subslice(vec_as_slice(&v), 0, 2), 1, 1);
+         push(&mut v, 3); return slice_len(s) as u32;",
         // Moving the vector while a slice is live.
         "let v = items(); let s = vec_as_slice(&v); let w = v; return slice_len(s) as u32;",
         // A view used on the next iteration stays live across the back edge.
@@ -205,6 +208,21 @@ fn out_of_range_access_traps_in_both_backends() {
     ] {
         bounds_trap(&program(&format!("fn main() -> u32 {{ {body} }}")), message);
     }
+    // Empty ranges are valid at either end, including after the last index.
+    let empty = parity(
+        &program(
+            "fn main() -> u32 {
+    let v = items();
+    let s = vec_as_slice(&v);
+    let a = slice_subslice(s, 0, 0);
+    let b = slice_subslice(s, 3, 3);
+    let c = slice_subslice(slice_subslice(s, 1, 3), 2, 2);
+    return (slice_len(a) + slice_len(b) + slice_len(c)) as u32 + 5;
+}",
+        ),
+        "shared slices empty",
+    );
+    assert!(empty.contains("\"value\":5"), "{empty}");
     let result = parity(
         &program(
             "fn main() -> u32 {
