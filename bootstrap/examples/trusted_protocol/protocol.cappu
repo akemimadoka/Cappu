@@ -1,0 +1,14 @@
+// The module that declares Live owns the only primitives that change it.
+pub linear concept Live {}
+pub class Ticket {}
+
+unsafe extern fn issue_raw() -> Ticket +Live;
+unsafe extern fn release_raw(ticket: Ticket ~Live);
+
+pub fn issue() -> Ticket +Live {
+    unsafe { return issue_raw(); }
+}
+
+pub fn release(ticket: Ticket ~Live) {
+    unsafe { release_raw(ticket); }
+}

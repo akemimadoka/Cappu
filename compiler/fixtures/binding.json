@@ -759,6 +759,266 @@
           0
         ]
       }
+    },
+    {
+      "id": "C144",
+      "component": "binding",
+      "source": "fn main(a:i32)->i32{let x=a; let mut y=x; y=y; return y;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [
+              {
+                "name": "a",
+                "type": "i32"
+              }
+            ],
+            "result": "i32"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "a",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 26
+          },
+          {
+            "name": "x",
+            "function": 0,
+            "kind": "local",
+            "index": 20,
+            "byte_offset": 39
+          },
+          {
+            "name": "y",
+            "function": 0,
+            "kind": "local",
+            "index": 29,
+            "byte_offset": 44
+          },
+          {
+            "name": "y",
+            "function": 0,
+            "kind": "local",
+            "index": 29,
+            "byte_offset": 54
+          }
+        ],
+        "order": [
+          0
+        ],
+        "targets": [
+          {
+            "byte_offset": 42,
+            "kind": "local",
+            "index": 29
+          }
+        ]
+      }
+    },
+    {
+      "id": "C145",
+      "component": "binding",
+      "source": "fn f(a:i32)->i32{let a=1; {let a=2;} return a;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "a",
+                "type": "i32"
+              }
+            ],
+            "result": "i32"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "a",
+            "function": 0,
+            "kind": "local",
+            "index": 17,
+            "byte_offset": 44
+          }
+        ],
+        "order": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "C146",
+      "component": "binding",
+      "source": "fn f(c:bool)->i32{let mut x=0; while c { if c { x=1; } else { x=2; } } return x;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "c",
+                "type": "bool"
+              }
+            ],
+            "result": "i32"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "c",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 37
+          },
+          {
+            "name": "c",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 44
+          },
+          {
+            "name": "x",
+            "function": 0,
+            "kind": "local",
+            "index": 18,
+            "byte_offset": 78
+          }
+        ],
+        "order": [
+          0
+        ],
+        "targets": [
+          {
+            "byte_offset": 48,
+            "kind": "local",
+            "index": 18
+          },
+          {
+            "byte_offset": 62,
+            "kind": "local",
+            "index": 18
+          }
+        ]
+      }
+    },
+    {
+      "id": "C147",
+      "component": "binding",
+      "source": "fn f(){let x=1; x=2;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 9,
+        "byte_offset": 16
+      }
+    },
+    {
+      "id": "C148",
+      "component": "binding",
+      "source": "fn f(a:i32){a=1;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 9,
+        "byte_offset": 12
+      }
+    },
+    {
+      "id": "C149",
+      "component": "binding",
+      "source": "fn f(){f=1;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 9,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C150",
+      "component": "binding",
+      "source": "fn f(){z=1;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C151",
+      "component": "binding",
+      "source": "fn f()->i32{{let x=1;} return x;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C152",
+      "component": "binding",
+      "source": "fn f()->i32{let x=x; return x;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 18
+      }
+    },
+    {
+      "id": "C153",
+      "component": "binding",
+      "source": "fn f(){let match=1;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 11
+      }
+    },
+    {
+      "id": "C154",
+      "component": "binding",
+      "source": "fn f(){let x:str=1;}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": 3,
+        "byte_offset": 13
+      }
+    },
+    {
+      "id": "C257",
+      "component": "binding",
+      "source": "fn f(){let mut x=1; {let x=2; x=3;}}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 9,
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C258",
+      "component": "binding",
+      "source": "fn f(c:bool)->i32{if c { let x=1; return x; } else { return x; }}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 60
+      }
+    },
+    {
+      "id": "C259",
+      "component": "binding",
+      "source": "fn f()->i32{let x=1; return x;} fn g()->i32{return x;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 51
+      }
     }
   ]
 }

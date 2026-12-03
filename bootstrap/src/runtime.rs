@@ -255,10 +255,10 @@ impl Outcome {
                 format!(
                     "{{\"id\":{},\"type\":{},\"capabilities\":[{}]}}",
                     r.id,
-                    quoted(&r.ty),
+                    quoted(crate::c11::display_name(&r.ty)),
                     r.capabilities
                         .iter()
-                        .map(|c| quoted(c))
+                        .map(|c| quoted(crate::c11::display_name(c)))
                         .collect::<Vec<_>>()
                         .join(",")
                 )
@@ -268,7 +268,12 @@ impl Outcome {
         let capabilities = self
             .capabilities_consumed
             .iter()
-            .map(|(id, cap)| format!("{{\"resource\":{id},\"capability\":{}}}", quoted(cap)))
+            .map(|(id, cap)| {
+                format!(
+                    "{{\"resource\":{id},\"capability\":{}}}",
+                    quoted(crate::c11::display_name(cap))
+                )
+            })
             .collect::<Vec<_>>()
             .join(",");
         format!("{{\"status\":\"returned\",\"value\":{},\"issued\":[{}],\"consumed\":{:?},\"capabilities_consumed\":[{}],\"choices_used\":{}}}",
@@ -378,6 +383,17 @@ enum Task<'a> {
     If(&'a Block, &'a Block),
     While(&'a Expr, &'a Block),
     WhileTest(&'a Expr, &'a Block),
+}
+
+/// The union member selected by an object's tag, if that member is active.
+fn active_case(object: &Value, rule: &crate::tagged::Invariant) -> Option<usize> {
+    let member = match object.member(rule.tag) {
+        Some(Value::Integer(tag, _)) => rule.members.get(tag).copied(),
+        _ => None,
+    }?;
+    matches!(object.member(rule.payload), Some(Value::Union { active, member: payload })
+        if *active == member && payload.is_some())
+    .then_some(member)
 }
 
 fn drop_slot<'a>(
@@ -697,7 +713,8 @@ impl<'a> Vm<'a> {
         if op == Op::New {
             return Ok(Value::Vector(self.new_vector(item, span)?));
         }
-        let argument = (op.arity() == 2).then(|| values.pop().unwrap());
+        let value = (op == Op::SetCopy).then(|| values.pop().unwrap());
+        let argument = (op.arity() >= 2).then(|| values.pop().unwrap());
         let owner = values.pop().unwrap();
         if op.exclusive() && !matches!(&owner, Value::Reference { mutable: true, .. }) {
             return Err(Diagnostic::runtime(
@@ -743,6 +760,30 @@ impl<'a> Vm<'a> {
                     ));
                 }
                 Ok(value.clone())
+            }
+            Op::SetCopy => {
+                let Some(Value::Integer(index, IntTy::Usize)) = argument else {
+                    unreachable!("checked vector index")
+                };
+                let value = value.unwrap();
+                if !value.copyable() {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "vector element cannot be copied",
+                    ));
+                }
+                let slot = self
+                    .vectors
+                    .get_mut(&id)
+                    .unwrap()
+                    .elements
+                    .get_mut(index as usize)
+                    .ok_or_else(|| {
+                        Diagnostic::runtime("E4006", span, "vector index out of bounds")
+                    })?;
+                *slot = value;
+                Ok(Value::Unit)
             }
             Op::Pop => Ok(self
                 .vectors
@@ -1733,15 +1774,63 @@ impl<'a> Vm<'a> {
                 }
                 Task::Match(arms, ty, base, span) => {
                     let mut value = values.pop().unwrap();
+                    if let Some(crate::tagged::MatchOperand::Borrowed { record, exclusive }) =
+                        crate::tagged::MatchOperand::of(ty)
+                    {
+                        if exclusive && !matches!(&value, Value::Reference { mutable: true, .. }) {
+                            return Err(Diagnostic::runtime(
+                                "E4003",
+                                span,
+                                "exclusive borrowed match needs an exclusive reference",
+                            ));
+                        }
+                        let rule = record.invariant.as_ref().expect("checked tagged match");
+                        let object = self.reference(&value, &frames).ok_or_else(|| {
+                            Diagnostic::runtime(
+                                "E4003",
+                                span,
+                                "borrowed match through an invalid reference",
+                            )
+                        })?;
+                        let member = active_case(object, rule).ok_or_else(|| {
+                            Diagnostic::runtime(
+                                "E4003",
+                                span,
+                                "invalid tag or active member in match",
+                            )
+                        })?;
+                        let arm = arms
+                            .iter()
+                            .find(|arm| arm.members.contains(&member))
+                            .ok_or_else(|| {
+                                Diagnostic::runtime(
+                                    "E4003",
+                                    span,
+                                    "reached a statically impossible match arm",
+                                )
+                            })?;
+                        let local = arm.pattern.local();
+                        if let Some(local) = local {
+                            let Value::Reference { path, .. } = &mut value else {
+                                unreachable!("borrowed match operand")
+                            };
+                            path.extend([Step::Field(rule.payload), Step::Field(member)]);
+                            frames.last_mut().unwrap().slots[local] = Some(value);
+                        }
+                        tasks.push(Task::ArmEnd(local, arm.span));
+                        tasks.push(Task::Block(&arm.body));
+                        tasks.extend(temporaries.drain(base..));
+                        continue;
+                    }
                     if let Ty::Record(record) = ty {
                         let rule = record.invariant.as_ref().expect("checked tagged match");
-                        let member = match value.member(rule.tag) {
-                            Some(Value::Integer(tag, _)) => rule.members.get(tag).copied(),
-                            _ => None,
-                        }.filter(|member| {
-                            matches!(value.member(rule.payload), Some(Value::Union { active, member: payload })
-                                if active == member && payload.is_some())
-                        }).ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid tag or active member in match"))?;
+                        let member = active_case(&value, rule).ok_or_else(|| {
+                            Diagnostic::runtime(
+                                "E4003",
+                                span,
+                                "invalid tag or active member in match",
+                            )
+                        })?;
                         let arm = arms
                             .iter()
                             .find(|arm| arm.members.contains(&member))
@@ -2089,6 +2178,39 @@ impl<'a> Vm<'a> {
     }
 }
 
+/// Host bindings name an extern by its source spelling. In a project, a
+/// root-package extern is named `module::function`, without the internal
+/// package marker that source code can never spell.
+pub(crate) fn resolve_bindings(
+    program: &Program,
+    bindings: &BTreeMap<String, HostOp>,
+) -> Result<BTreeMap<String, HostOp>, Diagnostic> {
+    let project = program.functions.iter().any(|f| f.name.starts_with("$p"));
+    let mut resolved = BTreeMap::new();
+    for (name, op) in bindings {
+        if name.contains('$') {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("binding '{name}' must use the source spelling of an extern"),
+            ));
+        }
+        let internal = if project {
+            format!("$p0::{name}")
+        } else {
+            name.clone()
+        };
+        if resolved.insert(internal, *op).is_some() {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("duplicate host binding for '{name}'"),
+            ));
+        }
+    }
+    Ok(resolved)
+}
+
 pub(crate) fn validate_bindings(
     program: &Program,
     bindings: &BTreeMap<String, HostOp>,
@@ -2102,16 +2224,28 @@ pub(crate) fn validate_bindings(
             return Err(Diagnostic::runtime(
                 "E4001",
                 Span::default(),
-                format!("binding '{name}' is not an extern declaration"),
+                format!(
+                    "binding '{}' is not an extern declaration",
+                    crate::c11::display_name(name)
+                ),
             ));
         }
     }
     for function in program.functions.iter().filter(|f| f.body.is_none()) {
+        if function.name.starts_with("$p") && !function.name.starts_with("$p0::") {
+            return Err(Diagnostic::unsupported(
+                function.span,
+                "externs of dependency packages cannot be bound yet",
+            ));
+        }
         let op = bindings.get(&function.name).ok_or_else(|| {
             Diagnostic::runtime(
                 "E4001",
                 function.span,
-                format!("extern '{}' needs an explicit host binding", function.name),
+                format!(
+                    "extern '{}' needs an explicit host binding",
+                    crate::c11::display_name(&function.name)
+                ),
             )
         })?;
         let is_resource = |ty: &Ty| matches!(ty, Ty::Resource(_, caps) if !caps.is_empty());
@@ -2143,7 +2277,7 @@ pub(crate) fn validate_bindings(
                 function.span,
                 format!(
                     "host binding {op:?} does not match extern '{}' signature",
-                    function.name
+                    crate::c11::display_name(&function.name)
                 ),
             ));
         }
@@ -2219,6 +2353,8 @@ impl CheckedProgram {
         io: IoOptions,
         events: &mut Vec<RuntimeEvent>,
     ) -> Result<Outcome, Diagnostic> {
+        let mut config = config;
+        config.bindings = resolve_bindings(&self.program, &config.bindings)?;
         validate_bindings(&self.program, &config.bindings)?;
         let id = self.entry_index(entry).ok_or_else(|| {
             Diagnostic::runtime(

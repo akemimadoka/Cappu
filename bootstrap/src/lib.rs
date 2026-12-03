@@ -22,12 +22,13 @@ pub mod runtime;
 mod scalar;
 mod syntax;
 mod tagged;
+mod trust;
 mod value_info;
 mod vector;
 mod visibility;
 
 pub use coq::emit_coq;
-pub use coq_calls::emit_call_coq;
+pub use coq_calls::{emit_agg_call_coq, emit_call_coq};
 pub use ir::CheckedProgram;
 pub use ownership::Step as Projection;
 pub use scalar::IntTy;
@@ -100,6 +101,7 @@ fn check_program(
     scopes: Option<&project::Scopes>,
 ) -> Result<CheckedProgram, Diagnostic> {
     resolve::resolve_with_scopes(&mut program, scopes)?;
+    trust::check(&program, scopes.is_some())?;
     check::check(&mut program)?;
     let mut destructors = Default::default();
     if program

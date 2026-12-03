@@ -1,0 +1,7 @@
+linear concept Live {}
+class Ticket {}
+extern fn release(t: Ticket ~Live);
+struct Pair { left:Ticket +Live,right:Ticket +Live }
+fn bad(t:Ticket +Live)->Pair
+ ensures ownership { return.left <- t; return.right <- t; }
+{ return Pair {left:t,right:t}; }

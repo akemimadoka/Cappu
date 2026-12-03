@@ -267,6 +267,7 @@ pub fn signature(
     // Callers only need a header. Clone a body once, when materializing an
     // actual instance, rather than on every inference/checking traversal.
     let mut result = Function {
+        trusted: function.trusted,
         public: function.public,
         destructor: function.destructor.clone(),
         generics: Vec::new(),

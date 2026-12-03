@@ -16,6 +16,13 @@ mod cleanup;
 use crate::c11_types::Types;
 use cleanup::Cleanup;
 
+/// The spelling a reader uses for a resolved name: root-package items drop
+/// the internal package marker, which source code can never spell, so the
+/// rendered names stay distinct from those of dependency packages.
+pub(crate) fn display_name(name: &str) -> &str {
+    name.strip_prefix("$p0::").unwrap_or(name)
+}
+
 pub(crate) fn quoted(value: &str) -> String {
     let mut out = String::from("\"");
     for byte in value.bytes() {
@@ -111,7 +118,7 @@ impl Emitter<'_> {
                     writeln!(
                         body,
                         "cp_require_borrowed_caps(ctx, value->id, {}, {}, line, column);",
-                        quoted(name),
+                        quoted(display_name(name)),
                         self.cap_mask(caps)
                     )
                     .unwrap();
@@ -123,7 +130,7 @@ impl Emitter<'_> {
                 writeln!(
                     body,
                     "cp_require_caps(ctx, value.id, {}, {}, line, column);",
-                    quoted(name),
+                    quoted(display_name(name)),
                     self.cap_mask(caps)
                 )
                 .unwrap();
@@ -280,7 +287,7 @@ impl Emitter<'_> {
                 let Ty::Resource(name, caps) = leaf.remaining_ty() else {
                     unreachable!()
                 };
-                let resource = quoted(&name);
+                let resource = quoted(display_name(&name));
                 let mask = self.cap_mask(&caps);
                 if let crate::ownership::Destination::ReturnCases(paths) = output {
                     let base = value.expect("case routes have a return value");
@@ -375,6 +382,16 @@ impl Emitter<'_> {
                     let element = self.types.name(item);
                     self.temporary(ty, &format!("((const {element} *){owner}->data)[{index}]"))
                 })
+            }
+            Op::SetCopy => {
+                let index = self.expression(&args[1]).unwrap();
+                let value = self.expression(&args[2]);
+                self.line(format!("if ({index} >= {owner}->len) cp_fail(ctx, {location}, \"E4006\", \"vector index out of bounds\");"));
+                if let Some(value) = value {
+                    let element = self.types.name(item);
+                    self.line(format!("(({element} *){owner}->data)[{index}] = {value};"));
+                }
+                None
             }
             Op::TryPush => {
                 let value = self.expression(&args[1]);
@@ -750,13 +767,21 @@ impl Emitter<'_> {
 
     fn tagged_match(
         &mut self,
-        name: &str,
+        operand: &str,
         ty: &Ty,
-        record: &RecordTy,
         arms: &[Arm],
         cleanup: &[String],
         span: Span,
     ) -> bool {
+        let operand_kind = crate::tagged::MatchOperand::of(ty).expect("checked tagged match");
+        let borrowed = matches!(operand_kind, crate::tagged::MatchOperand::Borrowed { .. });
+        let record = operand_kind.record();
+        // A borrowed operand is a pointer to the variant; arms bind payload addresses.
+        let name = if borrowed {
+            format!("(*{operand})")
+        } else {
+            operand.to_owned()
+        };
         let rule = record.invariant.as_ref().expect("checked tagged match");
         let Ty::Int(kind) = record.fields[rule.tag].ty else {
             unreachable!("tag integer")
@@ -773,7 +798,16 @@ impl Emitter<'_> {
                 let literal = integer_literal(kind, tag);
                 self.line(format!("case {literal}: {{"));
                 let base = self.cleanup.slots.len();
-                if let Some(local) = arm.pattern.local() {
+                if borrowed {
+                    if let Some(local) = arm.pattern.local() {
+                        let binding = operand_kind.binding_type(*member);
+                        let binding_ty = self.types.name(&binding);
+                        self.line(format!(
+                            "{binding_ty} v{local} = &({name}.f{}.f{member});\n(void)v{local};",
+                            rule.payload
+                        ));
+                    }
+                } else if let Some(local) = arm.pattern.local() {
                     let inner = rule.payload_type(record, *member);
                     if inner.has_storage() {
                         let name_ty = self.types.name(inner);
@@ -783,9 +817,9 @@ impl Emitter<'_> {
                         ));
                     }
                     self.initialize_cleanup(local, arm.span, true);
-                    self.drop_match_remainder(ty, name, &[rule.payload, *member], arm.span);
+                    self.drop_match_remainder(ty, &name, &[rule.payload, *member], arm.span);
                 } else {
-                    self.drop_expression(ty, Some(name), arm.span);
+                    self.drop_expression(ty, Some(&name), arm.span);
                 }
                 self.finish_expression(cleanup);
                 let arm_normal = self.block(&arm.body);
@@ -931,8 +965,8 @@ impl Emitter<'_> {
                     let (name, cleanup) = self.full_expression(value);
                     let name = name.unwrap();
                     let ty = value.checked_ty.as_ref().unwrap();
-                    if let Ty::Record(record) = ty {
-                        if !self.tagged_match(&name, ty, record, arms, &cleanup, stmt.span) {
+                    if crate::tagged::MatchOperand::of(ty).is_some() {
+                        if !self.tagged_match(&name, ty, arms, &cleanup, stmt.span) {
                             return false;
                         }
                         continue;
@@ -1045,13 +1079,13 @@ impl Emitter<'_> {
                 let caps = format!(
                     "[{}]",
                     caps.iter()
-                        .map(|c| format!("\"{c}\""))
+                        .map(|c| format!("\"{}\"", display_name(c)))
                         .collect::<Vec<_>>()
                         .join(",")
                 );
                 let issue = format!(
                     "({ticket}){{.id = cp_issue(ctx, {}, {}, {mask})}}",
-                    quoted(name),
+                    quoted(display_name(name)),
                     quoted(&caps)
                 );
                 if optional {
@@ -1082,6 +1116,7 @@ impl CheckedProgram {
         bindings: &BTreeMap<String, HostOp>,
         source_name: &str,
     ) -> Result<String, Diagnostic> {
+        let bindings = &crate::runtime::resolve_bindings(&self.program, bindings)?;
         crate::runtime::validate_bindings(&self.program, bindings)?;
         let entry_id = self.entry_index(entry).ok_or_else(|| {
             Diagnostic::runtime(
@@ -1183,7 +1218,7 @@ impl CheckedProgram {
         let cap_names = emitter
             .cap_names
             .iter()
-            .map(|name| quoted(name))
+            .map(|name| quoted(display_name(name)))
             .collect::<Vec<_>>()
             .join(",");
         let config = format!(

@@ -1736,6 +1736,62 @@
       "diagnostic": "E3006"
     },
     {
+      "name": "borrowed_match_views_and_updates",
+      "source": "bootstrap/examples/borrowed_match.cappu",
+      "decision": "accepted",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [
+              {
+                "id": 0,
+                "type": "Ticket",
+                "capabilities": [
+                  "Live"
+                ]
+              }
+            ],
+            "consumed": [
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 0,
+                "capability": "Live"
+              }
+            ],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "borrowed_match_live_switch",
+      "source": "bootstrap/tests/acceptance/borrowed_match_live_switch.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3006"
+    },
+    {
+      "name": "borrowed_match_shared_write",
+      "source": "bootstrap/tests/acceptance/borrowed_match_shared_write.cappu",
+      "decision": "invalid",
+      "diagnostic": "E2007"
+    },
+    {
+      "name": "borrowed_match_linear_view",
+      "source": "bootstrap/tests/acceptance/borrowed_match_linear_view.cappu",
+      "decision": "invalid",
+      "diagnostic": "E3002"
+    },
+    {
       "name": "closed_module_project",
       "source": "bootstrap/examples/module_project/cappu.toml",
       "decision": "accepted",
@@ -1750,6 +1806,56 @@
             "issued": [],
             "consumed": [],
             "capabilities_consumed": [],
+            "choices_used": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "trusted_protocol_project",
+      "source": "bootstrap/examples/trusted_protocol/cappu.toml",
+      "decision": "accepted",
+      "bindings": {
+        "protocol::issue_raw": "issue",
+        "protocol::release_raw": "consume"
+      },
+      "standalone": true,
+      "traces": [
+        {
+          "choices": "",
+          "outcome": {
+            "status": "returned",
+            "value": 42,
+            "issued": [
+              {
+                "id": 0,
+                "type": "protocol::Ticket",
+                "capabilities": [
+                  "protocol::Live"
+                ]
+              },
+              {
+                "id": 1,
+                "type": "protocol::Ticket",
+                "capabilities": [
+                  "protocol::Live"
+                ]
+              }
+            ],
+            "consumed": [
+              1,
+              0
+            ],
+            "capabilities_consumed": [
+              {
+                "resource": 1,
+                "capability": "protocol::Live"
+              },
+              {
+                "resource": 0,
+                "capability": "protocol::Live"
+              }
+            ],
             "choices_used": 0
           }
         }

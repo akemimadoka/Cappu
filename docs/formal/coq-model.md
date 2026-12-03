@@ -1,6 +1,6 @@
 # 线性资源、代际区域与能力核心演算（ResourceCore）
 
-[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 17 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
+[formal/coq/](../../formal/coq/) 包含按 v0.4.3 能力核心建立的两层可执行 Coq 形式化模型及后续 R09 表示对应，现行设计见[语言设计规范](../language-design.md)。逻辑命名空间统一为 `ResourceCore`，工程映射见 [_CoqProject](../../formal/coq/_CoqProject)。在仓库根目录运行 `python formal/verify.py` 可在干净临时目录中编译全部 20 个模块并用 `coqchk` 复核所有定理在空公理上下文下闭合。
 
 ## 模块结构
 
@@ -23,7 +23,10 @@
 | Core-Cap 扩展核心 | [CoreExamples.v](../../formal/coq/theories/CoreExamples.v) | 硬件非确定性轨迹驱动器 `mdrive` 及覆盖 P1–P3 与 L1/L6/L8/L10/L14/L16/L17/L21/L22/L28/L30 的正反例及 L29 的具体类型分类 |
 | 异步设备状态 | [CoreDMA.v](../../formal/coq/theories/CoreDMA.v) | 在途计数、完成事件、硬件未完成时的销毁忙分支，以及组合执行的无故障、守恒与退役前提证明 |
 | 修复回归 | [CoreRegression.v](../../formal/coq/theories/CoreRegression.v) | 间接借用撤销再恢复、换票、栈重排、嵌套 Trap 和异步销毁正反例 |
+| L21 可观察点 | [CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) | `guard_flow` 可观察点存储不变量 `guards_val_ok`、容器重建定型、各控制流与原子操作保持定理，以及 L21 必要性与源身份边界分离定理 |
 | R06 源码调用 | [CallContracts.v](../../formal/coq/theories/CallContracts.v) | 直接拥有输入、逐能力摘要、调用者 frame、无环源码体的模块化履约 / 执行存在性及守恒 |
+| R06 聚合路由 | [CallAggregateContracts.v](../../formal/coq/theories/CallAggregateContracts.v) | 多叶聚合 struct 与 `Option<T>` 可选载荷的叶级路由摘要判定（`check_agg_signature_spec`）与多叶多重集守恒定理（`agg_contract_conservation`） |
+| R09 表示关系 | [OptionRepresentation.v](../../formal/coq/theories/OptionRepresentation.v) | 逻辑 `TAbsent`/`TPresent`/`TOptional` 与 §2.6 显式 `tag: u8` 加裸 `union { none: void, some: T }` 的双射、谓词 / 汇合等价、分支模拟、六维资源守恒等价与 L40 布局对应 |
 | R06 核心模拟 | [CallSimulation.v](../../formal/coq/theories/CallSimulation.v) | 实际源码体的逐能力 P1 CPS 投影、结果 / 日志 / frame 模拟、目标类型检查、无故障及无 Trap；不验证 Rust / C11 |
 
 在配置好逻辑路径的 Coq 环境中打开 `CoreExamples.v`，可直接计算静态裁决与原始机器轨迹：
@@ -346,3 +349,40 @@ Core-Cap 的逻辑向量已有逐项转移和排空回归。目标地址范围�
 ## 调用投影的独立签名与直接路由检查
 
 R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核销子句和路由数量构造原始数据。CallContracts 的 check_signature 独立检查能力分割，check_direct_routes / check_source_routes 及其等价定理核对显式直接路由和函数表的对应。既有程序履约 / 总性和 CallSimulation 定理继续从原 check_program 证明使用；导出裁决还须通过路由检查。非法签名与非法路由分别具有固定反例和计算定理，Rust 导出器、更多源码形状以及 C11 仍在证明边界之外。[源码范围与验收](../bootstrap/call-proofs.md#r3g-m3-独立签名复核)
+
+## R06 聚合与可选摘要路由扩展（C1）
+
+[CallAggregateContracts.v](../../formal/coq/theories/CallAggregateContracts.v) 与 [coq_calls.rs](../../bootstrap/src/coq_calls.rs) 中的 `emit_agg_call_coq` 将 R06 调用层从单直接拥有参数扩展到多叶 `struct` 聚合与 `Option<T>` 可选资源载荷，全部定理无公理闭合并通过 `coqchk -o` 审计：
+
+- **可判定摘要检查与等价定理**：`check_agg_signature_spec` 证明 `check_agg_signature` 当且仅当 `valid_agg_signature` 成立——检查每条路由的类型类一致、可选性单调（可选输入叶不得无条件填充非可选输出叶）、输入叶无线性复制（最多路由到一个输出叶）、每叶入口能力与“路由输出能力 ++ 核销能力”的多重集等价，以及每个输出叶恰有一条输入路由填充。
+- **单叶与多叶守恒**：`agg_leaf_conservation` 与 `agg_contract_conservation` 证明当各输入叶满足 `leaf_accepts` 与 `leaf_honors` 时（含可选叶取 `None` 时输出与日志均为空），整个签名的输入原子足迹与“输出原子足迹 ++ 核销原子日志”满足 `Permutation` 守恒。
+- **Rust 原始签名导出**：`emit_agg_call_coq` 在 Rust 所有权检查之前解析原始源码，将非泛型 `struct` 与 `Option<T>` 递归展平为 `LeafSlot`，导出显式 `ensures ownership` 路由与核销列表供 Coq 独立裁决（含重复路由、可选到必选路由等非法反例），同时保持原 `emit_call_coq` 直接拥有 profile 的范围边界不变。
+
+**导出范围与实现边界**：原始签名导出显式拒绝自循环、互循环及通过 `Option` 的循环聚合；每个函数最多访问 4096 个展开类型节点，投影路径最多 128 段（含形参 / `return` 根）。超限返回 `Unsupported`，不作为 Coq 拒绝或证明失败；沿当前展开路径检测循环，重复使用的无环类型仍可接受。该上限也约束零资源字段的指数展开，避免依赖宿主栈大小。
+
+**生成源码验收**：[聚合签名验收](aggregate-signatures.md)固定 15 个独立场景，分别核对 Rust 前端裁决、实际导出的叶结构与路由，以及 Coq 签名裁决。每份可投影源码均实际编译生成的 Coq，并对正例证明 `Forall valid_agg_signature`、对反例证明其否定；最后执行 `coqchk -o`。默认路由按原始类型、剩余能力与唯一返回叶确定，包含 `~A +B` 的部分核销，不调用 Rust 所有权验证器决定 Coq 结果。
+
+**证明边界**：本扩展覆盖签名级聚合 / 可选路由检查与条件多叶守恒定理，不含函数体到 P1 的多叶 CPS 模拟、借用存储路由或 C11 后端翻译证明。固定场景明确保留“签名有效、函数体违反原身份归还”的反例，前端拒绝而签名检查通过；因此签名通过不构成函数体证明，也不把其他语言的全部 `Option` 行为纳入证明范围。
+
+
+## R09 逻辑 Option 与显式标签 + union 表示关系（C2）
+
+[OptionRepresentation.v](../../formal/coq/theories/OptionRepresentation.v) 在 `CoreSafety` 之上建立了 Core-Cap 逻辑可选类型（`TAbsent` / `TPresent` / `TOptional`、`VNone` / `VSome`）与 §2.6 标准库显式表示（`tag: u8` 后接 `union { none: void, some: T }`，含 `UUninit` 未初始化态与幽灵活跃成员）之间的机检对应，全部定理无公理闭合并通过 `coqchk -o` 审计：
+
+- **双射与类型等价**：`encode_decode_inv`、`decode_encode_inv`、`tagged_has_type_iff_logical`、`logical_has_type_iff_tagged` 证明闭合不变量 `opt_invariant` 下的显式标签对象与逻辑 Option 一一对应；另证 L38① 反例（标签与活跃成员不符、越界标签 `t >= 2`、未初始化联合体 `UUninit` 均无法满足 `opt_invariant`）。
+- **静态谓词与汇合等价**：`tagged_predicates_agree_with_logical`、`tagged_join_agrees_with_logical`、`tagged_resolve_agrees_with_logical` 证明逐成员定义的 `droppable` / `copyable` / `region_storable` / `can_move` / `borrowable`、候选集汇合与调用步解析与 Core-Cap 逻辑版本逐比特一致。
+- **操作模拟与清理**：证明 `tagged_none` / `tagged_some` / 展宽、标签判断精化（`tagged_tag_zero_refines_none` / `tagged_tag_one_refines_some` / `tagged_is_some_spec`，L38②）、移出 `some` 后留下 `UUninit`、按标签分派的 `tagged_branch` 与 Core-Cap `SBranchOpt` 一步模拟且无故障（`tagged_branch_simulates_sbranch_opt`、`tagged_branch_never_faults`），以及 `CandNone` 跳过载荷清理（L84 / L87）。
+- **六维资源守恒与布局对应**：`opt_rep_preserves_all_resources` 与 `tagged_droppable_zero_obligations` 证明活跃成员计数在 `pkt`、`ring_out`、`arena`、`ring_own`、`cap`、`locked` 六维上与 Core-Cap 完全相等；`option_layout_invariants` 与 L40 具体定理核对 `Option<u32>`（tag 偏移 0、payload 偏移 4、总大小 8、对齐 4）及 `Word` union 布局（大小 4、对齐 4）。
+
+**证明边界**：本模块覆盖二成员 `Option<T>` 的逻辑-显式表示对应，尚未机械化一般多成员裸 union 切换 / 重叠借用锁（L35–L37）、完整 `Either`/`Result`/`Variant` 拆解与析构 Trap（L39、L84–L86，留待 C4），也不证明 Rust 前端或 C11 后端代码生成的正确性。
+
+
+## L21 / R10 固定存储的可观察点语义（C3）
+
+[CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) 为 `CoreTyping.v` 中的 `guard_flow` / `storage_checked` 建立了可观察点语义与边界分离定理，全部定理无公理闭合并通过 `coqchk -o` 审计：
+
+- **可观察点存储不变量与容器重建**：`guards_fit_implies_val_ok` 证明当 `ctx_matches ga rho h vs g` 且 `guards_fit g gs = true` 时，每个受保护槽位 `Some req` 在运行时均满足 `val_has_type ga rho h v req`；`observable_vec_reconstruct_typed` 证明在 `SWithElemMut` 的任意中间可观察点将受保护元素放回 `KEndElemMut before after` 重建的 `VVec (before ++ v_elem :: after)` 恒满足 `TVec elem false`。
+- **原子操作及部分入口 / 分支边界**：`guard_flow_op_observable_sound` 在已给定操作后 `ctx_matches` 的前提下，把静态槽位检查连接到运行值不变量，同时保持非挂起约束与受保护槽位计数；它不自行推出操作后上下文类型正确。`elem_mut_entry_observable_sound`、`vec_pop_runtime_branches_observable_sound`（利用非空运行态强制 `ke = false`，无需对嵌套向量加额外假设）与 `match_res_observable_sound`（基于非挂起不变量 `guards_no_pending`）各自证明声明前提下的局部边界，不构成所有语句的完整多步保持性证明。
+- **必要性与 R10 / B5 放宽判据**：`l21_write_payload_violates_observable_storage` 与 `l21_abort_pkt_violates_observable_storage` 证明在 `SWithElemMut` 内执行 `OpWritePayload` 摘除印章或 `OpAbortPkt` 核销活票会立即破坏可观察点存储类型不变量；`l21_same_type_swap_separates_type_obs_from_identity` 进一步证明以同类型另一张活票替换仍满足纯类型级可观察不变量，而 `guard_op` 拒绝 `OpDrop`/`OpVecPush` 源于其同时强制了源身份保持——为 R10 / B5 的受控整值替换与动态容器协议提供明确的语义边界。
+
+**证明边界**：上述定理在 Core-Cap 值、上下文与单步/入口边界上建立了可观察点存储类型安全与边界分离；将 `guard_flow` 完整嵌入 `CoreSafety.v` 的多步续体归纳（`typed_k`）以及源码前端 / C11 的端到端对应仍列在后续范围。
