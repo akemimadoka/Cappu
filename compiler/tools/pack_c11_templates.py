@@ -21,7 +21,7 @@ def render():
             chunk = data[at:at + 4]
             lines.append(f"    out::word(&mut *w, {int.from_bytes(chunk, 'little')}u32, {len(chunk)});")
         lines.append("}\n")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def main(argv=None):
