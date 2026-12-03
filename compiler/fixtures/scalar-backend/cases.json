@@ -1,0 +1,1297 @@
+{
+  "schema": 1,
+  "component": "scalar-backend",
+  "implementation_status": "planned",
+  "scope": "N01/N02/N03 on the selected 64-bit host; no C11 producer exists yet. Expected values and Trap positions authored before producer implementation; N02 diagnostics copied from already frozen component cases. Entry-boundary errors are implementation interface limits, not language rejection. Seed diagnostic categories/coordinates were cross-checked before any Cappu C11 producer existed; they are distinct from B02 diagnostic coordinates.",
+  "cases": [
+    {
+      "id": "C169",
+      "group": "N01",
+      "name": "empty-void",
+      "source": "fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": null
+        }
+      }
+    },
+    {
+      "id": "C170",
+      "group": "N01",
+      "name": "explicit-void-return",
+      "source": "fn main(){return;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": null
+        }
+      }
+    },
+    {
+      "id": "C171",
+      "group": "N01",
+      "name": "arithmetic-precedence",
+      "source": "fn main()->i32{return 2+3*4;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 14
+        }
+      }
+    },
+    {
+      "id": "C172",
+      "group": "N01",
+      "name": "subtraction-is-left-associated",
+      "source": "fn main()->i32{return 17-4-2;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 11
+        }
+      }
+    },
+    {
+      "id": "C173",
+      "group": "N01",
+      "name": "parameter-order",
+      "source": "fn sub(a:i32,b:i32)->i32{return a-b;}fn main()->i32{return sub(7,4);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 3
+        }
+      }
+    },
+    {
+      "id": "C174",
+      "group": "N01",
+      "name": "forward-and-nested-calls",
+      "source": "fn main()->i32{return twice(add(6,1));}fn twice(x:i32)->i32{return x*2;}fn add(a:i32,b:i32)->i32{return a+b;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 14
+        }
+      }
+    },
+    {
+      "id": "C175",
+      "group": "N01",
+      "name": "nested-block-return",
+      "source": "fn main()->i32{{{return 77;}}}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 77
+        }
+      }
+    },
+    {
+      "id": "C176",
+      "group": "N01",
+      "name": "unreachable-domain-error",
+      "source": "fn main()->i32{return 1;1/0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "C177",
+      "group": "N01",
+      "name": "u8-maximum",
+      "source": "fn main()->u8{return 255;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 255
+        }
+      }
+    },
+    {
+      "id": "C178",
+      "group": "N01",
+      "name": "u32-maximum",
+      "source": "fn main()->u32{return 4294967295;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 4294967295
+        }
+      }
+    },
+    {
+      "id": "C179",
+      "group": "N01",
+      "name": "usize-maximum",
+      "source": "fn main()->usize{return 18446744073709551615;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 18446744073709551615
+        }
+      }
+    },
+    {
+      "id": "C180",
+      "group": "N01",
+      "name": "leading-zero-u64-lexeme",
+      "source": "fn main()->usize{return 00000018446744073709551615;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 18446744073709551615
+        }
+      }
+    },
+    {
+      "id": "C181",
+      "group": "N01",
+      "name": "signed-negative-division",
+      "source": "fn main()->i32{return (0-7)/3;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": -2
+        }
+      }
+    },
+    {
+      "id": "C182",
+      "group": "N01",
+      "name": "signed-negative-remainder",
+      "source": "fn main()->i32{return (0-7)%3;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": -1
+        }
+      }
+    },
+    {
+      "id": "C183",
+      "group": "N01",
+      "name": "signed-minimum-result",
+      "source": "fn main()->i32{return (0-2147483647)-1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": -2147483648
+        }
+      }
+    },
+    {
+      "id": "C184",
+      "group": "N01",
+      "name": "u8-division",
+      "source": "fn main()->u8{return 255/2;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 127
+        }
+      }
+    },
+    {
+      "id": "C185",
+      "group": "N01",
+      "name": "u8-remainder",
+      "source": "fn main()->u8{return 255%16;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 15
+        }
+      }
+    },
+    {
+      "id": "C186",
+      "group": "N01",
+      "name": "u32-zero-multiplier",
+      "source": "fn main()->u32{return 4294967295*0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "C187",
+      "group": "N01",
+      "name": "usize-zero-multiplicand",
+      "source": "fn main()->usize{return 0*18446744073709551615;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 0
+        }
+      }
+    },
+    {
+      "id": "C188",
+      "group": "N01",
+      "name": "usize-full-width-division",
+      "source": "fn main()->usize{return 18446744073709551615/18446744073709551615;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 1
+        }
+      }
+    },
+    {
+      "id": "C189",
+      "group": "N01",
+      "name": "usize-full-width-remainder",
+      "source": "fn main()->usize{return 18446744073709551615%16;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 15
+        }
+      }
+    },
+    {
+      "id": "C190",
+      "group": "N01",
+      "name": "unsigned-comparison-is-not-signed",
+      "source": "fn greater(a:u32,b:u32)->bool{return a>b;}fn main()->bool{return greater(4294967295,0);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "C191",
+      "group": "N01",
+      "name": "boolean-comparisons",
+      "source": "fn main()->bool{return ((true==true)&&(true!=false))&&((1<2)&&(2<=2))&&((3>2)&&(3>=3));}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "C192",
+      "group": "N01",
+      "name": "false-comparison-result",
+      "source": "fn main()->bool{return (1>2)||(true==false);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "C193",
+      "group": "N01",
+      "name": "void-argument-erasure",
+      "source": "fn unit(){}fn pick(v:void,x:i32)->i32{return x;}fn main()->i32{return pick(unit(),42);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 42
+        }
+      }
+    },
+    {
+      "id": "C194",
+      "group": "N01",
+      "name": "void-parameter-read",
+      "source": "fn unit(){}fn use(v:void){v;}fn main(){use(unit());}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": null
+        }
+      }
+    },
+    {
+      "id": "C195",
+      "group": "N01",
+      "name": "parameter-shadows-function",
+      "source": "fn f(f:i32)->i32{return f;}fn main()->i32{return f(9);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 9
+        }
+      }
+    },
+    {
+      "id": "C196",
+      "group": "N01",
+      "name": "c-identifier-collision",
+      "source": "fn printf(restrict:i32)->i32{return restrict;}fn main()->i32{return printf(5);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 5
+        }
+      }
+    },
+    {
+      "id": "C197",
+      "group": "N01",
+      "name": "and-skips-right-call",
+      "source": "fn bomb()->bool{return 1/0==0;}fn main()->bool{return false&&bomb();}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "C198",
+      "group": "N01",
+      "name": "or-skips-right-call",
+      "source": "fn bomb()->bool{return 1/0==0;}fn main()->bool{return true||bomb();}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": true
+        }
+      }
+    },
+    {
+      "id": "C199",
+      "group": "N01",
+      "name": "nested-short-circuit",
+      "source": "fn bomb()->bool{return 1/0==0;}fn main()->bool{return (true||bomb())&&(false&&bomb());}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": false
+        }
+      }
+    },
+    {
+      "id": "C200",
+      "group": "N03",
+      "name": "i32-add-overflow",
+      "source": "fn main()->i32{return 2147483647+1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C201",
+      "group": "N03",
+      "name": "i32-sub-overflow",
+      "source": "fn main()->i32{return ((0-2147483647)-1)-1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C202",
+      "group": "N03",
+      "name": "i32-mul-overflow",
+      "source": "fn main()->i32{return 46341*46341;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C203",
+      "group": "N03",
+      "name": "i32-zero-divisor",
+      "source": "fn main()->i32{return 1/0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C204",
+      "group": "N03",
+      "name": "i32-zero-modulus",
+      "source": "fn main()->i32{return 1%0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C205",
+      "group": "N03",
+      "name": "i32-min-div-minus-one",
+      "source": "fn main()->i32{return ((0-2147483647)-1)/(0-1);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C206",
+      "group": "N03",
+      "name": "i32-min-rem-minus-one",
+      "source": "fn main()->i32{return ((0-2147483647)-1)%(0-1);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C207",
+      "group": "N03",
+      "name": "u8-add-overflow",
+      "source": "fn main()->u8{return 255+1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 21
+        }
+      }
+    },
+    {
+      "id": "C208",
+      "group": "N03",
+      "name": "u8-sub-underflow",
+      "source": "fn main()->u8{return 0-1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 21
+        }
+      }
+    },
+    {
+      "id": "C209",
+      "group": "N03",
+      "name": "u8-mul-overflow",
+      "source": "fn main()->u8{return 255*2;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 21
+        }
+      }
+    },
+    {
+      "id": "C210",
+      "group": "N03",
+      "name": "u8-zero-divisor",
+      "source": "fn main()->u8{return 1/0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 21
+        }
+      }
+    },
+    {
+      "id": "C211",
+      "group": "N03",
+      "name": "u8-zero-modulus",
+      "source": "fn main()->u8{return 1%0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 21
+        }
+      }
+    },
+    {
+      "id": "C212",
+      "group": "N03",
+      "name": "u32-add-overflow",
+      "source": "fn main()->u32{return 4294967295+1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C213",
+      "group": "N03",
+      "name": "u32-sub-underflow",
+      "source": "fn main()->u32{return 0-1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C214",
+      "group": "N03",
+      "name": "u32-mul-overflow",
+      "source": "fn main()->u32{return 4294967295*2;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C215",
+      "group": "N03",
+      "name": "u32-zero-divisor",
+      "source": "fn main()->u32{return 1/0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C216",
+      "group": "N03",
+      "name": "u32-zero-modulus",
+      "source": "fn main()->u32{return 1%0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C217",
+      "group": "N03",
+      "name": "usize-add-overflow",
+      "source": "fn main()->usize{return 18446744073709551615+1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C218",
+      "group": "N03",
+      "name": "usize-sub-underflow",
+      "source": "fn main()->usize{return 0-1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C219",
+      "group": "N03",
+      "name": "usize-mul-overflow",
+      "source": "fn main()->usize{return 18446744073709551615*2;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C220",
+      "group": "N03",
+      "name": "usize-zero-divisor",
+      "source": "fn main()->usize{return 1/0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C221",
+      "group": "N03",
+      "name": "usize-zero-modulus",
+      "source": "fn main()->usize{return 1%0;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C222",
+      "group": "N03",
+      "name": "and-evaluates-right-call",
+      "source": "fn bomb()->bool{return 1/0==0;}fn main()->bool{return true&&bomb();}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 23
+        }
+      }
+    },
+    {
+      "id": "C223",
+      "group": "N03",
+      "name": "or-evaluates-right-call",
+      "source": "fn bomb()->bool{return 1/0==0;}fn main()->bool{return false||bomb();}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 23
+        }
+      }
+    },
+    {
+      "id": "C224",
+      "group": "N03",
+      "name": "binary-left-before-right",
+      "source": "fn left()->i32{return 1/0;}fn right()->i32{return 2147483647+1;}fn main()->i32{return left()+right();}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C225",
+      "group": "N03",
+      "name": "argument-left-before-right",
+      "source": "fn left()->i32{return 1/0;}fn right()->i32{return 2147483647+1;}fn sink(a:i32,b:i32)->i32{return a+b;}fn main()->i32{return sink(left(),right());}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C226",
+      "group": "N03",
+      "name": "void-argument-is-evaluated",
+      "source": "fn bad(){1/0;}fn unit(v:void){}fn main(){unit(bad());}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 9
+        }
+      }
+    },
+    {
+      "id": "C227",
+      "group": "N03",
+      "name": "void-argument-before-value-argument",
+      "source": "fn bad(){1/0;}fn right()->i32{return 2147483647+1;}fn sink(a:void,b:i32)->i32{return b;}fn main()->i32{return sink(bad(),right());}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 9
+        }
+      }
+    },
+    {
+      "id": "C228",
+      "group": "N03",
+      "name": "parenthesized-inner-trap",
+      "source": "fn main()->i32{return 1+(2/0);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C229",
+      "group": "N03",
+      "name": "utf8-crlf-runtime-position",
+      "source": "// 夏日咖啡\r\nfn main()->i32{return ((1/0));}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 39
+        }
+      }
+    },
+    {
+      "id": "C230",
+      "group": "N02",
+      "name": "reject-C102",
+      "source": "fn main()->i32{return 2147483648;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 5,
+          "byte_offset": 22
+        },
+        "seed_diagnostic": {
+          "code": "E2006",
+          "line": 1,
+          "column": 23
+        }
+      },
+      "frozen_from": "C102"
+    },
+    {
+      "id": "C231",
+      "group": "N02",
+      "name": "reject-C103",
+      "source": "fn main()->u8{return 256;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 5,
+          "byte_offset": 21
+        },
+        "seed_diagnostic": {
+          "code": "E2006",
+          "line": 1,
+          "column": 22
+        }
+      },
+      "frozen_from": "C103"
+    },
+    {
+      "id": "C232",
+      "group": "N02",
+      "name": "reject-C104",
+      "source": "fn main()->u32{return 4294967296;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 5,
+          "byte_offset": 22
+        },
+        "seed_diagnostic": {
+          "code": "E2006",
+          "line": 1,
+          "column": 23
+        }
+      },
+      "frozen_from": "C104"
+    },
+    {
+      "id": "C233",
+      "group": "N02",
+      "name": "reject-C105",
+      "source": "fn main()->usize{return 18446744073709551616;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 5,
+          "byte_offset": 24
+        },
+        "seed_diagnostic": {
+          "code": "E2006",
+          "line": 1,
+          "column": 25
+        }
+      },
+      "frozen_from": "C105"
+    },
+    {
+      "id": "C234",
+      "group": "N02",
+      "name": "reject-C107",
+      "source": "fn main()->i32{return true;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 4,
+          "byte_offset": 15
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 23
+        }
+      },
+      "frozen_from": "C107"
+    },
+    {
+      "id": "C235",
+      "group": "N02",
+      "name": "reject-C108",
+      "source": "fn f(x:i32){}fn main(){f();}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 2,
+          "byte_offset": 24
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 24
+        }
+      },
+      "frozen_from": "C108"
+    },
+    {
+      "id": "C236",
+      "group": "N02",
+      "name": "reject-C109",
+      "source": "fn f(x:i32){}fn main(){f(true);}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 8,
+          "byte_offset": 25
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 26
+        }
+      },
+      "frozen_from": "C109"
+    },
+    {
+      "id": "C237",
+      "group": "N02",
+      "name": "reject-C110",
+      "source": "fn main()->i32{1;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 3,
+          "byte_offset": 3
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 1
+        }
+      },
+      "frozen_from": "C110"
+    },
+    {
+      "id": "C238",
+      "group": "N02",
+      "name": "reject-C111",
+      "source": "fn main()->i32{return;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 4,
+          "byte_offset": 15
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 16
+        }
+      },
+      "frozen_from": "C111"
+    },
+    {
+      "id": "C239",
+      "group": "N02",
+      "name": "reject-C112",
+      "source": "fn main(){true+false;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 14
+        },
+        "seed_diagnostic": {
+          "code": "E2005",
+          "line": 1,
+          "column": 11
+        }
+      },
+      "frozen_from": "C112"
+    },
+    {
+      "id": "C240",
+      "group": "N02",
+      "name": "reject-C113",
+      "source": "fn main()->bool{return 1==true;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 24
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 24
+        }
+      },
+      "frozen_from": "C113"
+    },
+    {
+      "id": "C241",
+      "group": "N02",
+      "name": "reject-C114",
+      "source": "fn v(){}fn main()->bool{return v()==v();}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 34
+        },
+        "seed_diagnostic": {
+          "code": "E2005",
+          "line": 1,
+          "column": 32
+        }
+      },
+      "frozen_from": "C114"
+    },
+    {
+      "id": "C242",
+      "group": "N02",
+      "name": "reject-C115",
+      "source": "fn f(){}fn main(){f;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 6,
+          "byte_offset": 18
+        },
+        "seed_diagnostic": {
+          "code": "E1002",
+          "line": 1,
+          "column": 19
+        }
+      },
+      "frozen_from": "C115"
+    },
+    {
+      "id": "C243",
+      "group": "N02",
+      "name": "reject-C116",
+      "source": "fn main()->i32{return 1;return false;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 4,
+          "byte_offset": 24
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 32
+        }
+      },
+      "frozen_from": "C116"
+    },
+    {
+      "id": "C244",
+      "group": "N02",
+      "name": "reject-C119",
+      "source": "fn main(){true&&1;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 14
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 17
+        }
+      },
+      "frozen_from": "C119"
+    },
+    {
+      "id": "C245",
+      "group": "N02",
+      "name": "reject-C122",
+      "source": "fn main()->bool{return 1<false;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 24
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 24
+        }
+      },
+      "frozen_from": "C122"
+    },
+    {
+      "id": "C246",
+      "group": "N02",
+      "name": "reject-C123",
+      "source": "fn v(){}fn main()->i32{return v();}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 4,
+          "byte_offset": 23
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 31
+        }
+      },
+      "frozen_from": "C123"
+    },
+    {
+      "id": "C247",
+      "group": "N02",
+      "name": "reject-C133",
+      "source": "fn main()->bool{return false&&1;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 28
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 31
+        }
+      },
+      "frozen_from": "C133"
+    },
+    {
+      "id": "C248",
+      "group": "N02",
+      "name": "binding-reject-C23",
+      "source": "fn a() {} fn a() {}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 13
+        },
+        "seed_diagnostic": {
+          "code": "E1001",
+          "line": 1,
+          "column": 11
+        }
+      },
+      "frozen_from": "C23"
+    },
+    {
+      "id": "C249",
+      "group": "N02",
+      "name": "binding-reject-C24",
+      "source": "fn f(x:i32,x:i32) {}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 1,
+          "code": 2,
+          "byte_offset": 11
+        },
+        "seed_diagnostic": {
+          "code": "E1001",
+          "line": 1,
+          "column": 12
+        }
+      },
+      "frozen_from": "C24"
+    },
+    {
+      "id": "C250",
+      "group": "N02",
+      "name": "binding-reject-C27",
+      "source": "fn f()->i32{return absent;}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 19
+        },
+        "seed_diagnostic": {
+          "code": "E1002",
+          "line": 1,
+          "column": 20
+        }
+      },
+      "frozen_from": "C27"
+    },
+    {
+      "id": "C251",
+      "group": "N02",
+      "name": "binding-reject-C28",
+      "source": "fn id()->i32{return 1;} fn f(id:i32)->i32{return id();}",
+      "target_bits": 64,
+      "expected": {
+        "diagnostic": {
+          "phase": 1,
+          "code": 5,
+          "byte_offset": 49
+        },
+        "seed_diagnostic": {
+          "code": "E2001",
+          "line": 1,
+          "column": 50
+        }
+      },
+      "frozen_from": "C28"
+    },
+    {
+      "id": "C252",
+      "group": "entry-boundary",
+      "name": "missing-entry",
+      "source": "fn helper(){}",
+      "target_bits": 64,
+      "expected": {
+        "backend_diagnostic": {
+          "code": 1,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C253",
+      "group": "entry-boundary",
+      "name": "entry-needs-arguments",
+      "source": "fn main(x:i32)->i32{return x;}",
+      "target_bits": 64,
+      "expected": {
+        "backend_diagnostic": {
+          "code": 2,
+          "byte_offset": 3
+        }
+      }
+    }
+  ]
+}
