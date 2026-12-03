@@ -51,17 +51,27 @@ fn binary_operators_group_by_the_precedence_table() {
 
 #[test]
 fn comparisons_and_equalities_do_not_chain_without_parentheses() {
-    for expression in [
-        "1 < 2 < 3",
-        "1 == 1 == true",
-        "1 < 2 == true",
-        "true == 1 < 2",
-        "1 != 2 != false",
-        "1 <= 2 >= 0",
+    // Each entry names the operator that must be reported: the second
+    // comparison of the chain, at its own position.
+    for (expression, second) in [
+        ("1 < 2 < 3", "<"),
+        ("1 == 1 == true", "=="),
+        ("1 < 2 == true", "=="),
+        ("true == 1 < 2", "<"),
+        ("1 != 2 != false", "!="),
+        ("1 <= 2 >= 0", ">="),
+        ("1 < 2 && 3 < 4 == true", "=="),
+        ("1 + 1 < 3 * 1 >= 0", ">="),
     ] {
-        let Err(error) = compile(&format!("fn main() -> bool {{ return {expression}; }}")) else {
+        let source = format!("fn main() -> bool {{ return {expression}; }}");
+        let Err(error) = compile(&source) else {
             panic!("accepted {expression}");
         };
+        assert_eq!(
+            error.span.offset,
+            source.rfind(second).unwrap(),
+            "{expression}: {error:?}"
+        );
         assert_eq!(
             (error.category, error.code),
             (Category::InvalidProgram, "E0001"),

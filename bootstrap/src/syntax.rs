@@ -726,8 +726,6 @@ struct Parser {
     at: usize,
     depth: usize,
     record_literals: bool,
-    /// The last `expr_bp` result is an unparenthesized comparison (§4.1).
-    bare_comparison: bool,
     in_unsafe: bool,
 }
 
@@ -1274,12 +1272,13 @@ impl Parser {
             let op = match self.token().text.as_str() {
                 "||" => (BinaryOp::Or, 1),
                 "&&" => (BinaryOp::And, 3),
+                // §4.1: comparison and equality share one non-associative level.
                 "==" => (BinaryOp::Eq, 5),
                 "!=" => (BinaryOp::Ne, 5),
-                "<" => (BinaryOp::Lt, 7),
-                "<=" => (BinaryOp::Le, 7),
-                ">" => (BinaryOp::Gt, 7),
-                ">=" => (BinaryOp::Ge, 7),
+                "<" => (BinaryOp::Lt, 5),
+                "<=" => (BinaryOp::Le, 5),
+                ">" => (BinaryOp::Gt, 5),
+                ">=" => (BinaryOp::Ge, 5),
                 "+" => (BinaryOp::Add, 9),
                 "-" => (BinaryOp::Sub, 9),
                 "*" => (BinaryOp::Mul, 11),
@@ -1319,7 +1318,9 @@ impl Parser {
                     | BinaryOp::Gt
                     | BinaryOp::Ge
             );
-            if comparison && (left_bare || self.bare_comparison) {
+            // The right operand is parsed above this level, so a second
+            // comparison can only reach this loop with a comparison as `left`.
+            if comparison && left_bare {
                 return Err(Diagnostic::error(
                     "E0001",
                     operator,
@@ -1345,7 +1346,6 @@ impl Parser {
             }
         }
         self.depth -= 1;
-        self.bare_comparison = left_bare;
         Ok(left)
     }
 
@@ -2171,7 +2171,6 @@ fn parse_with_scope(
         at: 0,
         depth: 0,
         record_literals: true,
-        bare_comparison: false,
         in_unsafe: false,
     };
     let program = parser.program()?;
