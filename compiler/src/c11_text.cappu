@@ -1367,4 +1367,3 @@ pub fn main_end(w: &mut out::Buffer) {
     out::word(&mut *w, 807431794u32, 4);
     out::word(&mut *w, 175966779u32, 4);
 }
-
