@@ -18,6 +18,38 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, posit
 
 FIXTURES = reference.FIXTURES
 DIAGNOSTICS = FIXTURES.with_name("diagnostics.json")
+REGRESSIONS = FIXTURES.with_name("regressions.json")
+
+
+def regressions():
+    data = protocol.decode(REGRESSIONS.read_text(encoding="utf-8"))
+    if (type(data.get("schema")) is not int or data["schema"] != 1
+            or data.get("component") != "control-flow-regressions"):
+        raise LexerFailure("manifest_error", "invalid A3 regression manifest")
+    cases = data["cases"]
+    if [c["id"] for c in cases] != [f"C{i}" for i in range(314, 321)]:
+        raise LexerFailure("manifest_error", "missing or duplicate A3 regression")
+    for case in cases:
+        e = case["expected"]
+        source = case["source"].encode("utf-8")
+        valid = type(case["target_bits"]) is int and case["target_bits"] == 64
+        if e["status"] == "rejected":
+            d = case["diagnostic"]
+            valid &= (set(e) == {"status", "code"} and e["code"] in {"E0001", "E2001"}
+                      and set(d) == {"phase", "code", "byte_offset"}
+                      and all(type(value) is int for value in d.values())
+                      and (d["phase"], d["code"]) in {(1, 4), (2, 11)}
+                      and 0 <= d["byte_offset"] < len(source))
+        elif e["status"] == "returned":
+            valid &= set(e) == {"status", "value"} and type(e["value"]) in {int, bool, type(None)}
+        elif e["status"] == "trapped":
+            valid &= (set(e) == {"status", "code", "byte_offset"} and e["code"] == "E4010"
+                      and type(e["byte_offset"]) is int and 0 <= e["byte_offset"] < len(source))
+        else:
+            valid = False
+        if not valid:
+            raise LexerFailure("manifest_error", "invalid fixed A3 regression outcome")
+    return cases
 
 
 def diagnostics(cases):
@@ -46,7 +78,7 @@ def query(case, output, errors):
     if case["expected"]["status"] == "rejected":
         e = errors[case["id"]]
         expected = {"data": {"None": True}, "error": {"Some": {
-            "phase": 2, "code": e["code"], "position": position(source, e["byte_offset"])}}}
+            "phase": e.get("phase", 2), "code": e["code"], "position": position(source, e["byte_offset"])}}}
         if not protocol.exact(payload, expected):
             raise LexerFailure("outcome_mismatch", f"{case['id']}: wrong typed diagnostic")
         return None, {}
@@ -56,6 +88,15 @@ def query(case, output, errors):
                    "expected a checked program")
         data = payload["data"]["Some"]
         metrics = ir.validate(data, source)
+        expected_ir = case.get("ir", {})
+        if "locals" in expected_ir:
+            ir.require(data["locals"] == expected_ir["locals"], "discard introduced a local")
+        if "types" in expected_ir:
+            ir.require([data[f"n{i}"]["type_id"] for i in range(data["nodes"])] == expected_ir["types"],
+                       "discard lost its initializer type")
+        if "discards" in expected_ir:
+            ir.require(sum(data[f"s{i}"]["op"] == 7 for i in range(data["steps"])) == expected_ir["discards"],
+                       "discard initializer is missing from the plan")
         actual, _ = ir.execute(data, source, fuel=50 if case["expected"]["status"] == "resource" else 100000)
         ir.require(protocol.exact(actual, case["expected"]), "fixed IR replay outcome differs")
         return data, metrics
@@ -96,7 +137,11 @@ def accept(recorder, compiler, cc, result):
     if protocol.decode(FIXTURES.read_text(encoding="utf-8"))["implementation_status"] != "active":
         raise LexerFailure("manifest_error", "actual A3 gate requires active fixtures")
     errors = diagnostics(cases)
+    extra = regressions()
+    errors.update({case["id"]: case["diagnostic"] for case in extra if case["expected"]["status"] == "rejected"})
+    cases += extra
     result.update(status="incomplete", mode="actual-cappu-control-flow", cases=[], negative_controls=[])
+    result["regressions_manifest_sha256"] = digest(REGRESSIONS)
     root = recorder.directory / "f0-control"
     root.mkdir()
     isolated = root / "standalone"
@@ -138,7 +183,7 @@ def accept(recorder, compiler, cc, result):
         record.update(metrics)
         if case["name"] == "loop-sum":
             saved = data, source.read_bytes()
-        stage = 4 if status == "rejected" else 0
+        stage = errors[case["id"]].get("phase", 2) + 2 if status == "rejected" else 0
         e = errors.get(case["id"], {"code": 0, "byte_offset": 0})
         expected_position = position(source.read_bytes(), e["byte_offset"]) if stage else None
         for mode in ("vm", "native"):
