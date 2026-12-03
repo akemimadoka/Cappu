@@ -48,7 +48,8 @@ fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
 }
 
 // Codes 1 and 2 are expected_expression and expected_declaration.
-// 3 is expected_token, 4 reserved, 5 storage_exhausted, 6 nesting_limit.
+// 3 is expected_token, 4 reserved, 5 storage_exhausted, 6 nesting_limit,
+// 7 is unparenthesized_comparison_chain.
 fn fail(p: &mut Parser, code: u8, offset: usize) -> bool {
     p.error = Diagnostic { code: code, byte_offset: offset };
     return false;
@@ -131,11 +132,11 @@ fn precedence(source: &text::Source, token: lex::Token) -> u8 {
         if byte == 38 { return 2; }
         if text::byte_at(source, token.start + 1) == 61 {
             if byte == 61 || byte == 33 { return 3; }
-            if byte == 60 || byte == 62 { return 4; }
+            if byte == 60 || byte == 62 { return 3; }
         }
         return 0;
     }
-    if byte == 60 || byte == 62 { return 4; }
+    if byte == 60 || byte == 62 { return 3; }
     if byte == 43 || byte == 45 { return 5; }
     if byte == 42 || byte == 47 || byte == 37 { return 6; }
     return 0;
@@ -276,7 +277,18 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
             if priority == 0 {
                 done = true;
             } else {
-                if !reduce_to(&mut *p, &mut s, priority) { return None; }
+                // Keep a comparison at the same frame pending until its
+                // right operand ends. A second comparison is diagnosed at
+                // its own token; group/call frames isolate explicit grouping.
+                let mut minimum = priority;
+                if priority == 3 { minimum = 4; }
+                if !reduce_to(&mut *p, &mut s, minimum) { return None; }
+                if priority == 3 && vec_len(&s.operators) != 0 {
+                    let top = vec_get_copy(&s.operators, vec_len(&s.operators) - 1);
+                    if top.frame == 0 && top.precedence == 3 {
+                        let _ = fail(p, 7, token.start); return None;
+                    }
+                }
                 if !append_operator(&mut *p, &mut s, Operator {
                     token: token, precedence: priority, frame: 0, base: 0, callee: 0
                 }) { return None; }
