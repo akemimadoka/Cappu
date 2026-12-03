@@ -367,9 +367,38 @@ impl Emitter<'_> {
             return Some(self.temporary(ty, &format!("({name}){{0}}")));
         }
         let owner = self.expression(&args[0]).unwrap();
-        let item = crate::vector::reference_item(args[0].checked_ty.as_ref().unwrap()).unwrap();
+        let item = crate::vector::operand_item(op, args[0].checked_ty.as_ref().unwrap()).unwrap();
         let location = format!("{}, {}", span.line, span.column);
         match op {
+            Op::AsSlice => {
+                let name = self.types.name(ty);
+                let element = self.types.name(item);
+                Some(self.temporary(
+                    ty,
+                    &format!("({name}){{(const {element} *){owner}->data, {owner}->len}}"),
+                ))
+            }
+            Op::SliceLen => Some(self.temporary(ty, &format!("{owner}.len"))),
+            Op::SliceGet => {
+                let index = self.expression(&args[1]).unwrap();
+                self.line(format!("if ({index} >= {owner}.len) cp_fail(ctx, {location}, \"E4006\", \"slice index out of bounds\");"));
+                Some(self.temporary(ty, &format!("&{owner}.data[{index}]")))
+            }
+            Op::SliceRange => {
+                let first = self.expression(&args[1]).unwrap();
+                let end = self.expression(&args[2]).unwrap();
+                self.line(format!("if ({first} > {end} || {end} > {owner}.len) cp_fail(ctx, {location}, \"E4006\", \"slice range out of bounds\");"));
+                let name = self.types.name(ty);
+                // Zero-storage elements have no addresses to advance. An empty
+                // vector that never allocated has a null data pointer, and C11
+                // leaves even `NULL + 0` undefined, so only advance from 1 on.
+                let data = if item.has_storage() {
+                    format!("({first} ? {owner}.data + {first} : {owner}.data)")
+                } else {
+                    format!("{owner}.data")
+                };
+                Some(self.temporary(ty, &format!("({name}){{{data}, {end} - {first}}}")))
+            }
             Op::ReadInput => {
                 Some(self.temporary(ty, &format!("cp_read_input(ctx, {owner}, {location})")))
             }

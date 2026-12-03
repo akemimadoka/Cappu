@@ -500,7 +500,8 @@ impl Checker<'_> {
         let mut ty = &root.ty;
         if reference.indirect {
             let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = ty else {
-                unreachable!()
+                // A slice parameter is a root without projections.
+                return &reference.path;
             };
             ty = inner;
         }
@@ -661,7 +662,7 @@ impl Checker<'_> {
                 }
                 let item = match element {
                     Some(item) => item.as_ref().clone(),
-                    None => crate::vector::reference_item(&self.hint(args.first()?)?)?.clone(),
+                    None => crate::vector::operand_item(*op, &self.hint(args.first()?)?)?.clone(),
                 };
                 Some(op.result(&item))
             }
@@ -939,11 +940,15 @@ impl Checker<'_> {
             (ty, _) => ty,
         });
         let owner = self.expr(&mut args[0], reference_hint.as_ref())?;
-        let item = crate::vector::reference_item(&owner.ty).ok_or_else(|| {
+        let item = crate::vector::operand_item(op, &owner.ty).ok_or_else(|| {
             Diagnostic::error(
                 "E2001",
                 span,
-                "vector operation requires a reference to Vec",
+                if op.on_slice() {
+                    "slice operation requires a shared slice"
+                } else {
+                    "vector operation requires a reference to Vec"
+                },
             )
         })?;
         if op.exclusive() && !matches!(owner.ty, Ty::MutRef(_)) {
@@ -979,11 +984,45 @@ impl Checker<'_> {
                     ));
                 }
             }
-            Op::Len | Op::Pop => {}
+            Op::Len | Op::Pop | Op::AsSlice | Op::SliceLen => {}
+            Op::SliceGet => {
+                if !item.has_storage() {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "borrowing a zero-storage element requires later address rules",
+                    ));
+                }
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::SliceRange => {
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+                self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
+            }
             Op::New | Op::SetExit => unreachable!("special primitive handled before borrowing"),
         }
+        let item = item.clone();
         self.loans.truncate(before);
-        Ok(ValueInfo::new(op.result(item)))
+        let mut value = ValueInfo::new(op.result(&item));
+        if !self.types_only && matches!(op, Op::AsSlice | Op::SliceGet | Op::SliceRange) {
+            // A slice or element view keeps the vector's shared borrow until
+            // the last use of every value derived from it (§3.3, L91).
+            let mut source = owner.reference.ok_or_else(|| {
+                Diagnostic::unsupported(span, "slice provenance must come from a tracked borrow")
+            })?;
+            if op == Op::SliceGet {
+                // The element is a distinct, untracked root whose only tie to
+                // the vector is the inherited loan. Reads through it see the
+                // element's declared type; it never names vector storage.
+                source.local = usize::MAX - self.next_loan;
+                source.path.clear();
+                source.indirect = true;
+                if crate::records::contains_tagged(&item) {
+                    self.env.storage.insert(source.local, ValueInfo::new(item));
+                }
+            }
+            value.reference = Some(self.register_loan(source, false));
+        }
+        Ok(value)
     }
 
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
@@ -1966,7 +2005,11 @@ impl Checker<'_> {
             joined.slots.insert(*local, value);
         }
         for (local, left) in &a.storage {
-            let right = &b.storage[local];
+            // Element views made in one branch only have no shared root.
+            let Some(right) = b.storage.get(local) else {
+                joined.storage.remove(local);
+                continue;
+            };
             let Some(Some(value)) = ValueInfo::join_slot(&Some(left.clone()), &Some(right.clone()))
             else {
                 return Err(Diagnostic::error(
@@ -2058,7 +2101,8 @@ impl Checker<'_> {
             } => {
                 let mut value = self.expr(value, annotation.as_ref())?;
                 if value.ty.contains_reference()
-                    && (!matches!(value.ty, Ty::SharedRef(_) | Ty::MutRef(_)) || *mutable)
+                    && (!matches!(value.ty, Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_))
+                        || *mutable)
                 {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
@@ -2517,7 +2561,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         checker.loans.clear();
         checker.env = env;
         for param in &function.params {
-            if matches!(param.ty, Ty::SharedRef(_) | Ty::MutRef(_)) {
+            if matches!(param.ty, Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_)) {
                 let reference = Reference {
                     local: param.local,
                     path: Vec::new(),

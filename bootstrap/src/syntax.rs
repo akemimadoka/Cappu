@@ -47,6 +47,8 @@ pub enum Ty {
     Resource(String, BTreeSet<String>),
     SharedRef(Box<Ty>),
     MutRef(Box<Ty>),
+    /// `&[T]`: a shared slice descriptor borrowing a vector's elements (S2).
+    Slice(Box<Ty>),
     Record(Arc<RecordTy>),
     HeapSlot(Box<Ty>),
     Owned(Box<Ty>),
@@ -58,7 +60,7 @@ pub enum Ty {
 impl Ty {
     pub fn contains_reference(&self) -> bool {
         match self {
-            Self::SharedRef(_) | Self::MutRef(_) => true,
+            Self::SharedRef(_) | Self::MutRef(_) | Self::Slice(_) => true,
             Self::Option(inner, _)
             | Self::HeapSlot(inner)
             | Self::Owned(inner)
@@ -83,7 +85,7 @@ impl Ty {
     }
     pub fn copyable(&self) -> bool {
         match self {
-            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) => true,
+            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::Slice(_) => true,
             Self::MutRef(_) => false,
             Self::Record(record) => record.copyable,
             Self::Option(t, _) => t.copyable(),
@@ -92,7 +94,12 @@ impl Ty {
     }
     pub fn droppable(&self) -> bool {
         match self {
-            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => true,
+            Self::Unit
+            | Self::Bool
+            | Self::Int(_)
+            | Self::SharedRef(_)
+            | Self::MutRef(_)
+            | Self::Slice(_) => true,
             Self::HeapSlot(_) => true,
             Self::Owned(inner) | Self::Vector(inner) => inner.droppable(),
             Self::Record(record) => record.droppable,
@@ -103,7 +110,12 @@ impl Ty {
     }
     pub fn has_linear(&self) -> bool {
         match self {
-            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::MutRef(_) => false,
+            Self::Unit
+            | Self::Bool
+            | Self::Int(_)
+            | Self::SharedRef(_)
+            | Self::MutRef(_)
+            | Self::Slice(_) => false,
             Self::HeapSlot(_) => false,
             Self::Owned(inner) | Self::Vector(inner) => inner.has_linear(),
             Self::Record(record) => record.has_linear,
@@ -119,7 +131,9 @@ impl Ty {
             (Self::Record(a), Self::Record(b)) => a.id == b.id,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
             (Self::SharedRef(a), Self::SharedRef(b)) => a.same_shape(b),
-            (Self::MutRef(a), Self::MutRef(b)) => a.same_shape(b),
+            (Self::MutRef(a), Self::MutRef(b)) | (Self::Slice(a), Self::Slice(b)) => {
+                a.same_shape(b)
+            }
             (Self::Option(a, _), Self::Option(b, _))
             | (Self::HeapSlot(a), Self::HeapSlot(b))
             | (Self::Owned(a), Self::Owned(b))
@@ -167,6 +181,7 @@ impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::SharedRef(inner) => write!(f, "&{inner}"),
+            Self::Slice(inner) => write!(f, "&[{inner}]"),
             Self::MutRef(inner) => write!(f, "&mut {inner}"),
             Self::Unit => write!(f, "void"),
             Self::Bool => write!(f, "bool"),
@@ -627,10 +642,19 @@ struct Token {
     span: Span,
 }
 
+fn slice_open(tokens: &[Token]) -> bool {
+    match tokens {
+        [.., last] if last.text == "&" => true,
+        [.., amp, last] => amp.text == "&" && last.text == "mut",
+        _ => false,
+    }
+}
+
 fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
     let bytes = source.as_bytes();
     let (mut at, mut line, mut column) = (0, first_line, 1);
     let mut tokens = Vec::new();
+    let mut brackets = 0usize;
     while at < bytes.len() {
         let span = Span {
             offset: at,
@@ -705,7 +729,17 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
         .any(|op| bytes[at..].starts_with(op.as_bytes()))
         {
             at += 2;
-        } else if b"{}()<>:;,=+~.!-*/%&".contains(&b) {
+        } else if b"{}()<>:;,=+~.!-*/%&".contains(&b)
+            // `[` and `]` only form `&[T]` / `&mut [T]`; indexing and array
+            // syntax stay unsupported (D048).
+            || (b == b'[' && slice_open(&tokens))
+            || (b == b']' && brackets > 0)
+        {
+            if b == b'[' {
+                brackets += 1;
+            } else if b == b']' {
+                brackets -= 1;
+            }
             at += 1;
         } else if b"&[]@!|*-/%".contains(&b) || b == b'"' || b == b'\'' {
             return Err(Diagnostic::unsupported(
@@ -950,11 +984,23 @@ impl Parser {
                     "explicit-origin and row references are outside the call-reference subset",
                 ));
             }
-            let (inner, _) = self.ty(false)?;
-            if mutable {
-                Ty::MutRef(Box::new(inner))
+            if self.take("[") {
+                if mutable {
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "exclusive slices are deferred by D048",
+                    ));
+                }
+                let (inner, _) = self.ty(false)?;
+                self.expect("]")?;
+                Ty::Slice(Box::new(inner))
             } else {
-                Ty::SharedRef(Box::new(inner))
+                let (inner, _) = self.ty(false)?;
+                if mutable {
+                    Ty::MutRef(Box::new(inner))
+                } else {
+                    Ty::SharedRef(Box::new(inner))
+                }
             }
         } else if self.take("&&") {
             return Err(Diagnostic::unsupported(

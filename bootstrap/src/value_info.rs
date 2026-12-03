@@ -204,6 +204,7 @@ impl ValueInfo {
                 let (value, present) = self.payload().owned_projected(tail)?;
                 Some((value, present && cases.0 == Cases::SOME.0))
             }
+            Step::Element(_) => unreachable!("element steps exist only at run time"),
         }
     }
     pub fn set_owned(&mut self, path: &[Step], value: Self, present: bool) {
@@ -212,6 +213,7 @@ impl ValueInfo {
             return;
         };
         match step {
+            Step::Element(_) => unreachable!("element steps exist only at run time"),
             Step::Variant {
                 payload, member, ..
             } => {

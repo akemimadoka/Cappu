@@ -13,6 +13,10 @@ pub enum Op {
     Len,
     GetCopy,
     SetCopy,
+    AsSlice,
+    SliceLen,
+    SliceGet,
+    SliceRange,
     ReadInput,
     WriteOutput,
     SetExit,
@@ -27,6 +31,10 @@ impl Op {
             "vec_len" => Some(Self::Len),
             "vec_get_copy" => Some(Self::GetCopy),
             "vec_set_copy" => Some(Self::SetCopy),
+            "vec_as_slice" => Some(Self::AsSlice),
+            "slice_len" => Some(Self::SliceLen),
+            "slice_get" => Some(Self::SliceGet),
+            "slice_subslice" => Some(Self::SliceRange),
             "io_read_input" => Some(Self::ReadInput),
             "io_write_output" => Some(Self::WriteOutput),
             "io_set_exit" => Some(Self::SetExit),
@@ -42,6 +50,10 @@ impl Op {
             Self::Len => "vec_len",
             Self::GetCopy => "vec_get_copy",
             Self::SetCopy => "vec_set_copy",
+            Self::AsSlice => "vec_as_slice",
+            Self::SliceLen => "slice_len",
+            Self::SliceGet => "slice_get",
+            Self::SliceRange => "slice_subslice",
             Self::ReadInput => "io_read_input",
             Self::WriteOutput => "io_write_output",
             Self::SetExit => "io_set_exit",
@@ -51,9 +63,15 @@ impl Op {
     pub fn arity(self) -> usize {
         match self {
             Self::New => 0,
-            Self::TryPush | Self::GetCopy => 2,
-            Self::SetCopy => 3,
-            Self::Pop | Self::Len | Self::ReadInput | Self::WriteOutput | Self::SetExit => 1,
+            Self::TryPush | Self::GetCopy | Self::SliceGet => 2,
+            Self::SetCopy | Self::SliceRange => 3,
+            Self::Pop
+            | Self::Len
+            | Self::AsSlice
+            | Self::SliceLen
+            | Self::ReadInput
+            | Self::WriteOutput
+            | Self::SetExit => 1,
         }
     }
 
@@ -64,12 +82,21 @@ impl Op {
         )
     }
 
+    /// Operations whose first argument is a shared slice rather than a
+    /// reference to the vector itself.
+    pub fn on_slice(self) -> bool {
+        matches!(self, Self::SliceLen | Self::SliceGet | Self::SliceRange)
+    }
+
     pub fn result(self, item: &Ty) -> Ty {
         match self {
             Self::New => Ty::Vector(Box::new(item.clone())),
             Self::TryPush | Self::Pop => Ty::Option(Box::new(item.clone()), Cases::BOTH),
             Self::Len => Ty::Int(IntTy::Usize),
             Self::GetCopy => item.clone(),
+            Self::AsSlice | Self::SliceRange => Ty::Slice(Box::new(item.clone())),
+            Self::SliceLen => Ty::Int(IntTy::Usize),
+            Self::SliceGet => Ty::SharedRef(Box::new(item.clone())),
             Self::ReadInput | Self::WriteOutput => Ty::Int(IntTy::U8),
             Self::SetCopy | Self::SetExit => Ty::Unit,
         }
@@ -85,6 +112,15 @@ pub(crate) fn validate(item: &Ty, span: Span) -> Result<(), Diagnostic> {
         ));
     }
     Ok(())
+}
+
+/// The element type named by an operation's first argument.
+pub(crate) fn operand_item(op: Op, ty: &Ty) -> Option<&Ty> {
+    match (op.on_slice(), ty) {
+        (true, Ty::Slice(item)) => Some(item),
+        (true, _) => None,
+        (false, ty) => reference_item(ty),
+    }
 }
 
 pub(crate) fn reference_item(ty: &Ty) -> Option<&Ty> {
