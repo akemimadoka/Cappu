@@ -46,6 +46,8 @@ struct Checker<'a> {
     liveness: Liveness,
     live: BTreeSet<usize>,
     env: Env,
+    /// Per loop statement: the last entry state and the header it reached.
+    loop_starts: BTreeMap<usize, (Env, Env)>,
 }
 
 impl Checker<'_> {
@@ -333,6 +335,25 @@ impl Checker<'_> {
             ));
         }
         self.join_match_arms(normal, span)
+    }
+
+    /// R3-F11: an enclosing loop re-enters an inner loop once per round of
+    /// its own fixpoint. When the new entry only widens the previous one,
+    /// start from the previous header joined with it, so nested loops do not
+    /// recompute every inner fixpoint from scratch. The result is still a
+    /// header that covers the entry and is closed under the body.
+    fn warm_header(&self, point: usize, entry: &Env, span: Span) -> Env {
+        if self.types_only {
+            return entry.clone();
+        }
+        self.loop_starts
+            .get(&point)
+            .filter(|(previous, _)| {
+                self.join(previous.clone(), entry.clone(), span)
+                    .is_ok_and(|joined| joined == *entry)
+            })
+            .and_then(|(_, header)| self.join(header.clone(), entry.clone(), span).ok())
+            .unwrap_or_else(|| entry.clone())
     }
 
     fn join_match_arms(&mut self, normal: Vec<Env>, span: Span) -> Result<bool, Diagnostic> {
@@ -2002,6 +2023,7 @@ impl Checker<'_> {
         Ok(normal)
     }
     fn statement(&mut self, stmt: &mut Stmt) -> Result<bool, Diagnostic> {
+        let point = liveness::key(stmt);
         if let StmtKind::AssignPlace { target, value } = &stmt.kind {
             let place = self.place(target)?.ok_or_else(|| {
                 Diagnostic::unsupported(
@@ -2179,7 +2201,8 @@ impl Checker<'_> {
                 }
             }
             StmtKind::While { condition, body } => {
-                let mut header = self.env.clone();
+                let entry = self.env.clone();
+                let mut header = self.warm_header(point, &entry, stmt.span);
                 loop {
                     self.env = header.clone();
                     self.expr(condition, Some(&Ty::Bool))?;
@@ -2212,6 +2235,7 @@ impl Checker<'_> {
                             continue;
                         }
                     }
+                    self.loop_starts.insert(point, (entry, header));
                     self.env = after_condition;
                     if truth == Some(true) {
                         return Ok(false);
@@ -2483,6 +2507,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             liveness: Liveness::default(),
             live: BTreeSet::new(),
             env: env.clone(),
+            loop_starts: BTreeMap::new(),
         };
         // Check every ordinary type before selecting ownership paths. Reuse
         // the same expression rules, but keep all values available in this pass.
