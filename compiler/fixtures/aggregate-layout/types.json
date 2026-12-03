@@ -869,6 +869,178 @@
           "byte_offset": 11
         }
       }
+    },
+    {
+      "id": "C517",
+      "name": "class-owner-with-struct-subobject",
+      "source": "struct Base{x:u32,flag:bool}class Wrap{tag:u8,..Base,tail:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "Base",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "flag",
+                "type": "bool",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "Wrap",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "tag",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "Base",
+                "type": "Base",
+                "offset": 4,
+                "embedded": true
+              },
+              {
+                "name": "tail",
+                "type": "u8",
+                "offset": 12,
+                "embedded": false
+              }
+            ],
+            "size": 16,
+            "alignment": 4,
+            "copyable": false
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C518",
+      "name": "three-level-embedded-storage-and-paths",
+      "source": "struct Leaf{x:u8}struct Mid{tag:u32,..Leaf}struct Top{head:bool,..Mid,tail:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "Leaf",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 1,
+            "alignment": 1,
+            "copyable": true
+          },
+          {
+            "name": "Mid",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "tag",
+                "type": "u32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "Leaf",
+                "type": "Leaf",
+                "offset": 4,
+                "embedded": true
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "Top",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "head",
+                "type": "bool",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "Mid",
+                "type": "Mid",
+                "offset": 4,
+                "embedded": true
+              },
+              {
+                "name": "tail",
+                "type": "u8",
+                "offset": 12,
+                "embedded": false
+              }
+            ],
+            "size": 16,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C519",
+      "name": "diamond-promotion-is-ambiguous",
+      "source": "struct A{x:i32}struct B{..A}struct C{..A}struct D{..B,..C}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 6,
+          "byte_offset": 56
+        }
+      }
+    },
+    {
+      "id": "C520",
+      "name": "recursive-embedding-cycle",
+      "source": "struct A{..A}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C521",
+      "name": "final-tail-alignment-overflow",
+      "source": "struct T0{x:u8}struct T1{a:T0,b:T0}struct T2{a:T1,b:T1}struct T3{a:T2,b:T2}struct T4{a:T3,b:T3}struct T5{a:T4,b:T4}struct T6{a:T5,b:T5}struct T7{a:T6,b:T6}struct T8{a:T7,b:T7}struct T9{a:T8,b:T8}struct T10{a:T9,b:T9}struct T11{a:T10,b:T10}struct T12{a:T11,b:T11}struct T13{a:T12,b:T12}struct T14{a:T13,b:T13}struct T15{a:T14,b:T14}struct T16{a:T15,b:T15}struct T17{a:T16,b:T16}struct T18{a:T17,b:T17}struct T19{a:T18,b:T18}struct T20{a:T19,b:T19}struct T21{a:T20,b:T20}struct T22{a:T21,b:T21}struct T23{a:T22,b:T22}struct T24{a:T23,b:T23}struct T25{a:T24,b:T24}struct T26{a:T25,b:T25}struct T27{a:T26,b:T26}struct T28{a:T27,b:T27}struct T29{a:T28,b:T28}struct T30{a:T29,b:T29}struct T31{a:T30,b:T30}struct T32{a:T31,b:T31}struct T33{a:T32,b:T32}struct T34{a:T33,b:T33}struct T35{a:T34,b:T34}struct T36{a:T35,b:T35}struct T37{a:T36,b:T36}struct T38{a:T37,b:T37}struct T39{a:T38,b:T38}struct T40{a:T39,b:T39}struct T41{a:T40,b:T40}struct T42{a:T41,b:T41}struct T43{a:T42,b:T42}struct T44{a:T43,b:T43}struct T45{a:T44,b:T44}struct T46{a:T45,b:T45}struct T47{a:T46,b:T46}struct T48{a:T47,b:T47}struct T49{a:T48,b:T48}struct T50{a:T49,b:T49}struct T51{a:T50,b:T50}struct T52{a:T51,b:T51}struct T53{a:T52,b:T52}struct T54{a:T53,b:T53}struct T55{a:T54,b:T54}struct T56{a:T55,b:T55}struct T57{a:T56,b:T56}struct T58{a:T57,b:T57}struct T59{a:T58,b:T58}struct T60{a:T59,b:T59}struct T61{a:T60,b:T60}struct T62{a:T61,b:T61}struct T63{a:T62,b:T62}struct Top{anchor:u32,b63:T63,b62:T62,b61:T61,b60:T60,b59:T59,b58:T58,b57:T57,b56:T56,b55:T55,b54:T54,b53:T53,b52:T52,b51:T51,b50:T50,b49:T49,b48:T48,b47:T47,b46:T46,b45:T45,b44:T44,b43:T43,b42:T42,b41:T41,b40:T40,b39:T39,b38:T38,b37:T37,b36:T36,b35:T35,b34:T34,b33:T33,b32:T32,b31:T31,b30:T30,b29:T29,b28:T28,b27:T27,b26:T26,b25:T25,b24:T24,b23:T23,b22:T22,b21:T21,b20:T20,b19:T19,b18:T18,b17:T17,b16:T16,b15:T15,b14:T14,b13:T13,b12:T12,b11:T11,b10:T10,b9:T9,b8:T8,b7:T7,b6:T6,b5:T5,b4:T4,b3:T3,x:u8,y:u8,z:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 5,
+          "byte_offset": 1442
+        }
+      }
     }
   ]
 }
