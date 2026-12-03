@@ -257,7 +257,12 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
         if target >= 7 { id = vec_get_copy(&b.data.declarations, target - 7); }
         if id >= vec_len(&b.data.types) + 7 { return fail(b, 9, field.name.start); }
         let child = data_type(&b.data, id, parser::aggregate_count(ast));
-        if field.embedded && child.kind != 1 { return fail(b, 4, field.name.start); }
+        if field.embedded {
+            // Nominal subobjects need permission-preserving promotion before
+            // this F0 subset can support them; this is not a language ban.
+            if child.kind == 2 { return fail(b, 8, field.name.start); }
+            if child.kind != 1 { return fail(b, 4, field.name.start); }
+        }
         if child.alignment > alignment { alignment = child.alignment; }
         match aligned(size, child.alignment) {
             Some(value) => { size = value; }, None => { return fail(b, 5, field.name.start); },
