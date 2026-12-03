@@ -54,6 +54,13 @@ class CheckedIRObservations(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Copy composition'):
             verifier.validate(case,data)
 
+    def test_cloned_static_evaluation_is_rejected_without_a_golden_plan(self):
+        case,data=sample();case={**case,'plan':None}
+        for i in range(data['steps'],0,-1):data['s'+str(i)]=copy.deepcopy(data['s'+str(i-1)])
+        data['steps']+=1
+        with self.assertRaisesRegex(ValueError,'duplicate static evaluation'):
+            verifier.validate(case,data)
+
     def test_projection_cannot_use_another_same_typed_place(self):
         case,data=sample();case={**case,'plan':None,'source':case['source'].replace('y:u32','y:i32').replace('return p.x;','return p.x+p.y;'),'expected':dict(status='returned',value=11)}
         source=case['source'];data.update(nodes=8,steps=8,places=2)
