@@ -1,0 +1,822 @@
+{
+  "schema": 1,
+  "component": "aggregate-types",
+  "references": {
+    "C322": [
+      {
+        "name": "Pair",
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "x",
+            "type": "i32",
+            "offset": 0,
+            "embedded": false
+          },
+          {
+            "name": "y",
+            "type": "u32",
+            "offset": 4,
+            "embedded": false
+          }
+        ],
+        "size": 8,
+        "alignment": 4,
+        "copyable": true
+      }
+    ],
+    "C335": [
+      {
+        "name": "Unit",
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "item",
+            "type": "void",
+            "offset": null,
+            "embedded": false
+          },
+          {
+            "name": "count",
+            "type": "i32",
+            "offset": 0,
+            "embedded": false
+          }
+        ],
+        "size": 4,
+        "alignment": 4,
+        "copyable": true
+      }
+    ],
+    "C336": [
+      {
+        "name": "Empty",
+        "kind": "struct",
+        "fields": [],
+        "size": 0,
+        "alignment": 1,
+        "copyable": true
+      }
+    ],
+    "C337": [
+      {
+        "name": "Empty",
+        "kind": "struct",
+        "fields": [],
+        "size": 0,
+        "alignment": 1,
+        "copyable": true
+      },
+      {
+        "name": "Data",
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "marker",
+            "type": "Empty",
+            "offset": null,
+            "embedded": false
+          },
+          {
+            "name": "count",
+            "type": "usize",
+            "offset": 0,
+            "embedded": false
+          }
+        ],
+        "size": 8,
+        "alignment": 8,
+        "copyable": true
+      }
+    ],
+    "C340": [
+      {
+        "name": "Outer",
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lead",
+            "type": "bool",
+            "offset": 0,
+            "embedded": false
+          },
+          {
+            "name": "Base",
+            "type": "Base",
+            "offset": 4,
+            "embedded": true
+          },
+          {
+            "name": "tail",
+            "type": "bool",
+            "offset": 12,
+            "embedded": false
+          }
+        ],
+        "size": 16,
+        "alignment": 4,
+        "copyable": true
+      },
+      {
+        "name": "Base",
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "large",
+            "type": "u32",
+            "offset": 0,
+            "embedded": false
+          },
+          {
+            "name": "small",
+            "type": "bool",
+            "offset": 4,
+            "embedded": false
+          }
+        ],
+        "size": 8,
+        "alignment": 4,
+        "copyable": true
+      }
+    ],
+    "C342": [
+      {
+        "name": "C",
+        "kind": "class",
+        "fields": [
+          {
+            "name": "value",
+            "type": "i32",
+            "offset": 0,
+            "embedded": false
+          },
+          {
+            "name": "ready",
+            "type": "bool",
+            "offset": 4,
+            "embedded": false
+          }
+        ],
+        "size": 8,
+        "alignment": 4,
+        "copyable": false
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "C399",
+      "name": "ordinary-padding",
+      "source": "struct P{a:u8,b:u32,c:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "a",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "b",
+                "type": "u32",
+                "offset": 4,
+                "embedded": false
+              },
+              {
+                "name": "c",
+                "type": "u8",
+                "offset": 8,
+                "embedded": false
+              }
+            ],
+            "size": 12,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C400",
+      "name": "forward-dependency",
+      "source": "struct A{inner:B,y:u8}struct B{x:u32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "inner",
+                "type": "B",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C401",
+      "name": "duplicate-type",
+      "source": "struct A{x:i32}struct A{y:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C402",
+      "name": "unknown-field-type",
+      "source": "struct A{x:Missing}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 2,
+          "byte_offset": 11
+        }
+      }
+    },
+    {
+      "id": "C403",
+      "name": "duplicate-field",
+      "source": "struct A{x:i32,x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C404",
+      "name": "recursive-self",
+      "source": "struct A{a:A}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C405",
+      "name": "recursive-pair",
+      "source": "struct A{b:B}struct B{a:A}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C406",
+      "name": "transparent-equivalence",
+      "source": "struct A{x:i32,y:u8}struct B{x:i32,y:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "C407",
+      "name": "reordered-fields",
+      "source": "struct A{x:i32,y:u8}struct B{y:u8,x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C408",
+      "name": "nominal-separation",
+      "source": "class A{x:i32}class B{x:i32}struct S{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          },
+          {
+            "name": "B",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          },
+          {
+            "name": "S",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": false
+          },
+          {
+            "left": "A",
+            "right": "S",
+            "same": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C409",
+      "name": "zero-storage-class",
+      "source": "class Zero{item:void}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "Zero",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "item",
+                "type": "void",
+                "offset": null,
+                "embedded": false
+              }
+            ],
+            "size": 0,
+            "alignment": 1,
+            "copyable": false
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C410",
+      "name": "primitive-embedding",
+      "source": "struct A{..usize}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 11
+        }
+      }
+    },
+    {
+      "id": "C411",
+      "name": "nominal-embedding",
+      "source": "class B{x:i32}struct A{..B}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 25
+        }
+      }
+    },
+    {
+      "id": "C412",
+      "name": "ambiguous-promotion",
+      "source": "struct A{x:i32}struct B{x:u32}struct C{..A,..B}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 6,
+          "byte_offset": 45
+        }
+      }
+    },
+    {
+      "id": "C413",
+      "name": "direct-and-promoted-name",
+      "source": "struct Base{x:i32}struct A{x:i32,..Base}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 6,
+          "byte_offset": 35
+        }
+      }
+    },
+    {
+      "id": "C414",
+      "name": "alias-promotion",
+      "source": "struct A{x:i32}struct B{x:i32}struct Outer{..B}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "Outer",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "B",
+                "type": "B",
+                "offset": 0,
+                "embedded": true
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "C415",
+      "name": "opaque-ticket-layout-unsupported",
+      "source": "class Ticket{}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 6
+        }
+      }
+    },
+    {
+      "id": "C416",
+      "name": "reserved-type-name",
+      "source": "struct _{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C417",
+      "name": "reserved-field-name",
+      "source": "struct A{else:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 9
+        }
+      }
+    },
+    {
+      "id": "C418",
+      "name": "builtin-type-redefinition",
+      "source": "struct i32{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C419",
+      "name": "layout-size-overflow",
+      "source": "struct A0{x:usize}struct A1{a:A0,b:A0}struct A2{a:A1,b:A1}struct A3{a:A2,b:A2}struct A4{a:A3,b:A3}struct A5{a:A4,b:A4}struct A6{a:A5,b:A5}struct A7{a:A6,b:A6}struct A8{a:A7,b:A7}struct A9{a:A8,b:A8}struct A10{a:A9,b:A9}struct A11{a:A10,b:A10}struct A12{a:A11,b:A11}struct A13{a:A12,b:A12}struct A14{a:A13,b:A13}struct A15{a:A14,b:A14}struct A16{a:A15,b:A15}struct A17{a:A16,b:A16}struct A18{a:A17,b:A17}struct A19{a:A18,b:A18}struct A20{a:A19,b:A19}struct A21{a:A20,b:A20}struct A22{a:A21,b:A21}struct A23{a:A22,b:A22}struct A24{a:A23,b:A23}struct A25{a:A24,b:A24}struct A26{a:A25,b:A25}struct A27{a:A26,b:A26}struct A28{a:A27,b:A27}struct A29{a:A28,b:A28}struct A30{a:A29,b:A29}struct A31{a:A30,b:A30}struct A32{a:A31,b:A31}struct A33{a:A32,b:A32}struct A34{a:A33,b:A33}struct A35{a:A34,b:A34}struct A36{a:A35,b:A35}struct A37{a:A36,b:A36}struct A38{a:A37,b:A37}struct A39{a:A38,b:A38}struct A40{a:A39,b:A39}struct A41{a:A40,b:A40}struct A42{a:A41,b:A41}struct A43{a:A42,b:A42}struct A44{a:A43,b:A43}struct A45{a:A44,b:A44}struct A46{a:A45,b:A45}struct A47{a:A46,b:A46}struct A48{a:A47,b:A47}struct A49{a:A48,b:A48}struct A50{a:A49,b:A49}struct A51{a:A50,b:A50}struct A52{a:A51,b:A51}struct A53{a:A52,b:A52}struct A54{a:A53,b:A53}struct A55{a:A54,b:A54}struct A56{a:A55,b:A55}struct A57{a:A56,b:A56}struct A58{a:A57,b:A57}struct A59{a:A58,b:A58}struct A60{a:A59,b:A59}struct A61{a:A60,b:A60}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 5,
+          "byte_offset": 1386
+        }
+      }
+    },
+    {
+      "id": "C420",
+      "name": "unsupported-target",
+      "source": "fn main(){}",
+      "target_bits": 32,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C421",
+      "name": "explicit-field-visibility",
+      "source": "class C{pub x:i32,priv ready:bool}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "C",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false,
+                "visibility": 1
+              },
+              {
+                "name": "ready",
+                "type": "bool",
+                "offset": 4,
+                "embedded": false,
+                "visibility": 2
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": false
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C422",
+      "name": "non-copy-field-composition",
+      "source": "class Inner{x:i32}struct Outer{item:Inner}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "Inner",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          },
+          {
+            "name": "Outer",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "item",
+                "type": "Inner",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C423",
+      "name": "body-check-is-a-separate-phase",
+      "source": "struct P{x:i32}fn main()->bool{return missing;}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      }
+    }
+  ]
+}
