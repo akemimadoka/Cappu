@@ -620,6 +620,10 @@ fn check_data(program: &bind::Program, bits: u8) -> result::Result<Data, Failure
     return result::ok::<Data, Failure>(c.data);
 }
 pub fn check(program: bind::Program, bits: u8) -> result::Result<Program, Diagnostic> {
+    // The binding-only aggregate entry must not bypass pending type/move checks.
+    if bind::extended(&program) {
+        return result::err::<Program, Diagnostic>(Diagnostic { phase: 1, code: 10, position: bind::position(&program, 0) });
+    }
     match check_data(&program, bits) {
         Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
             phase: 2, code: error.code, position: bind::position(&program, error.at)
