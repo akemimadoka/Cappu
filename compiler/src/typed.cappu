@@ -830,6 +830,15 @@ pub fn resolved_field(program: &ResolvedTypes, at: usize) -> types::Field { retu
 pub fn resolved_step_count(program: &ResolvedTypes) -> usize { return vec_len(&program.data.steps); }
 pub fn resolved_source_length(program: &ResolvedTypes) -> usize { return bind::source_length(&program.bound); }
 pub fn resolved_source_byte(program: &ResolvedTypes, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
+pub fn resolved_function(program: &ResolvedTypes, at: usize) -> bind::Signature { return bind::function(&program.bound, at); }
+pub fn resolved_parameter_count(program: &ResolvedTypes) -> usize { return bind::parameter_count(&program.bound); }
+pub fn resolved_parameter(program: &ResolvedTypes, at: usize) -> bind::Parameter { return bind::parameter(&program.bound, at); }
+pub fn resolved_block(program: &ResolvedTypes, at: usize) -> parser::Range { return bind::block(&program.bound, at); }
+pub fn resolved_statement(program: &ResolvedTypes, at: usize) -> parser::Statement { return bind::statement(&program.bound, at); }
+pub fn resolved_link(program: &ResolvedTypes, at: usize) -> usize { return bind::link(&program.bound, at); }
+pub fn resolved_target_count(program: &ResolvedTypes) -> usize { return bind::target_count(&program.bound); }
+pub fn resolved_target(program: &ResolvedTypes, at: usize) -> bind::Target { return bind::target(&program.bound, at); }
+pub fn resolved_position(program: &ResolvedTypes, at: usize) -> text::Position { return bind::position(&program.bound, at); }
 pub fn node_count(program: &Program) -> usize { return vec_len(&program.data.nodes); }
 pub fn node(program: &Program, at: usize) -> Node { return vec_get_copy(&program.data.nodes, at); }
 // The original expression-start token can differ from Node.start (operator).
