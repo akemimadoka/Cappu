@@ -1,7 +1,7 @@
 // Generated fixed text; update with compiler/tools/pack_c11_templates.py.
 import root::c11_writer as out;
 
-pub fn includes(w: &mut out::Buffer) {
+pub fn headers(w: &mut out::Buffer) {
     out::word(&mut *w, 1668180259u32, 4);
     out::word(&mut *w, 1701082476u32, 4);
     out::word(&mut *w, 1953709088u32, 4);
@@ -73,6 +73,9 @@ pub fn includes(w: &mut out::Buffer) {
     out::word(&mut *w, 1769152628u32, 4);
     out::word(&mut *w, 1952408954u32, 4);
     out::word(&mut *w, 171649314u32, 4);
+}
+
+pub fn scalar_value(w: &mut out::Buffer) {
     out::word(&mut *w, 1701869940u32, 4);
     out::word(&mut *w, 543581540u32, 4);
     out::word(&mut *w, 1869180533u32, 4);
@@ -1374,3 +1377,5 @@ pub fn jump_name(w: &mut out::Buffer) {
     out::word(&mut *w, 1650551903u32, 4);
     out::word(&mut *w, 6253669u32, 3);
 }
+
+pub fn includes(w: &mut out::Buffer) { headers(&mut *w); scalar_value(w); }
