@@ -26,6 +26,9 @@ def fixtures():
     cases = data["cases"]
     if [case["id"] for case in cases] != [f"C{i}" for i in range(321, 357)]:
         raise LexerFailure("manifest_error", "missing or duplicate A4a case")
+    names = [c.get("name") for c in cases]
+    if any(type(name) is not str or not name for name in names) or len(set(names)) != len(names):
+        raise LexerFailure("manifest_error", "missing or duplicate A4a name")
     counts = {"returned": 0, "trapped": 0, "rejected": 0}
     for case in cases:
         expected = case["expected"]
