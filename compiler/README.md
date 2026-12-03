@@ -10,11 +10,12 @@
 | 词法器 | [lexer.cappu](src/lexer.cappu) | 已接通 |
 | 解析器 | [parser.cappu](src/parser.cappu) | 已接通函数、控制流与聚合语法，生成扁平 AST |
 | 文件驱动 | [main.cappu](src/main.cappu) | 读入源码文件，输出 AST JSON |
-| 名称与签名绑定（B01） | [bind.cappu](src/bind.cappu) | 已接通单文件标量；聚合另有绑定查询入口，后续类型 / 移动待实现 |
+| 名称与签名绑定（B01） | [bind.cappu](src/bind.cappu) | 已接通单文件标量与独立聚合绑定查询 |
 | 标量类型化 IR（B02） | [typed.cappu](src/typed.cappu) | 已接通类型检查、整数值域与显式求值计划 |
 | 标量 C11 生成（B03） | [c11.cappu](src/c11.cappu) | 已实现独立 C 输出入口，N01–N03 专项通过，待复审 / 全量合入 |
 | 聚合声明与布局（B04 部分） | [types.cappu](src/types.cappu) | 已接通声明、布局及提升路径，并与函数名称绑定共同拥有源码 |
-| 资源与聚合（B04）至综合验收（B06） | — | 聚合函数语义、IR、C11 生成及后续阶段待实现 |
+| 聚合类型解析（B04 部分） | [typed.cappu](src/typed.cappu) | 已接通构造、字段路径与局部定型查询，尚不产生可执行 IR |
+| 资源与聚合（B04）至综合验收（B06） | — | 聚合移动检查、IR、C11 生成及后续阶段待实现 |
 
 接口、固定输入、观察格式与验收证据见 [F0 组件实现与验收](../docs/compiler/f0-components.md)。后续阶段见 [F0 后端交付链路](../docs/compiler/f0-backend.md)，所需语言子集见 [F0 组件需求](../docs/compiler/f0-requirements.md)。
 

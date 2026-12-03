@@ -2,10 +2,12 @@ import root::bind as bind;
 import root::type_domain as domain;
 import root::parser as parser;
 import root::source as text;
+import root::types as types;
 import std::result as result;
 
 // Nodes: integer=1, parameter=2, binary=3, call=4, bool=5,
-// call target=6, local read=7.
+// call target=6, local read=7. Type-resolution-only additions: constructor=8,
+// projection=9, unary=10, unit=11, negative constant=12, magnitude token=13.
 // Binary operators: + - * / % == != < <= > >= && || are 1..13.
 pub struct Node {
     kind: u8, type_id: usize, operator: u8, index: usize, scope: usize,
@@ -17,21 +19,27 @@ pub struct Node {
 pub struct Step { op: u8, node: usize, function: usize, label: usize, byte_offset: usize }
 // Locals are distinct declaration identities; shadowing never aliases storage.
 pub struct Local { statement: usize, function: usize, type_id: usize }
+pub struct Projection { node: usize, base: usize, type_id: usize, path: parser::Range }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { code: u8, at: usize }
 struct Anchor { node: usize, candidates: domain::Domain, code: u8, at: usize }
 struct Edge { left: usize, right: usize, at: usize }
 struct Work { kind: u8, index: usize, label: usize, at: usize }
 struct LocalUse { node: usize, next: usize, at: usize }
-class Data { nodes: Vec<Node>, steps: Vec<Step>, locals: Vec<Local>, labels: usize }
+struct PendingProjection { node: usize, base: usize, member: usize, end: usize, next: usize }
+class Data { nodes: Vec<Node>, steps: Vec<Step>, locals: Vec<Local>, projections: Vec<Projection>, labels: usize }
 class Context {
     data: Data, domains: Vec<domain::Domain>, parents: Vec<usize>, ranks: Vec<u8>,
-    names: Vec<usize>, targets: Vec<bool>,
+    names: Vec<usize>, targets: Vec<bool>, constructors: Vec<usize>,
     anchors: Vec<Anchor>, edges: Vec<Edge>, work: Vec<Work>,
     local_map: Vec<usize>, target_map: Vec<usize>, heads: Vec<usize>, uses: Vec<LocalUse>, local_order: Vec<usize>,
-    truths: Vec<u8>, falls: Vec<bool>, error: Failure
+    truths: Vec<u8>, falls: Vec<bool>,
+    pending_projections: Vec<PendingProjection>, projection_heads: Vec<usize>,
+    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, error: Failure
 }
 pub class Program { priv bound: bind::Program, priv data: Data, priv bits: u8 }
+// This owner has resolved types, not move/initialization checks or executable IR.
+pub class ResolvedTypes { priv bound: bind::Program, priv data: Data, priv bits: u8 }
 
 fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, }
@@ -41,9 +49,11 @@ fn fail(c: &mut Context, code: u8, at: usize) -> bool {
 }
 fn index_names(c: &mut Context, program: &bind::Program) -> bool {
     let missing = bind::binding_count(program);
+    let constructors = bind::constructor_count(program);
     let mut i = 0usize;
     while i < bind::expression_count(program) {
         if !push(&mut c.names, missing) || !push(&mut c.targets, false) { return fail(c, 7, 0); }
+        if constructors != 0 && !push(&mut c.constructors, 0) { return fail(c, 7, 0); }
         i = i + 1;
     }
     i = 0;
@@ -56,6 +66,12 @@ fn index_names(c: &mut Context, program: &bind::Program) -> bool {
     while i < bind::expression_count(program) {
         let item = bind::expression_at(program, i);
         if item.kind == 4 { vec_set_copy(&mut c.targets, item.left, true); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < constructors {
+        let item = bind::constructor(program, i);
+        vec_set_copy(&mut c.constructors, item.expression, i + 1);
         i = i + 1;
     }
     return true;
@@ -152,6 +168,43 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
             },
             None => { return fail(c, 9, start); },
         }
+    } else if raw.kind == 5 {
+        if vec_len(&c.constructors) == 0 { return fail(c, 9, start); }
+        let identity = vec_get_copy(&c.constructors, index);
+        if identity == 0 { return fail(c, 9, start); }
+        let constructor = bind::constructor(program, identity - 1);
+        node.kind = 8; node.index = identity - 1; node.arguments = constructor.initializers;
+        candidates = domain::exact(constructor.type_id);
+        let mut i = 0usize;
+        while i < constructor.initializers.count {
+            let init = bind::initializer(program, constructor.initializers.start + i);
+            let field = bind::field(program, init.field); let syntax = bind::initializer_syntax(program, init.syntax);
+            if !anchor(&mut *c, init.value, domain::exact(field.type_id), 14, syntax.name.start) { return false; }
+            i = i + 1;
+        }
+    } else if raw.kind == 6 {
+        node.kind = 9; candidates = domain::any();
+        if !push(&mut c.pending_projections, PendingProjection { node: index, base: raw.left, member: start, end: end, next: 0 }) {
+            return fail(c, 7, start);
+        }
+    } else if raw.kind == 7 {
+        node.kind = 10; candidates = domain::exact(1); node.operator = 1;
+        if bind::source_byte(program, start) == 33 { candidates = domain::exact(2); node.operator = 2; }
+        let child = vec_get_copy(&c.data.nodes, raw.left);
+        if node.operator == 1 && child.kind == 1 {
+            node.kind = 12;
+            let mut magnitude = child; magnitude.kind = 13;
+            vec_set_copy(&mut c.data.nodes, raw.left, magnitude);
+            let mut zero = true; let mut at = child.start;
+            while at < child.end { if bind::source_byte(program, at) != 48 { zero = false; } at = at + 1; }
+            if zero { candidates = domain::scalars(58); }
+            if !edge(&mut *c, index, raw.left, start) { return false; }
+        }
+        if !anchor(&mut *c, raw.left, candidates, 1, start) { return false; }
+    } else if raw.kind == 8 {
+        node.kind = 11; candidates = domain::exact(0);
+    } else if raw.kind != 1 {
+        return fail(c, 9, start);
     }
     if !push(&mut c.data.nodes, node) || !push(&mut c.domains, candidates)
         || !push(&mut c.parents, index) || !push(&mut c.ranks, 0) { return fail(c, 7, start); }
@@ -246,7 +299,14 @@ fn assignment_uses(c: &mut Context, program: &bind::Program) -> bool {
         if t.kind != 4 || local == 0 { return fail(c, 9, s.byte_offset); }
         vec_set_copy(&mut c.target_map, t.statement, local);
         match s.item {
-            Some(value) => { if !local_use(&mut *c, local - 1, value, s.byte_offset) { return false; } },
+            Some(value) => {
+                if s.kind == 9 {
+                    match s.then_block {
+                        Some(target) => { if !edge(&mut *c, target, value, s.byte_offset) { return false; } },
+                        None => { return fail(c, 9, s.byte_offset); },
+                    }
+                } else if !local_use(&mut *c, local - 1, value, s.byte_offset) { return false; }
+            },
             None => { return fail(c, 9, s.byte_offset); },
         }
         i = i + 1;
@@ -262,6 +322,10 @@ fn flow(c: &mut Context, program: &bind::Program) -> bool {
     while i < vec_len(&c.data.nodes) {
         let n = vec_get_copy(&c.data.nodes, i); let mut value = 0u8;
         if n.kind == 5 { value = 1; if n.index == 1 { value = 2; } }
+        else if n.kind == 10 && n.operator == 2 {
+            let operand = vec_get_copy(&c.truths, n.left);
+            if operand == 1 { value = 2; } else if operand == 2 { value = 1; }
+        }
         else if n.kind == 3 && n.operator >= 12 {
             let left = vec_get_copy(&c.truths, n.left);
             if (n.operator == 12 && left == 1) || (n.operator == 13 && left == 2) { value = left; }
@@ -288,8 +352,10 @@ fn flow(c: &mut Context, program: &bind::Program) -> bool {
                         while j < block.count {
                             let s = bind::statement(program, bind::link(program, block.start + j));
                             if s.kind == 3 { match s.item { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, } }
-                            match s.then_block { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
-                            match s.else_block { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
+                            if s.kind == 7 || s.kind == 8 {
+                                match s.then_block { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
+                                match s.else_block { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
+                            }
                             j = j + 1;
                         }
                     } else {
@@ -346,6 +412,86 @@ fn merge(c: &mut Context, item: Edge) -> bool {
     if left_rank == right_rank { vec_set_copy(&mut c.ranks, left, left_rank + 1); }
     return true;
 }
+fn queue_root(c: &mut Context, root: usize) -> bool {
+    if vec_len(&c.pending_projections) == 0 { return true; }
+    if vec_get_copy(&c.queued_roots, root) || !domain::singleton(vec_get_copy(&c.domains, root)) { return true; }
+    if !push(&mut c.ready_roots, root) { return fail(c, 7, 0); }
+    vec_set_copy(&mut c.queued_roots, root, true);
+    return true;
+}
+fn projection_waiters(c: &mut Context) -> bool {
+    if vec_len(&c.pending_projections) == 0 { return true; }
+    let mut i = 0usize;
+    while i < vec_len(&c.domains) {
+        if !push(&mut c.projection_heads, 0) || !push(&mut c.queued_roots, false) { return fail(c, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&c.pending_projections) {
+        let mut item = vec_get_copy(&c.pending_projections, i);
+        let root = representative(&mut *c, item.base);
+        item.next = vec_get_copy(&c.projection_heads, root);
+        vec_set_copy(&mut c.pending_projections, i, item);
+        vec_set_copy(&mut c.projection_heads, root, i + 1);
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&c.domains) {
+        if vec_get_copy(&c.parents, i) == i && !queue_root(&mut *c, i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn member_name(program: &bind::Program, at: usize, end: usize, token_start: usize, token_end: usize) -> bool {
+    if end - at != token_end - token_start { return false; }
+    let mut i = 0usize;
+    while at + i < end {
+        if bind::source_byte(program, at + i) != bind::source_byte(program, token_start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn drain_projections(c: &mut Context, program: &bind::Program) -> bool {
+    while c.ready_at < vec_len(&c.ready_roots) {
+        let root = vec_get_copy(&c.ready_roots, c.ready_at); c.ready_at = c.ready_at + 1;
+        let mut receiver = 0usize;
+        match domain::resolved(vec_get_copy(&c.domains, root)) {
+            Some(id) => { receiver = id; }, None => { return fail(c, 9, 0); },
+        }
+        let mut next = vec_get_copy(&c.projection_heads, root);
+        while next != 0 {
+            let item = vec_get_copy(&c.pending_projections, next - 1);
+            if receiver < 7 || receiver >= bind::type_count(program) { return fail(c, 13, item.member); }
+            let ty = bind::type_info(program, receiver); let end = ty.projections.start + ty.projections.count;
+            let mut found = ty.projections.start; let mut matched = false;
+            while found < end && !matched {
+                let token = bind::projection(program, found).name;
+                if member_name(program, item.member, item.end, token.start, token.end) { matched = true; }
+                else { found = found + 1; }
+            }
+            if found == end { return fail(c, 13, item.member); }
+            let projection = bind::projection(program, found); let mut result_type = receiver;
+            let mut step = 0usize;
+            while step < projection.path.count {
+                result_type = bind::field(program, bind::path_step(program, projection.path.start + step)).type_id;
+                step = step + 1;
+            }
+            let target = representative(&mut *c, item.node);
+            let candidates = domain::intersect(vec_get_copy(&c.domains, target), domain::exact(result_type));
+            if domain::empty(candidates) { return fail(c, 13, item.member); }
+            vec_set_copy(&mut c.domains, target, candidates);
+            let identity = vec_len(&c.data.projections);
+            if !push(&mut c.data.projections, Projection {
+                node: item.node, base: item.base, type_id: result_type, path: projection.path
+            }) { return fail(c, 7, item.member); }
+            let mut node = vec_get_copy(&c.data.nodes, item.node); node.index = identity;
+            vec_set_copy(&mut c.data.nodes, item.node, node);
+            if !queue_root(&mut *c, target) { return false; }
+            next = item.next;
+        }
+    }
+    return true;
+}
 fn solve(c: &mut Context, program: &bind::Program) -> bool {
     let mut i = 0usize;
     while i < vec_len(&c.anchors) {
@@ -361,6 +507,8 @@ fn solve(c: &mut Context, program: &bind::Program) -> bool {
         if !merge(&mut *c, item) { return false; }
         i = i + 1;
     }
+    // Representatives are stable from here: local fixing only intersects domains.
+    if !projection_waiters(&mut *c) || !drain_projections(&mut *c, program) { return false; }
     i = 0;
     while i < vec_len(&c.local_order) {
         let identity = vec_get_copy(&c.local_order, i); let mut local = vec_get_copy(&c.data.locals, identity);
@@ -376,7 +524,9 @@ fn solve(c: &mut Context, program: &bind::Program) -> bool {
             let constrained = domain::intersect(vec_get_copy(&c.domains, use_root), candidates);
             if domain::empty(constrained) { return fail(c, 11, item.at); }
             vec_set_copy(&mut c.domains, use_root, constrained); at = item.next;
+            if !queue_root(&mut *c, use_root) { return false; }
         }
+        if !drain_projections(&mut *c, program) { return false; }
         i = i + 1;
     }
     i = 0;
@@ -387,8 +537,11 @@ fn solve(c: &mut Context, program: &bind::Program) -> bool {
             if !domain::empty(domain::intersect(candidates, domain::exact(1))) { candidates = domain::exact(1); } else { return fail(c, 9, 0); }
             vec_set_copy(&mut c.domains, root, candidates);
         }
+        if !queue_root(&mut *c, root) { return false; }
         i = i + 1;
     }
+    if !drain_projections(&mut *c, program) { return false; }
+    if vec_len(&c.data.projections) != vec_len(&c.pending_projections) { return fail(c, 9, 0); }
     return true;
 }
 
@@ -423,7 +576,8 @@ fn in_range(program: &bind::Program, node: Node, bits: u8) -> bool {
     let mut i = 0usize;
     while i < length {
         let digit = bind::source_byte(program, start + i) - 48;
-        let limit = limit_digit(id, i);
+        let mut limit = limit_digit(id, i);
+        if node.kind == 13 && id == 1 && i == 9 { limit = 8; }
         if digit < limit { return true; } if digit > limit { return false; }
         i = i + 1;
     }
@@ -437,7 +591,7 @@ fn finish(c: &mut Context, program: &bind::Program, bits: u8) -> bool {
         match domain::resolved(vec_get_copy(&c.domains, root)) {
             Some(id) => { node.type_id = id; }, None => { return fail(c, 9, node.start); },
         }
-        if node.kind == 1 && !in_range(program, node, bits) { return fail(c, 5, node.start); }
+        if (node.kind == 1 || node.kind == 13) && !in_range(program, node, bits) { return fail(c, 5, node.start); }
         vec_set_copy(&mut c.data.nodes, i, node);
         i = i + 1;
     }
@@ -587,14 +741,16 @@ fn plan(c: &mut Context, program: &bind::Program, function: usize) -> bool {
     if vec_get_copy(&c.falls, f.body) { return step(c, 6, 0, function, 0, f.name.start); }
     return true;
 }
-fn check_data(program: &bind::Program, bits: u8) -> result::Result<Data, Failure> {
+fn check_data(program: &bind::Program, bits: u8, instructions: bool) -> result::Result<Data, Failure> {
     let mut c = Context {
-        data: Data { nodes: vec_new::<Node>(), steps: vec_new::<Step>(), locals: vec_new::<Local>(), labels: 0 },
+        data: Data { nodes: vec_new::<Node>(), steps: vec_new::<Step>(), locals: vec_new::<Local>(), projections: vec_new::<Projection>(), labels: 0 },
         domains: vec_new::<domain::Domain>(), parents: vec_new::<usize>(), ranks: vec_new::<u8>(),
-        names: vec_new::<usize>(), targets: vec_new::<bool>(),
+        names: vec_new::<usize>(), targets: vec_new::<bool>(), constructors: vec_new::<usize>(),
         anchors: vec_new::<Anchor>(), edges: vec_new::<Edge>(),
         work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), heads: vec_new::<usize>(),
         uses: vec_new::<LocalUse>(), local_order: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(),
+        pending_projections: vec_new::<PendingProjection>(), projection_heads: vec_new::<usize>(),
+        ready_roots: vec_new::<usize>(), queued_roots: vec_new::<bool>(), ready_at: 0,
         error: Failure { code: 0, at: 0 }
     };
     if bits != 32 && bits != 64 { return result::err::<Data, Failure>(Failure { code: 9, at: 0 }); }
@@ -612,10 +768,12 @@ fn check_data(program: &bind::Program, bits: u8) -> result::Result<Data, Failure
     if !assignment_uses(&mut c, program) || !flow(&mut c, program) || !solve(&mut c, program) || !finish(&mut c, program, bits) {
         return result::err::<Data, Failure>(c.error);
     }
-    i = 0;
-    while i < bind::function_count(program) {
-        if !plan(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
-        i = i + 1;
+    if instructions {
+        i = 0;
+        while i < bind::function_count(program) {
+            if !plan(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+            i = i + 1;
+        }
     }
     return result::ok::<Data, Failure>(c.data);
 }
@@ -624,7 +782,7 @@ pub fn check(program: bind::Program, bits: u8) -> result::Result<Program, Diagno
     if bind::extended(&program) {
         return result::err::<Program, Diagnostic>(Diagnostic { phase: 1, code: 10, position: bind::position(&program, 0) });
     }
-    match check_data(&program, bits) {
+    match check_data(&program, bits, true) {
         Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
             phase: 2, code: error.code, position: bind::position(&program, error.at)
         }); },
@@ -639,6 +797,39 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
         Ok(program) => { return check(program, bits); },
     }
 }
+pub fn resolve_aggregate_types(source: text::Source, bits: u8) -> result::Result<ResolvedTypes, Diagnostic> {
+    if bits != 64 { return result::err::<ResolvedTypes, Diagnostic>(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); }
+    match bind::bind_aggregates(source) {
+        Err(error) => { return result::err::<ResolvedTypes, Diagnostic>(Diagnostic { phase: 1, code: error.code, position: error.position }); },
+        Ok(program) => {
+            match check_data(&program, bits, false) {
+                Err(error) => { return result::err::<ResolvedTypes, Diagnostic>(Diagnostic {
+                    phase: 2, code: error.code, position: bind::position(&program, error.at)
+                }); },
+                Ok(data) => { return result::ok::<ResolvedTypes, Diagnostic>(ResolvedTypes { bound: program, data: data, bits: bits }); },
+            }
+        },
+    }
+}
+pub fn resolved_node_count(program: &ResolvedTypes) -> usize { return vec_len(&program.data.nodes); }
+pub fn resolved_node(program: &ResolvedTypes, at: usize) -> Node { return vec_get_copy(&program.data.nodes, at); }
+pub fn resolved_local_count(program: &ResolvedTypes) -> usize { return vec_len(&program.data.locals); }
+pub fn resolved_local(program: &ResolvedTypes, at: usize) -> Local { return vec_get_copy(&program.data.locals, at); }
+pub fn resolved_projection_count(program: &ResolvedTypes) -> usize { return vec_len(&program.data.projections); }
+pub fn resolved_projection(program: &ResolvedTypes, at: usize) -> Projection { return vec_get_copy(&program.data.projections, at); }
+pub fn resolved_path_step(program: &ResolvedTypes, at: usize) -> usize { return bind::path_step(&program.bound, at); }
+pub fn resolved_constructor_count(program: &ResolvedTypes) -> usize { return bind::constructor_count(&program.bound); }
+pub fn resolved_constructor(program: &ResolvedTypes, at: usize) -> bind::Constructor { return bind::constructor(&program.bound, at); }
+pub fn resolved_initializer(program: &ResolvedTypes, at: usize) -> bind::Initializer { return bind::initializer(&program.bound, at); }
+pub fn resolved_initializer_count(program: &ResolvedTypes) -> usize { return bind::initializer_count(&program.bound); }
+pub fn resolved_function_count(program: &ResolvedTypes) -> usize { return bind::function_count(&program.bound); }
+pub fn resolved_statement_count(program: &ResolvedTypes) -> usize { return bind::statement_count(&program.bound); }
+pub fn resolved_type_count(program: &ResolvedTypes) -> usize { return bind::type_count(&program.bound); }
+pub fn resolved_type_info(program: &ResolvedTypes, at: usize) -> types::Type { return bind::type_info(&program.bound, at); }
+pub fn resolved_field(program: &ResolvedTypes, at: usize) -> types::Field { return bind::field(&program.bound, at); }
+pub fn resolved_step_count(program: &ResolvedTypes) -> usize { return vec_len(&program.data.steps); }
+pub fn resolved_source_length(program: &ResolvedTypes) -> usize { return bind::source_length(&program.bound); }
+pub fn resolved_source_byte(program: &ResolvedTypes, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
 pub fn node_count(program: &Program) -> usize { return vec_len(&program.data.nodes); }
 pub fn node(program: &Program, at: usize) -> Node { return vec_get_copy(&program.data.nodes, at); }
 // The original expression-start token can differ from Node.start (operator).
