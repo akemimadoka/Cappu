@@ -1,0 +1,370 @@
+{
+  "schema": 1,
+  "component": "aggregate-moves",
+  "scope": "whole-value-moves",
+  "cases": [
+    {
+      "id": "C522",
+      "name": "whole-class-move",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};let d=c;return d.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C523",
+      "name": "read-after-whole-move",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};let d=c;return c.x+d.x;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 57
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C524",
+      "name": "copy-field-read-keeps-class",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};return c.x+c.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C525",
+      "name": "parameter-and-result-forwarding",
+      "source": "class C{x:i32}fn pass(c:C)->C{return c;}fn main()->i32{let c=C{x:1};let d=pass(c);return d.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C526",
+      "name": "parameter-double-move",
+      "source": "class C{x:i32}fn take(a:C,b:C)->i32{return a.x+b.x;}fn bad(c:C)->i32{return take(c,c);}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 83
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C527",
+      "name": "whole-replacement-restores-moved-local",
+      "source": "class C{x:i32}fn main()->i32{let mut c=C{x:1};let d=c;c=C{x:2};return c.x+d.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C528",
+      "name": "field-write-does-not-restore-moved-class",
+      "source": "class C{x:i32}fn main()->i32{let mut c=C{x:1};let d=c;c.x=2;return d.x;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 54
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C529",
+      "name": "rhs-move-precedes-target-validation",
+      "source": "class C{x:i32}fn take(c:C)->i32{return c.x;}fn main()->i32{let mut c=C{x:1};c.x=take(c);return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 76
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C530",
+      "name": "branch-join-keeps-may-move",
+      "source": "class C{x:i32}fn f(flag:bool)->i32{let c=C{x:1};if flag{let d=c;}return c.x;}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 72
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C531",
+      "name": "returning-branch-does-not-poison-survivor",
+      "source": "class C{x:i32}fn pass(c:C)->C{return c;}fn f(flag:bool,c:C)->i32{if flag{return pass(c).x;}else{return c.x;}}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C532",
+      "name": "both-branches-consume-once",
+      "source": "class C{x:i32}fn f(flag:bool,c:C)->i32{if flag{let d=c;}else{let e=c;}return 0;}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C533",
+      "name": "loop-backedge-rejects-repeat-move",
+      "source": "class C{x:i32}fn f(flag:bool,c:C)->i32{while flag{let d=c;}return 0;}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 56
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C534",
+      "name": "loop-reinitialization-restores-header",
+      "source": "class C{x:i32}fn f(flag:bool)->i32{let mut c=C{x:1};while flag{let d=c;c=C{x:2};}return c.x;}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C535",
+      "name": "dead-loop-does-not-consume",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};while false{let d=c;}return c.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C536",
+      "name": "known-short-circuit-does-not-consume",
+      "source": "class C{x:i32}fn use(c:C)->bool{return true;}fn main()->i32{let c=C{x:1};let b=false&&use(c);return c.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C537",
+      "name": "unknown-short-circuit-joins-moves",
+      "source": "class C{x:i32}fn use(c:C)->bool{return true;}fn f(flag:bool)->i32{let c=C{x:1};let b=flag&&use(c);return c.x;}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 105
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C538",
+      "name": "call-arguments-are-left-to-right",
+      "source": "class C{x:i32}fn take(a:C,b:i32)->i32{return a.x+b;}fn main()->i32{let c=C{x:1};return take(c,c.x);} ",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 94
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C539",
+      "name": "constructor-initializers-are-left-to-right",
+      "source": "class C{x:i32}struct P{a:C,b:i32}fn main()->i32{let c=C{x:1};let p=P{a:c,b:c.x};return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 75
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C540",
+      "name": "constructor-evaluates-source-not-field-order",
+      "source": "class C{x:i32}struct P{a:C,b:i32}fn main()->i32{let c=C{x:1};let p=P{b:c.x,a:c};return p.b;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C541",
+      "name": "nested-copy-projection-observes-owner",
+      "source": "class C{x:i32}struct P{c:C}fn main()->i32{let p=P{c:C{x:1}};let q=p;return q.c.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C542",
+      "name": "partial-noncopy-projection-has-explicit-boundary",
+      "source": "class C{x:i32}struct P{c:C}fn main()->i32{let p=P{c:C{x:1}};let q=p.c;return q.x;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 2,
+          "byte_offset": 68
+        }
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C543",
+      "name": "parenthesized-whole-place-restores",
+      "source": "class C{x:i32}fn main()->i32{let mut c=C{x:1};let d=c;(c)=C{x:2};return c.x+d.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C544",
+      "name": "zero-storage-class-still-moves",
+      "source": "class Z{x:void}fn main(){let z=Z{x:()};let q=z;z.x;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 47
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C545",
+      "name": "shadowed-locals-have-distinct-state",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};{let c=C{x:2};let d=c;}return c.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C546",
+      "name": "known-branch-consumes",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};if true{let d=c;}return c.x;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 66
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C547",
+      "name": "known-infinite-loop-return-has-no-backedge",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};while true{return c.x;}}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C548",
+      "name": "loop-condition-is-rechecked",
+      "source": "class C{x:i32}fn use(c:C)->bool{return true;}fn f(c:C)->i32{while use(c){}return 0;}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 70
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C549",
+      "name": "condition-consumes-before-either-branch",
+      "source": "class C{x:i32}fn use(c:C)->bool{return true;}fn main()->i32{let c=C{x:1};if use(c){}return c.x;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 91
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C550",
+      "name": "discard-still-consumes",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};let _=c;return c.x;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 3,
+          "code": 1,
+          "byte_offset": 57
+        }
+      },
+      "seed_decision": "invalid"
+    },
+    {
+      "id": "C551",
+      "name": "returned-branch-state-is-excluded-from-join",
+      "source": "class C{x:i32}fn f(flag:bool)->i32{let c=C{x:1};if flag{let d=c;return d.x;}return c.x;}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C552",
+      "name": "dead-branch-move-check-follows-known-bool",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};let d=c;if false{return c.x;}return d.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C553",
+      "name": "copy-struct-read-is-not-a-move",
+      "source": "struct P{x:i32}fn main()->i32{let p=P{x:1};let q=p;return p.x+q.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    }
+  ]
+}
