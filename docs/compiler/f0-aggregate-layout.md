@@ -212,7 +212,7 @@ C517–C521 补充 class 内嵌 struct、三层真实子对象、菱形提升歧
 
 状态快照按槽位保存到可复用的向量，嵌套控制流恢复 / 合并后释放栈上快照；不是 A0 的标量并查集，也不声称对全部函数体线性。分配失败以阶段诊断停止。phase 3 的 code 1 是移动后访问，code 2 是非 Copy 部分移动超出当前范围，code 7 是存储不足，code 9 表示内部前提错误；成员存在性及类型错误仍由先前阶段定位。
 
-[C522–C553](../../compiler/fixtures/aggregate-layout/moves.json)手写整值传递、重复移动、Copy 叶、参数 / 返回、替换、字段目标、分支汇合、循环条件 / 回边、短路、源码求值顺序、零存储及遮蔽的预期。32 项均先核对 Stage 0 的独立静态裁决，再运行实际 Cappu VM 和空 PATH 本机查询；C542 单独保留“Stage 0 接受部分移动，F0 报范围不支持”的差异。查询核对阶段 / code / 精确位置，以及 owner 保留的函数与局部表。七项实际输出变异、三项纯 Python 控制及真实 check / build 的后端 owner 边界避免驱动或阶段混淆被记为通过。
+[C522–C554](../../compiler/fixtures/aggregate-layout/moves.json)手写整值传递、重复移动、Copy 叶、参数 / 返回、替换、字段目标、分支汇合、循环条件 / 回边、短路、源码求值顺序、零存储及遮蔽的预期。各项均先核对 Stage 0 的独立静态裁决，再运行实际 Cappu VM 和空 PATH 本机查询；C542 单独保留“Stage 0 接受部分移动，F0 报范围不支持”的差异；C554 覆盖相反方向的种子范围限制，见下文。查询核对阶段 / code / 精确位置，以及 owner 保留的函数与局部表。七项实际输出变异、三项纯 Python 控制及真实 check / build 的后端 owner 边界避免驱动或阶段混淆被记为通过。
 
 ```powershell
 python compiler/verify_moves.py --cappu build/stage0/release/cappu.exe
@@ -228,3 +228,7 @@ python compiler/verify_moves.py --cappu build/stage0/release/cappu.exe
 - a4a-moves-binding：93 项绑定、七变异及原低内存边界通过，193 命令、196 项哈希，SHA-256 为 ec316a4a3cb5ca40073d8872f3eb6db9314d2c3226462363afb86ebdc137822f。
 
 布局 / 类型单元 45060e2 的干净克隆非作者复审已完成，另有 36 个独立程序和四个封装反例，精确范围见 PR #36 的复审记录；这份旧头复审没有覆盖本次新增的 moves 单元。本次普通移动单元仍需独立复审，当前提交 Full 未执行。
+
+非作者增量复审为 b5f35bb 提供了 43 个额外组合场景，其中普通非 Copy 字段替换 `o.c = C{x:2}` 在 F0 移动阶段通过，Stage 0 却以 E0002 报其尚需 owned storage summaries。§2.3.1 已允许清理可丢弃旧值后的普通赋值，本例中的类无析构器或线性义务，不应因种子范围较窄改成语言静态拒绝。C554 以独立正例保留该差异；验收驱动明确区分种子 accepted / invalid / unsupported 及对应退出码，E0002 不能当作 invalid 或双端一致证据。
+
+C554 专项 a4a-moves-seed-scope 的全部 33 项 VM / 空 PATH 本机查询及独立种子分类、七变异和后端 owner 边界通过；106 命令、417 输入、72 项哈希及日志复核，SHA-256 为 82d705ef08a7bb3125fc7292906e29b4b13dc4ea9c8cf1616ccfa9fd4e2e0a09。核心五项 / 61 项 Python 控制通过。此单元只补范围回归和驱动分类，生产移动算法没有改动。
