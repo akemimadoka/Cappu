@@ -1980,6 +1980,12 @@ impl Parser {
                 }
                 self.take(";");
                 let copy = if let Some(parsed) = parsed_copy {
+                    if fields.is_empty() {
+                        return Err(Diagnostic::unsupported(
+                            parsed.span,
+                            "Copy for a field-less class needs the later zero-storage class interface",
+                        ));
+                    }
                     if parsed_destructor.is_some() {
                         return Err(Diagnostic::error(
                             "E2017",

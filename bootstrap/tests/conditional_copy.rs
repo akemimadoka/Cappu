@@ -316,3 +316,18 @@ fn a_public_class_must_publish_its_copy_declaration() {
         + &String::from_utf8_lossy(&check.stderr);
     assert!(out.contains("E2017") && out.contains("pub copy"), "{out}");
 }
+
+/// Review of #37: a field-less class is not a data declaration yet, so its
+/// Copy declaration would otherwise be accepted without effect.
+#[test]
+fn copy_on_a_field_less_class_is_reported_unsupported() {
+    for source in [
+        "class Empty { copy }
+fn main() -> u32 { return 0; }",
+        "class Empty { copy }
+fn need<T: Copy>() {}
+fn main() -> u32 { need::<Empty>(); return 0; }",
+    ] {
+        rejects(source, Category::Unsupported, "E0002");
+    }
+}
