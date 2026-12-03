@@ -800,6 +800,475 @@
           }
         ]
       }
+    },
+    {
+      "id": "C379",
+      "component": "parser",
+      "source": "fn main()->bool{return (1<2)==true;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "==",
+                  "left": {
+                    "binary": "<",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "integer": 2
+                    }
+                  },
+                  "right": {
+                    "name": "true"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C380",
+      "component": "parser",
+      "source": "fn main()->bool{return true==(1<2);}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "==",
+                  "left": {
+                    "name": "true"
+                  },
+                  "right": {
+                    "binary": "<",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "integer": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C381",
+      "component": "parser",
+      "source": "fn main()->bool{return (1==1)==(2==3);}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "==",
+                  "left": {
+                    "binary": "==",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "integer": 1
+                    }
+                  },
+                  "right": {
+                    "binary": "==",
+                    "left": {
+                      "integer": 2
+                    },
+                    "right": {
+                      "integer": 3
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C382",
+      "component": "parser",
+      "source": "fn main()->bool{return 1<2&&2<3;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "&&",
+                  "left": {
+                    "binary": "<",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "integer": 2
+                    }
+                  },
+                  "right": {
+                    "binary": "<",
+                    "left": {
+                      "integer": 2
+                    },
+                    "right": {
+                      "integer": 3
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C383",
+      "component": "parser",
+      "source": "fn main()->bool{return 1<2||2<1&&3==3;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "||",
+                  "left": {
+                    "binary": "<",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "integer": 2
+                    }
+                  },
+                  "right": {
+                    "binary": "&&",
+                    "left": {
+                      "binary": "<",
+                      "left": {
+                        "integer": 2
+                      },
+                      "right": {
+                        "integer": 1
+                      }
+                    },
+                    "right": {
+                      "binary": "==",
+                      "left": {
+                        "integer": 3
+                      },
+                      "right": {
+                        "integer": 3
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C384",
+      "component": "parser",
+      "source": "fn main()->bool{return 1+2*3<8;}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "<",
+                  "left": {
+                    "binary": "+",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "binary": "*",
+                      "left": {
+                        "integer": 2
+                      },
+                      "right": {
+                        "integer": 3
+                      }
+                    }
+                  },
+                  "right": {
+                    "integer": 8
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C385",
+      "component": "parser",
+      "source": "fn same(x:bool,y:bool)->bool{return x&&y;}fn main()->bool{return same(1<2,2==2);}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "same",
+            "params": [
+              {
+                "name": "x",
+                "type": "bool"
+              },
+              {
+                "name": "y",
+                "type": "bool"
+              }
+            ],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "&&",
+                  "left": {
+                    "name": "x"
+                  },
+                  "right": {
+                    "name": "y"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "call": "same",
+                  "args": [
+                    {
+                      "binary": "<",
+                      "left": {
+                        "integer": 1
+                      },
+                      "right": {
+                        "integer": 2
+                      }
+                    },
+                    {
+                      "binary": "==",
+                      "left": {
+                        "integer": 2
+                      },
+                      "right": {
+                        "integer": 2
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C386",
+      "component": "parser",
+      "source": "fn main()->bool{return ((1<2))==((2<3));}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "==",
+                  "left": {
+                    "binary": "<",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "integer": 2
+                    }
+                  },
+                  "right": {
+                    "binary": "<",
+                    "left": {
+                      "integer": 2
+                    },
+                    "right": {
+                      "integer": 3
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C387",
+      "component": "parser",
+      "source": "fn main()->bool{return 1<2<3;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 26
+      }
+    },
+    {
+      "id": "C388",
+      "component": "parser",
+      "source": "fn main()->bool{return 1==1==true;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 27
+      }
+    },
+    {
+      "id": "C389",
+      "component": "parser",
+      "source": "fn main()->bool{return 1<2==true;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 26
+      }
+    },
+    {
+      "id": "C390",
+      "component": "parser",
+      "source": "fn main()->bool{return true==1<2;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C391",
+      "component": "parser",
+      "source": "fn main()->bool{return 1!=2!=false;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 27
+      }
+    },
+    {
+      "id": "C392",
+      "component": "parser",
+      "source": "fn main()->bool{return 1<=2>=0;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 27
+      }
+    },
+    {
+      "id": "C393",
+      "component": "parser",
+      "source": "fn main()->bool{return 1<2&&3<4==true;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 31
+      }
+    },
+    {
+      "id": "C394",
+      "component": "parser",
+      "source": "fn main()->bool{return 1+1<3*1>=0;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C395",
+      "component": "parser",
+      "source": "fn main()->bool{return false||1<2==true;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 33
+      }
+    },
+    {
+      "id": "C396",
+      "component": "parser",
+      "source": "fn same(x:bool)->bool{return x;}fn main()->bool{return same(1<2==true);}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 63
+      }
+    },
+    {
+      "id": "C397",
+      "component": "parser",
+      "source": "fn main()->bool{return 1<2==(3<4);}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 26
+      }
+    },
+    {
+      "id": "C398",
+      "component": "parser",
+      "source": "// 注释\r\nfn main()->bool{return true==1<2;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "unparenthesized_comparison_chain",
+        "byte_offset": 41
+      }
     }
   ]
 }

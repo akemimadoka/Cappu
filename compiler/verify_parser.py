@@ -14,6 +14,7 @@ ARENAS = {
 ERRORS = {
     1: "expected_expression", 2: "expected_declaration", 3: "expected_token",
     4: "integer_out_of_range", 5: "storage_exhausted", 6: "nesting_limit",
+    7: "unparenthesized_comparison_chain",
     17: "unterminated_block_comment", 18: "unexpected_byte", 19: "token_storage_exhausted",
 }
 

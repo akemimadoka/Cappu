@@ -16,6 +16,7 @@ REQUIRED["binding"] = {f"C{i:02d}" for i in range(22, 79)}
 REQUIRED["typed"] = {f"C{i}" for i in range(87, 134)}
 # A2 control-flow front end (parser, binding, B02 boundary).
 REQUIRED["parser"].update(f"C{i}" for i in [*range(134, 144), 254, 255, 256])
+REQUIRED["parser"].update(f"C{i}" for i in range(379, 399))
 REQUIRED["binding"].update(f"C{i}" for i in [*range(144, 155), 257, 258, 259])
 REQUIRED["typed"].update(f"C{i}" for i in range(155, 159))
 DIAGNOSTICS = {
