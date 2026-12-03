@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "component": "scalar-backend",
-  "implementation_status": "planned",
-  "scope": "N01/N02/N03 on the selected 64-bit host; no C11 producer exists yet. Expected values and Trap positions authored before producer implementation; N02 diagnostics copied from already frozen component cases. Entry-boundary errors are implementation interface limits, not language rejection. Seed diagnostic categories/coordinates were cross-checked before any Cappu C11 producer existed; they are distinct from B02 diagnostic coordinates.",
+  "implementation_status": "active",
+  "scope": "Selected 64-bit scalar B03 subset. Cappu-written emitter generates C11 for N01/N03 and rejects fixed N02 cases before emission. Expected cases were frozen before producer implementation; entry boundaries remain interface limits on otherwise valid source. Seed diagnostic coordinates stay separate from B02 coordinates.",
   "cases": [
     {
       "id": "C169",

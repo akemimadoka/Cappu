@@ -1,0 +1,33 @@
+// Byte-only output for the C11 emitter. Fixed text lives in c11_text.cappu.
+pub class Buffer { priv bytes: Vec<u8>, priv failed: bool }
+
+pub fn create() -> Buffer { return Buffer { bytes: vec_new::<u8>(), failed: false }; }
+pub fn failed(buffer: &Buffer) -> bool { return buffer.failed; }
+pub fn byte(buffer: &mut Buffer, value: u8) {
+    if !buffer.failed {
+        match vec_try_push(&mut buffer.bytes, value) {
+            None => {}, Some(_) => { buffer.failed = true; },
+        }
+    }
+}
+pub fn word(buffer: &mut Buffer, value: u32, count: u8) {
+    let mut remaining = value;
+    let mut i = 0u8;
+    while i < count && !buffer.failed {
+        byte(&mut *buffer, (remaining % 256) as u8);
+        remaining = remaining / 256;
+        i = i + 1;
+    }
+}
+pub fn number(buffer: &mut Buffer, value: usize) {
+    let mut divisor = 1usize;
+    while value / divisor >= 10 { divisor = divisor * 10; }
+    while divisor != 0 && !buffer.failed {
+        byte(&mut *buffer, ((value / divisor) % 10) as u8 + 48);
+        divisor = divisor / 10;
+    }
+}
+pub fn write(buffer: Buffer) -> u8 {
+    if buffer.failed { return 4; }
+    return io_write_output(&buffer.bytes);
+}

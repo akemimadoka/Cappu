@@ -1,0 +1,292 @@
+import root::typed as typed;
+import root::source as text;
+import root::c11_writer as out;
+import root::c11_text as c;
+import std::result as result;
+
+// Backend diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
+// 4 inconsistent checked IR, 5 unsupported target width.
+pub struct Diagnostic { code: u8, position: text::Position }
+class Plan {
+    node_slot: Vec<usize>, parameter_slot: Vec<usize>,
+    first: Vec<usize>, end: Vec<usize>, slots: Vec<usize>, arguments: Vec<usize>
+}
+fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
+    let mut plan = Plan {
+        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(),
+        first: vec_new::<usize>(), end: vec_new::<usize>(), slots: vec_new::<usize>(), arguments: vec_new::<usize>()
+    };
+    let mut i = 0usize;
+    while i < typed::node_count(p) {
+        if !push(&mut plan.node_slot, 0) { return result::err::<Plan, u8>(3); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < typed::parameter_count(p) {
+        if !push(&mut plan.parameter_slot, 0) { return result::err::<Plan, u8>(3); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < typed::function_count(p) {
+        if !push(&mut plan.first, typed::step_count(p)) || !push(&mut plan.end, typed::step_count(p))
+            || !push(&mut plan.slots, 0) || !push(&mut plan.arguments, 0) { return result::err::<Plan, u8>(3); }
+        let signature = typed::function(p, i);
+        let mut j = 0usize; let mut compact = 0usize;
+        while j < signature.parameters.count {
+            let at = signature.parameters.start + j;
+            if typed::parameter(p, at).type_id != 0 {
+                vec_set_copy(&mut plan.parameter_slot, at, compact);
+                compact = compact + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < typed::step_count(p) {
+        let s = typed::instruction(p, i);
+        if s.function >= typed::function_count(p) { return result::err::<Plan, u8>(4); }
+        if vec_get_copy(&plan.first, s.function) == typed::step_count(p) { vec_set_copy(&mut plan.first, s.function, i); }
+        vec_set_copy(&mut plan.end, s.function, i + 1);
+        if s.op >= 1 && s.op <= 3 {
+            if s.node >= typed::node_count(p) { return result::err::<Plan, u8>(4); }
+            let node = typed::node(p, s.node);
+            if node.type_id != 0 && node.type_id != 6 && vec_get_copy(&plan.node_slot, s.node) == 0 {
+                let count = vec_get_copy(&plan.slots, s.function) + 1;
+                vec_set_copy(&mut plan.slots, s.function, count);
+                vec_set_copy(&mut plan.node_slot, s.node, count);
+            }
+            if s.op == 1 && node.kind == 4 {
+                if node.index >= typed::function_count(p) { return result::err::<Plan, u8>(4); }
+                let callee = typed::function(p, node.index);
+                if callee.parameters.count != node.arguments.count { return result::err::<Plan, u8>(4); }
+                let mut j = 0usize; let mut count = 0usize;
+                while j < callee.parameters.count {
+                    if typed::parameter(p, callee.parameters.start + j).type_id != 0 { count = count + 1; }
+                    j = j + 1;
+                }
+                if count > vec_get_copy(&plan.arguments, s.function) { vec_set_copy(&mut plan.arguments, s.function, count); }
+            }
+        }
+        i = i + 1;
+    }
+    return result::ok::<Plan, u8>(plan);
+}
+fn c_type(w: &mut out::Buffer, ty: u8) -> bool {
+    if ty == 0 { c::type_void(w); } else if ty == 1 { c::type_i32(w); }
+    else if ty == 2 { c::type_bool(w); } else if ty == 3 { c::type_u8(w); }
+    else if ty == 4 { c::type_u32(w); } else if ty == 5 { c::type_usize(w); }
+    else { return false; }
+    return true;
+}
+fn member(w: &mut out::Buffer, ty: u8) -> bool {
+    if ty == 1 { c::member_i32(w); } else if ty == 2 { c::member_bool(w); }
+    else if ty == 3 { c::member_u8(w); } else if ty == 4 { c::member_u32(w); }
+    else if ty == 5 { c::member_usize(w); } else { return false; }
+    return true;
+}
+fn end_statement(w: &mut out::Buffer) { out::byte(&mut *w, 59); out::byte(w, 10); }
+fn function_name(w: &mut out::Buffer, index: usize) { c::function_name(&mut *w); out::number(w, index); }
+fn variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: u8) -> bool {
+    if index >= vec_len(&plan.node_slot) { return false; }
+    let slot = vec_get_copy(&plan.node_slot, index);
+    if slot == 0 { return false; }
+    c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
+    return member(w, ty);
+}
+fn literal(w: &mut out::Buffer, p: &typed::Program, node: typed::Node) -> bool {
+    if node.type_id == 1 { c::literal_i32(&mut *w); } else if node.type_id == 3 { c::literal_u8(&mut *w); }
+    else if node.type_id == 4 { c::literal_u32(&mut *w); } else if node.type_id == 5 { c::literal_usize(&mut *w); }
+    else { return false; }
+    let mut i = node.start;
+    if i >= node.end { return false; }
+    while i + 1 < node.end && typed::source_byte(p, i) == 48 { i = i + 1; }
+    while i < node.end {
+        let byte = typed::source_byte(p, i);
+        if byte < 48 || byte > 57 { return false; }
+        out::byte(&mut *w, byte); i = i + 1;
+    }
+    out::byte(w, 41); return true;
+}
+fn operator_text(w: &mut out::Buffer, op: u8) -> bool {
+    if op == 6 { c::op_eq(w); } else if op == 7 { c::op_ne(w); } else if op == 8 { c::op_lt(w); }
+    else if op == 9 { c::op_le(w); } else if op == 10 { c::op_gt(w); } else if op == 11 { c::op_ge(w); }
+    else if op == 12 { c::op_and(w); } else if op == 13 { c::op_or(w); } else { return false; }
+    return true;
+}
+fn binary(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, index: usize, node: typed::Node) -> bool {
+    let ty = typed::node(p, node.left).type_id;
+    if node.operator >= 6 {
+        return variable(&mut *w, plan, node.left, ty) && operator_text(&mut *w, node.operator)
+            && variable(w, plan, node.right, ty);
+    }
+    if node.operator < 1 || node.operator > 5 { return false; }
+    if ty == 1 { c::arith_i32(&mut *w); }
+    else if ty >= 3 && ty <= 5 { c::arith_unsigned(&mut *w); } else { return false; }
+    out::number(&mut *w, node.operator as usize); out::byte(&mut *w, 44);
+    if !variable(&mut *w, plan, node.left, ty) { return false; }
+    out::byte(&mut *w, 44);
+    if !variable(&mut *w, plan, node.right, ty) { return false; }
+    out::byte(&mut *w, 44);
+    if ty != 1 {
+        if ty == 3 { c::limit_u8(&mut *w); } else if ty == 4 { c::limit_u32(&mut *w); }
+        else { c::limit_usize(&mut *w); }
+        out::byte(&mut *w, 44);
+    }
+    out::number(&mut *w, typed::origin(p, index)); out::byte(w, 41); return true;
+}
+fn call(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usize, index: usize, node: typed::Node) -> bool {
+    let callee = typed::function(p, node.index);
+    let mut i = 0usize; let mut count = 0usize;
+    let base = vec_get_copy(&plan.slots, function);
+    while i < callee.parameters.count {
+        let ty = typed::parameter(p, callee.parameters.start + i).type_id;
+        if ty != 0 {
+            c::slot_begin(&mut *w); out::number(&mut *w, base + count); out::byte(&mut *w, 93);
+            if !member(&mut *w, ty) { return false; }
+            out::byte(&mut *w, 61);
+            let child = typed::argument(p, node.arguments.start + i);
+            if !variable(&mut *w, plan, child, ty) { return false; }
+            end_statement(&mut *w); count = count + 1;
+        }
+        i = i + 1;
+    }
+    if node.type_id != 0 {
+        if !variable(&mut *w, plan, index, node.type_id) { return false; }
+        out::byte(&mut *w, 61);
+    }
+    function_name(&mut *w, node.index);
+    if count == 0 { c::null_call(&mut *w); }
+    else { c::value_call(&mut *w); out::number(&mut *w, base); out::byte(&mut *w, 41); }
+    end_statement(w); return true;
+}
+fn evaluate(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usize, index: usize) -> bool {
+    let node = typed::node(p, index);
+    if node.kind == 4 { return call(w, p, plan, function, index, node); }
+    if node.kind == 2 && node.type_id == 0 { c::unit_statement(w); return true; }
+    if !variable(&mut *w, plan, index, node.type_id) { return false; }
+    out::byte(&mut *w, 61);
+    if node.kind == 1 {
+        if !literal(&mut *w, p, node) { return false; }
+    } else if node.kind == 2 {
+        let signature = typed::function(p, node.scope);
+        let at = signature.parameters.start + node.index;
+        c::parameter_begin(&mut *w); out::number(&mut *w, vec_get_copy(&plan.parameter_slot, at)); out::byte(&mut *w, 93);
+        if !member(&mut *w, node.type_id) { return false; }
+    } else if node.kind == 3 {
+        if !binary(&mut *w, p, plan, index, node) { return false; }
+    } else if node.kind == 5 {
+        if node.index == 0 { c::boolean_false(&mut *w); } else { c::boolean_true(&mut *w); }
+    } else { return false; }
+    end_statement(w); return true;
+}
+fn instruction(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, s: typed::Step) -> bool {
+    if s.op == 4 {
+        c::label_name(&mut *w); out::number(&mut *w, s.label); out::byte(&mut *w, 58); end_statement(w); return true;
+    }
+    let mut at = s.byte_offset;
+    if s.op >= 1 && s.op <= 3 { at = typed::origin(p, s.node); }
+    c::step_begin(&mut *w); out::number(&mut *w, at); c::close_statement(&mut *w);
+    if s.op == 1 { return evaluate(w, p, plan, s.function, s.node); }
+    if s.op == 2 || s.op == 3 {
+        let node = typed::node(p, s.node);
+        if node.kind != 3 || node.type_id != 2 { return false; }
+        if !variable(&mut *w, plan, s.node, 2) { return false; }
+        out::byte(&mut *w, 61);
+        if !variable(&mut *w, plan, node.left, 2) { return false; }
+        end_statement(&mut *w);
+        if s.op == 2 { c::guard_false(&mut *w); } else { c::guard_true(&mut *w); }
+        if !variable(&mut *w, plan, node.left, 2) { return false; }
+        c::guard_jump(&mut *w); out::number(&mut *w, s.label); end_statement(w); return true;
+    }
+    if s.op == 5 {
+        let ty = typed::node(p, s.node).type_id;
+        if ty == 0 { return false; }
+        out::byte(&mut *w, 123);
+        if !c_type(&mut *w, ty) { return false; }
+        c::result_name(&mut *w);
+        if !variable(&mut *w, plan, s.node, ty) { return false; }
+        c::return_value(w); return true;
+    }
+    if s.op == 6 { c::return_void(w); return true; }
+    if s.op == 7 {
+        let ty = typed::node(p, s.node).type_id;
+        if ty == 0 { c::unit_statement(w); return true; }
+        c::discard_begin(&mut *w);
+        if !variable(&mut *w, plan, s.node, ty) { return false; }
+        end_statement(w); return true;
+    }
+    return false;
+}
+fn source(w: &mut out::Buffer, p: &typed::Program) {
+    c::source_begin(&mut *w);
+    let mut i = 0usize;
+    while i < typed::source_length(p) && !out::failed(&*w) {
+        out::number(&mut *w, typed::source_byte(p, i) as usize); out::byte(&mut *w, 44); i = i + 1;
+    }
+    c::source_end(&mut *w); out::number(&mut *w, typed::source_length(p)); end_statement(w);
+}
+fn functions(w: &mut out::Buffer, p: &typed::Program, plan: &Plan) -> bool {
+    let mut i = 0usize;
+    while i < typed::function_count(p) && !out::failed(&*w) {
+        if !c_type(&mut *w, typed::function(p, i).result_type) { return false; }
+        out::byte(&mut *w, 32); function_name(&mut *w, i); c::prototype_args(&mut *w); i = i + 1;
+    }
+    i = 0;
+    while i < typed::function_count(p) && !out::failed(&*w) {
+        let first = vec_get_copy(&plan.first, i); let end = vec_get_copy(&plan.end, i);
+        if first >= end { return false; }
+        let f = typed::function(p, i);
+        if !c_type(&mut *w, f.result_type) { return false; }
+        out::byte(&mut *w, 32); function_name(&mut *w, i); c::function_args(&mut *w);
+        out::number(&mut *w, vec_get_copy(&plan.slots, i) + vec_get_copy(&plan.arguments, i));
+        out::byte(&mut *w, 44); out::number(&mut *w, f.name.start); c::function_enter_end(&mut *w);
+        let mut j = first;
+        while j < end && !out::failed(&*w) {
+            if !instruction(&mut *w, p, plan, typed::instruction(p, j)) { return false; }
+            j = j + 1;
+        }
+        out::byte(&mut *w, 125); out::byte(&mut *w, 10); i = i + 1;
+    }
+    return true;
+}
+fn wrapper(w: &mut out::Buffer, p: &typed::Program, entry: usize) -> bool {
+    let ty = typed::function(p, entry).result_type;
+    c::main_begin(&mut *w);
+    if ty == 1 { c::print_i32(&mut *w); } else if ty == 2 { c::print_bool(&mut *w); }
+    else if ty >= 3 && ty <= 5 { c::print_uint(&mut *w); } else if ty != 0 { return false; }
+    function_name(&mut *w, entry); c::null_call(&mut *w);
+    if ty == 0 { end_statement(&mut *w); c::print_void(&mut *w); } else { c::close_statement(&mut *w); }
+    c::main_end(w); return true;
+}
+fn diagnostic(p: &typed::Program, code: u8, at: usize) -> Diagnostic {
+    return Diagnostic { code: code, position: typed::position(p, at) };
+}
+pub fn emit(p: &typed::Program) -> result::Result<out::Buffer, Diagnostic> {
+    if typed::target_bits(p) != 64 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 5, 0)); }
+    let mut selected = typed::function_count(p); let mut i = 0usize;
+    while i < typed::function_count(p) {
+        let f = typed::function(p, i); let t = f.name;
+        if t.end - t.start == 4 && typed::source_byte(p, t.start) == 109
+            && typed::source_byte(p, t.start + 1) == 97 && typed::source_byte(p, t.start + 2) == 105
+            && typed::source_byte(p, t.start + 3) == 110 { selected = i; }
+        i = i + 1;
+    }
+    if selected == typed::function_count(p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 1, 0)); }
+    let main_function = typed::function(p, selected);
+    if main_function.parameters.count != 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 2, main_function.name.start)); }
+    match make_plan(p) {
+        Err(code) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, code, 0)); },
+        Ok(plan) => {
+            let mut w = out::create(); c::includes(&mut w); source(&mut w, p); c::runtime(&mut w);
+            if !functions(&mut w, p, &plan) || !wrapper(&mut w, p, selected) {
+                return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0));
+            }
+            if out::failed(&w) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 3, 0)); }
+            return result::ok::<out::Buffer, Diagnostic>(w);
+        },
+    }
+}
