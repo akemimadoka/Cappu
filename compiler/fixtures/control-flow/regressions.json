@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "component": "control-flow-regressions",
+  "cases": [
+    {
+      "id": "C314",
+      "name": "discard-initializer",
+      "source": "fn main()->i32{let _=1;return 2;}",
+      "expected": {
+        "status": "returned",
+        "value": 2
+      },
+      "ir": {
+        "locals": 0,
+        "types": [
+          1,
+          1
+        ],
+        "discards": 1
+      },
+      "target_bits": 64
+    },
+    {
+      "id": "C315",
+      "name": "mutable-discard-annotation",
+      "source": "fn main()->i32{let mut _:u8=255;return 3;}",
+      "expected": {
+        "status": "returned",
+        "value": 3
+      },
+      "ir": {
+        "locals": 0,
+        "types": [
+          3,
+          1
+        ],
+        "discards": 1
+      },
+      "target_bits": 64
+    },
+    {
+      "id": "C316",
+      "name": "discard-still-traps",
+      "source": "fn main()->i32{let _=1/0;return 2;}",
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 21
+      },
+      "ir": {
+        "locals": 0,
+        "discards": 1
+      },
+      "target_bits": 64
+    },
+    {
+      "id": "C317",
+      "name": "discard-still-typechecks",
+      "source": "fn main()->i32{let _:bool=1;return 2;}",
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      },
+      "diagnostic": {
+        "phase": 2,
+        "code": 11,
+        "byte_offset": 21
+      },
+      "target_bits": 64
+    },
+    {
+      "id": "C318",
+      "name": "discard-does-not-bind-name",
+      "source": "fn main()->i32{let _=1;return _;}",
+      "expected": {
+        "status": "rejected",
+        "code": "E0001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 4,
+        "byte_offset": 30
+      },
+      "target_bits": 64
+    },
+    {
+      "id": "C319",
+      "name": "discard-keeps-neighbor-local-identity",
+      "source": "fn main()->i32{let mut x=4;let _=x+1;let _=x+2;x=x+3;return x;}",
+      "expected": {
+        "status": "returned",
+        "value": 7
+      },
+      "ir": {
+        "locals": 1,
+        "discards": 2
+      },
+      "target_bits": 64
+    },
+    {
+      "id": "C320",
+      "name": "discard-void-initializer",
+      "source": "fn unit()->void{return;}fn main()->i32{let _=unit();return 8;}",
+      "expected": {
+        "status": "returned",
+        "value": 8
+      },
+      "ir": {
+        "locals": 0,
+        "types": [
+          6,
+          0,
+          1
+        ],
+        "discards": 1
+      },
+      "target_bits": 64
+    }
+  ]
+}

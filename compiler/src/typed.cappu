@@ -197,7 +197,7 @@ fn prepare_locals(c: &mut Context, program: &bind::Program) -> bool {
     let mut i = 0usize;
     while i < bind::statement_count(program) {
         let s = bind::statement(program, i); let mut identity = 0usize;
-        if s.kind == 4 || s.kind == 5 {
+        if (s.kind == 4 || s.kind == 5) && !bind::statement_discards(program, i) {
             identity = vec_len(&c.data.locals) + 1;
             if !push(&mut c.data.locals, Local { statement: i, function: bind::function_count(program), type_id: 0 })
                 || !push(&mut c.heads, 0) { return fail(c, 7, s.byte_offset); }
@@ -230,10 +230,13 @@ fn constraints(c: &mut Context, program: &bind::Program, function: usize) -> boo
                             None => { if f.result_type != 0 { return fail(c, 4, s.byte_offset); } },
                         }
                     } else if s.kind == 4 || s.kind == 5 {
-                        let local = vec_get_copy(&c.local_map, item.index) - 1;
-                        let mut data = vec_get_copy(&c.data.locals, local); data.function = function;
-                        vec_set_copy(&mut c.data.locals, local, data);
-                        if !push(&mut c.local_order, local) { return fail(c, 7, s.byte_offset); }
+                        let identity = vec_get_copy(&c.local_map, item.index);
+                        if identity != 0 {
+                            let local = identity - 1;
+                            let mut data = vec_get_copy(&c.data.locals, local); data.function = function;
+                            vec_set_copy(&mut c.data.locals, local, data);
+                            if !push(&mut c.local_order, local) { return fail(c, 7, s.byte_offset); }
+                        }
                         match s.item {
                             Some(value) => { match bind::statement_type(program, item.index) {
                                 Some(ty) => {
@@ -567,7 +570,10 @@ fn plan_statement(c: &mut Context, program: &bind::Program, index: usize) -> boo
             if s.kind >= 4 && s.kind <= 6 {
                 let mut identity = vec_get_copy(&c.local_map, index);
                 if s.kind == 6 { identity = vec_get_copy(&c.target_map, index); }
-                if identity == 0 { return fail(c, 9, s.byte_offset); }
+                if identity == 0 {
+                    if s.kind == 6 { return fail(c, 9, s.byte_offset); }
+                    return work(&mut *c, 10, value, 0, s.byte_offset) && work(c, 3, value, 0, 0);
+                }
                 return work(&mut *c, 11, value, identity - 1, s.byte_offset) && work(c, 3, value, 0, 0);
             }
             let mut after = 10u8;
