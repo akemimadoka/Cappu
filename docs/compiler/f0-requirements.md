@@ -1,6 +1,6 @@
 # F0 编译器组件的最小需求
 
-2026-11-30，R16 的需求盘点。依据已实现的 [Rust 词法器与解析器](../../bootstrap/src/syntax.rs)、[命令行与文件读取](../../bootstrap/src/main.rs)及 [C11 构建驱动](../../bootstrap/src/native.rs)。本文件确定 F0 的工程验收需求，不新增语言裁决；候选库接口须在对应子集开工时补齐规范与反例。[Source、词法器](f0-components.md#f0-词法组件)及[解析器](f0-components.md#f0-解析组件)已接通，[文件驱动及 AST 输出](f0-components.md#f0-文件驱动)已接入；[B01 名称与签名绑定](f0-components.md#f0-名称与签名绑定)及 [B02 标量类型化 IR](f0-typed-ir.md)已以单文件组件接通。取舍见 [D015](../design-discussions.md#d015)。
+2026-11-30，R16 的需求盘点。依据已实现的 [Rust 词法器与解析器](../../bootstrap/src/syntax.rs)、[命令行与文件读取](../../bootstrap/src/main.rs)及 [C11 构建驱动](../../bootstrap/src/native.rs)。本文件确定 F0 的工程验收需求，不新增语言裁决；候选库接口须在对应子集开工时补齐规范与反例。[Source、词法器](f0-components.md#f0-词法组件)及[解析器](f0-components.md#f0-解析组件)已接通，[文件驱动及 AST 输出](f0-components.md#f0-文件驱动)已接入；[B01 名称与签名绑定](f0-components.md#f0-名称与签名绑定)、[B02 标量类型化 IR](f0-typed-ir.md)和 [B03 标量 C11 输出](f0-codegen.md)已接通。资源与聚合及多文件仍待后续实现。取舍见 [D015](../design-discussions.md#d015)。
 
 ## 交付链路
 

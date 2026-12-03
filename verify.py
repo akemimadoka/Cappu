@@ -254,6 +254,16 @@ def _run_expression_origins(ctx):
     ctx.report["f0_origins"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
 
 
+def _run_cappu_c11(ctx):
+    module = importlib.import_module("compiler.verify_c11")
+    manifest = module.reference.FIXTURES
+    if json.loads(manifest.read_text(encoding="utf-8")).get("implementation_status") != "active":
+        raise Failure("manifest_error", "Cappu C11 production fixtures must be active")
+    ctx.report["f0_c11_manifest_sha256"] = digest(manifest)
+    ctx.report["f0_c11"] = {}
+    module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_c11"])
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -365,6 +375,11 @@ GATES = (
         name="f0-origins", run=_run_expression_origins,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Expression-origin metadata and runtime trap reference in VM and native execution",
+    ),
+    Gate(
+        name="f0-c11", run=_run_cappu_c11,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Actual Cappu C11 generation, C compilation and standalone execution against fixed scalar cases",
     ),
     _command_gate(
         "coq-projection",

@@ -1,0 +1,39 @@
+import compiler::source as text;
+import compiler::typed as typed;
+import compiler::c11 as c11;
+import compiler::c11_writer as out;
+
+struct Outcome { stage: u8, code: u8, position: Option<text::Position> }
+fn outcome(stage: u8, code: u8, position: Option<text::Position>) -> Outcome {
+    let mut status = 0u8;
+    if stage != 0 { status = 10 + stage; }
+    io_set_exit(status);
+    return Outcome { stage: stage, code: code, position: position };
+}
+fn main() -> Outcome {
+    let mut bytes = vec_new::<u8>();
+    let status = io_read_input(&mut bytes);
+    if status != 0 { return outcome(1, status, None); }
+    match text::from_bytes(bytes) {
+        Err(at) => { return outcome(2, 1, Some(at)); },
+        Ok(source) => {
+            match typed::analyze(source, 64) {
+                Err(error) => {
+                    let mut stage = 3u8;
+                    if error.phase == 2 { stage = 4; }
+                    return outcome(stage, error.code, Some(error.position));
+                },
+                Ok(program) => {
+                    match c11::emit(&program) {
+                        Err(error) => { return outcome(5, error.code, Some(error.position)); },
+                        Ok(buffer) => {
+                            let status = out::write(buffer);
+                            if status != 0 { return outcome(6, status, None); }
+                            return outcome(0, 0, None);
+                        },
+                    }
+                },
+            }
+        },
+    }
+}

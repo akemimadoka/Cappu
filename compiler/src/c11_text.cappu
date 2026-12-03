@@ -1,0 +1,1370 @@
+// Generated fixed text; update with compiler/tools/pack_c11_templates.py.
+import root::c11_writer as out;
+
+pub fn includes(w: &mut out::Buffer) {
+    out::word(&mut *w, 1668180259u32, 4);
+    out::word(&mut *w, 1701082476u32, 4);
+    out::word(&mut *w, 1953709088u32, 4);
+    out::word(&mut *w, 1869570660u32, 4);
+    out::word(&mut *w, 1047015020u32, 4);
+    out::word(&mut *w, 1852384010u32, 4);
+    out::word(&mut *w, 1685417059u32, 4);
+    out::word(&mut *w, 1933320293u32, 4);
+    out::word(&mut *w, 1852400756u32, 4);
+    out::word(&mut *w, 1047015028u32, 4);
+    out::word(&mut *w, 1852384010u32, 4);
+    out::word(&mut *w, 1685417059u32, 4);
+    out::word(&mut *w, 1933320293u32, 4);
+    out::word(&mut *w, 1701078132u32, 4);
+    out::word(&mut *w, 1047015014u32, 4);
+    out::word(&mut *w, 1852384010u32, 4);
+    out::word(&mut *w, 1685417059u32, 4);
+    out::word(&mut *w, 1933320293u32, 4);
+    out::word(&mut *w, 1869177972u32, 4);
+    out::word(&mut *w, 171862062u32, 4);
+    out::word(&mut *w, 1668180259u32, 4);
+    out::word(&mut *w, 1701082476u32, 4);
+    out::word(&mut *w, 1953709088u32, 4);
+    out::word(&mut *w, 1651076196u32, 4);
+    out::word(&mut *w, 171862062u32, 4);
+    out::word(&mut *w, 1668180259u32, 4);
+    out::word(&mut *w, 1701082476u32, 4);
+    out::word(&mut *w, 1953709088u32, 4);
+    out::word(&mut *w, 1735289202u32, 4);
+    out::word(&mut *w, 171862062u32, 4);
+    out::word(&mut *w, 1668180259u32, 4);
+    out::word(&mut *w, 1701082476u32, 4);
+    out::word(&mut *w, 1852390432u32, 4);
+    out::word(&mut *w, 1887007860u32, 4);
+    out::word(&mut *w, 1747874661u32, 4);
+    out::word(&mut *w, 1763904062u32, 4);
+    out::word(&mut *w, 1970037614u32, 4);
+    out::word(&mut *w, 1008756068u32, 4);
+    out::word(&mut *w, 1768778092u32, 4);
+    out::word(&mut *w, 1747874676u32, 4);
+    out::word(&mut *w, 1398737470u32, 4);
+    out::word(&mut *w, 1769234804u32, 4);
+    out::word(&mut *w, 1935761251u32, 4);
+    out::word(&mut *w, 1953654131u32, 4);
+    out::word(&mut *w, 1095254824u32, 4);
+    out::word(&mut *w, 1229086546u32, 4);
+    out::word(&mut *w, 1027416148u32, 4);
+    out::word(&mut *w, 639645728u32, 4);
+    out::word(&mut *w, 1769152550u32, 4);
+    out::word(&mut *w, 1718576506u32, 4);
+    out::word(&mut *w, 2053731112u32, 4);
+    out::word(&mut *w, 695492453u32, 4);
+    out::word(&mut *w, 540884256u32, 4);
+    out::word(&mut *w, 572533816u32, 4);
+    out::word(&mut *w, 1886413123u32, 4);
+    out::word(&mut *w, 1668489333u32, 4);
+    out::word(&mut *w, 1918987361u32, 4);
+    out::word(&mut *w, 1918989344u32, 4);
+    out::word(&mut *w, 544499047u32, 4);
+    out::word(&mut *w, 1970365810u32, 4);
+    out::word(&mut *w, 1936028265u32, 4);
+    out::word(&mut *w, 544104736u32, 4);
+    out::word(&mut *w, 1751607653u32, 4);
+    out::word(&mut *w, 1768041844u32, 4);
+    out::word(&mut *w, 2036473972u32, 4);
+    out::word(&mut *w, 1629513076u32, 4);
+    out::word(&mut *w, 908092526u32, 4);
+    out::word(&mut *w, 1768041780u32, 4);
+    out::word(&mut *w, 1769152628u32, 4);
+    out::word(&mut *w, 1952408954u32, 4);
+    out::word(&mut *w, 171649314u32, 4);
+    out::word(&mut *w, 1701869940u32, 4);
+    out::word(&mut *w, 543581540u32, 4);
+    out::word(&mut *w, 1869180533u32, 4);
+    out::word(&mut *w, 544940142u32, 4);
+    out::word(&mut *w, 863268457u32, 4);
+    out::word(&mut *w, 544497458u32, 4);
+    out::word(&mut *w, 1646279529u32, 4);
+    out::word(&mut *w, 543977327u32, 4);
+    out::word(&mut *w, 1965046626u32, 4);
+    out::word(&mut *w, 947154537u32, 4);
+    out::word(&mut *w, 1965061215u32, 4);
+    out::word(&mut *w, 1965046584u32, 4);
+    out::word(&mut *w, 863268457u32, 4);
+    out::word(&mut *w, 544497458u32, 4);
+    out::word(&mut *w, 993145717u32, 4);
+    out::word(&mut *w, 1852405024u32, 4);
+    out::word(&mut *w, 1597257332u32, 4);
+    out::word(&mut *w, 997859444u32, 4);
+    out::word(&mut *w, 1663073568u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 2619u32, 2);
+}
+
+pub fn runtime(w: &mut out::Buffer) {
+    out::word(&mut *w, 1701869940u32, 4);
+    out::word(&mut *w, 543581540u32, 4);
+    out::word(&mut *w, 1970435187u32, 4);
+    out::word(&mut *w, 1663071331u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 1701667186u32, 4);
+    out::word(&mut *w, 1931508512u32, 4);
+    out::word(&mut *w, 1668641396u32, 4);
+    out::word(&mut *w, 1633886324u32, 4);
+    out::word(&mut *w, 1919311728u32, 4);
+    out::word(&mut *w, 543518049u32, 4);
+    out::word(&mut *w, 1918988330u32, 4);
+    out::word(&mut *w, 997486181u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1818326623u32, 4);
+    out::word(&mut *w, 1981834613u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 995974003u32, 4);
+    out::word(&mut *w, 1663073568u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 1701667186u32, 4);
+    out::word(&mut *w, 1953696315u32, 4);
+    out::word(&mut *w, 1667855457u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1634887263u32, 4);
+    out::word(&mut *w, 706766189u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1667331187u32, 4);
+    out::word(&mut *w, 1930050411u32, 4);
+    out::word(&mut *w, 1769234804u32, 4);
+    out::word(&mut *w, 1853169763u32, 4);
+    out::word(&mut *w, 1852270963u32, 4);
+    out::word(&mut *w, 1663067237u32, 4);
+    out::word(&mut *w, 1683976289u32, 4);
+    out::word(&mut *w, 1752461413u32, 4);
+    out::word(&mut *w, 1953696315u32, 4);
+    out::word(&mut *w, 1667855457u32, 4);
+    out::word(&mut *w, 1852405024u32, 4);
+    out::word(&mut *w, 1597257332u32, 4);
+    out::word(&mut *w, 1633886324u32, 4);
+    out::word(&mut *w, 1969643376u32, 4);
+    out::word(&mut *w, 1025535077u32, 4);
+    out::word(&mut *w, 1313428768u32, 4);
+    out::word(&mut *w, 1597257300u32, 4);
+    out::word(&mut *w, 808527939u32, 4);
+    out::word(&mut *w, 808464432u32, 4);
+    out::word(&mut *w, 1930050345u32, 4);
+    out::word(&mut *w, 1769234804u32, 4);
+    out::word(&mut *w, 1314857059u32, 4);
+    out::word(&mut *w, 1952805487u32, 4);
+    out::word(&mut *w, 544109173u32, 4);
+    out::word(&mut *w, 1684631414u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1634890847u32, 4);
+    out::word(&mut *w, 1853171824u32, 4);
+    out::word(&mut *w, 1852270963u32, 4);
+    out::word(&mut *w, 1663067237u32, 4);
+    out::word(&mut *w, 744842351u32, 4);
+    out::word(&mut *w, 2053731104u32, 4);
+    out::word(&mut *w, 544497509u32, 4);
+    out::word(&mut *w, 539587681u32, 4);
+    out::word(&mut *w, 538970747u32, 4);
+    out::word(&mut *w, 1769152544u32, 4);
+    out::word(&mut *w, 1952408954u32, 4);
+    out::word(&mut *w, 1852402720u32, 4);
+    out::word(&mut *w, 540876901u32, 4);
+    out::word(&mut *w, 1663052849u32, 4);
+    out::word(&mut *w, 1836412015u32, 4);
+    out::word(&mut *w, 540876910u32, 4);
+    out::word(&mut *w, 537541425u32, 4);
+    out::word(&mut *w, 1713381408u32, 4);
+    out::word(&mut *w, 673215087u32, 4);
+    out::word(&mut *w, 1702521203u32, 4);
+    out::word(&mut *w, 1763734623u32, 4);
+    out::word(&mut *w, 807419168u32, 4);
+    out::word(&mut *w, 543760443u32, 4);
+    out::word(&mut *w, 1952522300u32, 4);
+    out::word(&mut *w, 539371040u32, 4);
+    out::word(&mut *w, 540811369u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1920298867u32, 4);
+    out::word(&mut *w, 1818191203u32, 4);
+    out::word(&mut *w, 1952935525u32, 4);
+    out::word(&mut *w, 723532648u32, 4);
+    out::word(&mut *w, 539584811u32, 4);
+    out::word(&mut *w, 538970747u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1853169696u32, 4);
+    out::word(&mut *w, 1852270963u32, 4);
+    out::word(&mut *w, 1663067237u32, 4);
+    out::word(&mut *w, 544366952u32, 4);
+    out::word(&mut *w, 540876898u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1920298867u32, 4);
+    out::word(&mut *w, 1767597411u32, 4);
+    out::word(&mut *w, 537541469u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1763713056u32, 4);
+    out::word(&mut *w, 1646796902u32, 4);
+    out::word(&mut *w, 540884256u32, 4);
+    out::word(&mut *w, 539570225u32, 4);
+    out::word(&mut *w, 724246651u32, 4);
+    out::word(&mut *w, 1701734764u32, 4);
+    out::word(&mut *w, 1868767291u32, 4);
+    out::word(&mut *w, 1852667244u32, 4);
+    out::word(&mut *w, 824196384u32, 4);
+    out::word(&mut *w, 175972411u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1702063205u32, 4);
+    out::word(&mut *w, 543582496u32, 4);
+    out::word(&mut *w, 543303720u32, 4);
+    out::word(&mut *w, 959520806u32, 4);
+    out::word(&mut *w, 539587890u32, 4);
+    out::word(&mut *w, 824196385u32, 4);
+    out::word(&mut *w, 695547954u32, 4);
+    out::word(&mut *w, 723548960u32, 4);
+    out::word(&mut *w, 1819239211u32, 4);
+    out::word(&mut *w, 997092725u32, 4);
+    out::word(&mut *w, 537558304u32, 4);
+    out::word(&mut *w, 2099257376u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1768453920u32, 4);
+    out::word(&mut *w, 673211756u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1667331187u32, 4);
+    out::word(&mut *w, 2065705323u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1634887263u32, 4);
+    out::word(&mut *w, 706766189u32, 4);
+    out::word(&mut *w, 540876912u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1667331187u32, 4);
+    out::word(&mut *w, 1883123051u32, 4);
+    out::word(&mut *w, 1852142177u32, 4);
+    out::word(&mut *w, 537541492u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1713381408u32, 4);
+    out::word(&mut *w, 677733746u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1667331187u32, 4);
+    out::word(&mut *w, 540748139u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1667331187u32, 4);
+    out::word(&mut *w, 540876907u32, 4);
+    out::word(&mut *w, 537541488u32, 4);
+    out::word(&mut *w, 2099257376u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1919968800u32, 4);
+    out::word(&mut *w, 1718906473u32, 4);
+    out::word(&mut *w, 1685353256u32, 4);
+    out::word(&mut *w, 745697893u32, 4);
+    out::word(&mut *w, 1852383776u32, 4);
+    out::word(&mut *w, 980710768u32, 4);
+    out::word(&mut *w, 980777509u32, 4);
+    out::word(&mut *w, 980777509u32, 4);
+    out::word(&mut *w, 1920099616u32, 4);
+    out::word(&mut *w, 1163620975u32, 4);
+    out::word(&mut *w, 1966354469u32, 4);
+    out::word(&mut *w, 622869085u32, 4);
+    out::word(&mut *w, 577657971u32, 4);
+    out::word(&mut *w, 1768693804u32, 4);
+    out::word(&mut *w, 539780462u32, 4);
+    out::word(&mut *w, 1970040675u32, 4);
+    out::word(&mut *w, 539782765u32, 4);
+    out::word(&mut *w, 1701080931u32, 4);
+    out::word(&mut *w, 538970668u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1868767264u32, 4);
+    out::word(&mut *w, 1025533284u32, 4);
+    out::word(&mut *w, 808722493u32, 4);
+    out::word(&mut *w, 1059074097u32, 4);
+    out::word(&mut *w, 1852383776u32, 4);
+    out::word(&mut *w, 1701274996u32, 4);
+    out::word(&mut *w, 1868832882u32, 4);
+    out::word(&mut *w, 1852399981u32, 4);
+    out::word(&mut *w, 1920099616u32, 4);
+    out::word(&mut *w, 539128431u32, 4);
+    out::word(&mut *w, 1696735290u32, 4);
+    out::word(&mut *w, 1969448312u32, 4);
+    out::word(&mut *w, 1852795252u32, 4);
+    out::word(&mut *w, 1936028192u32, 4);
+    out::word(&mut *w, 1668445551u32, 4);
+    out::word(&mut *w, 1768693861u32, 4);
+    out::word(&mut *w, 578054509u32, 4);
+    out::word(&mut *w, 537541417u32, 4);
+    out::word(&mut *w, 1696604192u32, 4);
+    out::word(&mut *w, 678717816u32, 4);
+    out::word(&mut *w, 171649331u32, 4);
+    out::word(&mut *w, 1953696381u32, 4);
+    out::word(&mut *w, 1667855457u32, 4);
+    out::word(&mut *w, 1819175200u32, 4);
+    out::word(&mut *w, 543518313u32, 4);
+    out::word(&mut *w, 1684631414u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1702130527u32, 4);
+    out::word(&mut *w, 1769154672u32, 4);
+    out::word(&mut *w, 1952408954u32, 4);
+    out::word(&mut *w, 695492896u32, 4);
+    out::word(&mut *w, 537557792u32, 4);
+    out::word(&mut *w, 1763713056u32, 4);
+    out::word(&mut *w, 556277862u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1818588518u32, 4);
+    out::word(&mut *w, 1633886249u32, 4);
+    out::word(&mut *w, 1920229232u32, 4);
+    out::word(&mut *w, 875065441u32, 4);
+    out::word(&mut *w, 741617712u32, 4);
+    out::word(&mut *w, 695492896u32, 4);
+    out::word(&mut *w, 538970683u32, 4);
+    out::word(&mut *w, 757932064u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1818588518u32, 4);
+    out::word(&mut *w, 175966779u32, 4);
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 1663066985u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 1701667186u32, 4);
+    out::word(&mut *w, 1633888800u32, 4);
+    out::word(&mut *w, 1852137328u32, 4);
+    out::word(&mut *w, 678585716u32, 4);
+    out::word(&mut *w, 1702521203u32, 4);
+    out::word(&mut *w, 1663071327u32, 4);
+    out::word(&mut *w, 1953396079u32, 4);
+    out::word(&mut *w, 1769152556u32, 4);
+    out::word(&mut *w, 1952408954u32, 4);
+    out::word(&mut *w, 695492896u32, 4);
+    out::word(&mut *w, 537557792u32, 4);
+    out::word(&mut *w, 1763713056u32, 4);
+    out::word(&mut *w, 1663574118u32, 4);
+    out::word(&mut *w, 1683976289u32, 4);
+    out::word(&mut *w, 1752461413u32, 4);
+    out::word(&mut *w, 540884512u32, 4);
+    out::word(&mut *w, 540553777u32, 4);
+    out::word(&mut *w, 1663073404u32, 4);
+    out::word(&mut *w, 1953396079u32, 4);
+    out::word(&mut *w, 673201696u32, 4);
+    out::word(&mut *w, 1163544915u32, 4);
+    out::word(&mut *w, 1480674655u32, 4);
+    out::word(&mut *w, 1931488544u32, 4);
+    out::word(&mut *w, 1868921449u32, 4);
+    out::word(&mut *w, 1633888358u32, 4);
+    out::word(&mut *w, 1919311728u32, 4);
+    out::word(&mut *w, 694512993u32, 4);
+    out::word(&mut *w, 539959337u32, 4);
+    out::word(&mut *w, 1702521203u32, 4);
+    out::word(&mut *w, 1663592047u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 537536809u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1663049760u32, 4);
+    out::word(&mut *w, 1952411745u32, 4);
+    out::word(&mut *w, 678453618u32, 4);
+    out::word(&mut *w, 875573300u32, 4);
+    out::word(&mut *w, 1952522284u32, 4);
+    out::word(&mut *w, 537541417u32, 4);
+    out::word(&mut *w, 1663049760u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 1701667186u32, 4);
+    out::word(&mut *w, 543566368u32, 4);
+    out::word(&mut *w, 1633886269u32, 4);
+    out::word(&mut *w, 1668246636u32, 4);
+    out::word(&mut *w, 539767080u32, 4);
+    out::word(&mut *w, 1702521203u32, 4);
+    out::word(&mut *w, 1663592047u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 1701667186u32, 4);
+    out::word(&mut *w, 539697193u32, 4);
+    out::word(&mut *w, 1853189987u32, 4);
+    out::word(&mut *w, 539631732u32, 4);
+    out::word(&mut *w, 1702521203u32, 4);
+    out::word(&mut *w, 1663592047u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 171649321u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 673212009u32, 4);
+    out::word(&mut *w, 539584033u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1885434484u32, 4);
+    out::word(&mut *w, 808465448u32, 4);
+    out::word(&mut *w, 1629498420u32, 4);
+    out::word(&mut *w, 171649396u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1883123046u32, 4);
+    out::word(&mut *w, 1852142177u32, 4);
+    out::word(&mut *w, 540876916u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1667331187u32, 4);
+    out::word(&mut *w, 1663056747u32, 4);
+    out::word(&mut *w, 1935634529u32, 4);
+    out::word(&mut *w, 1801675124u32, 4);
+    out::word(&mut *w, 1713388832u32, 4);
+    out::word(&mut *w, 724246587u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1953523044u32, 4);
+    out::word(&mut *w, 537541480u32, 4);
+    out::word(&mut *w, 1914708000u32, 4);
+    out::word(&mut *w, 1920300133u32, 4);
+    out::word(&mut *w, 996548718u32, 4);
+    out::word(&mut *w, 1930067210u32, 4);
+    out::word(&mut *w, 1769234804u32, 4);
+    out::word(&mut *w, 1870012515u32, 4);
+    out::word(&mut *w, 1663067241u32, 4);
+    out::word(&mut *w, 1818194017u32, 4);
+    out::word(&mut *w, 1702256997u32, 4);
+    out::word(&mut *w, 1885430568u32, 4);
+    out::word(&mut *w, 1634887263u32, 4);
+    out::word(&mut *w, 706766189u32, 4);
+    out::word(&mut *w, 2065705318u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1635021663u32, 4);
+    out::word(&mut *w, 1025534819u32, 4);
+    out::word(&mut *w, 1043162656u32, 4);
+    out::word(&mut *w, 1701994864u32, 4);
+    out::word(&mut *w, 540767342u32, 4);
+    out::word(&mut *w, 1633889581u32, 4);
+    out::word(&mut *w, 1701076848u32, 4);
+    out::word(&mut *w, 996701296u32, 4);
+    out::word(&mut *w, 1701996064u32, 4);
+    out::word(&mut *w, 694560869u32, 4);
+    out::word(&mut *w, 175966779u32, 4);
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 1763730281u32, 4);
+    out::word(&mut *w, 1852402798u32, 4);
+    out::word(&mut *w, 1852383333u32, 4);
+    out::word(&mut *w, 1597125492u32, 4);
+    out::word(&mut *w, 1633886324u32, 4);
+    out::word(&mut *w, 862543728u32, 4);
+    out::word(&mut *w, 1853171762u32, 4);
+    out::word(&mut *w, 1852270963u32, 4);
+    out::word(&mut *w, 1864393829u32, 4);
+    out::word(&mut *w, 1763716208u32, 4);
+    out::word(&mut *w, 842232942u32, 4);
+    out::word(&mut *w, 1629516895u32, 4);
+    out::word(&mut *w, 1852383276u32, 4);
+    out::word(&mut *w, 1597125492u32, 4);
+    out::word(&mut *w, 744628340u32, 4);
+    out::word(&mut *w, 2053731104u32, 4);
+    out::word(&mut *w, 544497509u32, 4);
+    out::word(&mut *w, 539587681u32, 4);
+    out::word(&mut *w, 538970747u32, 4);
+    out::word(&mut *w, 1852383264u32, 4);
+    out::word(&mut *w, 1597257332u32, 4);
+    out::word(&mut *w, 1635131508u32, 4);
+    out::word(&mut *w, 996504940u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 543582496u32, 4);
+    out::word(&mut *w, 544239400u32, 4);
+    out::word(&mut *w, 824196413u32, 4);
+    out::word(&mut *w, 1635131433u32, 4);
+    out::word(&mut *w, 543520108u32, 4);
+    out::word(&mut *w, 1764237373u32, 4);
+    out::word(&mut *w, 875983982u32, 4);
+    out::word(&mut *w, 1630106719u32, 4);
+    out::word(&mut *w, 1646275360u32, 4);
+    out::word(&mut *w, 538970683u32, 4);
+    out::word(&mut *w, 1818566688u32, 4);
+    out::word(&mut *w, 1763730803u32, 4);
+    out::word(&mut *w, 1864900710u32, 4);
+    out::word(&mut *w, 1027416176u32, 4);
+    out::word(&mut *w, 539570720u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 540876901u32, 4);
+    out::word(&mut *w, 1953392936u32, 4);
+    out::word(&mut *w, 1952396342u32, 4);
+    out::word(&mut *w, 757096745u32, 4);
+    out::word(&mut *w, 171663904u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1702063205u32, 4);
+    out::word(&mut *w, 543582496u32, 4);
+    out::word(&mut *w, 544239400u32, 4);
+    out::word(&mut *w, 857750845u32, 4);
+    out::word(&mut *w, 1635131433u32, 4);
+    out::word(&mut *w, 543520108u32, 4);
+    out::word(&mut *w, 1764237373u32, 4);
+    out::word(&mut *w, 875983982u32, 4);
+    out::word(&mut *w, 1630106719u32, 4);
+    out::word(&mut *w, 1646275104u32, 4);
+    out::word(&mut *w, 538970683u32, 4);
+    out::word(&mut *w, 1818566688u32, 4);
+    out::word(&mut *w, 2065720691u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 543582496u32, 4);
+    out::word(&mut *w, 1025532456u32, 4);
+    out::word(&mut *w, 540024893u32, 4);
+    out::word(&mut *w, 673217660u32, 4);
+    out::word(&mut *w, 1027416161u32, 4);
+    out::word(&mut *w, 1414416672u32, 4);
+    out::word(&mut *w, 1298084403u32, 4);
+    out::word(&mut *w, 639651401u32, 4);
+    out::word(&mut *w, 543301670u32, 4);
+    out::word(&mut *w, 757087549u32, 4);
+    out::word(&mut *w, 539568433u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1885434484u32, 4);
+    out::word(&mut *w, 825242664u32, 4);
+    out::word(&mut *w, 1629498416u32, 4);
+    out::word(&mut *w, 171649396u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 673212009u32, 4);
+    out::word(&mut *w, 1025536111u32, 4);
+    out::word(&mut *w, 691281981u32, 4);
+    out::word(&mut *w, 1818326560u32, 4);
+    out::word(&mut *w, 1025533301u32, 4);
+    out::word(&mut *w, 790651168u32, 4);
+    out::word(&mut *w, 171663904u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1702063205u32, 4);
+    out::word(&mut *w, 543582496u32, 4);
+    out::word(&mut *w, 544239400u32, 4);
+    out::word(&mut *w, 891305277u32, 4);
+    out::word(&mut *w, 1635131433u32, 4);
+    out::word(&mut *w, 543520108u32, 4);
+    out::word(&mut *w, 543236157u32, 4);
+    out::word(&mut *w, 996286501u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1936483616u32, 4);
+    out::word(&mut *w, 1633886309u32, 4);
+    out::word(&mut *w, 1920229232u32, 4);
+    out::word(&mut *w, 875065441u32, 4);
+    out::word(&mut *w, 741617712u32, 4);
+    out::word(&mut *w, 695492896u32, 4);
+    out::word(&mut *w, 538970683u32, 4);
+    out::word(&mut *w, 175972384u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 673212009u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 540811365u32, 4);
+    out::word(&mut *w, 861163081u32, 4);
+    out::word(&mut *w, 1229807410u32, 4);
+    out::word(&mut *w, 2088509518u32, 4);
+    out::word(&mut *w, 1818326560u32, 4);
+    out::word(&mut *w, 1042310517u32, 4);
+    out::word(&mut *w, 1414416672u32, 4);
+    out::word(&mut *w, 1298084403u32, 4);
+    out::word(&mut *w, 539580481u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1885434484u32, 4);
+    out::word(&mut *w, 825242664u32, 4);
+    out::word(&mut *w, 1629498416u32, 4);
+    out::word(&mut *w, 171649396u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1970562418u32, 4);
+    out::word(&mut *w, 673214066u32, 4);
+    out::word(&mut *w, 863268457u32, 4);
+    out::word(&mut *w, 695492402u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 2097822565u32, 4);
+    out::word(&mut *w, 1635021578u32, 4);
+    out::word(&mut *w, 543385972u32, 4);
+    out::word(&mut *w, 1768713833u32, 4);
+    out::word(&mut *w, 1965057390u32, 4);
+    out::word(&mut *w, 913600105u32, 4);
+    out::word(&mut *w, 544497460u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1769172597u32, 4);
+    out::word(&mut *w, 1684368999u32, 4);
+    out::word(&mut *w, 1936618792u32, 4);
+    out::word(&mut *w, 1701734249u32, 4);
+    out::word(&mut *w, 1886330980u32, 4);
+    out::word(&mut *w, 1769283628u32, 4);
+    out::word(&mut *w, 875983982u32, 4);
+    out::word(&mut *w, 1629516895u32, 4);
+    out::word(&mut *w, 1769283628u32, 4);
+    out::word(&mut *w, 875983982u32, 4);
+    out::word(&mut *w, 1646294111u32, 4);
+    out::word(&mut *w, 1769283628u32, 4);
+    out::word(&mut *w, 875983982u32, 4);
+    out::word(&mut *w, 1814066271u32, 4);
+    out::word(&mut *w, 1953066345u32, 4);
+    out::word(&mut *w, 1769152556u32, 4);
+    out::word(&mut *w, 1952408954u32, 4);
+    out::word(&mut *w, 695492896u32, 4);
+    out::word(&mut *w, 537557792u32, 4);
+    out::word(&mut *w, 1763713056u32, 4);
+    out::word(&mut *w, 1864900710u32, 4);
+    out::word(&mut *w, 1027416176u32, 4);
+    out::word(&mut *w, 539570464u32, 4);
+    out::word(&mut *w, 1718165627u32, 4);
+    out::word(&mut *w, 543238176u32, 4);
+    out::word(&mut *w, 1768693822u32, 4);
+    out::word(&mut *w, 544500077u32, 4);
+    out::word(&mut *w, 694296621u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1634890847u32, 4);
+    out::word(&mut *w, 808724592u32, 4);
+    out::word(&mut *w, 539766833u32, 4);
+    out::word(&mut *w, 992572513u32, 4);
+    out::word(&mut *w, 1952805408u32, 4);
+    out::word(&mut *w, 544109173u32, 4);
+    out::word(&mut *w, 539697249u32, 4);
+    out::word(&mut *w, 2099264354u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 543582496u32, 4);
+    out::word(&mut *w, 544239400u32, 4);
+    out::word(&mut *w, 840973629u32, 4);
+    out::word(&mut *w, 544940073u32, 4);
+    out::word(&mut *w, 673212009u32, 4);
+    out::word(&mut *w, 540811361u32, 4);
+    out::word(&mut *w, 1663052130u32, 4);
+    out::word(&mut *w, 1952411745u32, 4);
+    out::word(&mut *w, 678453618u32, 4);
+    out::word(&mut *w, 808529972u32, 4);
+    out::word(&mut *w, 1952522284u32, 4);
+    out::word(&mut *w, 1914714921u32, 4);
+    out::word(&mut *w, 1920300133u32, 4);
+    out::word(&mut *w, 543236206u32, 4);
+    out::word(&mut *w, 996286509u32, 4);
+    out::word(&mut *w, 537558304u32, 4);
+    out::word(&mut *w, 1763713056u32, 4);
+    out::word(&mut *w, 1864900710u32, 4);
+    out::word(&mut *w, 1027416176u32, 4);
+    out::word(&mut *w, 539570976u32, 4);
+    out::word(&mut *w, 1718165627u32, 4);
+    out::word(&mut *w, 543303712u32, 4);
+    out::word(&mut *w, 1629496870u32, 4);
+    out::word(&mut *w, 1814052384u32, 4);
+    out::word(&mut *w, 1953066345u32, 4);
+    out::word(&mut *w, 1646276384u32, 4);
+    out::word(&mut *w, 1633886249u32, 4);
+    out::word(&mut *w, 1920229232u32, 4);
+    out::word(&mut *w, 875065441u32, 4);
+    out::word(&mut *w, 741355824u32, 4);
+    out::word(&mut *w, 695492896u32, 4);
+    out::word(&mut *w, 1701978171u32, 4);
+    out::word(&mut *w, 1852994932u32, 4);
+    out::word(&mut *w, 706765088u32, 4);
+    out::word(&mut *w, 540762656u32, 4);
+    out::word(&mut *w, 538970749u32, 4);
+    out::word(&mut *w, 1718165536u32, 4);
+    out::word(&mut *w, 1886332960u32, 4);
+    out::word(&mut *w, 540884256u32, 4);
+    out::word(&mut *w, 2088509492u32, 4);
+    out::word(&mut *w, 544239392u32, 4);
+    out::word(&mut *w, 891305277u32, 4);
+    out::word(&mut *w, 175841321u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 673212009u32, 4);
+    out::word(&mut *w, 539583009u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1885434484u32, 4);
+    out::word(&mut *w, 825242664u32, 4);
+    out::word(&mut *w, 1629498416u32, 4);
+    out::word(&mut *w, 171649396u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1970562418u32, 4);
+    out::word(&mut *w, 1864396402u32, 4);
+    out::word(&mut *w, 1027416176u32, 4);
+    out::word(&mut *w, 1059075104u32, 4);
+    out::word(&mut *w, 790651168u32, 4);
+    out::word(&mut *w, 975200800u32, 4);
+    out::word(&mut *w, 622879008u32, 4);
+    out::word(&mut *w, 171663904u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538970749u32, 4);
+    out::word(&mut *w, 1633886240u32, 4);
+    out::word(&mut *w, 1920229232u32, 4);
+    out::word(&mut *w, 875065441u32, 4);
+    out::word(&mut *w, 741617712u32, 4);
+    out::word(&mut *w, 695492896u32, 4);
+    out::word(&mut *w, 175966779u32, 4);
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 1763730281u32, 4);
+    out::word(&mut *w, 1663071342u32, 4);
+    out::word(&mut *w, 1667199073u32, 4);
+    out::word(&mut *w, 1768320623u32, 4);
+    out::word(&mut *w, 1701999975u32, 4);
+    out::word(&mut *w, 1953392936u32, 4);
+    out::word(&mut *w, 1735549216u32, 4);
+    out::word(&mut *w, 1663052899u32, 4);
+    out::word(&mut *w, 544366952u32, 4);
+    out::word(&mut *w, 1918970410u32, 4);
+    out::word(&mut *w, 539588199u32, 4);
+    out::word(&mut *w, 538970747u32, 4);
+    out::word(&mut *w, 1718165536u32, 4);
+    out::word(&mut *w, 1918969888u32, 4);
+    out::word(&mut *w, 1025532775u32, 4);
+    out::word(&mut *w, 691085373u32, 4);
+    out::word(&mut *w, 1952805408u32, 4);
+    out::word(&mut *w, 544109173u32, 4);
+    out::word(&mut *w, 537541424u32, 4);
+    out::word(&mut *w, 1763713056u32, 4);
+    out::word(&mut *w, 1630019686u32, 4);
+    out::word(&mut *w, 543385458u32, 4);
+    out::word(&mut *w, 857750817u32, 4);
+    out::word(&mut *w, 545029152u32, 4);
+    out::word(&mut *w, 1668445299u32, 4);
+    out::word(&mut *w, 1630040173u32, 4);
+    out::word(&mut *w, 1534486386u32, 4);
+    out::word(&mut *w, 539778353u32, 4);
+    out::word(&mut *w, 1714236706u32, 4);
+    out::word(&mut *w, 577529205u32, 4);
+    out::word(&mut *w, 1025581097u32, 4);
+    out::word(&mut *w, 2082484256u32, 4);
+    out::word(&mut *w, 1629560956u32, 4);
+    out::word(&mut *w, 1534486386u32, 4);
+    out::word(&mut *w, 811294002u32, 4);
+    out::word(&mut *w, 1914710365u32, 4);
+    out::word(&mut *w, 1920300133u32, 4);
+    out::word(&mut *w, 993140846u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1852405024u32, 4);
+    out::word(&mut *w, 1597257332u32, 4);
+    out::word(&mut *w, 544088180u32, 4);
+    out::word(&mut *w, 993009725u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1919903264u32, 4);
+    out::word(&mut *w, 1868769312u32, 4);
+    out::word(&mut *w, 544502638u32, 4);
+    out::word(&mut *w, 1769172597u32, 4);
+    out::word(&mut *w, 1684368999u32, 4);
+    out::word(&mut *w, 1634231072u32, 4);
+    out::word(&mut *w, 1881809010u32, 4);
+    out::word(&mut *w, 673201440u32, 4);
+    out::word(&mut *w, 1936617315u32, 4);
+    out::word(&mut *w, 1853169780u32, 4);
+    out::word(&mut *w, 1852270963u32, 4);
+    out::word(&mut *w, 1663067237u32, 4);
+    out::word(&mut *w, 544366952u32, 4);
+    out::word(&mut *w, 1918970154u32, 4);
+    out::word(&mut *w, 844854887u32, 4);
+    out::word(&mut *w, 706755421u32, 4);
+    out::word(&mut *w, 723532656u32, 4);
+    out::word(&mut *w, 539586603u32, 4);
+    out::word(&mut *w, 538970747u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1718165536u32, 4);
+    out::word(&mut *w, 1881810976u32, 4);
+    out::word(&mut *w, 874527776u32, 4);
+    out::word(&mut *w, 2088509496u32, 4);
+    out::word(&mut *w, 544221728u32, 4);
+    out::word(&mut *w, 926228542u32, 4);
+    out::word(&mut *w, 1701978153u32, 4);
+    out::word(&mut *w, 1852994932u32, 4);
+    out::word(&mut *w, 171651616u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1769172597u32, 4);
+    out::word(&mut *w, 1684368999u32, 4);
+    out::word(&mut *w, 1734960160u32, 4);
+    out::word(&mut *w, 1025537129u32, 4);
+    out::word(&mut *w, 544221728u32, 4);
+    out::word(&mut *w, 942940205u32, 4);
+    out::word(&mut *w, 538970683u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1718165536u32, 4);
+    out::word(&mut *w, 544090144u32, 4);
+    out::word(&mut *w, 1428693054u32, 4);
+    out::word(&mut *w, 911494729u32, 4);
+    out::word(&mut *w, 1095589684u32, 4);
+    out::word(&mut *w, 539828312u32, 4);
+    out::word(&mut *w, 1768384868u32, 4);
+    out::word(&mut *w, 790636916u32, 4);
+    out::word(&mut *w, 691024160u32, 4);
+    out::word(&mut *w, 1952805408u32, 4);
+    out::word(&mut *w, 544109173u32, 4);
+    out::word(&mut *w, 537541426u32, 4);
+    out::word(&mut *w, 538976288u32, 4);
+    out::word(&mut *w, 1847599136u32, 4);
+    out::word(&mut *w, 1847606560u32, 4);
+    out::word(&mut *w, 824191520u32, 4);
+    out::word(&mut *w, 539697200u32, 4);
+    out::word(&mut *w, 1768384868u32, 4);
+    out::word(&mut *w, 537541492u32, 4);
+    out::word(&mut *w, 2099257376u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1702192735u32, 4);
+    out::word(&mut *w, 540876908u32, 4);
+    out::word(&mut *w, 1914714990u32, 4);
+    out::word(&mut *w, 1920300133u32, 4);
+    out::word(&mut *w, 993009774u32, 4);
+    out::word(&mut *w, 1930067210u32, 4);
+    out::word(&mut *w, 1769234804u32, 4);
+    out::word(&mut *w, 1852383331u32, 4);
+    out::word(&mut *w, 1701734764u32, 4);
+    out::word(&mut *w, 1768912416u32, 4);
+    out::word(&mut *w, 1633886308u32, 4);
+    out::word(&mut *w, 1919967088u32, 4);
+    out::word(&mut *w, 1601465961u32, 4);
+    out::word(&mut *w, 674378601u32, 4);
+    out::word(&mut *w, 863268457u32, 4);
+    out::word(&mut *w, 544497458u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 2065705317u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1769107488u32, 4);
+    out::word(&mut *w, 677803118u32, 4);
+    out::word(&mut *w, 576486178u32, 4);
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 576484213u32, 4);
+    out::word(&mut *w, 1914854458u32, 4);
+    out::word(&mut *w, 1920300133u32, 4);
+    out::word(&mut *w, 1550083438u32, 4);
+    out::word(&mut *w, 576465954u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 975330405u32, 4);
+    out::word(&mut *w, 1344283173u32, 4);
+    out::word(&mut *w, 862210386u32, 4);
+    out::word(&mut *w, 740433970u32, 4);
+    out::word(&mut *w, 1936269916u32, 4);
+    out::word(&mut *w, 1684370803u32, 4);
+    out::word(&mut *w, 1530536540u32, 4);
+    out::word(&mut *w, 576466013u32, 4);
+    out::word(&mut *w, 1936617315u32, 4);
+    out::word(&mut *w, 1684368757u32, 4);
+    out::word(&mut *w, 1530536540u32, 4);
+    out::word(&mut *w, 576466013u32, 4);
+    out::word(&mut *w, 1634754915u32, 4);
+    out::word(&mut *w, 1768712546u32, 4);
+    out::word(&mut *w, 1936025972u32, 4);
+    out::word(&mut *w, 1852793695u32, 4);
+    out::word(&mut *w, 1701672307u32, 4);
+    out::word(&mut *w, 975330404u32, 4);
+    out::word(&mut *w, 1546411355u32, 4);
+    out::word(&mut *w, 1869112098u32, 4);
+    out::word(&mut *w, 1936024425u32, 4);
+    out::word(&mut *w, 1702065503u32, 4);
+    out::word(&mut *w, 975330404u32, 4);
+    out::word(&mut *w, 1851555120u32, 4);
+    out::word(&mut *w, 1981819938u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 2097822505u32, 4);
+    out::word(&mut *w, 1635021578u32, 4);
+    out::word(&mut *w, 543385972u32, 4);
+    out::word(&mut *w, 1768713833u32, 4);
+    out::word(&mut *w, 1981834606u32, 4);
+    out::word(&mut *w, 543451503u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1852404336u32, 4);
+    out::word(&mut *w, 1769299828u32, 4);
+    out::word(&mut *w, 1965585518u32, 4);
+    out::word(&mut *w, 913600105u32, 4);
+    out::word(&mut *w, 544497460u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 2065705317u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1769107488u32, 4);
+    out::word(&mut *w, 677803118u32, 4);
+    out::word(&mut *w, 576486178u32, 4);
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 576484213u32, 4);
+    out::word(&mut *w, 1914854458u32, 4);
+    out::word(&mut *w, 1920300133u32, 4);
+    out::word(&mut *w, 1550083438u32, 4);
+    out::word(&mut *w, 576465954u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 975330405u32, 4);
+    out::word(&mut *w, 1344283173u32, 4);
+    out::word(&mut *w, 913656146u32, 4);
+    out::word(&mut *w, 740433972u32, 4);
+    out::word(&mut *w, 1936269916u32, 4);
+    out::word(&mut *w, 1684370803u32, 4);
+    out::word(&mut *w, 1530536540u32, 4);
+    out::word(&mut *w, 576466013u32, 4);
+    out::word(&mut *w, 1936617315u32, 4);
+    out::word(&mut *w, 1684368757u32, 4);
+    out::word(&mut *w, 1530536540u32, 4);
+    out::word(&mut *w, 576466013u32, 4);
+    out::word(&mut *w, 1634754915u32, 4);
+    out::word(&mut *w, 1768712546u32, 4);
+    out::word(&mut *w, 1936025972u32, 4);
+    out::word(&mut *w, 1852793695u32, 4);
+    out::word(&mut *w, 1701672307u32, 4);
+    out::word(&mut *w, 975330404u32, 4);
+    out::word(&mut *w, 1546411355u32, 4);
+    out::word(&mut *w, 1869112098u32, 4);
+    out::word(&mut *w, 1936024425u32, 4);
+    out::word(&mut *w, 1702065503u32, 4);
+    out::word(&mut *w, 975330404u32, 4);
+    out::word(&mut *w, 1851555120u32, 4);
+    out::word(&mut *w, 1981819938u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 2097822505u32, 4);
+    out::word(&mut *w, 1635021578u32, 4);
+    out::word(&mut *w, 543385972u32, 4);
+    out::word(&mut *w, 1768713833u32, 4);
+    out::word(&mut *w, 1981834606u32, 4);
+    out::word(&mut *w, 543451503u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1852404336u32, 4);
+    out::word(&mut *w, 1868717940u32, 4);
+    out::word(&mut *w, 1646816367u32, 4);
+    out::word(&mut *w, 543977327u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 2065705317u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1769107488u32, 4);
+    out::word(&mut *w, 677803118u32, 4);
+    out::word(&mut *w, 576486178u32, 4);
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 576484213u32, 4);
+    out::word(&mut *w, 1914854458u32, 4);
+    out::word(&mut *w, 1920300133u32, 4);
+    out::word(&mut *w, 1550083438u32, 4);
+    out::word(&mut *w, 576465954u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 975330405u32, 4);
+    out::word(&mut *w, 1546416933u32, 4);
+    out::word(&mut *w, 1936943394u32, 4);
+    out::word(&mut *w, 1550083445u32, 4);
+    out::word(&mut *w, 1566259746u32, 4);
+    out::word(&mut *w, 1663196204u32, 4);
+    out::word(&mut *w, 1970499183u32, 4);
+    out::word(&mut *w, 1550083437u32, 4);
+    out::word(&mut *w, 1566259746u32, 4);
+    out::word(&mut *w, 1663196204u32, 4);
+    out::word(&mut *w, 1650552929u32, 4);
+    out::word(&mut *w, 1953066089u32, 4);
+    out::word(&mut *w, 1601398121u32, 4);
+    out::word(&mut *w, 1936617315u32, 4);
+    out::word(&mut *w, 1684368757u32, 4);
+    out::word(&mut *w, 1530536540u32, 4);
+    out::word(&mut *w, 576466013u32, 4);
+    out::word(&mut *w, 1768908899u32, 4);
+    out::word(&mut *w, 1601398115u32, 4);
+    out::word(&mut *w, 1684370293u32, 4);
+    out::word(&mut *w, 809116252u32, 4);
+    out::word(&mut *w, 577657981u32, 4);
+    out::word(&mut *w, 1635131436u32, 4);
+    out::word(&mut *w, 543520108u32, 4);
+    out::word(&mut *w, 1948393535u32, 4);
+    out::word(&mut *w, 577074546u32, 4);
+    out::word(&mut *w, 572537376u32, 4);
+    out::word(&mut *w, 1936482662u32, 4);
+    out::word(&mut *w, 992551525u32, 4);
+    out::word(&mut *w, 1930067210u32, 4);
+    out::word(&mut *w, 1769234804u32, 4);
+    out::word(&mut *w, 1852383331u32, 4);
+    out::word(&mut *w, 1701734764u32, 4);
+    out::word(&mut *w, 1768912416u32, 4);
+    out::word(&mut *w, 1633886308u32, 4);
+    out::word(&mut *w, 1919967088u32, 4);
+    out::word(&mut *w, 1601465961u32, 4);
+    out::word(&mut *w, 1684631414u32, 4);
+    out::word(&mut *w, 1768912424u32, 4);
+    out::word(&mut *w, 2065705316u32, 4);
+    out::word(&mut *w, 538976266u32, 4);
+    out::word(&mut *w, 1953853472u32, 4);
+    out::word(&mut *w, 2065836147u32, 4);
+    out::word(&mut *w, 1953702492u32, 4);
+    out::word(&mut *w, 1937077345u32, 4);
+    out::word(&mut *w, 1547313756u32, 4);
+    out::word(&mut *w, 1952805410u32, 4);
+    out::word(&mut *w, 1701737077u32, 4);
+    out::word(&mut *w, 740449380u32, 4);
+    out::word(&mut *w, 1635131996u32, 4);
+    out::word(&mut *w, 1550153068u32, 4);
+    out::word(&mut *w, 1970158114u32, 4);
+    out::word(&mut *w, 1546415212u32, 4);
+    out::word(&mut *w, 1936943394u32, 4);
+    out::word(&mut *w, 1550083445u32, 4);
+    out::word(&mut *w, 1566259746u32, 4);
+    out::word(&mut *w, 1663196204u32, 4);
+    out::word(&mut *w, 1970499183u32, 4);
+    out::word(&mut *w, 1550083437u32, 4);
+    out::word(&mut *w, 1566259746u32, 4);
+    out::word(&mut *w, 1663196204u32, 4);
+    out::word(&mut *w, 1650552929u32, 4);
+    out::word(&mut *w, 1953066089u32, 4);
+    out::word(&mut *w, 1601398121u32, 4);
+    out::word(&mut *w, 1936617315u32, 4);
+    out::word(&mut *w, 1684368757u32, 4);
+    out::word(&mut *w, 1530536540u32, 4);
+    out::word(&mut *w, 576466013u32, 4);
+    out::word(&mut *w, 1768908899u32, 4);
+    out::word(&mut *w, 1601398115u32, 4);
+    out::word(&mut *w, 1684370293u32, 4);
+    out::word(&mut *w, 809116252u32, 4);
+    out::word(&mut *w, 992551549u32, 4);
+    out::word(&mut *w, 687370u32, 3);
+}
+
+pub fn type_void(w: &mut out::Buffer) {
+    out::word(&mut *w, 1684631414u32, 4);
+}
+
+pub fn type_i32(w: &mut out::Buffer) {
+    out::word(&mut *w, 863268457u32, 4);
+    out::word(&mut *w, 7626546u32, 3);
+}
+
+pub fn type_bool(w: &mut out::Buffer) {
+    out::word(&mut *w, 1819242338u32, 4);
+}
+
+pub fn type_u8(w: &mut out::Buffer) {
+    out::word(&mut *w, 1953393013u32, 4);
+    out::word(&mut *w, 7626552u32, 3);
+}
+
+pub fn type_u32(w: &mut out::Buffer) {
+    out::word(&mut *w, 1953393013u32, 4);
+    out::word(&mut *w, 1952395827u32, 4);
+}
+
+pub fn type_usize(w: &mut out::Buffer) {
+    out::word(&mut *w, 1953393013u32, 4);
+    out::word(&mut *w, 1952396342u32, 4);
+}
+
+pub fn member_i32(w: &mut out::Buffer) {
+    out::word(&mut *w, 26926u32, 2);
+}
+
+pub fn member_bool(w: &mut out::Buffer) {
+    out::word(&mut *w, 25134u32, 2);
+}
+
+pub fn member_u8(w: &mut out::Buffer) {
+    out::word(&mut *w, 3700014u32, 3);
+}
+
+pub fn member_u32(w: &mut out::Buffer) {
+    out::word(&mut *w, 842233134u32, 4);
+}
+
+pub fn member_usize(w: &mut out::Buffer) {
+    out::word(&mut *w, 31278u32, 2);
+}
+
+pub fn source_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 1663066985u32, 4);
+    out::word(&mut *w, 1953721967u32, 4);
+    out::word(&mut *w, 1936618784u32, 4);
+    out::word(&mut *w, 1701734249u32, 4);
+    out::word(&mut *w, 1751326820u32, 4);
+    out::word(&mut *w, 1663070817u32, 4);
+    out::word(&mut *w, 1935634529u32, 4);
+    out::word(&mut *w, 1668445551u32, 4);
+    out::word(&mut *w, 1029528421u32, 4);
+    out::word(&mut *w, 123u32, 1);
+}
+
+pub fn source_end(w: &mut out::Buffer) {
+    out::word(&mut *w, 171670832u32, 4);
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 1663066985u32, 4);
+    out::word(&mut *w, 1953721967u32, 4);
+    out::word(&mut *w, 2053731104u32, 4);
+    out::word(&mut *w, 544497509u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1920298867u32, 4);
+    out::word(&mut *w, 1818191203u32, 4);
+    out::word(&mut *w, 1952935525u32, 4);
+    out::word(&mut *w, 15720u32, 2);
+}
+
+pub fn function_name(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 6254182u32, 3);
+}
+
+pub fn prototype_args(w: &mut out::Buffer) {
+    out::word(&mut *w, 1852793640u32, 4);
+    out::word(&mut *w, 1663071347u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 992553504u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn function_args(w: &mut out::Buffer) {
+    out::word(&mut *w, 1852793640u32, 4);
+    out::word(&mut *w, 1663071347u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 1633888800u32, 4);
+    out::word(&mut *w, 1918984048u32, 4);
+    out::word(&mut *w, 2066314087u32, 4);
+    out::word(&mut *w, 1885430538u32, 4);
+    out::word(&mut *w, 1634887263u32, 4);
+    out::word(&mut *w, 706766189u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1633893734u32, 4);
+    out::word(&mut *w, 1852137328u32, 4);
+    out::word(&mut *w, 678585716u32, 4);
+}
+
+pub fn function_enter_end(w: &mut out::Buffer) {
+    out::word(&mut *w, 1661614889u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 1633888800u32, 4);
+    out::word(&mut *w, 1031167856u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1983786342u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 671759219u32, 4);
+    out::word(&mut *w, 1684631414u32, 4);
+    out::word(&mut *w, 1885430569u32, 4);
+    out::word(&mut *w, 1735549279u32, 4);
+    out::word(&mut *w, 1982348147u32, 4);
+    out::word(&mut *w, 694446447u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 670582u32, 3);
+}
+
+pub fn slot_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 23414u32, 2);
+}
+
+pub fn parameter_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1936159329u32, 4);
+    out::word(&mut *w, 91u32, 1);
+}
+
+pub fn null_call(w: &mut out::Buffer) {
+    out::word(&mut *w, 1280658984u32, 4);
+    out::word(&mut *w, 10572u32, 2);
+}
+
+pub fn value_call(w: &mut out::Buffer) {
+    out::word(&mut *w, 1885430568u32, 4);
+    out::word(&mut *w, 2848351u32, 3);
+}
+
+pub fn step_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1885697139u32, 4);
+    out::word(&mut *w, 40u32, 1);
+}
+
+pub fn close_statement(w: &mut out::Buffer) {
+    out::word(&mut *w, 670505u32, 3);
+}
+
+pub fn unit_statement(w: &mut out::Buffer) {
+    out::word(&mut *w, 1768912424u32, 4);
+    out::word(&mut *w, 993012068u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn literal_i32(w: &mut out::Buffer) {
+    out::word(&mut *w, 861163081u32, 4);
+    out::word(&mut *w, 675503922u32, 4);
+}
+
+pub fn literal_u8(w: &mut out::Buffer) {
+    out::word(&mut *w, 1414416725u32, 4);
+    out::word(&mut *w, 675503928u32, 4);
+}
+
+pub fn literal_u32(w: &mut out::Buffer) {
+    out::word(&mut *w, 1414416725u32, 4);
+    out::word(&mut *w, 1130312243u32, 4);
+    out::word(&mut *w, 40u32, 1);
+}
+
+pub fn literal_usize(w: &mut out::Buffer) {
+    out::word(&mut *w, 1414416725u32, 4);
+    out::word(&mut *w, 1130312758u32, 4);
+    out::word(&mut *w, 40u32, 1);
+}
+
+pub fn limit_u8(w: &mut out::Buffer) {
+    out::word(&mut *w, 1414416725u32, 4);
+    out::word(&mut *w, 1130312758u32, 4);
+    out::word(&mut *w, 892678696u32, 4);
+    out::word(&mut *w, 41u32, 1);
+}
+
+pub fn limit_u32(w: &mut out::Buffer) {
+    out::word(&mut *w, 1414416725u32, 4);
+    out::word(&mut *w, 1130312758u32, 4);
+    out::word(&mut *w, 959591464u32, 4);
+    out::word(&mut *w, 926300468u32, 4);
+    out::word(&mut *w, 691353906u32, 4);
+}
+
+pub fn limit_usize(w: &mut out::Buffer) {
+    out::word(&mut *w, 1414416725u32, 4);
+    out::word(&mut *w, 1298084918u32, 4);
+    out::word(&mut *w, 22593u32, 2);
+}
+
+pub fn arith_i32(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 674378601u32, 4);
+}
+
+pub fn arith_unsigned(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1769172597u32, 4);
+    out::word(&mut *w, 1684368999u32, 4);
+    out::word(&mut *w, 40u32, 1);
+}
+
+pub fn boolean_true(w: &mut out::Buffer) {
+    out::word(&mut *w, 1702195828u32, 4);
+}
+
+pub fn boolean_false(w: &mut out::Buffer) {
+    out::word(&mut *w, 1936482662u32, 4);
+    out::word(&mut *w, 101u32, 1);
+}
+
+pub fn op_eq(w: &mut out::Buffer) {
+    out::word(&mut *w, 15677u32, 2);
+}
+
+pub fn op_ne(w: &mut out::Buffer) {
+    out::word(&mut *w, 15649u32, 2);
+}
+
+pub fn op_lt(w: &mut out::Buffer) {
+    out::word(&mut *w, 60u32, 1);
+}
+
+pub fn op_le(w: &mut out::Buffer) {
+    out::word(&mut *w, 15676u32, 2);
+}
+
+pub fn op_gt(w: &mut out::Buffer) {
+    out::word(&mut *w, 62u32, 1);
+}
+
+pub fn op_ge(w: &mut out::Buffer) {
+    out::word(&mut *w, 15678u32, 2);
+}
+
+pub fn op_and(w: &mut out::Buffer) {
+    out::word(&mut *w, 9766u32, 2);
+}
+
+pub fn op_or(w: &mut out::Buffer) {
+    out::word(&mut *w, 31868u32, 2);
+}
+
+pub fn guard_false(w: &mut out::Buffer) {
+    out::word(&mut *w, 556295785u32, 4);
+}
+
+pub fn guard_true(w: &mut out::Buffer) {
+    out::word(&mut *w, 2647657u32, 3);
+}
+
+pub fn guard_jump(w: &mut out::Buffer) {
+    out::word(&mut *w, 1869029417u32, 4);
+    out::word(&mut *w, 1663070068u32, 4);
+    out::word(&mut *w, 1818194017u32, 4);
+    out::word(&mut *w, 1818583649u32, 4);
+    out::word(&mut *w, 95u32, 1);
+}
+
+pub fn label_name(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1700946284u32, 4);
+    out::word(&mut *w, 24428u32, 2);
+}
+
+pub fn result_name(w: &mut out::Buffer) {
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1936028255u32, 4);
+    out::word(&mut *w, 1031040117u32, 4);
+}
+
+pub fn return_value(w: &mut out::Buffer) {
+    out::word(&mut *w, 1885430587u32, 4);
+    out::word(&mut *w, 1634036831u32, 4);
+    out::word(&mut *w, 1663591798u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 1701985065u32, 4);
+    out::word(&mut *w, 1852994932u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1936028255u32, 4);
+    out::word(&mut *w, 997485685u32, 4);
+    out::word(&mut *w, 2685u32, 2);
+}
+
+pub fn return_void(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1986094444u32, 4);
+    out::word(&mut *w, 1633888357u32, 4);
+    out::word(&mut *w, 694574960u32, 4);
+    out::word(&mut *w, 1952805435u32, 4);
+    out::word(&mut *w, 997094005u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn discard_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1768912424u32, 4);
+    out::word(&mut *w, 10596u32, 2);
+}
+
+pub fn main_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 544501353u32, 4);
+    out::word(&mut *w, 1852399981u32, 4);
+    out::word(&mut *w, 1953392936u32, 4);
+    out::word(&mut *w, 1735549216u32, 4);
+    out::word(&mut *w, 1751329891u32, 4);
+    out::word(&mut *w, 706769505u32, 4);
+    out::word(&mut *w, 1735549226u32, 4);
+    out::word(&mut *w, 1769679222u32, 4);
+    out::word(&mut *w, 1633888358u32, 4);
+    out::word(&mut *w, 1868783472u32, 4);
+    out::word(&mut *w, 1734960750u32, 4);
+    out::word(&mut *w, 677737077u32, 4);
+    out::word(&mut *w, 1667723873u32, 4);
+    out::word(&mut *w, 1735549228u32, 4);
+    out::word(&mut *w, 2066295158u32, 4);
+    out::word(&mut *w, 1953853542u32, 4);
+    out::word(&mut *w, 1965172851u32, 4);
+    out::word(&mut *w, 1701273971u32, 4);
+    out::word(&mut *w, 1919950906u32, 4);
+    out::word(&mut *w, 1634887535u32, 4);
+    out::word(&mut *w, 760946797u32, 4);
+    out::word(&mut *w, 1702192685u32, 4);
+    out::word(&mut *w, 1565401196u32, 4);
+    out::word(&mut *w, 740453980u32, 4);
+    out::word(&mut *w, 1701082227u32, 4);
+    out::word(&mut *w, 992572018u32, 4);
+    out::word(&mut *w, 1970562418u32, 4);
+    out::word(&mut *w, 840986226u32, 4);
+    out::word(&mut *w, 687419u32, 3);
+}
+
+pub fn print_i32(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1852404336u32, 4);
+    out::word(&mut *w, 862543732u32, 4);
+    out::word(&mut *w, 10290u32, 2);
+}
+
+pub fn print_bool(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1852404336u32, 4);
+    out::word(&mut *w, 1868717940u32, 4);
+    out::word(&mut *w, 2649199u32, 3);
+}
+
+pub fn print_uint(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1852404336u32, 4);
+    out::word(&mut *w, 1769299828u32, 4);
+    out::word(&mut *w, 673739886u32, 4);
+    out::word(&mut *w, 1953393013u32, 4);
+    out::word(&mut *w, 1952396342u32, 4);
+    out::word(&mut *w, 41u32, 1);
+}
+
+pub fn print_void(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1852404336u32, 4);
+    out::word(&mut *w, 1870028660u32, 4);
+    out::word(&mut *w, 690513001u32, 4);
+    out::word(&mut *w, 2619u32, 2);
+}
+
+pub fn main_end(w: &mut out::Buffer) {
+    out::word(&mut *w, 1970562418u32, 4);
+    out::word(&mut *w, 807431794u32, 4);
+    out::word(&mut *w, 175966779u32, 4);
+}
+
