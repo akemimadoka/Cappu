@@ -5,7 +5,8 @@
 | 场景 | 入口 | 检查名 |
 | --- | --- | --- |
 | main push、PR 创建 / 更新 / 重开 / 转为可审阅、手动核心检查 | [核心 workflow](../.github/workflows/verification.yml)：`python verify.py` | `Core verification (Ubuntu 24.04)` |
-| PR 转为 Ready for review | [全量 workflow](../.github/workflows/full-verification.yml)：`python verify.py --full` | `Full verification (Ubuntu 24.04)` |
+| PR 转为 Ready for review | [全量 workflow](../.github/workflows/full-verification.yml)：`python verify.py --full --changed-since <PR base>` | `Full verification (Ubuntu 24.04)` |
+| main push、手动运行 | 同一全量 workflow：`python verify.py --full`，不跳过任何门槛 | `Full verification (Ubuntu 24.04)` |
 
 ## 合入门槛
 
@@ -15,15 +16,23 @@
 
 main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main 保持最新，并对管理员同样生效。核心检查通过仅表示核心通过。工作流以 PR 事件验证测试合并提交；手动核心运行只用于排查，不用于替代 PR 合入检查。
 
-全量只监听 PR 的 `ready_for_review` 事件，任务名称固定且没有 job 级条件跳过。普通提交与标签事件均不会启动全量 workflow，也不会在必需检查名下产生跳过成功。新提交没有全量结果时保持不可合入；重新 ready 后对当前提交验证。若 PR 有冲突，先解决冲突再请求全量。[GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)说明了条件跳过与当前提交检查的限制。
+全量在 PR 上只监听 `ready_for_review` 事件，任务名称固定且没有 job 级条件跳过。PR 的普通提交与标签事件均不会启动全量 workflow，也不会在必需检查名下产生跳过成功。
+
+## 按改动范围跳过 Coq 门槛
+
+PR 的全量运行以事件中的 PR base 为基线，只在改动涉及 [触发路径](verification.md#按改动范围的全量) 时运行需要 Coq 的门槛：`formal/` 触发全部四项，`bootstrap/` 与 Cargo 清单触发两项 Rust → Coq 投影，验收机制本身（`verify.py`、`tools/`、`.github/`）的改动触发全部门槛。规划步骤先运行 `verify.py --plan`；没有需要 Coq 的门槛时，不恢复、不安装 Coq 工具链。
+
+summary 步骤以同一 base 调用 `ci_report.py --base`。它按报告记录的改动文件重新判定每一项跳过，并要求 base 一致，`complete_acceptance` 为 false、`affected_acceptance` 为 true。跳过受影响的门槛、缺 base 或 base 不符的报告都不能通过。summary 表格同时列出各门槛耗时。
+
+各 PR 单独通过不保证合在一起仍能通过，所以 main 的每次 push 都运行一次不跳过的全量作为兜底。main 上的运行按提交分组、互不取消。它不是合入门槛；失败时由相关车道尽快修复，并在 PR 中引用该运行。新提交没有全量结果时保持不可合入；重新 ready 后对当前提交验证。若 PR 有冲突，先解决冲突再请求全量。[GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)说明了条件跳过与当前提交检查的限制。
 
 曾实测按标签触发、动态命名过滤任务的方案：完整任务通过后，后续过滤运行仍使保护规则将全量判为 expected（API 合入被拒绝），因此当前方案直接在 workflow 事件层隔离请求，保留固定检查名。完整验收报告不替代 GitHub 合入门槛的实际验证。
 
 ## 工具与证据
 
-两个 workflow 使用 Ubuntu 24.04 x64、Python 3 和 Rust nightly-2026-11-20（含 rustfmt / Clippy）。核心无需安装 Coq 或 C 工具链，超时上限 10 分钟。全量使用 GCC、Coq 8.20.1 与 OCaml 4.14.2，超时上限 90 分钟，覆盖冷缓存工具安装。OPAMROOT 在 runner 临时目录，工具缓存失败时仍安装并检查版本。所有 Actions 均锁定发布 commit SHA。
+两个 workflow 使用 Ubuntu 24.04 x64、Python 3 和 Rust nightly-2026-11-20（含 rustfmt / Clippy）。核心无需安装 Coq 或 C 工具链，超时上限 10 分钟。全量使用 GCC，运行 Coq 门槛时另用 Coq 8.20.1 与 OCaml 4.14.2，超时上限 90 分钟，覆盖冷缓存工具安装。全量签出完整历史，以便计算与 PR base 的合并基。OPAMROOT 在 runner 临时目录，工具缓存失败时仍安装并检查版本。所有 Actions 均锁定发布 commit SHA。
 
-每次报告独立保存在 `build/verification/ci-run_id-attempt`，记录 profile、实际命令、工具版本、Git 提交和输入哈希。job summary 校验当前 Git SHA、干净工作区、精确门槛列表、全部 passed 以及 `complete_acceptance` 标志。缺报告、缺工具、超时、部分报告或失败均不能通过。两个 workflow 总是尝试上传证据，artifact 前缀区分 core / full，保留七天。
+每次报告独立保存在 `build/verification/ci-run_id-attempt`，记录 profile、实际命令、工具版本、Git 提交和输入哈希。job summary 校验当前 Git SHA、干净工作区、精确门槛列表、全部 passed（或经重新判定的 unaffected 跳过）以及 `complete_acceptance` / `affected_acceptance` 标志。缺报告、缺工具、超时、部分报告或失败均不能通过。两个 workflow 总是尝试上传证据，artifact 前缀区分 core / full，保留七天。
 
 核心与全量各有独立并发组。新核心运行不会取消准备合入的全量运行，标签事件不触发全量 workflow。产物与检查针对当次快照，不扩大 Coq 证明范围，也不代替其他目标平台的验收。
 
