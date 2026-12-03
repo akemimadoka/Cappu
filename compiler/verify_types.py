@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import sys
 import uuid
 
@@ -148,6 +149,20 @@ def validate(data, source, expected):
 
     for decl in tables["declarations"]:
         cover(decl["fields"], fs, covered_fields)
+    # Check every declaration, including fixtures with no relation hints.
+    identities = [data[f"id{i}"] for i in range(data["declarations"])]
+    shapes, structural_ids = {}, {}
+    for i, decl in enumerate(tables["declarations"]):
+        identity = identities[i]
+        if decl["kind"] == 2:
+            require(identities.count(identity) == 1, "nominal identity is shared by declarations")
+        else:
+            shape = tuple((token(f["name"]), f["type_id"], f["embedded"])
+                          for f in span(decl["fields"], fs))
+            require(shape not in shapes or shapes[shape] == identity, "same shape has distinct canonical identities")
+            require(identity not in structural_ids or structural_ids[identity] == shape, "different shapes share a canonical identity")
+            shapes[shape] = identity
+            structural_ids[identity] = shape
     for index, ty in enumerate(ts[7:], 7):
         require(ty["declaration"] < data["declarations"] and data[f"id{ty['declaration']}"] == index
                 and ty["fields"] == tables["declarations"][ty["declaration"]]["fields"], "wrong canonical owner")
@@ -206,8 +221,18 @@ def validate(data, source, expected):
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     require(type(data["schema"]) is int and data["schema"] == 1 and data["component"] == "aggregate-types", "wrong type manifest")
-    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in (*range(399, 424), 437, 515, 516)], "wrong type fixtures")
+    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in (*range(399, 424), 437, *range(515, 522))], "wrong type fixtures")
     original = protocol.decode(REFERENCES.read_text(encoding="utf-8"))["cases"]
+    require(set(data["references"]) == {"C322", "C335", "C336", "C337", "C340", "C342"}, "wrong layout reference set")
+    for case in original:
+        if case["id"] in data["references"]:
+            # The declaration query also describes dependencies (e.g. Empty),
+            # and preserves declaration order rather than ABI probe order.
+            shared = {t["name"]: {"type": t["name"], "size": t["size"], "align": t["alignment"],
+                       "fields": [{"name": f["name"], "offset": f["offset"]} for f in t["fields"]]}
+                      for t in data["references"][case["id"]]}
+            for layout in case["layouts"]:
+                require(protocol.exact(shared.get(layout["type"]), layout), "layout references drifted from frozen metadata")
     cases = [{**c, "expected": {"types": data["references"][c["id"]], "relations": []}} for c in original if c["id"] in data["references"]]
     require(len(cases) == 6, "missing original layout references")
     return cases + data["cases"]
@@ -279,6 +304,9 @@ def layout_probe(expected):
 
 
 def accept(recorder, compiler, cc, result):
+    if struct.calcsize("P") != 8:
+        from verify import Failure
+        raise Failure("unsupported_target", "aggregate layout acceptance requires a 64-bit host", incomplete=True)
     result.update(status="incomplete", scope="declarations-and-layout-only", function_bodies_checked=False,
                   aggregate_codegen_verified=False, cases=[])
     root = recorder.directory / "types"
