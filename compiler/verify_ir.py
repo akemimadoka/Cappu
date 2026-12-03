@@ -218,10 +218,19 @@ def validate(case,data):
         require(protocol.exact(dict(type=schema['type'],size=t['size'],align=t['alignment'],fields=observed),schema),'frozen IR layout differs')
     if case.get('plan') is not None:
         require([[s[k] for k in ('op','node','label')] for s in tables['steps']]==case['plan'],'hand-written instruction plan differs')
-    groups=[[] for _ in funcs];last=0;labels=set()
+    groups=[[] for _ in funcs];last=0;labels=set();evaluated=set();guarded=set()
     for s in tables['steps']:
         require(last<=s['function']<len(funcs) and 1<=s['op']<=12 and s['byte_offset']<len(source),'bad instruction identity')
         last=s['function'];groups[last].append(s)
+        # Nodes are source-expression identities in this lowering. A loop may
+        # revisit one Step dynamically, but may not contain a cloned evaluate.
+        # A logical guard defines its result before the optional op1 update.
+        if s['op'] in {1,11}:
+            require(s['node'] not in evaluated,'duplicate static evaluation')
+            evaluated.add(s['node'])
+        elif s['op'] in {2,3}:
+            require(s['node'] not in guarded,'duplicate static logical guard')
+            guarded.add(s['node'])
         if s['op']==4:require(s['label'] not in labels,'duplicate CFG label');labels.add(s['label'])
     require(labels==set(range(data['labels'])),'label table differs')
     tables['origins']=origins;tables['projection_nodes']=projection_nodes
@@ -422,6 +431,19 @@ def store_control(case,data):
     raise ValueError('store through another expression place was accepted')
 
 
+def duplicate_call_control(case,data):
+    at=next(i for i in range(data['steps']) if data['s'+str(i)]['op']==1 and
+            data['n'+str(data['s'+str(i)]['node'])]['kind']==4)
+    bad=copy.deepcopy(data)
+    for i in range(data['steps'],at,-1):bad['s'+str(i)]=copy.deepcopy(bad['s'+str(i-1)])
+    bad['steps']+=1
+    try:validate({**case,'plan':None},bad)
+    except ValueError as error:
+        require('duplicate static evaluation' in str(error),'duplicate call failed for an unrelated reason')
+        return 'duplicate-call-'+case['id']
+    raise ValueError('duplicated source call evaluation was accepted')
+
+
 def accept(recorder,compiler,cc,result):
     if struct.calcsize('P')!=8:
         from verify import Failure
@@ -447,6 +469,7 @@ def accept(recorder,compiler,cc,result):
                 tables=validate(case,value['data']['Some']);row['replay']=replay(case,tables)
                 if mode=='native' and case['id']=='C321':result['negative_controls']=negative_controls(case,value['data']['Some'])
                 if mode=='native' and case['id']=='C330':result['negative_controls'].append(store_control(case,value['data']['Some']))
+                if mode=='native' and case['id'] in {'C323','C326'}:result['negative_controls'].append(duplicate_call_control(case,value['data']['Some']))
             observed.append(decoded)
         require(protocol.exact(*observed),'VM/native checked IR differ');row.update(status='passed',output_sha256=digest(folder/'native.json'))
     boundary=root/'owner-boundary';boundary.mkdir();(boundary/'main.cappu').write_text('import compiler::ir as ir;import compiler::typed as typed;fn bad(p:typed::ResolvedTypes){let _=ir::lower(p);}fn main(){}',encoding='utf-8',newline='\n')
