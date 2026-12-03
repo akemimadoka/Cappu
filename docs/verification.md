@@ -34,6 +34,7 @@ python verify.py --profile full  # 等价写法
 | `f0-origins` | [表达式来源](compiler/f0-codegen.md) | 全部来源字节、原始执行结果及 Trap 位置；实际 Cappu 查询与用户程序分别进行解释器 / 独立本机对照 |
 | `f0-c11` | [Cappu 标量 C11 后端](compiler/f0-codegen.md) | VM / 本机 Cappu 生成器输出相同 C，实际编译并独立运行用户程序，对照固定 N01–N03 及种子解释器；前端失败不写文件，I/O、燃料和字节缓冲失败另核对 |
 | `f0-control` | [控制流 IR 与 C11](compiler/f0-control-flow.md) | 固定局部类型、分支 / 回边 / 返回路径，独立 IR 数据流与重放；双端 Cappu 生成相同 C，实际用户二进制、种子裁决及静态 / 整数 / 资源分类对照 |
+| `f0-aggregate-c11` | [普通聚合 C11 后端](compiler/f0-aggregate-layout.md#检查后聚合-ir-到-c11) | 157 项固定聚合、标量与控制流场景；双端 Cappu 生成相同 C，真实 O2 编译及空 PATH 用户程序执行；明确区分静态拒绝、E4010、E4004 与 C561 的种子不支持；入口 / I/O / 对象上限及 owner 负控制 |
 | `coq-projection` | [Coq 源码投影对照](bootstrap/coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap/call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
 | `coq-aggregate` | [聚合调用签名](formal/aggregate-signatures.md) | 独立固定的前端 / 范围 / 签名结构与布尔预期；实际生成 Coq 的有效 / 拒绝命题及 coqchk 闭合审计；不构成函数体模拟 |
 | `coq-core` | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
@@ -52,6 +53,8 @@ python verify.py --profile full  # 等价写法
 `python verify.py --full --changed-since <base>` 取与 `<base>` 合并基之后的提交改动、未提交改动和未跟踪文件。改动集合关闭重命名识别，移出某目录的文件同时记录旧路径。当改动集合非空且全部属于纯文档白名单（`docs/**/*.md`、`README.md`、`AGENTS.md`、`LICENSE` 及非 `tools/` / `.github/` 下的顶层 `*/README.md`）时，跳过全部需要 Rust / C / Coq 外部工具的门槛，仅运行无工具依赖的门槛（`verifier-core`、`docs-check` 与 `compiler-tests`）；其余情况下上述 Coq 门槛只在有路径匹配时运行，非 Coq 门槛照常全部运行。改动 `verify.py`、`tools/` 或 `.github/` 等验收机制本身时，所有门槛都运行；git 无法给出改动集合时也全部运行。今后若新增读取 Markdown 文档内容的门槛，须保持无外部工具依赖或显式声明不适用纯文档跳过。`docs-check` 同时扫描已跟踪与未跟踪（未被忽略）的 Markdown 文件，校验行内链接（含 `<...>` 目标）、引用式链接定义 `[id]: target`、ATX 标题锚点及禁止链接 `build/`（不含 HTML `<a id>` 锚点）。
 
 未运行的门槛在报告中记为 `skipped`，`kind` 为 `unaffected`，不需要相应工具。报告 `scope` 记录 base、改动文件和跳过的门槛，并逐门槛记录 `seconds`。按范围的运行即使全部通过，`complete_acceptance` 仍为 false，另记 `affected_acceptance: true`。PR 的全量 CI 采用这一模式（见 [GitHub CI](ci.md)）；本地宣称全量通过仍运行不带 `--changed-since` 的 `--full`。`--plan` 只打印将运行和跳过的门槛及所需工具，不执行验收。
+
+`f0-aggregate-c11` 与其他原生门槛一样只进入 Full，依赖 release 与 C 编译器；不按路径跳过，不增加日常核心检查的工具需求。报告的 `f0_aggregate_c11_manifests` 分别记录聚合、IR、新后端、标量及控制流清单哈希。
 
 固定预期不从解释器或生成二进制反向推导。bootstrap 的两个清单及 F0 各组件清单（`compiler/fixtures/<component>.json`）分别保留 SHA-256，跨 bootstrap 清单用例名称必须唯一，跨 F0 组件清单的 `C` 编号也必须全局唯一。M1 的 fixtures_integrated 表示列出的用例进入门槛，不表示全部 M1 语言范围完成。清单内每份源码、最终编译器、生成 C 和二进制均有 SHA-256；报告另保留工具路径 / 版本、实际命令、Git 基线与工作区状态，以及运行开始时的仓库文件哈希。已记录输入在运行中被修改会使总结果转为未完成。报告描述当次输入，不自动成为后续提交的通过证据。
 

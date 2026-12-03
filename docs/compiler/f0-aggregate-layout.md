@@ -292,3 +292,5 @@ python compiler/verify_aggregate_c11.py --cappu build/stage0/release/cappu.exe
 专项 a4a-c11-accepted 的 157 项通过（95 返回、43 E4010、17 静态拒绝、2 个限定 fuel 的 E4004），140 个生成的用户 C11 程序实际以 O2 编译并在空 PATH 下执行；其中 C561 保留种子范围差异。入口 / I/O / 对象大小上限和三个 owner 的 check/build 边界通过。780 条命令、427 个输入、439 项源码 / C / 二进制哈希及日志复核，报告 SHA-256 为 0451f29622e83b2abab15fba4f559e184a32f12e072ae43a17db036cf3e3431c。a4a-c11-accepted-core 的五项核心 / 66 项 Python 控制通过，SHA-256 为 58e765ed306040b82236ce77ed9118c59512551663879076a6e7dea22c8d8e42。之后只补本证据段；未运行 Full / Coq，非作者复审及统一门槛注册仍待完成。
 
 初次扩展验收暴露了测试端的几项预期错误：低 fuel 场景曾被当作普通返回、无符号参数取负曾误预期为运行时操作、一个超出 F0 词法范围的数字后缀、两个 Trap 的位置曾指到运算符而非表达式起点，以及缺少 main 的诊断位置误写为 None。均按既有规则修正了新测试 / 测试调度；原 44 项聚合语义预期和生产前端 / IR 未改。所有失败报告保留，未把它们计为通过。
+
+统一注册表现增加 Full-only 的 f0-aggregate-c11，依赖 release / C 编译器、不设置路径跳过；核心仍为原五门槛。实际通过注册表运行的 a4a-c11-registered 包含 release 与157项原生专项，782 条命令、427输入及五份独立清单哈希核对，报告 SHA-256 为 315aa2c5e22d7119db2ae166aaa43def9a8d03c5fcc58d0008fe5bf4bb88a8ef；a4a-c11-registry-core 的核心通过，验证器控制43项、编译器控制66项，SHA-256 为 0181db4b05bbe5231214dcda39f0e2312dcaf12e7b5ad5e2bce799014ff027b0。两者都是部分检查，不是 Full；输入、日志与实际产物已核对，之后只补本段。C车道复审仍待完成。
