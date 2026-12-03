@@ -1266,16 +1266,19 @@ impl Parser {
             }
         }
         let mut chain = 0;
+        // A parenthesized comparison reaches here as a primary operand.
+        let mut left_bare = false;
         loop {
             let op = match self.token().text.as_str() {
                 "||" => (BinaryOp::Or, 1),
                 "&&" => (BinaryOp::And, 3),
+                // §4.1: comparison and equality share one non-associative level.
                 "==" => (BinaryOp::Eq, 5),
                 "!=" => (BinaryOp::Ne, 5),
-                "<" => (BinaryOp::Lt, 7),
-                "<=" => (BinaryOp::Le, 7),
-                ">" => (BinaryOp::Gt, 7),
-                ">=" => (BinaryOp::Ge, 7),
+                "<" => (BinaryOp::Lt, 5),
+                "<=" => (BinaryOp::Le, 5),
+                ">" => (BinaryOp::Gt, 5),
+                ">=" => (BinaryOp::Ge, 5),
                 "+" => (BinaryOp::Add, 9),
                 "-" => (BinaryOp::Sub, 9),
                 "*" => (BinaryOp::Mul, 11),
@@ -1303,8 +1306,28 @@ impl Parser {
                     "shifts are not implemented",
                 ));
             }
+            let operator = self.token().span;
             self.at += 1;
             let right = self.expr_bp(op.1 + 1)?;
+            let comparison = matches!(
+                op.0,
+                BinaryOp::Eq
+                    | BinaryOp::Ne
+                    | BinaryOp::Lt
+                    | BinaryOp::Le
+                    | BinaryOp::Gt
+                    | BinaryOp::Ge
+            );
+            // The right operand is parsed above this level, so a second
+            // comparison can only reach this loop with a comparison as `left`.
+            if comparison && left_bare {
+                return Err(Diagnostic::error(
+                    "E0001",
+                    operator,
+                    "comparison and equality operators do not chain; add parentheses",
+                ));
+            }
+            left_bare = comparison;
             left = Expr {
                 kind: ExprKind::Binary {
                     op: op.0,
