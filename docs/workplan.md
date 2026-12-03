@@ -55,7 +55,7 @@
 | A1 | **已实现并通过专项，待重基、复审及全量合入（PR #31）**：从显式 IR 生成函数、临时值、短路和整数 Trap；实际编译运行，对照固定 N01–N03。见 [B03 说明](compiler/f0-codegen.md) | A0（基于 PR #6） | L |
 | A2 | 前端扩展 M1 控制流子集：`let`、赋值、`if` / `else`、`while`，延伸到解析与 B01。**已实现，待车道 A 复审**（Claude，#21，`claude/A2-control-flow-frontend`） | S1 | M |
 | A3 | **Codex 已实现，正在验收（PR #33）**：局部固定类型、分支 / 循环 IR、路径和返回分析、C11 输出及 [54 个冻结场景](compiler/f0-control-flow.md) | A1（PR #31）、A2（PR #25，已合入 main） | L |
-| A4 | B04 资源与聚合，拆成三个 PR：**Codex 的 A4a 已冻结 [36 项场景](compiler/f0-aggregate-layout.md)并接通聚合解析；绑定、IR、布局及后端待接通（PR #36）**；A4b 为线性资源、摘要、部分移动与清理计划；A4c 为 Option / 显式变体 | A3（基于 PR #33）；M1 冻结子集 ✓ | XL |
+| A4 | B04 资源与聚合，拆成三个 PR：**Codex 的 A4a 已冻结 [36 项场景](compiler/f0-aggregate-layout.md)，接通聚合解析及声明类型 / 布局查询；函数语义、IR 及后端待接通（PR #36）**；A4b 为线性资源、摘要、部分移动与清理计划；A4c 为 Option / 显式变体 | A3（基于 PR #33）；M1 冻结子集 ✓ | XL |
 | A5 | B05 多文件接口与构建驱动 | A1、J1、J2 | L |
 | A6 | B06 综合验收 N01–N07，F0 里程碑 | A4、A5、B6 | M |
 
