@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "component": "aggregate-c11",
+  "cases": [
+    {
+      "id": "C563",
+      "name": "unsigned-variable-zero-stays-invalid",
+      "source": "fn neg(x:u32)->u32{return -x;}fn main()->u32{return neg(0);}",
+      "expected": {
+        "status": "rejected",
+        "code": "E2005"
+      },
+      "diagnostic": {
+        "phase": 2,
+        "code": 1,
+        "byte_offset": 26
+      }
+    },
+    {
+      "id": "C564",
+      "name": "unsigned-variable-nonzero-stays-invalid",
+      "source": "fn neg(x:u32)->u32{return -x;}fn main()->u32{return neg(1);}",
+      "expected": {
+        "status": "rejected",
+        "code": "E2005"
+      },
+      "diagnostic": {
+        "phase": 2,
+        "code": 1,
+        "byte_offset": 26
+      }
+    },
+    {
+      "id": "C565",
+      "name": "usize-variable-negation-stays-invalid",
+      "source": "fn neg(x:usize)->usize{return -x;}fn main()->usize{return neg(4294967296);}",
+      "expected": {
+        "status": "rejected",
+        "code": "E2005"
+      },
+      "diagnostic": {
+        "phase": 2,
+        "code": 1,
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C566",
+      "name": "nominal-result-and-zero-fields",
+      "source": "struct E{unit:void}class C{tag:u8,e:E,flag:bool}fn main()->C{return C{flag:true,e:E{unit:()},tag:7};}",
+      "expected": {
+        "status": "returned",
+        "value": {
+          "tag": 7,
+          "e": {
+            "unit": null
+          },
+          "flag": true
+        }
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C567",
+      "name": "constructor-unselected-field-traps",
+      "source": "struct P{x:i32,y:i32}fn bad()->i32{return 1/0;}fn main()->i32{return P{x:7,y:bad()}.x;}",
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 42
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C568",
+      "name": "projection-reads-current-root",
+      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};let old=p.x;p=P{x:5};return p.x*10+old;}",
+      "expected": {
+        "status": "returned",
+        "value": 51
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C569",
+      "name": "zero-storage-parameter-and-return",
+      "source": "struct E{unit:void}struct O{e:E}fn pass(v:O)->O{return v;}fn main()->O{return pass(O{e:E{unit:()}});}",
+      "expected": {
+        "status": "returned",
+        "value": {
+          "e": {
+            "unit": null
+          }
+        }
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C570",
+      "name": "zero-field-store-keeps-rhs",
+      "source": "struct P{x:void}fn bad(){let _=1/0;}fn main(){let mut p=P{x:()};p.x=bad();}",
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 31
+      },
+      "diagnostic": null
+    }
+  ]
+}
