@@ -5,6 +5,13 @@ mean incomplete verification. Core checks never count as full acceptance.
 Each run uses a new artifact directory; previously built files cannot pass it.
 All acceptance gates are registered in GATES; adding a new gate requires adding
 one entry there.
+
+A full run may be scoped with --changed-since BASE. Gates that declare `paths`
+then run only when a file changed since BASE matches them (or the acceptance
+machinery in ALWAYS_AFFECTED changed); the others are reported as skipped with
+kind "unaffected". Such a run is never complete acceptance: it sets
+`affected_acceptance` instead, and CI re-derives every skip from the recorded
+changed files.
 """
 import argparse
 from dataclasses import dataclass
@@ -30,6 +37,10 @@ MANIFEST = ROOT / "bootstrap" / "acceptance.json"
 M1_MANIFEST = ROOT / "bootstrap" / "m1-cases.json"
 VALID_LANES = ("a", "b", "c")
 KNOWN_TOOLS = ("cargo", "rustc", "coqc", "coqchk", "cc")
+# A change to the acceptance machinery itself re-runs every gate.
+ALWAYS_AFFECTED = ("verify.py", "tools/", ".github/")
+# Stage 0 sources and fixtures that the Rust-to-Coq bridges consume.
+STAGE0_PATHS = ("bootstrap/", "Cargo.toml", "Cargo.lock")
 
 
 class Failure(Exception):
@@ -174,10 +185,25 @@ class Gate:
     tools: tuple[str, ...] = ()
     description: str = ""
     core: bool = False
+    # Empty: the gate always runs. Otherwise a scoped full run skips it unless
+    # a changed path matches ("dir/" matches by prefix, anything else exactly).
+    paths: tuple[str, ...] = ()
+
+
+def path_matches(path, patterns):
+    return any(path.startswith(pattern) if pattern.endswith("/") else path == pattern
+               for pattern in patterns)
+
+
+def affected(gate, changed):
+    """Whether `gate` must run when `changed` (None means unknown) files changed."""
+    if changed is None or not gate.paths:
+        return True
+    return any(path_matches(path, gate.paths + ALWAYS_AFFECTED) for path in changed)
 
 
 def _command_gate(name, command, *, dependencies=(), lanes=(), tools=(),
-                  kind="gate_failure", on_pass=None, description="", core=False):
+                  kind="gate_failure", on_pass=None, description="", core=False, paths=()):
     def run(ctx):
         resolved = command(ctx) if callable(command) else command
         ctx.recorder.run(resolved, kind=kind)
@@ -185,7 +211,8 @@ def _command_gate(name, command, *, dependencies=(), lanes=(), tools=(),
             on_pass(ctx)
 
     return Gate(name=name, run=run, dependencies=tuple(dependencies),
-                lanes=tuple(lanes), tools=tuple(tools), description=description, core=core)
+                lanes=tuple(lanes), tools=tuple(tools), description=description, core=core,
+                paths=tuple(paths))
 
 
 def _f0_gate(name, module_name, report_key, *, fixture_component=None,
@@ -228,6 +255,7 @@ GATES = (
         [sys.executable, "-m", "unittest", "discover", "-s", "tools/tests"],
         lanes=("c",),
         tools=("coqc", "coqchk"),
+        paths=("formal/",),
         description="Acceptance driver failure-path and Coq assumption audit tests",
     ),
     _command_gate(
@@ -317,11 +345,13 @@ GATES = (
         lanes=("c",),
         tools=("coqc", "coqchk"),
         kind="proof_failure",
+        paths=("formal/", *STAGE0_PATHS),
         description="Rust-to-Coq P1 projection and R06 direct-call proof bridge",
     ),
     Gate(
         name="coq-aggregate", run=_run_aggregate_projection,
         dependencies=("release",), lanes=("c",), tools=("coqc", "coqchk"),
+        paths=("formal/", *STAGE0_PATHS),
         description="Raw aggregate signature structure and decision oracles, generated Coq and closed audit",
     ),
     _command_gate(
@@ -330,6 +360,7 @@ GATES = (
         lanes=("c",),
         tools=("coqc", "coqchk"),
         kind="proof_failure",
+        paths=("formal/",),
         description="Full ResourceCore Coq proofs and closed-context coqchk audit",
     ),
 )
@@ -339,6 +370,7 @@ def validate_registry(gates=GATES):
     if not gates:
         raise Failure("registry_error", "gate registry must not be empty")
     seen = set()
+    scoped = {}
     for gate in gates:
         if not re.fullmatch(r"[a-z][a-z0-9-]*", gate.name) or gate.name in seen:
             raise Failure("registry_error", f"invalid or duplicate gate name: {gate.name}")
@@ -346,6 +378,14 @@ def validate_registry(gates=GATES):
         if unknown_deps:
             raise Failure("registry_error",
                           f"gate {gate.name} depends on unknown or later gates: {unknown_deps}")
+        scoped_deps = [dep for dep in gate.dependencies if scoped[dep]]
+        if scoped_deps:
+            raise Failure("registry_error",
+                          f"gate {gate.name} depends on path-scoped gates: {scoped_deps}")
+        bad_paths = [path for path in gate.paths
+                     if not path or path.startswith("/") or "\\" in path or ".." in path.split("/")]
+        if bad_paths:
+            raise Failure("registry_error", f"gate {gate.name} has invalid paths: {bad_paths}")
         unknown_lanes = [lane for lane in gate.lanes if lane not in VALID_LANES]
         if unknown_lanes:
             raise Failure("registry_error", f"gate {gate.name} has unknown lanes: {unknown_lanes}")
@@ -353,6 +393,7 @@ def validate_registry(gates=GATES):
         if unknown_tools:
             raise Failure("registry_error", f"gate {gate.name} has unknown tools: {unknown_tools}")
         seen.add(gate.name)
+        scoped[gate.name] = bool(gate.paths)
     return gates
 
 
@@ -410,18 +451,50 @@ def format_gates(gates=GATES):
         lanes = ",".join(lane.upper() for lane in gate.lanes) or "-"
         deps = ",".join(gate.dependencies) or "-"
         profile = "core/full" if gate.core else "full"
-        lines.append(f"{index:2d}. {gate.name:<16} profile={profile:<9} lanes={lanes:<7} deps={deps:<10} {gate.description}")
+        scope = f" [runs when changed: {', '.join(gate.paths)}]" if gate.paths else ""
+        lines.append(f"{index:2d}. {gate.name:<16} profile={profile:<9} lanes={lanes:<7} deps={deps:<10} {gate.description}{scope}")
     return "\n".join(lines)
 
 
 def overall(stages):
     if any(stage["status"] == "failed" for stage in stages):
         return "failed"
-    return "passed" if stages and all(stage["status"] == "passed" for stage in stages) else "incomplete"
+    ran = [stage for stage in stages if stage["status"] != "skipped"]
+    return "passed" if ran and all(stage["status"] == "passed" for stage in ran) else "incomplete"
+
+
+def _git_paths(*args):
+    result = subprocess.run(["git", *args], cwd=ROOT, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=60)
+    if result.returncode != 0:
+        raise OSError(result.stderr.decode("utf-8", errors="replace").strip()
+                      or f"git {' '.join(args)} exited {result.returncode}")
+    return {path for path in result.stdout.decode("utf-8").split("\0") if path}
+
+
+def changed_since(base):
+    """Files changed from the merge base with `base`, plus uncommitted and untracked files.
+
+    Returns (paths, error). On any git failure the paths are None, which makes
+    every gate run: an unknown change set never skips a gate.
+    """
+    try:
+        changed = (_git_paths("diff", "--name-only", "-z", f"{base}...HEAD")
+                   | _git_paths("diff", "--name-only", "-z", "HEAD")
+                   | _git_paths("ls-files", "--others", "--exclude-standard", "-z"))
+    except (OSError, subprocess.SubprocessError) as error:
+        return None, str(error)
+    return sorted(changed), None
+
+
+def plan(gates, changed):
+    """Split `gates` into (run, skipped) for the given change set."""
+    run = [gate for gate in gates if affected(gate, changed)]
+    return run, [gate for gate in gates if gate not in run]
 
 
 def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, selection=None,
-              profile=None):
+              profile=None, scope=None):
     recorder = Recorder(directory, timeout)
     cc = os.environ.get("CC", "gcc" if os.name == "nt" else "cc")
     report = {"schema": 1, "started_utc": datetime.now(timezone.utc).isoformat(),
@@ -430,6 +503,8 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
               "stages": [], "commands": recorder.commands,
               "profile": profile or ("full" if complete_acceptance else "scoped"),
               "complete_acceptance": False}
+    if scope is not None:
+        report["scope"] = scope
     if not complete_acceptance:
         report["mode"] = "quick"
         report["complete_acceptance"] = False
@@ -437,7 +512,11 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
             report["selection"] = selection
     try:
         selected = list(validate_registry(gates))
-        tools = required_tools(selected, cc)
+        changed = scope["changed"] if scope is not None else None
+        to_run, skipped = plan(selected, changed)
+        if scope is not None:
+            scope["skipped"] = [gate.name for gate in skipped]
+        tools = required_tools(to_run, cc)
         missing = [tool for tool in tools if shutil.which(tool) is None]
         if missing:
             raise Failure("tool_missing", f"missing tools: {missing}", incomplete=True)
@@ -462,10 +541,15 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
         for gate in selected:
             item = {"name": gate.name, "status": "incomplete"}
             report["stages"].append(item)
+            if gate in skipped:
+                item.update(status="skipped", kind="unaffected")
+                print(f"{gate.name}: skipped (no matching change)", flush=True)
+                continue
             if not set(gate.dependencies) <= passed:
                 item.update(kind="dependency_not_passed", error=str(gate.dependencies))
                 continue
             print(f"Checking {gate.name}", flush=True)
+            started = time.monotonic()
             try:
                 gate.run(context)
                 item["status"] = "passed"
@@ -476,7 +560,8 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
             except (OSError, ValueError, KeyError, TypeError) as error:
                 kind = error.kind if isinstance(getattr(error, "kind", None), str) else "verification_error"
                 item.update(status="failed", kind=kind, error=str(error))
-            print(f"{gate.name}: {item['status']}", flush=True)
+            item["seconds"] = round(time.monotonic() - started, 3)
+            print(f"{gate.name}: {item['status']} ({item['seconds']:.0f}s)", flush=True)
         report["status"] = overall(report["stages"])
         changed = [name for name, before in report.get("inputs", {}).items()
                    if not (ROOT / name).is_file() or digest(ROOT / name) != before]
@@ -486,19 +571,31 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
         report.update(status="incomplete" if error.incomplete else "failed",
                       kind=error.kind, error=str(error))
     finally:
-        report["complete_acceptance"] = (
-            complete_acceptance and report["profile"] == "full" and report["status"] == "passed"
-            and [stage["name"] for stage in report["stages"]] == [gate.name for gate in GATES]
-        )
+        every_gate = (complete_acceptance and report["profile"] == "full"
+                      and report["status"] == "passed"
+                      and [stage["name"] for stage in report["stages"]] == [gate.name for gate in GATES])
+        any_skipped = any(stage["status"] == "skipped" for stage in report["stages"])
+        report["complete_acceptance"] = every_gate and not any_skipped
+        if scope is not None:
+            report["affected_acceptance"] = every_gate
         report["finished_utc"] = datetime.now(timezone.utc).isoformat()
         (recorder.directory / "report.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
 
 
-def verify(directory, timeout=600, *, profile="core"):
+def make_scope(base):
+    changed, error = changed_since(base)
+    scope = {"base": base, "changed": changed}
+    if error is not None:
+        scope["error"] = error
+    return scope
+
+
+def verify(directory, timeout=600, *, profile="core", base=None):
+    scope = make_scope(base) if base is not None else None
     return run_gates(directory, timeout=timeout, gates=profile_gates(profile),
-                     complete_acceptance=profile == "full", profile=profile)
+                     complete_acceptance=profile == "full", profile=profile, scope=scope)
 
 
 def main(argv=None):
@@ -510,15 +607,31 @@ def main(argv=None):
     profiles.add_argument("--profile", choices=("core", "full"), default="core")
     profiles.add_argument("--full", dest="profile", action="store_const", const="full",
                           help="run every acceptance gate (required before merging a PR)")
+    parser.add_argument("--changed-since", metavar="BASE",
+                        help="with --full, skip path-scoped gates that no change since BASE affects")
+    parser.add_argument("--plan", action="store_true",
+                        help="print the gates and tools the selected run needs as JSON, and exit")
     args = parser.parse_args(argv)
     if args.list:
         print(format_gates())
+        return 0
+    if args.changed_since is not None and args.profile != "full":
+        parser.error("--changed-since requires --full")
+    if args.plan:
+        gates = profile_gates(args.profile)
+        scope = make_scope(args.changed_since) if args.changed_since is not None else None
+        to_run, skipped = plan(gates, scope["changed"] if scope else None)
+        print(json.dumps({"profile": args.profile, "scope": scope,
+                          "run": [gate.name for gate in to_run],
+                          "skipped": [gate.name for gate in skipped],
+                          "tools": required_tools(to_run, "cc")}, indent=2))
         return 0
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     directory = args.output or ROOT / "build/verification" / uuid.uuid4().hex
     try:
-        report = verify(directory.resolve(), args.timeout, profile=args.profile)
+        report = verify(directory.resolve(), args.timeout, profile=args.profile,
+                        base=args.changed_since)
     except (OSError, ValueError) as error:
         print(f"verification[incomplete]: {error}", file=sys.stderr)
         return 2

@@ -36,6 +36,19 @@ python verify.py --profile full  # 等价写法
 
 发布构建失败时不执行依赖它的原生、F0 组件和源码投影验收，旧二进制不能替代这次构建的证据。其余独立门槛继续运行并分别记录。
 
+## 按改动范围的全量
+
+需要 Coq 的四个门槛声明了触发路径（`--list` 显示为 `runs when changed`）：
+
+| 门槛 | 触发路径 |
+| --- | --- |
+| `verifier-tests`、`coq-core` | `formal/` |
+| `coq-projection`、`coq-aggregate` | `formal/`、`bootstrap/`、`Cargo.toml`、`Cargo.lock`（两者从 stage 0 源码与清单生成 Coq，改 Rust 也可能使其失败） |
+
+`python verify.py --full --changed-since <base>` 取与 `<base>` 合并基之后的提交改动、未提交改动和未跟踪文件。上述门槛只在有路径匹配时运行，其余门槛照常全部运行。改动 `verify.py`、`tools/` 或 `.github/` 等验收机制本身时，所有门槛都运行；git 无法给出改动集合时也全部运行。
+
+未运行的门槛在报告中记为 `skipped`，`kind` 为 `unaffected`，不需要相应工具。报告 `scope` 记录 base、改动文件和跳过的门槛，并逐门槛记录 `seconds`。按范围的运行即使全部通过，`complete_acceptance` 仍为 false，另记 `affected_acceptance: true`。PR 的全量 CI 采用这一模式（见 [GitHub CI](ci.md)）；本地宣称全量通过仍运行不带 `--changed-since` 的 `--full`。`--plan` 只打印将运行和跳过的门槛及所需工具，不执行验收。
+
 固定预期不从解释器或生成二进制反向推导。bootstrap 的两个清单及 F0 各组件清单（`compiler/fixtures/<component>.json`）分别保留 SHA-256，跨 bootstrap 清单用例名称必须唯一，跨 F0 组件清单的 `C` 编号也必须全局唯一。M1 的 fixtures_integrated 表示列出的用例进入门槛，不表示全部 M1 语言范围完成。清单内每份源码、最终编译器、生成 C 和二进制均有 SHA-256；报告另保留工具路径 / 版本、实际命令、Git 基线与工作区状态，以及运行开始时的仓库文件哈希。已记录输入在运行中被修改会使总结果转为未完成。报告描述当次输入，不自动成为后续提交的通过证据。
 
 ## 各车道快速检查
@@ -57,6 +70,7 @@ python tools/quick_check.py --list            # 查看全部注册门槛
 - 退出 0 / passed：所选 profile 的全部阶段通过。报告显式记录 `profile: core/full/scoped`；核心和专项报告始终 `complete_acceptance: false`，只有全量全部通过才为 true。CI 同时核对 profile、Git 提交、工作区及完整门槛列表，拒绝以核心或残缺报告替代全量。
 - 退出 1 / failed：有已执行门槛失败；按阶段和 kind 查看日志，例如 decision_mismatch、profile_mismatch、proof_failure、outcome_mismatch。
 - 退出 2 / incomplete：缺工具、超时、输入变化、无法启动完整验收或证据目录不可用。未执行的依赖阶段也标记 incomplete。
+- skipped / unaffected：仅出现在 `--changed-since` 运行中，表示该门槛的触发路径没有改动。它不是通过；CI 按报告记录的改动文件重新判定每一项跳过。
 - 清单中预期的源码拒绝或 E0002 不支持不是验收失败；实际裁决偏离固定预期才失败。
 
 单项开发仍可运行原有 cargo / formal 命令。需要宣称全量通过时，使用本入口并保留报告；不得以子项通过代替完整结果。该入口提供回归证据，不扩大 [源码、目标定理和后端的证明范围](bootstrap/coq-projection.md)。
