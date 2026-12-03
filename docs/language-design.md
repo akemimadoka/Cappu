@@ -159,7 +159,7 @@ pub fn release(ticket: Ticket ~Live) {
 
 **条件 Copy 声明。** 名义类在类体内用 `copy` 或 `copy where T: Copy && U: Copy` 声明 Copy，每个类最多一条。条件只能是该类已绑定类型参数的 `Copy` 合取，与 §2.3.1 的条件析构一样不引入额外参数、具体实参特化或重载。声明在定义处检查一次：保留类参数原有的约束，再把条件中的参数加强为 Copy；其余参数按原约束保持不透明。在此前提下每个字段都须按本条可复制，因此 `class B<T: Copy> { v: T, copy }` 无需再写条件，而无约束的 `class B<T> { v: T, copy }` 不成立。带自定义析构器的类不能声明 Copy。实例只有在类型实参满足全部条件时才可复制，其余实例照常移动。没有声明的类不因字段可复制而获得 Copy（§2.4）。
 
-Copy 是接口的一部分：公开类须写 `pub copy`。复制整值不授予私有字段的读写权，副本的标签与活跃成员随值一起复制，因此照常满足有限标签关系。标准库的 Option / Either / Result 分别声明 `pub copy where T: Copy`、`pub copy where L: Copy && R: Copy` 与 `pub copy where T: Copy && E: Copy`，这就是 §2.6 所说库变体的条件 Copy 实现。
+Copy 是接口的一部分：公开类须写 `pub copy`，非公开类写 `copy` 或 `pub copy` 效果相同。复制整值不授予私有字段的读写权，副本的标签与活跃成员随值一起复制，因此照常满足有限标签关系。标准库的 Option / Either / Result 分别声明 `pub copy where T: Copy`、`pub copy where L: Copy && R: Copy` 与 `pub copy where T: Copy && E: Copy`，这就是 §2.6 所说库变体的条件 Copy 实现。
 
 ```rust
 pub class Option<T> {
