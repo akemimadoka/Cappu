@@ -91,9 +91,9 @@ class ScalarReferenceControls(unittest.TestCase):
         changed = copy.deepcopy(original)
         next(c for c in changed['cases'] if c['group'] == 'N02')['expected']['diagnostic']['code'] = 0
         variants.append(changed)
-        active = copy.deepcopy(original)
-        active['implementation_status'] = 'active'
-        variants.append(active)
+        retired = copy.deepcopy(original)
+        retired['implementation_status'] = 'retired'
+        variants.append(retired)
         with tempfile.TemporaryDirectory() as directory:
             p = Path(directory) / 'cases.json'
             for manifest in variants:

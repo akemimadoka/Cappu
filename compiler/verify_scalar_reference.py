@@ -32,9 +32,9 @@ def decode(output):
 
 def fixtures():
     data = decode(FIXTURES.read_text(encoding="utf-8"))
-    if (data.get("schema") != 1 or data.get("component") != "scalar-backend"
-            or data.get("implementation_status") != "planned"):
-        raise ReferenceFailure("manifest_error", "expected planned B03 manifest for seed-only preflight")
+    if (type(data.get("schema")) is not int or data["schema"] != 1 or data.get("component") != "scalar-backend"
+            or data.get("implementation_status") not in {"planned", "active"}):
+        raise ReferenceFailure("manifest_error", "invalid frozen B03 manifest for seed-only preflight")
     cases = data["cases"]
     if [c["id"] for c in cases] != [f"C{i}" for i in range(169, 254)]:
         raise ReferenceFailure("manifest_error", "missing or duplicate frozen B03 case")
