@@ -445,6 +445,22 @@ impl Context {
             if let Some(patterns) = declaration.and_then(|decl| decl.patterns.as_ref()) {
                 patterns.resolve(invariant.as_mut(), &fields, destructor.is_some())?;
             }
+            // A class is Copy only through its own declaration, and only for
+            // type arguments that meet the declared conditions (§2.3).
+            let copyable = fields.iter().all(|f| f.ty.copyable())
+                && match &nominal {
+                    None => true,
+                    Some(n) => {
+                        destructor.is_none()
+                            && declaration
+                                .and_then(|d| d.copy.as_ref())
+                                .is_some_and(|copy| {
+                                    copy.conditions
+                                        .iter()
+                                        .all(|&index| n.args[index].copyable())
+                                })
+                    }
+                };
             let record = Arc::new(RecordTy {
                 is_union,
                 invariant,
@@ -453,7 +469,7 @@ impl Context {
                 nominal: nominal.clone(),
                 id: self.canonical.len(),
                 name: name.into(),
-                copyable: nominal.is_none() && fields.iter().all(|f| f.ty.copyable()),
+                copyable,
                 droppable,
                 has_linear: fields.iter().any(|f| f.ty.has_linear()),
                 fields,
@@ -522,6 +538,16 @@ pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
         ..Context::default()
     }));
     program.records = context.clone();
+    // Refined Copy witnesses take identities above every parameter the
+    // parser assigned, so they never alias an existing witness.
+    let mut next_witness = program
+        .types
+        .iter()
+        .flat_map(|d| &d.generics)
+        .chain(program.functions.iter().flat_map(|f| &f.generics))
+        .map(|p| p.id + 1)
+        .max()
+        .unwrap_or(0);
     let mut names = BTreeMap::new();
     for declaration in program.types.iter().filter(|d| data_declaration(d)) {
         crate::generics::validate_parameters(&declaration.generics)?;
@@ -536,11 +562,63 @@ pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
                 .unwrap()
                 .instantiate(&declaration.name, &arguments, declaration.span)?;
         if declaration.generics.is_empty() {
-            names.insert(declaration.name.clone(), record);
+            names.insert(declaration.name.clone(), record.clone());
+        }
+        if let Some(copy) = &declaration.copy {
+            check_copy_declaration(declaration, copy, &record, &context, &mut next_witness)?;
         }
     }
     Ok(Aliases { names, context })
 }
+/// Checks a class's Copy declaration once, at definition: under its declared
+/// conditions every field must be Copy for every admissible type argument.
+/// Each condition refines its parameter to a Copy witness with a fresh
+/// identity, so the refined instance never aliases the unrefined one.
+fn check_copy_declaration(
+    declaration: &TypeDecl,
+    copy: &CopyDecl,
+    unrefined: &RecordTy,
+    context: &SharedContext,
+    next_witness: &mut usize,
+) -> Result<(), Diagnostic> {
+    let record = if copy.conditions.is_empty() {
+        None
+    } else {
+        let arguments: Vec<_> = declaration
+            .generics
+            .iter()
+            .enumerate()
+            .map(|(index, p)| {
+                let mut p = p.clone();
+                if copy.conditions.contains(&index) {
+                    p.bound = Bound::Copy;
+                    p.id = *next_witness;
+                    *next_witness += 1;
+                }
+                Ty::Record(crate::generics::parameter(&p))
+            })
+            .collect();
+        Some(
+            context
+                .lock()
+                .unwrap()
+                .instantiate(&declaration.name, &arguments, copy.span)?,
+        )
+    };
+    let record = record.as_deref().unwrap_or(unrefined);
+    if let Some(field) = record.fields.iter().find(|f| !f.ty.copyable()) {
+        return Err(Diagnostic::error(
+            "E2017",
+            copy.span,
+            format!(
+                "class '{}' cannot be Copy: field '{}' of type {} is not Copy under the declared conditions",
+                declaration.name, field.name, field.ty
+            ),
+        ));
+    }
+    Ok(())
+}
+
 pub fn expand(ty: &mut Ty, aliases: &Aliases, span: Span) -> Result<(), Diagnostic> {
     aliases
         .context

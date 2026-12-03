@@ -8,6 +8,7 @@ pub class Result<T, E> {
         || (self.tag == 1 && active(self.payload.err))
     )
     pub match { Ok: ok, Err: err }
+    pub copy where T: Copy && E: Copy
 }
 
 pub fn ok<T, E>(value: T) -> Result<T, E>

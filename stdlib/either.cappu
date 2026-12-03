@@ -8,6 +8,7 @@ pub class Either<L, R> {
         || (self.tag == 1 && active(self.payload.right))
     )
     pub match { Left: left, Right: right }
+    pub copy where L: Copy && R: Copy
 }
 
 pub fn left<L, R>(value: L) -> Either<L, R>
