@@ -110,6 +110,7 @@ class ScopedFullTests(unittest.TestCase):
         for name in ["coq-projection", "coq-aggregate"]:
             self.assertTrue(verify.affected(self.gate(name), ["bootstrap/src/check.rs"]))
             self.assertTrue(verify.affected(self.gate(name), ["Cargo.lock"]))
+            self.assertTrue(verify.affected(self.gate(name), [".cargo/config.toml"]))
         self.assertFalse(verify.affected(self.gate("coq-core"), ["bootstrap/src/check.rs"]))
 
     def test_affected_paths(self):
@@ -165,7 +166,8 @@ class ScopedFullTests(unittest.TestCase):
         self.assertEqual(report["status"], "incomplete")
 
     def test_changed_since_combines_branch_worktree_and_untracked(self):
-        answers = {"diff --name-only -z base...HEAD": {"a"}, "diff --name-only -z HEAD": {"b"},
+        answers = {"diff --no-renames --name-only -z base...HEAD": {"a"},
+                   "diff --no-renames --name-only -z HEAD": {"b"},
                    "ls-files --others --exclude-standard -z": {"c", "a"}}
         with patch("verify._git_paths", side_effect=lambda *args: answers[" ".join(args)]):
             self.assertEqual(verify.changed_since("base"), (["a", "b", "c"], None))
@@ -187,7 +189,8 @@ class ScopedFullTests(unittest.TestCase):
         skipped = {"verifier-tests", "coq-projection", "coq-aggregate", "coq-core"}
         return {"schema": 1, "status": "passed", "profile": "full", "revision": "tested-sha",
                 "worktree": [], "complete_acceptance": False, "affected_acceptance": True,
-                "scope": {"base": "base-sha", "changed": list(changed), "skipped": sorted(skipped)},
+                "scope": {"base": "base-sha", "changed": list(changed),
+                          "skipped": [g.name for g in verify.GATES if g.name in skipped]},
                 "stages": [{"name": g.name, "status": "skipped", "kind": "unaffected"}
                            if g.name in skipped else {"name": g.name, "status": "passed"}
                            for g in verify.profile_gates("full")]}
@@ -199,7 +202,10 @@ class ScopedFullTests(unittest.TestCase):
         self.assertFalse(ci_report.validate(report, "full", "tested-sha", "other-sha"))
         for change in [{"complete_acceptance": True}, {"affected_acceptance": None},
                        {"scope": None}, {"scope": {"base": "base-sha", "changed": None}},
-                       {"scope": {"base": "base-sha", "changed": [None]}}]:
+                       {"scope": {"base": "base-sha", "changed": [None]}},
+                       {"scope": {**report["scope"], "skipped": ["coq-core"]}},
+                       {"scope": {**report["scope"], "skipped": []}},
+                       {"scope": {**report["scope"], "error": "bad revision"}}]:
             with self.subTest(change=change):
                 self.assertFalse(ci_report.validate({**report, **change}, "full", "tested-sha", "base-sha"))
         for changed in [["formal/coq/theories/Core.v"], ["bootstrap/src/check.rs"], ["verify.py"]]:

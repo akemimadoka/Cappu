@@ -20,7 +20,7 @@ main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main �
 
 ## 按改动范围跳过 Coq 门槛
 
-PR 的全量运行以事件中的 PR base 为基线，只在改动涉及 [触发路径](verification.md#按改动范围的全量) 时运行需要 Coq 的门槛：`formal/` 触发全部四项，`bootstrap/` 与 Cargo 清单触发两项 Rust → Coq 投影，验收机制本身（`verify.py`、`tools/`、`.github/`）的改动触发全部门槛。规划步骤先运行 `verify.py --plan`；没有需要 Coq 的门槛时，不恢复、不安装 Coq 工具链。
+PR 的全量运行以事件中的 PR base 为基线，只在改动涉及 [触发路径](verification.md#按改动范围的全量) 时运行需要 Coq 的门槛：`formal/` 触发全部四项，`bootstrap/`、Cargo 清单与 `.cargo/` 触发两项 Rust → Coq 投影，验收机制本身（`verify.py`、`tools/`、`.github/`）的改动触发全部门槛。规划步骤先运行 `verify.py --plan`；没有需要 Coq 的门槛时，不恢复、不安装 Coq 工具链。
 
 summary 步骤以同一 base 调用 `ci_report.py --base`。它按报告记录的改动文件重新判定每一项跳过，并要求 base 一致，`complete_acceptance` 为 false、`affected_acceptance` 为 true。跳过受影响的门槛、缺 base 或 base 不符的报告都不能通过。summary 表格同时列出各门槛耗时。
 

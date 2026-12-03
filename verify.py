@@ -40,7 +40,7 @@ KNOWN_TOOLS = ("cargo", "rustc", "coqc", "coqchk", "cc")
 # A change to the acceptance machinery itself re-runs every gate.
 ALWAYS_AFFECTED = ("verify.py", "tools/", ".github/")
 # Stage 0 sources and fixtures that the Rust-to-Coq bridges consume.
-STAGE0_PATHS = ("bootstrap/", "Cargo.toml", "Cargo.lock")
+STAGE0_PATHS = ("bootstrap/", "Cargo.toml", "Cargo.lock", ".cargo/")
 
 
 class Failure(Exception):
@@ -476,11 +476,12 @@ def changed_since(base):
     """Files changed from the merge base with `base`, plus uncommitted and untracked files.
 
     Returns (paths, error). On any git failure the paths are None, which makes
-    every gate run: an unknown change set never skips a gate.
+    every gate run: an unknown change set never skips a gate. Rename detection
+    is off, so a file moved out of a scoped directory still reports its old path.
     """
     try:
-        changed = (_git_paths("diff", "--name-only", "-z", f"{base}...HEAD")
-                   | _git_paths("diff", "--name-only", "-z", "HEAD")
+        changed = (_git_paths("diff", "--no-renames", "--name-only", "-z", f"{base}...HEAD")
+                   | _git_paths("diff", "--no-renames", "--name-only", "-z", "HEAD")
                    | _git_paths("ls-files", "--others", "--exclude-standard", "-z"))
     except (OSError, subprocess.SubprocessError) as error:
         return None, str(error)

@@ -41,7 +41,9 @@ def validate(report, profile, revision, base=None):
     if not skipped:
         return report.get("complete_acceptance") is True
     scope = report.get("scope")
-    if not isinstance(scope, dict) or base is None or scope.get("base") != base:
+    if (not isinstance(scope, dict) or base is None or scope.get("base") != base
+            or "error" in scope
+            or scope.get("skipped") != [stage["name"] for stage in skipped]):
         return False
     changed = scope.get("changed")
     if (report.get("complete_acceptance") is not False
