@@ -538,6 +538,16 @@ pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
         ..Context::default()
     }));
     program.records = context.clone();
+    // Refined Copy witnesses take identities above every parameter the
+    // parser assigned, so they never alias an existing witness.
+    let mut next_witness = program
+        .types
+        .iter()
+        .flat_map(|d| &d.generics)
+        .chain(program.functions.iter().flat_map(|f| &f.generics))
+        .map(|p| p.id + 1)
+        .max()
+        .unwrap_or(0);
     let mut names = BTreeMap::new();
     for declaration in program.types.iter().filter(|d| data_declaration(d)) {
         crate::generics::validate_parameters(&declaration.generics)?;
@@ -555,7 +565,7 @@ pub fn aliases(program: &mut Program) -> Result<Aliases, Diagnostic> {
             names.insert(declaration.name.clone(), record.clone());
         }
         if let Some(copy) = &declaration.copy {
-            check_copy_declaration(declaration, copy, &record, &context)?;
+            check_copy_declaration(declaration, copy, &record, &context, &mut next_witness)?;
         }
     }
     Ok(Aliases { names, context })
@@ -569,6 +579,7 @@ fn check_copy_declaration(
     copy: &CopyDecl,
     unrefined: &RecordTy,
     context: &SharedContext,
+    next_witness: &mut usize,
 ) -> Result<(), Diagnostic> {
     let record = if copy.conditions.is_empty() {
         None
@@ -581,7 +592,8 @@ fn check_copy_declaration(
                 let mut p = p.clone();
                 if copy.conditions.contains(&index) {
                     p.bound = Bound::Copy;
-                    p.id += COPY_WITNESS_BASE;
+                    p.id = *next_witness;
+                    *next_witness += 1;
                 }
                 Ty::Record(crate::generics::parameter(&p))
             })
@@ -606,9 +618,6 @@ fn check_copy_declaration(
     }
     Ok(())
 }
-
-/// Parameter identities at or above this base are refined Copy witnesses.
-const COPY_WITNESS_BASE: usize = 1 << 40;
 
 pub fn expand(ty: &mut Ty, aliases: &Aliases, span: Span) -> Result<(), Diagnostic> {
     aliases

@@ -151,6 +151,15 @@ fn copy_declarations_are_checked_at_definition() {
             "class B { priv v: u32, copy, drop(&mut self) { return; } }",
             "destructor",
         ),
+        ("class E { drop(&mut self) { return; } copy }", "destructor"),
+        (
+            "class B<T> { priv v: T, copy where T: Copy, drop(&mut self) where T: Copy { return; } }",
+            "destructor",
+        ),
+        ("class B<T: allow drop> { priv v: T, copy }", "field 'v'"),
+        ("class B<T: allow drop> { priv v: Vec<T>, copy where T: Copy }", "field 'v'"),
+        ("class B<T> { priv v: Owned<T>, copy where T: Copy }", "field 'v'"),
+        ("class B<T> { priv v: HeapSlot<T>, copy where T: Copy }", "field 'v'"),
     ] {
         let message = rejects(
             &format!("{declaration}\n{main}"),
@@ -329,5 +338,78 @@ fn need<T: Copy>() {}
 fn main() -> u32 { need::<Empty>(); return 0; }",
     ] {
         rejects(source, Category::Unsupported, "E0002");
+    }
+}
+
+/// Review of #37 (lane C): nested and forward-declared conditional Copy
+/// classes, copies through a shared reference, and Copy vector elements.
+#[test]
+fn nested_classes_references_and_vector_elements_copy() {
+    let result = parity(
+        &opt(
+            "class Outer<T> { priv inner: Inner<T>, priv extra: u32, copy where T: Copy }
+class Inner<T> { priv value: Opt<T>, copy where T: Copy }
+fn outer(v: u32) -> Outer<u32> {
+    return Outer::<u32> { inner: Inner::<u32> { value: some::<u32>(v) }, extra: 1 };
+}
+fn read(o: Outer<u32>) -> u32 { return peek(&o.inner.value) + o.extra; }
+fn main() -> u32 {
+    let o = outer(6);
+    let p = o;
+    let a = some::<u32>(3);
+    let r = &a;
+    let copied = *r;
+    let mut items = vec_new::<Opt<u32>>();
+    match vec_try_push(&mut items, a) { Some(_) => { return 0; }, None => {} }
+    match vec_try_push(&mut items, none::<u32>()) { Some(_) => { return 0; }, None => {} }
+    vec_set_copy(&mut items, 1, copied);
+    let first = vec_get_copy(&items, 0);
+    let second = vec_get_copy(&items, 1);
+    return read(o) * 1000 + read(p) * 100 + get(first) * 10 + get(second);
+}",
+        ),
+        "conditional copy nested",
+    );
+    assert!(result.contains("\"value\":7733"), "{result}");
+}
+
+#[test]
+fn linear_and_partially_copy_arguments_still_move() {
+    rejects(
+        &opt("linear concept Live {}
+class Ticket {}
+fn main() -> u32 {
+    let a = none::<Ticket +Live>();
+    let b = a;
+    let c = a;
+    return 0;
+}"),
+        Category::InvalidProgram,
+        "E3001",
+    );
+    for (ty, value) in [
+        ("result::Result<u32, Item>", "result::ok::<u32, Item>(1)"),
+        ("either::Either<Item, u32>", "either::right::<Item, u32>(1)"),
+    ] {
+        let (_, run) = project(
+            "conditional copy partial",
+            &format!(
+                "import std::either as either;
+import std::result as result;
+class Item {{ number: u32 }}
+fn main() -> u32 {{
+    let a: {ty} = {value};
+    let b = a;
+    let c = a;
+    return 0;
+}}
+"
+            ),
+        );
+        assert!(!run.status.success(), "{ty}: {run:?}");
+        assert!(
+            String::from_utf8_lossy(&run.stderr).contains("E3001"),
+            "{ty}: {run:?}"
+        );
     }
 }
