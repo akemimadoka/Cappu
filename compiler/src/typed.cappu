@@ -1,4 +1,5 @@
 import root::bind as bind;
+import root::type_domain as domain;
 import root::parser as parser;
 import root::source as text;
 import std::result as result;
@@ -7,7 +8,7 @@ import std::result as result;
 // call target=6, local read=7.
 // Binary operators: + - * / % == != < <= > >= && || are 1..13.
 pub struct Node {
-    kind: u8, type_id: u8, operator: u8, index: usize, scope: usize,
+    kind: u8, type_id: usize, operator: u8, index: usize, scope: usize,
     left: usize, right: usize, arguments: parser::Range, start: usize, end: usize
 }
 // Steps: evaluate=1, guard-and=2, guard-or=3, label=4,
@@ -15,16 +16,16 @@ pub struct Node {
 // branch-false=9, jump=10. Store uses label as its local identity.
 pub struct Step { op: u8, node: usize, function: usize, label: usize, byte_offset: usize }
 // Locals are distinct declaration identities; shadowing never aliases storage.
-pub struct Local { statement: usize, function: usize, type_id: u8 }
+pub struct Local { statement: usize, function: usize, type_id: usize }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { code: u8, at: usize }
-struct Anchor { node: usize, mask: u8, code: u8, at: usize }
+struct Anchor { node: usize, candidates: domain::Domain, code: u8, at: usize }
 struct Edge { left: usize, right: usize, at: usize }
 struct Work { kind: u8, index: usize, label: usize, at: usize }
 struct LocalUse { node: usize, next: usize, at: usize }
 class Data { nodes: Vec<Node>, steps: Vec<Step>, locals: Vec<Local>, labels: usize }
 class Context {
-    data: Data, masks: Vec<u8>, parents: Vec<usize>, ranks: Vec<u8>,
+    data: Data, domains: Vec<domain::Domain>, parents: Vec<usize>, ranks: Vec<u8>,
     names: Vec<usize>, targets: Vec<bool>,
     anchors: Vec<Anchor>, edges: Vec<Edge>, work: Vec<Work>,
     local_map: Vec<usize>, target_map: Vec<usize>, heads: Vec<usize>, uses: Vec<LocalUse>, local_order: Vec<usize>,
@@ -37,29 +38,6 @@ fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
 }
 fn fail(c: &mut Context, code: u8, at: usize) -> bool {
     c.error = Failure { code: code, at: at }; return false;
-}
-fn bit(id: u8) -> u8 {
-    let mut value = 1u8; let mut i = 0u8;
-    while i < id { value = value * 2; i = i + 1; }
-    return value;
-}
-fn meet(a: u8, b: u8) -> u8 {
-    let mut value = 0u8; let mut weight = 1u8;
-    while weight <= 64 {
-        if (a / weight) % 2 == 1 && (b / weight) % 2 == 1 { value = value + weight; }
-        weight = weight * 2;
-    }
-    return value;
-}
-fn singleton(mask: u8) -> bool {
-    let mut weight = 1u8;
-    while weight <= 64 { if mask == weight { return true; } weight = weight * 2; }
-    return false;
-}
-fn type_of(mask: u8) -> u8 {
-    let mut value = mask; let mut id = 0u8;
-    while value > 1 { value = value / 2; id = id + 1; }
-    return id;
 }
 fn index_names(c: &mut Context, program: &bind::Program) -> bool {
     let missing = bind::binding_count(program);
@@ -101,8 +79,8 @@ fn operator(program: &bind::Program, start: usize, end: usize) -> u8 {
     }
     return 0;
 }
-fn anchor(c: &mut Context, node: usize, mask: u8, code: u8, at: usize) -> bool {
-    if !push(&mut c.anchors, Anchor { node: node, mask: mask, code: code, at: at }) { return fail(c, 7, at); }
+fn anchor(c: &mut Context, node: usize, candidates: domain::Domain, code: u8, at: usize) -> bool {
+    if !push(&mut c.anchors, Anchor { node: node, candidates: candidates, code: code, at: at }) { return fail(c, 7, at); }
     return true;
 }
 fn edge(c: &mut Context, left: usize, right: usize, at: usize) -> bool {
@@ -117,7 +95,7 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
         kind: raw.kind, type_id: 0, operator: 0, index: 0, scope: 0,
         left: raw.left, right: raw.right, arguments: raw.arguments, start: start, end: end
     };
-    let mut mask = 58u8;
+    let mut candidates = domain::scalars(58);
     if raw.kind == 2 {
         match name(&*c, program, index) {
             Some(binding) => {
@@ -125,16 +103,16 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
                 if binding.kind == 1 {
                     let f = bind::function(program, binding.function);
                     let parameter = bind::parameter(program, f.parameters.start + binding.index);
-                    mask = bit(parameter.type_id);
+                    candidates = domain::exact(parameter.type_id);
                 } else if binding.kind == 2 {
                     if !vec_get_copy(&c.targets, index) { return fail(c, 6, start); }
-                    node.kind = 6; mask = 64;
+                    node.kind = 6; candidates = domain::exact(6);
                 } else if binding.kind == 4 {
                     let local = vec_get_copy(&c.local_map, binding.index);
                     if local == 0 { return fail(c, 9, start); }
-                    node.kind = 7; node.index = local - 1; mask = 63;
+                    node.kind = 7; node.index = local - 1; candidates = domain::any();
                     if !local_use(&mut *c, node.index, index, start) { return false; }
-                } else { node.kind = 5; mask = 4; }
+                } else { node.kind = 5; candidates = domain::exact(2); }
             },
             None => { return fail(c, 9, start); },
         }
@@ -144,22 +122,22 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
         if node.operator <= 5 {
             if !edge(&mut *c, index, raw.left, start) || !edge(&mut *c, index, raw.right, start) { return false; }
         } else if node.operator <= 11 {
-            mask = 4;
+            candidates = domain::exact(2);
             let mut allowed = 58u8;
             if node.operator == 6 || node.operator == 7 { allowed = 62; }
-            if !anchor(&mut *c, raw.left, allowed, 1, start)
-                || !anchor(&mut *c, raw.right, allowed, 1, start)
+            if !anchor(&mut *c, raw.left, domain::scalars(allowed), 1, start)
+                || !anchor(&mut *c, raw.right, domain::scalars(allowed), 1, start)
                 || !edge(&mut *c, raw.left, raw.right, start) { return false; }
         } else {
-            mask = 4;
-            if !anchor(&mut *c, raw.left, 4, 1, start) || !anchor(&mut *c, raw.right, 4, 1, start) { return false; }
+            candidates = domain::exact(2);
+            if !anchor(&mut *c, raw.left, domain::exact(2), 1, start) || !anchor(&mut *c, raw.right, domain::exact(2), 1, start) { return false; }
         }
     } else if raw.kind == 4 {
         match name(&*c, program, raw.left) {
             Some(binding) => {
                 node.index = binding.index;
                 let f = bind::function(program, binding.index);
-                mask = bit(f.result_type);
+                candidates = domain::exact(f.result_type);
                 if raw.arguments.count != f.parameters.count { return fail(c, 2, start); }
                 let mut i = 0usize;
                 while i < f.parameters.count {
@@ -168,14 +146,14 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
                     let item = bind::expression_at(program, argument);
                     let mut at = start;
                     match item.token { Some(token) => { at = token.start; }, None => {}, }
-                    if !anchor(&mut *c, argument, bit(parameter.type_id), 8, at) { return false; }
+                    if !anchor(&mut *c, argument, domain::exact(parameter.type_id), 8, at) { return false; }
                     i = i + 1;
                 }
             },
             None => { return fail(c, 9, start); },
         }
     }
-    if !push(&mut c.data.nodes, node) || !push(&mut c.masks, mask)
+    if !push(&mut c.data.nodes, node) || !push(&mut c.domains, candidates)
         || !push(&mut c.parents, index) || !push(&mut c.ranks, 0) { return fail(c, 7, start); }
     return true;
 }
@@ -226,7 +204,7 @@ fn constraints(c: &mut Context, program: &bind::Program, function: usize) -> boo
                         match s.item { Some(block) => { if !work(&mut *c, 1, block, 0, 0) { return false; } }, None => {}, }
                     } else if s.kind == 1 {
                         match s.item {
-                            Some(value) => { if !anchor(&mut *c, value, bit(f.result_type), 4, s.byte_offset) { return false; } },
+                            Some(value) => { if !anchor(&mut *c, value, domain::exact(f.result_type), 4, s.byte_offset) { return false; } },
                             None => { if f.result_type != 0 { return fail(c, 4, s.byte_offset); } },
                         }
                     } else if s.kind == 4 || s.kind == 5 {
@@ -242,13 +220,13 @@ fn constraints(c: &mut Context, program: &bind::Program, function: usize) -> boo
                                 Some(ty) => {
                                     let mut at = s.byte_offset;
                                     match s.type_name { Some(token) => { at = token.start; }, None => {}, }
-                                    if !anchor(&mut *c, value, bit(ty), 11, at) { return false; }
+                                    if !anchor(&mut *c, value, domain::exact(ty), 11, at) { return false; }
                                 }, None => {},
                             } }, None => { return fail(c, 9, s.byte_offset); },
                         }
                     } else if s.kind == 7 || s.kind == 8 {
                         match s.item {
-                            Some(value) => { if !anchor(&mut *c, value, 4, 12, bind::expression_at(program, value).origin.start) { return false; } },
+                            Some(value) => { if !anchor(&mut *c, value, domain::exact(2), 12, bind::expression_at(program, value).origin.start) { return false; } },
                             None => { return fail(c, 9, s.byte_offset); },
                         }
                         match s.else_block { Some(block) => { if !work(&mut *c, 1, block, 0, 0) { return false; } }, None => {}, }
@@ -359,12 +337,12 @@ fn merge(c: &mut Context, item: Edge) -> bool {
     let mut left = representative(&mut *c, item.left);
     let mut right = representative(&mut *c, item.right);
     if left == right { return true; }
-    let mask = meet(vec_get_copy(&c.masks, left), vec_get_copy(&c.masks, right));
-    if mask == 0 { return fail(c, 1, item.at); }
+    let candidates = domain::intersect(vec_get_copy(&c.domains, left), vec_get_copy(&c.domains, right));
+    if domain::empty(candidates) { return fail(c, 1, item.at); }
     let left_rank = vec_get_copy(&c.ranks, left); let right_rank = vec_get_copy(&c.ranks, right);
     if left_rank < right_rank { let old = left; left = right; right = old; }
     vec_set_copy(&mut c.parents, right, left);
-    vec_set_copy(&mut c.masks, left, mask);
+    vec_set_copy(&mut c.domains, left, candidates);
     if left_rank == right_rank { vec_set_copy(&mut c.ranks, left, left_rank + 1); }
     return true;
 }
@@ -372,9 +350,9 @@ fn solve(c: &mut Context, program: &bind::Program) -> bool {
     let mut i = 0usize;
     while i < vec_len(&c.anchors) {
         let item = vec_get_copy(&c.anchors, i);
-        let mask = meet(vec_get_copy(&c.masks, item.node), item.mask);
-        if mask == 0 { return fail(c, item.code, item.at); }
-        vec_set_copy(&mut c.masks, item.node, mask);
+        let candidates = domain::intersect(vec_get_copy(&c.domains, item.node), item.candidates);
+        if domain::empty(candidates) { return fail(c, item.code, item.at); }
+        vec_set_copy(&mut c.domains, item.node, candidates);
         i = i + 1;
     }
     i = 0;
@@ -388,25 +366,26 @@ fn solve(c: &mut Context, program: &bind::Program) -> bool {
         let identity = vec_get_copy(&c.local_order, i); let mut local = vec_get_copy(&c.data.locals, identity);
         let s = bind::statement(program, local.statement); let mut value = 0usize;
         match s.item { Some(index) => { value = index; }, None => { return fail(c, 9, s.byte_offset); }, }
-        let root = representative(&mut *c, value); let mut mask = vec_get_copy(&c.masks, root);
-        if !singleton(mask) { if meet(mask, 2) == 0 { return fail(c, 9, s.byte_offset); } mask = 2; vec_set_copy(&mut c.masks, root, mask); }
-        local.type_id = type_of(mask); vec_set_copy(&mut c.data.locals, identity, local);
+        let root = representative(&mut *c, value); let mut candidates = vec_get_copy(&c.domains, root);
+        if !domain::singleton(candidates) { if domain::empty(domain::intersect(candidates, domain::exact(1))) { return fail(c, 9, s.byte_offset); } candidates = domain::exact(1); vec_set_copy(&mut c.domains, root, candidates); }
+        match domain::resolved(candidates) { Some(id) => { local.type_id = id; }, None => { return fail(c, 9, s.byte_offset); }, }
+        vec_set_copy(&mut c.data.locals, identity, local);
         let mut at = vec_get_copy(&c.heads, identity);
         while at != 0 {
             let item = vec_get_copy(&c.uses, at - 1); let use_root = representative(&mut *c, item.node);
-            let constrained = meet(vec_get_copy(&c.masks, use_root), mask);
-            if constrained == 0 { return fail(c, 11, item.at); }
-            vec_set_copy(&mut c.masks, use_root, constrained); at = item.next;
+            let constrained = domain::intersect(vec_get_copy(&c.domains, use_root), candidates);
+            if domain::empty(constrained) { return fail(c, 11, item.at); }
+            vec_set_copy(&mut c.domains, use_root, constrained); at = item.next;
         }
         i = i + 1;
     }
     i = 0;
-    while i < vec_len(&c.masks) {
+    while i < vec_len(&c.domains) {
         let root = representative(&mut *c, i);
-        let mut mask = vec_get_copy(&c.masks, root);
-        if !singleton(mask) {
-            if meet(mask, 2) != 0 { mask = 2; } else { return fail(c, 9, 0); }
-            vec_set_copy(&mut c.masks, root, mask);
+        let mut candidates = vec_get_copy(&c.domains, root);
+        if !domain::singleton(candidates) {
+            if !domain::empty(domain::intersect(candidates, domain::exact(1))) { candidates = domain::exact(1); } else { return fail(c, 9, 0); }
+            vec_set_copy(&mut c.domains, root, candidates);
         }
         i = i + 1;
     }
@@ -414,9 +393,9 @@ fn solve(c: &mut Context, program: &bind::Program) -> bool {
 }
 
 // Exact decimal maxima. No host-width accumulation or floating conversion.
-fn limit_type(id: u8, bits: u8) -> u8 { if id == 5 && bits == 32 { return 4; } return id; }
-fn limit_length(id: u8) -> usize { if id == 3 { return 3; } if id == 5 { return 20; } return 10; }
-fn limit_digit(id: u8, at: usize) -> u8 {
+fn limit_type(id: usize, bits: u8) -> usize { if id == 5 && bits == 32 { return 4; } return id; }
+fn limit_length(id: usize) -> usize { if id == 3 { return 3; } if id == 5 { return 20; } return 10; }
+fn limit_digit(id: usize, at: usize) -> u8 {
     if id == 3 { if at == 0 { return 2; } return 5; }
     if id == 1 {
         if at == 0 { return 2; } if at == 1 { return 1; } if at == 2 { return 4; }
@@ -455,7 +434,9 @@ fn finish(c: &mut Context, program: &bind::Program, bits: u8) -> bool {
     while i < vec_len(&c.data.nodes) {
         let mut node = vec_get_copy(&c.data.nodes, i);
         let root = representative(&mut *c, i);
-        node.type_id = type_of(vec_get_copy(&c.masks, root));
+        match domain::resolved(vec_get_copy(&c.domains, root)) {
+            Some(id) => { node.type_id = id; }, None => { return fail(c, 9, node.start); },
+        }
         if node.kind == 1 && !in_range(program, node, bits) { return fail(c, 5, node.start); }
         vec_set_copy(&mut c.data.nodes, i, node);
         i = i + 1;
@@ -609,7 +590,7 @@ fn plan(c: &mut Context, program: &bind::Program, function: usize) -> bool {
 fn check_data(program: &bind::Program, bits: u8) -> result::Result<Data, Failure> {
     let mut c = Context {
         data: Data { nodes: vec_new::<Node>(), steps: vec_new::<Step>(), locals: vec_new::<Local>(), labels: 0 },
-        masks: vec_new::<u8>(), parents: vec_new::<usize>(), ranks: vec_new::<u8>(),
+        domains: vec_new::<domain::Domain>(), parents: vec_new::<usize>(), ranks: vec_new::<u8>(),
         names: vec_new::<usize>(), targets: vec_new::<bool>(),
         anchors: vec_new::<Anchor>(), edges: vec_new::<Edge>(),
         work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), heads: vec_new::<usize>(),

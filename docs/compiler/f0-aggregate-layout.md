@@ -106,3 +106,21 @@ python compiler/verify_types.py --cappu build/stage0/release/cappu.exe
 - a4a-review-boundaries-compat：release、10 项固定 fuel 规模、36 项文件驱动（含原 31 项解析预期）、85 项标量 C11 及 61 项控制流通过；实际 C 编译与空 PATH 原生执行均运行。918 命令、402 输入及 461 项产物 / 源码哈希复核，报告 SHA-256 为 8631c02f7bb2da4ad2ebc971f871e697d7d395a82b0538d32c16a1da8e2f23ca。
 
 此前 restack-main-476-scoped 在收到新反例后主动停止，标记 incomplete，不作为通过证据。当前专项之后只补本文与 JSON 清单换行规范化；后者不改变任何源码字符串或预期值。合入前仍需当前提交核心 / 全量及非作者复审。
+
+## 类型候选域与宽身份接口
+
+声明表的聚合身份从 7 开始，不能塞入原先仅容纳标量的 u8 类型编号与候选掩码。B01 的 Parameter / Signature 及 statement_type、B02 的 Node / Local 现以 usize 保存类型 ID，C11 的内部类型选择入口也接收 usize；标量编号和 JSON 中的数字值保持，C11 仍仅输出已支持的标量类型。源码 API 的 u8 → usize 变化需要调用方同步类型注解，不承诺编译器库自身的二进制 ABI 稳定。
+
+[type_domain.cappu](../../compiler/src/type_domain.cappu)以固定大小的 Copy 记录表示未确定类型（kind 0）、七位标量候选集合（kind 1）或精确聚合身份（kind 2，identity ≥ 7）。标量 ID 0–6 各有一位，mask 0 表示空集合；精确身份用 usize 保存，不截断到字节，也不为每个节点分配随类型数量增长的位图。未确定类型与另一域求交取另一域；标量与精确聚合不相容；聚合身份仅与同一身份相交。resolved 返回 Option，避免把合法的 void ID 0 与未定型混淆。
+
+类型检查器已用这份记录替换并查集代表节点和固定约束中的掩码。局部定义处定型、整数默认 i32、按秩合并、路径压缩和诊断位置保持原规则。Any 不等于默认整数；仅现有定型阶段在候选仍允许 i32 时按既有规则选择它。域记录是内部值，生产者由构造函数建立规范形式；精确身份的有效性及所属 Program 仍由拥有声明表的后续语义阶段保证。此单元没有接通聚合函数签名、构造、字段投影、移动或聚合 IR；B01 code 10 拒绝边界保持。
+
+[C438–C458](../../compiler/fixtures/aggregate-layout/domains.json)固定 20 项域运算与一份实际声明表查询，覆盖空集合、void、调用目标、整数约束、不同聚合、ID 255 / 256 与 usize 最大值。C458 输入 260 个普通名义类及两个同形透明别名，实际声明分析生成 268 个类型记录，末类 ID 266、两个别名共享 ID 267；这些 ID 再经签名 / 参数 / 节点 / 局部的 Copy 观察记录返回，验证接口宽度。观察记录不构成私有 checked Program，不能算作聚合函数检查已通过。
+
+```powershell
+python compiler/verify_type_domains.py --cappu build/stage0/release/cappu.exe
+```
+
+[专项](../../compiler/verify_type_domains.py)对两份实际 Cappu 查询分别运行 VM 与空 PATH 本机程序，精确核对全部字段；注入布尔 resolved ID、截断的高 ID 和多余记录三项变异，均须失败。报告 a4a-domains-final 的 21 项、三项变异、10 命令和 406 个输入复核通过，报告 SHA-256 为 f1bf6721259c6d0ec27227436c2d6d3117f92e0d904f3251c083447c59327bf2。初次 a4a-domains-first 因测试驱动的 match 标点错误失败，修正后新目录复验，不使用初次结果宣称通过。
+
+兼容报告 a4a-domains-compat 的 release、51 项标量类型、10 项固定 fuel 规模、85 项实际 C11 和 61 项控制流均通过；1049 命令、406 输入、559 项类型 / 来源 / C / 二进制哈希及日志复核，报告 SHA-256 为 bc8a52ee1e3056f489bc01f4528bb50570ec00727ea2c98b4a7d097bc14c37dc。该专项快照之后只修正未被兼容门槛使用的测试驱动标点并补文档，生产编译器代码未改。均为 scoped，complete_acceptance=false；最终核心检查与当前提交合入前 Full 仍按项目纪律执行。
