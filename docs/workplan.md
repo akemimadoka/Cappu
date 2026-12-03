@@ -64,7 +64,7 @@
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
 | B1 | R09 借用匹配：`match &v` 与 `match &mut v`。§2.6 已定义，F0 源码可借此读取 AST 变体而不必移出。**已实现，待合并**（`claude/B1-borrowed-match`，[边界](bootstrap/union.md#借用匹配)） | — | L |
-| B2 | R09 变体的条件 Copy | — | M |
+| B2 | R09 变体的条件 Copy。**Stage 0 已实现，待复审**（`claude/B2-conditional-copy`，[边界](bootstrap/union.md#条件-copy)）；规范语法待规范锁释放（#17） | — | M |
 | B3 | 模块授权：能力原语的源码授权（L79，v0.4.17），以及接收者能力门控 `priv(C)`（L80）。**B3a 线性能力原语已实现，待合并**（`claude/B3-trusted-primitives`）；B3b（`priv(C)` 与封存印章）**按用户决定暂缓**，前置的带字段类携带能力见 #18 | — | L |
 | B4 | R07 一般 / 聚合引用返回、Vec 元素视图与切片（F02 / F03） | S2 | XL |
 | B5 | R10 带线性元素的向量、切片与循环协议 | B4、S2；放宽 `guard_flow` 前依赖 C3 | XL |

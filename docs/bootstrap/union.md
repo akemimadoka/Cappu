@@ -61,7 +61,7 @@ fn main() -> u32 {
 
 [跨包样例](../../bootstrap/examples/stdlib_variants/cappu.toml)验证同型 Either 的两条分支、显式与逻辑 Option 一同使用，以及 Result 的成功、失败和释放。源项目验收分别注入零和一次分配预算，解释器及实际独立程序均返回 42。另以同一份库 Result 定义和单文件宿主验证两条路径均核销同一张票的两项能力。
 
-库 Option 的类型身份来自真实包与模块。当前模块没有 Option 声明时，非限定 `Option<T>` 仍提供 M0 逻辑形式。单分支构造器现在用 `ensures case` 发布正常返回事实。库的共享查询和[借用匹配](#借用匹配)已接通，跨调用的版本事实、条件 Copy 及 Coq 表示关系待接通。
+库 Option 的类型身份来自真实包与模块。当前模块没有 Option 声明时，非限定 `Option<T>` 仍提供 M0 逻辑形式。单分支构造器现在用 `ensures case` 发布正常返回事实。库的共享查询、[借用匹配](#借用匹配)及[条件 Copy](#条件-copy) 已接通，跨调用的版本事实及 Coq 表示关系待接通。
 
 统一验收（本地报告 `99f9607a27dc4fc98f9cfe2f0ed8db1a`）八项门槛通过，含 389 项 Rust 测试和 71 个固定用例。两套 Coq 源码轮廓分别通过 17 / 25 和 7 / 18 项检查，17 个核心模块的假设与不安全标记审计为空。另以 C11 静态断言验证本机的逻辑 Option<u32> 与库 Option<u32> 具有一致的大小、对齐和标签 / 载荷偏移。其余类型实参和通用表示对应另需验收。
 
@@ -93,6 +93,32 @@ fn main() -> u32 {
 [固定样例](../../bootstrap/examples/borrowed_match.cappu)经引用形参查看和更新节点，在循环中更新，并在查看线性载荷后由按值匹配核销原票据，两端均返回 42。固定反例覆盖[绑定存活时整值替换](../../bootstrap/tests/acceptance/borrowed_match_live_switch.cappu)（E3006）、[经共享绑定写入](../../bootstrap/tests/acceptance/borrowed_match_shared_write.cappu)（E2007）及[只查看线性载荷](../../bootstrap/tests/acceptance/borrowed_match_linear_view.cappu)（E3002）。[专项](../../bootstrap/tests/borrowed_match.rs)另对照字段与再借用路径、引用返回来源、按存储事实判断穷尽性、跨包泛型的标准库 Option / Result，以及上述不支持形式。取舍见 [I034](../implementation-findings.md#i034借用匹配的绑定是操作数借用的再借用)。
 
 统一验收（本地报告 `fc5bdce78d334d3b8b4786cec1163581`）十三项门槛通过，含 429 项 Rust 测试和 76 个固定 bootstrap 用例，F0 组件输入全部保持通过。两套 Coq 源码轮廓分别通过 17 / 25 和 17 / 18 项对照及范围检查，借用匹配不在其范围内；17 个核心模块的假设与不安全标记审计为空。
+
+## 条件 Copy
+
+[§2.3](../language-design.md#23-复合值变体与复制丢弃的递归组合规则) 要求名义类型的 Copy 在定义模块声明，[§2.6](../language-design.md#26-标准库变体与首版显式表示) 让只含 Copy 载荷的库变体获得条件 Copy。Stage 0 按 [#17](https://github.com/akemimadoka/Cappu/issues/17) 的方案 A 在类体内接受一条声明：
+
+```rust
+pub class Option<T> {
+    priv tag: u8,
+    priv payload: OptionPayload<T>,
+    invariant(...)
+    pub match { None: none, Some: some }
+    pub copy where T: Copy
+}
+```
+
+| 规则 | 实现 |
+| --- | --- |
+| 形式 | `copy` 或 `copy where T: Copy && U: Copy`，与析构条件一样只取已绑定类型参数的 Copy 合取。条件名不是类参数、条件不是 Copy、重复条件或重复声明报 E2017 |
+| 定义期检查 | 把条件参数换成带新身份的 Copy 见证后实例化一次，所有字段都须可复制；无条件参数是线性见证，因而不能出现在字段中。带析构器的类、线性字段、非 Copy 的名义字段报 E2017 |
+| 实例 | 只有类型实参满足条件的实例可复制；其余实例照常移动。没有声明的类从不因字段可复制而成为 Copy（[D026](../design-discussions.md#d026)） |
+| 公开性 | 公开类须写 `pub copy`，Copy 属于接口；只写 `copy` 报 E2017。复制整值不授予私有字段访问权 |
+| 有限标签 | 复制同时复制标签与活跃成员，副本照常满足有限标签关系，可按值或借用匹配 |
+
+`copy` 只在类体内且后面不是 `:` 时作为声明，字段仍可命名为 `copy`。标准库 Option / Either / Result 声明了对应条件，库 `Option<u32>` 因而与 M0 逻辑 `Option<u32>` 一样可复制。规范尚未固定这条语法，待规范锁释放后随 B2 的规范 PR 写入；之前它只是 Stage 0 的实现形式。
+
+[专项](../../bootstrap/tests/conditional_copy.rs)对照解释器与本机程序：同一值复制多次并分别匹配，Copy 类满足 `T: Copy` 约束及在定义期检查的模板中复制，跨包使用三个库变体及公开 `pub copy` 类；条件外的实例仍移动（E3001）或不满足约束（E2013）；以及上述各项 E2017 拒绝。
 
 ## 分支汇合与循环成员状态
 

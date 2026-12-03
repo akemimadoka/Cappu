@@ -8,6 +8,7 @@ pub class Option<T> {
         || (self.tag == 1 && active(self.payload.some))
     )
     pub match { None: none, Some: some }
+    pub copy where T: Copy
 }
 
 pub fn some<T>(value: T) -> Option<T>

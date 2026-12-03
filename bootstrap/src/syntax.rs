@@ -292,6 +292,21 @@ pub struct DestructorDecl {
     pub conditions: Vec<(usize, Bound)>,
 }
 
+/// A class's conditional Copy declaration: `copy` or `pub copy where T: Copy && ...`.
+/// Conditions are indexes of class type parameters that must be Copy.
+#[derive(Clone, Debug)]
+pub struct CopyDecl {
+    pub conditions: Vec<usize>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug)]
+struct ParsedCopy {
+    public: bool,
+    conditions: Vec<String>,
+    span: Span,
+}
+
 #[derive(Clone, Debug)]
 struct ParsedDestructor {
     body: Block,
@@ -303,6 +318,7 @@ struct ParsedDestructor {
 struct ParsedFields {
     fields: Vec<Field>,
     destructor: Option<ParsedDestructor>,
+    copy: Option<ParsedCopy>,
     invariant: Option<crate::tagged::Declaration>,
     patterns: Option<crate::tagged::MatchTable>,
 }
@@ -311,6 +327,7 @@ struct ParsedFields {
 pub struct TypeDecl {
     pub public: bool,
     pub destructor: Option<DestructorDecl>,
+    pub copy: Option<CopyDecl>,
     pub(crate) invariant: Option<crate::tagged::Declaration>,
     pub(crate) patterns: Option<crate::tagged::MatchTable>,
     pub generics: Vec<GenericParam>,
@@ -1677,6 +1694,46 @@ impl Parser {
             span,
         })
     }
+    /// `copy` is a declaration only when it is not a field name (`copy: T`).
+    fn at_copy_declaration(&self) -> bool {
+        let text = |offset: usize| self.tokens.get(self.at + offset).map(|t| t.text.as_str());
+        match text(0) {
+            Some("copy") => text(1) != Some(":"),
+            Some("pub") => text(1) == Some("copy") && text(2) != Some(":"),
+            _ => false,
+        }
+    }
+    fn copy_declaration(&mut self) -> Result<ParsedCopy, Diagnostic> {
+        let span = self.token().span;
+        let public = self.take("pub");
+        self.expect("copy")?;
+        let mut conditions = Vec::new();
+        if self.take("where") {
+            loop {
+                let name = self.name()?;
+                self.expect(":")?;
+                if !self.take("Copy") {
+                    return Err(Diagnostic::error(
+                        "E2017",
+                        self.token().span,
+                        "a Copy condition allows only Copy bounds on class type parameters",
+                    ));
+                }
+                if conditions.contains(&name) {
+                    return Err(Diagnostic::error("E2017", span, "duplicate Copy condition"));
+                }
+                conditions.push(name);
+                if !self.take("&&") {
+                    break;
+                }
+            }
+        }
+        Ok(ParsedCopy {
+            public,
+            conditions,
+            span,
+        })
+    }
     fn field_visibility(&mut self, nominal: bool) -> Result<FieldVisibility, Diagnostic> {
         if !nominal {
             return Ok(FieldVisibility::Public);
@@ -1764,6 +1821,18 @@ impl Parser {
                 self.take(",");
                 continue;
             }
+            if nominal && self.at_copy_declaration() {
+                if parsed.copy.is_some() {
+                    return Err(Diagnostic::error(
+                        "E2017",
+                        span,
+                        "a class can declare Copy only once",
+                    ));
+                }
+                parsed.copy = Some(self.copy_declaration()?);
+                self.take(",");
+                continue;
+            }
             if self.is("drop") && self.tokens.get(self.at + 1).is_some_and(|t| t.text == "(") {
                 if !nominal || parsed.destructor.is_some() {
                     return Err(Diagnostic::error("E2014",span,"a class can declare exactly one destructor; transparent structs cannot declare one"));
@@ -1845,6 +1914,7 @@ impl Parser {
                 program.types.push(TypeDecl {
                     public,
                     destructor: None,
+                    copy: None,
                     invariant: None,
                     patterns: None,
                     name,
@@ -1890,6 +1960,7 @@ impl Parser {
                 let ParsedFields {
                     fields,
                     destructor: parsed_destructor,
+                    copy: parsed_copy,
                     invariant,
                     patterns,
                 } = if kind == DeclKind::Class {
@@ -1908,6 +1979,39 @@ impl Parser {
                     return Err(Diagnostic::unsupported(span,"empty nominal templates need a later ordinary zero-storage class interface"));
                 }
                 self.take(";");
+                let copy = if let Some(parsed) = parsed_copy {
+                    if parsed_destructor.is_some() {
+                        return Err(Diagnostic::error(
+                            "E2017",
+                            parsed.span,
+                            "a class with a destructor cannot be Copy",
+                        ));
+                    }
+                    if public && !parsed.public {
+                        return Err(Diagnostic::error(
+                            "E2017",
+                            parsed.span,
+                            "a public class must declare Copy as 'pub copy': Copy is part of its interface",
+                        ));
+                    }
+                    let mut conditions = Vec::new();
+                    for name in &parsed.conditions {
+                        let Some(index) = generics.iter().position(|p| &p.name == name) else {
+                            return Err(Diagnostic::error(
+                                "E2017",
+                                parsed.span,
+                                "a Copy condition must name a class type parameter",
+                            ));
+                        };
+                        conditions.push(index);
+                    }
+                    Some(CopyDecl {
+                        conditions,
+                        span: parsed.span,
+                    })
+                } else {
+                    None
+                };
                 let destructor = if let Some(parsed) = parsed_destructor {
                     let mut conditions = Vec::new();
                     for (name, bound) in &parsed.conditions {
@@ -1968,6 +2072,7 @@ impl Parser {
                 program.types.push(TypeDecl {
                     public,
                     destructor,
+                    copy,
                     invariant,
                     patterns,
                     generics,
