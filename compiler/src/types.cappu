@@ -119,19 +119,22 @@ fn named(source: &text::Source, ast: &parser::Ast, token: lex::Token) -> Option<
 }
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 
+fn primitive(id: usize, declarations: usize) -> Type {
+    let mut size = 0usize; let mut alignment = 1usize;
+    if id == 1 || id == 4 { size = 4; alignment = 4; }
+    if id == 2 || id == 3 { size = 1; }
+    if id == 5 { size = 8; alignment = 8; }
+    return Type { kind: 0, declaration: declarations, fields: blank(), projections: blank(),
+        size: size, alignment: alignment, copyable: true };
+}
+fn data_type(data: &Data, id: usize, declarations: usize) -> Type {
+    if id < 7 { return primitive(id, declarations); }
+    return vec_get_copy(&data.types, id - 7);
+}
+
 fn prepare(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     let count = parser::aggregate_count(ast);
     let mut i = 0usize;
-    while i < 7 {
-        let mut size = 0usize; let mut alignment = 1usize;
-        if i == 1 || i == 4 { size = 4; alignment = 4; }
-        if i == 2 || i == 3 { size = 1; }
-        if i == 5 { size = 8; alignment = 8; }
-        if !push(&mut b.data.types, Type { kind: 0, declaration: count, fields: blank(), projections: blank(),
-            size: size, alignment: alignment, copyable: true }) { return fail(b, 7, 0); }
-        i = i + 1;
-    }
-    i = 0;
     while i < count {
         let entry = parser::aggregate(ast, i);
         if reserved(source, entry.name) { return fail(b, 4, entry.name.start); }
@@ -252,8 +255,8 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
         let at = entry.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         let target = vec_get_copy(&b.targets, at); let mut id = target;
         if target >= 7 { id = vec_get_copy(&b.data.declarations, target - 7); }
-        if id >= vec_len(&b.data.types) { return fail(b, 9, field.name.start); }
-        let child = vec_get_copy(&b.data.types, id);
+        if id >= vec_len(&b.data.types) + 7 { return fail(b, 9, field.name.start); }
+        let child = data_type(&b.data, id, parser::aggregate_count(ast));
         if field.embedded && child.kind != 1 { return fail(b, 4, field.name.start); }
         if child.alignment > alignment { alignment = child.alignment; }
         match aligned(size, child.alignment) {
@@ -271,8 +274,8 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
     match aligned(size, alignment) { Some(value) => { size = value; }, None => { return fail(b, 5, entry.name.start); }, }
     if entry.kind == 1 {
         let mut candidate = 7usize;
-        while candidate < vec_len(&b.data.types) {
-            let previous = vec_get_copy(&b.data.types, candidate);
+        while candidate < vec_len(&b.data.types) + 7 {
+            let previous = vec_get_copy(&b.data.types, candidate - 7);
             if previous.kind == 1 && same_shape(&*b, source, previous.fields, entry.fields) {
                 vec_set_copy(&mut b.data.declarations, index, candidate); return true;
             }
@@ -290,7 +293,7 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
     while j < entry.fields.count {
         let at = entry.fields.start + j; let field = vec_get_copy(&b.data.fields, at);
         if field.embedded {
-            let child = vec_get_copy(&b.data.types, field.type_id); let mut k = 0usize;
+            let child = data_type(&b.data, field.type_id, parser::aggregate_count(ast)); let mut k = 0usize;
             while k < child.projections.count {
                 let projection = vec_get_copy(&b.data.projections, child.projections.start + k);
                 if !add_projection(&mut *b, source, start, projection.name, at, projection.path, field.name.start) { return false; }
@@ -299,7 +302,7 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
         }
         j = j + 1;
     }
-    let id = vec_len(&b.data.types); let projections = vec_len(&b.data.projections) - start;
+    let id = vec_len(&b.data.types) + 7; let projections = vec_len(&b.data.projections) - start;
     if !push(&mut b.data.types, Type { kind: entry.kind, declaration: index, fields: entry.fields,
         projections: parser::Range { start: start, count: projections }, size: size, alignment: alignment, copyable: copyable }) {
         return fail(b, 7, entry.name.start);
@@ -357,8 +360,8 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
         } },
     }
 }
-pub fn type_count(program: &Program) -> usize { return vec_len(&program.data.types); }
-pub fn type_info(program: &Program, at: usize) -> Type { return vec_get_copy(&program.data.types, at); }
+pub fn type_count(program: &Program) -> usize { return vec_len(&program.data.types) + 7; }
+pub fn type_info(program: &Program, at: usize) -> Type { return data_type(&program.data, at, parser::aggregate_count(&program.ast)); }
 pub fn declaration_count(program: &Program) -> usize { return parser::aggregate_count(&program.ast); }
 pub fn declaration(program: &Program, at: usize) -> parser::Aggregate { return parser::aggregate(&program.ast, at); }
 pub fn declaration_type(program: &Program, at: usize) -> usize { return vec_get_copy(&program.data.declarations, at); }
@@ -371,3 +374,23 @@ pub fn path_step(program: &Program, at: usize) -> usize { return vec_get_copy(&p
 pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
+pub fn resolve_type(program: &Program, token: lex::Token) -> Option<usize> {
+    match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, }
+    match named(&program.source, &program.ast, token) {
+        Some(index) => { return Some(declaration_type(program, index)); }, None => { return None; },
+    }
+}
+// These views retain the same source/AST owner when binding consumes expressions.
+pub fn extended(program: &Program) -> bool { return parser::extended(&program.ast); }
+pub fn function_count(program: &Program) -> usize { return parser::function_count(&program.ast); }
+pub fn function(program: &Program, at: usize) -> parser::Function { return parser::function(&program.ast, at); }
+pub fn parameter(program: &Program, at: usize) -> parser::Parameter { return parser::parameter(&program.ast, at); }
+pub fn block_count(program: &Program) -> usize { return parser::block_count(&program.ast); }
+pub fn block(program: &Program, at: usize) -> parser::Range { return parser::block(&program.ast, at); }
+pub fn statement_count(program: &Program) -> usize { return parser::statement_count(&program.ast); }
+pub fn statement(program: &Program, at: usize) -> parser::Statement { return parser::statement(&program.ast, at); }
+pub fn link_count(program: &Program) -> usize { return parser::link_count(&program.ast); }
+pub fn link(program: &Program, at: usize) -> usize { return parser::link(&program.ast, at); }
+pub fn initializer(program: &Program, at: usize) -> parser::Initializer { return parser::initializer(&program.ast, at); }
+pub fn expression_count(program: &Program) -> usize { return parser::expression_count(&program.ast); }
+pub fn pop_expression(program: &mut Program) -> Option<parser::Expression> { return parser::pop_expression(&mut program.ast); }

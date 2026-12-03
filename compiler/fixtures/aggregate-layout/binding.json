@@ -1,0 +1,546 @@
+{
+  "schema": 1,
+  "component": "aggregate-binding",
+  "cases": [
+    {
+      "id": "C459",
+      "name": "source-initializer-order",
+      "source": "struct P{x:i32,y:u32}fn main()->P{return P{y:2,x:1};}",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "P"
+          }
+        ],
+        "bindings": [],
+        "order": [
+          0
+        ]
+      },
+      "constructors": [
+        {
+          "type_id": 7,
+          "fields": [
+            {
+              "name": "y",
+              "field": 1,
+              "kind": 1,
+              "value": "2"
+            },
+            {
+              "name": "x",
+              "field": 0,
+              "kind": 1,
+              "value": "1"
+            }
+          ]
+        }
+      ],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C460",
+      "name": "transparent-signature-and-constructor",
+      "source": "struct A{x:i32}struct B{x:i32}fn id(x:A)->B{return x;}fn main()->A{return B{x:1};}",
+      "expected": {
+        "functions": [
+          {
+            "name": "id",
+            "params": [
+              {
+                "name": "x",
+                "type": "A"
+              }
+            ],
+            "result": "A"
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": "A"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "x",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 51
+          }
+        ],
+        "order": [
+          0,
+          1
+        ]
+      },
+      "constructors": [
+        {
+          "type_id": 7,
+          "fields": [
+            {
+              "name": "x",
+              "field": 0,
+              "kind": 1,
+              "value": "1"
+            }
+          ]
+        }
+      ],
+      "type_names": {
+        "7": "A"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C461",
+      "name": "nested-constructor-ownership",
+      "source": "struct I{x:i32}struct O{inner:I}fn main()->O{return O{inner:I{x:1}};}",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "O"
+          }
+        ],
+        "bindings": [],
+        "order": [
+          0
+        ]
+      },
+      "constructors": [
+        {
+          "type_id": 8,
+          "fields": [
+            {
+              "name": "inner",
+              "field": 1,
+              "kind": 5,
+              "value": "I"
+            }
+          ]
+        },
+        {
+          "type_id": 7,
+          "fields": [
+            {
+              "name": "x",
+              "field": 0,
+              "kind": 1,
+              "value": "1"
+            }
+          ]
+        }
+      ],
+      "type_names": {
+        "7": "I",
+        "8": "O"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C462",
+      "name": "missing-constructor-field",
+      "source": "struct P{x:i32}fn main()->P{return P{};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 35
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C463",
+      "name": "extra-constructor-field",
+      "source": "struct P{x:i32}fn main()->P{return P{x:1,x:2};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 35
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C464",
+      "name": "duplicate-constructor-field",
+      "source": "struct P{x:i32,y:i32}fn main()->P{return P{x:1,x:2};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 47
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C465",
+      "name": "unknown-constructor-field",
+      "source": "struct P{x:i32}fn main()->P{return P{y:1};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 37
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C466",
+      "name": "unknown-constructor-type",
+      "source": "struct P{x:i32}fn main()->P{return Q{x:1};}",
+      "expected": {
+        "diagnostic": 3,
+        "byte_offset": 35
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C467",
+      "name": "primitive-is-not-record",
+      "source": "fn main()->i32{return i32{};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 22
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C468",
+      "name": "member-types-are-a-later-phase",
+      "source": "struct P{x:i32}fn f(p:P)->i32{return p.unknown;}",
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "p",
+                "type": "P"
+              }
+            ],
+            "result": "i32"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "p",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 37
+          }
+        ],
+        "order": [
+          0
+        ]
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C469",
+      "name": "unary-binds-projection-base",
+      "source": "struct P{x:i32}fn f(p:P)->i32{return -p.x;}",
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "p",
+                "type": "P"
+              }
+            ],
+            "result": "i32"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "p",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 38
+          }
+        ],
+        "order": [
+          0
+        ]
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C470",
+      "name": "place-target-retains-local-owner",
+      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};p.x=2;return p.x;}",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "p",
+            "function": 0,
+            "kind": "local",
+            "index": 30,
+            "byte_offset": 47
+          },
+          {
+            "name": "p",
+            "function": 0,
+            "kind": "local",
+            "index": 30,
+            "byte_offset": 60
+          }
+        ],
+        "order": [
+          0
+        ],
+        "targets": [
+          {
+            "byte_offset": 47,
+            "kind": "local",
+            "index": 30
+          }
+        ]
+      },
+      "constructors": [
+        {
+          "type_id": 7,
+          "fields": [
+            {
+              "name": "x",
+              "field": 0,
+              "kind": 1,
+              "value": "1"
+            }
+          ]
+        }
+      ],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C471",
+      "name": "immutable-place-target",
+      "source": "struct P{x:i32}fn main(){let p=P{x:1};p.x=2;}",
+      "expected": {
+        "diagnostic": 9,
+        "byte_offset": 38
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C472",
+      "name": "parameter-place-target",
+      "source": "struct P{x:i32}fn f(p:P){p.x=2;}",
+      "expected": {
+        "diagnostic": 9,
+        "byte_offset": 25
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C473",
+      "name": "temporary-is-not-writable-place",
+      "source": "struct P{x:i32}fn main(){P{x:1}.x=2;}",
+      "expected": {
+        "diagnostic": 9,
+        "byte_offset": 25
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C474",
+      "name": "initializer-name-is-bound",
+      "source": "struct P{x:i32}fn main()->P{return P{x:missing};}",
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 39
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C475",
+      "name": "constructor-retains-call-cycle",
+      "source": "struct P{x:i32}fn main()->P{return P{x:main().x};}",
+      "expected": {
+        "diagnostic": 6,
+        "byte_offset": 18
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C476",
+      "name": "unknown-signature-type",
+      "source": "struct P{x:i32}fn f(x:Unknown)->P{return P{x:1};}",
+      "expected": {
+        "diagnostic": 3,
+        "byte_offset": 22
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C477",
+      "name": "unknown-local-type",
+      "source": "struct P{x:i32}fn main(){let p:Unknown=P{x:1};}",
+      "expected": {
+        "diagnostic": 3,
+        "byte_offset": 31
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C478",
+      "name": "empty-record-constructor",
+      "source": "struct E{}fn main()->E{return E{};}",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "E"
+          }
+        ],
+        "bindings": [],
+        "order": [
+          0
+        ]
+      },
+      "constructors": [
+        {
+          "type_id": 7,
+          "fields": []
+        }
+      ],
+      "type_names": {
+        "7": "E"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C479",
+      "name": "unit-needs-no-name-binding",
+      "source": "fn main()->void{return ();}",
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "void"
+          }
+        ],
+        "bindings": [],
+        "order": [
+          0
+        ]
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": true
+    },
+    {
+      "id": "C480",
+      "name": "nominal-signature",
+      "source": "class C{x:i32}fn id(c:C)->C{return c;}",
+      "expected": {
+        "functions": [
+          {
+            "name": "id",
+            "params": [
+              {
+                "name": "c",
+                "type": "C"
+              }
+            ],
+            "result": "C"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "c",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 35
+          }
+        ],
+        "order": [
+          0
+        ]
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "C"
+      },
+      "blocked": true
+    }
+  ]
+}
