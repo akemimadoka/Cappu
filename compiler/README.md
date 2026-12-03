@@ -16,7 +16,8 @@
 | 聚合声明与布局（B04 部分） | [types.cappu](src/types.cappu) | 已接通声明、布局及提升路径，并与函数名称绑定共同拥有源码 |
 | 聚合类型解析（B04 部分） | [typed.cappu](src/typed.cappu) | 已接通构造、字段路径与局部定型查询，尚不产生可执行 IR |
 | 聚合整值移动（B04 部分） | [moves.cappu](src/moves.cappu) | 已接通普通聚合的整值移动与初始化检查；部分移动和资源仍待实现 |
-| 资源与聚合（B04）至综合验收（B06） | — | 聚合 IR、C11 生成及后续阶段待实现 |
+| 检查后聚合 IR（B04 部分） | [ir.cappu](src/ir.cappu) | 拥有移动检查结果，显式表示构造、位置读取 / 写入和控制流 |
+| 资源与聚合（B04）至综合验收（B06） | — | 聚合 C11 生成及后续阶段待实现 |
 
 接口、固定输入、观察格式与验收证据见 [F0 组件实现与验收](../docs/compiler/f0-components.md)。后续阶段见 [F0 后端交付链路](../docs/compiler/f0-backend.md)，所需语言子集见 [F0 组件需求](../docs/compiler/f0-requirements.md)。
 

@@ -839,6 +839,13 @@ pub fn resolved_link(program: &ResolvedTypes, at: usize) -> usize { return bind:
 pub fn resolved_target_count(program: &ResolvedTypes) -> usize { return bind::target_count(&program.bound); }
 pub fn resolved_target(program: &ResolvedTypes, at: usize) -> bind::Target { return bind::target(&program.bound, at); }
 pub fn resolved_position(program: &ResolvedTypes, at: usize) -> text::Position { return bind::position(&program.bound, at); }
+pub fn resolved_block_count(program: &ResolvedTypes) -> usize { return bind::block_count(&program.bound); }
+pub fn resolved_link_count(program: &ResolvedTypes) -> usize { return bind::link_count(&program.bound); }
+pub fn resolved_dependency(program: &ResolvedTypes, at: usize) -> usize { return bind::dependency(&program.bound, at); }
+pub fn resolved_origin(program: &ResolvedTypes, at: usize) -> usize { return bind::expression_at(&program.bound, at).origin.start; }
+pub fn resolved_target_bits(program: &ResolvedTypes) -> u8 { return program.bits; }
+pub fn resolved_field_count(program: &ResolvedTypes) -> usize { return bind::field_count(&program.bound); }
+pub fn resolved_path_count(program: &ResolvedTypes) -> usize { return bind::path_count(&program.bound); }
 pub fn node_count(program: &Program) -> usize { return vec_len(&program.data.nodes); }
 pub fn node(program: &Program, at: usize) -> Node { return vec_get_copy(&program.data.nodes, at); }
 // The original expression-start token can differ from Node.start (operator).

@@ -1,5 +1,8 @@
 import root::typed as typed;
 import root::source as text;
+import root::bind as bind;
+import root::parser as parser;
+import root::types as types;
 import std::result as result;
 
 // This owner adds whole-value move checks. Executable aggregate IR is separate.
@@ -116,7 +119,7 @@ fn expression(c: &mut Context, p: &typed::ResolvedTypes, at: usize, mode: u8) ->
     }
     return true;
 }
-fn statement(c: &mut Context, p: &typed::ResolvedTypes, at: usize) -> bool {
+fn check_statement(c: &mut Context, p: &typed::ResolvedTypes, at: usize) -> bool {
     if !c.falls { return true; }
     let s = typed::resolved_statement(p, at);
     if s.kind == 3 {
@@ -159,7 +162,7 @@ fn branch(c: &mut Context, p: &typed::ResolvedTypes, at: usize, yes: bool) -> bo
     match block { Some(value) => { return work(c, 10, value, 0, 0, 0); }, None => { return true; }, }
 }
 fn dispatch(c: &mut Context, p: &typed::ResolvedTypes, item: Work) -> bool {
-    if item.kind == 1 { return statement(c, p, item.index); }
+    if item.kind == 1 { return check_statement(c, p, item.index); }
     if item.kind == 2 { return expression(c, p, item.index, item.mode); }
     if item.kind == 3 { vec_set_copy(&mut c.live, item.index, true); }
     else if item.kind == 4 {
@@ -269,3 +272,33 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, typed:
 pub fn node_count(p: &Program) -> usize { return typed::resolved_node_count(&p.resolved); }
 pub fn local_count(p: &Program) -> usize { return typed::resolved_local_count(&p.resolved); }
 pub fn function_count(p: &Program) -> usize { return typed::resolved_function_count(&p.resolved); }
+pub fn node(p: &Program, at: usize) -> typed::Node { return typed::resolved_node(&p.resolved, at); }
+pub fn local(p: &Program, at: usize) -> typed::Local { return typed::resolved_local(&p.resolved, at); }
+pub fn function(p: &Program, at: usize) -> bind::Signature { return typed::resolved_function(&p.resolved, at); }
+pub fn parameter_count(p: &Program) -> usize { return typed::resolved_parameter_count(&p.resolved); }
+pub fn parameter(p: &Program, at: usize) -> bind::Parameter { return typed::resolved_parameter(&p.resolved, at); }
+pub fn block_count(p: &Program) -> usize { return typed::resolved_block_count(&p.resolved); }
+pub fn block(p: &Program, at: usize) -> parser::Range { return typed::resolved_block(&p.resolved, at); }
+pub fn statement_count(p: &Program) -> usize { return typed::resolved_statement_count(&p.resolved); }
+pub fn statement(p: &Program, at: usize) -> parser::Statement { return typed::resolved_statement(&p.resolved, at); }
+pub fn link_count(p: &Program) -> usize { return typed::resolved_link_count(&p.resolved); }
+pub fn link(p: &Program, at: usize) -> usize { return typed::resolved_link(&p.resolved, at); }
+pub fn dependency(p: &Program, at: usize) -> usize { return typed::resolved_dependency(&p.resolved, at); }
+pub fn target_count(p: &Program) -> usize { return typed::resolved_target_count(&p.resolved); }
+pub fn target(p: &Program, at: usize) -> bind::Target { return typed::resolved_target(&p.resolved, at); }
+pub fn constructor_count(p: &Program) -> usize { return typed::resolved_constructor_count(&p.resolved); }
+pub fn constructor(p: &Program, at: usize) -> bind::Constructor { return typed::resolved_constructor(&p.resolved, at); }
+pub fn initializer_count(p: &Program) -> usize { return typed::resolved_initializer_count(&p.resolved); }
+pub fn initializer(p: &Program, at: usize) -> bind::Initializer { return typed::resolved_initializer(&p.resolved, at); }
+pub fn projection(p: &Program, at: usize) -> typed::Projection { return typed::resolved_projection(&p.resolved, at); }
+pub fn path_step(p: &Program, at: usize) -> usize { return typed::resolved_path_step(&p.resolved, at); }
+pub fn type_count(p: &Program) -> usize { return typed::resolved_type_count(&p.resolved); }
+pub fn type_info(p: &Program, at: usize) -> types::Type { return typed::resolved_type_info(&p.resolved, at); }
+pub fn field(p: &Program, at: usize) -> types::Field { return typed::resolved_field(&p.resolved, at); }
+pub fn source_length(p: &Program) -> usize { return typed::resolved_source_length(&p.resolved); }
+pub fn source_byte(p: &Program, at: usize) -> u8 { return typed::resolved_source_byte(&p.resolved, at); }
+pub fn origin(p: &Program, at: usize) -> usize { return typed::resolved_origin(&p.resolved, at); }
+pub fn position(p: &Program, at: usize) -> text::Position { return typed::resolved_position(&p.resolved, at); }
+pub fn target_bits(p: &Program) -> u8 { return typed::resolved_target_bits(&p.resolved); }
+pub fn field_count(p: &Program) -> usize { return typed::resolved_field_count(&p.resolved); }
+pub fn path_count(p: &Program) -> usize { return typed::resolved_path_count(&p.resolved); }
