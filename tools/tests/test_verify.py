@@ -136,7 +136,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_f0_split_manifests_load_all_components_without_duplicates(self):
         counts = {comp: len(verify_lexer.fixtures(comp)) for comp in ("lexer", "parser", "binding", "typed")}
-        self.assertEqual(counts, {"lexer": 11, "parser": 18, "binding": 57, "typed": 47})
+        self.assertEqual(counts, {"lexer": 11, "parser": 31, "binding": 71, "typed": 51})
 
     def test_gate_registry_validation_rejects_invalid_definitions(self):
         noop = lambda ctx: None

@@ -20,7 +20,7 @@ impl CheckedProgram {
         self.program
             .functions
             .iter()
-            .position(|function| function.name == name)
+            .position(|function| function.name == name && function.body.is_some())
     }
 
     pub fn function_count(&self) -> usize {

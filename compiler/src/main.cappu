@@ -122,14 +122,26 @@ fn statements(w: &mut Writer, ast: &parser::Ast) {
         put(&mut *w, 91);
         number(&mut *w, entry.kind as usize);
         put(&mut *w, 44);
-        match entry.item {
-            Some(index) => { number(&mut *w, index); },
-            None => { null(&mut *w); },
-        }
+        optional_index(&mut *w, entry.item);
+        put(&mut *w, 44);
+        optional_token(&mut *w, entry.name);
+        put(&mut *w, 44);
+        optional_token(&mut *w, entry.type_name);
+        put(&mut *w, 44);
+        optional_index(&mut *w, entry.then_block);
+        put(&mut *w, 44);
+        optional_index(&mut *w, entry.else_block);
         put(&mut *w, 93);
         i = i + 1;
     }
     put(w, 93);
+}
+
+fn optional_index(w: &mut Writer, value: Option<usize>) {
+    match value {
+        Some(index) => { number(w, index); },
+        None => { null(w); },
+    }
 }
 
 fn literal(w: &mut Writer, source: &text::Source, token: Option<lex::Token>) {

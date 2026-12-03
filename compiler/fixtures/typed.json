@@ -1060,6 +1060,54 @@
         "diagnostic": 1,
         "byte_offset": 28
       }
+    },
+    {
+      "id": "C155",
+      "component": "typed",
+      "source": "fn main()->i32{let x=1; return x;}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "diagnostic": 10,
+        "byte_offset": 15
+      }
+    },
+    {
+      "id": "C156",
+      "component": "typed",
+      "source": "fn main(){let mut x=1; x=2;}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "diagnostic": 10,
+        "byte_offset": 10
+      }
+    },
+    {
+      "id": "C157",
+      "component": "typed",
+      "source": "fn main(c:bool){if c { } }",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "diagnostic": 10,
+        "byte_offset": 16
+      }
+    },
+    {
+      "id": "C158",
+      "component": "typed",
+      "source": "fn main(){while false { }}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "diagnostic": 10,
+        "byte_offset": 10
+      }
     }
   ]
 }

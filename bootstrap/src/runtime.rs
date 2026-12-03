@@ -255,10 +255,10 @@ impl Outcome {
                 format!(
                     "{{\"id\":{},\"type\":{},\"capabilities\":[{}]}}",
                     r.id,
-                    quoted(&r.ty),
+                    quoted(crate::c11::display_name(&r.ty)),
                     r.capabilities
                         .iter()
-                        .map(|c| quoted(c))
+                        .map(|c| quoted(crate::c11::display_name(c)))
                         .collect::<Vec<_>>()
                         .join(",")
                 )
@@ -268,7 +268,12 @@ impl Outcome {
         let capabilities = self
             .capabilities_consumed
             .iter()
-            .map(|(id, cap)| format!("{{\"resource\":{id},\"capability\":{}}}", quoted(cap)))
+            .map(|(id, cap)| {
+                format!(
+                    "{{\"resource\":{id},\"capability\":{}}}",
+                    quoted(crate::c11::display_name(cap))
+                )
+            })
             .collect::<Vec<_>>()
             .join(",");
         format!("{{\"status\":\"returned\",\"value\":{},\"issued\":[{}],\"consumed\":{:?},\"capabilities_consumed\":[{}],\"choices_used\":{}}}",
@@ -2173,6 +2178,39 @@ impl<'a> Vm<'a> {
     }
 }
 
+/// Host bindings name an extern by its source spelling. In a project, a
+/// root-package extern is named `module::function`, without the internal
+/// package marker that source code can never spell.
+pub(crate) fn resolve_bindings(
+    program: &Program,
+    bindings: &BTreeMap<String, HostOp>,
+) -> Result<BTreeMap<String, HostOp>, Diagnostic> {
+    let project = program.functions.iter().any(|f| f.name.starts_with("$p"));
+    let mut resolved = BTreeMap::new();
+    for (name, op) in bindings {
+        if name.contains('$') {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("binding '{name}' must use the source spelling of an extern"),
+            ));
+        }
+        let internal = if project {
+            format!("$p0::{name}")
+        } else {
+            name.clone()
+        };
+        if resolved.insert(internal, *op).is_some() {
+            return Err(Diagnostic::runtime(
+                "E4001",
+                Span::default(),
+                format!("duplicate host binding for '{name}'"),
+            ));
+        }
+    }
+    Ok(resolved)
+}
+
 pub(crate) fn validate_bindings(
     program: &Program,
     bindings: &BTreeMap<String, HostOp>,
@@ -2186,16 +2224,28 @@ pub(crate) fn validate_bindings(
             return Err(Diagnostic::runtime(
                 "E4001",
                 Span::default(),
-                format!("binding '{name}' is not an extern declaration"),
+                format!(
+                    "binding '{}' is not an extern declaration",
+                    crate::c11::display_name(name)
+                ),
             ));
         }
     }
     for function in program.functions.iter().filter(|f| f.body.is_none()) {
+        if function.name.starts_with("$p") && !function.name.starts_with("$p0::") {
+            return Err(Diagnostic::unsupported(
+                function.span,
+                "externs of dependency packages cannot be bound yet",
+            ));
+        }
         let op = bindings.get(&function.name).ok_or_else(|| {
             Diagnostic::runtime(
                 "E4001",
                 function.span,
-                format!("extern '{}' needs an explicit host binding", function.name),
+                format!(
+                    "extern '{}' needs an explicit host binding",
+                    crate::c11::display_name(&function.name)
+                ),
             )
         })?;
         let is_resource = |ty: &Ty| matches!(ty, Ty::Resource(_, caps) if !caps.is_empty());
@@ -2227,7 +2277,7 @@ pub(crate) fn validate_bindings(
                 function.span,
                 format!(
                     "host binding {op:?} does not match extern '{}' signature",
-                    function.name
+                    crate::c11::display_name(&function.name)
                 ),
             ));
         }
@@ -2303,6 +2353,8 @@ impl CheckedProgram {
         io: IoOptions,
         events: &mut Vec<RuntimeEvent>,
     ) -> Result<Outcome, Diagnostic> {
+        let mut config = config;
+        config.bindings = resolve_bindings(&self.program, &config.bindings)?;
         validate_bindings(&self.program, &config.bindings)?;
         let id = self.entry_index(entry).ok_or_else(|| {
             Diagnostic::runtime(

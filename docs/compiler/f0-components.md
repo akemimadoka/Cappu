@@ -25,6 +25,8 @@ C05–C08、C14–C18、C21 和 C79–C86 进入独立解析门槛。驱动按�
 
 统一验收（本地报告 `4fb14f50d42b470e8e7df062478c5348`）十项门槛全部通过。独立深度探针在两种执行路径解析 1024 层括号，并对第 1025 层返回同一字节位置的诊断。
 
+**A2 控制流语句。** 语句另支持 `let name[: type] = value;`、`let mut`、对单个名字的赋值、`if` / `else if` / `else` 及 `while`。语句记录增加 name、type_name、then_block、else_block，种类编号依次为 4 let、5 let mut、6 赋值、7 if、8 while；`else if` 存为只含一个 if 语句的 else 块。块栈记录待完成的 if / while，并与原有块共用 1024 层上限，因此不依赖递归。关键字只在语句开头起作用：语句开头的 `else`、`mut` 等关键字（含 `else = 1;`）报 expected_token；在函数名、形参和 let 名字中仍按名字解析，由 B01 以保留名称拒绝（code 8）；出现在表达式中则按普通名字查找，找不到时报 code 4。文件驱动的语句数组相应扩展为六项。C134–C143 与 C254–C256 覆盖这些形式、三分支 else-if 链后的后续语句、嵌套组合，以及缺少条件块、悬空 else、关键字赋值、缺分号和未闭合循环的字节诊断。
+
 ## F0 文件驱动
 
 [main.cappu](../../compiler/src/main.cappu)从真实文件取得源码，调用同一份 Source 和解析器，把 AST 序列化至新建的 JSON 文件。读入、UTF-8 验证、解析和序列化都由正常返回路径释放拥有值。构建及运行示例：
@@ -45,7 +47,7 @@ build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json -
 | functions | `[name_token,parameter_range,result_token_or_null,body_index]` |
 | parameters | `[name_token,type_token]` |
 | blocks | `[statement_link_start,statement_link_count]` |
-| statements | `[kind,item_index_or_null]` |
+| statements | `[kind,item_index_or_null,name_token_or_null,type_token_or_null,then_block_or_null,else_block_or_null]`，kind 1–8 见上文 A2 说明；while 的循环体存于 then_block |
 | expressions | `[original_index,kind,integer,token_or_null,left,right,argument_range]` |
 | links | 节点索引 |
 
@@ -62,6 +64,8 @@ build/f0/cappu-f0.exe --input build/f0/input.cappu --output build/f0/tree.json -
 Program 私有地拥有原 Source、AST 表和绑定结果，调用者不能分别传入另一份 Source 与 AST。只读查询提供签名、参数、绑定、表达式及原位置，供 B02 使用；不为名称复制源码文本。AST 的非 Copy 表达式按值移出后保存为浅层记录，原索引不变。取舍见 [D043](../design-discussions.md#d043)。
 
 C22–C43 固定输入覆盖前向调用、内建类型、参数遮蔽与函数作用域、布尔常量、空文件、重名、未知类型 / 名称、参数不可调用、直接 / 间接递归、保留名称和绑定存储申请失败。整数、二元结果及调用结果不可作为函数调用时，诊断定位其实际 token。绑定入口错误码 1–8 分别表示函数重名、参数重名、未知类型、未知名称、不可调用、调用环、存储申请失败和保留声明名称；解析失败用 32 加解析器错误码转交。错误携带原字节偏移及行列。
+
+**A2 局部变量。** B01 按块作用域维护局部变量栈：let 的初值先于新名字绑定，因此 `let x = x;` 中的右侧找不到新 x；内层块结束时移除其局部变量，同名局部变量可遮蔽外层局部变量及参数。局部绑定的种类为 4，索引是其 let 语句。赋值目标另存于 targets 表，只能是可变局部变量；写入不可变局部变量、参数或函数名报新错误码 9，未知名字报 4。C144–C154 与 C257–C259 覆盖嵌套块、循环与分支中的局部变量及赋值，内层不可变遮蔽、分支之间及函数之间的作用域隔离，以及上述错误，并与 stage 0 的裁决对照。B02 在 A3 接入前对 let、赋值、if、while 统一报告错误码 10，C155–C158 固定该边界；stage 0 对这些源码接受，差异属于实现进度而非语言裁决。
 
 统一验收的 f0-binding 门槛独立对照签名、参数范围、每个名字的目标、原表达式、源码位置和依赖顺序，检查没有未观察的参数记录。输入是普通源码，宿主只装入字节和观察实际结果。B01 不检查实参数量 / 类型、运算和返回类型，也不建立资源义务；这些继续属于 B02 / B04。现有文件驱动仍输出解析 AST，尚未成为语义检查或代码生成入口。
 

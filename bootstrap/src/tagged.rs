@@ -170,7 +170,10 @@ fn case(expr: &Expr) -> Option<(&str, &str, Case)> {
     let ExprKind::Integer { value, suffix } = literal.kind else {
         return None;
     };
-    let ExprKind::CallName { name, args, types } = &right.kind else {
+    let ExprKind::CallName {
+        name, args, types, ..
+    } = &right.kind
+    else {
         return None;
     };
     if name != "active" || !types.is_empty() || args.len() != 1 {

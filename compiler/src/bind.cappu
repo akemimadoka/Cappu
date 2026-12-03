@@ -6,17 +6,22 @@ import std::result as result;
 // Type IDs: void=0, i32=1, bool=2, u8=3, u32=4, usize=5.
 pub struct Parameter { name: lex::Token, type_id: u8 }
 pub struct Signature { name: lex::Token, parameters: parser::Range, result_type: u8, body: usize }
-// Binding kinds: parameter=1, function=2, boolean literal=3.
+// Binding kinds: parameter=1, function=2, boolean literal=3, local=4.
+// A local binding's index is the statement index of its `let`.
 pub struct Binding { expression: usize, function: usize, token: lex::Token, kind: u8, index: usize }
+// An assignment statement and the mutable local (kind 4) it writes; writes to
+// parameters, immutable locals and functions are rejected with code 9.
+pub struct Target { statement: usize, kind: u8, index: usize }
+struct Local { name: lex::Token, statement: usize, mutable: bool }
 struct Failure { code: u8, byte_offset: usize }
 class Data {
     priv ast: parser::Ast, priv expressions: Vec<parser::Expression>,
     priv signatures: Vec<Signature>, priv parameters: Vec<Parameter>,
-    priv bindings: Vec<Binding>, priv order: Vec<usize>
+    priv bindings: Vec<Binding>, priv targets: Vec<Target>, priv order: Vec<usize>
 }
 struct Edge { caller: usize, callee: usize }
 struct Task { kind: u8, index: usize }
-class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, error: Failure }
+class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, error: Failure }
 
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
     match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, }
@@ -189,6 +194,14 @@ fn lookup(b: &Binder, source: &text::Source, function: usize, expression: usize,
         if literal == 1 { value = 1; }
         return Some(Binding { expression: expression, function: function, token: token, kind: 3, index: value });
     }
+    let mut depth = vec_len(&b.locals);
+    while depth != 0 {
+        depth = depth - 1;
+        let local = vec_get_copy(&b.locals, depth);
+        if equal(source, local.name, token) {
+            return Some(Binding { expression: expression, function: function, token: token, kind: 4, index: local.statement });
+        }
+    }
     let current = vec_get_copy(&b.program.signatures, function);
     let mut i = 0usize;
     while i < current.parameters.count {
@@ -265,6 +278,74 @@ fn expression(b: &mut Binder, source: &text::Source, function: usize, index: usi
     return true;
 }
 
+// Task kinds: block=1, statement=2, expression=3, declare a local=4,
+// leave a scope=5 (index is the outer local count), assignment target=6.
+fn declare_local(b: &mut Binder, source: &text::Source, index: usize) -> bool {
+    let entry = parser::statement(&b.program.ast, index);
+    match entry.name {
+        Some(name) => {
+            if reserved(source, name) { return fail(b, 8, name.start); }
+            match entry.type_name {
+                Some(annotation) => {
+                    match type_id(source, annotation) {
+                        Some(_) => {},
+                        None => { return fail(b, 3, annotation.start); },
+                    }
+                },
+                None => {},
+            }
+            if !push(&mut b.locals, Local { name: name, statement: index, mutable: entry.kind == 5 }) {
+                return fail(b, 7, name.start);
+            }
+            return true;
+        },
+        None => { return fail(b, 4, entry.byte_offset); },
+    }
+}
+
+fn assignment_target(b: &mut Binder, source: &text::Source, function: usize, index: usize) -> bool {
+    let entry = parser::statement(&b.program.ast, index);
+    match entry.name {
+        Some(name) => {
+            let mut depth = vec_len(&b.locals);
+            while depth != 0 {
+                depth = depth - 1;
+                let local = vec_get_copy(&b.locals, depth);
+                if equal(source, local.name, name) {
+                    if !local.mutable { return fail(b, 9, name.start); }
+                    if !push(&mut b.program.targets, Target { statement: index, kind: 4, index: local.statement }) {
+                        return fail(b, 7, name.start);
+                    }
+                    return true;
+                }
+            }
+            match lookup(&*b, source, function, 0, name) {
+                Some(_) => { return fail(b, 9, name.start); },
+                None => { return fail(b, 4, name.start); },
+            }
+        },
+        None => { return fail(b, 4, entry.byte_offset); },
+    }
+}
+
+fn statement_tasks(b: &mut Binder, index: usize) -> bool {
+    let entry = parser::statement(&b.program.ast, index);
+    if entry.kind == 3 {
+        match entry.item { Some(block) => { return task(b, 1, block); }, None => { return true; }, }
+    }
+    if entry.kind == 4 || entry.kind == 5 {
+        if !task(&mut *b, 4, index) { return false; }
+    } else if entry.kind == 6 {
+        if !task(&mut *b, 6, index) { return false; }
+    } else if entry.kind == 7 {
+        match entry.else_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
+        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
+    } else if entry.kind == 8 {
+        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
+    }
+    match entry.item { Some(value) => { return task(b, 3, value); }, None => { return true; }, }
+}
+
 fn body(b: &mut Binder, source: &text::Source, function: usize) -> bool {
     let signature = vec_get_copy(&b.program.signatures, function);
     if !task(&mut *b, 1, signature.body) { return false; }
@@ -273,6 +354,8 @@ fn body(b: &mut Binder, source: &text::Source, function: usize) -> bool {
             Some(work) => {
                 if work.kind == 1 {
                     let block = parser::block(&b.program.ast, work.index);
+                    let outer = vec_len(&b.locals);
+                    if !task(&mut *b, 5, outer) { return false; }
                     let mut remaining = block.count;
                     while remaining != 0 {
                         remaining = remaining - 1;
@@ -280,15 +363,13 @@ fn body(b: &mut Binder, source: &text::Source, function: usize) -> bool {
                         if !task(&mut *b, 2, statement) { return false; }
                     }
                 } else if work.kind == 2 {
-                    let statement = parser::statement(&b.program.ast, work.index);
-                    match statement.item {
-                        Some(index) => {
-                            let mut kind = 3u8;
-                            if statement.kind == 3 { kind = 1; }
-                            if !task(&mut *b, kind, index) { return false; }
-                        },
-                        None => {},
-                    }
+                    if !statement_tasks(&mut *b, work.index) { return false; }
+                } else if work.kind == 4 {
+                    if !declare_local(&mut *b, source, work.index) { return false; }
+                } else if work.kind == 5 {
+                    while vec_len(&b.locals) > work.index { let _ = vec_pop(&mut b.locals); }
+                } else if work.kind == 6 {
+                    if !assignment_target(&mut *b, source, function, work.index) { return false; }
                 } else {
                     if !expression(&mut *b, source, function, work.index) { return false; }
                 }
@@ -348,8 +429,10 @@ fn bind_ast(source: &text::Source, ast: parser::Ast) -> result::Result<Data, Fai
     let mut b = Binder {
         program: Data {
             ast: ast, expressions: vec_new::<parser::Expression>(), signatures: vec_new::<Signature>(),
-            parameters: vec_new::<Parameter>(), bindings: vec_new::<Binding>(), order: vec_new::<usize>()
-        }, edges: vec_new::<Edge>(), work: vec_new::<Task>(), error: Failure { code: 0, byte_offset: 0 }
+            parameters: vec_new::<Parameter>(), bindings: vec_new::<Binding>(), targets: vec_new::<Target>(),
+            order: vec_new::<usize>()
+        }, edges: vec_new::<Edge>(), work: vec_new::<Task>(), locals: vec_new::<Local>(),
+        error: Failure { code: 0, byte_offset: 0 }
     };
     let mut remaining = parser::expression_count(&b.program.ast);
     while remaining != 0 {
@@ -402,6 +485,8 @@ pub fn parameter_count(program: &Program) -> usize { return vec_len(&program.dat
 pub fn parameter(program: &Program, at: usize) -> Parameter { return vec_get_copy(&program.data.parameters, at); }
 pub fn binding_count(program: &Program) -> usize { return vec_len(&program.data.bindings); }
 pub fn binding(program: &Program, at: usize) -> Binding { return vec_get_copy(&program.data.bindings, at); }
+pub fn target_count(program: &Program) -> usize { return vec_len(&program.data.targets); }
+pub fn target(program: &Program, at: usize) -> Target { return vec_get_copy(&program.data.targets, at); }
 pub fn dependency(program: &Program, at: usize) -> usize { return vec_get_copy(&program.data.order, at); }
 pub fn expression_count(program: &Program) -> usize { return vec_len(&program.data.expressions); }
 pub fn expression_at(program: &Program, at: usize) -> parser::Expression { return raw(&program.data, at); }

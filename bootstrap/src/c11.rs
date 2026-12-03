@@ -16,6 +16,13 @@ mod cleanup;
 use crate::c11_types::Types;
 use cleanup::Cleanup;
 
+/// The spelling a reader uses for a resolved name: root-package items drop
+/// the internal package marker, which source code can never spell, so the
+/// rendered names stay distinct from those of dependency packages.
+pub(crate) fn display_name(name: &str) -> &str {
+    name.strip_prefix("$p0::").unwrap_or(name)
+}
+
 pub(crate) fn quoted(value: &str) -> String {
     let mut out = String::from("\"");
     for byte in value.bytes() {
@@ -111,7 +118,7 @@ impl Emitter<'_> {
                     writeln!(
                         body,
                         "cp_require_borrowed_caps(ctx, value->id, {}, {}, line, column);",
-                        quoted(name),
+                        quoted(display_name(name)),
                         self.cap_mask(caps)
                     )
                     .unwrap();
@@ -123,7 +130,7 @@ impl Emitter<'_> {
                 writeln!(
                     body,
                     "cp_require_caps(ctx, value.id, {}, {}, line, column);",
-                    quoted(name),
+                    quoted(display_name(name)),
                     self.cap_mask(caps)
                 )
                 .unwrap();
@@ -280,7 +287,7 @@ impl Emitter<'_> {
                 let Ty::Resource(name, caps) = leaf.remaining_ty() else {
                     unreachable!()
                 };
-                let resource = quoted(&name);
+                let resource = quoted(display_name(&name));
                 let mask = self.cap_mask(&caps);
                 if let crate::ownership::Destination::ReturnCases(paths) = output {
                     let base = value.expect("case routes have a return value");
@@ -1072,13 +1079,13 @@ impl Emitter<'_> {
                 let caps = format!(
                     "[{}]",
                     caps.iter()
-                        .map(|c| format!("\"{c}\""))
+                        .map(|c| format!("\"{}\"", display_name(c)))
                         .collect::<Vec<_>>()
                         .join(",")
                 );
                 let issue = format!(
                     "({ticket}){{.id = cp_issue(ctx, {}, {}, {mask})}}",
-                    quoted(name),
+                    quoted(display_name(name)),
                     quoted(&caps)
                 );
                 if optional {
@@ -1109,6 +1116,7 @@ impl CheckedProgram {
         bindings: &BTreeMap<String, HostOp>,
         source_name: &str,
     ) -> Result<String, Diagnostic> {
+        let bindings = &crate::runtime::resolve_bindings(&self.program, bindings)?;
         crate::runtime::validate_bindings(&self.program, bindings)?;
         let entry_id = self.entry_index(entry).ok_or_else(|| {
             Diagnostic::runtime(
@@ -1210,7 +1218,7 @@ impl CheckedProgram {
         let cap_names = emitter
             .cap_names
             .iter()
-            .map(|name| quoted(name))
+            .map(|name| quoted(display_name(name)))
             .collect::<Vec<_>>()
             .join(",");
         let config = format!(
