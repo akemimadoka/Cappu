@@ -413,3 +413,10 @@ pub fn statement_count(p:&Bound)->usize{return resource::statement_count(&p.sign
 
 pub fn declaration_count(p:&Bound)->usize{return resource::declaration_count(&p.signatures);}
 pub fn field_count(p:&Bound)->usize{return resource::field_count(&p.signatures);}
+
+pub fn type_use_count(p:&Bound)->usize{return resource::use_count(&p.signatures);}
+pub fn type_use(p:&Bound,i:usize)->resource::TypeUse{return resource::type_use(&p.signatures,i);}
+pub fn capability(p:&Bound,i:usize)->resource::Capability{return resource::capability(&p.signatures,i);}
+pub fn field_type_use(p:&Bound,i:usize)->usize{return resource::field_type_use(&p.signatures,i);}
+pub fn concept_count(p:&Bound)->usize{return resource::concept_count(&p.signatures);}
+pub fn concept_name(p:&Bound,i:usize)->lex::Token{return resource::concept_name(&p.signatures,i);}
