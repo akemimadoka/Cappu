@@ -20,7 +20,7 @@ FIXTURES = ROOT / 'compiler/fixtures/aggregate-layout/c11.json'
 def fixtures():
     data = scalar.decode(FIXTURES.read_text(encoding='utf-8'))
     verify_ir.require(type(data['schema']) is int and data['schema'] == 1 and data['component'] == 'aggregate-c11', 'wrong aggregate C11 fixture schema')
-    verify_ir.require([c['id'] for c in data['cases']] == [f'C{i}' for i in range(563,572)], 'missing backend cases')
+    verify_ir.require([c['id'] for c in data['cases']] == [f'C{i}' for i in [*range(563,572), *range(618,647)]], 'missing backend cases')
     old = [{**c, 'expected': c['expected']['outcome'], 'diagnostic': None} for c in scalar.fixtures() if c['group'] in {'N01','N03'}]
     old += [{**c, 'diagnostic': None} for c in reference.fixtures() if c['expected']['status'] != 'rejected']
     return verify_ir.fixtures() + old + data['cases']
