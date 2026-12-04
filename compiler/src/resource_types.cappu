@@ -267,3 +267,4 @@ pub fn expression_at(p: &Signatures, i: usize) -> parser::Expression {
     return vec_get_copy(&p.data.expressions, vec_len(&p.data.expressions) - 1 - i);
 }
 pub fn reserved_identifier(p: &Signatures, t: lex::Token) -> bool { return types::reserved_identifier(&p.source, t); }
+pub fn block_count(p: &Signatures) -> usize { return parser::block_count(&p.ast); }
