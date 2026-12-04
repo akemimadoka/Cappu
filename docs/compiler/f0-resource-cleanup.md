@@ -81,6 +81,8 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 初次查询驱动的括号错误、以及将 Vec 直接作为入口结果返回导致的私有堆所有者拒绝，保留在失败报告中；改用有容量检查的固定观察表后通过。它们是新观察驱动问题，没有据此改动生产语言裁决。独立复审和当前分支 Full 尚未完成。报告仅设置 `signature_names_verified=true`、`function_bodies_verified=false`，不表示资源函数体、布局、清理 IR、用户程序生成或翻译保持性完成。
 
+非作者对 `92dfd99` 的独立复审随后发现一项 P2 协议验收缺口：成功路径把 `error` 的 None 标签用普通 Python 字典相等比较，导致整数 `1` 被当成布尔 `true`。现改用严格 `protocol.exact`；同一实际 C648 输出的 `error.None=1` 变异必须拒绝，并新增有效对照及错误标签类型的 Python 回归。Cappu 生产源码未改。`a4b-signatures-strict-protocol` 重跑31场景、6表变异、1协议变异、3组owner边界及宽能力表通过，76命令、438输入、源码 / C / 二进制哈希复核无差异，报告SHA `c402aed95f0a21aee5197c0add595a72d87ea07b3ccef00ea720c0430e3a83af`；`a4b-signatures-strict-core` 五项核心通过（编译器91项控制），SHA `0d8eacd9e406008e73c8e50f6017beaaa74398c8542d9abf51227a03c52ab397`。提交前快照之后仅追加本证据段，修复增量待独立复验；旧报告不代表此协议坏输出已经被拒绝。
+
 ## 实现顺序与退出条件
 
 ### 类型层保留名的前置修正
