@@ -50,8 +50,14 @@ jobs:
           scope=()
           if [[ -n "$BASE_SHA" ]]; then scope=(--changed-since "$BASE_SHA"); fi
           python3 verify.py --full "${scope[@]}" --plan | tee "$RUNNER_TEMP/plan.json"
-          coq=$(python3 -c 'import json, sys; print(str("coqc" in json.load(open(sys.argv[1]))["tools"]).lower())' "$RUNNER_TEMP/plan.json")
-          echo "coq=$coq" >> "$GITHUB_OUTPUT"
+          python3 - "$RUNNER_TEMP/plan.json" "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          tools = set(json.load(open(sys.argv[1], encoding="utf-8"))["tools"])
+          with open(sys.argv[2], "a", encoding="utf-8") as out:
+              out.write(f"coq={'true' if 'coqc' in tools else 'false'}\n")
+              out.write(f"rust={'true' if ({'cargo', 'rustc'} & tools) else 'false'}\n")
+              out.write(f"cc={'true' if 'cc' in tools else 'false'}\n")
+          PY
 
       - name: Locate tool storage outside the source snapshot
         run: echo "OPAMROOT=$RUNNER_TEMP/cappu-opam" >> "$GITHUB_ENV"
@@ -66,6 +72,7 @@ jobs:
           key: coq-ubuntu24-${{ runner.arch }}-ocaml-${{ env.OCAML_VERSION }}-coq-${{ env.COQ_VERSION }}-v1
 
       - name: Install system build tools
+        if: steps.plan.outputs.cc == 'true' || steps.plan.outputs.coq == 'true'
         run: |
           sudo apt-get update
           packages=(build-essential)
@@ -77,6 +84,7 @@ jobs:
           gcc --version
 
       - name: Install the verified Rust snapshot
+        if: steps.plan.outputs.rust == 'true'
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy
           rustc --version

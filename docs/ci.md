@@ -18,9 +18,12 @@ main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main �
 
 全量在 PR 上只监听 `ready_for_review` 事件，任务名称固定且没有 job 级条件跳过。PR 的普通提交与标签事件均不会启动全量 workflow，也不会在必需检查名下产生跳过成功。
 
-## 按改动范围跳过 Coq 门槛
+## 按改动范围跳过重门槛
 
-PR 的全量运行以事件中的 PR base 为基线，只在改动涉及 [触发路径](verification.md#按改动范围的全量) 时运行需要 Coq 的门槛：`formal/` 触发全部四项，`bootstrap/`、Cargo 清单与 `.cargo/` 触发两项 Rust → Coq 投影，验收机制本身（`verify.py`、`tools/`、`.github/`）的改动触发全部门槛。规划步骤先运行 `verify.py --plan`；没有需要 Coq 的门槛时，不恢复、不安装 Coq 工具链。
+PR 的全量运行以事件中的 PR base 为基线，按 [触发范围](verification.md#按改动范围的全量) 判定是否需要运行重门槛：
+
+- **纯文档改动**（全部改动文件均在 `docs/**/*.md`、`README.md`、`AGENTS.md`、`LICENSE` 或顶层子系统 `*/README.md` 且不在 `verify.py` / `tools/` / `.github/` 内）：仅运行无外部工具依赖的门槛（`verifier-core` 与 `docs-check`），其余需要 Rust / C / Coq 的门槛均记为 `unaffected`，工作流同步跳过 `apt-get`、`rustup` 与 Coq 工具链安装。
+- **代码 / 清单改动**：只在改动涉及 Coq 触发路径时运行需要 Coq 的门槛：`formal/` 触发全部四项，`bootstrap/`、Cargo 清单与 `.cargo/` 触发两项 Rust → Coq 投影；验收机制本身（`verify.py`、`tools/`、`.github/`）的改动触发全部门槛。规划步骤先运行 `verify.py --plan`；没有需要相应工具的门槛时，不恢复、不安装对应工具链。
 
 summary 步骤以同一 base 调用 `ci_report.py --base`。它按报告记录的改动文件重新判定每一项跳过，并要求 base 一致，`complete_acceptance` 为 false、`affected_acceptance` 为 true。跳过受影响的门槛、缺 base 或 base 不符的报告都不能通过。summary 表格同时列出各门槛耗时。
 

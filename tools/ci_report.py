@@ -77,7 +77,7 @@ def main(argv=None):
         if isinstance(scope, dict) and scope.get("skipped"):
             lines += ["", f"Scoped against `{scope.get('base')}`: skipped "
                       + ", ".join(f"`{name}`" for name in scope["skipped"])
-                      + f" ({len(scope.get('changed') or [])} changed files match none of their paths)."]
+                      + f" ({len(scope.get('changed') or [])} changed files did not affect them)."]
     except (OSError, ValueError, TypeError, AttributeError) as error:
         valid = False
         lines = [f"{args.profile} verification has no valid complete report: {error}"]
