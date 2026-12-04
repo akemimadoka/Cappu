@@ -638,8 +638,11 @@ pub enum ExprKind {
 
 #[derive(Clone, Debug)]
 struct Token {
+    /// The source lexeme, kept verbatim for diagnostics.
     text: String,
     span: Span,
+    /// The decoded value of a byte literal `b'c'`; `None` for other tokens.
+    byte: Option<u8>,
 }
 
 fn slice_open(tokens: &[Token]) -> bool {
@@ -768,15 +771,23 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
             ));
         }
         let start = at;
+        if bytes[at..].starts_with(b"b\"") {
+            return Err(Diagnostic::unsupported(
+                span,
+                "byte string literals are reserved (D049)",
+            ));
+        }
         if bytes[at..].starts_with(b"b'") {
             // A byte literal `b'c'` is a fixed-type u8 constant (§4.1, D049).
-            // It is lexed straight to the equivalent suffixed decimal token.
+            // The token keeps the source text; the parser reads the decoded
+            // value from `byte`.
             let (value, end) = byte_literal(bytes, at, span)?;
             at = end;
             column += at - start;
             tokens.push(Token {
-                text: format!("{value}u8"),
+                text: source[start..at].to_owned(),
                 span,
+                byte: Some(value),
             });
             continue;
         }
@@ -819,10 +830,12 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
         tokens.push(Token {
             text: source[start..at].to_owned(),
             span,
+            byte: None,
         });
     }
     tokens.push(Token {
         text: String::new(),
+        byte: None,
         span: Span {
             offset: at,
             line,
@@ -895,6 +908,7 @@ impl Parser {
             "true", "false",
         ];
         if token.text != "_"
+            && token.byte.is_none()
             && !token.text.is_empty()
             && (token.text.bytes().next().unwrap().is_ascii_alphabetic()
                 || token.text.starts_with('_'))
@@ -1577,6 +1591,12 @@ impl Parser {
                 self.expect("false")?;
             }
             ExprKind::Boolean(value)
+        } else if let Some(value) = self.token().byte {
+            self.at += 1;
+            ExprKind::Integer {
+                value: value.into(),
+                suffix: Some(IntTy::U8),
+            }
         } else if self
             .token()
             .text

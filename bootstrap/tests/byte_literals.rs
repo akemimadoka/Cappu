@@ -132,9 +132,38 @@ fn unprefixed_char_and_byte_string_literals_stay_reserved() {
         let source = format!("fn main() {{ let x = {literal}; }}");
         rejects(&source, Category::Unsupported, "E0002");
     }
+    // A byte string is reported at its `b` prefix, not at the quote.
+    let error = compile("fn main() { let x = b\"AB\"; }").unwrap_err();
+    assert_eq!((error.code, error.span.column), ("E0002", 21), "{error:?}");
+    assert!(error.message.contains("byte string"), "{error:?}");
     // `b` alone stays an identifier.
     assert_eq!(
         interpreted("fn main() -> u8 { let b = 7u8; return b; }"),
         interpreted("fn main() -> u8 { return 7u8; }")
     );
+}
+
+#[test]
+fn syntax_errors_quote_the_byte_literal_as_written() {
+    for (source, found) in [
+        ("fn main() -> u8 { return b'A' b'B'; }", "found 'b'B''"),
+        ("fn main() b'A' {}", "found 'b'A''"),
+        (
+            "fn main() -> u8 { return b'\\x41' b'\\n'; }",
+            "found 'b'\\n''",
+        ),
+    ] {
+        let message = rejects(source, Category::InvalidProgram, "E0001");
+        assert!(message.contains(found), "{source}: {message}");
+        assert!(!message.contains("u8'"), "{source}: {message}");
+    }
+    // A byte literal is never an identifier.
+    for source in [
+        "fn main() { let b'A' = 1u8; }",
+        "struct b'A' { x: u8 }",
+        "fn b'A'() {}",
+    ] {
+        let message = rejects(source, Category::InvalidProgram, "E0001");
+        assert!(message.contains("identifier"), "{source}: {message}");
+    }
 }
