@@ -1,6 +1,6 @@
 # A4b 资源、部分移动与清理
 
-状态：先验场景、资源签名、函数体名称绑定、完整类型身份图及普通函数体类型阶段，基于 [A4a](f0-aggregate-layout.md) 的普通聚合检查后 IR。两批共 40 项语义先验仅在 Stage 0 预检；F0 已解析空线性 concept、extern 与能力修饰，检查显式签名 / 注解中的身份，绑定普通函数体名称，并用完整能力类型检查普通表达式 / 调用。能力账本、逐路径初始化状态、摘要和清理生成仍未接通。本文落实 [B04 / N04](f0-backend.md)，不代表整个 A4b 已冻结或实现。
+状态：先验场景、资源签名、函数体名称绑定、完整类型身份图及普通函数体类型阶段，基于 [A4a](f0-aggregate-layout.md) 的普通聚合检查后 IR。两批共 40 项语义先验仅在 Stage 0 预检；F0 已解析空线性 concept、extern、能力修饰及公开拥有摘要语法，在无显式摘要的当前范围检查普通函数体的完整类型。摘要契约、能力账本、逐路径初始化状态和清理生成仍未接通。本文落实 [B04 / N04](f0-backend.md)，不代表整个 A4b 已冻结或实现。
 
 ## 规则与范围
 
@@ -55,7 +55,7 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 ## 资源签名解析
 
-[解析器](../../compiler/src/parser.cappu)接通空的 `linear concept C {}`、无泛型的 `extern fn` 声明，以及形参、返回、普通字段和局部类型注解后的有序 `+C` / `~C` 修饰。它保存每次类型出现的位置、每项修饰的运算符和名称原始 token，不把修饰折叠成字符串或丢弃。任意 concept 成员、用户析构体、公开拥有摘要、一般类型应用与引用仍未在本单元接通。
+[解析器](../../compiler/src/parser.cappu)接通空的 `linear concept C {}`、无泛型的 `extern fn` 声明，以及形参、返回、普通字段和局部类型注解后的有序 `+C` / `~C` 修饰。它保存每次类型出现的位置、每项修饰的运算符和名称原始 token，不把修饰折叠成字符串或丢弃。任意 concept 成员、用户析构体、摘要语义检查、一般类型应用与引用仍未在本单元接通；公开摘要的独立语法记录见下节。
 
 带资源语法的 AST 观察格式为 `[3, old-six-arenas, declarations, fields, initializers, concepts, externals, type-uses, capabilities]`。concept 表保留 `linear` / `concept` / 名称三个 token；extern 表保留关键字位置与函数身份；类型出现表引用独立的修饰范围。extern 使用空块占位，只有 extern 表说明它是外部声明，不能将其视作有普通空函数体的定义。旧标量六表和普通聚合版本 2 的格式保持原样。
 
@@ -72,6 +72,24 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 非作者对 `579d743` 的独立复验发现 P2 验收缺口：将 C598 中 `+Live` 的名称 token 替换为后面 `~Live` 的同名 token，旧检查只比较名称内容和运算符位置，因此仍通过。现已固定能力名称、concept 名称 / 关键字及 extern 函数名称的原始位置，并增加三项同类错接变异和一项纯 Python 回归；Cappu 生产源码未改。`a4b-parser-token-origins` 的 22 项、8 个实际变异与原 8 组双端语义拒绝控制通过，67 命令、434 份输入核对，报告 SHA-256 为 `87ceb04cf4f97cc4dd6b03f5a1a4f124d6f6612d116f2afbab2e8c096f986740`；`a4b-parser-origins-core` 五项核心通过（编译器 83 项控制），SHA-256 为 `314fe29bdfb93e35b86c3faf26351e14d18b763a0bc1b247c6e61b9bb4805a34`。本轮提交前快照之后仅追加此证据段；修复增量仍待独立复验。旧报告只保留其原控制范围，不代表这个错接反例已被拒绝。
 
 独立复审随后在干净克隆对精确头 `cf47e44c816f3c094ae144a86ba76f4d6aa8c440` 关闭 P2，未发现剩余阻断问题：同一坏 C598 精确拒绝，原正常 AST 及 11 份成功观察保持原样；独立 22 项解析、8 个实际变异、8 组双端语义拒绝、9 项 Python 控制通过，434 输入、67 命令及产物哈希核对无差异。另 6 个实际原生探针覆盖旧六表 / v2、仅 extern、仅字段能力、多位置修饰和注释间隔，对资源探针执行两个原生后端的拒绝边界。报告 `review46-parser-cf47e44` SHA-256 为 `eade5b7ccf642ec3b85b7004cf5d5b45e0b21a985c9832cdd2846bcf22ad94e6`，复审汇总为 `7abd823ae00f8967dd1bb0a116be70be6026846e987a464f9c373993411d613e`。结论已署名发布于 [PR #46](https://github.com/akemimadoka/Cappu/pull/46)；本段仅记录这些精确快照，不把文档后的新提交写成已经独立执行过的快照。Full、资源语义及清理仍未完成。
+
+## 公开拥有摘要语法
+
+[解析器](../../compiler/src/parser.cappu) 已接通既有 `ensures ownership { ... }`：在普通函数体或 extern 分号之前保存显式摘要，支持 `return.path <- input.path;`、存储根目标，以及 `consume input.path ~A ~B;`。路径记录根和有序字段 token；`Some` / `payload` 在此只作为路径段保存，不由解析成功推定 Option、堆存储或一般借用已实现。路径最多 128 段，超限为 parser code 6，语法缺项为 code 3。
+
+即使摘要为空，也输出 AST 版本 4：在版本 3 的九项外层记录后追加 summary、clause、path、step、consume-capability 五个 arena，共十四项。summary 保留函数身份、ensures / ownership 原 token 和子句范围；子句保留 kind、起始 token、输入 / 可选输出路径、可选箭头 token 和核销范围。核销项独立于类型修饰 arena，不能把 `consume p ~A` 误当成某次类型出现。重复核销 / 路由保留原样，留待契约检查拒绝；本层不通过去重改变源码承诺。没有摘要时旧六表、版本 2 / 3 的格式不变。
+
+新摘要还不能进入资源签名 / 类型检查：`resource_types::analyze` 在解析成功后、构建签名前，以首个 ensures 的位置报告 phase 2 / code 10，后续绑定 / 模型 / 普通类型入口转发这个范围不支持诊断。旧标量 / 聚合后端仍在首处资源语法报告 stage 3 / code 74，不创建 C。由此不会把尚未检查的摘要丢掉后，产生貌似契约已验证的 owner。
+
+[C785–C808](../../compiler/fixtures/resource-cleanup/ownership-parser.json) 在实际查询前冻结 10 项解析成功的完整新增 arena / 既有语义树，以及 14 项语法错误和位置，覆盖两叶公开摘要、extern、存储目标、Some / payload、多函数身份、重复承诺的保真、注释间隔、70 项核销和深度边界。[专项](../../compiler/verify_ownership_parser.py) 对新五表直接逐标量比较原始 token、发生位置、引用和空范围，不只比较名称；十二项实际 AST 变异和四项 Python 控制防止擦除或错接。对十项成功语法分别执行 VM / 原生的旧标量后端、聚合后端及新资源类型入口，核对三十组拒绝边界。
+
+    python compiler/verify_ownership_parser.py --cappu <stage-0-executable> --output build/verification/a4b-ownership-parser
+
+`a4b-ownership-parser-first` 的 24 场景 / 12 变异 / 30 组语义拒绝控制通过，VM 与实际编译、复制后空 PATH 执行的原生 AST 字节一致；116 命令、454 输入和 42 项源码 / AST / C / 二进制哈希一致，报告 SHA-256 `b65de742db9e1d68c1512a5f6016ab4f8e19b7c1dc87dea06cf55d07200ab1fc`。`a4b-ownership-parser-core` 五项核心及 123 Python 控制通过，SHA `b989c09d5b34881106510d84623e6c9c7bd8f9cad6e67ae7c8e527a6011f12f4`。旧资源解析 22 场景 / 8 变异 / 8 拒绝组回归 `a4b-ownership-resource-parser-regression` 通过（67 命令、39 产物哈希），SHA `357ce55f52220725cb08c8a91129020cb5fc9a1d6bff62cc0d16a5fe1827dcce`；普通类型 33 新 / 32 重叠、26 变异 / 3 协议 / 3 owner 的回归 `a4b-ownership-typing-regression` 通过（142 命令、69 产物哈希），SHA `f1ba43c5dabb9ebea6e878afdb8c2fda73f3ea85d05a0080cac792e6094eeea6`。
+
+另在实际 C716 / C717 两份多叶源码上独立固定全部新增摘要 token / 范围，四次 VM / 原生解析与固定表一致，既有 AST 引用结构验证通过；资源类型入口在两端均明确 phase 2 / code 10。额外原生探针接受 128 段，C807 则在两端拒绝 129 段。这只验证摘要语法与关闭边界，不比较 C716 / C717 的资源语义；原 Stage 0-only 裁决保持其原范围。额外记录 `ownership-flow-probes-r2` SHA `dbc0e95afbf7d7f60b97410aaffbac5497353c622240bfc78a16d3289424bb41`。四份报告的输入 / 命令 / 产物及额外记录统一审计 SHA `97b5d806e3a0c762766e03a514305eda7acc2de01c8571a71fac090612321385`；报告对应最终生产 / 验收快照，此后仅补本文、索引及状态。
+
+此单元只设置 `syntax_verified=true`，`ownership_contracts_verified`、`capability_flow_verified` 和 `complete_acceptance` 为 false。显式 / 隐式归宿解析、逐叶逐能力守恒、函数体出口和调用应用仍待实现；本单元的独立复审及当前分支 Full 待完成。
 
 ## 资源签名的声明身份检查
 

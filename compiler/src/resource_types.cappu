@@ -217,6 +217,11 @@ pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
+            // Explicit public contracts must not disappear into unchecked
+            // signature/body owners before contract resolution is connected.
+            if parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
+                phase: 2, code: 10, position: text::position(&source, parser::ownership_info(&ast, 0).ensures.start)
+            }); }
             let mut ast = ast;
             let mut b = Builder { data: Data { expressions: vec_new::<parser::Expression>(), uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
                 parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>() },
