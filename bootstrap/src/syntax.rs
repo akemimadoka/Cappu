@@ -638,8 +638,11 @@ pub enum ExprKind {
 
 #[derive(Clone, Debug)]
 struct Token {
+    /// The source lexeme, kept verbatim for diagnostics.
     text: String,
     span: Span,
+    /// The decoded value of a byte literal `b'c'`; `None` for other tokens.
+    byte: Option<u8>,
 }
 
 fn slice_open(tokens: &[Token]) -> bool {
@@ -648,6 +651,56 @@ fn slice_open(tokens: &[Token]) -> bool {
         [.., amp, last] => amp.text == "&" && last.text == "mut",
         _ => false,
     }
+}
+
+/// Reads the byte literal starting at `bytes[at] == b'b'` and returns its
+/// value and the offset just past the closing quote. Only printable ASCII and
+/// the escapes `\n \r \t \0 \\ \' \"` and `\xHH` are accepted (§4.1).
+fn byte_literal(bytes: &[u8], at: usize, span: Span) -> Result<(u8, usize), Diagnostic> {
+    let error = |message: &str| Diagnostic::error("E0001", span, message.to_owned());
+    let hex = |b: u8| (b as char).to_digit(16);
+    let mut next = at + 2;
+    let value = match bytes.get(next) {
+        Some(b'\\') => {
+            next += 2;
+            match bytes.get(next - 1) {
+                Some(b'n') => b'\n',
+                Some(b'r') => b'\r',
+                Some(b't') => b'\t',
+                Some(b'0') => 0,
+                Some(&b @ (b'\\' | b'\'' | b'"')) => b,
+                Some(b'x') => {
+                    let digits = bytes
+                        .get(next..next + 2)
+                        .and_then(|d| Some(hex(d[0])? * 16 + hex(d[1])?));
+                    next += 2;
+                    let value = digits
+                        .ok_or_else(|| error("\\x in a byte literal needs two hex digits"))?;
+                    u8::try_from(value).expect("two hex digits fit a byte")
+                }
+                _ => return Err(error("unknown escape in byte literal")),
+            }
+        }
+        Some(b'\'') => return Err(error("empty byte literal")),
+        Some(&b) if (0x20..=0x7e).contains(&b) => {
+            next += 1;
+            b
+        }
+        _ => return Err(error("byte literals hold one printable ASCII character")),
+    };
+    if bytes.get(next) != Some(&b'\'') {
+        return Err(error(
+            "byte literal must hold exactly one byte and end with '",
+        ));
+    }
+    next += 1;
+    if bytes
+        .get(next)
+        .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+    {
+        return Err(error("byte literals take no suffix"));
+    }
+    Ok((value, next))
 }
 
 fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
@@ -718,6 +771,26 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
             ));
         }
         let start = at;
+        if bytes[at..].starts_with(b"b\"") {
+            return Err(Diagnostic::unsupported(
+                span,
+                "byte string literals are reserved (D049)",
+            ));
+        }
+        if bytes[at..].starts_with(b"b'") {
+            // A byte literal `b'c'` is a fixed-type u8 constant (§4.1, D049).
+            // The token keeps the source text; the parser reads the decoded
+            // value from `byte`.
+            let (value, end) = byte_literal(bytes, at, span)?;
+            at = end;
+            column += at - start;
+            tokens.push(Token {
+                text: source[start..at].to_owned(),
+                span,
+                byte: Some(value),
+            });
+            continue;
+        }
         if b.is_ascii_alphanumeric() || b == b'_' {
             while at < bytes.len() && (bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_') {
                 at += 1;
@@ -757,10 +830,12 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
         tokens.push(Token {
             text: source[start..at].to_owned(),
             span,
+            byte: None,
         });
     }
     tokens.push(Token {
         text: String::new(),
+        byte: None,
         span: Span {
             offset: at,
             line,
@@ -833,6 +908,7 @@ impl Parser {
             "true", "false",
         ];
         if token.text != "_"
+            && token.byte.is_none()
             && !token.text.is_empty()
             && (token.text.bytes().next().unwrap().is_ascii_alphabetic()
                 || token.text.starts_with('_'))
@@ -1515,6 +1591,12 @@ impl Parser {
                 self.expect("false")?;
             }
             ExprKind::Boolean(value)
+        } else if let Some(value) = self.token().byte {
+            self.at += 1;
+            ExprKind::Integer {
+                value: value.into(),
+                suffix: Some(IntTy::U8),
+            }
         } else if self
             .token()
             .text
