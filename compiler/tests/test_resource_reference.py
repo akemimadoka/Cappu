@@ -69,5 +69,56 @@ class ResourceReferenceTests(unittest.TestCase):
             reference.check(case, '', 'input:1:1: error[E4004]: exhausted')
 
 
+class ResourceFlowReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.cases = {case['id']: case for case in reference.fixtures('flow')}
+
+    def test_partial_discharge_keeps_other_capability_live(self):
+        case = self.cases['C708']
+        reference.check(case, json.dumps(case['expected']), '')
+        for change in (lambda v: v.__setitem__('consumed', [0]),
+                       lambda v: v['capabilities_consumed'][0].__setitem__('capability', 'B')):
+            forged = copy.deepcopy(case['expected'])
+            change(forged)
+            with self.assertRaises(reference.scalar.ReferenceFailure):
+                reference.check(case, json.dumps(forged), '')
+
+    def test_equal_counts_do_not_hide_swapped_summary_leaf_discharge(self):
+        case = self.cases['C716']
+        reference.check(case, json.dumps(case['expected']), '')
+        forged = copy.deepcopy(case['expected'])
+        forged['capabilities_consumed'][2], forged['capabilities_consumed'][3] = (
+            forged['capabilities_consumed'][3], forged['capabilities_consumed'][2])
+        with self.assertRaises(reference.scalar.ReferenceFailure):
+            reference.check(case, json.dumps(forged), '')
+
+    def test_wide_ledger_cannot_lose_or_duplicate_last_capability(self):
+        case = self.cases['C722']
+        reference.check(case, json.dumps(case['expected']), '')
+        for truncate in (False, True):
+            forged = copy.deepcopy(case['expected'])
+            if truncate:
+                forged['capabilities_consumed'] = forged['capabilities_consumed'][:64]
+            else:
+                forged['capabilities_consumed'][-1] = copy.deepcopy(forged['capabilities_consumed'][-2])
+            with self.subTest(truncate=truncate), self.assertRaises(reference.scalar.ReferenceFailure):
+                reference.check(case, json.dumps(forged), '')
+
+    def test_fresh_iteration_cannot_discharge_previous_iteration_identity(self):
+        case = self.cases['C721']
+        reference.check(case, json.dumps(case['expected']), '')
+        forged = copy.deepcopy(case['expected'])
+        forged['capabilities_consumed'][-1]['resource'] = 0
+        with self.assertRaises(reference.scalar.ReferenceFailure):
+            reference.check(case, json.dumps(forged), '')
+
+    def test_type_or_loop_rejection_cannot_be_range_unsupported(self):
+        for key in ('C712', 'C720'):
+            case = self.cases[key]
+            reference.check(case, '', 'input:1:1: error[' + case['expected']['code'] + ']: invalid')
+            with self.subTest(case=key), self.assertRaises(reference.scalar.ReferenceFailure):
+                reference.check(case, '', 'input:1:1: error[E0002]: unsupported')
+
+
 if __name__ == '__main__':
     unittest.main()

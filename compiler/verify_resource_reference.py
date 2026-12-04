@@ -1,4 +1,4 @@
-"""Preflight the first A4b fixtures with stage 0; never claim F0 verification."""
+"""Preflight frozen A4b suites with stage 0; never claim F0 verification."""
 
 import argparse
 import os
@@ -16,6 +16,13 @@ from compiler import verify_scalar_reference as scalar
 from compiler.verify_lexer import digest, position
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/cases.json'
+FLOW_FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/flow.json'
+SUITES = {
+    'seed': (FIXTURES, list(range(572, 596)), {'returned': 12, 'rejected': 10, 'trapped': 2}),
+    'flow': (FLOW_FIXTURES, list(range(708, 724)), {'returned': 8, 'rejected': 8, 'trapped': 0}),
+}
+HOST_BINDINGS = dict(issue='issue', issue_b='issue', strip='consume', release='consume',
+                     clear='consume', shell='consume', observe='observe')
 
 
 def require(condition, message):
@@ -23,13 +30,14 @@ def require(condition, message):
         raise scalar.ReferenceFailure('reference_mismatch', message)
 
 
-def fixtures():
-    data = scalar.decode(FIXTURES.read_text(encoding='utf-8'))
+def fixtures(suite='seed'):
+    path, ids, outcomes = SUITES[suite]
+    data = scalar.decode(path.read_text(encoding='utf-8'))
     require(type(data.get('schema')) is int and data['schema'] == 1
             and data.get('component') == 'resource-cleanup'
             and data.get('implementation_status') == 'planned', 'invalid planned A4b manifest')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(572, 596)], 'missing A4b case')
+    require([c['id'] for c in cases] == [f'C{i}' for i in ids], 'missing A4b case')
     require(len({c['name'] for c in cases}) == len(cases), 'duplicate A4b name')
     counts = {'returned': 0, 'rejected': 0, 'trapped': 0}
     for case in cases:
@@ -37,7 +45,7 @@ def fixtures():
         require(type(case['target_bits']) is int and case['target_bits'] == 64, 'A4b requires 64 bits')
         require(type(case['source']) is str and bool(case['source']), 'missing A4b source')
         require(all(type(v) is int and v >= 0 for v in case['events']), 'invalid event oracle')
-        require(all(k in {'issue', 'release', 'observe'} and v == {'issue': 'issue', 'release': 'consume', 'observe': 'observe'}[k]
+        require(all(k in HOST_BINDINGS and v == HOST_BINDINGS[k]
                     for k, v in case['bindings'].items()), 'invalid host binding')
         require(e['status'] in counts, 'invalid outcome')
         counts[e['status']] += 1
@@ -46,13 +54,13 @@ def fixtures():
                     'incomplete identity oracle')
             require(type(e['choices_used']) is int and e['choices_used'] == 0, 'unexpected choice oracle')
         elif e['status'] == 'rejected':
-            require(set(e) == {'status', 'code'} and e['code'] in {'E3001', 'E3002', 'E3004', 'E3012', 'E2014'}
+            require(set(e) == {'status', 'code'} and e['code'] in {'E2001', 'E3001', 'E3002', 'E3003', 'E3004', 'E3012', 'E2014'}
                     and not case['events'], 'invalid rejection oracle')
         else:
             require(set(e) == {'status', 'code', 'byte_offset'} and e['code'] == 'E4010'
                     and type(e['byte_offset']) is int
                     and 0 <= e['byte_offset'] < len(case['source'].encode('utf-8')), 'invalid Trap oracle')
-    require(counts == {'returned': 12, 'rejected': 10, 'trapped': 2}, 'incomplete A4b coverage')
+    require(counts == outcomes, 'incomplete A4b coverage')
     return cases
 
 
@@ -84,14 +92,14 @@ def run_checked(recorder, case, command, *, expected, **kwargs):
     check(case, stdout, stderr)
 
 
-def accept(recorder, compiler, cc, result):
-    result.update(mode='seed-only', status='incomplete', f0_resource_verified=False, cases=[])
+def accept(recorder, compiler, cc, result, suite='seed'):
+    result.update(mode='seed-only', suite=suite, status='incomplete', f0_resource_verified=False, cases=[])
     root = recorder.directory / 'resource-reference'
     root.mkdir()
     standalone = root / 'standalone'
     standalone.mkdir()
     suffix = '.exe' if os.name == 'nt' else ''
-    for case in fixtures():
+    for case in fixtures(suite):
         folder = root / case['id']
         folder.mkdir()
         source = folder / 'input.cappu'
@@ -124,6 +132,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cappu', required=True, type=Path)
     parser.add_argument('--cc')
+    parser.add_argument('--suite', choices=tuple(SUITES), default='seed')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--timeout', type=float, default=600)
     args = parser.parse_args(argv)
@@ -136,8 +145,8 @@ def main(argv=None):
             raise verify.Failure('tool_missing', 'stage 0 executable missing', incomplete=True)
         if struct.calcsize('P') != 8:
             raise verify.Failure('unsupported_target', 'requires 64-bit host', incomplete=True)
-        ctx.report.update(compiler_sha256=digest(compiler), resource_manifest_sha256=digest(FIXTURES), resource_reference={})
-        accept(ctx.recorder, compiler, ctx.cc, ctx.report['resource_reference'])
+        ctx.report.update(compiler_sha256=digest(compiler), resource_manifest_sha256=digest(SUITES[args.suite][0]), resource_reference={})
+        accept(ctx.recorder, compiler, ctx.cc, ctx.report['resource_reference'], args.suite)
 
     previous = os.environ.get('CC')
     try:
