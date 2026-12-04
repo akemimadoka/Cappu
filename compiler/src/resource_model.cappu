@@ -2,6 +2,7 @@ import root::resource_bind as bound;
 import root::parser as parser;
 import root::lexer as lex;
 import root::source as text;
+import root::bind as common;
 import std::result as result;
 
 // Complete storage type identities, not body/flow checks or an executable IR.
@@ -304,3 +305,71 @@ pub fn projection(p: &Types, i: usize) -> Projection { return vec_get_copy(&p.da
 pub fn path_count(p: &Types) -> usize { return vec_len(&p.data.paths); }
 pub fn path_step(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.paths, i); }
 pub fn source_byte(p: &Types, i: usize) -> u8 { return bound::source_byte(&p.bound, i); }
+
+// Read-only typing views. Source capabilities/consume flags remain in Bound;
+// these signatures describe complete ordinary input/output types only.
+pub fn function_count(p: &Types) -> usize { return bound::function_count(&p.bound); }
+pub fn function(p: &Types, i: usize) -> common::Signature {
+    let f = bound::function(&p.bound, i); let mut result_type = 0usize;
+    match f.result_use { Some(use) => { result_type = use_type(p, use); }, None => {}, }
+    return common::Signature { name: f.name, parameters: f.parameters, result_type: result_type, body: f.body };
+}
+pub fn external(p: &Types, i: usize) -> bool { return bound::function(&p.bound, i).external; }
+pub fn parameter_count(p: &Types) -> usize { return bound::parameter_count(&p.bound); }
+pub fn parameter(p: &Types, i: usize) -> common::Parameter {
+    let value = bound::parameter(&p.bound, i);
+    return common::Parameter { name: value.name, type_id: use_type(p, value.type_use) };
+}
+pub fn binding_count(p: &Types) -> usize { return bound::binding_count(&p.bound); }
+pub fn binding(p: &Types, i: usize) -> common::Binding { return bound::binding(&p.bound, i); }
+pub fn expression_count(p: &Types) -> usize { return bound::expression_count(&p.bound); }
+pub fn expression_at(p: &Types, i: usize) -> parser::Expression { return bound::expression_at(&p.bound, i); }
+pub fn block_count(p: &Types) -> usize { return bound::block_count(&p.bound); }
+pub fn block(p: &Types, i: usize) -> parser::Range { return bound::block(&p.bound, i); }
+pub fn link(p: &Types, i: usize) -> usize { return bound::link(&p.bound, i); }
+pub fn statement_count(p: &Types) -> usize { return bound::statement_count(&p.bound); }
+pub fn statement(p: &Types, i: usize) -> parser::Statement { return bound::statement(&p.bound, i); }
+pub fn target_count(p: &Types) -> usize { return bound::target_count(&p.bound); }
+pub fn target(p: &Types, i: usize) -> common::Target { return bound::target(&p.bound, i); }
+pub fn position(p: &Types, i: usize) -> text::Position { return bound::position(&p.bound, i); }
+pub fn constructor_count(p: &Types) -> usize { return bound::constructor_count(&p.bound); }
+pub fn constructor(p: &Types, i: usize) -> common::Constructor {
+    let value = bound::constructor(&p.bound, i);
+    return common::Constructor { expression: value.expression, type_id: declaration_type(p, value.declaration), initializers: value.initializers };
+}
+pub fn initializer_count(p: &Types) -> usize { return bound::initializer_count(&p.bound); }
+pub fn canonical_field(p: &Types, i: usize) -> usize {
+    let _ = field(p, i); let mut d = 0usize;
+    while d < declaration_count(p) {
+        let syntax = declaration_syntax(p, d);
+        if i >= syntax.fields.start && i - syntax.fields.start < syntax.fields.count {
+            let canonical = type_info(p, declaration_type(p, d));
+            return canonical.fields.start + (i - syntax.fields.start);
+        }
+        d = d + 1;
+    }
+    // No well-formed owning AST has an orphan field.
+    return field_count(p);
+}
+pub fn initializer(p: &Types, i: usize) -> common::Initializer {
+    let value = bound::initializer(&p.bound, i);
+    return common::Initializer { syntax: value.syntax, field: canonical_field(p, value.field), value: value.value };
+}
+pub fn initializer_syntax(p: &Types, i: usize) -> parser::Initializer { return bound::initializer_syntax(&p.bound, i); }
+pub fn statement_discards(p: &Types, i: usize) -> bool {
+    let s = statement(p, i);
+    if s.kind != 4 && s.kind != 5 { return false; }
+    match s.name { Some(t) => { return t.end - t.start == 1 && source_byte(p, t.start) == 95; }, None => { return false; }, }
+}
+pub fn statement_type(p: &Types, i: usize) -> Option<usize> {
+    match statement(p, i).type_name {
+        Some(t) => {
+            let mut use = 0usize;
+            while use < use_count(p) {
+                if bound::type_use(&p.bound, use).name.start == t.start { return Some(use_type(p, use)); }
+                use = use + 1;
+            }
+        }, None => {},
+    }
+    return None;
+}

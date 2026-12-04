@@ -420,3 +420,7 @@ pub fn capability(p:&Bound,i:usize)->resource::Capability{return resource::capab
 pub fn field_type_use(p:&Bound,i:usize)->usize{return resource::field_type_use(&p.signatures,i);}
 pub fn concept_count(p:&Bound)->usize{return resource::concept_count(&p.signatures);}
 pub fn concept_name(p:&Bound,i:usize)->lex::Token{return resource::concept_name(&p.signatures,i);}
+pub fn block_count(p:&Bound)->usize{return resource::block_count(&p.signatures);}
+pub fn block(p:&Bound,i:usize)->parser::Range{return resource::block(&p.signatures,i);}
+pub fn link_count(p:&Bound)->usize{return resource::link_count(&p.signatures);}
+pub fn link(p:&Bound,i:usize)->usize{return resource::link(&p.signatures,i);}
