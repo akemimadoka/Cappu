@@ -55,7 +55,7 @@
 | A1 | **已实现并通过专项，待重基、复审及全量合入（PR #31）**：从显式 IR 生成函数、临时值、短路和整数 Trap；实际编译运行，对照固定 N01–N03。见 [B03 说明](compiler/f0-codegen.md) | A0（基于 PR #6） | L |
 | A2 | 前端扩展 M1 控制流子集：`let`、赋值、`if` / `else`、`while`，延伸到解析与 B01。**已实现，待车道 A 复审**（Claude，#21，`claude/A2-control-flow-frontend`） | S1 | M |
 | A3 | **Codex 已实现，正在验收（PR #33）**：局部固定类型、分支 / 循环 IR、路径和返回分析、C11 输出及 [54 个冻结场景](compiler/f0-control-flow.md) | A1（PR #31）、A2（PR #25，已合入 main） | L |
-| A4 | B04 资源与聚合，拆成三个 PR：**Codex 的 [A4a](compiler/f0-aggregate-layout.md) 聚合 C11 已接通，大聚合返回修复快照通过专项复审及 Full，待最新 main 基线的合入验收（PR #36）**；[A4b](compiler/f0-resource-cleanup.md) 已接通首批先验场景、Stage 0 预检、F0 资源签名解析及声明身份检查，函数体义务 / 清理待做（PR #46）；A4c 为 Option / 显式变体 | A3（基于 PR #33）；M1 冻结子集 ✓ | XL |
+| A4 | B04 资源与聚合，拆成三个 PR：**Codex 的 [A4a](compiler/f0-aggregate-layout.md) 聚合 C11 已接通，大聚合返回修复快照通过专项复审及 Full，待最新 main 基线的合入验收（PR #36）**；[A4b](compiler/f0-resource-cleanup.md) 已接通首批先验场景、Stage 0 预检、F0 资源签名及函数体名称绑定，能力流 / 清理待做（PR #46）；A4c 为 Option / 显式变体 | A3（基于 PR #33）；M1 冻结子集 ✓ | XL |
 | A5 | B05 多文件接口与构建驱动 | A1、J1、J2 | L |
 | A6 | B06 综合验收 N01–N07，F0 里程碑 | A4、A5、B6 | M |
 
