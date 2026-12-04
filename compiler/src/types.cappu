@@ -357,7 +357,11 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
         Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
             phase: 0, code: error.code, position: text::position(&source, error.byte_offset)
         }); },
-        Ok(ast) => { match build(&source, &ast) {
+        Ok(ast) => {
+            if parser::resources(&ast) { return result::err::<Program, Diagnostic>(Diagnostic {
+                phase: 1, code: 10, position: text::position(&source, parser::resource_start(&ast))
+            }); }
+            match build(&source, &ast) {
             Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: error.code, position: text::position(&source, error.at)
             }); },
