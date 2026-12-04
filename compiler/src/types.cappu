@@ -133,6 +133,9 @@ fn reserved(source: &text::Source, token: lex::Token) -> bool {
         || (length == 5 && first == 1717660787u32 && tail == 101u32);
 }
 
+pub fn builtin_type(source: &text::Source, token: lex::Token) -> Option<usize> { return builtin(source, token); }
+pub fn reserved_identifier(source: &text::Source, token: lex::Token) -> bool { return reserved(source, token); }
+
 
 fn named(source: &text::Source, ast: &parser::Ast, token: lex::Token) -> Option<usize> {
     let mut i = 0usize;
