@@ -520,7 +520,7 @@
     {
       "id": "C594",
       "name": "destructor-trap-stops-further-cleanup",
-      "source": "extern fn observe(tag:usize);class Bomb{drop(&mut self){observe(9);let n:i32=2147483647;n+1;}}fn main(){let value=Bomb{};}",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}class Bomb{pub child:Note,drop(&mut self){observe(9);let n:i32=2147483647;n+1;}}fn main(){let earlier=note(2);let value=Bomb{child:note(1)};}",
       "target_bits": 64,
       "bindings": {
         "observe": "observe"
@@ -528,7 +528,7 @@
       "expected": {
         "status": "trapped",
         "code": "E4010",
-        "byte_offset": 88
+        "byte_offset": 211
       },
       "events": [
         9
