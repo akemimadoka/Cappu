@@ -1,0 +1,560 @@
+{
+  "schema": 1,
+  "component": "resource-cleanup",
+  "implementation_status": "planned",
+  "scope": "First A4b seed-only fixtures for single linear capability identities, ordinary partial moves and monomorphic deterministic cleanup. F0 support, aggregate ownership summaries, multiple capabilities, conditional state and variants remain separate acceptance obligations.",
+  "cases": [
+    {
+      "id": "C572",
+      "name": "issue-and-discharge",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){release(issue());}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C573",
+      "name": "forward-original-identity",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn relay(t:Ticket +Live)->Ticket +Live{return t;}fn main()->Ticket +Live{return relay(issue());}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": {
+          "resource": 0
+        },
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C574",
+      "name": "consume-through-forwarder",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn relay(t:Ticket +Live)->Ticket +Live{return t;}fn main(){release(relay(issue()));}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C575",
+      "name": "preserving-contract-cannot-reissue",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn wrong(t:Ticket +Live)->Ticket +Live{release(t);return issue();}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3004"
+      },
+      "events": []
+    },
+    {
+      "id": "C576",
+      "name": "scope-cannot-forget-obligation",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let ticket=issue();}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      },
+      "events": []
+    },
+    {
+      "id": "C577",
+      "name": "resource-cannot-be-consumed-twice",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let t=issue();release(t);release(t);}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      },
+      "events": []
+    },
+    {
+      "id": "C578",
+      "name": "partial-move-keeps-sibling-identity",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main()->Ticket +Live{let p=Pair{count:7,left:issue(),right:issue()};release(p.left);p.count;return p.right;}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": {
+          "resource": 1
+        },
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C579",
+      "name": "partial-member-cannot-be-reread",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);release(p.left);release(p.right);}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      },
+      "events": []
+    },
+    {
+      "id": "C580",
+      "name": "partial-object-cannot-move-whole",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);let moved=p;}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      },
+      "events": []
+    },
+    {
+      "id": "C581",
+      "name": "partial-object-cannot-hide-sibling",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);p.count;}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      },
+      "events": []
+    },
+    {
+      "id": "C582",
+      "name": "promoted-and-explicit-path-share-state",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Base{pending:Ticket +Live,count:usize}struct Outer{..Base,extra:Ticket +Live}fn main(){let o=Outer{Base:Base{pending:issue(),count:7},extra:issue()};release(o.pending);release(o.Base.pending);release(o.extra);}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      },
+      "events": []
+    },
+    {
+      "id": "C583",
+      "name": "nested-partial-paths-preserve-copy-leaves",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Base{pending:Ticket +Live,count:usize}struct Outer{..Base,extra:Ticket +Live}fn main()->usize{let o=Outer{Base:Base{pending:issue(),count:7},extra:issue()};release(o.pending);release(o.extra);return o.Base.count+o.count;}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": 14,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0,
+          1
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          },
+          {
+            "resource": 1,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C584",
+      "name": "loop-local-obligations-discharge-each-iteration",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main()->usize{let mut n=0usize;while n<2{let t=issue();release(t);n=n+1;}return n;}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": 2,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0,
+          1
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          },
+          {
+            "resource": 1,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C585",
+      "name": "consuming-parameter-contract",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn finish(t:Ticket ~Live){release(t);}fn main(){finish(issue());}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C586",
+      "name": "uncalled-function-cannot-leak",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn bad(){let t=issue();}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      },
+      "events": []
+    },
+    {
+      "id": "C587",
+      "name": "locals-clean-up-in-reverse-order",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn main(){let first=note(1);let second=note(2);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        2,
+        1
+      ]
+    },
+    {
+      "id": "C588",
+      "name": "shadowing-keeps-both-cleanup-owners",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn main(){let item=note(1);let item=note(2);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        2,
+        1
+      ]
+    },
+    {
+      "id": "C589",
+      "name": "return-moves-result-before-cleaning-remainder",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}struct Pair{left:Note,right:Note}fn choose()->Note{let p=Pair{left:note(1),right:note(2)};return p.right;}fn main(){let remaining=choose();}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "C590",
+      "name": "custom-destructor-forbids-partial-move",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}class Owner{pub left:Note,pub right:Note,drop(&mut self){}}fn main(){let p=Owner{left:note(1),right:note(2)};let moved=p.left;}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3012"
+      },
+      "events": []
+    },
+    {
+      "id": "C591",
+      "name": "custom-destructor-cannot-erase-linear-field",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);class Owner{pub ticket:Ticket +Live,drop(&mut self){}}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E2014"
+      },
+      "events": []
+    },
+    {
+      "id": "C592",
+      "name": "zero-storage-destructor-still-executes",
+      "source": "extern fn observe(tag:usize);class Empty{drop(&mut self){observe(0);}}fn main(){let value=Empty{};}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        0
+      ]
+    },
+    {
+      "id": "C593",
+      "name": "arithmetic-trap-does-not-start-cleanup",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn main()->i32{let value=note(1);let n:i32=2147483647;return n+1;}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 198
+      },
+      "events": []
+    },
+    {
+      "id": "C594",
+      "name": "destructor-trap-stops-further-cleanup",
+      "source": "extern fn observe(tag:usize);class Bomb{drop(&mut self){observe(9);let n:i32=2147483647;n+1;}}fn main(){let value=Bomb{};}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 88
+      },
+      "events": [
+        9
+      ]
+    },
+    {
+      "id": "C595",
+      "name": "locals-before-parameters-reverse-order",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn work(first:Note,second:Note)->i32{let local=note(3);return 7;}fn main()->i32{return work(note(1),note(2));}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        3,
+        2,
+        1
+      ]
+    }
+  ]
+}
