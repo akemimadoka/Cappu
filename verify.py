@@ -41,6 +41,8 @@ KNOWN_TOOLS = ("cargo", "rustc", "coqc", "coqchk", "cc")
 ALWAYS_AFFECTED = ("verify.py", "tools/", ".github/")
 # Stage 0 sources and fixtures that the Rust-to-Coq bridges consume.
 STAGE0_PATHS = ("bootstrap/", "Cargo.toml", "Cargo.lock", ".cargo/")
+# Root documentation files that cannot affect any compiler build, test, or proof.
+ROOT_DOC_FILES = ("README.md", "AGENTS.md", "LICENSE")
 
 
 class Failure(Exception):
@@ -195,9 +197,30 @@ def path_matches(path, patterns):
                for pattern in patterns)
 
 
+def is_doc_path(path):
+    """Whether `path` is a tracked documentation file that affects no code, test, or proof."""
+    if path_matches(path, ALWAYS_AFFECTED):
+        return False
+    if path in ROOT_DOC_FILES:
+        return True
+    if path.startswith("docs/") and path.endswith(".md"):
+        return True
+    parts = path.split("/")
+    return len(parts) == 2 and parts[1] == "README.md"
+
+
+def docs_only(changed):
+    """Whether `changed` is a non-empty set of pure documentation files."""
+    return bool(changed) and all(is_doc_path(path) for path in changed)
+
+
 def affected(gate, changed):
     """Whether `gate` must run when `changed` (None means unknown) files changed."""
-    if changed is None or not gate.paths:
+    if changed is None:
+        return True
+    if docs_only(changed):
+        return not gate.tools
+    if not gate.paths:
         return True
     return any(path_matches(path, gate.paths + ALWAYS_AFFECTED) for path in changed)
 
@@ -249,6 +272,12 @@ GATES = (
         [sys.executable, "-m", "unittest", "discover", "-s", "tools/tests", "-p", "test_verify*.py"],
         lanes=("c",), core=True,
         description="Tool-independent acceptance driver and report failure-path tests",
+    ),
+    _command_gate(
+        "docs-check",
+        [sys.executable, "tools/check_docs.py"],
+        lanes=("c",), core=True,
+        description="Local Markdown link, heading anchor, and forbidden build/ reference check",
     ),
     _command_gate(
         "verifier-tests",
@@ -371,6 +400,7 @@ def validate_registry(gates=GATES):
         raise Failure("registry_error", "gate registry must not be empty")
     seen = set()
     scoped = {}
+    uses_tools = {}
     for gate in gates:
         if not re.fullmatch(r"[a-z][a-z0-9-]*", gate.name) or gate.name in seen:
             raise Failure("registry_error", f"invalid or duplicate gate name: {gate.name}")
@@ -382,6 +412,10 @@ def validate_registry(gates=GATES):
         if scoped_deps:
             raise Failure("registry_error",
                           f"gate {gate.name} depends on path-scoped gates: {scoped_deps}")
+        tool_deps = [dep for dep in gate.dependencies if uses_tools[dep]]
+        if not gate.tools and tool_deps:
+            raise Failure("registry_error",
+                          f"tool-free gate {gate.name} depends on tool gates: {tool_deps}")
         bad_paths = [path for path in gate.paths
                      if not path or path.startswith("/") or "\\" in path or ".." in path.split("/")]
         if bad_paths:
@@ -394,6 +428,7 @@ def validate_registry(gates=GATES):
             raise Failure("registry_error", f"gate {gate.name} has unknown tools: {unknown_tools}")
         seen.add(gate.name)
         scoped[gate.name] = bool(gate.paths)
+        uses_tools[gate.name] = bool(gate.tools)
     return gates
 
 

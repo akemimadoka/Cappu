@@ -62,7 +62,7 @@
 - **根因**：
   1. `ValueInfo::forget_facts` 第 394 行仅在 `self.ty.copyable()` 为真时才执行 `*self = Self::new(self.ty.widened())`。对非 `Copy` 的 `Option<T>`，`let mut` 与 `StmtKind::Assign` 调用的 `forget_copy_facts()` 不会把 `Cases::NONE` / `Cases::SOME` 放宽为 `Cases::BOTH`。
   2. `ValueInfo::join_slot` 第 464–467 行仅处理 `Ty::Record`，完全没有处理 `Ty::Option`；当分支两侧分别携带 `Cases::NONE` 与 `Cases::SOME` 时，`a.ty == b.ty` 为假，直接返回 `None`。
-  3. 对标准库标签类，`forget_facts` 第 368 行仅在 `opaque_write && !self.ty.has_linear()` 时将 `Content::Union` 重置为 `Content::Declared`；`let mut` 与 `Assign` 调用 `forget_copy_facts()`（`opaque_write == false`）保留了 `ensures case None` / `Some` 产生的单成员窄化，导致 `while` 回边判定 `self.env != header`。（Claude 的 [R3-F5](project-review-r3.md#r3-f5--低--copy-union-的循环回边报-e3003) 仅记录了 `Copy` 裸 union 的循环回边，未覆盖上述两类更常见的仿射 `Option` 与标准库变体。）
+  3. 对标准库标签类，`forget_facts` 第 368 行仅在 `opaque_write && !self.ty.has_linear()` 时将 `Content::Union` 重置为 `Content::Declared`；`let mut` 与 `Assign` 调用 `forget_copy_facts()`（`opaque_write == false`）保留了 `ensures case None` / `Some` 产生的单成员窄化，导致 `while` 回边判定 `self.env != header`。（Claude 的 [R3-F5](project-review-r3.md#r3-f5--低--条件切换-copy-union-成员的循环被当作所有权变化拒绝) 仅记录了 `Copy` 裸 union 的循环回边，未覆盖上述两类更常见的仿射 `Option` 与标准库变体。）
 - **建议**：
   - 在 `let mut` 初始化、赋值与 `forget_copy_facts` 中，对不含线性义务（`!has_linear()`）的 `Ty::Option` 放宽 `Cases` 并对无线性成员的 `Content::Union` 归一到 `Content::Declared`；
   - 在 `ValueInfo::join_slot` 中补充 `Ty::Option` 分支：当 `a.ty.same_shape(&b.ty)` 且 `a.origin == b.origin` 时，合并 `Cases` 位掩码并按需合并 `Some` 载荷。

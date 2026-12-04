@@ -16,7 +16,7 @@ class ProfileTests(unittest.TestCase):
     def test_core_needs_only_rust_and_excludes_native_and_coq(self):
         selected = verify.profile_gates("core")
         self.assertEqual([g.name for g in selected], [
-            "verifier-core", "rust-format", "rust-clippy", "rust-core-tests",
+            "verifier-core", "docs-check", "rust-format", "rust-clippy", "rust-core-tests",
         ])
         self.assertEqual(verify.required_tools(selected, "missing-cc"), ["cargo", "rustc"])
         self.assertTrue(set(g.name for g in selected) < set(g.name for g in verify.profile_gates("full")))
@@ -125,10 +125,40 @@ class ScopedFullTests(unittest.TestCase):
             self.assertTrue(verify.affected(coq, [machinery]))
         self.assertFalse(verify.affected(coq, ["verify.pyc", "toolsx/a"]))
 
+    def test_docs_only_scope_skips_tool_gates_but_never_non_doc_changes(self):
+        for pure_docs in [
+            ["docs/ci.md"],
+            ["docs/design-discussions.md", "README.md", "AGENTS.md"],
+            ["bootstrap/README.md", "compiler/README.md", "formal/README.md"],
+        ]:
+            with self.subTest(pure_docs=pure_docs):
+                self.assertTrue(verify.docs_only(pure_docs))
+                to_run, skipped = verify.plan(verify.GATES, pure_docs)
+                self.assertEqual([g.name for g in to_run], ["verifier-core", "docs-check"])
+                self.assertEqual(verify.required_tools(to_run, "gcc"), [])
+                self.assertTrue(all(g.tools for g in skipped))
+        for non_docs in [
+            None,
+            [],
+            ["docs/ci.md", "bootstrap/src/check.rs"],
+            ["docs/script.py"],
+            ["tools/README.md"],
+            [".github/README.md"],
+            ["bootstrap/tests/README.md"],
+            ["verify.py"],
+        ]:
+            with self.subTest(non_docs=non_docs):
+                self.assertFalse(verify.docs_only(non_docs))
+                self.assertTrue(verify.affected(self.gate("rust-tests"), non_docs))
+                self.assertTrue(verify.affected(self.gate("release"), non_docs))
+                self.assertTrue(verify.affected(self.gate("f0-lexer"), non_docs))
+
     def test_registry_rejects_scoped_dependencies_and_bad_paths(self):
         scoped = verify.Gate("scoped", lambda ctx: None, paths=("formal/",))
+        tool_gate = verify.Gate("tool", lambda ctx: None, tools=("cargo",))
         for gates in [
             (scoped, verify.Gate("later", lambda ctx: None, dependencies=("scoped",))),
+            (tool_gate, verify.Gate("toolfree", lambda ctx: None, dependencies=("tool",))),
             (verify.Gate("bad", lambda ctx: None, paths=("../x",)),),
             (verify.Gate("bad", lambda ctx: None, paths=("",)),),
             (verify.Gate("bad", lambda ctx: None, paths=("/abs",)),),
@@ -182,6 +212,13 @@ class ScopedFullTests(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             self.assertEqual(verify.main(["--full", "--changed-since", "main", "--plan"]), 0)
         plan = json.loads(out.getvalue())
+        self.assertEqual(plan["run"], ["verifier-core", "docs-check"])
+        self.assertEqual(plan["tools"], [])
+        out = io.StringIO()
+        with patch("verify.changed_since", return_value=(["compiler/src/parser.cappu"], None)), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(verify.main(["--full", "--changed-since", "main", "--plan"]), 0)
+        plan = json.loads(out.getvalue())
         self.assertEqual(plan["skipped"], ["verifier-tests", "coq-projection", "coq-aggregate", "coq-core"])
         self.assertNotIn("coqc", plan["tools"])
 
@@ -222,6 +259,23 @@ class ScopedFullTests(unittest.TestCase):
         core = {**ProfileTests.report(None, "core")}
         core["stages"] = [{**core["stages"][0], "status": "skipped", "kind": "unaffected"}, *core["stages"][1:]]
         self.assertFalse(ci_report.validate(core, "core", "tested-sha", "base-sha"))
+
+        docs_skipped = [g.name for g in verify.GATES if g.tools]
+        docs_report = {
+            "schema": 1, "status": "passed", "profile": "full", "revision": "tested-sha",
+            "worktree": [], "complete_acceptance": False, "affected_acceptance": True,
+            "scope": {"base": "base-sha", "changed": ["docs/design-discussions.md"], "skipped": docs_skipped},
+            "stages": [{"name": g.name, "status": "skipped", "kind": "unaffected"}
+                       if g.name in docs_skipped else {"name": g.name, "status": "passed"}
+                       for g in verify.profile_gates("full")],
+        }
+        self.assertTrue(ci_report.validate(docs_report, "full", "tested-sha", "base-sha"))
+        for bad_changed in [["docs/design-discussions.md", "bootstrap/src/check.rs"],
+                            ["compiler/src/parser.cappu"], ["docs/helper.py"], ["verify.py"]]:
+            with self.subTest(bad_changed=bad_changed):
+                bad = copy.deepcopy(docs_report)
+                bad["scope"]["changed"] = bad_changed
+                self.assertFalse(ci_report.validate(bad, "full", "tested-sha", "base-sha"))
 
 
 if __name__ == "__main__":
