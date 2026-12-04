@@ -1,0 +1,885 @@
+{
+  "schema": 1,
+  "component": "resource-cleanup",
+  "implementation_status": "planned",
+  "cases": [
+    {
+      "id": "C708",
+      "name": "partial-discharge-returns-original-remaining-capability",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn main()->Ticket +B{return strip(issue());}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": {
+          "resource": 0
+        },
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "consumed": [],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "A"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C709",
+      "name": "wrapper-discharge-preserves-original-between-steps",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn step(t:Ticket ~A +B)->Ticket +B{return strip(t);}fn main(){release(step(issue()));}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "A"
+          },
+          {
+            "resource": 0,
+            "capability": "B"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C710",
+      "name": "fully-discharged-shell-keeps-identity-without-obligation",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn main()->Ticket{return shell(issue());}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": {
+          "resource": 0
+        },
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "A"
+          },
+          {
+            "resource": 0,
+            "capability": "B"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C711",
+      "name": "remaining-capability-cannot-be-dropped",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn main(){strip(issue());}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      },
+      "events": []
+    },
+    {
+      "id": "C712",
+      "name": "consumption-annotation-does-not-erase-capability",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn wrong(t:Ticket ~A +B)->Ticket +B{return t;}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      },
+      "events": []
+    },
+    {
+      "id": "C713",
+      "name": "partial-step-cannot-use-original-a-second-time",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn main(){let t=issue();let first=strip(t);let again=strip(t);release(first);release(again);}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      },
+      "events": []
+    },
+    {
+      "id": "C714",
+      "name": "same-count-new-identity-cannot-satisfy-preservation",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn wrong(t:Ticket ~A +B)->Ticket +B{clear(t);return issue_b();}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3004"
+      },
+      "events": []
+    },
+    {
+      "id": "C715",
+      "name": "dead-partial-call-has-no-capability-effects",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn step(t:Ticket ~A +B)->Ticket +B{if false{let never=strip(t);}return strip(t);}fn main()->Ticket +B{return step(issue());}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": {
+          "resource": 0
+        },
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "consumed": [],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "A"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C716",
+      "name": "public-summary-routes-each-original-leaf-and-capability",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;struct Before{left:Ticket +A +B,right:Ticket +A +B}struct After{left:Ticket +B,right:Ticket +B}fn step(p:Before)->After ensures ownership{consume p.left ~A;consume p.right ~A;return.left <- p.left;return.right <- p.right;}{let left=strip(p.left);let right=strip(p.right);return After{left:left,right:right};}fn main(){let result=step(Before{left:issue(),right:issue()});release(result.left);release(result.right);}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "consumed": [
+          0,
+          1
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "A"
+          },
+          {
+            "resource": 1,
+            "capability": "A"
+          },
+          {
+            "resource": 0,
+            "capability": "B"
+          },
+          {
+            "resource": 1,
+            "capability": "B"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C717",
+      "name": "equal-leaf-count-cannot-hide-swapped-summary-origins",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;struct Before{left:Ticket +A +B,right:Ticket +A +B}struct After{left:Ticket +B,right:Ticket +B}fn step(p:Before)->After ensures ownership{consume p.left ~A;consume p.right ~A;return.left <- p.left;return.right <- p.right;}{let left=strip(p.left);let right=strip(p.right);return After{left:right,right:left};}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3004"
+      },
+      "events": []
+    },
+    {
+      "id": "C718",
+      "name": "both-branches-discharge-every-original-capability",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn work(t:Ticket ~A ~B,flag:bool){if flag{clear(t);}else{clear(t);}}fn main(){work(issue(),false);work(issue(),true);}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "consumed": [
+          0,
+          1
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "A"
+          },
+          {
+            "resource": 0,
+            "capability": "B"
+          },
+          {
+            "resource": 1,
+            "capability": "A"
+          },
+          {
+            "resource": 1,
+            "capability": "B"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C719",
+      "name": "one-branch-cannot-leave-input-obligations",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn wrong(t:Ticket ~A ~B,flag:bool){if flag{clear(t);}}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3003"
+      },
+      "events": []
+    },
+    {
+      "id": "C720",
+      "name": "backedge-cannot-reuse-consumed-input",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn wrong(t:Ticket ~A ~B,n:i32){let mut i=0;while i<n{clear(t);i=i+1;}}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3003"
+      },
+      "events": []
+    },
+    {
+      "id": "C721",
+      "name": "fresh-loop-locals-discharge-independently-per-iteration",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn main()->usize{let mut i=0usize;while i<2{release(strip(issue()));i=i+1;}return i;}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": 2,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "A",
+              "B"
+            ]
+          }
+        ],
+        "consumed": [
+          0,
+          1
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "A"
+          },
+          {
+            "resource": 0,
+            "capability": "B"
+          },
+          {
+            "resource": 1,
+            "capability": "A"
+          },
+          {
+            "resource": 1,
+            "capability": "B"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C722",
+      "name": "seventy-capabilities-have-independent-discharge-entries",
+      "source": "class Ticket{}linear concept C69{}linear concept C68{}linear concept C67{}linear concept C66{}linear concept C65{}linear concept C64{}linear concept C63{}linear concept C62{}linear concept C61{}linear concept C60{}linear concept C59{}linear concept C58{}linear concept C57{}linear concept C56{}linear concept C55{}linear concept C54{}linear concept C53{}linear concept C52{}linear concept C51{}linear concept C50{}linear concept C49{}linear concept C48{}linear concept C47{}linear concept C46{}linear concept C45{}linear concept C44{}linear concept C43{}linear concept C42{}linear concept C41{}linear concept C40{}linear concept C39{}linear concept C38{}linear concept C37{}linear concept C36{}linear concept C35{}linear concept C34{}linear concept C33{}linear concept C32{}linear concept C31{}linear concept C30{}linear concept C29{}linear concept C28{}linear concept C27{}linear concept C26{}linear concept C25{}linear concept C24{}linear concept C23{}linear concept C22{}linear concept C21{}linear concept C20{}linear concept C19{}linear concept C18{}linear concept C17{}linear concept C16{}linear concept C15{}linear concept C14{}linear concept C13{}linear concept C12{}linear concept C11{}linear concept C10{}linear concept C09{}linear concept C08{}linear concept C07{}linear concept C06{}linear concept C05{}linear concept C04{}linear concept C03{}linear concept C02{}linear concept C01{}linear concept C00{}extern fn issue()->Ticket +C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn strip(t:Ticket ~C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->Ticket +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn release(t:Ticket ~C01 ~C02 ~C03 ~C04 ~C05 ~C06 ~C07 ~C08 ~C09 ~C10 ~C11 ~C12 ~C13 ~C14 ~C15 ~C16 ~C17 ~C18 ~C19 ~C20 ~C21 ~C22 ~C23 ~C24 ~C25 ~C26 ~C27 ~C28 ~C29 ~C30 ~C31 ~C32 ~C33 ~C34 ~C35 ~C36 ~C37 ~C38 ~C39 ~C40 ~C41 ~C42 ~C43 ~C44 ~C45 ~C46 ~C47 ~C48 ~C49 ~C50 ~C51 ~C52 ~C53 ~C54 ~C55 ~C56 ~C57 ~C58 ~C59 ~C60 ~C61 ~C62 ~C63 ~C64 ~C65 ~C66 ~C67 ~C68 ~C69);fn main(){release(strip(issue()));}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "strip": "consume",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "C00",
+              "C01",
+              "C02",
+              "C03",
+              "C04",
+              "C05",
+              "C06",
+              "C07",
+              "C08",
+              "C09",
+              "C10",
+              "C11",
+              "C12",
+              "C13",
+              "C14",
+              "C15",
+              "C16",
+              "C17",
+              "C18",
+              "C19",
+              "C20",
+              "C21",
+              "C22",
+              "C23",
+              "C24",
+              "C25",
+              "C26",
+              "C27",
+              "C28",
+              "C29",
+              "C30",
+              "C31",
+              "C32",
+              "C33",
+              "C34",
+              "C35",
+              "C36",
+              "C37",
+              "C38",
+              "C39",
+              "C40",
+              "C41",
+              "C42",
+              "C43",
+              "C44",
+              "C45",
+              "C46",
+              "C47",
+              "C48",
+              "C49",
+              "C50",
+              "C51",
+              "C52",
+              "C53",
+              "C54",
+              "C55",
+              "C56",
+              "C57",
+              "C58",
+              "C59",
+              "C60",
+              "C61",
+              "C62",
+              "C63",
+              "C64",
+              "C65",
+              "C66",
+              "C67",
+              "C68",
+              "C69"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "C00"
+          },
+          {
+            "resource": 0,
+            "capability": "C01"
+          },
+          {
+            "resource": 0,
+            "capability": "C02"
+          },
+          {
+            "resource": 0,
+            "capability": "C03"
+          },
+          {
+            "resource": 0,
+            "capability": "C04"
+          },
+          {
+            "resource": 0,
+            "capability": "C05"
+          },
+          {
+            "resource": 0,
+            "capability": "C06"
+          },
+          {
+            "resource": 0,
+            "capability": "C07"
+          },
+          {
+            "resource": 0,
+            "capability": "C08"
+          },
+          {
+            "resource": 0,
+            "capability": "C09"
+          },
+          {
+            "resource": 0,
+            "capability": "C10"
+          },
+          {
+            "resource": 0,
+            "capability": "C11"
+          },
+          {
+            "resource": 0,
+            "capability": "C12"
+          },
+          {
+            "resource": 0,
+            "capability": "C13"
+          },
+          {
+            "resource": 0,
+            "capability": "C14"
+          },
+          {
+            "resource": 0,
+            "capability": "C15"
+          },
+          {
+            "resource": 0,
+            "capability": "C16"
+          },
+          {
+            "resource": 0,
+            "capability": "C17"
+          },
+          {
+            "resource": 0,
+            "capability": "C18"
+          },
+          {
+            "resource": 0,
+            "capability": "C19"
+          },
+          {
+            "resource": 0,
+            "capability": "C20"
+          },
+          {
+            "resource": 0,
+            "capability": "C21"
+          },
+          {
+            "resource": 0,
+            "capability": "C22"
+          },
+          {
+            "resource": 0,
+            "capability": "C23"
+          },
+          {
+            "resource": 0,
+            "capability": "C24"
+          },
+          {
+            "resource": 0,
+            "capability": "C25"
+          },
+          {
+            "resource": 0,
+            "capability": "C26"
+          },
+          {
+            "resource": 0,
+            "capability": "C27"
+          },
+          {
+            "resource": 0,
+            "capability": "C28"
+          },
+          {
+            "resource": 0,
+            "capability": "C29"
+          },
+          {
+            "resource": 0,
+            "capability": "C30"
+          },
+          {
+            "resource": 0,
+            "capability": "C31"
+          },
+          {
+            "resource": 0,
+            "capability": "C32"
+          },
+          {
+            "resource": 0,
+            "capability": "C33"
+          },
+          {
+            "resource": 0,
+            "capability": "C34"
+          },
+          {
+            "resource": 0,
+            "capability": "C35"
+          },
+          {
+            "resource": 0,
+            "capability": "C36"
+          },
+          {
+            "resource": 0,
+            "capability": "C37"
+          },
+          {
+            "resource": 0,
+            "capability": "C38"
+          },
+          {
+            "resource": 0,
+            "capability": "C39"
+          },
+          {
+            "resource": 0,
+            "capability": "C40"
+          },
+          {
+            "resource": 0,
+            "capability": "C41"
+          },
+          {
+            "resource": 0,
+            "capability": "C42"
+          },
+          {
+            "resource": 0,
+            "capability": "C43"
+          },
+          {
+            "resource": 0,
+            "capability": "C44"
+          },
+          {
+            "resource": 0,
+            "capability": "C45"
+          },
+          {
+            "resource": 0,
+            "capability": "C46"
+          },
+          {
+            "resource": 0,
+            "capability": "C47"
+          },
+          {
+            "resource": 0,
+            "capability": "C48"
+          },
+          {
+            "resource": 0,
+            "capability": "C49"
+          },
+          {
+            "resource": 0,
+            "capability": "C50"
+          },
+          {
+            "resource": 0,
+            "capability": "C51"
+          },
+          {
+            "resource": 0,
+            "capability": "C52"
+          },
+          {
+            "resource": 0,
+            "capability": "C53"
+          },
+          {
+            "resource": 0,
+            "capability": "C54"
+          },
+          {
+            "resource": 0,
+            "capability": "C55"
+          },
+          {
+            "resource": 0,
+            "capability": "C56"
+          },
+          {
+            "resource": 0,
+            "capability": "C57"
+          },
+          {
+            "resource": 0,
+            "capability": "C58"
+          },
+          {
+            "resource": 0,
+            "capability": "C59"
+          },
+          {
+            "resource": 0,
+            "capability": "C60"
+          },
+          {
+            "resource": 0,
+            "capability": "C61"
+          },
+          {
+            "resource": 0,
+            "capability": "C62"
+          },
+          {
+            "resource": 0,
+            "capability": "C63"
+          },
+          {
+            "resource": 0,
+            "capability": "C64"
+          },
+          {
+            "resource": 0,
+            "capability": "C65"
+          },
+          {
+            "resource": 0,
+            "capability": "C66"
+          },
+          {
+            "resource": 0,
+            "capability": "C67"
+          },
+          {
+            "resource": 0,
+            "capability": "C68"
+          },
+          {
+            "resource": 0,
+            "capability": "C69"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": []
+    },
+    {
+      "id": "C723",
+      "name": "widening-a-return-cannot-invent-missing-capability",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;fn wrong()->Ticket +A +B{return issue_b();}fn main(){}",
+      "target_bits": 64,
+      "bindings": {
+        "issue": "issue",
+        "issue_b": "issue",
+        "strip": "consume",
+        "release": "consume",
+        "clear": "consume",
+        "shell": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      },
+      "events": []
+    }
+  ]
+}
