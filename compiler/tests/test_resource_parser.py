@@ -21,7 +21,7 @@ def sample():
         [[token(b'Ticket'), [0, 1]]], [[token(b'+', 3), token(b'Live')]]]
     expected = dict(base=dict(aggregates=[], functions=[dict(name='f', params=[dict(name='t', type='Ticket')], result=None, body=[])]),
                     concepts=[], externals=[], type_uses=[dict(type='Ticket', byte_offset=7,
-                    capabilities=[dict(operator='+', name='Live', byte_offset=14)])])
+                    capabilities=[dict(operator='+', name='Live', byte_offset=14, name_byte_offset=15)])])
     return raw, source, expected
 
 
@@ -29,6 +29,24 @@ class ResourceParserTests(unittest.TestCase):
     def test_type_occurrence_and_modifier_are_observed(self):
         raw, source, expected = sample()
         verifier.check_tree(raw, source, expected)
+
+    def test_identical_name_from_another_type_occurrence_is_rejected(self):
+        raw, _, expected = sample()
+        source = b'fn f(t:Ticket +Live)->Ticket +Live{}'
+        start = source.index(b'Ticket', source.index(b'->'))
+        operator = source.index(b'+', start)
+        name = source.index(b'Live', operator)
+        ty = [1, start, start + 6]
+        raw[1][0][0][2] = ty
+        raw[7].append([ty, [1, 1]])
+        raw[8].append([[3, operator, operator + 1], [1, name, name + 4]])
+        expected['base']['functions'][0]['result'] = 'Ticket'
+        expected['type_uses'].append(dict(type='Ticket', byte_offset=start,
+            capabilities=[dict(operator='+', name='Live', byte_offset=operator, name_byte_offset=name)]))
+        verifier.check_tree(raw, source, expected)
+        raw[8][0][1] = copy.deepcopy(raw[8][1][1])
+        with self.assertRaisesRegex(ValueError, 'frozen'):
+            verifier.check_tree(raw, source, expected)
 
     def test_capabilities_cannot_be_left_unreferenced(self):
         raw, source, _ = sample()

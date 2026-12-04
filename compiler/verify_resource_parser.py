@@ -41,7 +41,8 @@ def read_tree(raw, source):
         linear, keyword, name = aggregate.row(raw_concept, 3)
         require(token(linear) == 'linear' and token(keyword) == 'concept'
                 and linear[2] <= keyword[1] and keyword[2] <= name[1], 'invalid concept declaration')
-        concept_rows.append(dict(name=token(name), byte_offset=linear[1]))
+        concept_rows.append(dict(name=token(name), byte_offset=linear[1],
+                                 keyword_byte_offset=keyword[1], name_byte_offset=name[1]))
     external_rows, seen = [], set()
     for raw_external in externals:
         keyword, function = aggregate.row(raw_external, 2)
@@ -50,7 +51,8 @@ def read_tree(raw, source):
         require(function not in seen, 'duplicate external')
         seen.add(function)
         require(not base['functions'][function]['body'] and keyword[2] <= old[0][function][0][1], 'external has a body')
-        external_rows.append(dict(name=base['functions'][function]['name'], function=function, byte_offset=keyword[1]))
+        external_rows.append(dict(name=base['functions'][function]['name'], function=function,
+                                  byte_offset=keyword[1], name_byte_offset=old[0][function][0][1]))
 
     # A modifier must point to one actual type occurrence in this AST owner.
     sites = [f[2] for f in old[0] if f[2] is not None]
@@ -73,7 +75,7 @@ def read_tree(raw, source):
             operator, name = aggregate.row(caps[i], 2)
             op = token(operator, 3)
             require(op in {'+', '~'} and previous <= operator[1] and operator[2] <= name[1], 'invalid capability modifier')
-            modifiers.append(dict(operator=op, name=token(name), byte_offset=operator[1]))
+            modifiers.append(dict(operator=op, name=token(name), byte_offset=operator[1], name_byte_offset=name[1]))
             previous = name[2]
         type_rows.append(dict(type=spelling, byte_offset=ty[1], capabilities=modifiers))
     require(len(used_caps) == len(caps), 'unreferenced capability')
@@ -101,6 +103,13 @@ def negative_controls(raw, source, expected):
     bad = copy.deepcopy(raw); bad[8][0][0] = copy.deepcopy(bad[8][0][1]); mutations.append(bad)
     bad = copy.deepcopy(raw); bad[6][0][1] = len(raw[1][0]); mutations.append(bad)
     bad = copy.deepcopy(raw); bad[7][0][1] = copy.deepcopy(bad[7][1][1]); mutations.append(bad)
+    bad = copy.deepcopy(raw); bad[8][0][1] = copy.deepcopy(bad[8][1][1]); mutations.append(bad)
+    bad = copy.deepcopy(raw); bad[5][0][2] = copy.deepcopy(bad[8][0][1]); mutations.append(bad)
+    bad = copy.deepcopy(raw)
+    old_name = bad[1][0][0][0]
+    spelling = source[old_name[1]:old_name[2]]
+    call_name = next(e[3] for e in bad[1][4] if e[1] == 2 and source[e[3][1]:e[3][2]] == spelling)
+    bad[1][0][0][0] = copy.deepcopy(call_name); mutations.append(bad)
     for bad in mutations:
         try:
             check_tree(bad, source, expected)

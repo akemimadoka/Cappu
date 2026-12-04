@@ -49,13 +49,15 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 在资源语义接通之前，[类型 / 布局入口](../../compiler/src/types.cappu)于第一处资源语法报告 phase 1 / code 10，不建立可以进入绑定或后端的 Program。经绑定层编码后，标量和聚合 C11 驱动均返回 stage 3 / code 74，不创建输出。这同样覆盖只有形参、返回或局部注解含能力修饰的程序，不能因没有线性声明而漏掉修饰。
 
-[C596–C617](../../compiler/fixtures/resource-cleanup/parser.json)固定 11 项解析接受和 11 项语法失败的源码及独立树 / 诊断位置；解析接受不表示能力、类型或名称已经合法。[专项](../../compiler/verify_resource_parser.py)比较 Cappu VM 与实际原生解析器的完整 AST，核对原始位置、extern 身份、类型出现归属、修饰顺序、范围和未引用记录；五项实际 AST 变异与八项纯 Python 损坏控制拒绝修饰擦除或错接。另对四类资源入口逐项执行 VM / 原生标量及聚合生成器，验证拒绝发生在 C 生成之前。
+[C596–C617](../../compiler/fixtures/resource-cleanup/parser.json)固定 11 项解析接受和 11 项语法失败的源码及独立树 / 诊断位置；解析接受不表示能力、类型或名称已经合法。[专项](../../compiler/verify_resource_parser.py)比较 Cappu VM 与实际原生解析器的完整 AST，核对原始位置、extern 身份、类型出现归属、修饰顺序、范围和未引用记录；能力名称、concept 名称 / 关键字及 extern 函数名称都另有固定位置预期，不能用其他出现位置的同名 token 代替。八项实际 AST 变异与九项纯 Python 损坏控制拒绝修饰擦除或错接。另对四类资源入口逐项执行 VM / 原生标量及聚合生成器，验证拒绝发生在 C 生成之前。
 
     python compiler/verify_resource_parser.py --cappu <stage-0-executable> --output build/verification/a4b-parser
 
 2026-12-04，`a4b-parser-final` 的 22 项、5 个实际 AST 变异和 8 组双端语义拒绝控制通过；67 条命令、434 份仓库输入、解析器与两个生成驱动的 C / 二进制、源码及 AST 哈希已复核，报告 SHA-256 为 `5ceb43ebd6b0d4327c4e69292fc3f30519a47a2c75f05250b748c57e022963bd`。`a4b-parser-final-core` 五项核心通过（编译器共 82 项纯 Python 控制），SHA-256 为 `a31b95f1c02aed49be6fa1b5b84b6a1bcdc093e6f7f45a73b95a12c3daec80f0`。
 
 相同 Cappu 生产源码的普通聚合回归另通过：`a4b-parser-aggregate-regression` 的 35 项 AST / 原拒绝边界，报告 SHA-256 为 `596a17f4da9e059c9ad169a74e76946e167262cb2220b1ec7e60a6a46c3625d5`；`a4b-parser-native-regression` 的 158 项与 13 个边界控制，141 个生成用户程序实际编译并在空 PATH 执行，785 条命令及场景产物哈希复核，SHA-256 为 `45effb3c5a2e1e41477a483ac478735a37df173927ccdc27d21316cfd66a4333`。这两轮之后仅为新解析专项增加驱动产物哈希记录，未改 Cappu 源码或旧验收器；更新后的新专项及核心即上述 final 报告。报告均对应提交前输入快照，之后只追加本证据段。首批先验场景的复审已覆盖 `8b2ff05` / `34237be`，本次解析生产增量仍待非作者复审；没有本分支的 Full 通过结果，资源语义与清理仍未实现。
+
+非作者对 `579d743` 的独立复验发现 P2 验收缺口：将 C598 中 `+Live` 的名称 token 替换为后面 `~Live` 的同名 token，旧检查只比较名称内容和运算符位置，因此仍通过。现已固定能力名称、concept 名称 / 关键字及 extern 函数名称的原始位置，并增加三项同类错接变异和一项纯 Python 回归；Cappu 生产源码未改。`a4b-parser-token-origins` 的 22 项、8 个实际变异与原 8 组双端语义拒绝控制通过，67 命令、434 份输入核对，报告 SHA-256 为 `87ceb04cf4f97cc4dd6b03f5a1a4f124d6f6612d116f2afbab2e8c096f986740`；`a4b-parser-origins-core` 五项核心通过（编译器 83 项控制），SHA-256 为 `314fe29bdfb93e35b86c3faf26351e14d18b763a0bc1b247c6e61b9bb4805a34`。本轮提交前快照之后仅追加此证据段；修复增量仍待独立复验。旧报告只保留其原控制范围，不代表这个错接反例已被拒绝。
 
 ## 实现顺序与退出条件
 
