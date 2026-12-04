@@ -16,7 +16,7 @@ pub struct Annotation { statement: usize, type_use: usize }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { phase: u8, code: u8, at: usize }
 class Data {
-    uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
+    expressions: Vec<parser::Expression>, uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
     fields: Vec<usize>, annotations: Vec<Annotation>
 }
 pub class Signatures { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
@@ -217,11 +217,19 @@ pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
-            let mut b = Builder { data: Data { uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
+            let mut ast = ast;
+            let mut b = Builder { data: Data { expressions: vec_new::<parser::Expression>(), uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
                 parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>() },
                 error: Failure { phase: 0, code: 0, at: 0 } };
             if !build(&mut b, &source, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
+            while parser::expression_count(&ast) != 0 {
+                match parser::pop_expression(&mut ast) {
+                    Some(e) => { if !push(&mut b.data.expressions, e) { return result::err::<Signatures, Diagnostic>(Diagnostic {
+                        phase: 2, code: 7, position: text::position(&source, e.origin.start) }); } },
+                    None => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
+                }
+            }
             return result::ok::<Signatures, Diagnostic>(Signatures { source: source, ast: ast, data: b.data });
         },
     }
@@ -244,3 +252,18 @@ pub fn declaration_count(p: &Signatures) -> usize { return parser::aggregate_cou
 pub fn declaration(p: &Signatures, i: usize) -> parser::Aggregate { return parser::aggregate(&p.ast, i); }
 pub fn source_byte(p: &Signatures, i: usize) -> u8 { return text::byte_at(&p.source, i); }
 pub fn position(p: &Signatures, i: usize) -> text::Position { return text::position(&p.source, i); }
+
+// Read-only syntax queries remain attached to this signature/source owner.
+pub fn block(p: &Signatures, i: usize) -> parser::Range { return parser::block(&p.ast, i); }
+pub fn statement_count(p: &Signatures) -> usize { return parser::statement_count(&p.ast); }
+pub fn statement(p: &Signatures, i: usize) -> parser::Statement { return parser::statement(&p.ast, i); }
+pub fn link_count(p: &Signatures) -> usize { return parser::link_count(&p.ast); }
+pub fn link(p: &Signatures, i: usize) -> usize { return parser::link(&p.ast, i); }
+pub fn initializer(p: &Signatures, i: usize) -> parser::Initializer { return parser::initializer(&p.ast, i); }
+pub fn field_syntax(p: &Signatures, i: usize) -> parser::Field { return parser::field(&p.ast, i); }
+pub fn expression_count(p: &Signatures) -> usize { return vec_len(&p.data.expressions); }
+pub fn expression_at(p: &Signatures, i: usize) -> parser::Expression {
+    let _ = vec_get_copy(&p.data.expressions, i);
+    return vec_get_copy(&p.data.expressions, vec_len(&p.data.expressions) - 1 - i);
+}
+pub fn reserved_identifier(p: &Signatures, t: lex::Token) -> bool { return types::reserved_identifier(&p.source, t); }
