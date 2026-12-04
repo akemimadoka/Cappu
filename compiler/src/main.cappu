@@ -275,16 +275,53 @@ fn capabilities(w: &mut Writer, ast: &parser::Ast) {
     put(w, 93);
 }
 
+fn ownership(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91); let mut i = 0usize;
+    while i < parser::ownership_count(ast) && !w.failed {
+        let entry = parser::ownership_info(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); number(&mut *w, entry.function);
+        put(&mut *w, 44); token(&mut *w, entry.ensures); put(&mut *w, 44); token(&mut *w, entry.keyword);
+        put(&mut *w, 44); range(&mut *w, entry.clauses); put(&mut *w, 93); i = i + 1;
+    }
+    put(&mut *w, 93); put(&mut *w, 44); put(&mut *w, 91); i = 0;
+    while i < parser::ownership_clause_count(ast) && !w.failed {
+        let entry = parser::ownership_clause(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); put(&mut *w, 48 + entry.kind);
+        put(&mut *w, 44); token(&mut *w, entry.token); put(&mut *w, 44); optional_index(&mut *w, entry.output);
+        item(&mut *w, entry.input); put(&mut *w, 44); optional_token(&mut *w, entry.arrow);
+        put(&mut *w, 44); range(&mut *w, entry.capabilities); put(&mut *w, 93); i = i + 1;
+    }
+    put(&mut *w, 93); put(&mut *w, 44); put(&mut *w, 91); i = 0;
+    while i < parser::ownership_path_count(ast) && !w.failed {
+        let entry = parser::ownership_path_info(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.root);
+        put(&mut *w, 44); range(&mut *w, entry.segments); put(&mut *w, 93); i = i + 1;
+    }
+    put(&mut *w, 93); put(&mut *w, 44); put(&mut *w, 91); i = 0;
+    while i < parser::ownership_step_count(ast) && !w.failed {
+        comma(&mut *w, i); token(&mut *w, parser::ownership_step(ast, i)); i = i + 1;
+    }
+    put(&mut *w, 93); put(&mut *w, 44); put(&mut *w, 91); i = 0;
+    while i < parser::ownership_capability_count(ast) && !w.failed {
+        let entry = parser::ownership_capability(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.operator);
+        put(&mut *w, 44); token(&mut *w, entry.name); put(&mut *w, 93); i = i + 1;
+    }
+    put(w, 93);
+}
+
 fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let mut tree = ast;
     let mut writer = Writer { bytes: vec_new::<u8>(), failed: false };
     // Extended syntax uses [2, old-six-arenas, declarations, fields, initializers].
-    // Version 3 appends concepts, externals, type uses and capabilities.
+    // Version 3 appends concepts, externals, type uses and capabilities;
+    // version 4 further appends public summary, clause, path, step and cap arenas.
     // Old scalar and ordinary aggregate trees keep their existing format.
     let extended = parser::extended(&tree);
     let resources = parser::resources(&tree);
     if extended {
         let mut version = 2usize; if resources { version = 3; }
+        if parser::ownership_count(&tree) != 0 { version = 4; }
         put(&mut writer, 91); number(&mut writer, version); put(&mut writer, 44);
     }
     put(&mut writer, 91);
@@ -309,6 +346,7 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
             put(&mut writer, 44); externals(&mut writer, &tree);
             put(&mut writer, 44); type_uses(&mut writer, &tree);
             put(&mut writer, 44); capabilities(&mut writer, &tree);
+            if parser::ownership_count(&tree) != 0 { put(&mut writer, 44); ownership(&mut writer, &tree); }
         }
         put(&mut writer, 93);
     }
