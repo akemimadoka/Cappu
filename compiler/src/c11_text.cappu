@@ -1675,4 +1675,165 @@ pub fn aggregate_json_object_end(w: &mut out::Buffer) {
     out::word(&mut *w, 2619u32, 2);
 }
 
+pub fn aggregate_copy_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1668113773u32, 4);
+    out::word(&mut *w, 640186736u32, 4);
+    out::word(&mut *w, 40u32, 1);
+}
+
+pub fn aggregate_copy_middle(w: &mut out::Buffer) {
+    out::word(&mut *w, 673590313u32, 4);
+}
+
+pub fn aggregate_copy_size(w: &mut out::Buffer) {
+    out::word(&mut *w, 1769155625u32, 4);
+    out::word(&mut *w, 1718576506u32, 4);
+    out::word(&mut *w, 40u32, 1);
+}
+
+pub fn aggregate_output_slot(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 11126u32, 2);
+}
+
+pub fn aggregate_null_pointer(w: &mut out::Buffer) {
+    out::word(&mut *w, 1280070990u32, 4);
+}
+
+pub fn aggregate_zero_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1936549229u32, 4);
+    out::word(&mut *w, 640185445u32, 4);
+    out::word(&mut *w, 40u32, 1);
+}
+
+pub fn aggregate_zero_size(w: &mut out::Buffer) {
+    out::word(&mut *w, 741354537u32, 4);
+    out::word(&mut *w, 1702521203u32, 4);
+    out::word(&mut *w, 2647663u32, 3);
+}
+
+pub fn aggregate_call_end(w: &mut out::Buffer) {
+    out::word(&mut *w, 171649321u32, 4);
+}
+
+pub fn aggregate_output_value(w: &mut out::Buffer) {
+    out::word(&mut *w, 1633888808u32, 4);
+    out::word(&mut *w, 1970233200u32, 4);
+    out::word(&mut *w, 10612u32, 2);
+}
+
+pub fn aggregate_prototype_args(w: &mut out::Buffer) {
+    out::word(&mut *w, 1885430568u32, 4);
+    out::word(&mut *w, 1818326623u32, 4);
+    out::word(&mut *w, 706766197u32, 4);
+    out::word(&mut *w, 1852793644u32, 4);
+    out::word(&mut *w, 1663071347u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 992553504u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn aggregate_function_args(w: &mut out::Buffer) {
+    out::word(&mut *w, 1885430568u32, 4);
+    out::word(&mut *w, 1818326623u32, 4);
+    out::word(&mut *w, 706766197u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 745829743u32, 4);
+    out::word(&mut *w, 1936617315u32, 4);
+    out::word(&mut *w, 1633886324u32, 4);
+    out::word(&mut *w, 1635147632u32, 4);
+    out::word(&mut *w, 543520108u32, 4);
+    out::word(&mut *w, 1885430570u32, 4);
+    out::word(&mut *w, 1735549279u32, 4);
+    out::word(&mut *w, 175843699u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1835102822u32, 4);
+    out::word(&mut *w, 1663705189u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 1885430589u32, 4);
+    out::word(&mut *w, 1953391967u32, 4);
+    out::word(&mut *w, 2650725u32, 3);
+}
+
+pub fn aggregate_function_enter_end(w: &mut out::Buffer) {
+    out::word(&mut *w, 1661614889u32, 4);
+    out::word(&mut *w, 1985966177u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 1633888800u32, 4);
+    out::word(&mut *w, 1031167856u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1983786342u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 671759219u32, 4);
+    out::word(&mut *w, 1684631414u32, 4);
+    out::word(&mut *w, 1885430569u32, 4);
+    out::word(&mut *w, 1953853279u32, 4);
+    out::word(&mut *w, 1870014523u32, 4);
+    out::word(&mut *w, 1663657065u32, 4);
+    out::word(&mut *w, 1633644641u32, 4);
+    out::word(&mut *w, 997418866u32, 4);
+    out::word(&mut *w, 1768912424u32, 4);
+    out::word(&mut *w, 1633888612u32, 4);
+    out::word(&mut *w, 997613424u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn aggregate_entry_frame(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1835102822u32, 4);
+    out::word(&mut *w, 1663705189u32, 4);
+    out::word(&mut *w, 1700753505u32, 4);
+    out::word(&mut *w, 2037544046u32, 4);
+    out::word(&mut *w, 1885430589u32, 4);
+    out::word(&mut *w, 1953391967u32, 4);
+    out::word(&mut *w, 824734309u32, 4);
+    out::word(&mut *w, 992555052u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn aggregate_entry_call(w: &mut out::Buffer) {
+    out::word(&mut *w, 1885430568u32, 4);
+    out::word(&mut *w, 1953391967u32, 4);
+    out::word(&mut *w, 1043167602u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 1311535973u32, 4);
+    out::word(&mut *w, 692866133u32, 4);
+    out::word(&mut *w, 2619u32, 2);
+}
+
+pub fn aggregate_unit_call(w: &mut out::Buffer) {
+    out::word(&mut *w, 1280658984u32, 4);
+    out::word(&mut *w, 1431186508u32, 4);
+    out::word(&mut *w, 992562252u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn aggregate_entry_result(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1920233061u32, 4);
+    out::word(&mut *w, 1983786361u32, 4);
+    out::word(&mut *w, 1702194273u32, 4);
+    out::word(&mut *w, 1563450227u32, 4);
+}
+
+pub fn aggregate_entry_leave(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1986094444u32, 4);
+    out::word(&mut *w, 1633888357u32, 4);
+    out::word(&mut *w, 1852137328u32, 4);
+    out::word(&mut *w, 695825012u32, 4);
+    out::word(&mut *w, 2619u32, 2);
+}
+
+pub fn aggregate_const_type(w: &mut out::Buffer) {
+    out::word(&mut *w, 1936617315u32, 4);
+    out::word(&mut *w, 8308u32, 2);
+}
+
+pub fn aggregate_json_field_pointer(w: &mut out::Buffer) {
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 4074853u32, 3);
+}
+
 pub fn includes(w: &mut out::Buffer) { headers(&mut *w); scalar_value(w); }
