@@ -36,7 +36,9 @@ def constructor_sample():
               declarations=[dict(kind=1,name=decl,fields=dict(start=0,count=1))],fields=[member],bindings=[],targets=[],
               expressions=[value,expression(5,ctor,args=dict(start=0,count=1))],statements=[statement(2,1,ctor['start'])],
               constructors=[dict(expression=1,declaration=0,initializers=dict(start=0,count=1))],initializers=[dict(syntax=dict(name=name,value=0),field=member,value=value,field_index=0)],order=[0])
-    case=dict(id='control',source=source,expected=dict(data=dict(functions=[dict(byte_offset=s.index(b'main'),external=False,body=0)],bindings=[],targets=[],order=[s.index(b'main')],
+    case=dict(id='control',source=source,expected=dict(data=dict(functions=[dict(byte_offset=s.index(b'main'),name_end=s.index(b'main')+4,external=False,body=0,parameters=dict(start=0,count=0),result_use=None)],parameters=[],
+        expressions=[[1,2,num['start'],num['end'],0,0,0,0,2,num['start'],num['end']],
+                     [5,1,ctor['start'],ctor['end'],0,0,0,1,1,ctor['start'],ctor['end']]],bindings=[],targets=[],order=[s.index(b'main')],
         constructors=[dict(byte_offset=ctor['start'],declaration_byte=decl['start'],initializers=[dict(name_byte=name['start'],field_byte=field['start'],value_byte=num['start'])])])))
     return case,data
 
@@ -45,7 +47,9 @@ class ResourceBindingTests(unittest.TestCase):
     def test_forward_call_has_callee_first_and_one_name_binding(self):
         case,data=call_sample()
         self.assertTrue(v.protocol.exact(v.normalize(data,case['source'].encode()),case['expected']['data']))
-        self.assertEqual(len(v.negative_controls(case,data)),6)
+        labels=v.negative_controls(case,data)
+        self.assertIn('wrong-result-type-use',labels)
+        self.assertIn('wrong-expression-token',labels)
 
     def test_duplicate_or_missing_name_binding_is_rejected(self):
         for duplicate in [False,True]:
@@ -91,6 +95,27 @@ class ResourceBindingTests(unittest.TestCase):
         self.assertTrue(all(not row for row in v.expand(flat).values()))
         flat['bindings']=999
         with self.assertRaises(ValueError):v.expand(flat)
+
+    def test_return_type_use_cannot_be_corrupted(self):
+        case,data=call_sample();data['functions'][0]['result_use']={'Some':999}
+        with self.assertRaises(ValueError):
+            v.protocol.require_equal(case,v.normalize(data,case['source'].encode()),case['expected']['data'],'metadata')
+
+    def test_integer_token_cannot_be_replaced_with_function_name(self):
+        case,data=call_sample();data['expressions'][2]['token']={'Some':copy.deepcopy(data['functions'][0]['name'])}
+        with self.assertRaises(ValueError):
+            v.protocol.require_equal(case,v.normalize(data,case['source'].encode()),case['expected']['data'],'metadata')
+
+    def test_unused_child_and_origin_are_not_ignored(self):
+        for change in (lambda d:d['expressions'][2].__setitem__('right',1),
+                       lambda d:d['expressions'][2].__setitem__('origin',copy.deepcopy(d['functions'][0]['name']))):
+            case,data=call_sample();change(data)
+            with self.assertRaises(ValueError):
+                v.protocol.require_equal(case,v.normalize(data,case['source'].encode()),case['expected']['data'],'metadata')
+
+    def test_function_parameter_range_must_be_preserved(self):
+        case,data=call_sample();data['functions'][0]['parameters']['start']=1
+        with self.assertRaises(ValueError):v.normalize(data,case['source'].encode())
 
 
 if __name__=='__main__':unittest.main()

@@ -90,12 +90,30 @@ def normalize(d,source):
     def option(v):
         if set(v)=={'Some'}:return v['Some']
         require(protocol.exact(v,{'None':True}),'invalid syntax option');return None
+    def syntax_token(t):
+        require(set(t)=={'kind','start','end'} and all(type(v) is int for v in t.values())
+                and t['kind'] in {1,2,3} and 0<=t['start']<t['end']<=len(source),'invalid syntax token')
+        return [t['kind'],t['start'],t['end']]
+    parameters=[]
+    for p in d['parameters']:
+        require(set(p)=={'name','type_use'} and type(p['type_use']) is int and p['type_use']>=0,'invalid parameter type use')
+        tok(p['name']);parameters.append([*syntax_token(p['name']),p['type_use']])
     functions=[tok(f['name']) for f in d['functions']]
     functions_meta=[]
     for f in d['functions']:
+        require(set(f)=={'name','parameters','result_use','body','external'},'wrong function metadata keys')
         span(f['parameters'],d['parameters'])
         require(type(f['external']) is bool and type(f['body']) is int and f['body']>=0,'invalid bound function metadata')
-        functions_meta.append(dict(byte_offset=tok(f['name']),external=f['external'],body=f['body']))
+        result=option(f['result_use'])
+        require(result is None or type(result) is int and result>=0,'invalid function result type use')
+        functions_meta.append(dict(byte_offset=tok(f['name']),name_end=f['name']['end'],external=f['external'],body=f['body'],
+                                   parameters=f['parameters'],result_use=result))
+    expressions=[]
+    for e in d['expressions']:
+        require(set(e)=={'kind','token','left','right','arguments','origin'} and type(e['kind']) is int and 1<=e['kind']<=8,'invalid expression metadata')
+        require(all(type(e[k]) is int and e[k]>=0 for k in ('left','right')),'invalid expression children')
+        args=e['arguments'];require(set(args)=={'start','count'} and all(type(v) is int and v>=0 for v in args.values()),'invalid expression argument range')
+        expressions.append([e['kind'],*syntax_token(option(e['token'])),e['left'],e['right'],args['start'],args['count'],*syntax_token(e['origin'])])
     bindings=[];seen=set();by_expr={}
     for b in d['bindings']:
         require(type(b['kind']) is int and b['kind'] in {1,2,3,4},'invalid binding kind')
@@ -142,7 +160,7 @@ def normalize(d,source):
         require(len(init_rows)==e['arguments']['count']==len(field_ids),'constructor initializer count differs')
         constructors.append(dict(byte_offset=e['origin']['start'],declaration_byte=tok(declaration['name']),initializers=init_rows))
     require(len(used_inits)==len(d['initializers']),'unreferenced initializer')
-    return dict(functions=functions_meta,bindings=sorted(bindings,key=lambda b:b['byte_offset']),order=[functions[i] for i in order],targets=targets,constructors=sorted(constructors,key=lambda c:c['byte_offset']))
+    return dict(functions=functions_meta,parameters=parameters,expressions=expressions,bindings=sorted(bindings,key=lambda b:b['byte_offset']),order=[functions[i] for i in order],targets=targets,constructors=sorted(constructors,key=lambda c:c['byte_offset']))
 
 
 def fixtures():
@@ -177,6 +195,15 @@ def negative_controls(case,data):
         add('reordered-constructor-arguments',lambda b:b['initializers'].reverse())
     add('wrong-function-body',lambda b:b['functions'][0].__setitem__('body',999))
     add('wrong-external-marker',lambda b:b['functions'][0].__setitem__('external',not b['functions'][0]['external']))
+    add('wrong-result-type-use',lambda b:b['functions'][0].__setitem__('result_use',{'Some':999}))
+    add('wrong-parameter-range',lambda b:b['functions'][0]['parameters'].__setitem__('start',999))
+    if data['parameters']:
+        add('wrong-parameter-type-use',lambda b:b['parameters'][0].__setitem__('type_use',999))
+    if data['expressions']:
+        at=next((i for i,e in enumerate(data['expressions']) if e['kind']==1),len(data['expressions'])-1)
+        add('wrong-expression-token',lambda b:b['expressions'][at].__setitem__('token',{'Some':copy.deepcopy(b['functions'][0]['name'])}))
+        add('wrong-expression-origin',lambda b:b['expressions'][at].__setitem__('origin',copy.deepcopy(b['functions'][0]['name'])))
+        add('wrong-unused-expression-child',lambda b:b['expressions'][at].__setitem__('right',999))
     for label,bad in mutations:
         try:
             actual=normalize(bad,case['source'].encode())
@@ -198,7 +225,7 @@ def accept(recorder,compiler,cc,result):
             command=[compiler,'run',manifest] if mode=='vm' else [copied]
             out=recorder.run([*command,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if mode=='native' else None)
             data=check(case,out);outputs.append(protocol.decode(out))
-            if mode=='native' and case['id'] in {'C679','C695'}:
+            if mode=='native' and case['id'] in {'C679','C680','C695'}:
                 result.setdefault('negative_controls',[]).extend(negative_controls(case,data))
                 bad=protocol.decode(out);bad['value']['error']['None']=1
                 try:check(case,json.dumps(bad))
