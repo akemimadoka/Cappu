@@ -1,4 +1,11 @@
-"""Verify local Markdown links, heading anchors, and forbidden build/ links."""
+"""Verify local Markdown links, heading anchors, and forbidden build/ links.
+
+Scope: checks tracked and untracked (non-ignored) Markdown files for inline
+links (including angle-bracketed destinations), reference link definitions
+(`[id]: target`), ATX heading anchors (case-insensitive fragment match), repo
+root containment, and forbidden links into `build/`. HTML `<a id>` anchors and
+multi-line inline code spans are outside this checker's scope.
+"""
 import argparse
 from pathlib import Path
 import re
@@ -10,9 +17,46 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent.parent
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-INLINE_CODE_RE = re.compile(r"`[^`]*`")
-LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+[\"'][^\"']*[\"'])?\)")
+LINK_RE = re.compile(
+    r"!?\[[^\]]*\]\((?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\)"
+)
+REF_DEF_RE = re.compile(r"^\s{0,3}\[([^\]]+)\]:\s*(?:<([^>\n]+)>|(\S+))")
 EXTERNAL_PREFIXES = ("http://", "https://", "mailto:")
+
+
+def strip_inline_code(line):
+    """Blank out CommonMark inline code spans delimited by matching backtick runs."""
+    out = []
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i] != "`":
+            out.append(line[i])
+            i += 1
+            continue
+        run_end = i
+        while run_end < n and line[run_end] == "`":
+            run_end += 1
+        run_len = run_end - i
+        j = run_end
+        closed = None
+        while j < n:
+            if line[j] != "`":
+                j += 1
+                continue
+            close_end = j
+            while close_end < n and line[close_end] == "`":
+                close_end += 1
+            if close_end - j == run_len:
+                closed = close_end
+                break
+            j = close_end
+        if closed is not None:
+            i = closed
+        else:
+            out.append(line[i:run_end])
+            i = run_end
+    return "".join(out)
 
 
 def github_slug(heading):
@@ -55,9 +99,15 @@ def parse_markdown(text):
                 seen = counts.get(base, 0)
                 counts[base] = seen + 1
                 anchors.add(base if seen == 0 else f"{base}-{seen}")
-        scrubbed = INLINE_CODE_RE.sub("", line)
+        ref_def = REF_DEF_RE.match(line)
+        if ref_def:
+            target = ref_def.group(2) if ref_def.group(2) is not None else ref_def.group(3)
+            links.append((lineno, target))
+            continue
+        scrubbed = strip_inline_code(line)
         for link in LINK_RE.finditer(scrubbed):
-            links.append((lineno, link.group(1)))
+            target = link.group(1) if link.group(1) is not None else link.group(2)
+            links.append((lineno, target))
     return anchors, links
 
 
