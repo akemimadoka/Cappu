@@ -105,6 +105,16 @@
         "byte_offset": 31
       },
       "diagnostic": null
+    },
+    {
+      "id": "C571",
+      "name": "one-mib-return-does-not-use-native-value-stack",
+      "source": "struct T0{x:u8}fn f0()->T0{return T0{x:7};}struct T1{a:T0,b:T0}fn f1()->T1{let v=f0();return T1{a:v,b:v};}struct T2{a:T1,b:T1}fn f2()->T2{let v=f1();return T2{a:v,b:v};}struct T3{a:T2,b:T2}fn f3()->T3{let v=f2();return T3{a:v,b:v};}struct T4{a:T3,b:T3}fn f4()->T4{let v=f3();return T4{a:v,b:v};}struct T5{a:T4,b:T4}fn f5()->T5{let v=f4();return T5{a:v,b:v};}struct T6{a:T5,b:T5}fn f6()->T6{let v=f5();return T6{a:v,b:v};}struct T7{a:T6,b:T6}fn f7()->T7{let v=f6();return T7{a:v,b:v};}struct T8{a:T7,b:T7}fn f8()->T8{let v=f7();return T8{a:v,b:v};}struct T9{a:T8,b:T8}fn f9()->T9{let v=f8();return T9{a:v,b:v};}struct T10{a:T9,b:T9}fn f10()->T10{let v=f9();return T10{a:v,b:v};}struct T11{a:T10,b:T10}fn f11()->T11{let v=f10();return T11{a:v,b:v};}struct T12{a:T11,b:T11}fn f12()->T12{let v=f11();return T12{a:v,b:v};}struct T13{a:T12,b:T12}fn f13()->T13{let v=f12();return T13{a:v,b:v};}struct T14{a:T13,b:T13}fn f14()->T14{let v=f13();return T14{a:v,b:v};}struct T15{a:T14,b:T14}fn f15()->T15{let v=f14();return T15{a:v,b:v};}struct T16{a:T15,b:T15}fn f16()->T16{let v=f15();return T16{a:v,b:v};}struct T17{a:T16,b:T16}fn f17()->T17{let v=f16();return T17{a:v,b:v};}struct T18{a:T17,b:T17}fn f18()->T18{let v=f17();return T18{a:v,b:v};}struct T19{a:T18,b:T18}fn f19()->T19{let v=f18();return T19{a:v,b:v};}struct T20{a:T19,b:T19}fn f20()->T20{let v=f19();return T20{a:v,b:v};}fn main()->u8{return f20().a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.x;}",
+      "expected": {
+        "status": "returned",
+        "value": 7
+      },
+      "diagnostic": null
     }
   ]
 }
