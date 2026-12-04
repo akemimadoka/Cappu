@@ -1,6 +1,6 @@
 # A4b 资源、部分移动与清理
 
-状态：规划与先验场景阶段，基于 [A4a](f0-aggregate-layout.md) 的普通聚合检查后 IR。首批 24 项仅在 Stage 0 预检；F0 的资源语法、能力账本、逐路径初始化状态、摘要和清理生成均未接通。本文落实 [B04 / N04](f0-backend.md)，不代表整个 A4b 已冻结或实现。
+状态：首批先验场景及资源签名解析阶段，基于 [A4a](f0-aggregate-layout.md) 的普通聚合检查后 IR。首批 24 项仅在 Stage 0 预检；F0 已解析空线性 concept、extern 与能力修饰，能力账本、逐路径初始化状态、摘要和清理生成仍未接通。本文落实 [B04 / N04](f0-backend.md)，不代表整个 A4b 已冻结或实现。
 
 ## 规则与范围
 
@@ -41,10 +41,26 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 随后自查补强 C594：原场景没有待清理成员或更早局部，不能充分验证 Trap 后停止清理；现在 Bomb 拥有 Note(1)，同时保留更早的 Note(2)，本体输出 9 后 Trap，固定预期仍仅 `[9]`。`a4b-pending-cleanup` 重新通过 24 项参考预检，报告 SHA-256 为 `0e02541533f3af02b241fc98ba1e89772598b19dea54bec9536a7cc0e303bb65`；`a4b-pending-core` 五项核心通过，SHA-256 为 `3d698b9324ed9bfce82d008dfe96afe4539567d5b685682a86752f6d14143784`。本次仍是提交前输入快照，之后只补本文证据；旧报告保留其原有覆盖范围。
 
+## 资源签名解析
+
+[解析器](../../compiler/src/parser.cappu)接通空的 `linear concept C {}`、无泛型的 `extern fn` 声明，以及形参、返回、普通字段和局部类型注解后的有序 `+C` / `~C` 修饰。它保存每次类型出现的位置、每项修饰的运算符和名称原始 token，不把修饰折叠成字符串或丢弃。任意 concept 成员、用户析构体、公开拥有摘要、一般类型应用与引用仍未在本单元接通。
+
+带资源语法的 AST 观察格式为 `[3, old-six-arenas, declarations, fields, initializers, concepts, externals, type-uses, capabilities]`。concept 表保留 `linear` / `concept` / 名称三个 token；extern 表保留关键字位置与函数身份；类型出现表引用独立的修饰范围。extern 使用空块占位，只有 extern 表说明它是外部声明，不能将其视作有普通空函数体的定义。旧标量六表和普通聚合版本 2 的格式保持原样。
+
+在资源语义接通之前，[类型 / 布局入口](../../compiler/src/types.cappu)于第一处资源语法报告 phase 1 / code 10，不建立可以进入绑定或后端的 Program。经绑定层编码后，标量和聚合 C11 驱动均返回 stage 3 / code 74，不创建输出。这同样覆盖只有形参、返回或局部注解含能力修饰的程序，不能因没有线性声明而漏掉修饰。
+
+[C596–C617](../../compiler/fixtures/resource-cleanup/parser.json)固定 11 项解析接受和 11 项语法失败的源码及独立树 / 诊断位置；解析接受不表示能力、类型或名称已经合法。[专项](../../compiler/verify_resource_parser.py)比较 Cappu VM 与实际原生解析器的完整 AST，核对原始位置、extern 身份、类型出现归属、修饰顺序、范围和未引用记录；五项实际 AST 变异与八项纯 Python 损坏控制拒绝修饰擦除或错接。另对四类资源入口逐项执行 VM / 原生标量及聚合生成器，验证拒绝发生在 C 生成之前。
+
+    python compiler/verify_resource_parser.py --cappu <stage-0-executable> --output build/verification/a4b-parser
+
+2026-12-04，`a4b-parser-final` 的 22 项、5 个实际 AST 变异和 8 组双端语义拒绝控制通过；67 条命令、434 份仓库输入、解析器与两个生成驱动的 C / 二进制、源码及 AST 哈希已复核，报告 SHA-256 为 `5ceb43ebd6b0d4327c4e69292fc3f30519a47a2c75f05250b748c57e022963bd`。`a4b-parser-final-core` 五项核心通过（编译器共 82 项纯 Python 控制），SHA-256 为 `a31b95f1c02aed49be6fa1b5b84b6a1bcdc093e6f7f45a73b95a12c3daec80f0`。
+
+相同 Cappu 生产源码的普通聚合回归另通过：`a4b-parser-aggregate-regression` 的 35 项 AST / 原拒绝边界，报告 SHA-256 为 `596a17f4da9e059c9ad169a74e76946e167262cb2220b1ec7e60a6a46c3625d5`；`a4b-parser-native-regression` 的 158 项与 13 个边界控制，141 个生成用户程序实际编译并在空 PATH 执行，785 条命令及场景产物哈希复核，SHA-256 为 `45effb3c5a2e1e41477a483ac478735a37df173927ccdc27d21316cfd66a4333`。这两轮之后仅为新解析专项增加驱动产物哈希记录，未改 Cappu 源码或旧验收器；更新后的新专项及核心即上述 final 报告。报告均对应提交前输入快照，之后只追加本证据段。首批先验场景的复审已覆盖 `8b2ff05` / `34237be`，本次解析生产增量仍待非作者复审；没有本分支的 Full 通过结果，资源语义与清理仍未实现。
+
 ## 实现顺序与退出条件
 
 1. 补齐多能力、摘要路径、控制流和清理交错的先验场景，明确参考实现范围差异。新语法在解析 / 绑定未接通时仍保持显式拒绝。
-2. 接通线性声明、能力修饰、受支持 extern 及拥有签名 / 摘要；保留 nominal / capability 身份，拒绝无来源的权限。
+2. 线性声明、能力修饰与受支持 extern 的首批解析已接通；继续接通拥有签名 / 摘要及语义检查，保留 nominal / capability 身份，拒绝无来源的权限。
 3. 扩展类型与移动阶段到逐路径初始化和逐能力路由，接通固定分支 / 回边；不能用整值消费代替部分移动。
 4. 建立检查后清理 IR，覆盖临时、局部、参数、返回、赋值及实际剩余字段，接通自定义本体和 Trap 停止点。
 5. 由同一 IR 生成实际 C11 用户程序，逐项对照固定结果、资源账本、事件和参考实现。资源与零存储临时继续使用受管存储，保留 A4a 大聚合返回回归。

@@ -237,13 +237,56 @@ fn initializers(w: &mut Writer, ast: &parser::Ast) {
     put(w, 93);
 }
 
+fn concepts(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91); let mut i = 0usize;
+    while i < parser::concept_count(ast) && !w.failed {
+        let entry = parser::concept_info(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.linear_keyword);
+        put(&mut *w, 44); token(&mut *w, entry.keyword); put(&mut *w, 44); token(&mut *w, entry.name);
+        put(&mut *w, 93); i = i + 1;
+    }
+    put(w, 93);
+}
+fn externals(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91); let mut i = 0usize;
+    while i < parser::external_count(ast) && !w.failed {
+        let entry = parser::external(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.keyword);
+        item(&mut *w, entry.function); put(&mut *w, 93); i = i + 1;
+    }
+    put(w, 93);
+}
+fn type_uses(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91); let mut i = 0usize;
+    while i < parser::type_use_count(ast) && !w.failed {
+        let entry = parser::type_use(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.type_name);
+        put(&mut *w, 44); range(&mut *w, entry.capabilities); put(&mut *w, 93); i = i + 1;
+    }
+    put(w, 93);
+}
+fn capabilities(w: &mut Writer, ast: &parser::Ast) {
+    put(&mut *w, 91); let mut i = 0usize;
+    while i < parser::capability_count(ast) && !w.failed {
+        let entry = parser::capability(ast, i);
+        comma(&mut *w, i); put(&mut *w, 91); token(&mut *w, entry.operator);
+        put(&mut *w, 44); token(&mut *w, entry.name); put(&mut *w, 93); i = i + 1;
+    }
+    put(w, 93);
+}
+
 fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let mut tree = ast;
     let mut writer = Writer { bytes: vec_new::<u8>(), failed: false };
     // Extended syntax uses [2, old-six-arenas, declarations, fields, initializers].
-    // Old scalar trees keep their existing byte format.
+    // Version 3 appends concepts, externals, type uses and capabilities.
+    // Old scalar and ordinary aggregate trees keep their existing format.
     let extended = parser::extended(&tree);
-    if extended { put(&mut writer, 91); number(&mut writer, 2); put(&mut writer, 44); }
+    let resources = parser::resources(&tree);
+    if extended {
+        let mut version = 2usize; if resources { version = 3; }
+        put(&mut writer, 91); number(&mut writer, version); put(&mut writer, 44);
+    }
     put(&mut writer, 91);
     functions(&mut writer, &tree);
     put(&mut writer, 44);
@@ -260,7 +303,14 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     if extended {
         put(&mut writer, 44); aggregates(&mut writer, &tree);
         put(&mut writer, 44); fields(&mut writer, &tree);
-        put(&mut writer, 44); initializers(&mut writer, &tree); put(&mut writer, 93);
+        put(&mut writer, 44); initializers(&mut writer, &tree);
+        if resources {
+            put(&mut writer, 44); concepts(&mut writer, &tree);
+            put(&mut writer, 44); externals(&mut writer, &tree);
+            put(&mut writer, 44); type_uses(&mut writer, &tree);
+            put(&mut writer, 44); capabilities(&mut writer, &tree);
+        }
+        put(&mut writer, 93);
     }
     put(&mut writer, 10);
     if writer.failed { return 4; }
