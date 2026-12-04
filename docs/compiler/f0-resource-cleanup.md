@@ -89,7 +89,9 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 另在实际 C716 / C717 两份多叶源码上独立固定全部新增摘要 token / 范围，四次 VM / 原生解析与固定表一致，既有 AST 引用结构验证通过；资源类型入口在两端均明确 phase 2 / code 10。额外原生探针接受 128 段，C807 则在两端拒绝 129 段。这只验证摘要语法与关闭边界，不比较 C716 / C717 的资源语义；原 Stage 0-only 裁决保持其原范围。额外记录 `ownership-flow-probes-r2` SHA `dbc0e95afbf7d7f60b97410aaffbac5497353c622240bfc78a16d3289424bb41`。四份报告的输入 / 命令 / 产物及额外记录统一审计 SHA `97b5d806e3a0c762766e03a514305eda7acc2de01c8571a71fac090612321385`；报告对应最终生产 / 验收快照，此后仅补本文、索引及状态。
 
-此单元只设置 `syntax_verified=true`，`ownership_contracts_verified`、`capability_flow_verified` 和 `complete_acceptance` 为 false。显式 / 隐式归宿解析、逐叶逐能力守恒、函数体出口和调用应用仍待实现；本单元的独立复审及当前分支 Full 待完成。
+此单元只设置 `syntax_verified=true`，`ownership_contracts_verified`、`capability_flow_verified` 和 `complete_acceptance` 为 false。显式 / 隐式归宿解析、逐叶逐能力守恒、函数体出口和调用应用仍待实现；当前分支 Full 待完成。
+
+非作者在干净克隆对精确语法头 `91f6dcc8f51653dcaf3a36415a75526aca9d7504` 的复审通过，未发现新增 P1 / P2。24 / 12 变异 / 30 组拒绝、核心五项及 123 Python 控制独立通过；从源码独立核对全部十份接受表的五个 arena，另有 37 场景 / 74 次 VM / 原生（9 新接受、19 拒绝和三种旧格式各三份抽样）、936 个实际新增元数据标量叶逐项变异及 24 次额外语义拒绝全部通过。两条各 128 段路径也可同时接受，路径限额没有误用为全局计数。每份报告的 454 输入逐项对照精确 Git blob / 工作区，116 / 9 命令日志及退出状态完整，52 产物哈希一致（含两端共 20 份 AST 输出），克隆干净。独立专项 SHA `97c0a1060c12801e949fab53dc43e7bf78b941a50c55b99154d0159f71c4f623`、核心 `2a3fae1367166315dc9b0aacd9d05a5e56ba24f2fc985e89020f86f0b0742edb`、统一审计 `49e0b71b165e810a636c121dfe068a48516fd717a5807ce53369a0115a7af6e0`。这仅关闭精确语法单元的复审，不扩大为类型、契约或能力流通过，也未执行 Full。
 
 ## 资源签名的声明身份检查
 
