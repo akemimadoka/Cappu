@@ -1,0 +1,246 @@
+import root::source as text;
+import root::lexer as lex;
+import root::parser as parser;
+import root::types as types;
+import std::result as result;
+
+// This owner resolves declarations and explicit signature/annotation types.
+// It is not a body-checked Program and cannot enter either C11 backend.
+pub struct Capability { concept_id: usize, consumed: bool, operator: lex::Token, name: lex::Token }
+// kind=0 uses the existing primitive ID; kinds 1/2 use the owning AST's
+// struct/class declaration index. Transparent shape equivalence is not yet checked.
+pub struct TypeUse { name: lex::Token, kind: u8, index: usize, capabilities: parser::Range }
+pub struct Parameter { name: lex::Token, type_use: usize }
+pub struct Function { name: lex::Token, parameters: parser::Range, result_use: Option<usize>, body: usize, external: bool }
+pub struct Annotation { statement: usize, type_use: usize }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+struct Failure { phase: u8, code: u8, at: usize }
+class Data {
+    uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
+    fields: Vec<usize>, annotations: Vec<Annotation>
+}
+pub class Signatures { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
+class Builder { data: Data, error: Failure }
+
+fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn fail(b: &mut Builder, phase: u8, code: u8, at: usize) -> bool {
+    b.error = Failure { phase: phase, code: code, at: at }; return false;
+}
+fn same(source: &text::Source, a: lex::Token, c: lex::Token) -> bool {
+    if a.end - a.start != c.end - c.start { return false; }
+    let mut i = 0usize;
+    while i < a.end - a.start {
+        if text::byte_at(source, a.start + i) != text::byte_at(source, c.start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn aggregate_named(source: &text::Source, ast: &parser::Ast, token: lex::Token) -> Option<usize> {
+    let mut i = 0usize;
+    while i < parser::aggregate_count(ast) {
+        if same(source, parser::aggregate(ast, i).name, token) { return Some(i); } i = i + 1;
+    }
+    return None;
+}
+fn concept_named(source: &text::Source, ast: &parser::Ast, token: lex::Token) -> Option<usize> {
+    let mut i = 0usize;
+    while i < parser::concept_count(ast) {
+        if same(source, parser::concept_info(ast, i).name, token) { return Some(i); } i = i + 1;
+    }
+    return None;
+}
+fn check_names(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
+    let mut i = 0usize;
+    while i < parser::aggregate_count(ast) + parser::concept_count(ast) {
+        let mut name = lex::Token { kind: 0, start: 0, end: 0 };
+        if i < parser::aggregate_count(ast) { name = parser::aggregate(ast, i).name; }
+        else { name = parser::concept_info(ast, i - parser::aggregate_count(ast)).name; }
+        if types::reserved_type_name(source, name) || types::reserved_identifier(source, name) { return fail(b, 1, 4, name.start); }
+        let mut j = 0usize;
+        while j < i {
+            let mut before = name;
+            if j < parser::aggregate_count(ast) { before = parser::aggregate(ast, j).name; }
+            else { before = parser::concept_info(ast, j - parser::aggregate_count(ast)).name; }
+            if same(source, name, before) {
+                // The two arenas are separate; report the later source declaration.
+                let mut at = name.start; if before.start > at { at = before.start; }
+                return fail(b, 1, 1, at);
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::aggregate_count(ast) {
+        let declaration = parser::aggregate(ast, i); let mut j = 0usize;
+        while j < declaration.fields.count {
+            let field = parser::field(ast, declaration.fields.start + j);
+            if types::reserved_identifier(source, field.name) { return fail(b, 1, 4, field.name.start); }
+            let mut k = 0usize;
+            while k < j {
+                if same(source, field.name, parser::field(ast, declaration.fields.start + k).name) {
+                    return fail(b, 1, 1, field.name.start);
+                }
+                k = k + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::function_count(ast) {
+        let f = parser::function(ast, i);
+        if types::reserved_identifier(source, f.name) { return fail(b, 1, 4, f.name.start); }
+        let mut j = 0usize;
+        while j < i {
+            if same(source, f.name, parser::function(ast, j).name) { return fail(b, 1, 1, f.name.start); } j = j + 1;
+        }
+        j = 0;
+        while j < f.parameters.count {
+            let p = parser::parameter(ast, f.parameters.start + j);
+            if types::reserved_identifier(source, p.name) { return fail(b, 1, 4, p.name.start); }
+            let mut k = 0usize;
+            while k < j {
+                if same(source, p.name, parser::parameter(ast, f.parameters.start + k).name) { return fail(b, 1, 1, p.name.start); } k = k + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token: lex::Token, parameter: bool) -> Option<usize> {
+    let mut kind = 0u8; let mut index = 0usize;
+    match types::builtin_type(source, token) {
+        Some(id) => { index = id; },
+        None => { match aggregate_named(source, ast, token) {
+            Some(id) => { index = id; kind = parser::aggregate(ast, id).kind; },
+            None => {
+                let mut code = 2u8;
+                match concept_named(source, ast, token) { Some(_) => { code = 3; }, None => {}, }
+                if types::reserved_type_name(source, token) { code = 10; }
+                let _ = fail(b, 2, code, token.start); return None;
+            },
+        } },
+    }
+    let start = vec_len(&b.data.capabilities); let mut i = 0usize;
+    while i < parser::type_use_count(ast) {
+        let use = parser::type_use(ast, i);
+        if use.type_name.start == token.start {
+            let mut j = 0usize;
+            while j < use.capabilities.count {
+                let c = parser::capability(ast, use.capabilities.start + j);
+                let consumed = text::byte_at(source, c.operator.start) == 126;
+                if consumed && !parameter { let _ = fail(b, 2, 6, c.operator.start); return None; }
+                if kind != 2 || parser::aggregate(ast, index).fields.count != 0 {
+                    let _ = fail(b, 2, 10, c.operator.start); return None;
+                }
+                let mut concept_id = 0usize;
+                match concept_named(source, ast, c.name) {
+                    Some(id) => { concept_id = id; },
+                    None => {
+                        let mut code = 2u8;
+                        match aggregate_named(source, ast, c.name) { Some(_) => { code = 3; }, None => {}, }
+                        if types::reserved_type_name(source, c.name) { code = 3; }
+                        let _ = fail(b, 2, code, c.name.start); return None;
+                    },
+                }
+                let mut k = start;
+                while k < vec_len(&b.data.capabilities) {
+                    if vec_get_copy(&b.data.capabilities, k).concept_id == concept_id {
+                        let _ = fail(b, 2, 1, c.operator.start); return None;
+                    }
+                    k = k + 1;
+                }
+                if !push(&mut b.data.capabilities, Capability { concept_id: concept_id, consumed: consumed, operator: c.operator, name: c.name }) {
+                    let _ = fail(b, 2, 7, c.operator.start); return None;
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    let id = vec_len(&b.data.uses);
+    let count = vec_len(&b.data.capabilities) - start;
+    if !push(&mut b.data.uses, TypeUse { name: token, kind: kind, index: index,
+        capabilities: parser::Range { start: start, count: count } }) { let _ = fail(b, 2, 7, token.start); return None; }
+    return Some(id);
+}
+fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
+    if !check_names(&mut *b, source, ast) { return false; }
+    let mut i = 0usize;
+    while i < parser::field_count(ast) {
+        let f = parser::field(ast, i);
+        match resolve_use(&mut *b, source, ast, f.type_name, false) {
+            Some(id) => { if !push(&mut b.data.fields, id) { return fail(b, 2, 7, f.name.start); } }, None => { return false; },
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::function_count(ast) {
+        let f = parser::function(ast, i); let start = vec_len(&b.data.parameters); let mut j = 0usize;
+        while j < f.parameters.count {
+            let p = parser::parameter(ast, f.parameters.start + j);
+            match resolve_use(&mut *b, source, ast, p.type_name, true) {
+                Some(id) => { if !push(&mut b.data.parameters, Parameter { name: p.name, type_use: id }) { return fail(b, 2, 7, p.name.start); } },
+                None => { return false; },
+            }
+            j = j + 1;
+        }
+        let mut result_use: Option<usize> = None;
+        match f.result_type {
+            Some(token) => { match resolve_use(&mut *b, source, ast, token, false) { Some(id) => { result_use = Some(id); }, None => { return false; }, } },
+            None => {},
+        }
+        let mut external = false; j = 0;
+        while j < parser::external_count(ast) { if parser::external(ast, j).function == i { external = true; } j = j + 1; }
+        if !push(&mut b.data.functions, Function { name: f.name, parameters: parser::Range { start: start, count: f.parameters.count },
+            result_use: result_use, body: f.body, external: external }) { return fail(b, 2, 7, f.name.start); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::statement_count(ast) {
+        match parser::statement(ast, i).type_name {
+            Some(token) => { match resolve_use(&mut *b, source, ast, token, false) {
+                Some(id) => { if !push(&mut b.data.annotations, Annotation { statement: i, type_use: id }) { return fail(b, 2, 7, token.start); } },
+                None => { return false; },
+            } }, None => {},
+        }
+        i = i + 1;
+    }
+    return true;
+}
+pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> {
+    match parser::parse(&source) {
+        Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
+        Ok(ast) => {
+            let mut b = Builder { data: Data { uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
+                parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>() },
+                error: Failure { phase: 0, code: 0, at: 0 } };
+            if !build(&mut b, &source, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
+                phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
+            return result::ok::<Signatures, Diagnostic>(Signatures { source: source, ast: ast, data: b.data });
+        },
+    }
+}
+pub fn use_count(p: &Signatures) -> usize { return vec_len(&p.data.uses); }
+pub fn type_use(p: &Signatures, i: usize) -> TypeUse { return vec_get_copy(&p.data.uses, i); }
+pub fn capability_count(p: &Signatures) -> usize { return vec_len(&p.data.capabilities); }
+pub fn capability(p: &Signatures, i: usize) -> Capability { return vec_get_copy(&p.data.capabilities, i); }
+pub fn parameter_count(p: &Signatures) -> usize { return vec_len(&p.data.parameters); }
+pub fn parameter(p: &Signatures, i: usize) -> Parameter { return vec_get_copy(&p.data.parameters, i); }
+pub fn function_count(p: &Signatures) -> usize { return vec_len(&p.data.functions); }
+pub fn function(p: &Signatures, i: usize) -> Function { return vec_get_copy(&p.data.functions, i); }
+pub fn field_count(p: &Signatures) -> usize { return vec_len(&p.data.fields); }
+pub fn field_type_use(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.fields, i); }
+pub fn annotation_count(p: &Signatures) -> usize { return vec_len(&p.data.annotations); }
+pub fn annotation(p: &Signatures, i: usize) -> Annotation { return vec_get_copy(&p.data.annotations, i); }
+pub fn concept_count(p: &Signatures) -> usize { return parser::concept_count(&p.ast); }
+pub fn concept_name(p: &Signatures, i: usize) -> lex::Token { return parser::concept_info(&p.ast, i).name; }
+pub fn declaration_count(p: &Signatures) -> usize { return parser::aggregate_count(&p.ast); }
+pub fn declaration(p: &Signatures, i: usize) -> parser::Aggregate { return parser::aggregate(&p.ast, i); }
+pub fn source_byte(p: &Signatures, i: usize) -> u8 { return text::byte_at(&p.source, i); }
+pub fn position(p: &Signatures, i: usize) -> text::Position { return text::position(&p.source, i); }
