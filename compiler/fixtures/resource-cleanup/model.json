@@ -1,0 +1,5133 @@
+{
+  "schema": 1,
+  "component": "resource-model",
+  "cases": [
+    {
+      "id": "C724",
+      "name": "primitive-type-uses-keep-identity",
+      "source": "fn main(a:i32,b:u8)->i32{return a;}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 0,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 0,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 0,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 0,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 0,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 0,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 0,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            }
+          ],
+          "declarations": [],
+          "fields": [],
+          "uses": [
+            1,
+            3,
+            1
+          ],
+          "capabilities": [],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C725",
+      "name": "opaque-shell-is-affine-and-discardable",
+      "source": "class Ticket{}fn f(t:Ticket)->Ticket{return t;}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            }
+          ],
+          "declarations": [
+            7
+          ],
+          "fields": [],
+          "uses": [
+            7,
+            7
+          ],
+          "capabilities": [],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C726",
+      "name": "consumed-parameter-uses-the-complete-input-type",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){release(issue());}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            }
+          ],
+          "declarations": [
+            7
+          ],
+          "fields": [],
+          "uses": [
+            8,
+            8
+          ],
+          "capabilities": [
+            0
+          ],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C727",
+      "name": "capability-source-order-does-not-change-identity",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn f(t:Ticket ~A +B)->Ticket +B +A;fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 2
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            }
+          ],
+          "declarations": [
+            7
+          ],
+          "fields": [],
+          "uses": [
+            8,
+            8
+          ],
+          "capabilities": [
+            0,
+            1
+          ],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C728",
+      "name": "distinct-capability-sets-are-distinct-types",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn f(a:Ticket +A,b:Ticket +B)->Ticket +A;fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 1,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            }
+          ],
+          "declarations": [
+            7
+          ],
+          "fields": [],
+          "uses": [
+            8,
+            9,
+            8
+          ],
+          "capabilities": [
+            0,
+            1
+          ],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C729",
+      "name": "transparent-aliases-share-complete-field-shape",
+      "source": "linear concept Live{}class Ticket{}struct P{t:Ticket +Live}struct Q{t:Ticket +Live}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 3,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            {
+              "kind": 1,
+              "declaration": 2,
+              "base": 9,
+              "fields": {
+                "start": 1,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            9,
+            9
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 44,
+                "end": 45
+              },
+              "type_id": 8,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 68,
+                "end": 69
+              },
+              "type_id": 8,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            8,
+            8
+          ],
+          "capabilities": [
+            0
+          ],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 68,
+                "end": 69
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "C730",
+      "name": "transparent-shape-includes-full-capabilities",
+      "source": "linear concept A{}linear concept B{}class Ticket{}struct P{t:Ticket +A}struct Q{t:Ticket +B}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 3,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            {
+              "kind": 1,
+              "declaration": 2,
+              "base": 9,
+              "fields": {
+                "start": 1,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 1,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 11,
+              "fields": {
+                "start": 0,
+                "count": 1
+              },
+              "projections": {
+                "start": 1,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            11,
+            9
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 59,
+                "end": 60
+              },
+              "type_id": 10,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 80,
+                "end": 81
+              },
+              "type_id": 8,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            10,
+            8
+          ],
+          "capabilities": [
+            1,
+            0
+          ],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 80,
+                "end": 81
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 59,
+                "end": 60
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "C731",
+      "name": "field-order-remains-part-of-transparent-identity",
+      "source": "struct P{x:i32,y:u8}struct Q{y:u8,x:i32}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 2
+              },
+              "projections": {
+                "start": 0,
+                "count": 2
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 2,
+                "count": 2
+              },
+              "projections": {
+                "start": 2,
+                "count": 2
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            8
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 9,
+                "end": 10
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 15,
+                "end": 16
+              },
+              "type_id": 3,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 29,
+                "end": 30
+              },
+              "type_id": 3,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 34,
+                "end": 35
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            1,
+            3,
+            3,
+            1
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 9,
+                "end": 10
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 15,
+                "end": 16
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 29,
+                "end": 30
+              },
+              "path": {
+                "start": 2,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 34,
+                "end": 35
+              },
+              "path": {
+                "start": 3,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            0,
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "id": "C732",
+      "name": "same-fields-do-not-merge-nominal-types",
+      "source": "class A{x:i32}class B{x:i32}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 1,
+                "count": 1
+              },
+              "projections": {
+                "start": 1,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            8
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 8,
+                "end": 9
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 2
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 22,
+                "end": 23
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 2
+            }
+          ],
+          "uses": [
+            1,
+            1
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 8,
+                "end": 9
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 22,
+                "end": 23
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "C733",
+      "name": "empty-transparent-record-does-not-become-void",
+      "source": "struct Empty{}fn f(x:void)->Empty{return Empty{};}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7
+          ],
+          "fields": [],
+          "uses": [
+            0,
+            7
+          ],
+          "capabilities": [],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C734",
+      "name": "forward-field-types-have-real-declaration-identity",
+      "source": "struct Outer{inner:Inner}struct Inner{x:i32}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 7,
+              "fields": {
+                "start": 1,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 1
+              },
+              "projections": {
+                "start": 1,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            8,
+            7
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 13,
+                "end": 18
+              },
+              "type_id": 7,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 38,
+                "end": 39
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            7,
+            1
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 38,
+                "end": 39
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 13,
+                "end": 18
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "C735",
+      "name": "affine-member-prevents-struct-copy-without-linear-obligation",
+      "source": "class Cell{pub n:i32}struct Wrap{cell:Cell}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 1,
+                "count": 1
+              },
+              "projections": {
+                "start": 1,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            8
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 15,
+                "end": 16
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 33,
+                "end": 37
+              },
+              "type_id": 7,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            1,
+            7
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 15,
+                "end": 16
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 33,
+                "end": 37
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "C736",
+      "name": "linear-members-prevent-implicit-discard",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live,tag:i32}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 9,
+              "fields": {
+                "start": 0,
+                "count": 3
+              },
+              "projections": {
+                "start": 0,
+                "count": 3
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            9
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 47,
+                "end": 51
+              },
+              "type_id": 8,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 65,
+                "end": 70
+              },
+              "type_id": 8,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 84,
+                "end": 87
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            8,
+            8,
+            1
+          ],
+          "capabilities": [
+            0
+          ],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 47,
+                "end": 51
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 65,
+                "end": 70
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 84,
+                "end": 87
+              },
+              "path": {
+                "start": 2,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            0,
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "id": "C737",
+      "name": "promoted-path-keeps-real-subobject-fields",
+      "source": "struct Base{x:i32}struct Outer{..Base,tag:u8}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 1,
+                "count": 2
+              },
+              "projections": {
+                "start": 1,
+                "count": 3
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            8
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 12,
+                "end": 13
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 33,
+                "end": 37
+              },
+              "type_id": 7,
+              "embedded": true,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 38,
+                "end": 41
+              },
+              "type_id": 3,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            1,
+            7,
+            3
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 12,
+                "end": 13
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 33,
+                "end": 37
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 38,
+                "end": 41
+              },
+              "path": {
+                "start": 2,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 12,
+                "end": 13
+              },
+              "path": {
+                "start": 3,
+                "count": 2
+              }
+            }
+          ],
+          "paths": [
+            0,
+            1,
+            2,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "C738",
+      "name": "ordinary-nesting-does-not-promote-fields",
+      "source": "struct Inner{x:i32}struct Outer{inner:Inner}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 1,
+                "count": 1
+              },
+              "projections": {
+                "start": 1,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            8
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 13,
+                "end": 14
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 32,
+                "end": 37
+              },
+              "type_id": 7,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            1,
+            7
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 13,
+                "end": 14
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 32,
+                "end": 37
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "C739",
+      "name": "local-annotation-keeps-complete-type",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;fn main(){let t:Ticket +Live=issue();}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            }
+          ],
+          "declarations": [
+            7
+          ],
+          "fields": [],
+          "uses": [
+            8,
+            8
+          ],
+          "capabilities": [
+            0
+          ],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C740",
+      "name": "seventy-capabilities-without-a-bitmask-limit",
+      "source": "class Ticket{}linear concept C69{}linear concept C68{}linear concept C67{}linear concept C66{}linear concept C65{}linear concept C64{}linear concept C63{}linear concept C62{}linear concept C61{}linear concept C60{}linear concept C59{}linear concept C58{}linear concept C57{}linear concept C56{}linear concept C55{}linear concept C54{}linear concept C53{}linear concept C52{}linear concept C51{}linear concept C50{}linear concept C49{}linear concept C48{}linear concept C47{}linear concept C46{}linear concept C45{}linear concept C44{}linear concept C43{}linear concept C42{}linear concept C41{}linear concept C40{}linear concept C39{}linear concept C38{}linear concept C37{}linear concept C36{}linear concept C35{}linear concept C34{}linear concept C33{}linear concept C32{}linear concept C31{}linear concept C30{}linear concept C29{}linear concept C28{}linear concept C27{}linear concept C26{}linear concept C25{}linear concept C24{}linear concept C23{}linear concept C22{}linear concept C21{}linear concept C20{}linear concept C19{}linear concept C18{}linear concept C17{}linear concept C16{}linear concept C15{}linear concept C14{}linear concept C13{}linear concept C12{}linear concept C11{}linear concept C10{}linear concept C09{}linear concept C08{}linear concept C07{}linear concept C06{}linear concept C05{}linear concept C04{}linear concept C03{}linear concept C02{}linear concept C01{}linear concept C00{}extern fn step(t:Ticket ~C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->Ticket +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 1,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 70
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 70,
+                "count": 69
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            }
+          ],
+          "declarations": [
+            7
+          ],
+          "fields": [],
+          "uses": [
+            8,
+            9
+          ],
+          "capabilities": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68
+          ],
+          "projections": [],
+          "paths": []
+        }
+      }
+    },
+    {
+      "id": "C741",
+      "name": "parallel-type-edges-do-not-release-parent-early",
+      "source": "struct Outer{a:Inner,b:Inner}struct Inner{x:i32}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 7,
+              "fields": {
+                "start": 2,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 2
+              },
+              "projections": {
+                "start": 1,
+                "count": 2
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            8,
+            7
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 13,
+                "end": 14
+              },
+              "type_id": 7,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 21,
+                "end": 22
+              },
+              "type_id": 7,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 42,
+                "end": 43
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            7,
+            7,
+            1
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 42,
+                "end": 43
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 13,
+                "end": 14
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 21,
+                "end": 22
+              },
+              "path": {
+                "start": 2,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            2,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "C742",
+      "name": "zero-storage-fields-still-affect-identity",
+      "source": "struct WithUnit{x:void,y:i32}struct Plain{y:i32}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 2
+              },
+              "projections": {
+                "start": 0,
+                "count": 2
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 2,
+                "count": 1
+              },
+              "projections": {
+                "start": 2,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            8
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 16,
+                "end": 17
+              },
+              "type_id": 0,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 23,
+                "end": 24
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 42,
+                "end": 43
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            0,
+            1,
+            1
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 16,
+                "end": 17
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 23,
+                "end": 24
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 42,
+                "end": 43
+              },
+              "path": {
+                "start": 2,
+                "count": 1
+              }
+            }
+          ],
+          "paths": [
+            0,
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "id": "C743",
+      "name": "embedding-marker-is-part-of-shape",
+      "source": "struct Base{x:i32}struct Embedded{..Base}struct Named{Base:Base}fn main(){}",
+      "expected": {
+        "data": {
+          "types": [
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 3,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 3,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 1
+              },
+              "projections": {
+                "start": 0,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 2,
+              "base": 8,
+              "fields": {
+                "start": 2,
+                "count": 1
+              },
+              "projections": {
+                "start": 1,
+                "count": 1
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 1,
+              "declaration": 1,
+              "base": 9,
+              "fields": {
+                "start": 1,
+                "count": 1
+              },
+              "projections": {
+                "start": 2,
+                "count": 2
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ],
+          "declarations": [
+            7,
+            9,
+            8
+          ],
+          "fields": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 12,
+                "end": 13
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 36,
+                "end": 40
+              },
+              "type_id": 7,
+              "embedded": true,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 54,
+                "end": 58
+              },
+              "type_id": 7,
+              "embedded": false,
+              "visibility": 1
+            }
+          ],
+          "uses": [
+            1,
+            7,
+            7
+          ],
+          "capabilities": [],
+          "projections": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 12,
+                "end": 13
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 54,
+                "end": 58
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 36,
+                "end": 40
+              },
+              "path": {
+                "start": 2,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 12,
+                "end": 13
+              },
+              "path": {
+                "start": 3,
+                "count": 2
+              }
+            }
+          ],
+          "paths": [
+            0,
+            2,
+            1,
+            1,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "C744",
+      "name": "recursive-owned-storage-is-rejected",
+      "source": "struct A{next:A}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 4,
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C745",
+      "name": "mutual-owned-cycle-is-rejected",
+      "source": "struct A{b:B}struct B{a:A}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 4,
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C746",
+      "name": "promotion-cannot-collide-with-direct-field",
+      "source": "struct Base{x:i32}struct Outer{..Base,x:i32}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 4,
+          "code": 6,
+          "byte_offset": 33
+        }
+      }
+    },
+    {
+      "id": "C747",
+      "name": "nominal-embedding-stays-explicitly-unsupported",
+      "source": "class Base{pub x:i32}struct Outer{..Base}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 4,
+          "code": 10,
+          "byte_offset": 36
+        }
+      }
+    },
+    {
+      "id": "C748",
+      "name": "scalar-is-not-an-embedded-row",
+      "source": "struct S{..i32}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 4,
+          "code": 4,
+          "byte_offset": 11
+        }
+      }
+    },
+    {
+      "id": "C749",
+      "name": "transparent-fields-cannot-have-nominal-visibility",
+      "source": "struct S{pub x:i32}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 0,
+          "code": 3,
+          "byte_offset": 13
+        }
+      }
+    },
+    {
+      "id": "C750",
+      "name": "capability-on-struct-stays-unsupported",
+      "source": "linear concept Live{}struct S{x:i32}fn f(x:S +Live){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 45
+        }
+      }
+    },
+    {
+      "id": "C751",
+      "name": "capability-bearing-data-class-stays-unsupported",
+      "source": "linear concept Live{}class C{x:i32}fn f(x:C +Live){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 44
+        }
+      }
+    }
+  ]
+}
