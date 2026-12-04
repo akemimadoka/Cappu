@@ -21,7 +21,9 @@
         "concepts": [
           {
             "name": "Live",
-            "byte_offset": 0
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
           }
         ],
         "externals": [],
@@ -55,7 +57,8 @@
           {
             "name": "ping",
             "function": 0,
-            "byte_offset": 0
+            "byte_offset": 0,
+            "name_byte_offset": 10
           }
         ],
         "type_uses": []
@@ -115,19 +118,23 @@
         "concepts": [
           {
             "name": "Live",
-            "byte_offset": 0
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
           }
         ],
         "externals": [
           {
             "name": "issue",
             "function": 0,
-            "byte_offset": 35
+            "byte_offset": 35,
+            "name_byte_offset": 45
           },
           {
             "name": "release",
             "function": 1,
-            "byte_offset": 67
+            "byte_offset": 67,
+            "name_byte_offset": 77
           }
         ],
         "type_uses": [
@@ -138,7 +145,8 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 61
+                "byte_offset": 61,
+                "name_byte_offset": 62
               }
             ]
           },
@@ -149,7 +157,8 @@
               {
                 "operator": "~",
                 "name": "Live",
-                "byte_offset": 94
+                "byte_offset": 94,
+                "name_byte_offset": 95
               }
             ]
           }
@@ -198,11 +207,15 @@
         "concepts": [
           {
             "name": "Live",
-            "byte_offset": 0
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
           },
           {
             "name": "Mapped",
-            "byte_offset": 21
+            "byte_offset": 21,
+            "keyword_byte_offset": 28,
+            "name_byte_offset": 36
           }
         ],
         "externals": [],
@@ -214,12 +227,14 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 76
+                "byte_offset": 76,
+                "name_byte_offset": 77
               },
               {
                 "operator": "+",
                 "name": "Mapped",
-                "byte_offset": 82
+                "byte_offset": 82,
+                "name_byte_offset": 83
               }
             ]
           },
@@ -230,12 +245,14 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 99
+                "byte_offset": 99,
+                "name_byte_offset": 100
               },
               {
                 "operator": "+",
                 "name": "Mapped",
-                "byte_offset": 105
+                "byte_offset": 105,
+                "name_byte_offset": 106
               }
             ]
           }
@@ -289,7 +306,9 @@
         "concepts": [
           {
             "name": "Live",
-            "byte_offset": 0
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
           }
         ],
         "externals": [],
@@ -301,7 +320,8 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 62
+                "byte_offset": 62,
+                "name_byte_offset": 63
               }
             ]
           },
@@ -312,7 +332,8 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 91
+                "byte_offset": 91,
+                "name_byte_offset": 92
               }
             ]
           }
@@ -355,11 +376,15 @@
         "concepts": [
           {
             "name": "Live",
-            "byte_offset": 0
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
           },
           {
             "name": "Mapped",
-            "byte_offset": 21
+            "byte_offset": 21,
+            "keyword_byte_offset": 28,
+            "name_byte_offset": 36
           }
         ],
         "externals": [],
@@ -371,12 +396,14 @@
               {
                 "operator": "~",
                 "name": "Live",
-                "byte_offset": 76
+                "byte_offset": 76,
+                "name_byte_offset": 77
               },
               {
                 "operator": "+",
                 "name": "Mapped",
-                "byte_offset": 82
+                "byte_offset": 82,
+                "name_byte_offset": 83
               }
             ]
           }
@@ -420,7 +447,8 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 11
+                "byte_offset": 11,
+                "name_byte_offset": 12
               }
             ]
           }
@@ -463,7 +491,8 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 27
+                "byte_offset": 27,
+                "name_byte_offset": 28
               }
             ]
           }
@@ -509,7 +538,8 @@
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 15
+                "byte_offset": 15,
+                "name_byte_offset": 16
               }
             ]
           }
@@ -550,7 +580,8 @@
           {
             "name": "ping",
             "function": 0,
-            "byte_offset": 0
+            "byte_offset": 0,
+            "name_byte_offset": 10
           }
         ],
         "type_uses": []
@@ -605,7 +636,8 @@
           {
             "name": "native",
             "function": 1,
-            "byte_offset": 13
+            "byte_offset": 13,
+            "name_byte_offset": 23
           }
         ],
         "type_uses": []
