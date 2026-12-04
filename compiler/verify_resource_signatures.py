@@ -168,7 +168,7 @@ def check(case, output):
         return None
     value = raw['value']
     require(protocol.exact({**raw, 'value': None}, protocol.returned(None)) and set(value) == {'data', 'error'}
-            and value['error'] == {'None': True} and set(value['data']) == {'Some'}, 'wrong signature result protocol')
+            and protocol.exact(value['error'], {'None': True}) and set(value['data']) == {'Some'}, 'wrong signature result protocol')
     data = expand(value['data']['Some'])
     protocol.require_equal(case, normalize(data, case['source'].encode()), expected['data'], 'signature_table_mismatch')
     return data
@@ -213,6 +213,14 @@ def accept(recorder, compiler, cc, result):
             data = check(case, out); outputs.append(protocol.decode(out))
             if case['id'] == 'C648' and mode == 'native':
                 result['negative_controls'] = negative_controls(case, data)
+                bad = protocol.decode(out)
+                bad['value']['error']['None'] = 1
+                try:
+                    check(case, json.dumps(bad))
+                except ValueError:
+                    result['protocol_controls'] = ['integer-is-not-none-tag']
+                else:
+                    raise ValueError('integer None tag passed the signature protocol')
         require(protocol.exact(outputs[0], outputs[1]), 'VM/native signatures differ')
         result['cases'].append(dict(id=case['id'], status='passed', source_sha256=digest(source), directory=folder.relative_to(recorder.directory).as_posix()))
     result['owner_controls'] = []
