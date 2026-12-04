@@ -1,6 +1,7 @@
 """Signature identity and kernel boundary observations must fail closed."""
 
 import copy
+import json
 import unittest
 
 from compiler import verify_resource_signatures as v
@@ -79,6 +80,19 @@ class ResourceSignatureTests(unittest.TestCase):
             for i in range(cap): flat[prefix+str(i)] = copy.deepcopy(zero)
         flat['k0']['consumed'] = True
         with self.assertRaises(ValueError): v.expand(flat)
+
+    def test_success_error_none_tag_requires_a_boolean(self):
+        case, data, _ = sample()
+        flat = {}
+        for name,prefix,_,_,_,cap,zero in v.TABLES:
+            flat[name] = len(data[name])
+            for i in range(cap): flat[prefix+str(i)] = copy.deepcopy(data[name][i] if i < len(data[name]) else zero)
+        raw = v.protocol.returned(dict(data={'Some': flat}, error={'None': True}))
+        self.assertIsNotNone(v.check(case, json.dumps(raw)))
+        for flag in [1, False, None, {}]:
+            bad = copy.deepcopy(raw); bad['value']['error']['None'] = flag
+            with self.subTest(flag=flag), self.assertRaises(ValueError):
+                v.check(case, json.dumps(bad))
 
 
 if __name__ == '__main__':
