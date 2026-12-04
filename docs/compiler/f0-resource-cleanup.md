@@ -167,7 +167,9 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 初轮固定表把调用节点的被调函数 ID 全写成 0；C752 实际 release 调用解析为函数 1，专项按完整元数据正确失败。按已定义的直接调用绑定规则修正先验表并保留失败报告，没有改变生产裁决。旧 C508 的投影就绪顺序与源码顺序不同，重叠比较沿用旧专项按节点排序的语义约定，新场景仍严格比较原始表顺序。
 
-此专项只设置 `ordinary_body_types_verified=true`，`capability_flow_verified`、`cleanup_verified`、`physical_layout_verified` 和 `complete_acceptance` 都为 false。新单元的干净克隆独立复审与当前分支 Full 待完成；查询原生通过不代表 F0 已生成资源用户程序。
+此专项只设置 `ordinary_body_types_verified=true`，`capability_flow_verified`、`cleanup_verified`、`physical_layout_verified` 和 `complete_acceptance` 都为 false。查询原生通过不代表 F0 已生成资源用户程序，当前分支 Full 待完成。
+
+非作者在干净克隆对精确普通类型提交 `2882cc9eb194ba837072cfda8798b129c1d4a27d` 的复审通过，未发现新增 P1 / P2：33 新场景 / 32 重叠 / 26 变异 / 3 协议 / 3 owner、核心五项及 119 Python 控制全部独立通过。额外 27 正反探针共 54 次 VM / 原生裁决一致，其中 17 项另与 Stage 0 check 对照；覆盖多字段别名规范字段 `[1,0]`、深层提升 / 赋值、能力错集、局部固定、死路径、TypeID 76 和 extern。13 份实际接受输出的全部 738 个元数据叶逐项变异均拒绝，三个私有字段的六次 check / build 访问均 E1012 拒绝且无 C / 二进制。每份报告的 451 输入对照精确 Git blob / 工作区、142 / 9 命令与 69 产物哈希一致，克隆干净。独立专项 SHA `8ced00a41d23522412f4e1a7d894456f1380922ae5fd65cbcfc7fd63d579693d`、核心 `048057bafa2e3ff0bc0a443965e4cf87f386beb654356097f8f11d5844dd9925`、统一审计 `84426a4024bfcb84ee2288b00a862592a7391da6654d6adbc1e609ba89f4fbf7`。C755 的 opaque 空 class 构造在 Stage 0 为 E1003、本层为普通类型成功的既定边界也保留了对照日志；后续构造可执行性、能力和移动检查仍须继续裁决。此结论只覆盖 `2882cc9`，不覆盖后续源码，也未执行 Full。
 
 ## 实现顺序与退出条件
 
