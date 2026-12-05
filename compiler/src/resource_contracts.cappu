@@ -341,3 +341,5 @@ pub fn same_place(p: &Contracts,a:usize,b:usize) -> bool { return storage::same_
 pub fn local_count(p: &Contracts) -> usize { return storage::local_count(&p.prepared); }
 pub fn local(p: &Contracts,i:usize) -> typed::Local { return storage::local(&p.prepared,i); }
 pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::position(&p.prepared,at); }
+pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
+pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
