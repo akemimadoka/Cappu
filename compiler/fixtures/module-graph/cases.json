@@ -447,6 +447,38 @@
         "code": "E1010",
         "stage0_exit": 1
       }
+    },
+    {
+      "id": "C1025",
+      "name": "manifest-unicode-whitespace-vt",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "\u000b[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { return 0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main"],
+        "order": ["root::main"],
+        "imports": []
+      }
+    },
+    {
+      "id": "C1026",
+      "name": "manifest-unicode-whitespace-nbsp",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "\u00a0[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { return 0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main"],
+        "order": ["root::main"],
+        "imports": []
+      }
     }
   ]
 }
