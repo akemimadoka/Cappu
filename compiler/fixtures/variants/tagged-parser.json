@@ -1,0 +1,5214 @@
+{
+  "schema": 1,
+  "component": "tagged-variant-parser",
+  "range": "C1950-C1999",
+  "cases": [
+    {
+      "id": "C1950",
+      "name": "finite-tag-and-public-name-table",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 176,
+                "field_byte_offset": 182
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1951",
+      "name": "finite-tag-without-public-table",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1952",
+      "name": "public-table-without-tag-proof",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,pub match{Left:left,Right:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 62,
+            "keyword_byte_offset": 66,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 72,
+                "field_byte_offset": 77
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 82,
+                "field_byte_offset": 88
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1953",
+      "name": "table-source-order-is-preserved",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Right:right,Left:left}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 166,
+                "field_byte_offset": 172
+              },
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 178,
+                "field_byte_offset": 183
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1954",
+      "name": "some-and-none-are-public-member-names",
+      "source": "union U{some:i32,none:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.some))||(self.tag==1&&active(self.payload.none)))pub match{Some:some,None:none}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "some",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "none",
+                  "type": "void",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "some",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "none",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                152
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 155,
+            "keyword_byte_offset": 159,
+            "entries": [
+              {
+                "name": "Some",
+                "field": "some",
+                "name_byte_offset": 165,
+                "field_byte_offset": 170
+              },
+              {
+                "name": "None",
+                "field": "none",
+                "name_byte_offset": 175,
+                "field_byte_offset": 180
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1955",
+      "name": "metadata-can-precede-fields",
+      "source": "union U{left:i32,right:i32}class V{invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}priv tag:u8,priv payload:U}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 35,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                46,
+                50
+              ],
+              [
+                1,
+                51,
+                54
+              ],
+              [
+                3,
+                54,
+                56
+              ],
+              [
+                2,
+                56,
+                57
+              ],
+              [
+                3,
+                57,
+                59
+              ],
+              [
+                1,
+                59,
+                65
+              ],
+              [
+                3,
+                65,
+                66
+              ],
+              [
+                1,
+                66,
+                70
+              ],
+              [
+                1,
+                71,
+                78
+              ],
+              [
+                1,
+                79,
+                83
+              ],
+              [
+                3,
+                85,
+                87
+              ],
+              [
+                1,
+                88,
+                92
+              ],
+              [
+                1,
+                93,
+                96
+              ],
+              [
+                3,
+                96,
+                98
+              ],
+              [
+                2,
+                98,
+                99
+              ],
+              [
+                3,
+                99,
+                101
+              ],
+              [
+                1,
+                101,
+                107
+              ],
+              [
+                3,
+                107,
+                108
+              ],
+              [
+                1,
+                108,
+                112
+              ],
+              [
+                1,
+                113,
+                120
+              ],
+              [
+                1,
+                121,
+                126
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 129,
+            "keyword_byte_offset": 133,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 139,
+                "field_byte_offset": 144
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 149,
+                "field_byte_offset": 155
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1956",
+      "name": "optional-metadata-and-entry-trailing-commas",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right))),pub match{Left:left,Right:right,},}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 157,
+            "keyword_byte_offset": 161,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 167,
+                "field_byte_offset": 172
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 177,
+                "field_byte_offset": 183
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1957",
+      "name": "two-classes-keep-distinct-owners",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class W{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "W",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          },
+          {
+            "aggregate": 2,
+            "byte_offset": 224,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                235,
+                239
+              ],
+              [
+                1,
+                240,
+                243
+              ],
+              [
+                3,
+                243,
+                245
+              ],
+              [
+                2,
+                245,
+                246
+              ],
+              [
+                3,
+                246,
+                248
+              ],
+              [
+                1,
+                248,
+                254
+              ],
+              [
+                3,
+                254,
+                255
+              ],
+              [
+                1,
+                255,
+                259
+              ],
+              [
+                1,
+                260,
+                267
+              ],
+              [
+                1,
+                268,
+                272
+              ],
+              [
+                3,
+                274,
+                276
+              ],
+              [
+                1,
+                277,
+                281
+              ],
+              [
+                1,
+                282,
+                285
+              ],
+              [
+                3,
+                285,
+                287
+              ],
+              [
+                2,
+                287,
+                288
+              ],
+              [
+                3,
+                288,
+                290
+              ],
+              [
+                1,
+                290,
+                296
+              ],
+              [
+                3,
+                296,
+                297
+              ],
+              [
+                1,
+                297,
+                301
+              ],
+              [
+                1,
+                302,
+                309
+              ],
+              [
+                1,
+                310,
+                315
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 176,
+                "field_byte_offset": 182
+              }
+            ]
+          },
+          {
+            "aggregate": 2,
+            "visibility_byte_offset": 318,
+            "keyword_byte_offset": 322,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 328,
+                "field_byte_offset": 333
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 338,
+                "field_byte_offset": 344
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1958",
+      "name": "empty-table-is-retained-for-semantic-rejection",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": []
+          }
+        ]
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1959",
+      "name": "duplicate-public-name-is-not-normalized",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Left:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              },
+              {
+                "name": "Left",
+                "field": "right",
+                "name_byte_offset": 176,
+                "field_byte_offset": 181
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1960",
+      "name": "duplicate-payload-map-is-not-normalized",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:left}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              },
+              {
+                "name": "Right",
+                "field": "left",
+                "name_byte_offset": 176,
+                "field_byte_offset": 182
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1961",
+      "name": "missing-public-case-is-not-filled",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1962",
+      "name": "unknown-payload-name-is-retained",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:missing}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              },
+              {
+                "name": "Right",
+                "field": "missing",
+                "name_byte_offset": 176,
+                "field_byte_offset": 182
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1963",
+      "name": "duplicate-public-tables-remain-separate",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}pub match{Left:left,Right:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 176,
+                "field_byte_offset": 182
+              }
+            ]
+          },
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 188,
+            "keyword_byte_offset": 192,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 198,
+                "field_byte_offset": 203
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 208,
+                "field_byte_offset": 214
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1964",
+      "name": "duplicate-invariants-remain-separate",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          },
+          {
+            "aggregate": 1,
+            "byte_offset": 156,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                167,
+                171
+              ],
+              [
+                1,
+                172,
+                175
+              ],
+              [
+                3,
+                175,
+                177
+              ],
+              [
+                2,
+                177,
+                178
+              ],
+              [
+                3,
+                178,
+                180
+              ],
+              [
+                1,
+                180,
+                186
+              ],
+              [
+                3,
+                186,
+                187
+              ],
+              [
+                1,
+                187,
+                191
+              ],
+              [
+                1,
+                192,
+                199
+              ],
+              [
+                1,
+                200,
+                204
+              ],
+              [
+                3,
+                206,
+                208
+              ],
+              [
+                1,
+                209,
+                213
+              ],
+              [
+                1,
+                214,
+                217
+              ],
+              [
+                3,
+                217,
+                219
+              ],
+              [
+                2,
+                219,
+                220
+              ],
+              [
+                3,
+                220,
+                222
+              ],
+              [
+                1,
+                222,
+                228
+              ],
+              [
+                3,
+                228,
+                229
+              ],
+              [
+                1,
+                229,
+                233
+              ],
+              [
+                1,
+                234,
+                241
+              ],
+              [
+                1,
+                242,
+                247
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 250,
+            "keyword_byte_offset": 254,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 260,
+                "field_byte_offset": 265
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 270,
+                "field_byte_offset": 276
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1965",
+      "name": "nonfinite-predicate-is-syntax-not-proof",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant(true)pub match{Left:left,Right:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "name": "true"
+            },
+            "tokens": [
+              [
+                1,
+                72,
+                76
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 77,
+            "keyword_byte_offset": 81,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 87,
+                "field_byte_offset": 92
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 97,
+                "field_byte_offset": 103
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1966",
+      "name": "predicate-call-is-preserved-without-execution",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant(side())pub match{Left:left,Right:right}}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "call": "side",
+              "args": []
+            },
+            "tokens": [
+              [
+                1,
+                72,
+                76
+              ],
+              [
+                3,
+                76,
+                77
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 79,
+            "keyword_byte_offset": 83,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 89,
+                "field_byte_offset": 94
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 99,
+                "field_byte_offset": 105
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1967",
+      "name": "utf8-comment-and-crlf-source-spans",
+      "source": "// 夏🍵\r\nunion U{left:i32,right:i32}\r\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))\r\npub match{Left:left,Right:right}}\r\nfn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 76,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                87,
+                91
+              ],
+              [
+                1,
+                92,
+                95
+              ],
+              [
+                3,
+                95,
+                97
+              ],
+              [
+                2,
+                97,
+                98
+              ],
+              [
+                3,
+                98,
+                100
+              ],
+              [
+                1,
+                100,
+                106
+              ],
+              [
+                3,
+                106,
+                107
+              ],
+              [
+                1,
+                107,
+                111
+              ],
+              [
+                1,
+                112,
+                119
+              ],
+              [
+                1,
+                120,
+                124
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                129,
+                133
+              ],
+              [
+                1,
+                134,
+                137
+              ],
+              [
+                3,
+                137,
+                139
+              ],
+              [
+                2,
+                139,
+                140
+              ],
+              [
+                3,
+                140,
+                142
+              ],
+              [
+                1,
+                142,
+                148
+              ],
+              [
+                3,
+                148,
+                149
+              ],
+              [
+                1,
+                149,
+                153
+              ],
+              [
+                1,
+                154,
+                161
+              ],
+              [
+                1,
+                162,
+                167
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 172,
+            "keyword_byte_offset": 176,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 182,
+                "field_byte_offset": 187
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 192,
+                "field_byte_offset": 198
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1968",
+      "name": "ownership-arenas-coexist-in-version-five",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn id(x:i32)->i32 ensures ownership{}{return x;}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "id",
+              "params": [
+                {
+                  "name": "x",
+                  "type": "i32"
+                }
+              ],
+              "result": "i32",
+              "body": [
+                {
+                  "return": {
+                    "name": "x"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [
+            [
+              0,
+              [
+                1,
+                207,
+                214
+              ],
+              [
+                1,
+                215,
+                224
+              ],
+              [
+                0,
+                0
+              ]
+            ]
+          ],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": [
+          {
+            "aggregate": 1,
+            "visibility_byte_offset": 156,
+            "keyword_byte_offset": 160,
+            "entries": [
+              {
+                "name": "Left",
+                "field": "left",
+                "name_byte_offset": 166,
+                "field_byte_offset": 171
+              },
+              {
+                "name": "Right",
+                "field": "right",
+                "name_byte_offset": 176,
+                "field_byte_offset": 182
+              }
+            ]
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1969",
+      "name": "invariant-needs-open-parenthesis",
+      "source": "class V{invariant true}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 18
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1970",
+      "name": "invariant-needs-close-parenthesis",
+      "source": "class V{invariant(true}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 22
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1971",
+      "name": "invariant-needs-predicate",
+      "source": "class V{invariant()}",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 18
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1972",
+      "name": "invariant-dangling-operator",
+      "source": "class V{invariant(true&&)}",
+      "expected": {
+        "diagnostic": {
+          "code": 1,
+          "byte_offset": 24
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1973",
+      "name": "public-table-needs-open-brace",
+      "source": "class V{pub match Left:left}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 18
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1974",
+      "name": "public-entry-needs-colon",
+      "source": "class V{pub match{Left left}}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 23
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1975",
+      "name": "public-entry-needs-field",
+      "source": "class V{pub match{Left:}}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 23
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1976",
+      "name": "public-entry-needs-comma",
+      "source": "class V{pub match{Left:left Right:right}}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 28
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1977",
+      "name": "unterminated-invariant",
+      "source": "class V{invariant(true",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 22
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1978",
+      "name": "unterminated-public-table",
+      "source": "class V{pub match{Left:left",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 27
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1979",
+      "name": "transparent-struct-has-no-invariant-syntax",
+      "source": "struct V{invariant(true)}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 18
+        }
+      },
+      "seed_exit": 1
+    }
+  ],
+  "legacy_probes": [
+    {
+      "id": "legacy-scalar-format",
+      "format": 1,
+      "source": "fn main()->i32{return (1+2)*3;}",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "binary": "*",
+                  "left": {
+                    "binary": "+",
+                    "left": {
+                      "integer": 1
+                    },
+                    "right": {
+                      "integer": 2
+                    }
+                  },
+                  "right": {
+                    "integer": 3
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "legacy-prefix-and-call",
+      "format": 2,
+      "source": "fn id(x:i32)->i32{return x;}fn main()->i32{return id(-7);}",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "id",
+            "params": [
+              {
+                "name": "x",
+                "type": "i32"
+              }
+            ],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "name": "x"
+                }
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "call": "id",
+                  "args": [
+                    {
+                      "unary": "-",
+                      "value": {
+                        "integer": 7
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "legacy-control-flow",
+      "format": 2,
+      "source": "fn choose(flag:bool)->i32{let mut x:i32=0;while flag{x=x+1;return x;}if !flag{return 2;}else{return 3;}}fn main(){}",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "choose",
+            "params": [
+              {
+                "name": "flag",
+                "type": "bool"
+              }
+            ],
+            "result": "i32",
+            "body": [
+              {
+                "let": "x",
+                "mut": true,
+                "type": "i32",
+                "value": {
+                  "integer": 0
+                }
+              },
+              {
+                "while": {
+                  "name": "flag"
+                },
+                "body": [
+                  {
+                    "assign": "x",
+                    "value": {
+                      "binary": "+",
+                      "left": {
+                        "name": "x"
+                      },
+                      "right": {
+                        "integer": 1
+                      }
+                    }
+                  },
+                  {
+                    "return": {
+                      "name": "x"
+                    }
+                  }
+                ]
+              },
+              {
+                "if": {
+                  "unary": "!",
+                  "value": {
+                    "name": "flag"
+                  }
+                },
+                "then": [
+                  {
+                    "return": {
+                      "integer": 2
+                    }
+                  }
+                ],
+                "else": [
+                  {
+                    "return": {
+                      "integer": 3
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      }
+    }
+  ]
+}

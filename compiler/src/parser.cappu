@@ -13,6 +13,11 @@ pub struct Concept { linear_keyword: lex::Token, keyword: lex::Token, name: lex:
 pub struct External { keyword: lex::Token, function: usize }
 pub struct Capability { operator: lex::Token, name: lex::Token }
 pub struct TypeUse { type_name: lex::Token, capabilities: Range }
+// Syntax records only: neither a predicate nor a public name table proves
+// a finite tag relation until the declaration checker has validated it.
+pub struct Invariant { aggregate: usize, keyword: lex::Token, predicate: usize }
+pub struct MatchTable { aggregate: usize, visibility: lex::Token, keyword: lex::Token, entries: Range }
+pub struct MatchEntry { name: lex::Token, field: lex::Token }
 // Public syntax only. Paths/clauses retain their own source token identities;
 // consume capabilities are separate from type-use capability modifiers.
 pub struct Ownership { function: usize, ensures: lex::Token, keyword: lex::Token, clauses: Range }
@@ -69,6 +74,7 @@ pub class Ast {
     priv concepts: Vec<Concept>, priv externals: Vec<External>, priv capabilities: Vec<Capability>, priv type_uses: Vec<TypeUse>,
     priv ownership: Vec<Ownership>, priv ownership_clauses: Vec<OwnershipClause>,
     priv ownership_paths: Vec<OwnershipPath>, priv ownership_steps: Vec<lex::Token>, priv ownership_capabilities: Vec<Capability>,
+    priv invariants: Vec<Invariant>, priv match_tables: Vec<MatchTable>, priv match_entries: Vec<MatchEntry>,
     priv resources: bool, priv resource_start: usize
 }
 class Parser { at: usize, error: Diagnostic, ast: Ast }
@@ -424,7 +430,7 @@ fn project(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, token
     }
 }
 
-fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, records: bool) -> Option<usize> {
+fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, records: bool, closing: bool) -> Option<usize> {
     let mut s = ExpressionStack { values: vec_new::<Operand>(), operators: vec_new::<Operator>(), names: vec_new::<lex::Token>() };
     let mut want_value = true;
     let mut done = false;
@@ -444,8 +450,13 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                 want_value = false;
             } else { done = true; }
         } else if symbol(source, token, 41) {
-            if !close_frame(&mut *p, &mut s, token, want_value) { return None; }
-            want_value = false;
+            if closing && !delimited(&s) {
+                if want_value { let _=fail(p,1,token.start);return None; }
+                done=true;
+            } else {
+                if !close_frame(&mut *p, &mut s, token, want_value) { return None; }
+                want_value = false;
+            }
         } else if want_value {
             if symbol(source, token, 40) {
                 let base = vec_len(&s.values);
@@ -532,6 +543,10 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
         Some(value) => { return Some(value.index); },
         None => { return None; },
     }
+}
+
+fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, records: bool) -> Option<usize> {
+    return expression_until(p,source,tokens,records,false);
 }
 
 fn new_statement(kind: u8, item: Option<usize>, offset: usize) -> Statement {
@@ -906,6 +921,34 @@ fn aggregate_kind(source: &text::Source, token: lex::Token) -> u8 {
     return 0;
 }
 
+fn word_invariant(source:&text::Source,token:lex::Token) -> bool {
+    return spelled(source,token,105,110,118,97,114,9)
+        && text::byte_at(source,token.start+5)==105 && text::byte_at(source,token.start+6)==97
+        && text::byte_at(source,token.start+7)==110 && text::byte_at(source,token.start+8)==116;
+}
+fn parse_invariant(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> bool {
+    let keyword=peek(tokens,p.at);p.at=p.at+1;resource_syntax(p,keyword.start);
+    if !take_symbol(p,source,tokens,40){return false;}
+    match expression_until(p,source,tokens,true,true){Some(predicate)=>{
+        if !take_symbol(p,source,tokens,41){return false;}
+        return push(&mut p.ast.invariants,Invariant{aggregate:vec_len(&p.ast.aggregates),keyword:keyword,predicate:predicate})||fail(p,5,keyword.start);
+    },None=>{return false;},}
+}
+fn parse_match_table(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> bool {
+    let visibility=peek(tokens,p.at);let keyword=peek(tokens,p.at+1);p.at=p.at+2;resource_syntax(p,visibility.start);
+    if !take_symbol(p,source,tokens,123){return false;}let start=vec_len(&p.ast.match_entries);
+    while !symbol(source,peek(tokens,p.at),125){
+        let name=peek(tokens,p.at);if !identifier(source,name){return fail(p,3,name.start);}p.at=p.at+1;
+        if !take_symbol(p,source,tokens,58){return false;}let field=peek(tokens,p.at);
+        if !identifier(source,field){return fail(p,3,field.start);}p.at=p.at+1;
+        if !push(&mut p.ast.match_entries,MatchEntry{name:name,field:field}){return fail(p,5,name.start);}
+        if symbol(source,peek(tokens,p.at),44){p.at=p.at+1;}
+        else if !symbol(source,peek(tokens,p.at),125){let at=peek(tokens,p.at).start;return fail(p,3,at);}
+    }p.at=p.at+1;
+    return push(&mut p.ast.match_tables,MatchTable{aggregate:vec_len(&p.ast.aggregates),visibility:visibility,keyword:keyword,
+        entries:Range{start:start,count:vec_len(&p.ast.match_entries)-start}})||fail(p,5,keyword.start);
+}
+
 fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, kind: u8) -> bool {
     p.at = p.at + 1;
     let name = peek(tokens, p.at);
@@ -914,35 +957,45 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
     if !take_symbol(&mut *p, source, tokens, 123) { return false; }
     let start = vec_len(&p.ast.fields);
     while !symbol(source, peek(tokens, p.at), 125) {
-        let mut visibility = 0u8;
-        let access = peek(tokens, p.at);
-        if kind == 2 {
-            if spelled(source, access, 112, 117, 98, 0, 0, 3) { visibility = 1; p.at = p.at + 1; }
-            else if spelled(source, access, 112, 114, 105, 118, 0, 4) { visibility = 2; p.at = p.at + 1; }
-        }
-        let mut embedded = false;
-        if symbol(source, peek(tokens, p.at), 46) {
+        let next=peek(tokens,p.at);
+        let invariant=kind==2 && word_invariant(source,next);
+        let table=kind==2 && spelled(source,next,112,117,98,0,0,3)
+            && spelled(source,peek(tokens,p.at+1),109,97,116,99,104,5);
+        if invariant || table {
+            if invariant {if !parse_invariant(p,source,tokens){return false;}}
+            else {if !parse_match_table(p,source,tokens){return false;}}
+            if symbol(source,peek(tokens,p.at),44){p.at=p.at+1;}
+        } else {
+            let mut visibility = 0u8;
+            let access = peek(tokens, p.at);
+            if kind == 2 {
+                if spelled(source, access, 112, 117, 98, 0, 0, 3) { visibility = 1; p.at = p.at + 1; }
+                else if spelled(source, access, 112, 114, 105, 118, 0, 4) { visibility = 2; p.at = p.at + 1; }
+            }
+            let mut embedded = false;
+            if symbol(source, peek(tokens, p.at), 46) {
+                p.at = p.at + 1;
+                if !take_symbol(&mut *p, source, tokens, 46) { return false; }
+                embedded = true;
+            }
+            let field_name = peek(tokens, p.at);
+            if !identifier(source, field_name) { return fail(p, 3, field_name.start); }
             p.at = p.at + 1;
-            if !take_symbol(&mut *p, source, tokens, 46) { return false; }
-            embedded = true;
-        }
-        let field_name = peek(tokens, p.at);
-        if !identifier(source, field_name) { return fail(p, 3, field_name.start); }
-        p.at = p.at + 1;
-        let mut type_name = field_name;
-        if !embedded {
-            if !take_symbol(&mut *p, source, tokens, 58) { return false; }
-            type_name = peek(tokens, p.at);
-            if !identifier(source, type_name) { return fail(p, 3, type_name.start); }
-            p.at = p.at + 1;
-            if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
-        }
-        if !push(&mut p.ast.fields, Field {
-            name: field_name, type_name: type_name, embedded: embedded, visibility: visibility
-        }) { return fail(p, 5, field_name.start); }
-        if symbol(source, peek(tokens, p.at), 44) { p.at = p.at + 1; }
-        else if !symbol(source, peek(tokens, p.at), 125) {
-            let at = peek(tokens, p.at).start; return fail(p, 3, at);
+            let mut type_name = field_name;
+            if !embedded {
+                if !take_symbol(&mut *p, source, tokens, 58) { return false; }
+                type_name = peek(tokens, p.at);
+                if !identifier(source, type_name) { return fail(p, 3, type_name.start); }
+                p.at = p.at + 1;
+                if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
+            }
+            if !push(&mut p.ast.fields, Field {
+                name: field_name, type_name: type_name, embedded: embedded, visibility: visibility
+            }) { return fail(p, 5, field_name.start); }
+            if symbol(source, peek(tokens, p.at), 44) { p.at = p.at + 1; }
+            else if !symbol(source, peek(tokens, p.at), 125) {
+                let at = peek(tokens, p.at).start; return fail(p, 3, at);
+            }
         }
     }
     p.at = p.at + 1;
@@ -982,6 +1035,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             concepts: vec_new::<Concept>(), externals: vec_new::<External>(), capabilities: vec_new::<Capability>(), type_uses: vec_new::<TypeUse>(),
             ownership: vec_new::<Ownership>(), ownership_clauses: vec_new::<OwnershipClause>(), ownership_paths: vec_new::<OwnershipPath>(),
             ownership_steps: vec_new::<lex::Token>(), ownership_capabilities: vec_new::<Capability>(),
+            invariants:vec_new::<Invariant>(),match_tables:vec_new::<MatchTable>(),match_entries:vec_new::<MatchEntry>(),
             resources: false, resource_start: 0
         }
     };
@@ -1025,6 +1079,18 @@ pub fn initializer(ast: &Ast, at: usize) -> Initializer { return vec_get_copy(&a
 pub fn extended(ast: &Ast) -> bool { return ast.extended; }
 pub fn resources(ast: &Ast) -> bool { return ast.resources; }
 pub fn resource_start(ast: &Ast) -> usize { return ast.resource_start; }
+pub fn invariant_count(ast:&Ast) -> usize{return vec_len(&ast.invariants);}
+pub fn invariant_info(ast:&Ast,i:usize) -> Invariant{return vec_get_copy(&ast.invariants,i);}
+pub fn match_table_count(ast:&Ast) -> usize{return vec_len(&ast.match_tables);}
+pub fn match_table(ast:&Ast,i:usize) -> MatchTable{return vec_get_copy(&ast.match_tables,i);}
+pub fn match_entry_count(ast:&Ast) -> usize{return vec_len(&ast.match_entries);}
+pub fn match_entry(ast:&Ast,i:usize) -> MatchEntry{return vec_get_copy(&ast.match_entries,i);}
+pub fn tagged_start(ast:&Ast) -> Option<usize>{
+    if vec_len(&ast.invariants)!=0{let at=vec_get_copy(&ast.invariants,0).keyword.start;
+        if vec_len(&ast.match_tables)!=0{let other=vec_get_copy(&ast.match_tables,0).visibility.start;if other<at{return Some(other);}}
+        return Some(at);
+    }if vec_len(&ast.match_tables)!=0{return Some(vec_get_copy(&ast.match_tables,0).visibility.start);}return None;
+}
 pub fn concept_count(ast: &Ast) -> usize { return vec_len(&ast.concepts); }
 pub fn concept_info(ast: &Ast, at: usize) -> Concept { return vec_get_copy(&ast.concepts, at); }
 pub fn external_count(ast: &Ast) -> usize { return vec_len(&ast.externals); }
