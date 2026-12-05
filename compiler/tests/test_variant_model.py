@@ -52,7 +52,8 @@ class VariantModelTests(unittest.TestCase):
             if 'data' not in case['expected'] or 'union_name_offset' not in case:
                 continue
             value = union.expected_guard(case)
-            for name in ('body', 'contract', 'checked'):
+            self.assertEqual(value['value']['body'], dict(phase=0, code=0, at=0))
+            for name in ('contract', 'checked'):
                 self.assertEqual(value['value'][name], dict(phase=5, code=10, at=case['union_name_offset']))
                 bad = copy.deepcopy(value)
                 bad['value'][name]['phase'] = False
