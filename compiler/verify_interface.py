@@ -299,8 +299,12 @@ def check_case_output(case, f0_outcome, f0_json_bytes):
             if (
                 payload["status"] != "ok"
                 or payload["mode"] != "emit"
+                or not _strict_int(payload["exports"])
                 or payload["exports"] != expected["exports"]
+                or not _strict_int(payload["deps"])
                 or payload["deps"] != expected["deps"]
+                or not isinstance(payload["cappui"], str)
+                or not isinstance(payload["check"], str)
                 or payload["cappui"] != expected["cappui"]
                 or payload["interface_sha256"] != expected["interface_sha256"]
                 or payload["source_sha256"] != expected["source_sha256"]
@@ -320,8 +324,11 @@ def check_case_output(case, f0_outcome, f0_json_bytes):
             if (
                 payload["status"] != "ok"
                 or payload["mode"] != "check"
+                or not _strict_int(payload["exports"])
                 or payload["exports"] != expected["exports"]
+                or not _strict_int(payload["deps"])
                 or payload["deps"] != expected["deps"]
+                or not isinstance(payload["canonical_cappui"], str)
                 or payload["canonical_cappui"] != expected["cappui"]
                 or payload["interface_sha256"] != expected["interface_sha256"]
             ):
@@ -344,7 +351,9 @@ def check_case_output(case, f0_outcome, f0_json_bytes):
             or not _strict_int(payload["reason"])
             or payload["reason"] <= 0
             or payload["reason"] != val["reason"]
+            or not _strict_int(payload["line"])
             or payload["line"] != val["line"]
+            or not _strict_int(payload["column"])
             or payload["column"] != val["column"]
         ):
             raise LexerFailure(
