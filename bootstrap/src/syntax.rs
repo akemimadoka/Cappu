@@ -401,7 +401,22 @@ pub struct Function {
 pub struct Import {
     pub package: String,
     pub module: String,
-    pub alias: String,
+    pub binding: ImportBinding,
+    pub span: Span,
+}
+
+/// L93 / §2.9.1: a module import binds a module alias (by default the last
+/// path segment); an item import binds unqualified names from that module.
+#[derive(Clone, Debug)]
+pub enum ImportBinding {
+    Module(String),
+    Items(Vec<ImportItem>),
+}
+
+#[derive(Clone, Debug)]
+pub struct ImportItem {
+    pub name: String,
+    pub local: String,
     pub span: Span,
 }
 
@@ -957,21 +972,83 @@ impl Parser {
         let package = self.name()?;
         self.expect(":")?;
         self.expect(":")?;
+        self.no_glob_import()?;
         let mut module = self.name()?;
+        let mut last = module.clone();
+        let mut items = None;
         while self.qualification() {
             self.at += 2;
+            self.no_glob_import()?;
+            if self.is("{") {
+                items = Some(self.import_items()?);
+                break;
+            }
+            last = self.name()?;
             module.push_str("::");
-            module.push_str(&self.name()?);
+            module.push_str(&last);
         }
-        self.expect("as")?;
-        let alias = self.name()?;
+        let binding = match items {
+            Some(items) => ImportBinding::Items(items),
+            None if self.take("as") => ImportBinding::Module(self.name()?),
+            None => ImportBinding::Module(last),
+        };
         self.expect(";")?;
         Ok(Import {
             package,
             module,
-            alias,
+            binding,
             span,
         })
+    }
+
+    fn no_glob_import(&self) -> Result<(), Diagnostic> {
+        if self.is("*") {
+            Err(self.syntax("glob imports are not supported; list the items"))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// A single-level, non-empty `{item, item as local,}` list.
+    fn import_items(&mut self) -> Result<Vec<ImportItem>, Diagnostic> {
+        const MAX_ITEMS: usize = 1024;
+        let open = self.token().span;
+        self.expect("{")?;
+        let mut items = Vec::new();
+        while !self.is("}") {
+            self.no_glob_import()?;
+            if self.is("self") {
+                return Err(self.syntax("'self' cannot be imported as an item"));
+            }
+            let span = self.token().span;
+            let name = self.name()?;
+            if self.qualification() || self.is("{") {
+                return Err(
+                    self.syntax("item imports name one level; import the child module separately")
+                );
+            }
+            let local = if self.take("as") {
+                self.name()?
+            } else {
+                name.clone()
+            };
+            items.push(ImportItem { name, local, span });
+            if items.len() > MAX_ITEMS {
+                return Err(Diagnostic::unsupported(span, "import item limit exceeded"));
+            }
+            if !self.take(",") {
+                break;
+            }
+        }
+        self.expect("}")?;
+        if items.is_empty() {
+            return Err(Diagnostic::error(
+                "E0001",
+                open,
+                "import item list is empty",
+            ));
+        }
+        Ok(items)
     }
 
     fn ownership_path(&mut self, output: bool) -> Result<crate::ownership::NamedPath, Diagnostic> {

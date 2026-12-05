@@ -235,10 +235,13 @@ impl Loader {
         let mut scopes = Vec::new();
         let mut users = vec![Vec::new(); self.modules.len()];
         let mut remaining = vec![0; self.modules.len()];
+        // Import targets in source order, for item lookup and cycle spans.
+        let mut targets = Vec::new();
         for (id, module) in self.modules.iter().enumerate() {
             let package = &self.packages[module.package];
             let mut imports = BTreeMap::new();
             let mut unique_targets = BTreeSet::new();
+            let mut module_targets = Vec::new();
             for import in &module.program.imports {
                 let origin = if import.package == "root" {
                     module.package
@@ -261,18 +264,29 @@ impl Loader {
                             format!("unknown module '{}::{}'", import.package, import.module),
                         )
                     })?;
-                if imports.insert(import.alias.clone(), target).is_some() {
+                if target == id {
                     return Err(Diagnostic::error(
                         "E1011",
                         import.span,
-                        format!("duplicate import alias '{}'", import.alias),
+                        "a module cannot import itself",
                     ));
                 }
+                if let ImportBinding::Module(alias) = &import.binding {
+                    if imports.insert(alias.clone(), target).is_some() {
+                        return Err(Diagnostic::error(
+                            "E1011",
+                            import.span,
+                            format!("duplicate import alias '{alias}'"),
+                        ));
+                    }
+                }
+                module_targets.push(target);
                 if unique_targets.insert(target) {
                     users[target].push(id);
                     remaining[id] += 1;
                 }
             }
+            targets.push(module_targets);
             let mut types = BTreeMap::new();
             for declaration in &module.program.types {
                 crate::resolve::validate_type_name(&declaration.name, declaration.span)?;
@@ -306,7 +320,63 @@ impl Loader {
                 imports,
                 types,
                 values,
+                imported_types: BTreeMap::new(),
+                imported_values: BTreeMap::new(),
             });
+        }
+        // Item imports need every module's own declarations first.
+        for (id, module) in self.modules.iter().enumerate() {
+            for (import, target) in module.program.imports.iter().zip(&targets[id]) {
+                let ImportBinding::Items(items) = &import.binding else {
+                    continue;
+                };
+                for item in items {
+                    let (types, values) = scopes[*target].exports(import, item)?;
+                    let scope = &mut scopes[id];
+                    if let Some(qualified) = types {
+                        if crate::resolve::reserved_import_type(&item.local) {
+                            return Err(Diagnostic::error(
+                                "E1001",
+                                item.span,
+                                format!("'{}' is a reserved built-in type", item.local),
+                            ));
+                        }
+                        if scope.types.contains_key(&item.local)
+                            || scope
+                                .imported_types
+                                .insert(item.local.clone(), qualified)
+                                .is_some()
+                        {
+                            return Err(Diagnostic::error(
+                                "E1001",
+                                item.span,
+                                format!("duplicate type-level name '{}'", item.local),
+                            ));
+                        }
+                    }
+                    if let Some(qualified) = values {
+                        if crate::resolve::builtin_call(&item.local) {
+                            return Err(Diagnostic::error(
+                                "E1001",
+                                item.span,
+                                format!("'{}' is a built-in operation", item.local),
+                            ));
+                        }
+                        if scope.values.contains_key(&item.local)
+                            || scope
+                                .imported_values
+                                .insert(item.local.clone(), qualified)
+                                .is_some()
+                        {
+                            return Err(Diagnostic::error(
+                                "E1001",
+                                item.span,
+                                format!("duplicate function '{}'", item.local),
+                            ));
+                        }
+                    }
+                }
+            }
         }
         let mut ready: VecDeque<_> = remaining
             .iter()
@@ -325,13 +395,11 @@ impl Loader {
         }
         if checked != self.modules.len() {
             let member = remaining.iter().position(|count| *count != 0).unwrap();
-            let span = self.modules[member]
-                .program
-                .imports
+            let position = targets[member]
                 .iter()
-                .find(|import| remaining[scopes[member].imports[&import.alias]] != 0)
-                .unwrap()
-                .span;
+                .position(|target| remaining[*target] != 0)
+                .unwrap();
+            let span = self.modules[member].program.imports[position].span;
             return Err(Diagnostic::error("E1011", span, "cyclic module imports"));
         }
         Ok(Scopes(scopes))
@@ -341,18 +409,55 @@ impl Loader {
 struct Scope {
     first_line: usize,
     prefix: String,
+    /// Module aliases: a separate namespace used only before `::`.
     imports: BTreeMap<String, usize>,
     types: BTreeMap<String, bool>,
     values: BTreeMap<String, bool>,
+    /// Item imports: local name to the defining module's qualified name.
+    imported_types: BTreeMap<String, String>,
+    imported_values: BTreeMap<String, String>,
 }
 
 impl Scope {
+    /// The public type-level and value-level declarations named by an item
+    /// import. A private declaration is never exposed; the item must be
+    /// public on at least one side.
+    fn exports(
+        &self,
+        import: &Import,
+        item: &ImportItem,
+    ) -> Result<(Option<String>, Option<String>), Diagnostic> {
+        let public = |names: &BTreeMap<String, bool>| {
+            (names.get(&item.name) == Some(&true)).then(|| self.qualified(&item.name))
+        };
+        let (types, values) = (public(&self.types), public(&self.values));
+        if types.is_none() && values.is_none() {
+            let path = format!("{}::{}::{}", import.package, import.module, item.name);
+            return Err(
+                if self.types.contains_key(&item.name) || self.values.contains_key(&item.name) {
+                    Diagnostic::error("E1012", item.span, format!("'{path}' is module-private"))
+                } else {
+                    Diagnostic::error(
+                        "E1002",
+                        item.span,
+                        format!("unknown imported item '{path}'"),
+                    )
+                },
+            );
+        }
+        Ok((types, values))
+    }
+
     fn qualified(&self, name: &str) -> String {
         // '$' cannot occur in a source name; an authored name cannot bypass
         // the public export lookup by spelling an internal identity.
         format!("$p{}::{name}", self.prefix)
     }
 }
+
+/// A scope's own declarations (with their visibility) and its item imports
+/// in one namespace.
+type Names = fn(&Scope) -> (&BTreeMap<String, bool>, &BTreeMap<String, String>);
 
 pub(crate) struct Scopes(Vec<Scope>);
 
@@ -365,7 +470,7 @@ impl Scopes {
     }
 
     pub fn function(&self, name: &mut String, span: Span) -> Result<(), Diagnostic> {
-        self.name(name, span, |scope| &scope.values)
+        self.name(name, span, |scope| (&scope.values, &scope.imported_values))
     }
 
     pub fn constructor(
@@ -375,23 +480,19 @@ impl Scopes {
         span: Span,
     ) -> Result<(), Diagnostic> {
         if !generics.iter().any(|parameter| &parameter.name == name) {
-            self.name(name, span, |scope| &scope.types)?;
+            self.name(name, span, |scope| (&scope.types, &scope.imported_types))?;
         }
         Ok(())
     }
 
-    fn name(
-        &self,
-        name: &mut String,
-        span: Span,
-        names: fn(&Scope) -> &BTreeMap<String, bool>,
-    ) -> Result<(), Diagnostic> {
+    fn name(&self, name: &mut String, span: Span, names: Names) -> Result<(), Diagnostic> {
         let source = self.scope(span);
         if let Some((alias, item)) = name.split_once("::") {
             let scope = &self.0[*source.imports.get(alias).ok_or_else(|| {
                 Diagnostic::error("E1011", span, format!("unknown import alias '{alias}'"))
             })?];
-            match names(scope).get(item) {
+            // Only the target's own declarations: imports are not re-exported.
+            match names(scope).0.get(item) {
                 Some(true) => *name = scope.qualified(item),
                 Some(false) => {
                     return Err(Diagnostic::error(
@@ -408,15 +509,19 @@ impl Scopes {
                     ))
                 }
             }
-        } else if names(source).contains_key(name) {
+        } else if names(source).0.contains_key(name) {
             *name = source.qualified(name);
+        } else if let Some(qualified) = names(source).1.get(name) {
+            name.clone_from(qualified);
         }
         Ok(())
     }
 
     pub fn caps(&self, caps: &mut BTreeSet<String>, span: Span) -> Result<(), Diagnostic> {
         for mut cap in std::mem::take(caps) {
-            self.name(&mut cap, span, |scope| &scope.types)?;
+            self.name(&mut cap, span, |scope| {
+                (&scope.types, &scope.imported_types)
+            })?;
             if !caps.insert(cap) {
                 return Err(Diagnostic::error(
                     "E2002",
@@ -432,13 +537,13 @@ impl Scopes {
         match ty {
             Ty::Resource(name, caps) => {
                 if !generics.iter().any(|parameter| &parameter.name == name) {
-                    self.name(name, span, |scope| &scope.types)?;
+                    self.name(name, span, |scope| (&scope.types, &scope.imported_types))?;
                 }
                 self.caps(caps, span)?;
             }
             Ty::Apply(name, args) => {
                 if !generics.iter().any(|parameter| &parameter.name == name) {
-                    self.name(name, span, |scope| &scope.types)?;
+                    self.name(name, span, |scope| (&scope.types, &scope.imported_types))?;
                 }
                 for arg in args.iter_mut() {
                     self.ty(arg, generics, span)?;
