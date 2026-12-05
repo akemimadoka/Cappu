@@ -261,6 +261,10 @@ pub fn member(p: &Prepared, i: usize) -> usize { return vec_get_copy(&p.data.mem
 pub fn boundary_count(p: &Prepared) -> usize { return vec_len(&p.data.boundaries); }
 pub fn boundary(p: &Prepared, i: usize) -> Boundary { return vec_get_copy(&p.data.boundaries, i); }
 pub fn node(p: &Prepared, i: usize) -> typed::Node { return typed::node(&p.body, i); }
+pub fn constructor_count(p: &Prepared) -> usize { return typed::constructor_count(&p.body); }
+pub fn constructor(p: &Prepared, i: usize) -> common::Constructor { return typed::constructor(&p.body, i); }
+pub fn initializer_count(p: &Prepared) -> usize { return typed::initializer_count(&p.body); }
+pub fn initializer(p: &Prepared, i: usize) -> common::Initializer { return typed::initializer(&p.body, i); }
 pub fn function_count(p: &Prepared) -> usize { return typed::function_count(&p.body); }
 pub fn function(p: &Prepared, i: usize) -> common::Signature { return typed::function(&p.body, i); }
 pub fn external(p: &Prepared, i: usize) -> bool { return typed::external(&p.body, i); }

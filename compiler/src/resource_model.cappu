@@ -1,4 +1,5 @@
 import root::resource_bind as bound;
+import root::resource_types as signature;
 import root::parser as parser;
 import root::lexer as lex;
 import root::source as text;
@@ -305,6 +306,17 @@ pub fn projection(p: &Types, i: usize) -> Projection { return vec_get_copy(&p.da
 pub fn path_count(p: &Types) -> usize { return vec_len(&p.data.paths); }
 pub fn path_step(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.paths, i); }
 pub fn source_byte(p: &Types, i: usize) -> u8 { return bound::source_byte(&p.bound, i); }
+// Public ownership clauses remain attached to the same syntax/source owner.
+pub fn ownership_count(p: &Types) -> usize { return bound::ownership_count(&p.bound); }
+pub fn ownership(p: &Types, i: usize) -> parser::Ownership { return bound::ownership(&p.bound, i); }
+pub fn ownership_clause(p: &Types, i: usize) -> parser::OwnershipClause { return bound::ownership_clause(&p.bound, i); }
+pub fn ownership_path(p: &Types, i: usize) -> parser::OwnershipPath { return bound::ownership_path(&p.bound, i); }
+pub fn ownership_step(p: &Types, i: usize) -> lex::Token { return bound::ownership_step(&p.bound, i); }
+pub fn ownership_capability(p: &Types, i: usize) -> parser::Capability { return bound::ownership_capability(&p.bound, i); }
+pub fn concept_count(p: &Types) -> usize { return bound::concept_count(&p.bound); }
+pub fn concept_name(p: &Types, i: usize) -> lex::Token { return bound::concept_name(&p.bound, i); }
+pub fn parameter_modifiers(p: &Types, i: usize) -> parser::Range { return bound::type_use(&p.bound, bound::parameter(&p.bound, i).type_use).capabilities; }
+pub fn signature_capability(p: &Types, i: usize) -> signature::Capability { return bound::capability(&p.bound, i); }
 
 // Read-only typing views. Source capabilities/consume flags remain in Bound;
 // these signatures describe complete ordinary input/output types only.
