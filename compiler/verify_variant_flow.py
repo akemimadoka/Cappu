@@ -53,14 +53,20 @@ def driver():
  }
 '''
     flow.require(source.count(point) == 1, 'checked consumer insertion point changed')
-    return source.replace(point, member + point)
+    outputs = ''' if kind==11 && i<r::function_count(p){
+  let f=r::contract(p,i);if aux>=f.outputs.count{return empty();}
+  let mut count=0usize;let mut j=0usize;while j<f.outputs.count{if r::conditional_output(p,f.outputs.start+j){count=count+1;}j=j+1;}
+  let leaf=f.outputs.start+aux;return row(f.inputs.count,f.outputs.count,count,r::leaf(p,leaf).path.count,r::conditional_output(p,leaf));
+ }
+'''
+    return source.replace(point, member + outputs + point)
 
 
-def accept(recorder, compiler, cc, result):
+def accept(recorder, compiler, cc, result, *, cases=None, directory='variant-flow'):
     result.update(status='incomplete', checked_union_flow_verified=False, cleanup_verified=False,
                   user_union_codegen_verified=False, public_linear_union_routes_verified=False,
                   cases=[], mutations=0, protocol_controls=[], reference_decisions=[])
-    root = recorder.directory / 'variant-flow'
+    root = recorder.directory / directory
     root.mkdir()
     isolated = root / 'standalone'
     isolated.mkdir()
@@ -74,7 +80,7 @@ def accept(recorder, compiler, cc, result):
     copied = isolated / binary.name
     shutil.copy2(binary, copied)
     result['consumer'] = dict(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(copied))
-    for case in fixtures():
+    for case in fixtures() if cases is None else cases:
         folder = root / case['id']
         folder.mkdir()
         raw = folder / 'input.bin'

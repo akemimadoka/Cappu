@@ -1291,7 +1291,7 @@
     },
     {
       "id": "C1879",
-      "name": "fresh-linear-union-return-is-explicit-f0-boundary",
+      "name": "fresh-linear-union-return-now-checked",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn f()->U{return U{ticket:issue()};}fn main(){}",
       "bits": 64,
       "grants": [
@@ -1322,14 +1322,10 @@
       ],
       "queries": [],
       "expected": {
-        "error": {
-          "phase": 7,
-          "code": 10,
-          "byte_offset": 251
-        }
+        "queries": []
       },
       "seed_exit": 0,
-      "reference_scope": "Stage 0 accepts generative return; F0 conditional output origins are deferred"
+      "reference_scope": "fresh conditional output support closes the former F0-only boundary; source unchanged"
     },
     {
       "id": "C1880",

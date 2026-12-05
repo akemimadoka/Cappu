@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化，以及普通 / 局部带票 union 的 Checked；公开线性变体归宿、Option / 标签匹配和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出；公开原身份变体归宿、Option / 标签匹配和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -49,7 +49,7 @@ python -m unittest compiler.tests.test_variant_reference
 
 [生产解析器](../../compiler/src/parser.cappu)现在把 `union U { name: Type, ... }` 写入现有声明 / 字段 arena；`Aggregate.kind` 的 1=struct、2=class 保留，新增 3=union。成员声明顺序、原类型 token、字段来源及 capability 修饰仍引用同一 AST / Source；构造与投影沿用普通记录 / 字段表达式，不因此建立活跃成员事实。普通 union 使用现有 v2 AST，包含资源语法时沿用 v3；旧树格式与编号不变。
 
-最初的解析单元在普通布局层关闭 union。普通 union 布局接通后，该关闭边界移到 [函数体绑定入口](../../compiler/src/bind.cappu)：即使 types::Program 已有布局，也以 code 10 拒绝创建包含 union 的旧函数体 owner；未使用的声明同样关闭。资源完整类型单元允许非空 union 进入 Signatures / Bound / Types，现也接通普通 BodyTypes / Prepared；空 union 仍为 phase 2 / code 10。[契约入口](../../compiler/src/resource_contracts.cappu)现允许普通 union 和局部带票 union；公开签名含线性 union 时在叶收集处以 phase7/code10 显式关闭，不将互斥返回 / 输入叶硬展开成无条件契约。资源语法在普通入口的既有范围拒绝保持。BodyTypes / Prepared 只证明普通类型 / 存储，成员状态另由共享状态引擎检查，不能混作最终资源或代码生成 owner。
+最初的解析单元在普通布局层关闭 union。普通 union 布局接通后，该关闭边界移到 [函数体绑定入口](../../compiler/src/bind.cappu)：即使 types::Program 已有布局，也以 code 10 拒绝创建包含 union 的旧函数体 owner；未使用的声明同样关闭。资源完整类型单元允许非空 union 进入 Signatures / Bound / Types，现也接通普通 BodyTypes / Prepared；空 union 仍为 phase 2 / code 10。[契约入口](../../compiler/src/resource_contracts.cappu)现允许普通 union、局部带票 union 与新建条件输出；裸线性输入及原身份输出路由穿过 union 时以 phase7/code10 显式关闭，互斥输出保留条件性。资源语法在普通入口的既有范围拒绝保持。BodyTypes / Prepared 只证明普通类型 / 存储，成员状态另由共享状态引擎检查，不能混作最终资源或代码生成 owner。
 
 [解析清单 C1600–C1623](../../compiler/fixtures/variants/parser.json)有 17 个合法语法树和 7 个语法拒绝，登记区间 C1600–C1649。先验手写树覆盖三类声明区别、字段顺序、构造 / 投影 / 切换语句、前向字段类型、参数 / 返回、UTF-8 / CRLF、能力记录、零存储成员，亦刻意保留重复字段、多个构造成员、递归 union 等尚未做语义裁决的语法树。两个普通 struct / class 对照不带 union 关闭预期。泛型 union 与成员访问修饰尚未开放，语法错误精确核对当前位置。
 
@@ -85,7 +85,7 @@ python -m unittest compiler.tests.test_variant_types
 
 模型按完整成员类型规范化 union：成员所含 class 的能力集合不擦除，union / struct 使用不同形状池，类保持名义身份。当前无自定义析构的有限类型图中，Copy 和类型级 discardable 分别要求全部成员满足；后者不是当前所选载荷的流事实或已经生成的清理代码。支持前向、共享 DAG 与零存储逻辑成员；字段提升 / union 子对象嵌入、union 自身附加能力与空 union 保持明确范围边界。含能力字段仍限已有空名义 class 子集。
 
-模型保留 ID 6 的历史 kind=3 哨兵，聚合从 ID 7 起。状态分析和条件路径只把 ID>=7 的 kind=3 当作 union，不误拒普通程序。BodyTypes / Prepared 已允许 union，当前 Contracts 只对公开线性 union 叶报告范围边界；局部互斥负载由能力流的条件槽位处理，不能从完整类型图推导成员初始化。
+模型保留 ID 6 的历史 kind=3 哨兵，聚合从 ID 7 起。状态分析和条件路径只把 ID>=7 的 kind=3 当作 union，不误拒普通程序。BodyTypes / Prepared 已允许 union，当前 Contracts 对裸线性输入及原身份 union 输出路由报告范围边界；新建输出和局部互斥负载由能力流的条件槽位处理，不能从完整类型图推导成员初始化。
 
 [C1750–C1779](../../compiler/fixtures/variants/model.json) 登记 C1750–C1799，包含 16 个完整模型正例和 14 个声明 / 构造错误或范围边界。先验复用固定的原资源模型清单，记录其 SHA 与每项显式表变更；关键的交叉形状、同形 union、不同成员完整类型和 70 能力字段均有独立变更记录，不由本轮编译器输出生成预期。
 
@@ -119,7 +119,7 @@ python -m unittest compiler.tests.test_variant_state
 
 ## 普通与局部带票 union 的最终 Checked
 
-[契约层](../../compiler/src/resource_contracts.cappu)现在允许普通 union 的参数 / 返回与局部带票 union。公开输入或输出中遇到线性 union 时，当前 F0 的叶收集器报告 phase7/code10，保留真实签名位置，不将互斥成员当作同时存在的无条件叶。裸线性输入仍与 Stage 0 的公开 active-member 归宿边界一致；**新建线性 union 的无输入返回在 Stage 0 可以接受，F0 的条件输出来源尚待接通**，C1879 明确保留这个范围差异，不能写成语言禁止。
+[契约层](../../compiler/src/resource_contracts.cappu)允许普通 union 的参数 / 返回、局部带票 union 与新建线性 union 输出。裸线性输入及原身份路由穿过 union 仍报告 phase7/code10，保留真实签名 / 路由位置，与 Stage 0 的公开 active-member 归宿边界一致。互斥输出枚举潜在叶，同时保留其条件性；C1879 的原源码现接受，上一单元的 F0 范围差异及报告仍保留在历史证据中。
 
 [能力流](../../compiler/src/resource_flow.cappu)为局部 / 表达式登记潜在成员叶。路径经过 union 的槽位可为缺席（0）、条件存在（1）或确定存在（2），整值转移保持该状态及来源集合，再清空原位置。普通票据参数 / 核销仍要求确定存在，成员与初始化最终由同一 Prepared 的 Moves 状态检查；条件槽位不授予无证明的成员读取。普通结构中的无条件叶继续遵循原规则。
 
@@ -129,7 +129,7 @@ python -m unittest compiler.tests.test_variant_state
 
 Moves / Checked 新增 `member_root_count/member_root`、`union_count/union_info`、`union_path_count/union_path_at`、`presence_at`、`selection_at` 与 `member_possible`，直接转发其私有同源状态见证。成员路径是第四个独立 arena，不与存储片段、资源 Slot 或契约 Leaf 的路径混读。详细消费约定见 [Checked 接口](resource-checked-interface.md)。两个旧 C11 后端继续拒绝这个 owner；清理端须另外产生自己的可执行 IR。
 
-[C1850–C1882](../../compiler/fixtures/variants/flow.json) 固定 33 场景：普通 union 参数 / 返回、局部票据搬移与逐能力核销、缺席 / 条件槽位、嵌套 / 部分旧负载覆盖、循环新签发、刚性身份反例、公开线性签名边界及未绑定宿主。独立消费者直接从 Checked 查询顶层与嵌套成员路径 / 状态，实际 VM 与隔离空 PATH 本机分别对照先验；33 份 Stage 0 check 的退出码单独核对，C1879 明确分类为 seed 接受 / F0 尚不支持。
+[C1850–C1882](../../compiler/fixtures/variants/flow.json) 固定 33 场景：普通 union 参数 / 返回、局部票据搬移与逐能力核销、缺席 / 条件槽位、嵌套 / 部分旧负载覆盖、循环新签发、刚性身份反例、公开线性签名边界及未绑定宿主。独立消费者直接从 Checked 查询顶层与嵌套成员路径 / 状态，实际 VM 与隔离空 PATH 本机分别对照先验；33 份 Stage 0 check 的退出码单独核对。
 
 ```powershell
 python compiler/verify_variant_flow.py --cappu <stage0-cappu.exe>
@@ -137,6 +137,23 @@ python -m unittest compiler.tests.test_variant_flow
 ```
 
 [专项](../../compiler/verify_variant_flow.py)也由原能力流 accept 调用，因此现有统一 Full 的资源门槛会覆盖。报告只在此范围设置 `checked_union_flow_verified=true`，保留 `public_linear_union_routes_verified=false`、`cleanup_verified=false` 与 `user_union_codegen_verified=false`。普通 Checked 查询通过不等于资源布局、清理计划或用户程序执行通过。
+
+## 新建线性 union 的条件输出
+
+潜在输出叶的真实字段路径经过至少一个多成员 union 时，`conditional_output(leaf)` 为 true；单成员 union 不引入条件性，嵌套路径逐层判断。调用产生的这种新来源只记为可能存在，不能直接当成已初始化的票据，也不能因被调函数私有实现总是返回 empty 而免除调用方的潜在义务。整值转发保留条件义务，普通票据参数仍要求确定存在，成员读取还须通过同源 Moves 证明。
+
+返回点允许条件输出叶缺席或条件存在，但其中任何入口来源仍须遵循原身份和消费许可；不能以新建输出之名转交已声明消费的原票。无条件输出仍要求确定存在。普通原身份输出与新建 union 并存时，须用显式拥有摘要路由普通字段；隐式推断与显式路由均不穿过 union。输出枚举不改变既有 Leaf / Function 记录或 arena 的含义。
+
+[C1900–C1931](../../compiler/fixtures/variants/outputs.json) 登记 C1900–C1949，固定 32 场景，覆盖单 / 多成员、嵌套、分支 / 循环、整值转发、混合原身份路由、逐能力消费、丢弃 / 覆盖、错误成员读取及伪造宿主签发绑定。独立 Checked 消费者查询每函数的输入 / 潜在输出 / 条件输出数、选中叶真实路径深度和条件性。观察与源码预期独立于本轮检查器输出；Stage 0 的外部线性 union 签名 E0002 与 F0 对伪造签发绑定的拒绝分别记录。
+
+```powershell
+python compiler/verify_variant_outputs.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_variant_outputs
+```
+
+[专项](../../compiler/verify_variant_outputs.py)同样接入原能力流门槛。`conditional_union_outputs_verified` 只记录上述静态范围，公开原身份变体归宿、清理和用户代码生成仍分别未验证。
+
+本单元首次 Stage 0 源码预检为 31/32：C1924 的外部线性 union 签名同样报告 E0002，修正其先验退出码并保留与 F0 绑定裁决的区别，源码未改；C1921 另在正式验收前加强为双输入反例，使普通原身份路由正确、仅条件输出试图藏入已承诺消费的入口票据。第二轮 32/32。首次 F0 专项在 C1927 停止：拒绝阶段 / code 正确，先验误将位置放在 return；按既有先读取操作数再检查返回的规则，改为已移空的 u 读取位置。没有改成接受或宽松位置比较，失败报告保留。
 
 ## 冻结单元验收证据
 
@@ -240,3 +257,20 @@ python -m unittest compiler.tests.test_variant_flow
 | `a4c-union-flow-final-parser` | 146 | `59e9dde5613d8a410fa356c36dc21274f52f5103f612f1993cf0308b06317683` |
 
 以上仍为 core / scoped，全部 `complete_acceptance=false`。新子报告只设置当前范围的 `checked_union_flow_verified=true`，继续保留公开线性归宿、清理和用户 union 代码生成未验证标记。本轮非作者复审、当前头 Full 及后续条件输出 / 标签 / Option / 清理执行分别完成，不把局部 Checked 扩大为 A4c 全部完成。
+
+## 条件输出单元验收证据
+
+`a4c-fresh-output-final-flow` 通过新增 C1900–C1931 共 32 场景 / 1628 观察变异 / 64 协议控制；每项由同一真实 Checked 消费者在 VM 和隔离空 PATH 本机分别对照固定预期，32 份 Stage 0 check 的退出码另核对。原 40 能力流场景 / 6 探针 / 17 重叠、13 场景 / 78 观察的 Checked 消费者及原 33 union 场景同步通过。C1879 保持原源码，仅将旧 F0-only 范围边界改为接受；该组变异因错误记录变为空成功记录而由 1697 变为 1693，并非删除控制。
+
+原契约 40 场景 / 7 探针、原初始化 / 移动 30 场景 / 9 owner 控制及 union 状态 36 场景 / 4 探针 / 1824 变异全部通过。六项核心含格式、Clippy 和 Rust 核心测试亦通过；原 53 参考源码、模型表、状态夹具与前 33 场景的源码 / Grant / 查询均未改。
+
+四份报告记录同一 503 输入；659 条命令日志 / 预期退出码、463 项源码 / 输入 / JSON / C / 二进制哈希已逐项复核，32 份新源码亦与第二轮先验预检摘要一致。报告对应父提交 `b681e0e` 加本生产 / 验收快照，运行期间未编辑输入，结束后仅同步早期状态摘要并追加本证据段，生产 / 夹具 / 验证器未改。Stage 0 可执行文件 SHA-256 仍为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，本单元未修改或重建它。
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4c-fresh-output-final-core` | 10 | `7bdee79b7c7fc05f97014b42c3b40eb3fb4d2ca1fa1eb89aaabe70d9830f12d3` |
+| `a4c-fresh-output-final-contracts` | 111 | `435be3aae1fe3ae5e04f17f19e4d1e62face9eb5986a7c81e1d5a1cbe37078d1` |
+| `a4c-fresh-output-final-flow` | 371 | `365b6a6dd1d7af0d33d6cfa20af8872c7e2c13f47294f3b86bad599a6cb1218e` |
+| `a4c-fresh-output-final-moves` | 167 | `2aec5e9b3858d34b1a112ca0f68fe41d8a985e0265b1422d6be0c899b78b341c` |
+
+本轮为 core / scoped，全部 `complete_acceptance=false`。公开原身份变体归宿、库 Option / 标签匹配、清理 / 用户代码生成、当前头 Full 与非作者复审仍待完成。
