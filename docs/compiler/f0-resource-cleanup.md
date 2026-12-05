@@ -53,6 +53,23 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 初轮 C719 固定为静态拒绝，但把具体诊断预期误写为作用域出口 E3002；实际先在分支汇合报告 E3003（两臂核销义务不一致）。保留失败报告，按既有汇合裁决修正诊断代码后重新执行；没有改成接受、范围不支持或修改 Stage 0。新先验的独立复审待完成，也没有当前分支 Full 声明。
 
+## 清理执行先验
+
+按 [#54](https://github.com/akemimadoka/Cappu/pull/54) 的分工，车道 B 在清理 IR 接口接通前，按 Stage 0 的[确定性清理](../bootstrap/destruction.md)冻结执行半部的预期。[C900–C915](../../compiler/fixtures/resource-cleanup/execution.json) 共 16 项：11 正常返回、2 Trap、3 拒绝。轨迹按规范 §2.3.1 手工推出，再与 Stage 0 解释器和原生二进制核对，不从输出反推。覆盖：
+
+- 条件移出（单臂与两臂各移一字段）、部分移出后整值重赋值、循环每轮局部的部分移出；
+- 嵌套成员逆序与嵌套部分移出、提前返回字段时先清理余项；
+- `&&` 短路跳过或执行移动；
+- 资源字段核销后其余成员照常清理；
+- Trap 发生在条件移出之后或析构本体之中，两种情况都不再执行后续清理；
+- 拒绝：自定义析构类型的字段移出（E3012）、条件移出后使用（E3001）、两臂核销不一致（E3003）。
+
+    python compiler/verify_resource_reference.py --suite execution --cappu <stage-0-executable> --output build/verification/a4b-execution-reference
+
+非 Copy 字段回填需要 Stage 0 的 B9（[#55](https://github.com/akemimadoka/Cappu/pull/55)），合入后在本 suite 之后续号补充。初稿把两臂核销不一致的预期写成作用域出口 E3002，与 C719 相同，实际在汇合处报 E3003；按汇合裁决修正后重新生成。
+
+2026-12-05，`a4b-execution-reference` 的 16 项通过，其中 13 个参考二进制实际生成、复制并在空 PATH 下执行，共 49 条命令；报告 SHA-256 `7ca29285c5888f4bef64e3f85bc595a6fc9cf8853673f6231716ec27e1d63477`。seed 与 flow 两套在同一构建上重跑通过，13 项验证器 Python 测试通过。报告保持 `mode=seed-only`、`f0_resource_verified=false`，不代表 F0 的清理已实现。
+
 ## 资源签名解析
 
 [解析器](../../compiler/src/parser.cappu)接通空的 `linear concept C {}`、无泛型的 `extern fn` 声明，以及形参、返回、普通字段和局部类型注解后的有序 `+C` / `~C` 修饰。它保存每次类型出现的位置、每项修饰的运算符和名称原始 token，不把修饰折叠成字符串或丢弃。任意 concept 成员、用户析构体、摘要语义检查、一般类型应用与引用仍未在本单元接通；公开摘要的独立语法记录见下节。
