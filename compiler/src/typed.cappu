@@ -467,5 +467,7 @@ pub fn link_count(program: &Program) -> usize { return bind::link_count(&program
 pub fn dependency(program: &Program, at: usize) -> usize { return bind::dependency(&program.bound, at); }
 pub fn argument(program: &Program, at: usize) -> usize { return bind::link(&program.bound, at); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
+// The decoded value of the byte literal `b'c'` whose `b` is at `at` (L92).
+pub fn byte_literal(program: &Program, at: usize) -> u8 { return bind::byte_literal(&program.bound, at); }
 pub fn source_length(program: &Program) -> usize { return bind::source_length(&program.bound); }
 pub fn position(program: &Program, at: usize) -> text::Position { return bind::position(&program.bound, at); }

@@ -22,6 +22,11 @@ from compiler.verify_protocol import exact, returned, decode as decode_json
 FIXTURES = ROOT / "compiler/fixtures/scalar-backend/cases.json"
 
 
+# Cases appended after the frozen C169-C253 block, keyed by the task that owns
+# them. They use only N01 / N03 and follow the same checks.
+EXTENSIONS = {"C1120": "B7", "C1121": "B7"}
+
+
 class ReferenceFailure(verify_lexer.LexerFailure):
     pass
 
@@ -36,9 +41,12 @@ def fixtures():
             or data.get("implementation_status") not in {"planned", "active"}):
         raise ReferenceFailure("manifest_error", "invalid frozen B03 manifest for seed-only preflight")
     cases = data["cases"]
-    if [c["id"] for c in cases] != [f"C{i}" for i in range(169, 254)]:
+    frozen = [c for c in cases if "extension" not in c]
+    if ([c["id"] for c in cases] != [f"C{i}" for i in range(169, 254)] + list(EXTENSIONS)
+            or [c["id"] for c in frozen] != [f"C{i}" for i in range(169, 254)]
+            or any(c.get("extension") != EXTENSIONS[c["id"]] for c in cases[len(frozen):])):
         raise ReferenceFailure("manifest_error", "missing or duplicate frozen B03 case")
-    groups = {name: sum(c["group"] == name for c in cases)
+    groups = {name: sum(c["group"] == name for c in frozen)
               for name in ("N01", "N02", "N03", "entry-boundary")}
     if groups != {"N01": 31, "N02": 22, "N03": 30, "entry-boundary": 2}:
         raise ReferenceFailure("manifest_error", "frozen B03 coverage differs")

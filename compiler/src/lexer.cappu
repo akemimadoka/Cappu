@@ -197,17 +197,19 @@ pub fn tokenize(source: &text::Source) -> result::Result<Tokens, Diagnostic> {
 }
 
 /// The value of a byte literal token (kind 4).
-pub fn byte_value(source: &text::Source, token: Token) -> u8 {
-    let first = text::byte_at(source, token.start + 2);
+pub fn byte_value(source: &text::Source, token: Token) -> u8 { return byte_value_at(source, token.start); }
+// Decodes an already-lexed byte literal starting at `start` (its `b`).
+pub fn byte_value_at(source: &text::Source, start: usize) -> u8 {
+    let first = text::byte_at(source, start + 2);
     if first != 92 { return first; }
-    let escape = text::byte_at(source, token.start + 3);
+    let escape = text::byte_at(source, start + 3);
     if escape == 110 { return 10; }
     if escape == 114 { return 13; }
     if escape == 116 { return 9; }
     if escape == 48 { return 0; }
     if escape == 120 {
-        return hex_value(text::byte_at(source, token.start + 4)) * 16
-            + hex_value(text::byte_at(source, token.start + 5));
+        return hex_value(text::byte_at(source, start + 4)) * 16
+            + hex_value(text::byte_at(source, start + 5));
     }
     return escape;
 }
