@@ -128,6 +128,16 @@ class InterfaceVerifierTests(unittest.TestCase):
         with self.assertRaises(verify_interface.LexerFailure):
             verify_interface.check_case_output(err_case, good_out, unsorted)
 
+        # Bool masquerading as 0 in error payload line/column (False == 0 in Python)
+        zero_out = _err_outcome(1, 1, reason=1, line=0, column=0)
+        ctrl_case = {"id": "ctrl", "mode": "check", "expected": {"status": "error", "category": "malformed_format", "code": "E0001"}}
+        bad_line = b'{"category":"malformed_format","code":"E0001","column":0,"line":false,"reason":1,"status":"error"}\n'
+        with self.assertRaises(verify_interface.LexerFailure):
+            verify_interface.check_case_output(ctrl_case, zero_out, bad_line)
+        bad_col = b'{"category":"malformed_format","code":"E0001","column":false,"line":0,"reason":1,"status":"error"}\n'
+        with self.assertRaises(verify_interface.LexerFailure):
+            verify_interface.check_case_output(ctrl_case, zero_out, bad_col)
+
 
 if __name__ == "__main__":
     unittest.main()
