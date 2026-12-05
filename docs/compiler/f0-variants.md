@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union 声明及既有构造 / 投影的 AST；完整变体类型、Option / 标签匹配语法和活跃成员 / 拥有状态检查仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通非资源成员类型与重叠布局；资源变体、Option / 标签匹配语法和活跃成员 / 拥有状态检查仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -49,7 +49,7 @@ python -m unittest compiler.tests.test_variant_reference
 
 [生产解析器](../../compiler/src/parser.cappu)现在把 `union U { name: Type, ... }` 写入现有声明 / 字段 arena；`Aggregate.kind` 的 1=struct、2=class 保留，新增 3=union。成员声明顺序、原类型 token、字段来源及 capability 修饰仍引用同一 AST / Source；构造与投影沿用普通记录 / 字段表达式，不因此建立活跃成员事实。普通 union 使用现有 v2 AST，包含资源语法时沿用 v3；旧树格式与编号不变。
 
-[类型 / 布局入口](../../compiler/src/types.cappu)在建立布局前以 phase 1 / code 8 拒绝 union；[资源签名入口](../../compiler/src/resource_types.cappu)在产生 Signatures 前以 phase 2 / code 10 拒绝 union，后续资源绑定、契约、移动与最终 Checked 沿该失败转发。两者都定位 union 名称，并覆盖没有被使用的声明。含资源语法的普通入口仍先报告其既有 phase 1 / code 10 边界。这样不会把 union 当作顺序布局的 class，也不会丢弃成员候选后产生已检查 owner。
+最初的解析单元在普通布局层关闭 union。普通 union 布局接通后，该关闭边界移到 [函数体绑定入口](../../compiler/src/bind.cappu)：即使 types::Program 已有布局，也以 code 10 拒绝创建包含 union 的函数体 owner；未使用的声明同样关闭。[资源签名入口](../../compiler/src/resource_types.cappu)仍在产生 Signatures 前以 phase 2 / code 10 拒绝 union，后续资源绑定、契约、移动与最终 Checked 转发失败。资源语法在普通入口的既有范围拒绝保持。这样不会把布局证明扩大成活跃成员或初始化证明。
 
 [解析清单 C1600–C1623](../../compiler/fixtures/variants/parser.json)有 17 个合法语法树和 7 个语法拒绝，登记区间 C1600–C1649。先验手写树覆盖三类声明区别、字段顺序、构造 / 投影 / 切换语句、前向字段类型、参数 / 返回、UTF-8 / CRLF、能力记录、零存储成员，亦刻意保留重复字段、多个构造成员、递归 union 等尚未做语义裁决的语法树。两个普通 struct / class 对照不带 union 关闭预期。泛型 union 与成员访问修饰尚未开放，语法错误精确核对当前位置。
 
@@ -58,7 +58,26 @@ python compiler/verify_variant_parser.py --cappu <stage0-cappu.exe>
 python -m unittest compiler.tests.test_variant_parser
 ```
 
-[专项](../../compiler/verify_variant_parser.py)实际构建 Cappu AST 驱动，逐项比较 VM / 隔离本机序列化结果与独立树。九个损坏控制覆盖将 union 冒充 struct / class、未定义 kind、布尔 / 浮点冒充整数、外部字段范围、无归属字段和错误来源。15 个 union 语法场景另在双端查询普通 types、资源 Signatures 与最终 Checked 的拒绝阶段 / code / 字节位置，再实际调用两种 C11 驱动，要求精确失败且没有 C 输出。成功的语法报告始终 `active_member_semantics_verified=false`；不将这些失败定义为 union 的最终语言语义。
+[专项](../../compiler/verify_variant_parser.py)实际构建 Cappu AST 驱动，逐项比较 VM / 隔离本机序列化结果与独立树。九个损坏控制覆盖将 union 冒充 struct / class、未定义 kind、布尔 / 浮点冒充整数、外部字段范围、无归属字段和错误来源。15 个 union 语法场景另在双端查询普通 types 的布局成功或精确错误、资源 Signatures 与最终 Checked 的拒绝阶段 / code / 字节位置，再实际调用两种 C11 驱动，要求精确失败且没有 C 输出。成功的语法报告始终 `active_member_semantics_verified=false`；不将这些失败定义为 union 的最终语言语义。
+
+## 普通 union 的完整成员类型与重叠布局
+
+[types.cappu](../../compiler/src/types.cappu)的私有 types::Program 只证明声明 / 类型 / 布局，现支持非空、普通单态 union。成员完整类型沿既有依赖图解析，前向引用允许，递归拥有拒绝。所有非零存储成员偏移为零；整体大小是成员大小最大值按最大对齐取整，检查目标地址空间溢出。void / 零存储成员继续保留逻辑路径但 offset=None，不制造实际 C 字段。
+
+union 和 struct 分别按声明种类、成员名称 / 顺序、完整类型及嵌入标记规范化；同形 union 透明别名共享类型身份，union / struct 即使字段和布局相同也不混合。名义 class 载荷的身份保留，不因布局相同而合并。union 的 Copy 要求所有成员可复制，嵌套传播；没有观察当前活跃成员便宣称整体可 Copy 的捷径。
+
+当前空 union 暂保留 phase1/code8 的显式范围关闭，Stage 0 对同一源码以 E2008 拒绝；不把两种分类冒充完全一致。union 中的字段提升，以及将 union 当作不重叠嵌入子对象，均明确不支持；普通命名字段可包含 union。资源 capability 修饰、泛型和借用仍沿各自当前范围边界，不从此普通布局单元推定已经接通。
+
+[类型清单 C1650–C1683](../../compiler/fixtures/variants/types.json)含 22 个独立布局 / 身份正例、12 个错误或范围边界，登记区间 C1650–C1699。覆盖最大大小与最大对齐来自不同成员、尾部取整、嵌套与零存储、透明 / 名义身份、全部成员 Copy、前向依赖、递归、重复 / 未知名称、32 位目标边界与 UINT64_MAX 尾部对齐溢出。
+
+```powershell
+python compiler/verify_variant_types.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_variant_types
+```
+
+[专项](../../compiler/verify_variant_types.py)复用既有独立观察校验器，实际 VM / 本机查询 Cappu 类型器，并为 22 个成功手写布局生成独立 C ABI 探针，编译后在空 PATH 下运行静态断言。该探针由测试按固定 schema 写出，用来核对宿主 ABI，不是 Cappu 后端的 union 用户程序。11 个观察损坏控制检查偏移、大小 / 对齐、完整类型、声明种类与 Copy；快速控制另检查 union / struct 形状池分离及没有提示关系时的规范身份。
+
+普通 types::Program 有 union 布局后仍不能通过 bind / typed 进入后端：标量驱动在 extended 语法边界拒绝，聚合驱动在 union 名称处拒绝；资源 Signatures / Checked 保留关闭。未完成的成员证明不会用 C 的 union 读取规则代替。
 
 ## 冻结单元验收证据
 
@@ -85,4 +104,22 @@ python -m unittest compiler.tests.test_variant_parser
 
 报告对应父提交 `f17511b` 加本生产 / 验收快照，之后仅补本文、索引和 workplan 状态。首轮 `a4c-union-parser-first` 在边界查询器的 i32 / usize 索引注解处失败，补显式 usize 后未改生产裁决。`a4c-union-parser-guards` 虽完成所有专项操作，但运行期间追加本文导致输入变化，最终状态为 incomplete / inputs_changed，未计入通过。固定全部输入后重新执行得到上表结果，未覆盖或删除失败记录。
 
-本轮为 core / scoped，`complete_acceptance=false`；当前头 Full、非作者复审，以及完整成员语义和执行侧工作仍分别完成。union 的 stage 3 / code 72（资源语法为 74）仅记录现有 C11 入口的暂时范围拒绝，不是 union 的最终语言裁决。
+该解析单元的 core / scoped 报告保持原快照；其中 stage 3 / code 72（资源语法为 74）是当时布局关闭边界。后续普通布局单元将拒绝移到 bind，最终当前头的精确诊断由更新后的专项另行记录，不改旧报告。Full、非作者复审及完整成员语义和执行仍待完成。
+
+## union 类型与布局单元验收证据
+
+`a4c-union-types-final` 的 C1650–C1683 共 34 项通过：22 个布局 / 身份正例与 12 个错误或范围边界，均实际比较 Cappu 类型器的 VM / 空 PATH 本机查询；22 个独立 C ABI 探针编译执行通过。33 个同目标 Stage 0 源码检查退出码符合各自预期；32 位目标边界只查询 F0 的显式不支持，不拿 64 位参考检查冒充同目标对照。11 个实际观察变异和五项快速 Python 控制通过。空 union、opaque class 和尾部溢出按各自范围 / 错误分类记录，未声称 F0 和 Stage 0 的拒绝分类完全一致。
+
+同一固定输入快照的六项核心、24 项 union 解析 / 15 组消费关闭边界、原类型 39 项及其四个坏表控制均通过。原聚合 C11 专项实际运行 187 场景和 13 控制，其中 144 个用户程序由 Cappu 生成 C，经 GCC `-O2` 编译并隔离空 PATH 执行、与解释器对照；C571 的约 1 MiB 大聚合返回仍通过，生成 C SHA 为 `431bb5af2d897f34fb42653107929d30501730682e5f7dde5c9e7fda350dba6d`。这些是原 struct / class 后端回归，不是 union 用户代码生成证明。
+
+五份报告各有 486 份相同输入；1309 条命令的日志 / 预期退出码及 762 项源码 / 观察 JSON / C / 二进制哈希已实际复核。原 53 项变体冻结记录未改。
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4c-union-types-core` | 10 | `53e35ca0d9f178a8fb2bb4e5bd8088089cf4b3e5513aceb308e38231df1c9ff7` |
+| `a4c-union-types-final` | 151 | `e559e52bfcb5e77da9a2345d3fac83689e6b2fc10a9913e70498d90f56dabeef` |
+| `a4c-union-types-parser-guards` | 146 | `4547d2edb0e9e1b17e5d0fe9722bfc94ea0ea13619876f06f822bd3665d3b3ad` |
+| `a4c-union-old-types-regression` | 124 | `775eee60633ae5fc841d5fbe1ce9f27387c6b38cadc78dc41da076e785b07178` |
+| `a4c-union-old-c11-regression` | 878 | `073c95d1a1a9fc7388a2ebd3150c5de12dd0b243ec2291fa927ff823b771954e` |
+
+报告对应父提交 `3be9ebd` 加本生产 / 验收快照，运行期间未改输入，结束并审计后仅补本文。所有报告 `complete_acceptance=false`，布局子报告明确 `active_member_semantics_verified=false` / `user_union_codegen_verified=false`。Full、真实非作者复审、成员状态与资源变体执行仍待完成。

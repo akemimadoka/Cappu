@@ -1,0 +1,1397 @@
+{
+  "schema": 1,
+  "component": "variant-types",
+  "range": "C1650-C1699",
+  "cases": [
+    {
+      "id": "C1650",
+      "name": "maximum-member-size-not-sum",
+      "source": "union U{x:i32,y:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1651",
+      "name": "largest-member-before-largest-alignment",
+      "source": "struct Five{a:u8,b:u8,c:u8,d:u8,e:u8}union U{bytes:Five,word:u32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "Five",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "a",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "b",
+                "type": "u8",
+                "offset": 1,
+                "embedded": false
+              },
+              {
+                "name": "c",
+                "type": "u8",
+                "offset": 2,
+                "embedded": false
+              },
+              {
+                "name": "d",
+                "type": "u8",
+                "offset": 3,
+                "embedded": false
+              },
+              {
+                "name": "e",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 5,
+            "alignment": 1,
+            "copyable": true
+          },
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "bytes",
+                "type": "Five",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "word",
+                "type": "u32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1652",
+      "name": "largest-alignment-before-largest-member",
+      "source": "struct Five{a:u8,b:u8,c:u8,d:u8,e:u8}union U{word:u32,bytes:Five}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "Five",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "a",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "b",
+                "type": "u8",
+                "offset": 1,
+                "embedded": false
+              },
+              {
+                "name": "c",
+                "type": "u8",
+                "offset": 2,
+                "embedded": false
+              },
+              {
+                "name": "d",
+                "type": "u8",
+                "offset": 3,
+                "embedded": false
+              },
+              {
+                "name": "e",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 5,
+            "alignment": 1,
+            "copyable": true
+          },
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "word",
+                "type": "u32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "bytes",
+                "type": "Five",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1653",
+      "name": "union-in-record-is-one-subobject",
+      "source": "union U{x:i32,y:u8}struct P{tag:u8,payload:U,tail:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "tag",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "payload",
+                "type": "U",
+                "offset": 4,
+                "embedded": false
+              },
+              {
+                "name": "tail",
+                "type": "u8",
+                "offset": 8,
+                "embedded": false
+              }
+            ],
+            "size": 12,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1654",
+      "name": "nested-union-layout",
+      "source": "union A{x:i32,y:u8}union B{nested:A,word:usize}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "nested",
+                "type": "A",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "word",
+                "type": "usize",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 8,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1655",
+      "name": "same-union-shape-canonicalizes",
+      "source": "union A{x:i32,y:u8}union B{x:i32,y:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1656",
+      "name": "union-and-struct-remain-different-shapes",
+      "source": "union A{x:i32}struct B{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1657",
+      "name": "member-order-is-part-of-shape",
+      "source": "union A{x:i32,y:u8}union B{y:u8,x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1658",
+      "name": "member-name-is-part-of-shape",
+      "source": "union A{x:i32}union B{y:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "y",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1659",
+      "name": "same-layout-different-member-types",
+      "source": "union A{x:i32}union B{x:u32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "A",
+            "right": "B",
+            "same": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1660",
+      "name": "child-transparent-aliases-canonicalize",
+      "source": "struct P{x:i32}struct Q{x:i32}union A{v:P}union B{v:Q}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "Q",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "v",
+                "type": "P",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "B",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "v",
+                "type": "Q",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "P",
+            "right": "Q",
+            "same": true
+          },
+          {
+            "left": "A",
+            "right": "B",
+            "same": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1661",
+      "name": "nominal-child-identities-are-preserved",
+      "source": "class P{x:i32}class Q{x:i32}union A{v:P}union B{v:Q}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "P",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          },
+          {
+            "name": "Q",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          },
+          {
+            "name": "A",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "v",
+                "type": "P",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          },
+          {
+            "name": "B",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "v",
+                "type": "Q",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          }
+        ],
+        "relations": [
+          {
+            "left": "P",
+            "right": "Q",
+            "same": false
+          },
+          {
+            "left": "A",
+            "right": "B",
+            "same": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1662",
+      "name": "copy-requires-every-member",
+      "source": "class C{x:i32}union U{number:i32,object:C}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "C",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          },
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "number",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "object",
+                "type": "C",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1663",
+      "name": "copy-propagates-through-nested-unions",
+      "source": "union U{x:i32,y:u8}union V{u:U,z:bool}struct P{v:V}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "V",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "u",
+                "type": "U",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "z",
+                "type": "bool",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "v",
+                "type": "V",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1664",
+      "name": "void-member-is-logical-zero-storage",
+      "source": "union U{none:void,some:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "none",
+                "type": "void",
+                "offset": null,
+                "embedded": false
+              },
+              {
+                "name": "some",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1665",
+      "name": "all-zero-storage-members",
+      "source": "union U{a:void,b:void}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "a",
+                "type": "void",
+                "offset": null,
+                "embedded": false
+              },
+              {
+                "name": "b",
+                "type": "void",
+                "offset": null,
+                "embedded": false
+              }
+            ],
+            "size": 0,
+            "alignment": 1,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1666",
+      "name": "empty-struct-member-stays-logical",
+      "source": "struct E{}union U{empty:E,n:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "E",
+            "kind": "struct",
+            "fields": [],
+            "size": 0,
+            "alignment": 1,
+            "copyable": true
+          },
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "empty",
+                "type": "E",
+                "offset": null,
+                "embedded": false
+              },
+              {
+                "name": "n",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 1,
+            "alignment": 1,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1667",
+      "name": "zero-storage-union-does-not-pad-parent",
+      "source": "union U{a:void,b:void}struct P{tag:u8,u:U,n:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "a",
+                "type": "void",
+                "offset": null,
+                "embedded": false
+              },
+              {
+                "name": "b",
+                "type": "void",
+                "offset": null,
+                "embedded": false
+              }
+            ],
+            "size": 0,
+            "alignment": 1,
+            "copyable": true
+          },
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "tag",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "u",
+                "type": "U",
+                "offset": null,
+                "embedded": false
+              },
+              {
+                "name": "n",
+                "type": "i32",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1668",
+      "name": "forward-union-member-type",
+      "source": "union U{p:P,b:u8}struct P{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "p",
+                "type": "P",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "b",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1669",
+      "name": "forward-parent-union-type",
+      "source": "struct P{u:U,b:u8}union U{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "P",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "u",
+                "type": "U",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "b",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1670",
+      "name": "utf8-crlf-layout-source-coordinates",
+      "source": "// 雪😀\r\nunion U{x:i32,y:u8}\r\nfn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": []
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1671",
+      "name": "independent-struct-and-union-shape-pools",
+      "source": "struct S{x:i32}union U{x:i32}struct T{x:i32}union V{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "S",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "U",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "T",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "V",
+            "kind": "union",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true
+          }
+        ],
+        "relations": [
+          {
+            "left": "S",
+            "right": "T",
+            "same": true
+          },
+          {
+            "left": "U",
+            "right": "V",
+            "same": true
+          },
+          {
+            "left": "S",
+            "right": "U",
+            "same": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1672",
+      "name": "duplicate-member",
+      "source": "union U{x:i32,x:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 14
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1673",
+      "name": "unknown-member-type",
+      "source": "union U{x:Missing}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 2,
+          "byte_offset": 10
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1674",
+      "name": "direct-owned-cycle",
+      "source": "union U{x:U}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 3,
+          "byte_offset": 6
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1675",
+      "name": "union-record-owned-cycle",
+      "source": "union U{x:P}struct P{u:U}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 3,
+          "byte_offset": 6
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1676",
+      "name": "duplicate-type-name",
+      "source": "union U{x:i32}struct U{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 21
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1677",
+      "name": "reserved-type-alias",
+      "source": "union i64{x:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 6
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1678",
+      "name": "union-embedded-in-record-boundary",
+      "source": "union U{x:i32}struct P{..U}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 25
+        }
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1679",
+      "name": "record-promoted-inside-union-boundary",
+      "source": "struct P{x:i32}union U{..P}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 25
+        }
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1680",
+      "name": "opaque-member-layout-boundary",
+      "source": "class C{}union U{c:C}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 6
+        }
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1681",
+      "name": "empty-union-boundary",
+      "source": "union U{}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 6
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1682",
+      "name": "target-32-remains-explicit-boundary",
+      "source": "union U{x:i32}fn main(){}",
+      "target_bits": 32,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 0
+        }
+      },
+      "seed_exit": null
+    },
+    {
+      "id": "C1683",
+      "name": "union-tail-padding-overflows-address-space",
+      "source": "struct T0{x:u8}struct T1{a:T0,b:T0}struct T2{a:T1,b:T1}struct T3{a:T2,b:T2}struct T4{a:T3,b:T3}struct T5{a:T4,b:T4}struct T6{a:T5,b:T5}struct T7{a:T6,b:T6}struct T8{a:T7,b:T7}struct T9{a:T8,b:T8}struct T10{a:T9,b:T9}struct T11{a:T10,b:T10}struct T12{a:T11,b:T11}struct T13{a:T12,b:T12}struct T14{a:T13,b:T13}struct T15{a:T14,b:T14}struct T16{a:T15,b:T15}struct T17{a:T16,b:T16}struct T18{a:T17,b:T17}struct T19{a:T18,b:T18}struct T20{a:T19,b:T19}struct T21{a:T20,b:T20}struct T22{a:T21,b:T21}struct T23{a:T22,b:T22}struct T24{a:T23,b:T23}struct T25{a:T24,b:T24}struct T26{a:T25,b:T25}struct T27{a:T26,b:T26}struct T28{a:T27,b:T27}struct T29{a:T28,b:T28}struct T30{a:T29,b:T29}struct T31{a:T30,b:T30}struct T32{a:T31,b:T31}struct T33{a:T32,b:T32}struct T34{a:T33,b:T33}struct T35{a:T34,b:T34}struct T36{a:T35,b:T35}struct T37{a:T36,b:T36}struct T38{a:T37,b:T37}struct T39{a:T38,b:T38}struct T40{a:T39,b:T39}struct T41{a:T40,b:T40}struct T42{a:T41,b:T41}struct T43{a:T42,b:T42}struct T44{a:T43,b:T43}struct T45{a:T44,b:T44}struct T46{a:T45,b:T45}struct T47{a:T46,b:T46}struct T48{a:T47,b:T47}struct T49{a:T48,b:T48}struct T50{a:T49,b:T49}struct T51{a:T50,b:T50}struct T52{a:T51,b:T51}struct T53{a:T52,b:T52}struct T54{a:T53,b:T53}struct T55{a:T54,b:T54}struct T56{a:T55,b:T55}struct T57{a:T56,b:T56}struct T58{a:T57,b:T57}struct T59{a:T58,b:T58}struct T60{a:T59,b:T59}struct T61{a:T60,b:T60}struct T62{a:T61,b:T61}struct T63{a:T62,b:T62}struct Max{f63:T63,f62:T62,f61:T61,f60:T60,f59:T59,f58:T58,f57:T57,f56:T56,f55:T55,f54:T54,f53:T53,f52:T52,f51:T51,f50:T50,f49:T49,f48:T48,f47:T47,f46:T46,f45:T45,f44:T44,f43:T43,f42:T42,f41:T41,f40:T40,f39:T39,f38:T38,f37:T37,f36:T36,f35:T35,f34:T34,f33:T33,f32:T32,f31:T31,f30:T30,f29:T29,f28:T28,f27:T27,f26:T26,f25:T25,f24:T24,f23:T23,f22:T22,f21:T21,f20:T20,f19:T19,f18:T18,f17:T17,f16:T16,f15:T15,f14:T14,f13:T13,f12:T12,f11:T11,f10:T10,f9:T9,f8:T8,f7:T7,f6:T6,f5:T5,f4:T4,f3:T3,f2:T2,f1:T1,f0:T0}union U{large:Max,word:usize}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 5,
+          "byte_offset": 1944
+        }
+      },
+      "seed_exit": 2
+    }
+  ]
+}
