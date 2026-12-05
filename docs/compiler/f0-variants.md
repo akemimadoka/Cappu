@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出；公开原身份变体归宿、Option / 标签匹配和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -155,6 +155,25 @@ python -m unittest compiler.tests.test_variant_outputs
 
 本单元首次 Stage 0 源码预检为 31/32：C1924 的外部线性 union 签名同样报告 E0002，修正其先验退出码并保留与 F0 绑定裁决的区别，源码未改；C1921 另在正式验收前加强为双输入反例，使普通原身份路由正确、仅条件输出试图藏入已承诺消费的入口票据。第二轮 32/32。首次 F0 专项在 C1927 停止：拒绝阶段 / code 正确，先验误将位置放在 return；按既有先读取操作数再检查返回的规则，改为已移空的 u 读取位置。没有改成接受或宽松位置比较，失败报告保留。
 
+## 有限标签不变量与公开匹配表的语法
+
+[生产解析器](../../compiler/src/parser.cappu)在 class 中保留 `invariant(predicate)` 与 `pub match { Name: field }`。Invariant 记录类归属、原关键字与完整表达式根；MatchTable 记录类、pub / match 原 token 和独立表项 Range，MatchEntry 保留公开名及负载字段的两个源 token。声明顺序、重复不变量 / 表 / 名字 / 负载及缺漏 / 未知映射均不在解析阶段擦除或自动补齐；无有效有限关系的输入仍需后续拒绝。表达式使用原扁平 arena，不递归分配树，也不执行条件中的调用。
+
+打印器仅在有这些元数据时使用版本 5：保留原九个资源格式元素及五个拥有摘要 arena，再追加 invariant / match table / entry 三个 arena。没有新语法的源码保持原 1–4 格式。独立树读取器只在显式传入额外根时认领不变量表达式；默认仍拒绝未引用表达式，重复使用同一根继续失败。新观察器同时核对结构树和条件各叶 / 运算符 / 调用 token 的精确 UTF-8 字节范围，不能用别处同名 self 替换来源。
+
+尚未接通有限关系验证时，普通 types 入口保留 resource_start 的 phase1/code10，Signatures 及沿它创建的最终 Checked 在 tagged_start 的 phase2/code10 关闭。AST 不充当类型或 active-member 见证，旧双 C11 驱动保持精确失败且没有用户 C 输出。条件 Copy、函数体 match、公开 case 承诺与逻辑 Option 的类型应用仍需后续单元，不能把类声明解析完成写成 Option 或匹配语义已完成。
+
+[C1950–C1979](../../compiler/fixtures/variants/tagged-parser.json) 登记 C1950–C1999：19 份 AST、11 个精确语法拒绝，覆盖声明前后顺序、可选逗号、Some / None 公开名、两个类归属、重复 / 缺漏 / 未知映射、未支持谓词、拥有摘要共存及 UTF-8 / CRLF。每项固定结构 / 源 token 或诊断位置，单独核对 Stage 0 源码裁决；19 项 AST 均在 VM / 隔离本机检查普通、Signatures 与 Checked 三层边界及两个后端无 C 输出。另固定三份旧格式探针，实际核对原标量、前缀 / 调用与控制流的完整 AST，保持版本 1 / 2；原资源与拥有摘要专项分别继续核对 3 / 4。
+
+```powershell
+python compiler/verify_tagged_parser.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_tagged_parser
+```
+
+[专项](../../compiler/verify_tagged_parser.py)由原 resource parser accept 调用，因此接入现有 Full 资源门槛。子报告只设置 `tagged_syntax_verified`，始终保留 `finite_tag_proofs_verified=false`、`public_match_semantics_verified=false` 和 `user_codegen_verified=false`。
+
+首次 Stage 0 预检为 27/30：一般谓词 true / side() 实际为 E0002，透明 struct 中 invariant(...) 为 E0001。仅修正三个参考退出码分类，未修改源码或 F0 的解析预期。首轮实际 F0 专项 `a4c-tagged-parser-first` 的 30 场景、源 token 控制与语义边界均通过，后续在注册入口和最终快照重跑；该结果依然只证明语法和关闭边界。
+
 ## 冻结单元验收证据
 
 `a4c-frozen-reference-final` 的 53 项全部通过：23 正常返回、25 静态拒绝、1 E4010、4 E0002。24 个接受 / Trap 程序实际由 Stage 0 生成 C、GCC 编译，再复制到含空格的隔离目录、清空 PATH 运行；16 项标准库场景使用真实项目依赖。报告记录 480 输入 / 134 命令，SHA-256 `6027e58223e11dbcba990e9229d8042659cd67781ac80a4ba6d714623f5ddfd7`；全部输入、日志 / 预期退出码，以及 117 项原源码 / 项目清单 / C / 二进制哈希核对通过。
@@ -274,3 +293,21 @@ python -m unittest compiler.tests.test_variant_outputs
 | `a4c-fresh-output-final-moves` | 167 | `2aec5e9b3858d34b1a112ca0f68fe41d8a985e0265b1422d6be0c899b78b341c` |
 
 本轮为 core / scoped，全部 `complete_acceptance=false`。公开原身份变体归宿、库 Option / 标签匹配、清理 / 用户代码生成、当前头 Full 与非作者复审仍待完成。
+
+## 有限标签声明 AST 单元验收证据
+
+`a4c-tagged-parser-final-registered` 实际运行原 resource parser accept：22 个原资源解析场景及原控制通过，再运行新增 C1950–C1979 的 19 个版本 5 AST / 11 个精确语法拒绝、3 个旧格式探针、15 个损坏观察控制及 19 组普通 / Signatures / Checked 关闭边界。双后端在这 19 份源码上的 VM / 空 PATH 本机入口均精确失败且没有用户 C 输出。30 份 Stage 0 源码 check 的退出码分别核对，未把一般谓词的 E0002 改作语言禁止或 F0 语义通过。
+
+`a4c-tagged-parser-final-legacy-valid` 通过原聚合 AST 35 场景 / 4 控制、拥有摘要 AST 24 场景 / 12 控制 / 30 入口边界，以及原 union AST 24 场景 / 15 组消费入口和双后端无 C 输出 / 9 控制。没有新声明元数据时保持原 1–4 格式；独立树读取器未放宽默认的表达式认领规则。六项核心亦通过。
+
+三份报告记录同一 506 输入；625 条命令日志 / 预期退出码、251 项源码 / AST / C / 二进制与清单哈希已复核。30 份源码与最初参考预检的摘要逐项一致，仅先验退出码分类有前文所述修正。报告对应父提交 `11b273a` 加本生产 / 验收快照，运行期间输入未改；之后仅追加本证据段。
+
+旧 AST 组合复验的首次 `a4c-tagged-parser-final-legacy` 因临时编排脚本的 gate ID 含下划线，在执行任何命令前被统一 runner 拒绝；改用合法 ID 后完整重跑为上表的 legacy-valid。该初始化失败报告保留，未复用其空结果。
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4c-tagged-parser-final-core` | 10 | `e3320366ffeaad45202af79b3ebb8affbc33b29262afdd2814e8496c9fabac00` |
+| `a4c-tagged-parser-final-registered` | 281 | `70db5381da66eba7238950d591e86dabbedc302fc7ec514c82500eb305aae08b` |
+| `a4c-tagged-parser-final-legacy-valid` | 334 | `60b4acce82c7626467b8a51c9324ebec394c95b32c5ae05201992fe7a6eea04b` |
+
+全部为 core / scoped，`complete_acceptance=false`；本单元仅标记 `tagged_syntax_verified=true`。有限关系 / 公开匹配语义、逻辑 Option、清理 / 用户变体生成、当前头 Full 和实际非作者复审仍未完成。
