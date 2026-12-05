@@ -68,7 +68,7 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 非 Copy 字段回填需要 Stage 0 的 B9（[#55](https://github.com/akemimadoka/Cappu/pull/55)），合入后在本 suite 之后续号补充。初稿把两臂核销不一致的预期写成作用域出口 E3002，与 C719 相同，实际在汇合处报 E3003；按汇合裁决修正后重新生成。
 
-2026-12-05，`a4b-execution-reference` 的 16 项通过，其中 13 个参考二进制实际生成、复制并在空 PATH 下执行，共 49 条命令；报告 SHA-256 `7ca29285c5888f4bef64e3f85bc595a6fc9cf8853673f6231716ec27e1d63477`。seed 与 flow 两套在同一构建上重跑通过，13 项验证器 Python 测试通过。报告保持 `mode=seed-only`、`f0_resource_verified=false`，不代表 F0 的清理已实现。
+2026-12-05，`a4b-execution-reference` 的 16 项通过，其中 13 个参考二进制实际生成、复制并在空 PATH 下执行，共 49 条命令；报告 SHA-256 `0ad2baa824085efe9d736e647dc981a3fb7faeca99bb209ffd35e087765ad16d`。seed 与 flow 两套在同一构建上重跑通过，13 项验证器 Python 测试通过。报告保持 `mode=seed-only`、`f0_resource_verified=false`，不代表 F0 的清理已实现。
 
 ## 资源签名解析
 
