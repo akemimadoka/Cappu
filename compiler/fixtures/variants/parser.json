@@ -96,7 +96,12 @@
           }
         ]
       },
-      "union_name_offset": 6
+      "union_name_offset": 6,
+      "layout_error": {
+        "phase": 1,
+        "code": 8,
+        "at": 6
+      }
     },
     {
       "id": "C1603",
@@ -549,7 +554,12 @@
           }
         ]
       },
-      "union_name_offset": 6
+      "union_name_offset": 6,
+      "layout_error": {
+        "phase": 1,
+        "code": 1,
+        "at": 14
+      }
     },
     {
       "id": "C1612",
@@ -579,7 +589,12 @@
           }
         ]
       },
-      "union_name_offset": 6
+      "union_name_offset": 6,
+      "layout_error": {
+        "phase": 1,
+        "code": 3,
+        "at": 6
+      }
     },
     {
       "id": "C1613",

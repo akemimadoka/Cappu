@@ -524,6 +524,13 @@ fn bind_types(source: &mut types::Program, aggregates: bool) -> result::Result<D
     if !aggregates && types::extended(&*source) {
         return result::err::<Data, Failure>(Failure { code: 10, byte_offset: 0 });
     }
+    // Declaration layouts do not prove active-member or union initialization facts.
+    let mut declaration = 0usize;
+    while declaration < types::declaration_count(&*source) {
+        let entry = types::declaration(&*source, declaration);
+        if entry.kind == 3 { return result::err::<Data, Failure>(Failure { code: 10, byte_offset: entry.name.start }); }
+        declaration = declaration + 1;
+    }
     let mut b = Binder {
         program: Data {
             expressions: vec_new::<parser::Expression>(), signatures: vec_new::<Signature>(),

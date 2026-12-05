@@ -115,7 +115,7 @@ def validate(data, source, expected):
         require(ty["alignment"] in {1, 4, 8} and ty["size"] % ty["alignment"] == 0, "invalid size/alignment")
         span(ty["fields"], fs)
         span(ty["projections"], ps)
-        require(ty["kind"] in ({0} if i < 7 else {1, 2}), "wrong primitive/aggregate kind")
+        require(ty["kind"] in ({0} if i < 7 else {1, 2, 3}), "wrong primitive/aggregate kind")
         if i < 7:
             size, alignment = [(0, 1), (4, 4), (1, 1), (1, 1), (4, 4), (8, 8), (0, 1)][i]
             require(ty["size"] == size and ty["alignment"] == alignment and ty["copyable"] is True
@@ -157,8 +157,8 @@ def validate(data, source, expected):
         if decl["kind"] == 2:
             require(identities.count(identity) == 1, "nominal identity is shared by declarations")
         else:
-            shape = tuple((token(f["name"]), f["type_id"], f["embedded"])
-                          for f in span(decl["fields"], fs))
+            shape = (decl["kind"], tuple((token(f["name"]), f["type_id"], f["embedded"])
+                          for f in span(decl["fields"], fs)))
             require(shape not in shapes or shapes[shape] == identity, "same shape has distinct canonical identities")
             require(identity not in structural_ids or structural_ids[identity] == shape, "different shapes share a canonical identity")
             shapes[shape] = identity
@@ -186,7 +186,7 @@ def validate(data, source, expected):
 
     for i, schema in enumerate(expected["types"]):
         decl = tables["declarations"][i]
-        require(decl["kind"] == (1 if schema["kind"] == "struct" else 2), "wrong declaration kind")
+        require(decl["kind"] == {"struct": 1, "class": 2, "union": 3}[schema["kind"]], "wrong declaration kind")
         ty = ts[ids[schema["name"]]]
         require(ty["kind"] == decl["kind"] and ty["size"] == schema["size"] and ty["alignment"] == schema["alignment"]
                 and ty["copyable"] is schema["copyable"], "type/layout metadata differs")
@@ -196,7 +196,7 @@ def validate(data, source, expected):
             offset = {"None": True} if e["offset"] is None else {"Some": e["offset"]}
             require(token(f["name"]) == e["name"] and f["type_id"] == ids[e["type"]]
                     and protocol.exact(f["offset"], offset) and f["embedded"] is e["embedded"]
-                    and f["visibility"] == e.get("visibility", 1 if schema["kind"] == "struct" else 2), "field layout/type differs")
+                    and f["visibility"] == e.get("visibility", 2 if schema["kind"] == "class" else 1), "field layout/type differs")
         wanted = projected(schema)
         actual = {}
         for projection in span(ty["projections"], ps):
@@ -286,7 +286,7 @@ def layout_probe(expected):
         for field in schema["fields"]:
             if field["offset"] is not None and field["type"] not in primitives:
                 emit(schemas[field["type"]])
-        lines.append("typedef struct {")
+        lines.append("typedef " + ("union" if schema["kind"] == "union" else "struct") + " {")
         for field in schema["fields"]:
             if field["offset"] is not None:
                 c_type = primitives.get(field["type"], "layout_" + field["type"])
@@ -303,13 +303,13 @@ def layout_probe(expected):
     return "\n".join(lines) + "\nint main(void){return 0;}\n"
 
 
-def accept(recorder, compiler, cc, result):
+def accept(recorder, compiler, cc, result, *, cases=None, directory="types"):
     if struct.calcsize("P") != 8:
         from verify import Failure
         raise Failure("unsupported_target", "aggregate layout acceptance requires a 64-bit host", incomplete=True)
     result.update(status="incomplete", scope="declarations-and-layout-only", function_bodies_checked=False,
                   aggregate_codegen_verified=False, cases=[])
-    root = recorder.directory / "types"
+    root = recorder.directory / directory
     root.mkdir()
     isolated = root / "standalone"
     isolated.mkdir()
@@ -329,7 +329,7 @@ def accept(recorder, compiler, cc, result):
         result["queries"].append({"bits": bits, "binary": copied.relative_to(recorder.directory).as_posix(),
                                   "binary_sha256": digest(copied), "c": binary.with_suffix(".c").relative_to(recorder.directory).as_posix(),
                                   "c_sha256": digest(binary.with_suffix(".c"))})
-    for case in fixtures():
+    for case in fixtures() if cases is None else cases:
         folder = root / case["id"]
         folder.mkdir()
         source = folder / "input.cappu"
