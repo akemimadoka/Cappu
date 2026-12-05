@@ -96,3 +96,4 @@ pub fn union_path_at(p:&Moves,i:usize) -> usize{return states::path_at(&p.data,i
 pub fn presence_at(p:&Moves,b:usize,cell:usize) -> u8{return states::presence_at(&p.data,b,cell);}
 pub fn selection_at(p:&Moves,b:usize,union_id:usize) -> u8{return states::selection_at(&p.data,b,union_id);}
 pub fn member_possible(p:&Moves,b:usize,union_id:usize,member:usize) -> bool{return states::member_at(&p.data,b,union_id,member);}
+pub fn conditional_output(p:&Moves,i:usize) -> bool{return input::conditional_output(&p.contracts,i);}
