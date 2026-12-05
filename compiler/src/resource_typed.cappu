@@ -623,18 +623,7 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
     }
     return result::ok::<Data, Failure>(c.data);
 }
-// Contracts still reject union until conditional resource routes are checked.
-// BodyTypes itself proves ordinary types only; path state is a separate pass.
-// Iterate declarations: the primitive sentinel at ID 6 also has kind=3.
-pub fn unsupported_declaration(model: &bind::Types) -> Option<Diagnostic> {
-    let mut i = 0usize;
-    while i < bind::declaration_count(model) {
-        let d = bind::declaration_syntax(model, i);
-        if d.kind == 3 { return Some(Diagnostic { phase: 5, code: 10, position: bind::position(model, d.name.start) }); }
-        i = i + 1;
-    }
-    return None;
-}
+// Ordinary types only; member/initialization facts are checked separately.
 pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
     match check_data(&model, bits) {
         Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },

@@ -81,3 +81,14 @@ pub fn discharged_count(p:&Moves) -> usize{return input::consumed_count(&p.contr
 pub fn place_depth(p:&Moves,i:usize) -> usize{return input::place_depth(&p.contracts,i);}
 pub fn place_step(p:&Moves,i:usize,step:usize) -> Option<usize>{return input::place_step(&p.contracts,i,step);}
 pub fn same_place(p:&Moves,a:usize,b:usize) -> bool{return input::same_place(&p.contracts,a,b);}
+// These paths belong to member-state analysis, separate from contract/flow
+// leaf paths. The retained Contracts binds all views to the same Prepared.
+pub fn member_root_count(p:&Moves) -> usize{return states::root_count(&p.data);}
+pub fn member_root(p:&Moves,i:usize) -> states::Root{return states::root_info(&p.data,i);}
+pub fn union_count(p:&Moves) -> usize{return states::union_count(&p.data);}
+pub fn union_info(p:&Moves,i:usize) -> states::Union{return states::union_info(&p.data,i);}
+pub fn union_path_count(p:&Moves) -> usize{return states::path_count(&p.data);}
+pub fn union_path_at(p:&Moves,i:usize) -> usize{return states::path_at(&p.data,i);}
+pub fn presence_at(p:&Moves,b:usize,cell:usize) -> u8{return states::presence_at(&p.data,b,cell);}
+pub fn selection_at(p:&Moves,b:usize,union_id:usize) -> u8{return states::selection_at(&p.data,b,union_id);}
+pub fn member_possible(p:&Moves,b:usize,union_id:usize,member:usize) -> bool{return states::member_at(&p.data,b,union_id,member);}
