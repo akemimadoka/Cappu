@@ -57,6 +57,10 @@ fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usi
                 // No custom drop is supported by this model: discardable
                 // subgraphs have no outstanding linear leaf. Prune before DFS.
                 if !ty.discardable {
+                    // Bare linear inputs need public conditional routes.
+                    // F0 also defers conditional output origins (Stage 0 can
+                    // accept a fresh union result). Locals skip this collector.
+                    if t.type_id>=7 && ty.kind==3 { return fail(b,10,at); }
                     if ty.capabilities.count != 0 {
                         if vec_len(&b.data.leaves) - first >= 256 { return fail(b,10,at); }
                         let start = vec_len(&b.data.paths); let mut depth = 0usize;
@@ -276,10 +280,6 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
     return result::ok::<Data,Failure>(b.data);
 }
 pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
-    // Do not flatten mutually exclusive union members into simultaneous leaves.
-    match typed::unsupported_declaration(&p) {
-        Some(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},None=>{},
-    }
     match build(&p) {
         Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
         Ok(data)=>{match typed::check(p,bits) {

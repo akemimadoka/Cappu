@@ -72,7 +72,7 @@ def expected_guard(case):
         return dict(phase=e['phase'], code=e['code'], at=e['byte_offset']) if e else dict(phase=0, code=0, at=0)
     error = diagnostic(case['checked_error'])
     return protocol.returned(dict(signature=diagnostic(case['signature_error']), body=diagnostic(case['expected'].get('error')),
-                                  contract=copy.deepcopy(error), checked=copy.deepcopy(error)))
+                                  contract=diagnostic(case['expected'].get('error')), checked=copy.deepcopy(error)))
 
 
 def accept(recorder, compiler, cc, result):
