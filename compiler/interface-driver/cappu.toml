@@ -1,0 +1,8 @@
+[package]
+name = "cappu-interface-driver"
+
+[modules]
+main = "src/main.cappu"
+
+[dependencies]
+compiler = "../cappu.toml"
