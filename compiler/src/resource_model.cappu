@@ -7,7 +7,8 @@ import root::bind as common;
 import std::result as result;
 
 // Complete storage type identities, not body/flow checks or an executable IR.
-// IDs 0..5 are primitives; 6 is reserved, and aggregate IDs start at 7.
+// IDs 0..5 are primitives; 6 is reserved (kind=3), aggregates start at 7.
+// Aggregate kinds follow declarations: struct=1, class=2, union=3.
 // Capabilities qualify an existing base; consumed flags remain in signatures.
 pub struct Type {
     kind: u8, declaration: usize, base: usize, fields: parser::Range,
@@ -178,7 +179,7 @@ fn add_projection(b: &mut Builder, p: &bound::Bound, start: usize, name: lex::To
 }
 
 fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
-    let d = bound::declaration(p, index); let mut copyable = d.kind == 1;
+    let d = bound::declaration(p, index); let mut copyable = d.kind != 2;
     let mut discardable = true; let mut j = 0usize;
     while j < d.fields.count {
         let at = d.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
@@ -187,19 +188,19 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
         }
         let child = vec_get_copy(&b.data.types, field.type_id);
         if field.embedded {
-            if child.kind == 2 { return fail(b, 10, field.name.start); }
+            if d.kind == 3 || child.kind == 2 || child.kind == 3 { return fail(b, 10, field.name.start); }
             if child.kind != 1 { return fail(b, 4, field.name.start); }
         }
-        if d.kind == 1 && field.visibility != 0 { return fail(b, 4, field.name.start); }
-        if d.kind == 1 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
+        if d.kind != 2 && field.visibility != 0 { return fail(b, 4, field.name.start); }
+        if d.kind != 2 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
         copyable = copyable && child.copyable; discardable = discardable && child.discardable;
         vec_set_copy(&mut b.data.fields, at, field); j = j + 1;
     }
-    if d.kind == 1 {
+    if d.kind != 2 {
         let mut candidate = 7usize;
         while candidate < vec_len(&b.data.types) {
             let previous = vec_get_copy(&b.data.types, candidate);
-            if previous.kind == 1 && same_shape(&*b, p, previous.fields, d.fields) {
+            if previous.kind == d.kind && same_shape(&*b, p, previous.fields, d.fields) {
                 vec_set_copy(&mut b.data.declarations, index, candidate); return true;
             }
             candidate = candidate + 1;

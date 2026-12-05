@@ -152,7 +152,8 @@ fn bind_constructor(b:&mut Binder, source:&resource::Signatures, index:usize, e:
     while i<resource::declaration_count(source){if equal(source,resource::declaration(source,i).name,token){declaration=i;}i=i+1;}
     if declaration==resource::declaration_count(source){return fail(b,3,token.start);}
     let d=resource::declaration(source,declaration);
-    if d.fields.count!=e.arguments.count{return fail(b,13,token.start);}
+    if d.kind==3 {if e.arguments.count!=1{return fail(b,13,token.start);}}
+    else if d.fields.count!=e.arguments.count{return fail(b,13,token.start);}
     let start=vec_len(&b.program.initializers);i=0;
     while i<e.arguments.count {
         let init=resource::initializer(source,e.arguments.start+i);let mut found=resource::field_count(source);let mut j=0usize;

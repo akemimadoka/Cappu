@@ -275,6 +275,10 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
     return result::ok::<Data,Failure>(b.data);
 }
 pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
+    // Do not flatten mutually exclusive union members into simultaneous leaves.
+    match typed::unsupported_declaration(&p) {
+        Some(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},None=>{},
+    }
     match build(&p) {
         Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
         Ok(data)=>{match typed::check(p,bits) {
