@@ -213,13 +213,13 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     }
     return true;
 }
-pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> {
+fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
-            if parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
+            if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
                 phase: 2, code: 10, position: text::position(&source, parser::ownership_info(&ast, 0).ensures.start)
             }); }
             let mut ast = ast;
@@ -239,6 +239,10 @@ pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> {
         },
     }
 }
+pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false); }
+// Preserve public clauses for resource_contracts. Signatures still proves only
+// declaration/type names; the returned owner is neither contract- nor body-checked.
+pub fn parse_contract_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, true); }
 pub fn use_count(p: &Signatures) -> usize { return vec_len(&p.data.uses); }
 pub fn type_use(p: &Signatures, i: usize) -> TypeUse { return vec_get_copy(&p.data.uses, i); }
 pub fn capability_count(p: &Signatures) -> usize { return vec_len(&p.data.capabilities); }
@@ -273,3 +277,9 @@ pub fn expression_at(p: &Signatures, i: usize) -> parser::Expression {
 }
 pub fn reserved_identifier(p: &Signatures, t: lex::Token) -> bool { return types::reserved_identifier(&p.source, t); }
 pub fn block_count(p: &Signatures) -> usize { return parser::block_count(&p.ast); }
+pub fn ownership_count(p: &Signatures) -> usize { return parser::ownership_count(&p.ast); }
+pub fn ownership(p: &Signatures, i: usize) -> parser::Ownership { return parser::ownership_info(&p.ast, i); }
+pub fn ownership_clause(p: &Signatures, i: usize) -> parser::OwnershipClause { return parser::ownership_clause(&p.ast, i); }
+pub fn ownership_path(p: &Signatures, i: usize) -> parser::OwnershipPath { return parser::ownership_path_info(&p.ast, i); }
+pub fn ownership_step(p: &Signatures, i: usize) -> lex::Token { return parser::ownership_step(&p.ast, i); }
+pub fn ownership_capability(p: &Signatures, i: usize) -> parser::Capability { return parser::ownership_capability(&p.ast, i); }
