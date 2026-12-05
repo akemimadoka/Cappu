@@ -299,6 +299,12 @@ def _run_interface(ctx):
     ctx.report["f0_interface"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
 
 
+def _run_multifile_build(ctx):
+    module = importlib.import_module("compiler.verify_multifile_build")
+    ctx.report["f0_multifile_build_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_multifile_build"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -437,6 +443,14 @@ GATES = (
         lanes=("c",),
         tools=("cc",),
         description="F0 Cappu A5.2 J1 v1 interface artifact reader, emitter, and provenance verification",
+    ),
+    Gate(
+        name="f0-multifile-build",
+        run=_run_multifile_build,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.3 multi-file build driver, C11 compilation, and J2 artifact preservation",
     ),
     _command_gate(
         "coq-projection",
