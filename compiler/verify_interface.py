@@ -17,7 +17,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "interface-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "interfaces" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1050, 1075)}
+REQUIRED = {f"C{i}" for i in range(1300, 1329)}
 ENVELOPE_KEYS = frozenset({
     "status",
     "value",
@@ -150,8 +150,8 @@ def fixtures():
     if len(set(ids)) != len(ids) or not REQUIRED <= set(ids):
         raise LexerFailure("manifest_error", "missing or repeated interface fixture cases")
     for c in cases:
-        if not re.fullmatch(r"C10[5-9][0-9]", c["id"]):
-            raise LexerFailure("manifest_error", f"interface case ID outside C1050-C1099: {c['id']}")
+        if not re.fullmatch(r"C13[0-4][0-9]", c["id"]):
+            raise LexerFailure("manifest_error", f"interface case ID outside C1300-C1349: {c['id']}")
     other_ids = set()
     for _, other_path in all_manifests().items():
         if other_path.resolve() == FIXTURES.resolve():
@@ -208,6 +208,7 @@ def build_bundle(mode, context, *, source=None, cappui=None, check=None):
     if mode == "emit":
         add_single("SOURCE", source)
     else:
+        add_single("EXPECT_SOURCE_SHA", context["source_sha256"])
         add_single("INTERFACE", cappui)
         if check is None:
             buf.extend(b"CHECK_RECORD 0 0\n\n")
@@ -413,13 +414,51 @@ def accept(recorder, binary, cc):
             raise LexerFailure("outcome_mismatch", f"{cid}: F0 interpreter and native backends differ")
         payload = check_case_output(case, native, nat_bytes)
 
+        # Independent Stage 0 `cappu check` differential oracle on EMIT fixtures
+        if case["mode"] == "emit" and "stage0_exit" in case:
+            s0_dir = case_dir / "stage0-check"
+            s0_dir.mkdir()
+            src_text = case["source"]
+            (s0_dir / "target.cappu").write_text(src_text, encoding="utf-8", newline="\n")
+            (s0_dir / "main.cappu").write_text(
+                "import root::target as t;\nfn main() {}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            s0_target = s0_dir / "cappu.toml"
+            if "import dep_a::core as a;" in src_text:
+                (s0_dir / "dep_a").mkdir()
+                (s0_dir / "dep_a" / "core.cappu").write_text("pub fn stub() {}\n", encoding="utf-8", newline="\n")
+                (s0_dir / "dep_a" / "cappu.toml").write_text(
+                    "[modules]\ncore = \"core.cappu\"\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                s0_target.write_text(
+                    "[modules]\nmain = \"main.cappu\"\ntarget = \"target.cappu\"\n[dependencies]\ndep_a = \"dep_a/cappu.toml\"\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+            else:
+                s0_target.write_text(
+                    "[modules]\nmain = \"main.cappu\"\ntarget = \"target.cappu\"\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+            recorder.run(
+                [binary, "check", s0_target],
+                expected=case["stage0_exit"],
+                kind="decision_mismatch",
+            )
+
         roundtrip_ok = None
         if case["mode"] == "emit" and expected["status"] == "ok":
             emitted_by_id[cid] = payload
+            rt_ctx = {**case["context"], "source_sha256": payload["source_sha256"]}
             # Independent round-trip: feed F0-emitted .cappui and .cappui.check into MODE CHECK
             rt_bundle = build_bundle(
                 "check",
-                case["context"],
+                rt_ctx,
                 cappui=payload["cappui"],
                 check=payload["check"],
             )
@@ -444,7 +483,7 @@ def accept(recorder, binary, cc):
             rt_case = {
                 "id": f"{cid}-roundtrip",
                 "mode": "check",
-                "context": case["context"],
+                "context": rt_ctx,
                 "expected": expected,
             }
             check_case_output(rt_case, rt_nat, rt_nat_out.read_bytes())
@@ -463,6 +502,30 @@ def accept(recorder, binary, cc):
             peer_payload = emitted_by_id[diff_src_peer]
             if payload["source_sha256"] == peer_payload["source_sha256"]:
                 raise LexerFailure("outcome_mismatch", f"{cid}: source_sha256 did not change from {diff_src_peer}")
+            # Stale .cappui.check from peer must be REJECTED against this module's new source_sha256!
+            stale_ctx = {**case["context"], "source_sha256": payload["source_sha256"]}
+            stale_bundle = build_bundle(
+                "check",
+                stale_ctx,
+                cappui=peer_payload["cappui"],
+                check=peer_payload["check"],
+            )
+            stale_in = case_dir / "stale-check-bundle.txt"
+            stale_in.write_bytes(stale_bundle)
+            stale_out = case_dir / "stale-check.json"
+            stale_nat = _parse_driver_stdout(recorder.run(
+                [copied, "--input", stale_in, "--output", stale_out, "--fuel", "20000000"],
+                expected=1,
+                kind="execution_failure",
+                cwd=standalone,
+                env={**os.environ, "PATH": ""},
+            ), f"{cid}:stale-check")
+            stale_case = {
+                "id": f"{cid}-stale-check",
+                "mode": "check",
+                "expected": {"status": "error", "category": "provenance_mismatch", "code": "E1013"},
+            }
+            check_case_output(stale_case, stale_nat, stale_out.read_bytes())
 
         records.append({
             "id": cid,
@@ -475,17 +538,18 @@ def accept(recorder, binary, cc):
         })
 
     # Controls: corrupt bundle header, UTF-8 BOM in .cappui, CRLF in .cappui.
-    c1050 = next(c for c in fixtures() if c["id"] == "C1050")
-    valid_cappui_b = c1050["expected"]["cappui"].encode("utf-8")
+    c1300 = next(c for c in fixtures() if c["id"] == "C1300")
+    valid_cappui_b = c1300["expected"]["cappui"].encode("utf-8")
+    ctrl_ctx = {**c1300["context"], "source_sha256": c1300["expected"]["source_sha256"]}
     controls = [
         ("corrupt-bundle-control", b"CAPPU-INTERFACE-BUNDLE 99\nEND\n"),
         (
             "bom-cappui-control",
-            build_bundle("check", c1050["context"], cappui=b"\xef\xbb\xbf" + valid_cappui_b, check=None),
+            build_bundle("check", ctrl_ctx, cappui=b"\xef\xbb\xbf" + valid_cappui_b, check=None),
         ),
         (
             "crlf-cappui-control",
-            build_bundle("check", c1050["context"], cappui=valid_cappui_b.replace(b"\n", b"\r\n"), check=None),
+            build_bundle("check", ctrl_ctx, cappui=valid_cappui_b.replace(b"\n", b"\r\n"), check=None),
         ),
     ]
     for label, ctrl_bytes in controls:
