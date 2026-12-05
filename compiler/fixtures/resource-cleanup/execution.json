@@ -1,0 +1,358 @@
+{
+  "schema": 1,
+  "component": "resource-cleanup",
+  "implementation_status": "planned",
+  "cases": [
+    {
+      "id": "C900",
+      "name": "conditional-move-taken-skips-moved-field",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=1;if c==1{sink(p.a);}observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        1,
+        7,
+        2
+      ]
+    },
+    {
+      "id": "C901",
+      "name": "conditional-move-skipped-cleans-both-fields",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=0;if c==1{sink(p.a);}observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        7,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "C902",
+      "name": "each-branch-moves-a-different-field",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=0;if c==1{sink(p.a);}else{sink(p.b);}observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        2,
+        7,
+        1
+      ]
+    },
+    {
+      "id": "C903",
+      "name": "reassignment-after-partial-move-cleans-remainder",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let mut p=pair(1,2);sink(p.a);p=pair(3,4);observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        1,
+        2,
+        7,
+        4,
+        3
+      ]
+    },
+    {
+      "id": "C904",
+      "name": "loop-iteration-local-partial-move",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let mut i=0usize;while i<3{let p=pair(i,10+i);if i==1{sink(p.b);}i=i+1;}observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        10,
+        0,
+        11,
+        1,
+        12,
+        2,
+        7
+      ]
+    },
+    {
+      "id": "C905",
+      "name": "nested-members-clean-in-reverse-declaration-order",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}struct Outer{x:Note,inner:Pair} fn main(){let o=Outer{x:note(1),inner:pair(2,3)};observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        7,
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "C906",
+      "name": "nested-partial-move-keeps-sibling-order",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}struct Outer{x:Note,inner:Pair} fn main(){let o=Outer{x:note(1),inner:pair(2,3)};sink(o.inner.a);observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        2,
+        7,
+        3,
+        1
+      ]
+    },
+    {
+      "id": "C907",
+      "name": "early-return-of-a-field-cleans-the-rest-first",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn pick(c:usize)->Note{let p=pair(1,2);if c==1{return p.a;}observe(5);return p.b;} fn main(){let r=pick(1);observe(7);let s=pick(0);observe(8);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        2,
+        7,
+        5,
+        1,
+        8,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "C908",
+      "name": "short-circuit-skips-the-move",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn take(n:Note)->bool{return true;} fn main(){let p=pair(1,2);let c=0;if c==1&&take(p.a){observe(6);}observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        7,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "C909",
+      "name": "short-circuit-evaluates-the-move",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn take(n:Note)->bool{return true;} fn main(){let p=pair(1,2);let c=1;if c==1&&take(p.a){observe(6);}observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [
+        1,
+        6,
+        7,
+        2
+      ]
+    },
+    {
+      "id": "C910",
+      "name": "resource-field-discharged-before-cleanup",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Mixed{n:Note,t:Ticket +Live} fn main(){let m=Mixed{n:note(1),t:issue()};release(m.t);observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe",
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      },
+      "events": [
+        7,
+        1
+      ]
+    },
+    {
+      "id": "C911",
+      "name": "trap-after-conditional-move-runs-no-cleanup",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=1;if c==1{sink(p.a);}observe(7);let n:i32=2147483647;n+1;}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 330
+      },
+      "events": [
+        1,
+        7
+      ]
+    },
+    {
+      "id": "C912",
+      "name": "trap-in-destructor-stops-remaining-cleanup",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}class Bomb{pub d:usize,drop(&mut self){observe(9);let x=10/self.d;observe(x);}} fn main(){let a=note(1);let b=Bomb{d:0};observe(7);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 301
+      },
+      "events": [
+        7,
+        9
+      ]
+    },
+    {
+      "id": "C913",
+      "name": "destructor-owner-field-cannot-be-moved",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}class Holder{pub n:Note,drop(&mut self){observe(9);}} fn main(){let h=Holder{n:note(1)};sink(h.n);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3012"
+      },
+      "events": []
+    },
+    {
+      "id": "C914",
+      "name": "field-use-after-conditional-move",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=1;if c==1{sink(p.a);}sink(p.a);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      },
+      "events": []
+    },
+    {
+      "id": "C915",
+      "name": "branches-disagree-on-resource-field-discharge",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Two{l:Ticket +Live,r:Ticket +Live} fn main(){let t=Two{l:issue(),r:issue()};let c=1;if c==1{release(t.l);}release(t.r);}",
+      "target_bits": 64,
+      "bindings": {
+        "observe": "observe",
+        "issue": "issue",
+        "release": "consume"
+      },
+      "expected": {
+        "status": "rejected",
+        "code": "E3003"
+      },
+      "events": []
+    }
+  ]
+}
