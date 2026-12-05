@@ -13,12 +13,27 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "module-graph-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "module-graph" / "cases.json"
 REQUIRED = {f"C{i}" for i in range(1000, 1025)}
 MAX_DEP_DEPTH = 128
+OUTCOME_KEYS = frozenset({
+    "stage",
+    "ok",
+    "code",
+    "reason",
+    "line",
+    "column",
+    "packages",
+    "modules",
+    "imports",
+})
+OK_PAYLOAD_KEYS = ("status", "packages", "modules", "order", "imports")
+ERR_PAYLOAD_KEYS = ("status", "code", "reason", "subject", "line", "column")
+STAGE0_OK_RE = re.compile(r"^checked \d+ functions? in (\d+) modules$", re.MULTILINE)
+STAGE0_DIAG_RE = re.compile(r"^(.+):(\d+):(\d+): error\[(E[0-9]{4})\]: ", re.MULTILINE)
 
 
 def digest(path):
@@ -29,15 +44,92 @@ def digest_bytes(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _strict_int(value):
+    return type(value) is int
+
+
+def _parse_strict_json(raw_bytes, context):
+    if raw_bytes.startswith(b"\xef\xbb\xbf"):
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output contains UTF-8 BOM")
+    if not raw_bytes.endswith(b"\n") or raw_bytes.endswith(b"\r\n") or raw_bytes.endswith(b"\n\n"):
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output must end with a single LF")
+    try:
+        text = raw_bytes[:-1].decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output is not valid UTF-8: {error}") from error
+
+    def no_duplicate_keys(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise LexerFailure("outcome_mismatch", f"{context}: duplicate JSON key {k!r}")
+            obj[k] = v
+        return obj
+
+    try:
+        parsed = json.loads(text, object_pairs_hook=no_duplicate_keys)
+    except ValueError as error:
+        raise LexerFailure("outcome_mismatch", f"{context}: malformed JSON output: {error}") from error
+    if not isinstance(parsed, dict):
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output root must be an object")
+    canonical = json.dumps(parsed, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n"
+    if raw_bytes != canonical:
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output is not canonical compact JSON")
+    return parsed
+
+
+def _check_driver_outcome(f0_outcome, context):
+    if (
+        not isinstance(f0_outcome, dict)
+        or f0_outcome.get("status") != "returned"
+        or f0_outcome.get("issued") != []
+        or f0_outcome.get("consumed") != []
+        or f0_outcome.get("capabilities_consumed") != []
+        or not _strict_int(f0_outcome.get("choices_used"))
+        or f0_outcome.get("choices_used") != 0
+    ):
+        raise LexerFailure("outcome_mismatch", f"{context}: unexpected driver envelope: {f0_outcome!r}")
+    val = f0_outcome.get("value")
+    if not isinstance(val, dict) or set(val.keys()) != OUTCOME_KEYS:
+        raise LexerFailure("outcome_mismatch", f"{context}: unexpected DriverOutcome keys: {val!r}")
+    if type(val["ok"]) is not bool:
+        raise LexerFailure("outcome_mismatch", f"{context}: DriverOutcome.ok must be bool")
+    for field in ("stage", "code", "reason", "line", "column", "packages", "modules", "imports"):
+        if not _strict_int(val[field]) or val[field] < 0:
+            raise LexerFailure("outcome_mismatch", f"{context}: DriverOutcome.{field} must be non-negative int")
+    if val["stage"] != 0:
+        raise LexerFailure("outcome_mismatch", f"{context}: DriverOutcome.stage != 0: {val!r}")
+    return val
+
+
 def fixtures():
     data = json.loads(FIXTURES.read_text(encoding="utf-8"))
+    if (
+        not isinstance(data, dict)
+        or data.get("schema") != 1
+        or data.get("component") != "module-graph"
+        or data.get("status") != "active"
+        or not isinstance(data.get("cases"), list)
+    ):
+        raise LexerFailure("manifest_error", "module-graph gate requires an active schema-1 manifest")
     cases = data["cases"]
     ids = [c["id"] for c in cases]
-    if data["schema"] != 1 or len(set(ids)) != len(ids) or not REQUIRED <= set(ids):
+    if len(set(ids)) != len(ids) or not REQUIRED <= set(ids):
         raise LexerFailure("manifest_error", "missing or repeated module-graph fixture cases")
     for c in cases:
         if not re.fullmatch(r"C10[0-4][0-9]", c["id"]):
             raise LexerFailure("manifest_error", f"module-graph case ID outside C1000-C1049: {c['id']}")
+    other_ids = set()
+    for _, other_path in all_manifests().items():
+        if other_path.resolve() == FIXTURES.resolve():
+            continue
+        other_data = json.loads(other_path.read_text(encoding="utf-8"))
+        for other_case in other_data.get("cases", []):
+            if isinstance(other_case, dict) and isinstance(other_case.get("id"), str):
+                other_ids.add(other_case["id"])
+    overlap = set(ids) & other_ids
+    if overlap:
+        raise LexerFailure("manifest_error", f"module-graph case IDs collide with other fixtures: {sorted(overlap)}")
     return cases
 
 
@@ -238,23 +330,90 @@ def materialize_case(base_dir, case):
     return base_dir / case["manifest"]
 
 
-def check_case_output(case, stage0_stderr, f0_outcome, f0_json_bytes):
+def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
+    cid = case["id"]
     expected = case["expected"]
-    payload = json.loads(f0_json_bytes.decode("utf-8"))
-    val = f0_outcome["value"]
+    payload = _parse_strict_json(f0_json_bytes, cid)
+    val = _check_driver_outcome(f0_outcome, cid)
     if expected["status"] == "ok":
-        if not val["ok"] or val["code"] != 0 or payload != expected:
-            raise LexerFailure("outcome_mismatch", f"{case['id']}: expected {expected}, observed {payload}")
+        if tuple(payload.keys()) != OK_PAYLOAD_KEYS:
+            raise LexerFailure("outcome_mismatch", f"{cid}: unexpected ok payload keys {list(payload.keys())}")
+        if (
+            not val["ok"]
+            or val["code"] != 0
+            or val["reason"] != 0
+            or val["line"] != 0
+            or val["column"] != 0
+            or val["packages"] != len(expected["packages"])
+            or val["modules"] != len(expected["modules"])
+            or val["imports"] != len(expected["imports"])
+            or payload != expected
+        ):
+            raise LexerFailure("outcome_mismatch", f"{cid}: expected {expected}, observed outcome={val} payload={payload}")
         if b"$p" in f0_json_bytes:
-            raise LexerFailure("outcome_mismatch", f"{case['id']}: unstable $p prefix leaked into canonical output")
+            raise LexerFailure("outcome_mismatch", f"{cid}: unstable $p prefix leaked into canonical output")
+        m = STAGE0_OK_RE.search(stage0_out)
+        if m is None or int(m.group(1)) != len(expected["modules"]):
+            raise LexerFailure("decision_mismatch", f"{cid}: Stage 0 module count mismatch: {stage0_out!r}")
     else:
         exp_code = expected["code"]
-        if val["ok"] or payload.get("status") != "error" or payload.get("code") != exp_code:
-            raise LexerFailure("outcome_mismatch", f"{case['id']}: expected error {exp_code}, observed {payload}")
-        if exp_code not in stage0_stderr:
-            raise LexerFailure("decision_mismatch", f"{case['id']}: Stage 0 diagnostic lacks {exp_code}: {stage0_stderr!r}")
-        if "line" in expected and payload.get("line") != expected["line"]:
-            raise LexerFailure("outcome_mismatch", f"{case['id']}: expected line {expected['line']}, observed {payload.get('line')}")
+        if tuple(payload.keys()) != ERR_PAYLOAD_KEYS:
+            raise LexerFailure("outcome_mismatch", f"{cid}: unexpected error payload keys {list(payload.keys())}")
+        if (
+            val["ok"]
+            or val["packages"] != 0
+            or val["modules"] != 0
+            or val["imports"] != 0
+            or f"E{val['code']:04d}" != exp_code
+            or payload["status"] != "error"
+            or payload["code"] != exp_code
+            or not _strict_int(payload["reason"])
+            or payload["reason"] <= 0
+            or payload["reason"] != val["reason"]
+            or not isinstance(payload["subject"], str)
+            or not _strict_int(payload["line"])
+            or payload["line"] != val["line"]
+            or not _strict_int(payload["column"])
+            or payload["column"] != val["column"]
+        ):
+            raise LexerFailure("outcome_mismatch", f"{cid}: expected error {exp_code}, observed outcome={val} payload={payload}")
+        diags = STAGE0_DIAG_RE.findall(stage0_out)
+        matched = [d for d in diags if d[3] == exp_code]
+        if not matched:
+            raise LexerFailure("decision_mismatch", f"{cid}: Stage 0 diagnostic lacks error[{exp_code}]: {stage0_out!r}")
+        if "line" in expected and payload["line"] != expected["line"]:
+            raise LexerFailure("outcome_mismatch", f"{cid}: expected line {expected['line']}, observed {payload['line']}")
+        if "subject" in expected and payload["subject"] != expected["subject"]:
+            raise LexerFailure("outcome_mismatch", f"{cid}: expected subject {expected['subject']!r}, observed {payload['subject']!r}")
+        if "stage0_file" in expected:
+            exp_file = expected["stage0_file"]
+            exp_line = expected["line"]
+            if not any(Path(d[0]).name == exp_file and int(d[1]) == exp_line for d in matched):
+                raise LexerFailure(
+                    "decision_mismatch",
+                    f"{cid}: Stage 0 diagnostic location mismatch for {exp_file}:{exp_line}: {matched!r}",
+                )
+
+
+def _check_error_control(label, outcome, raw_bytes, exp_code):
+    val = _check_driver_outcome(outcome, label)
+    payload = _parse_strict_json(raw_bytes, label)
+    if (
+        tuple(payload.keys()) != ERR_PAYLOAD_KEYS
+        or val["ok"]
+        or val["packages"] != 0
+        or val["modules"] != 0
+        or val["imports"] != 0
+        or f"E{val['code']:04d}" != exp_code
+        or payload["status"] != "error"
+        or payload["code"] != exp_code
+        or not _strict_int(payload["reason"])
+        or payload["reason"] <= 0
+        or payload["reason"] != val["reason"]
+        or payload["line"] != val["line"]
+        or payload["column"] != val["column"]
+    ):
+        raise LexerFailure("outcome_mismatch", f"{label}: expected {exp_code}, observed outcome={val} payload={payload}")
 
 
 def accept(recorder, binary, cc):
@@ -285,10 +444,6 @@ def accept(recorder, binary, cc):
             expected=exp_exit,
             kind="decision_mismatch",
         )
-        if exp_exit == 0:
-            n_mods = len(expected["modules"])
-            if f"in {n_mods} modules" not in s0_out:
-                raise LexerFailure("decision_mismatch", f"{case['id']}: Stage 0 module count mismatch: {s0_out!r}")
 
         # 2. Collect closed bundle and run F0 Cappu in BOTH interpreter and isolated native C11 binary
         bundle_bytes = collect_bundle(manifest_path, reverse_order=False)
@@ -324,14 +479,14 @@ def accept(recorder, binary, cc):
             rev_bundle_path = case_dir / "bundle-reversed.txt"
             rev_bundle_path.write_bytes(rev_bundle)
             rev_out_path = case_dir / "native-reversed.json"
-            recorder.run(
+            rev_native = json.loads(recorder.run(
                 [copied, "--input", rev_bundle_path, "--output", rev_out_path, "--fuel", "5000000"],
                 expected=0,
                 kind="execution_failure",
                 cwd=standalone,
                 env={**os.environ, "PATH": ""},
-            )
-            if rev_out_path.read_bytes() != native_json:
+            ))
+            if rev_native != native or rev_out_path.read_bytes() != native_json:
                 raise LexerFailure("outcome_mismatch", f"{case['id']}: canonical output depends on bundle/slot order")
             reordered_match = True
 
@@ -351,22 +506,28 @@ def accept(recorder, binary, cc):
             "bundle_order_invariant": reordered_match,
         })
 
-    # 5. Control: corrupt / truncated bundle must be rejected with E0001 (exit 1).
-    corrupt_dir = root / "corrupt-bundle-control"
-    corrupt_dir.mkdir()
-    corrupt_in = corrupt_dir / "corrupt.txt"
-    corrupt_in.write_bytes(b"CAPPU-PROJECT-BUNDLE 99\nEND\n")
-    corrupt_out = corrupt_dir / "out.json"
-    corrupt_res = json.loads(recorder.run(
-        [copied, "--input", corrupt_in, "--output", corrupt_out, "--fuel", "1000000"],
-        expected=1,
-        kind="execution_failure",
-        cwd=standalone,
-        env={**os.environ, "PATH": ""},
-    ))
-    corrupt_payload = json.loads(corrupt_out.read_text(encoding="utf-8"))
-    if corrupt_res["value"]["ok"] or corrupt_payload.get("code") != "E0001":
-        raise LexerFailure("outcome_mismatch", f"corrupt bundle control did not fail with E0001: {corrupt_payload}")
+    # 5. Controls: corrupt header & missing physical file identity metadata must be rejected with E0001 (exit 1).
+    controls = [
+        ("corrupt-bundle-control", b"CAPPU-PROJECT-BUNDLE 99\nEND\n"),
+        (
+            "bad-fid-metadata-control",
+            b"CAPPU-PROJECT-BUNDLE 1\nROOT 0\nPKG 0 0 - 29\n[modules]\nmain = \"main.cappu\"\n\nEND\n",
+        ),
+    ]
+    for label, payload_bytes in controls:
+        ctrl_dir = root / label
+        ctrl_dir.mkdir()
+        ctrl_in = ctrl_dir / "input.txt"
+        ctrl_in.write_bytes(payload_bytes)
+        ctrl_out = ctrl_dir / "out.json"
+        ctrl_res = json.loads(recorder.run(
+            [copied, "--input", ctrl_in, "--output", ctrl_out, "--fuel", "1000000"],
+            expected=1,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ))
+        _check_error_control(label, ctrl_res, ctrl_out.read_bytes(), "E0001")
 
     return {
         "status": "passed",
