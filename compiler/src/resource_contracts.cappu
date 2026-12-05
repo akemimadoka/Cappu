@@ -330,6 +330,7 @@ pub fn scope(p: &Contracts,i:usize) -> storage::Scope { return storage::scope(&p
 pub fn scope_statements(p: &Contracts,i:usize) -> parser::Range { return storage::scope_statements(&p.prepared,i); }
 pub fn link(p: &Contracts,i:usize) -> usize { return storage::link(&p.prepared,i); }
 pub fn statement(p: &Contracts,i:usize) -> parser::Statement { return storage::statement(&p.prepared,i); }
+pub fn statement_count(p: &Contracts) -> usize { return storage::statement_count(&p.prepared); }
 pub fn member_count(p: &Contracts) -> usize { return storage::member_count(&p.prepared); }
 pub fn member(p: &Contracts,i:usize) -> usize { return storage::member(&p.prepared,i); }
 pub fn boundary_count(p: &Contracts) -> usize { return storage::boundary_count(&p.prepared); }
