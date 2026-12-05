@@ -5,6 +5,7 @@ import std::result as result;
 pub struct Range { start: usize, count: usize }
 pub struct Parameter { name: lex::Token, type_name: lex::Token }
 pub struct Function { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize }
+// Declaration kinds: 1=struct, 2=class, 3=union. Parsing establishes no active-member facts.
 pub struct Aggregate { kind: u8, name: lex::Token, fields: Range }
 pub struct Field { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 }
 pub struct Initializer { name: lex::Token, value: usize }
@@ -904,6 +905,7 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
 fn aggregate_kind(source: &text::Source, token: lex::Token) -> u8 {
     if spelled(source, token, 115, 116, 114, 117, 99, 6) && text::byte_at(source, token.start + 5) == 116 { return 1; }
     if spelled(source, token, 99, 108, 97, 115, 115, 5) { return 2; }
+    if spelled(source, token, 117, 110, 105, 111, 110, 5) { return 3; }
     return 0;
 }
 

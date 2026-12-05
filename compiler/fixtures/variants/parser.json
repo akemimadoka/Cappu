@@ -1,0 +1,829 @@
+{
+  "schema": 1,
+  "component": "variant-parser",
+  "range": "C1600-C1649",
+  "cases": [
+    {
+      "id": "C1600",
+      "name": "ordered-union-fields",
+      "source": "union U{x:i32,y:u8}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1601",
+      "name": "zero-storage-member",
+      "source": "union U{none:void,some:i32,}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "none",
+                "type": "void",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "some",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1602",
+      "name": "empty-union-is-only-syntax",
+      "source": "union U{}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": []
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1603",
+      "name": "struct-class-union-kinds-stay-distinct",
+      "source": "struct S{x:i32}class C{x:i32}union U{s:S,c:C}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "S",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "class",
+            "name": "C",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "s",
+                "type": "S",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "c",
+                "type": "C",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 35
+    },
+    {
+      "id": "C1604",
+      "name": "constructor-and-projection",
+      "source": "union U{x:i32,y:i32}fn main()->i32{return U{x:7}.x;}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "y",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "field": "x",
+                  "base": {
+                    "record": "U",
+                    "fields": [
+                      {
+                        "name": "x",
+                        "value": {
+                          "integer": 7
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1605",
+      "name": "member-switch-statement",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let mut u=U{x:7};u.y=9;return u.y;}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "y",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "let": "u",
+                "type": null,
+                "value": {
+                  "record": "U",
+                  "fields": [
+                    {
+                      "name": "x",
+                      "value": {
+                        "integer": 7
+                      }
+                    }
+                  ]
+                },
+                "mut": true
+              },
+              {
+                "value": {
+                  "integer": 9
+                },
+                "store": {
+                  "field": "y",
+                  "base": {
+                    "name": "u"
+                  }
+                }
+              },
+              {
+                "return": {
+                  "field": "y",
+                  "base": {
+                    "name": "u"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1606",
+      "name": "forward-member-type",
+      "source": "union U{p:P,n:i32}struct P{x:i32}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "p",
+                "type": "P",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "n",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "struct",
+            "name": "P",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1607",
+      "name": "union-return-and-parameter-syntax",
+      "source": "union U{x:i32}fn id(v:U)->U{return v;}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "id",
+            "params": [
+              {
+                "name": "v",
+                "type": "U"
+              }
+            ],
+            "result": "U",
+            "body": [
+              {
+                "return": {
+                  "name": "v"
+                }
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1608",
+      "name": "utf8-crlf-source-spans",
+      "source": "// 雪😀\r\nunion U{x:i32,y:bool}\r\nfn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "y",
+                "type": "bool",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 18
+    },
+    {
+      "id": "C1609",
+      "name": "ordinary-record-fields-are-not-union-branches",
+      "source": "union U{x:i32}struct P{u:U}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "struct",
+            "name": "P",
+            "fields": [
+              {
+                "name": "u",
+                "type": "U",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1610",
+      "name": "two-constructor-members-not-certified",
+      "source": "union U{x:i32,y:i32}fn main(){let _=U{x:1,y:2};}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "y",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": [
+              {
+                "let": "_",
+                "type": null,
+                "value": {
+                  "record": "U",
+                  "fields": [
+                    {
+                      "name": "x",
+                      "value": {
+                        "integer": 1
+                      }
+                    },
+                    {
+                      "name": "y",
+                      "value": {
+                        "integer": 2
+                      }
+                    }
+                  ]
+                },
+                "mut": false
+              }
+            ]
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1611",
+      "name": "duplicate-member-not-certified",
+      "source": "union U{x:i32,x:u8}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "x",
+                "type": "u8",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1612",
+      "name": "recursive-union-not-certified",
+      "source": "union U{x:U}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "U",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 6
+    },
+    {
+      "id": "C1613",
+      "name": "unused-union-still-closes-check-owners",
+      "source": "fn main()->i32{return 1;}union U{x:i32}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "integer": 1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "union_name_offset": 31
+    },
+    {
+      "id": "C1614",
+      "name": "record-storage-order-unchanged",
+      "source": "struct P{b:u8,a:i32}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "P",
+            "fields": [
+              {
+                "name": "b",
+                "type": "u8",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "a",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1615",
+      "name": "nominal-class-kind-unchanged",
+      "source": "class C{pub x:i32}fn main(){}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "class",
+            "name": "C",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 1
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1616",
+      "name": "capability-member-keeps-modifier-record",
+      "source": "linear concept Live{}class Ticket{}union Slot{t:Ticket +Live,n:i32}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "class",
+              "name": "Ticket",
+              "fields": []
+            },
+            {
+              "kind": "union",
+              "name": "Slot",
+              "fields": [
+                {
+                  "name": "t",
+                  "type": "Ticket",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "n",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Live",
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
+          }
+        ],
+        "externals": [],
+        "type_uses": [
+          {
+            "type": "Ticket",
+            "byte_offset": 48,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 55,
+                "name_byte_offset": 56
+              }
+            ]
+          }
+        ]
+      },
+      "union_name_offset": 41,
+      "ordinary_resource_start": 0
+    },
+    {
+      "id": "C1617",
+      "name": "missing-union-name",
+      "source": "union {x:i32}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 6
+        }
+      }
+    },
+    {
+      "id": "C1618",
+      "name": "missing-member-colon",
+      "source": "union U{x i32}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 10
+        }
+      }
+    },
+    {
+      "id": "C1619",
+      "name": "missing-member-type",
+      "source": "union U{x:}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 10
+        }
+      }
+    },
+    {
+      "id": "C1620",
+      "name": "missing-separator",
+      "source": "union U{x:i32 y:i32}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 14
+        }
+      }
+    },
+    {
+      "id": "C1621",
+      "name": "missing-closing-brace",
+      "source": "union U{x:i32",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 13
+        }
+      }
+    },
+    {
+      "id": "C1622",
+      "name": "generic-union-stays-unsupported-syntax",
+      "source": "union U<T>{x:T}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C1623",
+      "name": "private-member-stays-unsupported-syntax",
+      "source": "union U{priv x:i32}fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 13
+        }
+      }
+    }
+  ]
+}
