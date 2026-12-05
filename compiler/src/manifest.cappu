@@ -1,0 +1,485 @@
+import root::source as text;
+import std::result as result;
+
+// Decoded manifest entry: key and value are byte slices inside Manifest.pool.
+pub struct Entry {
+    key_start: usize,
+    key_end: usize,
+    val_start: usize,
+    val_end: usize,
+    line: usize,
+    column: usize,
+}
+
+// Error codes:
+// 1 = E1010 invalid manifest syntax, duplicate table/key, or empty [modules]
+// 2 = E0002 unsupported manifest table header
+// 7 = allocation failure
+pub struct Failure { code: u8, line: usize, column: usize }
+
+pub class Manifest {
+    priv pool: Vec<u8>,
+    priv modules: Vec<Entry>,
+    priv deps: Vec<Entry>,
+    priv has_package_name: bool,
+    priv pkg_name_start: usize,
+    priv pkg_name_end: usize,
+}
+
+class Parser {
+    pool: Vec<u8>,
+    modules: Vec<Entry>,
+    deps: Vec<Entry>,
+    has_package_name: bool,
+    pkg_name_start: usize,
+    pkg_name_end: usize,
+    seen_package: bool,
+    seen_modules: bool,
+    seen_deps: bool,
+    // 0 = none, 1 = [package], 2 = [modules], 3 = [dependencies]
+    table: u8,
+    failed: u8,
+    err_line: usize,
+    err_col: usize,
+}
+
+fn is_space(byte: u8) -> bool {
+    return byte == 32 || byte == 9 || byte == 13;
+}
+
+fn is_alpha(byte: u8) -> bool {
+    return (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95;
+}
+
+fn is_alnum(byte: u8) -> bool {
+    return is_alpha(byte) || (byte >= 48 && byte <= 57);
+}
+
+fn is_control(byte: u8) -> bool {
+    return byte < 32 || byte == 127;
+}
+
+fn push_byte(v: &mut Vec<u8>, b: u8) -> bool {
+    match vec_try_push(v, b) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn push_entry(v: &mut Vec<Entry>, item: Entry) -> bool {
+    match vec_try_push(v, item) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn fail(p: &mut Parser, code: u8, line: usize, col: usize) -> bool {
+    p.failed = code;
+    p.err_line = line;
+    p.err_col = col;
+    return false;
+}
+
+fn pool_eq(pool: &Vec<u8>, a_start: usize, a_end: usize, b_start: usize, b_end: usize) -> bool {
+    let len = a_end - a_start;
+    if len != b_end - b_start { return false; }
+    let mut i = 0usize;
+    while i < len {
+        if vec_get_copy(pool, a_start + i) != vec_get_copy(pool, b_start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn pool_is_ident(pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    if start >= end { return false; }
+    let len = end - start;
+    let first = vec_get_copy(pool, start);
+    if len == 1 && first == 95 { return false; }
+    if !is_alpha(first) { return false; }
+    let mut i = 1usize;
+    while i < len {
+        if !is_alnum(vec_get_copy(pool, start + i)) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+// Validate a module path consisting of one or more `::`-separated identifiers.
+fn pool_is_module_path(pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    if start >= end { return false; }
+    let mut seg_start = start;
+    let mut at = start;
+    while at < end {
+        if vec_get_copy(pool, at) == 58 {
+            if at + 1 >= end || vec_get_copy(pool, at + 1) != 58 { return false; }
+            if !pool_is_ident(pool, seg_start, at) { return false; }
+            at = at + 2;
+            seg_start = at;
+            if seg_start >= end { return false; }
+        } else {
+            at = at + 1;
+        }
+    }
+    return pool_is_ident(pool, seg_start, end);
+}
+
+fn pool_is_root(pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    return end - start == 4
+        && vec_get_copy(pool, start) == 114
+        && vec_get_copy(pool, start + 1) == 111
+        && vec_get_copy(pool, start + 2) == 111
+        && vec_get_copy(pool, start + 3) == 116;
+}
+
+fn pool_is_name(pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    return end - start == 4
+        && vec_get_copy(pool, start) == 110
+        && vec_get_copy(pool, start + 1) == 97
+        && vec_get_copy(pool, start + 2) == 109
+        && vec_get_copy(pool, start + 3) == 101;
+}
+
+fn match_header_modules(source: &text::Source, start: usize, end: usize) -> bool {
+    // [modules] (9 bytes)
+    return end - start == 9
+        && text::byte_at(source, start) == 91
+        && text::byte_at(source, start + 1) == 109
+        && text::byte_at(source, start + 2) == 111
+        && text::byte_at(source, start + 3) == 100
+        && text::byte_at(source, start + 4) == 117
+        && text::byte_at(source, start + 5) == 108
+        && text::byte_at(source, start + 6) == 101
+        && text::byte_at(source, start + 7) == 115
+        && text::byte_at(source, start + 8) == 93;
+}
+
+fn match_header_package(source: &text::Source, start: usize, end: usize) -> bool {
+    // [package] (9 bytes)
+    return end - start == 9
+        && text::byte_at(source, start) == 91
+        && text::byte_at(source, start + 1) == 112
+        && text::byte_at(source, start + 2) == 97
+        && text::byte_at(source, start + 3) == 99
+        && text::byte_at(source, start + 4) == 107
+        && text::byte_at(source, start + 5) == 97
+        && text::byte_at(source, start + 6) == 103
+        && text::byte_at(source, start + 7) == 101
+        && text::byte_at(source, start + 8) == 93;
+}
+
+fn match_header_deps(source: &text::Source, start: usize, end: usize) -> bool {
+    // [dependencies] (14 bytes)
+    return end - start == 14
+        && text::byte_at(source, start) == 91
+        && text::byte_at(source, start + 1) == 100
+        && text::byte_at(source, start + 2) == 101
+        && text::byte_at(source, start + 3) == 112
+        && text::byte_at(source, start + 4) == 101
+        && text::byte_at(source, start + 5) == 110
+        && text::byte_at(source, start + 6) == 100
+        && text::byte_at(source, start + 7) == 101
+        && text::byte_at(source, start + 8) == 110
+        && text::byte_at(source, start + 9) == 99
+        && text::byte_at(source, start + 10) == 105
+        && text::byte_at(source, start + 11) == 101
+        && text::byte_at(source, start + 12) == 115
+        && text::byte_at(source, start + 13) == 93;
+}
+
+// Parse a single- or double-quoted string into p.pool, returning the index after closing quote.
+fn parse_quoted(
+    p: &mut Parser,
+    source: &text::Source,
+    start: usize,
+    limit: usize,
+    line: usize,
+    col: usize,
+) -> Option<usize> {
+    if start >= limit {
+        fail(p, 1, line, col);
+        return None;
+    }
+    let quote = text::byte_at(source, start);
+    if quote != 34 && quote != 39 {
+        fail(p, 1, line, col);
+        return None;
+    }
+    let mut at = start + 1;
+    while at < limit {
+        let ch = text::byte_at(source, at);
+        if ch == quote {
+            return Some(at + 1);
+        }
+        if ch == 92 && quote == 34 {
+            if at + 1 >= limit {
+                fail(p, 1, line, col);
+                return None;
+            }
+            let esc = text::byte_at(source, at + 1);
+            if esc != 92 && esc != 34 {
+                fail(p, 1, line, col);
+                return None;
+            }
+            if !push_byte(&mut p.pool, esc) {
+                fail(p, 7, line, col);
+                return None;
+            }
+            at = at + 2;
+        } else if is_control(ch) {
+            fail(p, 1, line, col);
+            return None;
+        } else {
+            if !push_byte(&mut p.pool, ch) {
+                fail(p, 7, line, col);
+                return None;
+            }
+            at = at + 1;
+        }
+    }
+    fail(p, 1, line, col);
+    return None;
+}
+
+fn has_duplicate(pool: &Vec<u8>, entries: &Vec<Entry>, start: usize, end: usize) -> bool {
+    let mut i = 0usize;
+    let count = vec_len(entries);
+    while i < count {
+        let existing = vec_get_copy(entries, i);
+        if pool_eq(pool, existing.key_start, existing.key_end, start, end) {
+            return true;
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn parse_line(
+    p: &mut Parser,
+    source: &text::Source,
+    raw_start: usize,
+    raw_end: usize,
+    line: usize,
+) -> bool {
+    let mut start = raw_start;
+    while start < raw_end && is_space(text::byte_at(source, start)) {
+        start = start + 1;
+    }
+    let mut end = raw_end;
+    while end > start && is_space(text::byte_at(source, end - 1)) {
+        end = end - 1;
+    }
+    if start >= end { return true; }
+    let first = text::byte_at(source, start);
+    if first == 35 { return true; }
+    let col = 1 + (start - raw_start);
+
+    // Table header `[...]`
+    if first == 91 {
+        let mut h_end = start;
+        while h_end < end && text::byte_at(source, h_end) != 35 {
+            h_end = h_end + 1;
+        }
+        while h_end > start && is_space(text::byte_at(source, h_end - 1)) {
+            h_end = h_end - 1;
+        }
+        if match_header_modules(source, start, h_end) {
+            if p.seen_modules { return fail(p, 1, line, col); }
+            p.seen_modules = true;
+            p.table = 2;
+            return true;
+        }
+        if match_header_deps(source, start, h_end) {
+            if p.seen_deps { return fail(p, 1, line, col); }
+            p.seen_deps = true;
+            p.table = 3;
+            return true;
+        }
+        if match_header_package(source, start, h_end) {
+            if p.seen_package { return fail(p, 1, line, col); }
+            p.seen_package = true;
+            p.table = 1;
+            return true;
+        }
+        return fail(p, 2, line, col);
+    }
+
+    // Parse key
+    let key_start = vec_len(&p.pool);
+    let mut at = start;
+    if first == 34 || first == 39 {
+        match parse_quoted(&mut *p, source, at, end, line, col) {
+            Some(next) => { at = next; },
+            None => { return false; },
+        }
+    } else {
+        let mut eq = at;
+        while eq < end && text::byte_at(source, eq) != 61 {
+            eq = eq + 1;
+        }
+        if eq >= end { return fail(p, 1, line, col); }
+        let mut k_end = eq;
+        while k_end > at && is_space(text::byte_at(source, k_end - 1)) {
+            k_end = k_end - 1;
+        }
+        let mut j = at;
+        while j < k_end {
+            if !push_byte(&mut p.pool, text::byte_at(source, j)) {
+                return fail(p, 7, line, col);
+            }
+            j = j + 1;
+        }
+        let bare_end = vec_len(&p.pool);
+        if !pool_is_ident(&p.pool, key_start, bare_end) {
+            return fail(p, 1, line, col);
+        }
+        at = eq;
+    }
+    let key_end = vec_len(&p.pool);
+
+    while at < end && is_space(text::byte_at(source, at)) {
+        at = at + 1;
+    }
+    if at >= end || text::byte_at(source, at) != 61 {
+        return fail(p, 1, line, col);
+    }
+    at = at + 1;
+    while at < end && is_space(text::byte_at(source, at)) {
+        at = at + 1;
+    }
+
+    let val_start = vec_len(&p.pool);
+    match parse_quoted(&mut *p, source, at, end, line, col) {
+        Some(next) => { at = next; },
+        None => { return false; },
+    }
+    let val_end = vec_len(&p.pool);
+    while at < end && is_space(text::byte_at(source, at)) {
+        at = at + 1;
+    }
+    if at < end && text::byte_at(source, at) != 35 {
+        return fail(p, 1, line, col);
+    }
+    if val_start >= val_end {
+        return fail(p, 1, line, col);
+    }
+
+    let entry = Entry {
+        key_start: key_start,
+        key_end: key_end,
+        val_start: val_start,
+        val_end: val_end,
+        line: line,
+        column: col,
+    };
+    if p.table == 2 {
+        if !pool_is_module_path(&p.pool, key_start, key_end) {
+            return fail(p, 1, line, col);
+        }
+        if has_duplicate(&p.pool, &p.modules, key_start, key_end) {
+            return fail(p, 1, line, col);
+        }
+        if !push_entry(&mut p.modules, entry) {
+            return fail(p, 7, line, col);
+        }
+        return true;
+    }
+    if p.table == 3 {
+        if !pool_is_ident(&p.pool, key_start, key_end) || pool_is_root(&p.pool, key_start, key_end) {
+            return fail(p, 1, line, col);
+        }
+        if has_duplicate(&p.pool, &p.deps, key_start, key_end) {
+            return fail(p, 1, line, col);
+        }
+        if !push_entry(&mut p.deps, entry) {
+            return fail(p, 7, line, col);
+        }
+        return true;
+    }
+    if p.table == 1 {
+        if !pool_is_name(&p.pool, key_start, key_end) || p.has_package_name {
+            return fail(p, 1, line, col);
+        }
+        p.has_package_name = true;
+        p.pkg_name_start = val_start;
+        p.pkg_name_end = val_end;
+        return true;
+    }
+    return fail(p, 1, line, col);
+}
+
+pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
+    let mut p = Parser {
+        pool: vec_new::<u8>(),
+        modules: vec_new::<Entry>(),
+        deps: vec_new::<Entry>(),
+        has_package_name: false,
+        pkg_name_start: 0,
+        pkg_name_end: 0,
+        seen_package: false,
+        seen_modules: false,
+        seen_deps: false,
+        table: 0,
+        failed: 0,
+        err_line: 0,
+        err_col: 0,
+    };
+    let limit = text::length(source);
+    let mut line_start = 0usize;
+    let mut line_no = 1usize;
+    let mut at = 0usize;
+    while at < limit {
+        if text::byte_at(source, at) == 10 {
+            if !parse_line(&mut p, source, line_start, at, line_no) {
+                return result::err::<Manifest, Failure>(Failure {
+                    code: p.failed,
+                    line: p.err_line,
+                    column: p.err_col,
+                });
+            }
+            line_start = at + 1;
+            line_no = line_no + 1;
+        }
+        at = at + 1;
+    }
+    if line_start < limit {
+        if !parse_line(&mut p, source, line_start, limit, line_no) {
+            return result::err::<Manifest, Failure>(Failure {
+                code: p.failed,
+                line: p.err_line,
+                column: p.err_col,
+            });
+        }
+    }
+    if vec_len(&p.modules) == 0 {
+        return result::err::<Manifest, Failure>(Failure { code: 1, line: 0, column: 0 });
+    }
+    return result::ok::<Manifest, Failure>(Manifest {
+        pool: p.pool,
+        modules: p.modules,
+        deps: p.deps,
+        has_package_name: p.has_package_name,
+        pkg_name_start: p.pkg_name_start,
+        pkg_name_end: p.pkg_name_end,
+    });
+}
+
+pub fn module_count(m: &Manifest) -> usize {
+    return vec_len(&m.modules);
+}
+
+pub fn module_entry(m: &Manifest, index: usize) -> Entry {
+    return vec_get_copy(&m.modules, index);
+}
+
+pub fn dep_count(m: &Manifest) -> usize {
+    return vec_len(&m.deps);
+}
+
+pub fn dep_entry(m: &Manifest, index: usize) -> Entry {
+    return vec_get_copy(&m.deps, index);
+}
+
+pub fn byte_at(m: &Manifest, index: usize) -> u8 {
+    return vec_get_copy(&m.pool, index);
+}
