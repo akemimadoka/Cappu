@@ -384,6 +384,10 @@ fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
     return result::ok::<Data,Failure>(b.program);
 }
 pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
+    // A finite declaration table does not validate constructors, field writes
+    // or current-object tag refinements. Keep those bodies outside Bound.
+    match resource::tagged_start(&signatures){Some(at)=>{return result::err::<Bound,Diagnostic>(Diagnostic{
+        phase:3,code:10,position:resource::position(&signatures,at)});},None=>{},}
     match build(&signatures){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok::<Bound,Diagnostic>(Bound{signatures:signatures,data:data});},}
 }
 pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},}}

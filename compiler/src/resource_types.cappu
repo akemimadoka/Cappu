@@ -13,11 +13,16 @@ pub struct TypeUse { name: lex::Token, kind: u8, index: usize, capabilities: par
 pub struct Parameter { name: lex::Token, type_use: usize }
 pub struct Function { name: lex::Token, parameters: parser::Range, result_use: Option<usize>, body: usize, external: bool }
 pub struct Annotation { statement: usize, type_use: usize }
+// Declaration/field IDs belong to this signature's AST, not canonical storage
+// types. A valid finite relation is not a proof about any constructed value.
+pub struct Tagged { declaration: usize, tag: usize, payload: usize, union_declaration: usize, cases: parser::Range, public_match: bool, at: usize }
+pub struct TagCase { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize }
+struct TagClause { tag: lex::Token, payload: lex::Token, member: lex::Token, literal: lex::Token, negative: bool }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { phase: u8, code: u8, at: usize }
 class Data {
     expressions: Vec<parser::Expression>, uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
-    fields: Vec<usize>, annotations: Vec<Annotation>
+    fields: Vec<usize>, annotations: Vec<Annotation>, tagged: Vec<Tagged>, tag_cases: Vec<TagCase>
 }
 pub class Signatures { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
 class Builder { data: Data, error: Failure }
@@ -220,13 +225,115 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     }
     return true;
 }
+fn tag_node(b:&Builder,i:usize) -> parser::Expression {
+    return vec_get_copy(&b.data.expressions,vec_len(&b.data.expressions)-1-i);
+}
+fn tag_operator(source:&text::Source,e:parser::Expression,a:u8,z:u8) -> bool {
+    if e.kind!=3{return false;}match e.token{Some(t)=>{return t.end-t.start==2 && text::byte_at(source,t.start)==a && text::byte_at(source,t.start+1)==z;},None=>{return false;},}
+}
+fn tag_self(source:&text::Source,e:parser::Expression) -> bool {
+    if e.kind!=2{return false;}match e.token{Some(t)=>{return t.end-t.start==4 && text::byte_at(source,t.start)==115 && text::byte_at(source,t.start+1)==101
+        && text::byte_at(source,t.start+2)==108 && text::byte_at(source,t.start+3)==102;},None=>{return false;},}
+}
+fn tag_clause(b:&Builder,source:&text::Source,ast:&parser::Ast,node:usize) -> Option<TagClause> {
+    let clause=tag_node(b,node);if !tag_operator(source,clause,38,38){return None;}
+    let equality=tag_node(b,clause.left);if !tag_operator(source,equality,61,61){return None;}
+    let tag=tag_node(b,equality.left);if tag.kind!=6 || !tag_self(source,tag_node(b,tag.left)){return None;}
+    let mut literal=tag_node(b,equality.right);let mut negative=false;
+    if literal.kind==7{match literal.token{Some(t)=>{if t.end-t.start!=1 || text::byte_at(source,t.start)!=45{return None;}},None=>{return None;},}
+        negative=true;literal=tag_node(b,literal.left);
+    }if literal.kind!=1{return None;}
+    let call=tag_node(b,clause.right);if call.kind!=4 || call.arguments.count!=1{return None;}
+    let callee=tag_node(b,call.left);if callee.kind!=2{return None;}
+    match callee.token{Some(t)=>{if t.end-t.start!=6 || text::byte_at(source,t.start)!=97 || text::byte_at(source,t.start+1)!=99
+        || text::byte_at(source,t.start+2)!=116 || text::byte_at(source,t.start+3)!=105 || text::byte_at(source,t.start+4)!=118 || text::byte_at(source,t.start+5)!=101{return None;}},None=>{return None;},}
+    let member=tag_node(b,parser::link(ast,call.arguments.start));if member.kind!=6{return None;}
+    let payload=tag_node(b,member.left);if payload.kind!=6 || !tag_self(source,tag_node(b,payload.left)){return None;}
+    match tag.token{Some(t)=>{match payload.token{Some(p)=>{match member.token{Some(m)=>{match literal.token{Some(value)=>{
+        return Some(TagClause{tag:t,payload:p,member:m,literal:value,negative:negative});
+    },None=>{},}},None=>{},}},None=>{},}},None=>{},}return None;
+}
+fn protected_tag_field(source:&text::Source,ast:&parser::Ast,declaration:usize,name:lex::Token) -> Option<usize> {
+    let fields=parser::aggregate(ast,declaration).fields;let mut i=0usize;
+    while i<fields.count{let id=fields.start+i;let f=parser::field(ast,id);
+        // In this single-file syntax default visibility is public. Future
+        // read-only public fields use 3; ordinary public write uses 1.
+        if !f.embedded && (f.visibility==2 || f.visibility==3) && same(source,f.name,name){return Some(id);}i=i+1;
+    }return None;
+}
+fn tag_literal(source:&text::Source,t:lex::Token,limit:usize) -> Option<usize> {
+    let mut value=0usize;let mut i=t.start;
+    while i<t.end{let byte=text::byte_at(source,i);if byte<48 || byte>57{return None;}let digit=(byte-48)as usize;
+        if value>limit/10 || (value==limit/10 && digit>limit%10){return None;}value=value*10+digit;i=i+1;
+    }return Some(value);
+}
+fn check_invariant(b:&mut Builder,source:&text::Source,ast:&parser::Ast,info:parser::Invariant) -> bool {
+    let at=info.keyword.start;let mut i=0usize;
+    while i<vec_len(&b.data.tagged){if vec_get_copy(&b.data.tagged,i).declaration==info.aggregate{return fail(b,2,10,at);}i=i+1;}
+    let mut pending=vec_new::<usize>();let mut clauses=vec_new::<TagClause>();
+    if !push(&mut pending,info.predicate){return fail(b,2,7,at);}
+    while vec_len(&pending)!=0{match vec_pop(&mut pending){Some(node)=>{let e=tag_node(&*b,node);
+        if tag_operator(source,e,124,124){if !push(&mut pending,e.right) || !push(&mut pending,e.left){return fail(b,2,7,at);}}
+        else{match tag_clause(&*b,source,ast,node){Some(clause)=>{
+            if vec_len(&clauses)!=0{let first=vec_get_copy(&clauses,0);if !same(source,first.tag,clause.tag) || !same(source,first.payload,clause.payload){return fail(b,2,10,at);}}
+            if !push(&mut clauses,clause){return fail(b,2,7,at);}
+        },None=>{return fail(b,2,10,at);},}}
+    },None=>{return fail(b,2,9,at);},}}
+    if vec_len(&clauses)==0{return fail(b,2,10,at);}let first=vec_get_copy(&clauses,0);let mut tag=0usize;let mut payload=0usize;
+    match protected_tag_field(source,ast,info.aggregate,first.tag){Some(f)=>{tag=f;},None=>{return fail(b,2,11,at);},}
+    match protected_tag_field(source,ast,info.aggregate,first.payload){Some(f)=>{payload=f;},None=>{return fail(b,2,11,at);},}
+    let tag_type=vec_get_copy(&b.data.uses,vec_get_copy(&b.data.fields,tag));let payload_type=vec_get_copy(&b.data.uses,vec_get_copy(&b.data.fields,payload));
+    if tag_type.kind!=0 || (tag_type.index!=1 && tag_type.index!=3 && tag_type.index!=4 && tag_type.index!=5)
+        || payload_type.kind!=3 || payload_type.capabilities.count!=0{return fail(b,2,11,at);}
+    let payload_decl=parser::aggregate(ast,payload_type.index);let start=vec_len(&b.data.tag_cases);i=0;
+    while i<vec_len(&clauses){let clause=vec_get_copy(&clauses,i);let mut limit=18446744073709551615usize;
+        if tag_type.index==1{limit=2147483647;if clause.negative{limit=2147483648;}}
+        else if tag_type.index==3{limit=255;}else if tag_type.index==4{limit=4294967295;}
+        let mut value=0usize;match tag_literal(source,clause.literal,limit){Some(n)=>{value=n;},None=>{return fail(b,2,11,at);},}
+        let negative=clause.negative && value!=0;if negative && tag_type.index!=1{return fail(b,2,11,at);}
+        let mut member:Option<usize>=None;let mut j=0usize;
+        while j<payload_decl.fields.count{let field=payload_decl.fields.start+j;if same(source,parser::field(ast,field).name,clause.member){member=Some(field);}j=j+1;}
+        match member{Some(field)=>{j=start;while j<vec_len(&b.data.tag_cases){let old=vec_get_copy(&b.data.tag_cases,j);
+            if old.member==field || (old.value==value && old.negative==negative){return fail(b,2,11,at);}j=j+1;
+        }if !push(&mut b.data.tag_cases,TagCase{value:value,negative:negative,member:field,name:None,at:clause.literal.start}){return fail(b,2,7,at);}},None=>{return fail(b,2,11,at);},}i=i+1;
+    }
+    if vec_len(&b.data.tag_cases)-start!=payload_decl.fields.count{return fail(b,2,11,at);}
+    return push(&mut b.data.tagged,Tagged{declaration:info.aggregate,tag:tag,payload:payload,union_declaration:payload_type.index,
+        cases:parser::Range{start:start,count:vec_len(&b.data.tag_cases)-start},public_match:false,at:at})||fail(b,2,7,at);
+}
+fn public_tag_name(source:&text::Source,t:lex::Token) -> bool {
+    if !types::reserved_identifier(source,t){return true;}
+    if t.end-t.start!=4 || text::byte_at(source,t.start+1)!=111 || text::byte_at(source,t.start+3)!=101{return false;}
+    return (text::byte_at(source,t.start)==83 && text::byte_at(source,t.start+2)==109)
+        || (text::byte_at(source,t.start)==78 && text::byte_at(source,t.start+2)==110);
+}
+fn check_match_table(b:&mut Builder,source:&text::Source,ast:&parser::Ast,table:parser::MatchTable) -> bool {
+    let at=table.visibility.start;let mut found:Option<usize>=None;let mut i=0usize;
+    while i<vec_len(&b.data.tagged){if vec_get_copy(&b.data.tagged,i).declaration==table.aggregate{found=Some(i);}i=i+1;}
+    match found{None=>{return fail(b,2,12,at);},Some(id)=>{let mut record=vec_get_copy(&b.data.tagged,id);
+        if record.public_match{return fail(b,2,12,at);}i=0;
+        while i<table.entries.count{let entry=parser::match_entry(ast,table.entries.start+i);if !public_tag_name(source,entry.name){return fail(b,2,12,at);}
+            let mut j=0usize;while j<i{if same(source,parser::match_entry(ast,table.entries.start+j).name,entry.name){return fail(b,2,12,at);}j=j+1;}
+            let mut target:Option<usize>=None;j=0;
+            while j<record.cases.count{let case_id=record.cases.start+j;let item=vec_get_copy(&b.data.tag_cases,case_id);
+                if same(source,parser::field(ast,item.member).name,entry.field){target=Some(case_id);}j=j+1;
+            }
+            match target{Some(case_id)=>{let mut item=vec_get_copy(&b.data.tag_cases,case_id);match item.name{Some(_)=>{return fail(b,2,12,at);},None=>{},}
+                item.name=Some(entry.name);vec_set_copy(&mut b.data.tag_cases,case_id,item);
+            },None=>{return fail(b,2,12,at);},}i=i+1;
+        }
+        if table.entries.count!=record.cases.count{return fail(b,2,12,at);}record.public_match=true;vec_set_copy(&mut b.data.tagged,id,record);return true;
+    },}
+}
+fn check_tags(b:&mut Builder,source:&text::Source,ast:&parser::Ast) -> bool {
+    let mut i=0usize;while i<parser::invariant_count(ast){if !check_invariant(b,source,ast,parser::invariant_info(ast,i)){return false;}i=i+1;}
+    i=0;while i<parser::match_table_count(ast){if !check_match_table(b,source,ast,parser::match_table(ast,i)){return false;}i=i+1;}return true;
+}
+
 fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
-            // Parsing a predicate/table cannot discharge its finite tag proof.
-            match parser::tagged_start(&ast){Some(at)=>{return result::err::<Signatures,Diagnostic>(Diagnostic{
-                phase:2,code:10,position:text::position(&source,at)});},None=>{},}
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
             if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
@@ -234,7 +341,8 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
             }); }
             let mut ast = ast;
             let mut b = Builder { data: Data { expressions: vec_new::<parser::Expression>(), uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
-                parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>() },
+                parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>(),
+                tagged:vec_new::<Tagged>(),tag_cases:vec_new::<TagCase>() },
                 error: Failure { phase: 0, code: 0, at: 0 } };
             if !build(&mut b, &source, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
@@ -245,6 +353,8 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
                     None => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
                 }
             }
+            if !check_tags(&mut b,&source,&ast){return result::err::<Signatures,Diagnostic>(Diagnostic{
+                phase:b.error.phase,code:b.error.code,position:text::position(&source,b.error.at)});}
             return result::ok::<Signatures, Diagnostic>(Signatures { source: source, ast: ast, data: b.data });
         },
     }
@@ -263,6 +373,11 @@ pub fn function_count(p: &Signatures) -> usize { return vec_len(&p.data.function
 pub fn function(p: &Signatures, i: usize) -> Function { return vec_get_copy(&p.data.functions, i); }
 pub fn field_count(p: &Signatures) -> usize { return vec_len(&p.data.fields); }
 pub fn field_type_use(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.fields, i); }
+pub fn tagged_count(p:&Signatures) -> usize{return vec_len(&p.data.tagged);}
+pub fn tagged(p:&Signatures,i:usize) -> Tagged{return vec_get_copy(&p.data.tagged,i);}
+pub fn tag_case_count(p:&Signatures) -> usize{return vec_len(&p.data.tag_cases);}
+pub fn tag_case(p:&Signatures,i:usize) -> TagCase{return vec_get_copy(&p.data.tag_cases,i);}
+pub fn tagged_start(p:&Signatures) -> Option<usize>{return parser::tagged_start(&p.ast);}
 pub fn annotation_count(p: &Signatures) -> usize { return vec_len(&p.data.annotations); }
 pub fn annotation(p: &Signatures, i: usize) -> Annotation { return vec_get_copy(&p.data.annotations, i); }
 pub fn concept_count(p: &Signatures) -> usize { return parser::concept_count(&p.ast); }
