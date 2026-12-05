@@ -41,6 +41,7 @@
 | [分析算法与规模回归](compiler/analysis-algorithms.md) | A0 的并查集、稳定拓扑排序、固定 fuel 场景及当前依赖 |
 | [标量 C11 后端](compiler/f0-codegen.md) | A1 的生成规则、独立入口、来源与执行边界、固定 N01–N03 验收 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
+| [C 互操作与 LLVM C API](compiler/c-interop-llvm.md) | 已确认的后续顺序、接口闭包、资源包装、实际目标程序验收与分工 |
 
 ## 形式化（[formal/](../formal/)）
 
