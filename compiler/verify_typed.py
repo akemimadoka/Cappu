@@ -8,6 +8,9 @@ INTS = {1, 3, 4, 5}
 
 
 def driver(case, source):
+    if case.get("control_ir"):
+        from compiler import verify_control_ir
+        return verify_control_ir.driver(source)
     expected = case["expected"]
     sizes = {"nodes": len(expected.get("types", [])), "steps": expected.get("steps", 0),
              "functions": len(expected.get("functions", [])), "parameters": expected.get("parameters", 0),
@@ -221,6 +224,9 @@ def execute(model, source, entry):
 
 
 def check_output(case, source, output):
+    if case.get("control_ir"):
+        from compiler import verify_control_ir
+        return verify_control_ir.check_legacy(case, source, output)
     try:
         if output["status"]!="returned":raise ValueError("typed driver did not return")
         result=output["value"];expected=case["expected"]

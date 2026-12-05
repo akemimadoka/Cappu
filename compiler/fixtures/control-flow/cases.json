@@ -1,0 +1,556 @@
+{
+  "schema": 1,
+  "component": "control-flow",
+  "implementation_status": "active",
+  "scope": "Selected 64-bit scalar A3 subset: locals, assignment, structured branches, loops and returns. Cases were frozen before IR/emitter implementation; static, integer-domain and execution-resource outcomes remain distinct.",
+  "cases": [
+    {
+      "id": "C260",
+      "name": "let-annotated",
+      "source": "fn main()->i32{let x:i32=7;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 7
+      }
+    },
+    {
+      "id": "C261",
+      "name": "let-default-i32",
+      "source": "fn main()->i32{let x=3;return x+4;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 7
+      }
+    },
+    {
+      "id": "C262",
+      "name": "mutable-reassignment",
+      "source": "fn main()->i32{let mut x=1;x=9;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 9
+      }
+    },
+    {
+      "id": "C263",
+      "name": "assignment-rhs-old-value",
+      "source": "fn main()->i32{let mut x=3;x=x+x;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 6
+      }
+    },
+    {
+      "id": "C264",
+      "name": "block-shadow-preserves-outer",
+      "source": "fn main()->i32{let mut x=1;{let mut x=20;x=x+1;}x=x+2;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 3
+      }
+    },
+    {
+      "id": "C265",
+      "name": "local-shadows-parameter",
+      "source": "fn f(x:i32)->i32{let x=x+2;return x;}fn main()->i32{return f(3);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 5
+      }
+    },
+    {
+      "id": "C266",
+      "name": "same-block-shadow",
+      "source": "fn main()->i32{let x=2;let x=x+3;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 5
+      }
+    },
+    {
+      "id": "C267",
+      "name": "initializer-reads-outer",
+      "source": "fn main()->i32{let x=4;{let x=x+2;return x;}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 6
+      }
+    },
+    {
+      "id": "C268",
+      "name": "if-true-selects-then",
+      "source": "fn main()->i32{let mut x=1;if true{x=2;}else{x=3;}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 2
+      }
+    },
+    {
+      "id": "C269",
+      "name": "if-false-selects-else",
+      "source": "fn main()->i32{let mut x=1;if false{x=2;}else{x=3;}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 3
+      }
+    },
+    {
+      "id": "C270",
+      "name": "if-without-else-fallthrough",
+      "source": "fn main()->i32{let mut x=4;if false{x=99;}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 4
+      }
+    },
+    {
+      "id": "C271",
+      "name": "else-if-chain",
+      "source": "fn f(x:i32)->i32{if x<0{return 1;}else if x==0{return 2;}else{return 3;}}fn main()->i32{return f(0)+f(8);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 5
+      }
+    },
+    {
+      "id": "C272",
+      "name": "nested-branch-return",
+      "source": "fn f(a:bool,b:bool)->i32{if a{if b{return 1;}else{return 2;}}else{return 3;}}fn main()->i32{return f(true,false);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 2
+      }
+    },
+    {
+      "id": "C273",
+      "name": "branch-return-and-fallthrough",
+      "source": "fn f(b:bool)->i32{if b{return 4;}return 9;}fn main()->i32{return f(false);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 9
+      }
+    },
+    {
+      "id": "C274",
+      "name": "loop-zero-iterations",
+      "source": "fn main()->i32{let mut x=7;while false{x=x+1;}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 7
+      }
+    },
+    {
+      "id": "C275",
+      "name": "loop-sum",
+      "source": "fn main()->usize{let mut i:usize=0;let mut total:usize=0;while i<10{total=total+i;i=i+1;}return total;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 45
+      }
+    },
+    {
+      "id": "C276",
+      "name": "nested-loops",
+      "source": "fn main()->i32{let mut i=0;let mut n=0;while i<2{let mut j=0;while j<3{n=n+1;j=j+1;}i=i+1;}return n;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 6
+      }
+    },
+    {
+      "id": "C277",
+      "name": "iteration-local-reinitialized",
+      "source": "fn main()->i32{let mut i=0;let mut n=0;while i<3{let x=2;n=n+x;i=i+1;}return n;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 6
+      }
+    },
+    {
+      "id": "C278",
+      "name": "loop-bool-carried",
+      "source": "fn main()->i32{let mut flag=true;let mut n=0;while flag{n=n+1;flag=false;}return n;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 1
+      }
+    },
+    {
+      "id": "C279",
+      "name": "loop-condition-rereads-local",
+      "source": "fn main()->i32{let mut x=0;while x<3{x=x+1;}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 3
+      }
+    },
+    {
+      "id": "C280",
+      "name": "loop-body-conditional",
+      "source": "fn main()->i32{let mut i=0;let mut n=0;while i<5{if i<2{n=n+10;}else{n=n+1;}i=i+1;}return n;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 23
+      }
+    },
+    {
+      "id": "C281",
+      "name": "return-inside-loop",
+      "source": "fn main()->i32{let mut i=0;while i<4{if i==2{return i;}i=i+1;}return 99;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 2
+      }
+    },
+    {
+      "id": "C282",
+      "name": "loop-return-before-backedge",
+      "source": "fn main()->i32{while true{return 6;}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 6
+      }
+    },
+    {
+      "id": "C283",
+      "name": "calls-with-locals",
+      "source": "fn inc(x:i32)->i32{let y=x+1;return y;}fn main()->i32{let mut x=0;while x<5{x=inc(x);}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 5
+      }
+    },
+    {
+      "id": "C284",
+      "name": "bool-local-mutation",
+      "source": "fn main()->bool{let mut b=true;b=b==false;return b;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": false
+      }
+    },
+    {
+      "id": "C285",
+      "name": "u8-contextual-local",
+      "source": "fn main()->u8{let mut x:u8=250;while x<253{x=x+1;}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 253
+      }
+    },
+    {
+      "id": "C286",
+      "name": "u32-typed-local",
+      "source": "fn main()->u32{let x:u32=4294967295;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 4294967295
+      }
+    },
+    {
+      "id": "C287",
+      "name": "void-local-argument",
+      "source": "fn unit(){}fn take(x:void)->i32{return 8;}fn main()->i32{let x=unit();return take(x);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 8
+      }
+    },
+    {
+      "id": "C288",
+      "name": "void-local-assignment",
+      "source": "fn unit(){}fn main(){let mut x=unit();x=unit();return;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": null
+      }
+    },
+    {
+      "id": "C289",
+      "name": "short-circuit-if",
+      "source": "fn bad()->bool{return 1/0==0;}fn main()->i32{if false&&bad(){return 1;}return 3;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 3
+      }
+    },
+    {
+      "id": "C290",
+      "name": "short-circuit-loop-condition",
+      "source": "fn bad()->bool{return 1/0==0;}fn main()->i32{while false&&bad(){return 8;}return 4;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 4
+      }
+    },
+    {
+      "id": "C291",
+      "name": "dead-trap-branch",
+      "source": "fn main()->i32{if true{return 7;}else{return 1/0;}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 7
+      }
+    },
+    {
+      "id": "C292",
+      "name": "dead-trap-after-return",
+      "source": "fn main()->i32{let x=5;return x;let y=1/0;return y;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 5
+      }
+    },
+    {
+      "id": "C293",
+      "name": "branch-skips-returned-path-store",
+      "source": "fn f(b:bool)->i32{let mut x=1;if b{return 7;}else{x=9;}return x;}fn main()->i32{return f(true)+f(false);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 16
+      }
+    },
+    {
+      "id": "C294",
+      "name": "trap-let-initializer",
+      "source": "fn main()->i32{let x=1/0;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 21
+      }
+    },
+    {
+      "id": "C295",
+      "name": "trap-assignment-rhs",
+      "source": "fn main()->i32{let mut x=4;x=3/0;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 29
+      }
+    },
+    {
+      "id": "C296",
+      "name": "trap-if-condition",
+      "source": "fn main()->i32{if 2/0==1{return 8;}return 4;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 18
+      }
+    },
+    {
+      "id": "C297",
+      "name": "trap-loop-condition",
+      "source": "fn main()->i32{while 3/0==1{}return 4;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 21
+      }
+    },
+    {
+      "id": "C298",
+      "name": "trap-later-loop-iteration",
+      "source": "fn main()->i32{let mut x:u8=254;while x>0{x=x+1;}return 0;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 44
+      }
+    },
+    {
+      "id": "C299",
+      "name": "trap-taken-branch",
+      "source": "fn main()->i32{let x=2;if x==2{return 7/0;}return 4;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 38
+      }
+    },
+    {
+      "id": "C300",
+      "name": "trap-local-context-overflow",
+      "source": "fn main()->u8{let x:u8=255;let y:u8=x+1;return y;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 36
+      }
+    },
+    {
+      "id": "C301",
+      "name": "trap-utf8-crlf-loop",
+      "source": "// 夏\r\nfn main()->i32{let mut x=0;while x<1{x=5/0;}return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 47
+      }
+    },
+    {
+      "id": "C302",
+      "name": "reject-let-type",
+      "source": "fn main(){let x:bool=1;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C303",
+      "name": "reject-assignment-type",
+      "source": "fn main(){let mut x=1;x=true;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C304",
+      "name": "reject-if-condition",
+      "source": "fn main(){if 1{}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C305",
+      "name": "reject-while-condition",
+      "source": "fn main(){while 0{}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C306",
+      "name": "reject-missing-branch-return",
+      "source": "fn f(b:bool)->i32{if b{return 1;}}fn main()->i32{return f(false);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C307",
+      "name": "reject-return-type-in-branch",
+      "source": "fn main()->i32{if true{return false;}else{return 1;}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C308",
+      "name": "reject-dead-branch-types",
+      "source": "fn main()->i32{if true{return 1;}else{let x:bool=2;return 3;}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C309",
+      "name": "reject-dead-loop-types",
+      "source": "fn main()->i32{while false{let x:bool=2;}return 1;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C310",
+      "name": "reject-unreachable-let-type",
+      "source": "fn main()->i32{return 1;let x:bool=2;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C311",
+      "name": "reject-local-default-fixed-before-return",
+      "source": "fn main()->u8{let x=1;return x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C312",
+      "name": "resource-nonterminating-loop",
+      "source": "fn main(){while true{}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "resource",
+        "code": "E4004"
+      }
+    },
+    {
+      "id": "C313",
+      "name": "resource-local-loop",
+      "source": "fn main(){let mut x=0;while x<1000{x=x+1;}}",
+      "target_bits": 64,
+      "expected": {
+        "status": "resource",
+        "code": "E4004"
+      }
+    }
+  ]
+}
