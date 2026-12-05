@@ -378,6 +378,9 @@ fn parse_bundle(g: &mut Graph) -> bool {
                 None => { return false; },
             }
             let fid_end = vec_len(&g.pool);
+            let is_dash = pool_is_dash(&g.pool, fid_start, fid_end);
+            if status == 0 && is_dash { return fail_plain(g, 1, 1); }
+            if status != 0 && (man_len != 0 || !is_dash) { return fail_plain(g, 1, 1); }
             if !push_pkg(&mut g.pkgs, PkgRec {
                 slot: slot,
                 status: status as u8,
@@ -413,6 +416,7 @@ fn parse_bundle(g: &mut Graph) -> bool {
             match parse_uint(&g.raw, f3_s, f3_e) { Some(v) => { status = v; }, None => { return fail_plain(g, 1, 1); } }
             match parse_uint(&g.raw, f4_s, l_trim) { Some(v) => { alias_len = v; }, None => { return fail_plain(g, 1, 1); } }
             if status > 2 || alias_len == 0 { return fail_plain(g, 1, 1); }
+            if status != 0 && target_slot != 0 { return fail_plain(g, 1, 1); }
             let a_start = l_end + 1;
             if limit - a_start < alias_len + 1 { return fail_plain(g, 1, 1); }
             let a_end = a_start + alias_len;
@@ -469,6 +473,9 @@ fn parse_bundle(g: &mut Graph) -> bool {
                 None => { return false; },
             }
             let fid_end = vec_len(&g.pool);
+            let is_dash = pool_is_dash(&g.pool, fid_start, fid_end);
+            if status == 0 && is_dash { return fail_plain(g, 1, 1); }
+            if status != 0 && (src_len != 0 || !is_dash) { return fail_plain(g, 1, 1); }
             let mut path_start = 0usize;
             match copy_raw_to_pool(&mut *g, p_start, p_end) {
                 Some(s) => { path_start = s; },
@@ -521,6 +528,15 @@ fn parse_bundle(g: &mut Graph) -> bool {
             d.target_idx = 0;
         }
         vec_set_copy(&mut g.deps, i, d);
+        let mut prev_d = 0usize;
+        while prev_d < i {
+            let od = vec_get_copy(&g.deps, prev_d);
+            if od.pkg_idx == d.pkg_idx
+                && pool_eq(&g.pool, od.alias_start, od.alias_end, d.alias_start, d.alias_end) {
+                return fail_plain(g, 1, 1);
+            }
+            prev_d = prev_d + 1;
+        }
         i = i + 1;
     }
     i = 0;
@@ -531,6 +547,15 @@ fn parse_bundle(g: &mut Graph) -> bool {
             None => { return fail_plain(g, 1, 1); },
         }
         vec_set_copy(&mut g.mods, i, m);
+        let mut prev_m = 0usize;
+        while prev_m < i {
+            let om = vec_get_copy(&g.mods, prev_m);
+            if om.pkg_idx == m.pkg_idx
+                && pool_eq(&g.pool, om.path_start, om.path_end, m.path_start, m.path_end) {
+                return fail_plain(g, 1, 1);
+            }
+            prev_m = prev_m + 1;
+        }
         i = i + 1;
     }
     return true;

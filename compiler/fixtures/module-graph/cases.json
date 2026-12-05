@@ -1,5 +1,7 @@
 {
   "schema": 1,
+  "component": "module-graph",
+  "status": "active",
   "range": "C1000-C1049",
   "cases": [
     {
@@ -335,6 +337,8 @@
         "status": "error",
         "code": "E1011",
         "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
         "line": 1
       }
     },
@@ -350,6 +354,8 @@
         "status": "error",
         "code": "E1011",
         "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
         "line": 1
       }
     },
@@ -367,6 +373,8 @@
         "status": "error",
         "code": "E1011",
         "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
         "line": 2
       }
     },
@@ -399,6 +407,8 @@
         "status": "error",
         "code": "E1011",
         "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
         "line": 1
       }
     },
