@@ -1,0 +1,903 @@
+{
+  "schema": 1,
+  "component": "variants",
+  "implementation_status": "planned",
+  "range": "C1500-C1599",
+  "spec_base": "main 7af3dc4; spec 2.3/2.5/2.6; D041/D047",
+  "cases": [
+    {
+      "id": "C1500",
+      "name": "known-union-member",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:bool} fn main()->i32{return U{x:7}.x;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1501",
+      "name": "same-type-inactive-member",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:i32} fn main()->i32{return U{x:3}.y;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3013"
+      }
+    },
+    {
+      "id": "C1502",
+      "name": "parameter-has-no-public-active-fact",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:i32} fn read(v:U)->i32{return v.x;} fn main(){}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3013"
+      }
+    },
+    {
+      "id": "C1503",
+      "name": "switch-after-last-shared-use",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:i32} fn main()->i32{let mut u=U{x:7};let p=&u.x;let n=*p;u.y=n+5;return u.y;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 12,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1504",
+      "name": "live-borrow-locks-overlap",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:i32} fn main()->i32{let mut u=U{x:5};let p=&u.x;u.y=7;return *p;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3006"
+      }
+    },
+    {
+      "id": "C1505",
+      "name": "same-member-survives-branch",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:i32} fn choose(c:bool)->i32{let mut u=U{x:0};if c{u.x=1;}else{u.x=2;}return u.x;} fn main()->i32{return choose(false);}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 2,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1506",
+      "name": "different-members-need-new-proof",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:i32} fn bad(c:bool)->i32{let mut u=U{x:0};if c{u.y=1;}return u.x;} fn main(){}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3013"
+      }
+    },
+    {
+      "id": "C1507",
+      "name": "loop-rechecks-widened-member",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{x:i32,y:i32} fn main()->i32{let mut u=U{x:0};let mut i=0;while i<2{let _=u.x;u.y=i;i=i+1;}return 0;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3013"
+      }
+    },
+    {
+      "id": "C1508",
+      "name": "logical-some-match",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1509",
+      "name": "logical-none-match",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let v:Option<i32>=None;match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 0,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1510",
+      "name": "unknown-option-needs-none-arm",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn bad(v:Option<i32>)->i32{match v{Some(x)=>{return x;}}} fn main(){}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2004"
+      }
+    },
+    {
+      "id": "C1511",
+      "name": "logical-copy-composes-with-payload",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);let a=v;let b=v;let mut n=0;match a{Some(x)=>{n=n+x;},None=>{}}match b{Some(x)=>{n=n+x;},None=>{}}return n;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 14,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1512",
+      "name": "logical-noncopy-option-moves",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "class C{x:i32} fn main(){let v:Option<C>=Some(C{x:7});let a=v;let b=v;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C1513",
+      "name": "shared-match-keeps-operand",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn main()->i32{let v:option::Option<i32>=option::some::<i32>(7);let mut n=0;match &v{Some(x)=>{n=*x;},None=>{}}match v{Some(x)=>{return n+x;},None=>{return n;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 14,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1514",
+      "name": "mutable-match-updates-payload",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn main()->i32{let mut v:option::Option<i32>=option::some::<i32>(7);match &mut v{Some(x)=>{*x=9;},None=>{}}match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 9,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1515",
+      "name": "borrowed-binding-keeps-parent-locked",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn main()->i32{let mut v:option::Option<i32>=option::some::<i32>(7);match &mut v{Some(x)=>{v=option::none::<i32>();return *x;},None=>{return 0;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3006"
+      }
+    },
+    {
+      "id": "C1516",
+      "name": "linear-member-take-discharge-rebuild",
+      "group": "linear-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); union Slot{ticket:Ticket +Live,n:i32} fn main()->i32{let mut v=Slot{ticket:issue()};release(v.ticket);v.n=42;return v.n;}",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 42,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1517",
+      "name": "switch-cannot-erase-live-ticket",
+      "group": "linear-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); union Slot{ticket:Ticket +Live,n:i32} fn main(){let mut v=Slot{ticket:issue()};v.n=1;}",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      }
+    },
+    {
+      "id": "C1518",
+      "name": "bare-linear-union-public-route-boundary",
+      "group": "linear-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); union Slot{ticket:Ticket +Live,n:i32} fn bad(v:Slot){} fn main(){}",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "unsupported",
+        "code": "E0002"
+      }
+    },
+    {
+      "id": "C1519",
+      "name": "tagged-constructor-active-payload",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};return v.payload.ok;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1520",
+      "name": "tag-payload-invariant-mismatch",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main(){let _=Choice{tag:0,payload:Payload{err:7}};}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3014"
+      }
+    },
+    {
+      "id": "C1521",
+      "name": "tag-branch-proves-member",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn number(r:Choice)->i32{if r.tag==0{return r.payload.ok;}return r.payload.err;} fn main()->i32{return number(Choice{tag:1,payload:Payload{err:42}});}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 42,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1522",
+      "name": "old-tag-copy-does-not-prove-after-write",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn set(v:&mut Choice){let _=replace(v,Choice{tag:1,payload:Payload{err:2}});} fn main()->i32{let mut v=Choice{tag:0,payload:Payload{ok:7}};let old=v.tag;set(&mut v);if old==0{return v.payload.ok;}return 0;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3013"
+      }
+    },
+    {
+      "id": "C1523",
+      "name": "public-match-table-must-cover-members",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok}} fn main(){}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2015"
+      }
+    },
+    {
+      "id": "C1524",
+      "name": "public-pattern-name-must-exist",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};match v{Missing(x)=>{return x;},Ok(x)=>{return x;},Err(x)=>{return x;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2004"
+      }
+    },
+    {
+      "id": "C1525",
+      "name": "public-match-does-not-imply-copy",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main(){let v=Choice{tag:0,payload:Payload{ok:7}};let a=v;let b=v;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C1526",
+      "name": "declared-copy-and-left-to-right-effects",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) copy pub match{Ok:ok,Err:err}} extern fn observe(v:usize);fn read(v:Choice,id:usize)->i32{observe(id);if v.tag==0{return v.payload.ok;}return v.payload.err;} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};let a=v;let b=v;return read(a,1)+read(b,2);}",
+      "bindings": {
+        "observe": "observe"
+      },
+      "events": [
+        1,
+        2
+      ],
+      "expected": {
+        "status": "returned",
+        "value": 14,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1527",
+      "name": "optional-ticket-taken-once",
+      "group": "linear-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); fn main(){let v:Option<Ticket +Live>=Some(issue());match v{Some(t)=>{release(t);},None=>{}}}",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1528",
+      "name": "optional-ticket-cannot-be-discarded",
+      "group": "linear-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); fn main(){let v:Option<Ticket +Live>=Some(issue());}",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      }
+    },
+    {
+      "id": "C1529",
+      "name": "optional-input-identities-cannot-swap",
+      "group": "linear-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "linear concept Live{} class Ticket{} struct Pair{left:Option<Ticket +Live>,right:Option<Ticket +Live>} fn bad(left:Ticket +Live,right:Ticket +Live,flag:bool)->Pair ensures ownership{return.left.Some <- left;return.right.Some <- right;}{let mut pair=Pair{left:Some(left),right:Some(right)};if flag{let first=replace(&mut pair.left,None);let second=replace(&mut pair.right,None);let _=replace(&mut pair.left,second);let _=replace(&mut pair.right,first);}return pair;} fn main(){}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3003"
+      }
+    },
+    {
+      "id": "C1530",
+      "name": "library-option-public-match",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn number(v:option::Option<i32>)->i32{match v{Some(x)=>{return x;},None=>{return 0;}}} fn main()->i32{return number(option::some::<i32>(7));}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1531",
+      "name": "library-option-conditional-copy",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn number(v:option::Option<i32>)->i32{match v{Some(x)=>{return x;},None=>{return 0;}}} fn main()->i32{let v=option::some::<i32>(7);let a=v;let b=v;return number(a)+number(b);}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 14,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1532",
+      "name": "library-option-noncopy-payload",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn main(){let v=option::some::<Vec<u8>>(vec_new::<u8>());let a=v;let b=v;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C1533",
+      "name": "library-either-conditional-copy",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::either as either;fn number(v:either::Either<i32,u8>)->i32{match v{Left(x)=>{return x;},Right(x)=>{return x as i32;}}} fn main()->i32{let v=either::left::<i32,u8>(7);let a=v;let b=v;return number(a)+number(b);}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 14,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1534",
+      "name": "library-result-conditional-copy",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::result as result;fn number(v:result::Result<i32,u8>)->i32{match v{Ok(x)=>{return x;},Err(x)=>{return x as i32;}}} fn main()->i32{let v=result::ok::<i32,u8>(7);let a=v;let b=v;return number(a)+number(b);}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 14,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1535",
+      "name": "library-result-moves-error-payload",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::result as result;class E{x:i32} fn main()->i32{match result::err::<u32,E>(E{x:42}){Ok(x)=>{return x as i32;},Err(e)=>{return e.x;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 42,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1536",
+      "name": "library-result-noncopy-success-payload",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::result as result;fn main(){let v=result::ok::<Vec<u8>,i32>(vec_new::<u8>());let a=v;let b=v;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C1537",
+      "name": "library-representation-stays-private",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn main()->u8{let v=option::some::<i32>(7);return v.tag;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E1012"
+      }
+    },
+    {
+      "id": "C1538",
+      "name": "dead-option-arm-still-typechecked",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);match v{Some(x)=>{return x;},None=>{return false;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C1539",
+      "name": "selected-arm-trap-keeps-source-and-effects",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "// variant trap\r\nextern fn observe(v:usize);fn main()->i32{let v:Option<i32>=Some(7);/*雪😀*/match v{Some(x)=>{observe(1);return x / 0;},None=>{observe(2);return 0;}}}",
+      "bindings": {
+        "observe": "observe"
+      },
+      "events": [
+        1
+      ],
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 132
+      }
+    },
+    {
+      "id": "C1540",
+      "name": "affine-option-loop-widens-and-rechecks",
+      "group": "flow",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let mut v:Option<Vec<u8>>=None;let mut i=0;while i<3{let mut b=vec_new::<u8>();match vec_try_push(&mut b,i as u8){Some(_)=>{return -1;},None=>{}}let _=replace(&mut v,Some(b));i=i+1;}match v{Some(b)=>{return vec_len(&b) as i32;},None=>{return 0;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 1,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1541",
+      "name": "affine-option-branch-joins-none-and-some",
+      "group": "flow",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn choose(flag:bool)->i32{let mut v:Option<Vec<u8>>=None;if flag{v=Some(vec_new::<u8>());}match v{Some(b)=>{return vec_len(&b) as i32;},None=>{return 2;}}} fn main()->i32{return choose(false)+choose(true);}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 2,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1542",
+      "name": "library-none-publishes-empty-linear-case",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;linear concept Live{} class Ticket{} fn main(){let _=option::none::<Ticket +Live>();}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": null,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1543",
+      "name": "return-case-contract-is-checked",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn bad()->option::Option<i32> ensures case None{return option::some::<i32>(1);}fn main(){}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3016"
+      }
+    },
+    {
+      "id": "C1544",
+      "name": "result-copy-needs-both-payload-types",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::result as result;fn main(){let v=result::ok::<i32,Vec<u8>>(7);let a=v;let b=v;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C1545",
+      "name": "empty-member-does-not-grant-type-copy",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn main(){let v=option::none::<Vec<u8>>();let a=v;let b=v;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C1546",
+      "name": "zero-storage-union-member-still-switches",
+      "group": "raw-union",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union U{empty:void,x:i32}fn main()->i32{let mut v=U{empty:()};v.x=7;return v.x;}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1547",
+      "name": "zero-storage-option-keeps-evaluation",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "extern fn observe(v:usize);fn unit(){observe(1);}fn main()->i32{let v:Option<void>=Some(unit());match v{Some(_)=>{observe(2);},None=>{}}return 0;}",
+      "bindings": {
+        "observe": "observe"
+      },
+      "events": [
+        1,
+        2
+      ],
+      "expected": {
+        "status": "returned",
+        "value": 0,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C1548",
+      "name": "logical-and-library-option-have-distinct-types",
+      "group": "stdlib",
+      "target_bits": 64,
+      "stdlib": true,
+      "source": "import std::option as option;fn take(v:option::Option<i32>){}fn main(){take(Some(1));}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C1549",
+      "name": "public-match-table-has-unique-names",
+      "group": "tagged",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Ok:err}} fn main(){}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2015"
+      }
+    },
+    {
+      "id": "C1550",
+      "name": "logical-option-borrow-boundary-1",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);let mut n=0;match &v{Some(x)=>{n=*x;},None=>{}}match v{Some(x)=>{return n+x;},None=>{return n;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "unsupported",
+        "code": "E0002"
+      }
+    },
+    {
+      "id": "C1551",
+      "name": "logical-option-borrow-boundary-2",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let mut v:Option<i32>=Some(7);match &mut v{Some(x)=>{*x=9;},None=>{}}match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "unsupported",
+        "code": "E0002"
+      }
+    },
+    {
+      "id": "C1552",
+      "name": "logical-option-borrow-boundary-3",
+      "group": "logical-option",
+      "target_bits": 64,
+      "stdlib": false,
+      "source": "fn main()->i32{let mut v:Option<i32>=Some(7);match &mut v{Some(x)=>{v=None;return *x;},None=>{return 0;}}}",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "unsupported",
+        "code": "E0002"
+      }
+    }
+  ]
+}
