@@ -405,6 +405,29 @@ impl ValueInfo {
             Content::Declared => {}
         }
     }
+    /// The current state of one record member; `None` once it was moved out.
+    pub fn member(&self, index: usize) -> Option<Self> {
+        self.field(index)
+    }
+    /// Store `value` at a record field path whose last member may have been
+    /// moved out. Every ancestor must be present.
+    pub fn fill(&mut self, path: &[usize], value: Self) {
+        let (index, tail) = path.split_first().expect("field path");
+        let member = if tail.is_empty() {
+            value
+        } else {
+            let mut child = self.field(*index).expect("present ancestor");
+            child.fill(tail, value);
+            child
+        };
+        if !matches!(self.content, Content::Fields(_)) {
+            self.content = Content::Fields(BTreeMap::new());
+        }
+        let Content::Fields(fields) = &mut self.content else {
+            unreachable!()
+        };
+        fields.insert(*index, Some(member));
+    }
     /// Remove only the selected member. Ancestors and siblings remain owned.
     pub fn take(&mut self, path: &[usize]) -> Option<Self> {
         let (index, tail) = path.split_first()?;

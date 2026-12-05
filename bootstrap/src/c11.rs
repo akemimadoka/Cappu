@@ -875,25 +875,33 @@ impl Emitter<'_> {
                     path,
                     indirect,
                     base_spans,
-                    value,
+                    value: stored,
                     ..
                 } => {
-                    let (value, cleanup) = self.full_expression(value);
+                    let (value, cleanup) = self.full_expression(stored);
                     self.finish_expression(&cleanup);
                     for span in base_spans {
                         self.tick(*span);
                     }
+                    let base = if *indirect {
+                        format!("(*v{local})")
+                    } else {
+                        format!("v{local}")
+                    };
+                    let suffix = path
+                        .iter()
+                        .map(|index| format!(".f{index}"))
+                        .collect::<String>();
+                    let ty = stored.checked_ty.as_ref().unwrap();
+                    let refill = !ty.copyable();
+                    if refill {
+                        self.drop_stored_field(*local, path, *indirect, ty, stmt.span);
+                    }
                     if let Some(value) = value {
-                        let base = if *indirect {
-                            format!("(*v{local})")
-                        } else {
-                            format!("v{local}")
-                        };
-                        let suffix = path
-                            .iter()
-                            .map(|index| format!(".f{index}"))
-                            .collect::<String>();
                         self.line(format!("{base}{suffix} = {value};"));
+                    }
+                    if refill && !*indirect {
+                        self.mark_filled(*local, path, stmt.span);
                     }
                     true
                 }
