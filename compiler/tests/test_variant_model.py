@@ -47,14 +47,14 @@ class VariantModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             model.check(wide, json.dumps(raw))
 
-    def test_body_boundary_uses_declaration_and_exact_phase(self):
+    def test_ordinary_types_and_contracts_do_not_claim_host_binding(self):
         for case in union.fixtures():
             if 'data' not in case['expected'] or 'union_name_offset' not in case:
                 continue
             value = union.expected_guard(case)
             self.assertEqual(value['value']['body'], dict(phase=0, code=0, at=0))
+            self.assertEqual(value['value']['contract'], dict(phase=0, code=0, at=0))
             for name in ('contract', 'checked'):
-                self.assertEqual(value['value'][name], dict(phase=5, code=10, at=case['union_name_offset']))
                 bad = copy.deepcopy(value)
                 bad['value'][name]['phase'] = False
                 with self.assertRaises(ValueError):

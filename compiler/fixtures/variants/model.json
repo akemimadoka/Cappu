@@ -31,11 +31,7 @@
       ],
       "union_name_offset": 42,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 42
-      }
+      "checked_error": null
     },
     {
       "id": "C1752",
@@ -64,11 +60,7 @@
       ],
       "union_name_offset": 57,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 57
-      }
+      "checked_error": null
     },
     {
       "id": "C1753",
@@ -97,11 +89,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1754",
@@ -130,11 +118,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1755",
@@ -154,11 +138,7 @@
       ],
       "union_name_offset": 28,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 28
-      }
+      "checked_error": null
     },
     {
       "id": "C1756",
@@ -178,11 +158,7 @@
       ],
       "union_name_offset": 42,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 42
-      }
+      "checked_error": null
     },
     {
       "id": "C1757",
@@ -211,11 +187,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1758",
@@ -244,11 +216,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1759",
@@ -277,11 +245,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1760",
@@ -507,11 +471,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1768",
@@ -792,11 +752,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1769",
@@ -899,11 +855,7 @@
       ],
       "union_name_offset": 7,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 7
-      }
+      "checked_error": null
     },
     {
       "id": "C1770",
@@ -923,11 +875,7 @@
       ],
       "union_name_offset": 28,
       "signature_error": null,
-      "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 28
-      }
+      "checked_error": null
     },
     {
       "id": "C1771",
@@ -1448,9 +1396,9 @@
       "union_name_offset": 1420,
       "signature_error": null,
       "checked_error": {
-        "phase": 5,
-        "code": 10,
-        "byte_offset": 1420
+        "phase": 9,
+        "code": 5,
+        "byte_offset": 1797
       }
     },
     {
