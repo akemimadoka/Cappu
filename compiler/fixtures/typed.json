@@ -1108,6 +1108,149 @@
         "diagnostic": 10,
         "byte_offset": 10
       }
+    },
+    {
+      "id": "C1064",
+      "component": "typed",
+      "source": "fn main()->u8{return b'z';}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "types": [
+          3
+        ],
+        "steps": 2,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 1,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 122,
+            "trace": [
+              "main"
+            ]
+          }
+        ]
+      },
+      "bootstrap_accepts": true
+    },
+    {
+      "id": "C1065",
+      "component": "typed",
+      "source": "fn main()->u8{return 1+b'a';}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "types": [
+          3,
+          3,
+          3
+        ],
+        "steps": 4,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 1,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 98,
+            "trace": [
+              "main"
+            ]
+          }
+        ]
+      },
+      "bootstrap_accepts": true
+    },
+    {
+      "id": "C1066",
+      "component": "typed",
+      "source": "fn main()->bool{return b'a'<b'b';}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "types": [
+          3,
+          3,
+          2
+        ],
+        "steps": 4,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 1,
+        "labels": 0,
+        "runs": [
+          {
+            "value": true,
+            "trace": [
+              "main"
+            ]
+          }
+        ]
+      },
+      "bootstrap_accepts": true
+    },
+    {
+      "id": "C1067",
+      "component": "typed",
+      "source": "fn main()->u8{return b'z'+200;}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "types": [
+          3,
+          3,
+          3
+        ],
+        "steps": 4,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 1,
+        "labels": 0,
+        "runs": [
+          {
+            "trap": "overflow",
+            "byte_offset": 25,
+            "trace": [
+              "main"
+            ]
+          }
+        ]
+      },
+      "bootstrap_accepts": true
+    },
+    {
+      "id": "C1068",
+      "component": "typed",
+      "source": "fn main()->u32{return b'A';}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 15
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1069",
+      "component": "typed",
+      "source": "fn f(x:u32){}fn main(){f(b'A');}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 25
+      },
+      "bootstrap_accepts": false
     }
   ]
 }

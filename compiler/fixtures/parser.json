@@ -1269,6 +1269,67 @@
         "diagnostic": "unparenthesized_comparison_chain",
         "byte_offset": 41
       }
+    },
+    {
+      "id": "C1062",
+      "component": "parser",
+      "source": "fn main()->u8{return b'\\\\'+b'\\x41';}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "u8",
+            "body": [
+              {
+                "return": {
+                  "binary": "+",
+                  "left": {
+                    "integer": 92
+                  },
+                  "right": {
+                    "integer": 65
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1063",
+      "component": "parser",
+      "source": "fn f(c: u8) -> bool { return c == b'\\n'; }",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "c",
+                "type": "u8"
+              }
+            ],
+            "result": "bool",
+            "body": [
+              {
+                "return": {
+                  "binary": "==",
+                  "left": {
+                    "name": "c"
+                  },
+                  "right": {
+                    "integer": 10
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

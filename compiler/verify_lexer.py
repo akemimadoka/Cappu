@@ -19,11 +19,17 @@ REQUIRED["parser"].update(f"C{i}" for i in [*range(134, 144), 254, 255, 256])
 REQUIRED["parser"].update(f"C{i}" for i in range(379, 399))
 REQUIRED["binding"].update(f"C{i}" for i in [*range(144, 155), 257, 258, 259])
 REQUIRED["typed"].update(f"C{i}" for i in range(155, 159))
+# B7 / L92 byte literals.
+REQUIRED["lexer"].update(f"C{i}" for i in range(1050, 1062))
+REQUIRED["parser"].update({"C1062", "C1063"})
+REQUIRED["typed"].update(f"C{i}" for i in range(1064, 1070))
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
     2: "unexpected_byte",
     3: "token_storage_exhausted",
     4: "invalid_utf8",
+    5: "malformed_byte_literal",
+    6: "reserved_literal",
     255: "fixture_input_allocation_failed",
 }
 
@@ -109,7 +115,7 @@ def driver(source, token_count):
 import compiler::lexer as lexer;
 
 struct Position {{ byte_offset: usize, line: usize, column: usize }}
-struct Observation {{ token: lexer::Token, position: Position }}
+struct Observation {{ token: lexer::Token, position: Position, byte: u8 }}
 struct Observed {{
     count: usize,
     eof: Position,
@@ -120,7 +126,9 @@ struct Output {{ observed: Option<Observed>, failure: Option<Failure> }}
 
 fn inspect(input: &text::Source, tokens: &lexer::Tokens, index: usize) -> Observation {{
     let token = lexer::get(tokens, index);
-    return Observation {{ token: token, position: text::position(input, token.start) }};
+    let mut byte = 0u8;
+    if token.kind == 4 {{ byte = lexer::byte_value(input, token); }}
+    return Observation {{ token: token, position: text::position(input, token.start), byte: byte }};
 }}
 fn failure(code: u8, at: Position) -> Output {{
     return Output {{ observed: None, failure: Some(Failure {{code:code, position:at}}) }};
@@ -159,6 +167,24 @@ fn main() -> Output {{
     }}
 }}
 """
+
+
+BYTE_ESCAPES = {"n": 10, "r": 13, "t": 9, "0": 0, "\\": 92, "'": 39, '"': 34}
+
+
+def byte_literal_value(spelling):
+    """The value of a well-formed `b'c'` spelling (spec 4.1, L92), else None."""
+    if not (spelling.startswith("b'") and spelling.endswith("'") and len(spelling) >= 4):
+        return None
+    body = spelling[2:-1]
+    if len(body) == 1 and body not in "'\\" and 0x20 <= ord(body) <= 0x7E:
+        return ord(body)
+    if len(body) == 2 and body[0] == "\\" and body[1] in BYTE_ESCAPES:
+        return BYTE_ESCAPES[body[1]]
+    if (len(body) == 4 and body.startswith("\\x")
+            and all(c in "0123456789abcdefABCDEF" for c in body[2:])):
+        return int(body[2:], 16)
+    return None
 
 
 def position(source, offset):
@@ -203,11 +229,15 @@ def check_output(case, data, output):
         require(data[start:end] == spelling.encode("utf-8"), "wrong token spelling")
         first = spelling[0]
         kind = 3
-        if first.isascii() and (first.isalpha() or first == "_"):
+        value = byte_literal_value(spelling)
+        if value is not None:
+            kind = 4
+        elif first.isascii() and (first.isalpha() or first == "_"):
             kind = 1
         elif first.isascii() and first.isdigit():
             kind = 2
         require(token["kind"] == kind, "wrong token kind")
+        require(entry["byte"] == (value if value is not None else 0), "wrong byte literal value")
         require(entry["position"] == position(data, start), "wrong token position")
         positions.append({"text": spelling, **entry["position"]})
         previous_end = end

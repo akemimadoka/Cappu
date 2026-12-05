@@ -136,7 +136,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_f0_split_manifests_load_all_components_without_duplicates(self):
         counts = {comp: len(verify_lexer.fixtures(comp)) for comp in ("lexer", "parser", "binding", "typed")}
-        self.assertEqual(counts, {"lexer": 11, "parser": 51, "binding": 71, "typed": 51})
+        self.assertEqual(counts, {"lexer": 23, "parser": 53, "binding": 71, "typed": 57})
 
     def test_gate_registry_validation_rejects_invalid_definitions(self):
         noop = lambda ctx: None
@@ -221,7 +221,7 @@ class EvidenceTests(unittest.TestCase):
             "positions": [{"text": "x", "byte_offset": 7, "line": 1, "column": 6}],
         }}
         token = {"token": {"kind": 1, "start": 7, "end": 8},
-                 "position": {"byte_offset": 7, "line": 1, "column": 6}}
+                 "position": {"byte_offset": 7, "line": 1, "column": 6}, "byte": 0}
         output = {"status": "returned", "value": {
             "failure": {"None": True}, "observed": {"Some": {
                 "count": 1, "eof": {"byte_offset": 8, "line": 1, "column": 7}, "t0": token,
@@ -230,6 +230,12 @@ class EvidenceTests(unittest.TestCase):
         data = "/*夏*/x".encode("utf-8")
         verify_lexer.check_output(case, data, output)
         token["position"]["column"] = 8
+        with self.assertRaises(verify_lexer.LexerFailure) as raised:
+            verify_lexer.check_output(case, data, output)
+        self.assertEqual(raised.exception.kind, "outcome_mismatch")
+        # A byte literal must report its decoded value (L92).
+        token["position"]["column"] = 6
+        token["byte"] = 1
         with self.assertRaises(verify_lexer.LexerFailure) as raised:
             verify_lexer.check_output(case, data, output)
         self.assertEqual(raised.exception.kind, "outcome_mismatch")

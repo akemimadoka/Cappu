@@ -111,6 +111,8 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
         left: raw.left, right: raw.right, arguments: raw.arguments, start: start, end: end
     };
     let mut mask = 58u8;
+    // A byte literal `b'c'` starts with `b`; its type is fixed to u8 (L92).
+    if raw.kind == 1 && bind::source_byte(program, start) == 98 { mask = 8; }
     if raw.kind == 2 {
         match name(&*c, program, index) {
             Some(binding) => {
@@ -283,6 +285,8 @@ fn limit_digit(id: u8, at: usize) -> u8 {
     if at == 18 { return 1; } return 5;
 }
 fn in_range(program: &bind::Program, node: Node, bits: u8) -> bool {
+    // A byte literal always holds one byte.
+    if bind::source_byte(program, node.start) == 98 { return true; }
     let id = limit_type(node.type_id, bits); let mut start = node.start;
     while start + 1 < node.end && bind::source_byte(program, start) == 48 { start = start + 1; }
     let length = node.end - start; let maximum = limit_length(id);
