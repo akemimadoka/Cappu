@@ -271,6 +271,12 @@ def _run_analysis_scale(ctx):
     ctx.report["f0_scale"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
 
 
+def _run_module_graph(ctx):
+    module = importlib.import_module("compiler.verify_module_graph")
+    ctx.report["f0_module_graph_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_module_graph"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -383,6 +389,14 @@ GATES = (
         "f0_driver",
         fixture_component="parser",
         description="F0 Cappu standalone file driver acceptance",
+    ),
+    Gate(
+        name="f0-module-graph",
+        run=_run_module_graph,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.1 manifest and module dependency graph differential acceptance",
     ),
     _command_gate(
         "coq-projection",

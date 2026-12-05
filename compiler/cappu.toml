@@ -8,6 +8,8 @@ lexer = "src/lexer.cappu"
 parser = "src/parser.cappu"
 bind = "src/bind.cappu"
 typed = "src/typed.cappu"
+manifest = "src/manifest.cappu"
+module_graph = "src/module_graph.cappu"
 
 [dependencies]
 std = "../stdlib/cappu.toml"
