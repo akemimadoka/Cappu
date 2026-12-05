@@ -125,6 +125,10 @@ def accept(recorder,compiler,cc,result):
         ('contracts-not-moves','import compiler::resource_contracts as c;','fn bad(p:c::Contracts)->r::Moves{return p;}','E2001'),
         ('private-data','','fn bad(p:&r::Moves){let _=p.data;}','E1012'),
         ('private-contracts','','fn bad(p:&r::Moves){let _=p.contracts;}','E1012'),
+        ('state-not-moves','import compiler::resource_path_state as s;','fn bad(p:s::Data)->r::Moves{return p;}','E2001'),
+        ('state-not-checked','import compiler::resource_path_state as s;import compiler::resource_flow as f;','fn bad(p:s::Data)->f::Checked{return p;}','E2001'),
+        ('state-not-ir','import compiler::resource_path_state as s;import compiler::c11_aggregate as c;','fn bad(p:s::Data){let _=c::emit(&p);}','E2001'),
+        ('private-state','import compiler::resource_path_state as s;','fn bad(p:&s::Data){let _=p.cells;}','E1012'),
     ]:
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_moves as r;'+imports+body+'fn main(){}',encoding='utf8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')

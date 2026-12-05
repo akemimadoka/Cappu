@@ -3,6 +3,7 @@ import root::resource_bind as bound;
 import root::resource_model as model;
 import root::resource_typed as typed;
 import root::resource_storage as storage;
+import root::resource_path_state as states;
 import root::parser as parser;
 import root::lexer as lex;
 import root::source as text;
@@ -347,3 +348,8 @@ pub fn local(p: &Contracts,i:usize) -> typed::Local { return storage::local(&p.p
 pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::position(&p.prepared,at); }
 pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
 pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
+// Compute only against this owner's Prepared; no externally supplied state
+// result can be substituted when the Moves factory seals its source binding.
+pub fn path_state(p:&Contracts) -> result::Result<states::Data,states::Diagnostic> {
+    return states::check(&p.prepared);
+}
