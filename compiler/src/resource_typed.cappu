@@ -623,7 +623,8 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
     }
     return result::ok::<Data, Failure>(c.data);
 }
-// A complete type graph does not prove active members or conditional resources.
+// Contracts still reject union until conditional resource routes are checked.
+// BodyTypes itself proves ordinary types only; path state is a separate pass.
 // Iterate declarations: the primitive sentinel at ID 6 also has kind=3.
 pub fn unsupported_declaration(model: &bind::Types) -> Option<Diagnostic> {
     let mut i = 0usize;
@@ -635,7 +636,6 @@ pub fn unsupported_declaration(model: &bind::Types) -> Option<Diagnostic> {
     return None;
 }
 pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
-    match unsupported_declaration(&model) { Some(e) => { return result::err::<BodyTypes, Diagnostic>(e); }, None => {}, }
     match check_data(&model, bits) {
         Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },
         Ok(data) => { return result::ok::<BodyTypes, Diagnostic>(BodyTypes { model: model, data: data, bits: bits }); },
