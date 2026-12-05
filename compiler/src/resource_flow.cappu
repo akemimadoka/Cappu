@@ -199,7 +199,7 @@ fn clear_slot(c:&mut Context,slot:usize) {
 fn conditional_slot(c:&Context,p:&input::Contracts,slot:usize) -> bool {
     let item=vec_get_copy(&c.data.slots,slot);let mut ty=vec_get_copy(&c.data.roots,item.root).type_id;let mut i=0usize;
     while i<item.path.count {
-        if ty>=7 && input::type_info(p,ty).kind==3{return true;}
+        if ty>=7 && input::type_info(p,ty).kind==3 && input::type_info(p,ty).fields.count>1{return true;}
         ty=input::field(p,path_step(c,item.path,i)).type_id;i=i+1;
     }return false;
 }
@@ -314,7 +314,7 @@ fn invoke(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
                 if origin.kind==2 && origin.leaf==leaf{match origin.node{Some(id)=>{if id==node{vec_set_copy(&mut c.bits,target*vec_len(&c.data.origins)+j,true);found=true;}},None=>{},}}
                 j=j+1;
             }
-            if !found{return fail(c,9,n.start);}vec_set_copy(&mut c.live,target,2);
+            if !found{return fail(c,9,n.start);}let mut live=2u8;if input::conditional_output(p,leaf){live=1;}vec_set_copy(&mut c.live,target,live);
         }i=i+1;
     }return true;
 }
@@ -323,7 +323,7 @@ fn return_value(c:&mut Context,p:&input::Contracts,node:Option<usize>,statement:
     match node{Some(value)=>{
         while i<contract.outputs.count{let leaf=contract.outputs.start+i;let mut slot=0usize;
             match contract_slot(&*c,p,value_root(p,value),input::leaf(p,leaf).path){Some(id)=>{slot=id;},None=>{return fail(c,9,at);},}
-            if vec_get_copy(&c.live,slot)!=2{return fail(c,1,at);}let mut expected:Option<usize>=None;let mut j=0usize;
+            if vec_get_copy(&c.live,slot)!=2 && !input::conditional_output(p,leaf){return fail(c,1,at);}let mut expected:Option<usize>=None;let mut j=0usize;
             while j<contract.inputs.count{let input_leaf=contract.inputs.start+j;match input::leaf(p,input_leaf).destination{Some(out)=>{if out==leaf{expected=Some(vec_get_copy(&c.leaf_origins,input_leaf)-1);}},None=>{},}j=j+1;}
             let width=vec_len(&c.data.origins);j=0;
             while j<width{let held=vec_get_copy(&c.bits,slot*width+j);
@@ -522,3 +522,4 @@ pub fn union_path_at(p:&Checked,i:usize) -> usize{return moves::union_path_at(&p
 pub fn presence_at(p:&Checked,b:usize,cell:usize) -> u8{return moves::presence_at(&p.moved,b,cell);}
 pub fn selection_at(p:&Checked,b:usize,union_id:usize) -> u8{return moves::selection_at(&p.moved,b,union_id);}
 pub fn member_possible(p:&Checked,b:usize,union_id:usize,member:usize) -> bool{return moves::member_possible(&p.moved,b,union_id,member);}
+pub fn conditional_output(p:&Checked,i:usize) -> bool{return moves::conditional_output(&p.moved,i);}

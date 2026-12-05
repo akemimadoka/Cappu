@@ -44,7 +44,7 @@
 | [聚合与布局实现及验收](compiler/f0-aggregate-layout.md) | A4a 的检查后聚合 C11、大聚合返回修复与其 Full 证据；待更新基线合入 |
 | [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、拥有签名、逐路径移动及原身份 / 能力流检查；清理 IR 与用户程序执行待接通 |
 | [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤及有序 Boundary 事件；清理执行待接通 |
-| [A4c 变体静态前端与验收](compiler/f0-variants.md) | 首批先验、union 布局 / 完整类型、普通与局部带票 Checked；公开条件归宿待接通 |
+| [A4c 变体静态前端与验收](compiler/f0-variants.md) | 首批先验、union 布局 / 完整类型、局部带票 Checked 与新建条件输出；原身份归宿待接通 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
 | [模块依赖图（A5.1）](compiler/module-graph.md) | F0 纯 Cappu 清单解析、稳定规范身份与 Stage 0 差分验收（C1000–C1049） |
 | [J1 / J2 模块接口与构建契约](compiler/interfaces.md) | `.cappui` 接口产物职责、身份稳定性、叶路径边界与 J2 调度契约（草案） |

@@ -57,10 +57,10 @@ fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usi
                 // No custom drop is supported by this model: discardable
                 // subgraphs have no outstanding linear leaf. Prune before DFS.
                 if !ty.discardable {
-                    // Bare linear inputs need public conditional routes.
-                    // F0 also defers conditional output origins (Stage 0 can
-                    // accept a fresh union result). Locals skip this collector.
-                    if t.type_id>=7 && ty.kind==3 { return fail(b,10,at); }
+                    // Bare linear inputs still need public member routes.
+                    // Output leaves may be absent under mutually exclusive
+                    // members; their conditionality is retained separately.
+                    if kind==1 && t.type_id>=7 && ty.kind==3 { return fail(b,10,at); }
                     if ty.capabilities.count != 0 {
                         if vec_len(&b.data.leaves) - first >= 256 { return fail(b,10,at); }
                         let start = vec_len(&b.data.paths); let mut depth = 0usize;
@@ -157,7 +157,15 @@ fn select_leaf(b: &mut Builder, p: &model::Types, f: usize, path: usize, output:
     }
     let _=fail(b,4,syntax.root.start);return None;
 }
-fn route(b: &mut Builder, f: usize, input: usize, output: usize, at: usize) -> bool {
+fn output_under_union(b:&Builder,p:&model::Types,leaf:Leaf) -> bool {
+    let mut ty=model::function(p,leaf.function).result_type;let mut i=0usize;
+    while i<leaf.path.count{let t=model::type_info(p,ty);
+        if ty>=7 && t.kind==3{return true;}
+        ty=model::field(p,vec_get_copy(&b.data.paths,leaf.path.start+i)).type_id;i=i+1;
+    }return false;
+}
+fn route(b: &mut Builder, p:&model::Types, f: usize, input: usize, output: usize, at: usize) -> bool {
+    if output_under_union(&*b,p,vec_get_copy(&b.data.leaves,output)){return fail(b,10,at);}
     let mut source=vec_get_copy(&b.data.leaves,input);
     match source.destination { Some(_) => { return fail(b,5,at); },None=>{}, }
     let inputs=vec_get_copy(&b.data.functions,f).inputs;let mut i=0usize;
@@ -200,11 +208,14 @@ fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
                 let mut candidate:Option<usize>=None;j=0;
                 while j<function.outputs.count {
                     let output=function.outputs.start+j;
+                    // Mixed original/fresh union results require an explicit
+                    // ordinary route; never infer an identity through a union.
+                    if output_under_union(&*b,p,vec_get_copy(&b.data.leaves,output)){return fail(b,10,function.at);}
                     if matches_remaining(b,p,leaf,vec_get_copy(&b.data.leaves,output)) {
                         match candidate { Some(_)=>{return fail(b,8,function.at);},None=>{candidate=Some(output);}, }
                     }j=j+1;
                 }
-                match candidate { Some(output)=>{if !route(b,f,id,output,function.at){return false;}},None=>{return fail(b,8,function.at);}, }
+                match candidate { Some(output)=>{if !route(b,p,f,id,output,function.at){return false;}},None=>{return fail(b,8,function.at);}, }
                 leaf=vec_get_copy(&b.data.leaves,id);
             }
             match leaf.destination {
@@ -255,7 +266,7 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
                     if clause.kind==1 {
                         match clause.output {
                             Some(path)=>{match select_leaf(&mut b,p,f,path,true) {
-                                Some(output)=>{if !route(&mut b,f,input,output,clause.token.start){return result::err::<Data,Failure>(b.error);}},
+                                Some(output)=>{if !route(&mut b,p,f,input,output,clause.token.start){return result::err::<Data,Failure>(b.error);}},
                                 None=>{return result::err::<Data,Failure>(b.error);},
                             }},None=>{return result::err::<Data,Failure>(Failure { code:9,at:clause.token.start });},
                         }
@@ -352,6 +363,16 @@ pub fn local(p: &Contracts,i:usize) -> typed::Local { return storage::local(&p.p
 pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::position(&p.prepared,at); }
 pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
 pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
+// A leaf beneath a multi-member union is a potential output, not a promise
+// that this resource exists. A sole member remains unconditional.
+pub fn conditional_output(p:&Contracts,i:usize) -> bool {
+    let leaf=leaf(p,i);if leaf.kind!=2{return false;}
+    let mut ty=signature(p,leaf.function).result_type;let mut j=0usize;
+    while j<leaf.path.count{let t=type_info(p,ty);
+        if ty>=7 && t.kind==3 && t.fields.count>1{return true;}
+        ty=field(p,path_step(p,leaf.path.start+j)).type_id;j=j+1;
+    }return false;
+}
 // Compute only against this owner's Prepared; no externally supplied state
 // result can be substituted when the Moves factory seals its source binding.
 pub fn path_state(p:&Contracts) -> result::Result<states::Data,states::Diagnostic> {
