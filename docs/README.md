@@ -39,6 +39,7 @@
 | [组件实现与验收](compiler/f0-components.md) | 词法、解析、文件驱动、名称绑定和类型阶段的入口与固定输入 |
 | [标量类型化 IR](compiler/f0-typed-ir.md) | B02 的类型检查、指令语义、源码位置与独立验收边界 |
 | [分析算法与规模回归](compiler/analysis-algorithms.md) | A0 的并查集、稳定拓扑排序、固定 fuel 场景及当前依赖 |
+| [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
 
 ## 形式化（[formal/](../formal/)）
