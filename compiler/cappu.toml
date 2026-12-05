@@ -10,6 +10,8 @@ bind = "src/bind.cappu"
 typed = "src/typed.cappu"
 manifest = "src/manifest.cappu"
 module_graph = "src/module_graph.cappu"
+sha256 = "src/sha256.cappu"
+interface = "src/interface.cappu"
 
 [dependencies]
 std = "../stdlib/cappu.toml"

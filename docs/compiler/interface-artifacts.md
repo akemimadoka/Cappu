@@ -1,0 +1,38 @@
+# F0 A5.2：模块接口产物（`.cappui` / `.cappui.check`）读写与独立核对
+
+本文件记录 F0 编译器 **A5.2**（J1 v1 单态标量接口产物读写、纯 Cappu SHA-256 完整性计算、来源检查记录核对及黄金正反例套件）的实现范围、错误分类与验收入口。工程契约见 [J1 / J2 模块接口与构建契约](interfaces.md)，上游模块图与规范身份基线见 [A5.1 模块依赖图](module-graph.md)。
+
+## 组件清单
+
+- **`compiler/src/sha256.cappu`**：纯 Cappu 实现的 FIPS 180-4 SHA-256（仅使用受检 `u32` 算术与 4-bit 查表，无位运算原语依赖、无溢出 Trap），供 A5.2 计算 `.cappui` 与源码 SHA-256 摘要，并复用于后续 A5.3 构建驱动。
+- **`compiler/src/interface.cappu`**：纯 Cappu 实现的 J1 v1（`scalar-v1`）接口产物解析器、单态标量全模块语义检查与导出提取器（覆盖全部公开与私有函数体、重复参数/函数名、类型与全路径返回检查，未通过语义检查绝不签发 `.cappui.check`）、规范 JSON Lines 写出器及 `.cappui.check` 来源核对器（含 `EXPECT_SOURCE_SHA` 源码摘要强绑定）。
+- **`compiler/interface-driver/`**：独立 A5.2 驱动入口，接受 `CAPPU-INTERFACE-BUNDLE 1` 输入（支持 `MODE EMIT` 与 `MODE CHECK`），向 `--output` 写出严格 ASCII 键序紧凑 JSON 并设置进程退出码（0 通过、1 格式/语义/来源拒绝、2 范围不支持、11/14 I/O 失败）。
+
+## 错误分类与协议约束
+
+严格遵循 [J1 / J2 契约](interfaces.md#候选编码字段约束与失效流程)，四类拒绝绝不混为一类：
+
+| 类别 | `category` | 诊断码 | 退出码 | 典型触发条件 |
+| --- | --- | --- | --- | --- |
+| 格式损坏 | `malformed_format` | `E0001` | `1` | UTF-8 BOM、CRLF、缺尾 LF、空行、重复键、键未按 ASCII 排序、非规范整数（`-0` / 前导零 / 浮点 / 布尔冒充整数）、多余未知字段、导出未排序、`$p` 内部前缀泄露 |
+| 范围不支持 | `unsupported_feature` | `E0002` | `2` | `format != 1`、未知或缺失必需 `features`（非 `["scalar-v1"]`）、未知记录 `kind`（如 `template`）、非标量参数/返回类型（如 `Option<i32>`）、非空 `effects`/`ownership`/`reads`/`writes`、或 `EMIT` 遇到 `pub class` / 泛型声明 |
+| 语义/身份不匹配 | `semantic_mismatch` | `E1012` | `1` | `target` 四元组（`abi` / `endian` / `layout` / `ptr_bits`）不符、文件头 `package` / `module` 与消费者解析节点不符、`spec` 不符、依赖接口哈希（含最终实现重导出哈希）失配，或 `EMIT` 阶段源码语义检查失败（重复参数/函数名、公开或私有函数体类型错误/未绑定名字/缺少返回） |
+| 来源记录不匹配 | `provenance_mismatch` | `E1013` | `1` | 缺少 `.cappui.check`（手写接口）、`.cappui` 被篡改导致重算 SHA-256 与 `interface_sha256` 不符、`.cappui.check` 中 `source_sha256` 与当前源码摘要（`EXPECT_SOURCE_SHA`）不符、依赖别名→规范节点 `graph_digest` 变化、裸工具标签（如仅 `"f0"` 无构建指纹）或工具指纹/清单哈希/受信绑定失配 |
+
+## 黄金正反例夹具（C1300–C1349）
+
+夹具清单为 `compiler/fixtures/interfaces/cases.json`（登记区间 **`C1300–C1349`**，当前包含 29 项正反例 `C1300–C1328`），专项验证脚本为 `compiler/verify_interface.py`，无工具单测为 `compiler/tests/test_interface.py`：
+
+- **正例、Stage 0 对照与往返复核（`C1300–C1303`）**：多函数标量导出（保持参数声明序、按函数名排序）、无序依赖输入自动规范排序、**私有函数体修改与新增私有辅助函数后 `.cappui` 逐字节及 `interface_sha256` 完全不变而 `source_sha256` 变化，且旧 `.cappui.check` 对新源码摘要在 `MODE CHECK` 下必须被拒（`E1013`）**（`C1302` 对照 `C1300`）、零公开导出头记录；每项 `MODE EMIT` 源码均另由 Stage 0 `cappu check` 独立裁决对照，并经独立 Python 参考校验器核对规范字节与 `hashlib.sha256`，再把 F0 产出的 `.cappui` + `.cappui.check` 回灌 `MODE CHECK` 在解释器与隔离 `PATH=""` 本机二进制往返复核。
+- **四类负例矩阵（`C1304–C1328`）**：覆盖重复键、键乱序、布尔冒充整数、`-0`、前导零与浮点、多余未知字段、缺尾 LF、导出未排序、`$p0` 泄露、未知版本 `format=2`、未知特性 `generics-v1`、未知记录 `template`、非标量类型 `Option<i32>`、`pub class` 源码提取拒绝、目标 `ptr_bits` 不符、包/模块身份伪造、重导出依赖哈希失配、缺 `.cappui.check`、篡改 `.cappui` 哈希失配、`graph_digest` 变化、裸工具标签 `"f0"`，以及**公开函数体返回类型错（`C1325`）、私有函数体未绑定名字（`C1326`）、重复参数名（`C1327`，三者均经 Stage 0 独立拒绝并严禁签发 `.cappui.check`）与伪造/过期 `source_sha256`（`C1328`）**。
+- **损坏与字节边界控制**：损坏包头（`CAPPU-INTERFACE-BUNDLE 99`）、UTF-8 BOM 与 CRLF 均由隔离本机二进制拒绝（`E0001` / `malformed_format`）。
+
+## 当前边界与后续步骤
+
+- 本交付覆盖单态标量首轮（`scalar-v1`）的 F0 侧 `.cappui` / `.cappui.check` 读写、纯 Cappu SHA-256 与独立参考核对，**不宣称已完成完整的 B05 泛型/聚合/资源接口或 Stage 0 B6 联调**；待车道 B 在 B6 落地 Stage 0 读写器后，将直接共用本套黄金字节与正反例矩阵做 Rust Stage 0 vs F0 双向逐字节差分。
+- 独立运行方式：
+
+```powershell
+python compiler/verify_interface.py --cappu build/stage0/release/cappu.exe
+python -m unittest discover -s compiler/tests -p "test_interface.py"
+```
