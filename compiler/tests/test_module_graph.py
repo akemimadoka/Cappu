@@ -149,11 +149,34 @@ class ModuleGraphVerifierTests(unittest.TestCase):
         with self.assertRaises(verify_module_graph.LexerFailure):
             verify_module_graph.check_case_output(ok_case, good_s0, bad_stage, good_json)
 
-        # Bool masquerading as int in DriverOutcome
+        # Bool masquerading as int / int masquerading as bool / non-zero reason / resource effect / extra key
         bool_int = _ok_outcome(ok_case)
         bool_int["value"]["code"] = False
         with self.assertRaises(verify_module_graph.LexerFailure):
             verify_module_graph.check_case_output(ok_case, good_s0, bool_int, good_json)
+
+        int_bool = _ok_outcome(ok_case)
+        int_bool["value"]["ok"] = 1
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph.check_case_output(ok_case, good_s0, int_bool, good_json)
+
+        bad_reason = _ok_outcome(ok_case)
+        bad_reason["value"]["reason"] = 99
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph.check_case_output(ok_case, good_s0, bad_reason, good_json)
+
+        nonempty_issued = _ok_outcome(ok_case)
+        nonempty_issued["issued"] = ["r0"]
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph.check_case_output(ok_case, good_s0, nonempty_issued, good_json)
+
+        extra_env_key = _ok_outcome(ok_case)
+        extra_env_key["unexpected"] = True
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph.check_case_output(ok_case, good_s0, extra_env_key, good_json)
+
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph._parse_driver_stdout('{"status":"returned","status":"returned"}', "dup-stdout")
 
         # Duplicate JSON key or non-canonical whitespace
         dup_json = b'{"status":"ok","status":"ok","packages":["root"],"modules":["root::main"],"order":["root::main"],"imports":[]}\n'
