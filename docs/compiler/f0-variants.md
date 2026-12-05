@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射，并分离声明谓词与运行时表达式；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -182,7 +182,7 @@ python -m unittest compiler.tests.test_tagged_parser
 
 同源 Signatures 私有保存 `Tagged` 与 `TagCase`，通过 `tagged_count/tagged` 和 `tag_case_count/tag_case` 只读观察。Tagged 的 declaration / tag / payload / union_declaration 都是本 owner 的 AST 声明 / 真实字段 ID，未冒充规范化存储类型 ID。cases 按谓词源码顺序排列，公开名按成员附着，独立于公开表行序；TagCase 的 value 保存绝对值，negative 保存负号，at 指向原数字词素。name 为公开名的原 token 或 None。完整成员类型及能力仍从同一签名字段 / TypeUse / Capability 表读取。
 
-这只验证声明关系，不验证任何构造对象已满足它。绑定层在 tagged_start 显式报告 phase3/code10，防止将谓词表达式丢掉后创建可执行函数体 owner。Signatures 的普通入口仍关闭未接通的拥有摘要，Contracts 专用入口保留原行为；带空拥有摘要的 C1968 因此在两个入口有不同、明确的阶段预期。普通完整类型、构造验证、分支当前标签与成员精化、匹配和清理继续逐项接通。
+这只验证声明关系，不验证任何构造对象已满足它。绑定层在 tagged_start 显式报告 phase3/code10，构造与写入保护接通前不创建函数体 owner。Signatures 的普通入口仍关闭未接通的拥有摘要，Contracts 专用入口保留原行为；带空拥有摘要的 C1968 因此在两个入口有不同、明确的阶段预期。普通完整类型、构造验证、分支当前标签与成员精化、匹配和清理继续逐项接通。
 
 [C2000–C2049](../../compiler/fixtures/variants/tagged-declarations.json) 登记 C2000–C2099：50 场景与独立 70 成员探针。覆盖数值域 / 正负零、定义 / 真实字段身份、两个类、公共名称位置、线性载荷完整能力、无匹配表、声明顺序、重复 / 缺漏 / 未知映射、未支持形状及 UTF-8 / CRLF。C2038 的错误构造在 Stage 0 拒绝，但声明查询成功，函数体仍报告范围边界，明确区分声明见证与整程序接受。所有源码的 Stage 0 先验预检首轮 51/51，预期未从 F0 输出倒填。
 
@@ -192,6 +192,40 @@ python -m unittest compiler.tests.test_tagged_declarations
 ```
 
 [专项](../../compiler/verify_tagged_declarations.py)实际构建独立签名表消费者，分别执行 VM 与隔离空 PATH 本机，逐表比较原 ID / 数学值 / Source token / 完整成员类型及能力，并检查普通 / Signatures / Checked 阶段及记录不能伪造 owner。它由原 signatures accept 接入统一资源门槛，报告 `finite_tag_declarations_verified=true`；构造、分支成员精化、公开匹配、清理和用户代码生成标记分别为 false。
+
+## 声明谓词与运行时表达式的划分
+
+Signatures 在有限声明验证成功后，从原 invariant 根迭代标记幽灵表达式，构建独立的运行时表达式表。`expression_count` / `expression_at` 的 ID 属于该签名的运行时表；`expression_source` 保留对应原 AST 表达式 ID，`syntax_expression_count` 保留原总数。原 token、origin 和 Source 字节位置不变。没有不变量时，表达式与链接编号保持原值。
+
+调用参数与代码块共用的 links 表先按用途分类：删除幽灵调用参数，只重映射运行时参数中的表达式 ID，代码块内的语句 ID 保持不变，Range 起点同步调整。语句的表达式根、kind9 的赋值目标以及记录初始化值同样重映射；kind3 的 item 仍是代码块 ID，if / while 分支仍是代码块 ID。声明、字段、函数、语句、代码块和初始化项各自的身份不变，既有签名类型与公开成员表不进入运行时值表。有限关系不支持记录构造谓词；将来扩展该规则时须一并处理幽灵初始化项，不能静默擦除。
+
+这项划分只准备后续构造检查所需的输入。Signatures 不证明函数体；绑定层仍按最早标签元数据在 phase3/code10 关闭。运行时的普通 `active(...)` 调用、未绑定名字和错误构造保留在值表中，不能因出现同名字或同词素而被删除。非法或不支持的声明关系在划分前按既有诊断拒绝。
+
+[C2100–C2119](../../compiler/fixtures/variants/tagged-runtime.json) 登记 C2100–C2199，另有 70 个谓词调用的探针。固定观察覆盖声明前后及函数之间的谓词、多个类、无函数 / 空函数、嵌套调用、聚合初始化、投影、块语句、位置赋值、if / while、负数和分组 origin、同名运行时调用、错误函数体，以及 UTF-8 / CRLF。原始表达式 ID、全部运行时节点与源码 token、语句 / 块 / 参数链接及初始化值分别有独立预期，不从 F0 查询结果生成。
+
+```powershell
+python compiler/verify_tagged_runtime.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_tagged_runtime
+```
+
+[专项](../../compiler/verify_tagged_runtime.py)实际构建运行时表与最终 Checked 边界的消费者，执行 VM 和隔离空 PATH 本机，并检查有效行、未使用填充、标量突变及严格协议。由原 signatures accept 调用，沿用现有 Full 资源门槛，不扩大核心范围。报告分别记录 `runtime_partition_verified` 及尚未接通的构造、成员精化、公开匹配、清理和用户生成范围。
+
+## 运行时表达式划分单元验收证据
+
+报告对应父提交 `e833dbf` 加本单元快照。六核心通过；注册 signatures accept 通过旧 31 场景、70 能力观察与有限声明 50 场景 / 70 成员探针，再通过本单元 20 场景及 70 个谓词调用探针。新增消费者在 VM 与隔离空 PATH 本机观察一致，1995 次标量突变、42 项协议控制及 21 组最终 Checked 边界通过。独立专项复跑也通过同一观察。原资源流、检查后接口、局部 union 及新建条件输出回归通过，未用签名观察替代其拥有与初始化检查。
+
+首次预检把用户定义的普通 active 函数误记为拒绝，按已有支持更正为接受。首轮专项暴露两处新观察预期的位置错误：普通块语句沿用原解析器的右花括号位置，宽探针的数字词素应来自函数体，不能来自同字节的成员名。根据已有解析规则与固定源码修正这两项并增加控制测试，生产划分代码未因此改动。所有首轮失败报告保留，21 份源码在此过程中未变；最终源码 SHA 与 21/21 Stage 0 预检 `a4c-tagged-runtime-reference-frozen` 一致，旧标签声明及 AST 场景文件逐字节未变。
+
+下面四份报告具有相同的 512 项输入，合计 938 条命令及 530 项产物哈希。输入、命令日志 / 预期退出码、源码 / C / 二进制 / 输出 JSON 哈希逐项核对通过；之后仅更新本文状态与证据。文档检查 1109 条本地链接通过。沿用 Stage 0 可执行文件 SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，本单元未修改 Rust 或重新构建 Stage 0。
+
+| 报告 | 命令 | SHA-256 |
+| --- | ---: | --- |
+| a4c-tagged-runtime-final-core | 10 | 01a7952766639dffbfd352512e9a65b94a1a7972967542cec488e0cce2703838 |
+| a4c-tagged-runtime-final-signatures | 446 | 67ee7a6fd4a0c442c0082ab67cb37438a34ecbe8cea2de8eb1d1a827d2909ba3 |
+| a4c-tagged-runtime-final-flow | 371 | b5fe0ba26e5212f024c5636978cf45922547bf77786fbd305f31629c9687a5b4 |
+| a4c-tagged-runtime-second | 111 | 4a7b538be6cd90d525c5b464c3ba2375ca651341112c15ae0b10633d9e6f90f0 |
+
+仍全部为 core / scoped，`complete_acceptance=false`。本单元仅设置 `runtime_partition_verified=true`；有限类的构造、成员分支精化、公开匹配、清理及用户生成没有由此通过。当前头 Full 与实际非作者复审分别待完成，A4c 保持进行中。
 
 ## 冻结单元验收证据
 

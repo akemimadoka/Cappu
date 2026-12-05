@@ -264,6 +264,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_tagged_declarations
     result['tagged_declarations'] = {}
     verify_tagged_declarations.accept(recorder, compiler, cc, result['tagged_declarations'])
+    from compiler import verify_tagged_runtime
+    result['tagged_runtime'] = {}
+    verify_tagged_runtime.accept(recorder, compiler, cc, result['tagged_runtime'])
     result.update(status='passed', signature_names_verified=True)
 
 
