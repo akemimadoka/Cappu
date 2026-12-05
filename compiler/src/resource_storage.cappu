@@ -277,4 +277,5 @@ pub fn type_info(p: &Prepared, i: usize) -> model::Type { return typed::type_inf
 pub fn field_count(p: &Prepared) -> usize { return typed::field_count(&p.body); }
 pub fn field(p: &Prepared, i: usize) -> model::Field { return typed::field(&p.body, i); }
 pub fn statement(p: &Prepared, i: usize) -> parser::Statement { return typed::statement(&p.body, i); }
+pub fn statement_count(p: &Prepared) -> usize { return typed::statement_count(&p.body); }
 pub fn position(p: &Prepared, at: usize) -> text::Position { return typed::position(&p.body, at); }

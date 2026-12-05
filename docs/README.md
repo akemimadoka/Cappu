@@ -42,7 +42,7 @@
 | [标量 C11 后端](compiler/f0-codegen.md) | A1 的生成规则、独立入口、来源与执行边界、固定 N01–N03 验收 |
 | [控制流 IR 与验收](compiler/f0-control-flow.md) | A3 的局部、分支、回边与返回分析，独立数据流核对及实际 C 执行 |
 | [聚合与布局实现及验收](compiler/f0-aggregate-layout.md) | A4a 的检查后聚合 C11、大聚合返回修复与其 Full 证据；待更新基线合入 |
-| [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、固定拥有签名契约、存储与词法边界；函数体能力 / 移动和清理待接通 |
+| [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、拥有签名、存储边界与逐路径初始化 / 移动；能力守恒和清理待接通 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
 
 ## 形式化（[formal/](../formal/)）
