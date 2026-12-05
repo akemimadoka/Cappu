@@ -264,7 +264,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1951",
@@ -507,7 +524,24 @@
         ],
         "match_tables": []
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1952",
@@ -597,7 +631,24 @@
           }
         ]
       },
-      "seed_exit": 1
+      "seed_exit": 1,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 12,
+          "at": 62
+        },
+        "checked": {
+          "phase": 2,
+          "code": 12,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1953",
@@ -860,7 +911,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1954",
@@ -1123,7 +1191,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1955",
@@ -1386,7 +1471,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 35
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 35
+        }
+      }
     },
     {
       "id": "C1956",
@@ -1649,7 +1751,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1957",
@@ -2121,7 +2240,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1958",
@@ -2371,7 +2507,24 @@
           }
         ]
       },
-      "seed_exit": 1
+      "seed_exit": 1,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        },
+        "checked": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        }
+      }
     },
     {
       "id": "C1959",
@@ -2634,7 +2787,24 @@
           }
         ]
       },
-      "seed_exit": 1
+      "seed_exit": 1,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        },
+        "checked": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        }
+      }
     },
     {
       "id": "C1960",
@@ -2897,7 +3067,24 @@
           }
         ]
       },
-      "seed_exit": 1
+      "seed_exit": 1,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        },
+        "checked": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        }
+      }
     },
     {
       "id": "C1961",
@@ -3154,7 +3341,24 @@
           }
         ]
       },
-      "seed_exit": 1
+      "seed_exit": 1,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        },
+        "checked": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        }
+      }
     },
     {
       "id": "C1962",
@@ -3417,7 +3621,24 @@
           }
         ]
       },
-      "seed_exit": 1
+      "seed_exit": 1,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        },
+        "checked": {
+          "phase": 2,
+          "code": 12,
+          "at": 156
+        }
+      }
     },
     {
       "id": "C1963",
@@ -3699,7 +3920,24 @@
           }
         ]
       },
-      "seed_exit": 1
+      "seed_exit": 1,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 12,
+          "at": 188
+        },
+        "checked": {
+          "phase": 2,
+          "code": 12,
+          "at": 188
+        }
+      }
     },
     {
       "id": "C1964",
@@ -4134,7 +4372,24 @@
           }
         ]
       },
-      "seed_exit": 2
+      "seed_exit": 2,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 10,
+          "at": 156
+        },
+        "checked": {
+          "phase": 2,
+          "code": 10,
+          "at": 156
+        }
+      }
     },
     {
       "id": "C1965",
@@ -4239,7 +4494,24 @@
           }
         ]
       },
-      "seed_exit": 2
+      "seed_exit": 2,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 10,
+          "at": 62
+        },
+        "checked": {
+          "phase": 2,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1966",
@@ -4350,7 +4622,24 @@
           }
         ]
       },
-      "seed_exit": 2
+      "seed_exit": 2,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 10,
+          "at": 62
+        },
+        "checked": {
+          "phase": 2,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1967",
@@ -4613,7 +4902,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 76
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 76
+        }
+      }
     },
     {
       "id": "C1968",
@@ -4911,7 +5217,24 @@
           }
         ]
       },
-      "seed_exit": 0
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 2,
+          "code": 10,
+          "at": 207
+        },
+        "checked": {
+          "phase": 3,
+          "code": 10,
+          "at": 62
+        }
+      }
     },
     {
       "id": "C1969",
