@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通非资源成员类型与重叠布局；资源变体、Option / 标签匹配语法和活跃成员 / 拥有状态检查仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局和含完整成员能力的资源类型图；Option / 标签匹配语法和活跃成员 / 拥有状态检查仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -49,7 +49,7 @@ python -m unittest compiler.tests.test_variant_reference
 
 [生产解析器](../../compiler/src/parser.cappu)现在把 `union U { name: Type, ... }` 写入现有声明 / 字段 arena；`Aggregate.kind` 的 1=struct、2=class 保留，新增 3=union。成员声明顺序、原类型 token、字段来源及 capability 修饰仍引用同一 AST / Source；构造与投影沿用普通记录 / 字段表达式，不因此建立活跃成员事实。普通 union 使用现有 v2 AST，包含资源语法时沿用 v3；旧树格式与编号不变。
 
-最初的解析单元在普通布局层关闭 union。普通 union 布局接通后，该关闭边界移到 [函数体绑定入口](../../compiler/src/bind.cappu)：即使 types::Program 已有布局，也以 code 10 拒绝创建包含 union 的函数体 owner；未使用的声明同样关闭。[资源签名入口](../../compiler/src/resource_types.cappu)仍在产生 Signatures 前以 phase 2 / code 10 拒绝 union，后续资源绑定、契约、移动与最终 Checked 转发失败。资源语法在普通入口的既有范围拒绝保持。这样不会把布局证明扩大成活跃成员或初始化证明。
+最初的解析单元在普通布局层关闭 union。普通 union 布局接通后，该关闭边界移到 [函数体绑定入口](../../compiler/src/bind.cappu)：即使 types::Program 已有布局，也以 code 10 拒绝创建包含 union 的函数体 owner；未使用的声明同样关闭。资源完整类型单元现允许非空 union 进入 Signatures / Bound / Types；空 union 仍为 phase 2 / code 10。[资源函数体入口](../../compiler/src/resource_typed.cappu)与[契约入口](../../compiler/src/resource_contracts.cappu)在创建 BodyTypes / Contracts 前以 phase 5 / code 10 关闭 union，最终 Checked 转发失败。资源语法在普通入口的既有范围拒绝保持。这样不会把布局或完整类型证明扩大成活跃成员或初始化证明。
 
 [解析清单 C1600–C1623](../../compiler/fixtures/variants/parser.json)有 17 个合法语法树和 7 个语法拒绝，登记区间 C1600–C1649。先验手写树覆盖三类声明区别、字段顺序、构造 / 投影 / 切换语句、前向字段类型、参数 / 返回、UTF-8 / CRLF、能力记录、零存储成员，亦刻意保留重复字段、多个构造成员、递归 union 等尚未做语义裁决的语法树。两个普通 struct / class 对照不带 union 关闭预期。泛型 union 与成员访问修饰尚未开放，语法错误精确核对当前位置。
 
@@ -58,7 +58,7 @@ python compiler/verify_variant_parser.py --cappu <stage0-cappu.exe>
 python -m unittest compiler.tests.test_variant_parser
 ```
 
-[专项](../../compiler/verify_variant_parser.py)实际构建 Cappu AST 驱动，逐项比较 VM / 隔离本机序列化结果与独立树。九个损坏控制覆盖将 union 冒充 struct / class、未定义 kind、布尔 / 浮点冒充整数、外部字段范围、无归属字段和错误来源。15 个 union 语法场景另在双端查询普通 types 的布局成功或精确错误、资源 Signatures 与最终 Checked 的拒绝阶段 / code / 字节位置，再实际调用两种 C11 驱动，要求精确失败且没有 C 输出。成功的语法报告始终 `active_member_semantics_verified=false`；不将这些失败定义为 union 的最终语言语义。
+[专项](../../compiler/verify_variant_parser.py)实际构建 Cappu AST 驱动，逐项比较 VM / 隔离本机序列化结果与独立树。九个损坏控制覆盖将 union 冒充 struct / class、未定义 kind、布尔 / 浮点冒充整数、外部字段范围、无归属字段和错误来源。15 个 union 语法场景另在双端查询普通 types 的布局成功或精确错误、资源 Signatures 的接受 / 原声明错误，以及最终 Checked 的关闭阶段 / code / 字节位置，再实际调用两种 C11 驱动，要求精确失败且没有 C 输出。重复字段、递归与多成员构造各保留其更早的精确错误。成功的语法报告始终 `active_member_semantics_verified=false`；不将范围关闭定义为 union 的最终语言语义。
 
 ## 普通 union 的完整成员类型与重叠布局
 
@@ -77,7 +77,24 @@ python -m unittest compiler.tests.test_variant_types
 
 [专项](../../compiler/verify_variant_types.py)复用既有独立观察校验器，实际 VM / 本机查询 Cappu 类型器，并为 22 个成功手写布局生成独立 C ABI 探针，编译后在空 PATH 下运行静态断言。该探针由测试按固定 schema 写出，用来核对宿主 ABI，不是 Cappu 后端的 union 用户程序。11 个观察损坏控制检查偏移、大小 / 对齐、完整类型、声明种类与 Copy；快速控制另检查 union / struct 形状池分离及没有提示关系时的规范身份。
 
-普通 types::Program 有 union 布局后仍不能通过 bind / typed 进入后端：标量驱动在 extended 语法边界拒绝，聚合驱动在 union 名称处拒绝；资源 Signatures / Checked 保留关闭。未完成的成员证明不会用 C 的 union 读取规则代替。
+普通 types::Program 有 union 布局后仍不能通过 bind / typed 进入后端：标量驱动在 extended 语法边界拒绝，聚合驱动在 union 名称处拒绝；资源 BodyTypes / Contracts / Checked 保留关闭。未完成的成员证明不会用 C 的 union 读取规则代替。
+
+## 含完整成员能力的 union 类型图
+
+[资源签名](../../compiler/src/resource_types.cappu)、[绑定](../../compiler/src/resource_bind.cappu)与[完整模型](../../compiler/src/resource_model.cappu)现支持普通非空单态 union。TypeUse.kind 与声明一致为 3；构造在绑定层要求恰好一个有效命名成员，保留所选字段的真实身份和原初始化表达式。此阶段尚不检查表达式完整类型、active member 或转移义务，不能当作合法用户程序。
+
+模型按完整成员类型规范化 union：成员所含 class 的能力集合不擦除，union / struct 使用不同形状池，类保持名义身份。当前无自定义析构的有限类型图中，Copy 和类型级 discardable 分别要求全部成员满足；后者不是当前所选载荷的流事实或已经生成的清理代码。支持前向、共享 DAG 与零存储逻辑成员；字段提升 / union 子对象嵌入、union 自身附加能力与空 union 保持明确范围边界。含能力字段仍限已有空名义 class 子集。
+
+模型保留 ID 6 的历史 kind=3 哨兵，聚合从 ID 7 起。因此函数体关闭只遍历声明，不因看到任意 kind=3 就拒绝普通程序。BodyTypes 检查与 Contracts::resolve 都在处理函数体 / 展开拥有叶前拒绝 union；不能把互斥成员压成同时存在的线性叶，更不能从完整类型图推导成员初始化。
+
+[C1750–C1779](../../compiler/fixtures/variants/model.json) 登记 C1750–C1799，包含 16 个完整模型正例和 14 个声明 / 构造错误或范围边界。先验复用固定的原资源模型清单，记录其 SHA 与每项显式表变更；关键的交叉形状、同形 union、不同成员完整类型和 70 能力字段均有独立变更记录，不由本轮编译器输出生成预期。
+
+```powershell
+python compiler/verify_variant_model.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_variant_model
+```
+
+[专项](../../compiler/verify_variant_model.py)复用原严格完整表观察器，实际比较 VM / 隔离空 PATH 本机模型，并逐项查询 Signatures、BodyTypes、Contracts 与 Checked。沿用原 owner / 100 层共享 DAG 控制，另检查 union 种类、形状池与阶段协议。所有成功报告仍明确 `function_bodies_verified=false`、`active_member_semantics_verified=false`、`user_union_codegen_verified=false`；类型图不提供大小、对齐、资源布局或用户程序生成证明。
 
 ## 冻结单元验收证据
 
@@ -123,3 +140,22 @@ python -m unittest compiler.tests.test_variant_types
 | `a4c-union-old-c11-regression` | 878 | `073c95d1a1a9fc7388a2ebd3150c5de12dd0b243ec2291fa927ff823b771954e` |
 
 报告对应父提交 `3be9ebd` 加本生产 / 验收快照，运行期间未改输入，结束并审计后仅补本文。所有报告 `complete_acceptance=false`，布局子报告明确 `active_member_semantics_verified=false` / `user_union_codegen_verified=false`。Full、真实非作者复审、成员状态与资源变体执行仍待完成。
+
+## union 资源完整模型单元验收证据
+
+`a4c-resource-union-model-first` 的 C1750–C1779 全部通过：16 个完整模型正例、14 个声明 / 构造错误或范围边界；每项实际比较 VM / 空 PATH 本机完整表，并查询 Signatures、BodyTypes、Contracts 和 Checked 四层边界。九个完整模型坏表控制、None 标签协议、30 个阶段协议控制、三组 owner check / build 和 100 层共享 DAG 均通过。13 项新旧快速 Python 控制另通过。先验未按本轮运行结果修改。
+
+六核心与 `tools/quick_check.py --gate f0-resource-checks` 的实际注册入口通过：十个原资源专项共 299 主场景、82 重叠、14 探针及原变异 / owner 控制，另外包含原 Checked 消费者的 13 场景 / 78 观察、645 变异与 26 协议控制。更新后的 union 解析专项 24 场景 / 15 组消费边界和两种 C11 无输出检查通过。解析树和原 53 项变体冻结记录未改，仅更新资源阶段关闭预期。
+
+四份报告各记录 493 输入；生产源码、夹具与验证器在四份快照间逐字节相同。新模型查询后补充了本文、资源说明、索引和 workplan；其余三份报告包含这些文档更新，之后仅追加本证据段。合计 1291 条命令的日志 / 预期退出码、624 项源码 / JSON / C / 二进制哈希及清单摘要已实际复核，没有将文档更新前后的输入整体哈希冒充相同。
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4c-resource-union-model-first` | 135 | `3a0a150895bafdfbde535216b38e62421aeb0586b79a46afeb1d40aa8c5328a2` |
+| `a4c-union-model-core` | 10 | `ada28bdfd5a80c1768a8336358879f0ea1d2524cf0c71aaa5c96ee9067e2f80b` |
+| `a4c-union-model-resource-regression` | 1000 | `2bd26d8740ed1d7680ec058be24f9954fd36df239edbdf5c613f86a3ecf01d75` |
+| `a4c-union-model-parser-guards` | 146 | `d3d01ffe6247245c97922098e530a8c30a8b908790c8c2a174d3520bdaec4703` |
+
+报告对应父提交 `4e75c02` 加本生产 / 验收快照。模型查询复用 A4b 的 Stage 0 工具 SHA `4c9ecb059e8f1622f33fb89ff502034df0f6be914ca57960a021e5343d759fb1`；原资源注册入口实际执行当前 worktree 的 release 构建，解析边界使用该新工具，SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`。本工作未修改 Rust 源码。最初误用不存在的 verify.py --only 参数而退出 2，该调用没有执行资源门槛或产生通过报告；随后改用现有 quick_check 入口得到上表结果。
+
+所有报告仍 `complete_acceptance=false`，新模型明确未验证函数体 / active member / 用户 union C11。当前头 Full、非作者复审，以及后续活跃成员、条件拥有与清理执行分别完成，不因完整类型图通过而提前关闭 A4c。
