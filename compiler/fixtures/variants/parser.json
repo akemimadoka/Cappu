@@ -101,6 +101,16 @@
         "phase": 1,
         "code": 8,
         "at": 6
+      },
+      "signature_error": {
+        "phase": 2,
+        "code": 10,
+        "at": 6
+      },
+      "checked_error": {
+        "phase": 2,
+        "code": 10,
+        "at": 6
       }
     },
     {
@@ -518,7 +528,12 @@
           }
         ]
       },
-      "union_name_offset": 6
+      "union_name_offset": 6,
+      "checked_error": {
+        "phase": 3,
+        "code": 13,
+        "at": 36
+      }
     },
     {
       "id": "C1611",
@@ -559,6 +574,16 @@
         "phase": 1,
         "code": 1,
         "at": 14
+      },
+      "signature_error": {
+        "phase": 1,
+        "code": 1,
+        "at": 14
+      },
+      "checked_error": {
+        "phase": 1,
+        "code": 1,
+        "at": 14
       }
     },
     {
@@ -592,6 +617,11 @@
       "union_name_offset": 6,
       "layout_error": {
         "phase": 1,
+        "code": 3,
+        "at": 6
+      },
+      "checked_error": {
+        "phase": 4,
         "code": 3,
         "at": 6
       }

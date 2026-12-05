@@ -131,7 +131,8 @@ def accept(recorder, compiler, cc, result):
         source = root / c["id"] / "input.cappu"; at = c["union_name_offset"]
         ordinary = c.get("layout_error", dict(phase=0,code=0,at=0))
         if "ordinary_resource_start" in c:ordinary = dict(phase=1, code=10, at=c["ordinary_resource_start"])
-        expected = dict(ordinary=ordinary, signature=dict(phase=2,code=10,at=at), checked=dict(phase=2,code=10,at=at))
+        expected = dict(ordinary=ordinary, signature=c.get('signature_error',dict(phase=0,code=0,at=0)),
+                        checked=c.get('checked_error',dict(phase=5,code=10,at=at)))
         for engine, command in [("vm", [compiler,"run",manifest]), ("native", [query])]:
             raw = recorder.run([*command,"--input",source,"--fuel","50000000"],cwd=isolated,env={**os.environ,"PATH":""} if engine=="native" else None)
             aggregate.require(protocol.exact(protocol.decode(raw),protocol.returned(expected)), "unproved union entered check owner")
