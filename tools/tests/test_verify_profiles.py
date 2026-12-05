@@ -39,6 +39,17 @@ class ProfileTests(unittest.TestCase):
         report["stages"] = [s for s in report["stages"] if s["name"] != gate.name]
         self.assertFalse(ci_report.validate(report, "full", "tested-sha"))
 
+    def test_full_cannot_omit_resource_frontend_checks(self):
+        report = self.report("full")
+        gate = next(g for g in verify.profile_gates("full") if g.name == "f0-resource-checks")
+        self.assertNotIn(gate.name, [g.name for g in verify.profile_gates("core")])
+        self.assertEqual(gate.dependencies, ("release",))
+        self.assertEqual(gate.tools, ("cc",))
+        self.assertTrue(verify.affected(gate, ["compiler/src/resource_flow.cappu"]))
+        self.assertFalse(verify.affected(gate, ["docs/README.md"]))
+        report["stages"] = [s for s in report["stages"] if s["name"] != gate.name]
+        self.assertFalse(ci_report.validate(report, "full", "tested-sha"))
+
     def test_cli_defaults_to_core_and_full_requires_explicit_selection(self):
         for flags, expected in [([], "core"), (["--full"], "full"),
                                 (["--profile", "full"], "full")]:
