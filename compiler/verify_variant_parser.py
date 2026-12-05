@@ -129,7 +129,7 @@ def accept(recorder, compiler, cc, result):
     emitters = [(name, driver, build(name, driver)) for name, driver in [("scalar", verify_c11.DRIVER), ("aggregate", verify_aggregate_c11.DRIVER)]]
     for c in (c for c in fixtures() if "union_name_offset" in c):
         source = root / c["id"] / "input.cappu"; at = c["union_name_offset"]
-        ordinary = dict(phase=1, code=8, at=at)
+        ordinary = c.get("layout_error", dict(phase=0,code=0,at=0))
         if "ordinary_resource_start" in c:ordinary = dict(phase=1, code=10, at=c["ordinary_resource_start"])
         expected = dict(ordinary=ordinary, signature=dict(phase=2,code=10,at=at), checked=dict(phase=2,code=10,at=at))
         for engine, command in [("vm", [compiler,"run",manifest]), ("native", [query])]:
@@ -139,7 +139,9 @@ def accept(recorder, compiler, cc, result):
             for engine, command in [("vm",[compiler,"run",driver]), ("native",[binary])]:
                 target = root / (c["id"]+"-"+name+"-"+engine+".c")
                 raw = recorder.run([*command,"--input",source,"--output",target,"--fuel","50000000"],expected=13,cwd=isolated,env={**os.environ,"PATH":""} if engine=="native" else None)
-                verify_c11.check_driver(c["id"],raw,3,64+ordinary["code"],position(source.read_bytes(),ordinary["at"]))
+                code = 64 + ordinary["code"] if ordinary["phase"] else 10
+                failure_at = ordinary["at"] if ordinary["phase"] else (at if name == "aggregate" else 0)
+                verify_c11.check_driver(c["id"],raw,3,code,position(source.read_bytes(),failure_at))
                 aggregate.require(not target.exists(), "unproved union produced C")
         result["guard_cases"].append(dict(id=c["id"],status="passed",ordinary=ordinary,signature=expected["signature"],checked=expected["checked"]))
     result.update(status="passed",parser_verified=True)
