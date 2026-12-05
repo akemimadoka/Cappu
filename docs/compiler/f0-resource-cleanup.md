@@ -291,6 +291,8 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 ## 单文件资源身份与逐能力流检查
 
+初始化 / 移动工作栈现由 [resource_path_state.cappu](../../compiler/src/resource_path_state.cappu) 共享实现，借用 `Prepared` 并返回私有字段的 Data；原 Moves 仍持有同一 Contracts，通过其内部适配器对同一 Prepared 求状态再封装。Data 单独不绑定可执行源码，不能当作 Moves / Checked / IR；外部不能为 Moves 提供另一份 Data。提取保留原 Cell / Boundary 编号、稀疏分区、状态、回边和诊断顺序，为后续 union 活跃成员分析复用这一套实现。此提取本身不开放 union 或证明成员状态。
+
 [resource_flow.cappu](../../compiler/src/resource_flow.cappu) 的 `analyze(Source,64,&grants)` / `check(Contracts,&grants)` 实际验证函数体出口并返回私有 `Checked`。它先核对外部绑定和资源流，再消费同一 `Contracts` 进入 `resource_moves::check`，把通过的 `Moves` 与流数据一起封装；失败不产生 Checked，不能用公开标记或结构构造绕过。旧标量 / 聚合后端仍拒绝这个新 owner；这里没有完成清理或用户资源程序生成。
 
 资源根分为参数（1）、局部（2）和每个表达式的逻辑结果（3）。非线性子树先裁剪，仅展开线性叶，每根最多 256 叶、路径最多 128 步。读参数 / 局部 / 字段时把相应真实路径的资源身份移入表达式结果，表达式结果与源存储不是同一个拥有位置；调用按左到右求实参，再同时依据已验证的公开契约应用逐叶核销与返回路由。构造器按声明字段身份装入各结果，覆盖先完成 RHS 的转移，再检查旧目标残余义务，最后存入。
@@ -360,6 +362,21 @@ python tools/quick_check.py --gate f0-resource-checks
 5. 由同一 IR 生成实际 C11 用户程序，逐项对照固定结果、资源账本、事件和参考实现。资源与零存储临时继续使用受管存储，保留 A4a 大聚合返回回归。
 6. 完成范围对应的专项与核心、干净克隆非作者复审和车道 C 门槛复审；最新 main 基线上的当前提交通过 Full 后才满足合入门槛。形式化范围独立记录，原生通过不代表翻译保持性已证明。
 
+## 共享路径状态引擎提取验收
+
+基于 `6c14c76`，将原 Moves 的工作栈 / 稀疏分区 / 初始化与回边算法移至 resource_path_state；仅把输入类型从 Contracts 换成 Prepared，signature / place 调用对应其既有转发目标 function / place_info。归一化这三处名称后，全部算法函数正文逐字节相同，SHA `bdc01e5ada75927e354c97b281265fbe3c6fb5b4d395553e8c22ec8ed64ced09`。原公开 Cell / Boundary 作为透明结构别名保留，Moves 工厂始终对其 Contracts 内的同一 Prepared 求状态再封装，不接收外部提供的 Data。
+
+编译器项目实际检查通过（26 模块 / 1330 函数）。六项核心、原移动 30 场景 / 1 状态规模探针 / 815 变异 / 9 组 owner check-build，以及原能力流 40 主场景 / 6 探针 / 17 重叠和 Checked 消费者均通过；两个查询分别经实际 C 编译、隔离空 PATH 本机运行，与 VM 和原预期一致。新增四组 owner 控制证明 Data 不能转成 Moves / Checked 或交给 IR 后端，其私有状态字段也不能被外部读取。所有旧夹具逐字节未改。
+
+三份报告均记录相同 494 输入；269 条命令的日志 / 预期退出码与 127 项输入 / C / 二进制 / 消费 JSON 哈希和清单摘要已复核。运行期间未改输入，结束后仅追加本段。
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4c-path-state-core` | 10 | `69182fb8070968f6ad0c082797f9c2b3f848632f4d42ad046e5b5afb151c5b7d` |
+| `a4c-path-state-moves` | 85 | `6de673b21f354bca90c42f09b1946af24b6b4b0c590c16870e608d49c7eb2881` |
+| `a4c-path-state-flow` | 174 | `9f7d02843ac954aa96de0dc04ddeb1b68ca7d543ea6ec3fc73a156502dd8c7b5` |
+
+这是后续 union 成员分析复用旧状态算法的准备单元，不新增 active-member 支持，原 BodyTypes / Contracts 的 union 边界保持。Data 仅有初始化 / 移动分析结果，不独立绑定可执行源码，也没有能力、清理或用户代码生成证明。报告均 complete_acceptance=false；非作者复审及当前头 Full 仍待完成。
 
 ## 合入 A4a 后的重基与消费复核
 
