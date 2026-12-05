@@ -623,6 +623,7 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
     }
     return result::ok::<Data, Failure>(c.data);
 }
+// Ordinary types only; member/initialization facts are checked separately.
 pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
     match check_data(&model, bits) {
         Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },

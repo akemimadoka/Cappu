@@ -128,10 +128,10 @@ def negative_controls(case, data):
     return [label for label, _ in bads]
 
 
-def accept(recorder, compiler, cc, result):
+def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-model', negative_case='C730'):
     result.update(status='incomplete', complete_type_identities=False, function_bodies_verified=False,
                   capability_flow_verified=False, physical_layout_verified=False, cases=[])
-    root = recorder.directory / 'resource-model'; root.mkdir()
+    root = recorder.directory / directory; root.mkdir()
     standalone = root / 'standalone'; standalone.mkdir()
     (root / 'main.cappu').write_bytes(driver().encode())
     manifest = root / 'cappu.toml'
@@ -140,7 +140,7 @@ def accept(recorder, compiler, cc, result):
     recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
     copied = standalone / binary.name; shutil.copy2(binary, copied)
     result.update(binary_sha256=digest(copied), c_sha256=digest(binary.with_suffix('.c')))
-    for case in fixtures():
+    for case in fixtures() if cases is None else cases:
         folder = root / case['id']; folder.mkdir()
         source = folder / 'input.cappu'; source.write_bytes(case['source'].encode())
         outputs = []
@@ -149,7 +149,7 @@ def accept(recorder, compiler, cc, result):
             out = recorder.run([*command, '--input', source, '--fuel', '50000000'], cwd=standalone,
                                env={**os.environ, 'PATH': ''} if mode == 'native' else None)
             data = check(case, out); outputs.append(protocol.decode(out))
-            if mode == 'native' and case['id'] == 'C730':
+            if mode == 'native' and case['id'] == negative_case:
                 result['negative_controls'] = negative_controls(case, data)
                 bad = protocol.decode(out); bad['value']['error']['None'] = 1
                 try:

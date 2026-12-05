@@ -1,0 +1,1589 @@
+{
+  "schema": 1,
+  "component": "variant-conditional-outputs",
+  "range": "C1900-C1949",
+  "cases": [
+    {
+      "id": "C1900",
+      "name": "fresh-ticket-result-is-conditional",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{ticket:issue()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1901",
+      "name": "private-empty-body-does-not-change-public-output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{empty:()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1902",
+      "name": "branch-ticket-or-empty-result",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make(flag:bool)->U{if flag{return U{ticket:issue()};}return U{empty:()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1903",
+      "name": "conditional-output-forwarded-whole",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{ticket:issue()};}fn relay()->U{return make();}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        },
+        {
+          "kind": 11,
+          "index": 7,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1904",
+      "name": "sole-member-result-remains-definite",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B}fn make()->U{return U{ticket:issue()};}fn main(){clear(make().ticket);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 0,
+            "d": 1,
+            "flag": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1905",
+      "name": "two-exclusive-resource-member-outputs",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{left:T +A +B,right:T +B}fn make(flag:bool)->U{if flag{return U{left:issue()};}return U{right:issue_b()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        },
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 2,
+            "c": 2,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 2,
+            "c": 2,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1906",
+      "name": "fresh-ordinary-and-conditional-result-leaves",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{plain:T +B,extra:U}fn make()->W{return W{plain:issue_b(),extra:U{ticket:issue()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        },
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 2,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 2,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1907",
+      "name": "conditional-inner-with-sole-outer",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}union V{inner:U}fn make()->V{return V{inner:U{ticket:issue()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1908",
+      "name": "sole-inner-with-conditional-outer",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B}union V{inner:U,empty:void}fn make()->V{return V{inner:U{ticket:issue()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1909",
+      "name": "nested-sole-members-remain-definite",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B}union V{inner:U}fn make()->V{return V{inner:U{ticket:issue()}};}fn main(){clear(make().inner.ticket);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 0,
+            "d": 2,
+            "flag": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1910",
+      "name": "consume-input-before-fresh-conditional-return",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make(t:T ~A ~B)->U{clear(t);return U{ticket:issue()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1911",
+      "name": "explicit-original-and-fresh-output-routes",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{kept:T +A +B,extra:U}fn make(t:T +A +B)->W ensures ownership{return.kept <- t;}{return W{kept:t,extra:U{ticket:issue()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        },
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 2,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 2,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1912",
+      "name": "explicit-original-and-absent-output-routes",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{kept:T +A +B,extra:U}fn make(t:T +A +B)->W ensures ownership{return.kept <- t;}{return W{kept:t,extra:U{empty:()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        },
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 2,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 2,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1913",
+      "name": "unknown-return-member-cannot-be-consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{ticket:issue()};}fn main(){clear(make().ticket);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 1,
+          "byte_offset": 303
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1914",
+      "name": "conditional-call-result-cannot-be-discarded",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{ticket:issue()};}fn main(){let _=make();}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 297
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1915",
+      "name": "private-empty-callee-does-not-prove-discardable",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{empty:()};}fn main(){let _=make();}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 291
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1916",
+      "name": "conditional-call-result-cannot-be-overwritten",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{ticket:issue()};}fn main(){let mut u=make();u=U{empty:()};}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 314
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1917",
+      "name": "implicit-original-to-union-route-remains-boundary",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn wrap(t:T +A +B)->U{return U{ticket:t};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 251
+        }
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1918",
+      "name": "explicit-original-to-union-route-remains-boundary",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn wrap(t:T +A +B)->U ensures ownership{return.ticket <- t;}{return U{ticket:t};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 288
+        }
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1919",
+      "name": "sole-member-original-route-is-not-silently-enabled",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B}fn wrap(t:T +A +B)->U{return U{ticket:t};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 240
+        }
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1920",
+      "name": "fresh-ordinary-cannot-replace-original-route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{kept:T +A +B,extra:U}fn make(t:T +A +B)->W ensures ownership{return.kept <- t;}{return W{kept:issue(),extra:U{empty:()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 337
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1921",
+      "name": "conditional-fresh-output-cannot-hide-consumed-original",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{kept:T +A +B,extra:U}fn make(a:T +A +B,b:T ~A ~B)->W ensures ownership{return.kept <- a;}{return W{kept:a,extra:U{ticket:b}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 347
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1922",
+      "name": "fresh-output-does-not-authorize-input-consumption",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{kept:T +A +B,extra:U}fn make(t:T +A +B)->W ensures ownership{return.kept <- t;}{clear(t);return W{kept:issue(),extra:U{empty:()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 3,
+          "byte_offset": 337
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1923",
+      "name": "bare-union-input-still-needs-public-member-route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn relay(v:U)->U{return v;}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 257
+        }
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1924",
+      "name": "aggregate-extern-is-not-a-ticket-issuer",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}extern fn make()->U;fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        },
+        {
+          "function": 6,
+          "operation": 1
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "byte_offset": 258
+        }
+      },
+      "seed_exit": 2,
+      "reference_scope": "Stage 0 rejects external linear union signature; F0 separately rejects the forged issuer binding"
+    },
+    {
+      "id": "C1925",
+      "name": "ordinary-fresh-ticket-output-stays-mandatory",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn make()->T +A +B{return issue();}fn main(){clear(make());}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 0,
+            "d": 0,
+            "flag": false
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1926",
+      "name": "empty-output-cannot-leak-extra-fresh-ticket",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{let lost=issue();return U{empty:()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 278
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1927",
+      "name": "sole-member-output-cannot-be-missing-after-move",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B}fn make()->U{let u=U{ticket:issue()};clear(u.ticket);return u;}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 1,
+          "byte_offset": 297
+        }
+      },
+      "seed_exit": 1
+    },
+    {
+      "id": "C1928",
+      "name": "unknown-whole-result-can-move-on-nonreturning-path",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{ticket:issue()};}fn main(){let u=make();let v=u;while true{}}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1929",
+      "name": "fresh-loop-return-merges-only-conditional-output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make(flag:bool)->U{while flag{return U{ticket:issue()};}return U{empty:()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    },
+    {
+      "id": "C1930",
+      "name": "remaining-input-capability-needs-public-route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make(t:T ~A +B)->U{release(strip(t));return U{ticket:issue()};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 251
+        }
+      },
+      "seed_exit": 2
+    },
+    {
+      "id": "C1931",
+      "name": "nested-exclusive-member-output-classification",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{left:T +A +B,right:T +B}union V{value:U,empty:void}fn make()->V{return V{value:U{left:issue()}};}fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 0
+        },
+        {
+          "kind": 11,
+          "index": 6,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 0
+    }
+  ]
+}

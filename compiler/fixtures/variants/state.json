@@ -1,0 +1,1048 @@
+{
+  "schema": 1,
+  "component": "variant-path-state",
+  "range": "C1800-C1849",
+  "cases": [
+    {
+      "id": "C1800",
+      "name": "known-constructor-member",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let u=U{x:7};return u.x;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 35,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1801",
+      "name": "same-type-inactive-member",
+      "source": "union U{x:i32,y:i32}fn main()->i32{return U{x:3}.y;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 42
+        }
+      }
+    },
+    {
+      "id": "C1802",
+      "name": "parameter-has-no-active-member-proof",
+      "source": "union U{x:i32,y:i32}fn f(u:U)->i32{return u.x;}fn main(){}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 42
+        }
+      }
+    },
+    {
+      "id": "C1803",
+      "name": "single-member-parameter-is-known",
+      "source": "union U{x:i32}fn f(u:U)->i32{return u.x;}fn main()->i32{return f(U{x:4});}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1804",
+      "name": "copy-transfers-facts-without-removing-source",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let u=U{x:7};let v=u;return u.x+v.x;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 48,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 48,
+          "root_kind": 2,
+          "root": 1,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1805",
+      "name": "affine-whole-move-transfers-member-facts",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn main()->i32{let u=U{a:A{x:7}};let v=u;return v.a.x;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 65,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 65,
+          "root_kind": 2,
+          "root": 1,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 0,
+            "present": 0,
+            "selection": 0,
+            "members": 0
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1806",
+      "name": "whole-move-invalidates-original-storage",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn main()->i32{let u=U{a:A{x:7}};let v=u;return u.a.x;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 80
+        }
+      }
+    },
+    {
+      "id": "C1807",
+      "name": "member-switch-keeps-old-state-until-rhs-complete",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let mut u=U{x:7};u.y=9;return u.y;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 4,
+          "at": 52,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 52,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1808",
+      "name": "whole-reassignment-replaces-member-facts",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let mut u=U{x:7};u=U{y:9};return u.y;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 52,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1809",
+      "name": "same-member-survives-branch",
+      "source": "union U{x:i32,y:i32}fn f(c:bool)->i32{let mut u=U{x:0};if c{u.x=1;}else{u.x=2;}return u.x;}fn main()->i32{return f(false);}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 6,
+          "at": 55,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1810",
+      "name": "different-members-cannot-prove-one-read",
+      "source": "union U{x:i32,y:i32}fn f(c:bool)->i32{let mut u=U{x:0};if c{u.y=1;}return u.x;}fn main(){}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 74
+        }
+      }
+    },
+    {
+      "id": "C1811",
+      "name": "loop-rechecks-widened-member",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let mut u=U{x:0};let mut i=0;while i<2{let _=u.x;u.y=i;i=i+1;}return 0;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 80
+        }
+      }
+    },
+    {
+      "id": "C1812",
+      "name": "loop-reset-establishes-new-proof-on-every-iteration",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let mut u=U{x:0};let mut i=0;while i<2{u=U{x:i};let n=u.x;u.y=n;i=i+1;}return 0;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 9,
+          "at": 64,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1813",
+      "name": "nested-union-facts-survive-nominal-move",
+      "source": "union U{x:i32,y:i32}class W{u:U}fn main()->i32{let w=W{u:U{x:7}};let v=w;return v.u.x;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 65,
+          "root_kind": 2,
+          "root": 1,
+          "path": [
+            2
+          ]
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1814",
+      "name": "nested-union-member-path",
+      "source": "union I{a:i32,b:i32}union O{i:I,n:i32}fn main()->i32{let o=O{i:I{a:7}};return o.i.a;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 53,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 53,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            2
+          ]
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1815",
+      "name": "outer-inactive-member-blocks-nested-projection",
+      "source": "union I{a:i32,b:i32}union O{i:I,n:i32}fn main()->i32{let o=O{n:7};return o.i.a;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 73
+        }
+      }
+    },
+    {
+      "id": "C1816",
+      "name": "zero-storage-member-switch-is-logical",
+      "source": "union U{none:void,some:i32}fn main()->i32{let mut u=U{some:7};u.none=();return 0;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 4,
+          "at": 62,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 62,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 2
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1817",
+      "name": "member-move-then-reconstruction",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn main()->i32{let mut u=U{a:A{x:7}};let t=u.a;u.n=4;return u.n;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 69,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 79,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 0,
+            "present": 2,
+            "selection": 0,
+            "members": 0
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1818",
+      "name": "moved-member-has-no-active-initialized-proof",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn main(){let u=U{a:A{x:7}};let t=u.a;let again=u.a;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 80
+        }
+      }
+    },
+    {
+      "id": "C1819",
+      "name": "partial-payload-keeps-unmoved-sibling",
+      "source": "class A{x:i32}struct P{a:A,b:A}union U{p:P,n:i32}fn main()->i32{let u=U{p:P{a:A{x:1},b:A{x:2}}};let t=u.p.a;return u.p.b.x;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 96,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 96,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3,
+            2
+          ]
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 1,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 0,
+            "members": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1820",
+      "name": "partial-payload-cannot-be-read-as-whole",
+      "source": "class A{x:i32}struct P{a:A,b:A}union U{p:P,n:i32}fn main(){let u=U{p:P{a:A{x:1},b:A{x:2}}};let t=u.p.a;let again=u.p;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 113
+        }
+      }
+    },
+    {
+      "id": "C1821",
+      "name": "switch-after-partial-payload",
+      "source": "class A{x:i32}struct P{a:A,b:A}union U{p:P,n:i32}fn main()->i32{let mut u=U{p:P{a:A{x:1},b:A{x:2}}};let t=u.p.a;u.n=9;return u.n;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 4,
+          "at": 112,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 112,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 1,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1822",
+      "name": "whole-copy-can-carry-multiple-candidates",
+      "source": "union U{x:i32,y:i32}fn f(c:bool)->i32{let mut u=U{x:0};if c{u.y=1;}let v=u;return 0;}fn main()->i32{return f(false);}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 67,
+          "root_kind": 2,
+          "root": 1,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1823",
+      "name": "call-result-does-not-leak-private-member-facts",
+      "source": "union U{x:i32,y:i32}fn make()->U{return U{x:1};}fn main()->i32{return make().x;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 70
+        }
+      }
+    },
+    {
+      "id": "C1824",
+      "name": "uncalled-function-is-still-checked",
+      "source": "union U{x:i32,y:i32}fn bad(u:U)->i32{return u.x;}fn main(){}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C1825",
+      "name": "dead-path-has-no-state-effects",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let u=U{x:7};if false{let _=u.y;}return u.x;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 1,
+          "at": 57,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": false,
+            "initialized": 0,
+            "present": 0,
+            "selection": 0,
+            "members": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1826",
+      "name": "dead-path-still-checks-payload-type",
+      "source": "union U{x:i32,y:i32}fn main(){if false{let _=U{x:true};}}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 14,
+          "byte_offset": 47
+        }
+      }
+    },
+    {
+      "id": "C1827",
+      "name": "member-write-cannot-resurrect-whole-moved-storage",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn main(){let mut u=U{a:A{x:7}};let v=u;u.n=9;}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 72
+        }
+      }
+    },
+    {
+      "id": "C1828",
+      "name": "rhs-cannot-move-union-before-member-store",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn take(v:U)->i32{return 0;}fn main(){let mut u=U{a:A{x:7}};u.n=take(u);}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 92
+        }
+      }
+    },
+    {
+      "id": "C1829",
+      "name": "rhs-cannot-move-ancestor-before-subfield-store",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn take(v:U)->i32{return 0;}fn main(){let mut u=U{a:A{x:7}};u.a.x=take(u);}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 92
+        }
+      }
+    },
+    {
+      "id": "C1830",
+      "name": "conditional-member-move-does-not-prove-presence",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn f(c:bool)->i32{let u=U{a:A{x:7}};if c{let t=u.a;}return u.a.x;}fn main(){}",
+      "bits": 64,
+      "seed_exit": 1,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 91
+        }
+      }
+    },
+    {
+      "id": "C1831",
+      "name": "conditional-partial-payload-keeps-common-sibling",
+      "source": "class A{x:i32}struct P{a:A,b:A}union U{p:P,n:i32}fn f(c:bool)->i32{let u=U{p:P{a:A{x:1},b:A{x:2}}};if c{let t=u.p.a;}return u.p.b.x;}fn main()->i32{return f(false);}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 6,
+          "at": 99,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 1,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1832",
+      "name": "whole-copy-preserves-nested-conditional-candidates",
+      "source": "union I{a:i32,b:i32}union O{i:I,n:i32}fn f(c:bool)->i32{let mut o=O{i:I{a:1}};if c{o=O{n:2};}let v=o;return 0;}fn main()->i32{return f(false);}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 93,
+          "root_kind": 2,
+          "root": 1,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 93,
+          "root_kind": 2,
+          "root": 1,
+          "path": [
+            2
+          ]
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 3
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 1,
+            "present": 1,
+            "selection": 2,
+            "members": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1833",
+      "name": "rebuild-nested-union-field",
+      "source": "class A{x:i32}union U{a:A,n:i32}class W{u:U,n:i32}fn main()->i32{let mut w=W{u:U{a:A{x:7}},n:0};let t=w.u;w.u=U{n:2};return w.u.n;}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 106,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ]
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1834",
+      "name": "linear-payload-move-and-rebuild-state-only",
+      "source": "linear concept C{}class T{}union U{t:T +C,n:void}extern fn issue()->T +C;extern fn release(t:T ~C);fn main(){let mut u=U{t:issue()};let t=u.t;release(t);u.n=();}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 132,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 153,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 0,
+            "present": 2,
+            "selection": 0,
+            "members": 0
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1835",
+      "name": "linear-whole-value-state-transfer-only",
+      "source": "linear concept C{}class T{}union U{t:T +C,n:void}extern fn issue()->T +C;extern fn release(t:T ~C);fn main(){let u=U{t:issue()};let v=u;release(v.t);}",
+      "bits": 64,
+      "seed_exit": 0,
+      "queries": [
+        {
+          "kind": 5,
+          "at": 128,
+          "root_kind": 2,
+          "root": 0,
+          "path": []
+        },
+        {
+          "kind": 5,
+          "at": 128,
+          "root_kind": 2,
+          "root": 1,
+          "path": []
+        },
+        {
+          "kind": 1,
+          "at": 136,
+          "root_kind": 2,
+          "root": 1,
+          "path": []
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 0,
+            "present": 0,
+            "selection": 0,
+            "members": 0
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 2,
+            "present": 2,
+            "selection": 2,
+            "members": 1
+          },
+          {
+            "found": true,
+            "reachable": true,
+            "initialized": 0,
+            "present": 2,
+            "selection": 0,
+            "members": 0
+          }
+        ]
+      }
+    }
+  ],
+  "probes": [
+    {
+      "id": "seventy-member-transfer",
+      "source": "union U{m0:i32,m1:i32,m2:i32,m3:i32,m4:i32,m5:i32,m6:i32,m7:i32,m8:i32,m9:i32,m10:i32,m11:i32,m12:i32,m13:i32,m14:i32,m15:i32,m16:i32,m17:i32,m18:i32,m19:i32,m20:i32,m21:i32,m22:i32,m23:i32,m24:i32,m25:i32,m26:i32,m27:i32,m28:i32,m29:i32,m30:i32,m31:i32,m32:i32,m33:i32,m34:i32,m35:i32,m36:i32,m37:i32,m38:i32,m39:i32,m40:i32,m41:i32,m42:i32,m43:i32,m44:i32,m45:i32,m46:i32,m47:i32,m48:i32,m49:i32,m50:i32,m51:i32,m52:i32,m53:i32,m54:i32,m55:i32,m56:i32,m57:i32,m58:i32,m59:i32,m60:i32,m61:i32,m62:i32,m63:i32,m64:i32,m65:i32,m66:i32,m67:i32,m68:i32,m69:i32}fn main()->i32{let u=U{m69:7};let v=u;return v.m69;}",
+      "root": 1,
+      "at": 588,
+      "kind": 5,
+      "expected": {
+        "selected": 2,
+        "low": false,
+        "high": true,
+        "count": 70,
+        "initialized": 2,
+        "present": 2
+      }
+    },
+    {
+      "id": "seventy-member-branch",
+      "source": "union U{m0:i32,m1:i32,m2:i32,m3:i32,m4:i32,m5:i32,m6:i32,m7:i32,m8:i32,m9:i32,m10:i32,m11:i32,m12:i32,m13:i32,m14:i32,m15:i32,m16:i32,m17:i32,m18:i32,m19:i32,m20:i32,m21:i32,m22:i32,m23:i32,m24:i32,m25:i32,m26:i32,m27:i32,m28:i32,m29:i32,m30:i32,m31:i32,m32:i32,m33:i32,m34:i32,m35:i32,m36:i32,m37:i32,m38:i32,m39:i32,m40:i32,m41:i32,m42:i32,m43:i32,m44:i32,m45:i32,m46:i32,m47:i32,m48:i32,m49:i32,m50:i32,m51:i32,m52:i32,m53:i32,m54:i32,m55:i32,m56:i32,m57:i32,m58:i32,m59:i32,m60:i32,m61:i32,m62:i32,m63:i32,m64:i32,m65:i32,m66:i32,m67:i32,m68:i32,m69:i32}fn f(c:bool){let mut u=U{m0:1};if c{u=U{m69:2};}}fn main(){}",
+      "root": 0,
+      "at": 589,
+      "kind": 6,
+      "expected": {
+        "selected": 2,
+        "low": true,
+        "high": true,
+        "count": 70,
+        "initialized": 2,
+        "present": 2
+      }
+    },
+    {
+      "id": "union-occurrence-budget",
+      "source": "union U{x:i32,y:i32}struct S0{u:U}struct S1{a:S0,b:S0}struct S2{a:S1,b:S1}struct S3{a:S2,b:S2}struct S4{a:S3,b:S3}struct S5{a:S4,b:S4}struct S6{a:S5,b:S5}struct S7{a:S6,b:S6}struct S8{a:S7,b:S7}struct S9{a:S8,b:S8}fn f(x:S9){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 10,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "union-path-depth-budget",
+      "source": "union U{x:i32,y:i32}struct S0{u:U}struct S1{a:S0}struct S2{a:S1}struct S3{a:S2}struct S4{a:S3}struct S5{a:S4}struct S6{a:S5}struct S7{a:S6}struct S8{a:S7}struct S9{a:S8}struct S10{a:S9}struct S11{a:S10}struct S12{a:S11}struct S13{a:S12}struct S14{a:S13}struct S15{a:S14}struct S16{a:S15}struct S17{a:S16}struct S18{a:S17}struct S19{a:S18}struct S20{a:S19}struct S21{a:S20}struct S22{a:S21}struct S23{a:S22}struct S24{a:S23}struct S25{a:S24}struct S26{a:S25}struct S27{a:S26}struct S28{a:S27}struct S29{a:S28}struct S30{a:S29}struct S31{a:S30}struct S32{a:S31}struct S33{a:S32}struct S34{a:S33}struct S35{a:S34}struct S36{a:S35}struct S37{a:S36}struct S38{a:S37}struct S39{a:S38}struct S40{a:S39}struct S41{a:S40}struct S42{a:S41}struct S43{a:S42}struct S44{a:S43}struct S45{a:S44}struct S46{a:S45}struct S47{a:S46}struct S48{a:S47}struct S49{a:S48}struct S50{a:S49}struct S51{a:S50}struct S52{a:S51}struct S53{a:S52}struct S54{a:S53}struct S55{a:S54}struct S56{a:S55}struct S57{a:S56}struct S58{a:S57}struct S59{a:S58}struct S60{a:S59}struct S61{a:S60}struct S62{a:S61}struct S63{a:S62}struct S64{a:S63}struct S65{a:S64}struct S66{a:S65}struct S67{a:S66}struct S68{a:S67}struct S69{a:S68}struct S70{a:S69}struct S71{a:S70}struct S72{a:S71}struct S73{a:S72}struct S74{a:S73}struct S75{a:S74}struct S76{a:S75}struct S77{a:S76}struct S78{a:S77}struct S79{a:S78}struct S80{a:S79}struct S81{a:S80}struct S82{a:S81}struct S83{a:S82}struct S84{a:S83}struct S85{a:S84}struct S86{a:S85}struct S87{a:S86}struct S88{a:S87}struct S89{a:S88}struct S90{a:S89}struct S91{a:S90}struct S92{a:S91}struct S93{a:S92}struct S94{a:S93}struct S95{a:S94}struct S96{a:S95}struct S97{a:S96}struct S98{a:S97}struct S99{a:S98}struct S100{a:S99}struct S101{a:S100}struct S102{a:S101}struct S103{a:S102}struct S104{a:S103}struct S105{a:S104}struct S106{a:S105}struct S107{a:S106}struct S108{a:S107}struct S109{a:S108}struct S110{a:S109}struct S111{a:S110}struct S112{a:S111}struct S113{a:S112}struct S114{a:S113}struct S115{a:S114}struct S116{a:S115}struct S117{a:S116}struct S118{a:S117}struct S119{a:S118}struct S120{a:S119}struct S121{a:S120}struct S122{a:S121}struct S123{a:S122}struct S124{a:S123}struct S125{a:S124}struct S126{a:S125}struct S127{a:S126}struct S128{a:S127}fn f(x:S128){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 10,
+          "byte_offset": 0
+        }
+      }
+    }
+  ]
+}

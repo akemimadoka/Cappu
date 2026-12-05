@@ -7,8 +7,8 @@ import std::result as result;
 // This owner resolves declarations and explicit signature/annotation types.
 // It is not a body-checked Program and cannot enter either C11 backend.
 pub struct Capability { concept_id: usize, consumed: bool, operator: lex::Token, name: lex::Token }
-// kind=0 uses the existing primitive ID; kinds 1/2 use the owning AST's
-// struct/class declaration index. Transparent shape equivalence is not yet checked.
+// kind=0 uses the existing primitive ID; kinds 1/2/3 use the owning AST's
+// struct/class/union declaration index. Transparent equivalence is checked later.
 pub struct TypeUse { name: lex::Token, kind: u8, index: usize, capabilities: parser::Range }
 pub struct Parameter { name: lex::Token, type_use: usize }
 pub struct Function { name: lex::Token, parameters: parser::Range, result_use: Option<usize>, body: usize, external: bool }
@@ -170,6 +170,13 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
     return Some(id);
 }
 fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
+    // An empty union has no admitted representation in this subset.
+    let mut declaration = 0usize;
+    while declaration < parser::aggregate_count(ast) {
+        let entry = parser::aggregate(ast, declaration);
+        if entry.kind == 3 && entry.fields.count == 0 { return fail(b, 2, 10, entry.name.start); }
+        declaration = declaration + 1;
+    }
     if !check_names(&mut *b, source, ast) { return false; }
     let mut i = 0usize;
     while i < parser::field_count(ast) {

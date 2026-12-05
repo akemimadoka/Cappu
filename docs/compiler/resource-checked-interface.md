@@ -17,16 +17,18 @@
 | 词法归属 | `scope.members` → `member` 得到 Place；`member_count` 是范围上界，不把声明顺序等同于全程序退出次序 |
 | 存储 | `place_count/place_info/place_cell`；`place_depth/place_step/same_place` 读取完整真实字段路径和别名关系 |
 | 初始化 / 移动 | `cell_count/cell`、`boundary_count/boundary/anchor`、`state_count/state_at`；每个 Boundary 的状态范围按全局 Cell ID 索引 |
-| 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；沿原公开路由和逐能力许可解释 |
+| union 成员状态 | `member_root_count/member_root`、`union_count/union_info`、`union_path_count/union_path_at`；`presence_at/selection_at/member_possible` 读取同一 Boundary 的存在性和候选成员 |
+| 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；`conditional_output(leaf)` 区分多成员 union 下的潜在输出与无条件输出；沿原公开路由和逐能力许可解释 |
 | 来源 | `source_byte/position`、Value.origin 与原始 Node / Statement 位置；不是从生成代码位置反推 |
 
 记录和计数入口只读且不改变阶段裁决；表索引遵循各自计数 / Range，不承诺任意越界访问安全。唯一有界逐步入口 `place_step(place, step)` 在 step 超出真实路径长度时返回 None，前提是 Place ID 本身有效。
 
-## 三种路径不可混读
+## 各类路径不可混读
 
 - `Place.path` 是上游类型投影 arena 的局部片段，并且可能还有 parent 路径。消费者使用 `place_depth` 和 `place_step` 取得从存储根开始的完整真实字段 ID；不直接把该 Range 送给 `path_at`。
 - `Slot.path` 属于能力流私有的线性叶路径 arena，使用 `path_count/path_at`。Root / Slot 描述拥有位置，不是 C 字节偏移。
 - 契约 Leaf 的路径属于契约 arena，使用 `contract_path_count/contract_path`。
+- union 成员状态路径属于独立的成员 arena，使用 `union_path_count/union_path_at`。member_root 的 unions 范围索引 union_info，不是资源 Root.slots；即使两个根编号当前排列相同，也不混读其记录 / Range。
 
 字段提升 `w.x` 和显式 `w.P.x` 可以归一到同一真实路径；两个不同参数的同名字段保持不同 Place。`same_place` 检查真实根及完整路径，不按字段名称或单个 field ID 判等。Origin.kind=2 只标记签发调用站点，同一站点在循环多次运行不产生相同运行期票据。
 
@@ -45,7 +47,7 @@
 
 Cell 状态 0 表示任何前驱上都没有初始化部分；2 表示所有前驱上完整初始化；1 表示条件或部分。1 不能无条件清理整个对象，也不能全部跳过。对已拆分 Cell 结合直接 children 和运行期标志处理；未投影的子树保持稀疏原子，不展开巨大的 Copy DAG。`reachable=false` 的候选保留供源码查询，不生成正常清理动作。
 
-Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前支持范围没有自定义析构、借用、变体和容器，后续支持它们时必须扩展相应见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked，清理端须建立自己的私有 IR owner 后再生成用户程序。
+Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前已接通普通 / 局部带票 union 和新建条件输出，潜在成员槽位不表示同时存在，完整成员覆盖检查整个旧 union 的残余义务。`conditional_output` 为 false 的输出须确定存在；为 true 也不授予无证明读取或消费许可，运行期仍依据成员 / 存在性见证处理。共享 Cell / 成员见证保留候选、存在性与部分负载；不按每个候选无条件清理全部成员。公开原身份变体归宿、自定义析构、借用、库变体和容器仍须扩展见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked，清理端须建立自己的私有 IR owner 后再生成用户程序。
 
 宿主 Grant 仍为单文件显式测试配置，Primitive 逐项验证 issue / consume / unit / observe 的签名；不是项目 unsafe extern / 模块授权，也不能按函数名重新猜操作。前端原诊断保持：类型 / 移动 / 能力失败不进入消费者；分配失败、执行侧表示不支持和内部一致性须分别报告，不能伪装成源程序已通过或已运行。
 
