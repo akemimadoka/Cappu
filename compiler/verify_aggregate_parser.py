@@ -29,7 +29,7 @@ def row(value, width):
     return value
 
 
-def read_tree(value, source):
+def read_tree(value, source, *, expression_roots=None):
     def numbers(item):
         if type(item) is list:
             for child in item:
@@ -161,6 +161,8 @@ def read_tree(value, source):
         result["functions"].append({"name": spelling(name), "params": params,
                                      "result": spelling(result_type) if result_type is not None else None,
                                      "body": block(body)})
+    if expression_roots is not None:
+        result['extra_expressions'] = [expression(i) for i in expression_roots]
     require(not any(tables.values()), "unreferenced AST records")
     return result
 
