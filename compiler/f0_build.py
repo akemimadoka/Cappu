@@ -1,0 +1,363 @@
+"""Thin J2 host orchestrator for F0 A5.3 real multi-file builds.
+
+Host responsibilities (per docs/compiler/interfaces.md):
+- Collect closed project bytes and physical file identities (delegating all manifest,
+  module-graph, semantic, interface, and C11 generation decisions to the Cappu binary).
+- Reject output path aliasing against any project input or other output (canonical path,
+  symlinks, and hardlinks) before writing any byte.
+- Run Cappu build-driver and external C compiler strictly inside an isolated staging
+  directory, publishing .cappui/.cappui.check/.c/executable only after all checks and
+  C compilation succeed so failures preserve existing target artifacts byte-for-byte.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from compiler.verify_module_graph import collect_bundle, _host_discover_entries
+
+SPEC_VERSION = "0.4.29"
+TARGET_ABI = "c11-v1"
+TARGET_ENDIAN = "little"
+TARGET_LAYOUT = "c11-v1"
+TARGET_PTR_BITS = 64
+TRUST_BINDING = "none-v1"
+
+
+def _loads_strict_json(text):
+    """Parse JSON while rejecting duplicate object keys."""
+    def hook(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError(f"duplicate JSON key: {k!r}")
+            obj[k] = v
+        return obj
+
+    return json.loads(text, object_pairs_hook=hook)
+
+
+def _file_identity(path):
+    st = os.stat(path)
+    return (st.st_dev, st.st_ino)
+
+
+def _discover_project_files(root_manifest):
+    """Collect canonical paths and physical (st_dev, st_ino) IDs of all project inputs."""
+    seen_pkgs = set()
+    files = set()
+    fids = set()
+
+    def walk(manifest_path, depth):
+        if depth > 128:
+            return
+        try:
+            canon = Path(manifest_path).resolve(strict=True)
+        except OSError:
+            return
+        if canon in seen_pkgs or not canon.is_file():
+            return
+        seen_pkgs.add(canon)
+        files.add(canon)
+        fids.add(_file_identity(canon))
+        raw = canon.read_bytes()
+        pkg_root = canon.parent
+        mod_entries, dep_entries = _host_discover_entries(raw)
+        for _, rel in mod_entries:
+            try:
+                mc = (pkg_root / rel).resolve(strict=True)
+            except OSError:
+                continue
+            if mc.is_file():
+                files.add(mc)
+                fids.add(_file_identity(mc))
+        for _, rel in dep_entries:
+            walk(pkg_root / rel, depth + 1)
+
+    walk(root_manifest, 0)
+    return files, fids
+
+
+def check_output_aliases(root_manifest, output_paths):
+    """Reject any output that aliases an input file or another output via path/symlink/hardlink."""
+    input_paths, input_fids = _discover_project_files(root_manifest)
+    out_resolved = []
+    out_fids = set()
+    for raw_p in output_paths:
+        if raw_p is None:
+            continue
+        p = Path(raw_p)
+        resolved = p.resolve(strict=False)
+        if resolved in input_paths:
+            return f"output path {p} aliases project input {resolved}"
+        if resolved in out_resolved:
+            return f"duplicate output path {p} -> {resolved}"
+        if p.exists():
+            fid = _file_identity(p)
+            if fid in input_fids:
+                return f"output path {p} aliases a project input via symlink/hardlink"
+            if fid in out_fids:
+                return f"output path {p} aliases another output via symlink/hardlink"
+            out_fids.add(fid)
+        out_resolved.append(resolved)
+    return None
+
+
+def assemble_build_bundle(root_manifest, tool_fingerprint):
+    proj_bundle = collect_bundle(root_manifest, reverse_order=False)
+    buf = bytearray()
+    buf.extend(b"CAPPU-BUILD-BUNDLE 1\n")
+
+    def put_field(tag, text):
+        b = text.encode("utf-8")
+        buf.extend(f"{tag} {len(b)}\n".encode("ascii"))
+        buf.extend(b + b"\n")
+
+    put_field("SPEC", SPEC_VERSION)
+    abi_b = TARGET_ABI.encode("utf-8")
+    end_b = TARGET_ENDIAN.encode("utf-8")
+    lay_b = TARGET_LAYOUT.encode("utf-8")
+    buf.extend(f"TARGET {len(abi_b)} {len(end_b)} {len(lay_b)} {TARGET_PTR_BITS}\n".encode("ascii"))
+    buf.extend(abi_b + b"\n" + end_b + b"\n" + lay_b + b"\n")
+    put_field("TOOL", tool_fingerprint)
+    put_field("TRUST", TRUST_BINDING)
+    buf.extend(f"PROJECT_BUNDLE {len(proj_bundle)}\n".encode("ascii"))
+    buf.extend(proj_bundle + b"\n")
+    buf.extend(b"END\n")
+    return bytes(buf)
+
+
+def _resolve_cc(cc):
+    if cc:
+        candidate = Path(cc)
+        if candidate.is_file():
+            return str(candidate)
+        found = shutil.which(cc)
+        return found
+    for name in (os.environ.get("CC"), "cc", "gcc", "clang"):
+        if not name:
+            continue
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def _verify_interface_hashes(modules):
+    """Cross-verify that every consumer's recorded dependency hash equals producer's actual .cappui SHA-256."""
+    actual = {}
+    for m in modules:
+        raw_cappui = m["cappui"].encode("utf-8")
+        h = hashlib.sha256(raw_cappui).hexdigest()
+        if h != m["interface_sha256"]:
+            return f"module {m['id']}: interface_sha256 mismatch ({m['interface_sha256']} != {h})"
+        actual[m["id"]] = h
+    for m in modules:
+        header = json.loads(m["cappui"].splitlines()[0])
+        for dep in header.get("deps", []):
+            if actual.get(dep["module"]) != dep["sha256"]:
+                return f"module {m['id']}: consumer dep hash for {dep['module']} disagrees with producer"
+    return None
+
+
+def _safe_artifact_stem(canon_id):
+    return canon_id.replace("::", "__").replace(":", "_").replace("/", "_")
+
+
+def build_project(
+    manifest_path,
+    output_exe,
+    *,
+    build_driver_exe,
+    cc=None,
+    cc_args=(),
+    emit_c_path=None,
+    artifacts_dir=None,
+    fuel=50000000,
+    timeout=120,
+):
+    """Execute a full J2-compliant multi-file F0 build and return a structured result dict."""
+    manifest_path = Path(manifest_path)
+    output_exe = Path(output_exe)
+    emit_c = Path(emit_c_path) if emit_c_path is not None else output_exe.with_suffix(".c")
+
+    # 1. Output alias guard BEFORE touching any file (canonical path, symlink, hardlink).
+    alias_err = check_output_aliases(manifest_path, [output_exe, emit_c])
+    if alias_err is not None:
+        return {"status": "error", "category": "output_alias", "exit_code": 4, "message": alias_err}
+
+    # 2. Isolated staging directory next to output_exe (same filesystem for atomic os.replace).
+    output_exe.parent.mkdir(parents=True, exist_ok=True)
+    if emit_c.parent != output_exe.parent:
+        emit_c.parent.mkdir(parents=True, exist_ok=True)
+    staging = output_exe.parent / f".cappu-stage-{uuid.uuid4().hex}"
+    staging.mkdir(parents=True, exist_ok=False)
+
+    try:
+        driver_sha = hashlib.sha256(Path(build_driver_exe).read_bytes()).hexdigest()[:12]
+        tool_fp = f"f0-a5.3@{driver_sha}"
+        bundle_bytes = assemble_build_bundle(manifest_path, tool_fp)
+        bundle_in = staging / "build-bundle.txt"
+        driver_out = staging / "driver-output.json"
+        bundle_in.write_bytes(bundle_bytes)
+
+        # 3. Invoke standalone Cappu build-driver in isolated PATH="" environment.
+        proc = subprocess.run(
+            [str(build_driver_exe), "--input", str(bundle_in), "--output", str(driver_out), "--fuel", str(fuel)],
+            capture_output=True,
+            text=True,
+            cwd=str(staging),
+            env={**os.environ, "PATH": ""},
+            timeout=timeout,
+            check=False,
+        )
+        if not driver_out.is_file():
+            return {
+                "status": "error",
+                "category": "frontend_error",
+                "exit_code": proc.returncode or 1,
+                "message": f"build-driver failed without output: {proc.stderr}",
+            }
+        payload = _loads_strict_json(driver_out.read_text(encoding="utf-8"))
+        driver_envelope = _loads_strict_json(proc.stdout)
+
+        if proc.returncode != 0 or payload.get("status") != "ok":
+            cat = "unsupported_feature" if proc.returncode == 2 else "frontend_error"
+            return {
+                "status": "error",
+                "category": cat,
+                "exit_code": proc.returncode,
+                "code": payload.get("code", "E0001"),
+                "driver_outcome": driver_envelope,
+                "payload": payload,
+            }
+
+        # 4. Final producer-vs-consumer interface hash verification before C compile.
+        hash_err = _verify_interface_hashes(payload["modules"])
+        if hash_err is not None:
+            return {"status": "error", "category": "frontend_error", "exit_code": 1, "message": hash_err}
+
+        # 5. Stage C source and compile ONLY inside staging directory.
+        staged_c = staging / "program.c"
+        staged_exe = staging / output_exe.name
+        staged_c.write_text(payload["c_source"], encoding="utf-8", newline="\n")
+
+        resolved_cc = _resolve_cc(cc)
+        if resolved_cc is None:
+            return {
+                "status": "error",
+                "category": "tool_missing",
+                "exit_code": 4,
+                "message": f"C compiler not found: {cc or 'CC'}",
+            }
+
+        c_cmd = [resolved_cc, "-std=c11", "-Wall", "-Wextra", *cc_args, str(staged_c), "-o", str(staged_exe)]
+        try:
+            c_proc = subprocess.run(
+                c_cmd,
+                capture_output=True,
+                text=True,
+                cwd=str(staging),
+                timeout=timeout,
+                check=False,
+            )
+        except OSError as error:
+            return {
+                "status": "error",
+                "category": "tool_missing",
+                "exit_code": 4,
+                "message": str(error),
+            }
+        if c_proc.returncode != 0 or not staged_exe.is_file():
+            return {
+                "status": "error",
+                "category": "c_compile_failed",
+                "exit_code": 4,
+                "message": c_proc.stderr or c_proc.stdout or f"C compiler exited {c_proc.returncode}",
+            }
+
+        # 6. All checks + C compilation succeeded -> publish artifacts, .c, and executable (commit point).
+        published_interfaces = []
+        if artifacts_dir is not None:
+            art_dir = Path(artifacts_dir)
+            art_dir.mkdir(parents=True, exist_ok=True)
+            for mod in payload["modules"]:
+                stem = _safe_artifact_stem(mod["id"])
+                staged_ui = staging / f"{stem}.cappui"
+                staged_chk = staging / f"{stem}.cappui.check"
+                staged_ui.write_text(mod["cappui"], encoding="utf-8", newline="\n")
+                staged_chk.write_text(mod["check"], encoding="utf-8", newline="\n")
+                dst_ui = art_dir / f"{stem}.cappui"
+                dst_chk = art_dir / f"{stem}.cappui.check"
+                shutil.copy2(staged_ui, dst_ui)
+                shutil.copy2(staged_chk, dst_chk)
+                published_interfaces.append({
+                    "id": mod["id"],
+                    "interface_sha256": mod["interface_sha256"],
+                    "source_sha256": mod["source_sha256"],
+                    "cappui": str(dst_ui),
+                    "check": str(dst_chk),
+                })
+
+        shutil.copy2(staged_c, emit_c)
+        os.replace(staged_exe, output_exe)  # Atomic commit point
+
+        return {
+            "status": "ok",
+            "exit_code": 0,
+            "graph_digest": payload["graph_digest"],
+            "driver_outcome": driver_envelope,
+            "c_path": str(emit_c),
+            "c_sha256": hashlib.sha256(emit_c.read_bytes()).hexdigest(),
+            "exe_path": str(output_exe),
+            "exe_sha256": hashlib.sha256(output_exe.read_bytes()).hexdigest(),
+            "modules": [
+                {
+                    "id": m["id"],
+                    "interface_sha256": m["interface_sha256"],
+                    "source_sha256": m["source_sha256"],
+                }
+                for m in payload["modules"]
+            ],
+            "published_interfaces": published_interfaces,
+        }
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("-o", "--output", type=Path, required=True)
+    parser.add_argument("--build-driver", type=Path, required=True)
+    parser.add_argument("--cc")
+    parser.add_argument("--cc-arg", action="append", default=[])
+    parser.add_argument("--emit-c", type=Path)
+    parser.add_argument("--artifacts-dir", type=Path)
+    parser.add_argument("--fuel", type=int, default=50000000)
+    args = parser.parse_args(argv)
+    res = build_project(
+        args.manifest,
+        args.output,
+        build_driver_exe=args.build_driver,
+        cc=args.cc,
+        cc_args=tuple(args.cc_arg),
+        emit_c_path=args.emit_c,
+        artifacts_dir=args.artifacts_dir,
+        fuel=args.fuel,
+    )
+    print(json.dumps(res, sort_keys=True, ensure_ascii=False))
+    return res["exit_code"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
