@@ -137,6 +137,11 @@ def accept(recorder,compiler,cc,result):
             text=recorder.run(cmd,expected=1)
             require(code in text and not target.exists() and not target.with_suffix('.c').exists(),'move owner boundary failed')
         result['owner_controls'].append(name)
+    # The shared engine's mutually exclusive member states also belong to the
+    # registered move gate; they do not establish conditional capability flow.
+    from compiler import verify_variant_state
+    result['variant_state'] = {}
+    verify_variant_state.accept(recorder,compiler,cc,result['variant_state'])
     result.update(status='passed',initialization_and_moves_verified=True)
 
 def main(argv=None):
