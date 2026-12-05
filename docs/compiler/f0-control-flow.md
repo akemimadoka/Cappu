@@ -1,6 +1,6 @@
 # A3 控制流 IR 与 C11 验收
 
-[A3 的类型检查与计划](../../compiler/src/typed.cappu)已接通 A2 的 let、赋值、if / else-if / else 和 while，并扩展 [C11 生成器](../../compiler/src/c11.cappu)。当前仍是单文件、64 位标量及无环直接调用子集。PR #33 依赖 A0 / A1 的整合；合入前须最新 main、独立复审及 Full 通过。资源 / 聚合、借用、break / continue、多文件和自托管仍在后续阶段。
+[A3 的类型检查与计划](../../compiler/src/typed.cappu)已接通 A2 的 let、赋值、if / else-if / else 和 while，并扩展 [C11 生成器](../../compiler/src/c11.cappu)。当前仍是单文件、64 位标量及无环直接调用子集。A0 / A1 已合入，PR #33 已重基包含 B9 的 main；合入前仍须最新基线、独立复审及当前头 Full 通过。资源 / 聚合、借用、break / continue、多文件和自托管仍在后续阶段。
 
 ## 局部与类型
 
@@ -64,3 +64,13 @@ python compiler/verify_control_reference.py --cappu build/stage0/release/cappu.e
 正式源码首个实际生产报告 a3-control-first-producer 的 54 项与四个 IR 负控制通过，共 364 命令；报告 SHA-256 为 5af4cf63d3ca4db83fd67ea00b55159802354e5bfe18b204d1a242f9a77bafd0，基线 c6cfcb0 加实现工作区快照。它验证 IR / 重放、VM / 本机生成器、实际 C 编译执行及种子裁决；最终注册专项、哈希审计和非作者复审在 PR #33 跟踪。
 
 上述均是 core / scoped，complete_acceptance=false，不能替代最终提交的 Full。缺工具、超时或半途失败保留日志并单报；E4004、E4010 与静态拒绝分别检查。执行回归没有扩大 Coq 的源码或 C11 翻译保持性证明。
+
+## 主线整合验收（2026-12-05）
+
+A1 #31 合入后，将三个 A3 提交从 `9f4ed38` 重基到 main `76bda8a`，再跟进 B9 所在的 main `7af3dc4455bc317f0a936a09d9e6fea5348b20c3`。最终实现头为 `38458b60faa24cb362137d78ce7b95b212e117b4`，`compiler/` 与原 A3 头 `8193b3d` 逐字节相同；54 个冻结场景与原冻结提交 `2e71e36` 的记录逐项相同，七项 discard 回归保留。冲突只涉及 A1 / A3 验收说明与工作计划，保留 main 新车道分工和六项核心。
+
+在 `76bda8a` 基线上，`a3-main76bda-native` 的 release、f0-typed、f0-analysis-scale、f0-origins、f0-c11、f0-control 六个所选门槛通过：51 类型化场景、10 规模场景、10 来源场景、85 标量 C11 场景、61 控制流场景与四个 IR 负控制，另包含各专项的 I/O / 执行边界。报告记录 397 输入 / 1100 命令，SHA-256 `509938cd915ec8a8bf611b59d6e84a720e8aca82bdb1340de149d99280fad4e7`；全部输入、日志 / 退出码及 728 项源码 / C / 二进制哈希核对通过。`a3-main76bda-core-fixed` 六项核心通过，SHA `6c052e7d1b8d070b6259701514e4a78e5fe933f041810dde0e894db691551def`。首次核心报告保留：A3 将 B02 历史标题改名后漏改 evidence-log 的锚点，docs-check 正确拒绝；修正链接后才得到该通过报告。
+
+B9 只改 Stage 0 及其析构说明，未改 F0 编译器源码；跟进 `7af3dc4` 后重新构建 release，并重跑六项核心及完整 f0-control。`a3-main7af3dc-core`：398 输入 / 10 命令，SHA-256 `4bc4e3a55fd85c2d54921e3c1c5597b62ec45de9dbff9f958587c4967a749f3a`；`a3-main7af3dc-control`：398 输入 / 411 命令，SHA `3dbfb6fe6b6ecd69ee1659356d7cba4ff21e36d619719a701f6dd03eeb076305`。61 场景与四个负控制再次通过，实际执行 VM / 本机 IR 查询、VM / 本机 C 生成、GCC 编译、复制用户程序并清空 PATH 运行，以及种子裁决对照。两份报告的输入、全部日志 / 退出码及控制流产物哈希已复核；报告对应实现头加 workplan / 历史链接的工作区快照，之后仅补本文和状态，不改实现或验收器。
+
+本轮均为 core / scoped，`complete_acceptance=false`。当前提交的 C6 非作者复审、最新 main 基线与 Full 在 PR #33 记录；旧头 / 旧基线的通过不能替代当前合入门槛，也不扩大 Coq 的翻译保持性范围。
