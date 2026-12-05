@@ -43,6 +43,7 @@
 | [控制流 IR 与验收](compiler/f0-control-flow.md) | A3 的局部、分支、回边与返回分析，独立数据流核对及实际 C 执行 |
 | [聚合与布局实现及验收](compiler/f0-aggregate-layout.md) | A4a 的检查后聚合 C11、大聚合返回修复与其 Full 证据；待更新基线合入 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
+| [C 互操作与 LLVM C API](compiler/c-interop-llvm.md) | 已确认的后续顺序、接口闭包、资源包装、实际目标程序验收与分工 |
 
 ## 形式化（[formal/](../formal/)）
 
