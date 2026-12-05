@@ -17,8 +17,16 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "module-graph-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "module-graph" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1000, 1025)}
+REQUIRED = {f"C{i}" for i in range(1000, 1027)}
 MAX_DEP_DEPTH = 128
+ENVELOPE_KEYS = frozenset({
+    "status",
+    "value",
+    "issued",
+    "consumed",
+    "capabilities_consumed",
+    "choices_used",
+})
 OUTCOME_KEYS = frozenset({
     "stage",
     "ok",
@@ -78,9 +86,28 @@ def _parse_strict_json(raw_bytes, context):
     return parsed
 
 
+def _parse_driver_stdout(raw_text, context):
+    def no_duplicate_keys(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise LexerFailure("outcome_mismatch", f"{context}: duplicate key {k!r} in driver stdout")
+            obj[k] = v
+        return obj
+
+    try:
+        parsed = json.loads(raw_text, object_pairs_hook=no_duplicate_keys)
+    except ValueError as error:
+        raise LexerFailure("outcome_mismatch", f"{context}: malformed driver stdout JSON: {error}") from error
+    if not isinstance(parsed, dict):
+        raise LexerFailure("outcome_mismatch", f"{context}: driver stdout root must be an object")
+    return parsed
+
+
 def _check_driver_outcome(f0_outcome, context):
     if (
         not isinstance(f0_outcome, dict)
+        or set(f0_outcome.keys()) != ENVELOPE_KEYS
         or f0_outcome.get("status") != "returned"
         or f0_outcome.get("issued") != []
         or f0_outcome.get("consumed") != []
@@ -165,7 +192,9 @@ def _host_discover_entries(manifest_bytes):
     deps = []
     seen_mod = set()
     seen_dep = set()
-    for raw_line in text.splitlines():
+    for raw_line in text.split("\n"):
+        if raw_line.endswith("\r"):
+            raw_line = raw_line[:-1]
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
@@ -453,18 +482,18 @@ def accept(recorder, binary, cc):
         native_out_path = case_dir / "native.json"
         f0_exp_exit = 0 if expected["status"] == "ok" else (2 if expected["code"] == "E0002" else 1)
 
-        vm = json.loads(recorder.run(
+        vm = _parse_driver_stdout(recorder.run(
             [binary, "run", DRIVER_MANIFEST, "--input", bundle_path, "--output", vm_out_path, "--fuel", "5000000"],
             expected=f0_exp_exit,
             kind="execution_failure",
-        ))
-        native = json.loads(recorder.run(
+        ), f"{case['id']}:vm")
+        native = _parse_driver_stdout(recorder.run(
             [copied, "--input", bundle_path, "--output", native_out_path, "--fuel", "5000000"],
             expected=f0_exp_exit,
             kind="execution_failure",
             cwd=standalone,
             env={**os.environ, "PATH": ""},
-        ))
+        ), f"{case['id']}:native")
         vm_json = vm_out_path.read_bytes()
         native_json = native_out_path.read_bytes()
         if vm != native or vm_json != native_json:
@@ -479,13 +508,13 @@ def accept(recorder, binary, cc):
             rev_bundle_path = case_dir / "bundle-reversed.txt"
             rev_bundle_path.write_bytes(rev_bundle)
             rev_out_path = case_dir / "native-reversed.json"
-            rev_native = json.loads(recorder.run(
+            rev_native = _parse_driver_stdout(recorder.run(
                 [copied, "--input", rev_bundle_path, "--output", rev_out_path, "--fuel", "5000000"],
                 expected=0,
                 kind="execution_failure",
                 cwd=standalone,
                 env={**os.environ, "PATH": ""},
-            ))
+            ), f"{case['id']}:reversed")
             if rev_native != native or rev_out_path.read_bytes() != native_json:
                 raise LexerFailure("outcome_mismatch", f"{case['id']}: canonical output depends on bundle/slot order")
             reordered_match = True
@@ -520,13 +549,13 @@ def accept(recorder, binary, cc):
         ctrl_in = ctrl_dir / "input.txt"
         ctrl_in.write_bytes(payload_bytes)
         ctrl_out = ctrl_dir / "out.json"
-        ctrl_res = json.loads(recorder.run(
+        ctrl_res = _parse_driver_stdout(recorder.run(
             [copied, "--input", ctrl_in, "--output", ctrl_out, "--fuel", "1000000"],
             expected=1,
             kind="execution_failure",
             cwd=standalone,
             env={**os.environ, "PATH": ""},
-        ))
+        ), label)
         _check_error_control(label, ctrl_res, ctrl_out.read_bytes(), "E0001")
 
     return {
