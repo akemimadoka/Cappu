@@ -1,0 +1,550 @@
+"""Verify F0 A5.2 canonical J1 v1 (.cappui / .cappui.check) reader, emitter, and provenance validator."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
+
+DRIVER_MANIFEST = ROOT / "compiler" / "interface-driver" / "cappu.toml"
+FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "interfaces" / "cases.json"
+REQUIRED = {f"C{i}" for i in range(1050, 1075)}
+ENVELOPE_KEYS = frozenset({
+    "status",
+    "value",
+    "issued",
+    "consumed",
+    "capabilities_consumed",
+    "choices_used",
+})
+OUTCOME_KEYS = frozenset({
+    "stage",
+    "ok",
+    "category",
+    "code",
+    "reason",
+    "line",
+    "column",
+    "exports",
+    "deps",
+})
+CATEGORY_MAP = {
+    1: ("malformed_format", "E0001"),
+    2: ("unsupported_feature", "E0002"),
+    3: ("semantic_mismatch", "E1012"),
+    4: ("provenance_mismatch", "E1013"),
+}
+EMIT_OK_KEYS = ("cappui", "check", "deps", "exports", "interface_sha256", "mode", "source_sha256", "status")
+CHECK_OK_KEYS = ("canonical_cappui", "deps", "exports", "interface_sha256", "mode", "status")
+ERR_KEYS = ("category", "code", "column", "line", "reason", "status")
+SCALAR_TYPES = frozenset({"bool", "i32", "u8", "u32", "usize"})
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def digest_bytes(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _strict_int(value):
+    return type(value) is int
+
+
+def _parse_driver_stdout(raw_text, context):
+    def no_dup(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise LexerFailure("outcome_mismatch", f"{context}: duplicate key {k!r} in driver stdout")
+            obj[k] = v
+        return obj
+
+    try:
+        parsed = json.loads(raw_text, object_pairs_hook=no_dup)
+    except ValueError as error:
+        raise LexerFailure("outcome_mismatch", f"{context}: malformed driver stdout JSON: {error}") from error
+    if not isinstance(parsed, dict):
+        raise LexerFailure("outcome_mismatch", f"{context}: driver stdout root must be an object")
+    return parsed
+
+
+def _parse_strict_json(raw_bytes, context):
+    if raw_bytes.startswith(b"\xef\xbb\xbf"):
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output contains UTF-8 BOM")
+    if not raw_bytes.endswith(b"\n") or raw_bytes.endswith(b"\r\n") or raw_bytes.endswith(b"\n\n"):
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output must end with a single LF")
+    try:
+        text = raw_bytes[:-1].decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output is not valid UTF-8: {error}") from error
+
+    def no_dup(pairs):
+        obj = {}
+        for k, v in pairs:
+            if k in obj:
+                raise LexerFailure("outcome_mismatch", f"{context}: duplicate JSON key {k!r}")
+            obj[k] = v
+        return obj
+
+    try:
+        parsed = json.loads(text, object_pairs_hook=no_dup)
+    except ValueError as error:
+        raise LexerFailure("outcome_mismatch", f"{context}: malformed JSON output: {error}") from error
+    if not isinstance(parsed, dict):
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON root must be an object")
+    canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8") + b"\n"
+    if raw_bytes != canonical:
+        raise LexerFailure("outcome_mismatch", f"{context}: JSON output is not canonical sorted compact JSON")
+    return parsed
+
+
+def _check_driver_outcome(f0_outcome, context):
+    if (
+        not isinstance(f0_outcome, dict)
+        or set(f0_outcome.keys()) != ENVELOPE_KEYS
+        or f0_outcome.get("status") != "returned"
+        or f0_outcome.get("issued") != []
+        or f0_outcome.get("consumed") != []
+        or f0_outcome.get("capabilities_consumed") != []
+        or not _strict_int(f0_outcome.get("choices_used"))
+        or f0_outcome.get("choices_used") != 0
+    ):
+        raise LexerFailure("outcome_mismatch", f"{context}: unexpected driver envelope: {f0_outcome!r}")
+    val = f0_outcome.get("value")
+    if not isinstance(val, dict) or set(val.keys()) != OUTCOME_KEYS:
+        raise LexerFailure("outcome_mismatch", f"{context}: unexpected DriverOutcome keys: {val!r}")
+    if type(val["ok"]) is not bool:
+        raise LexerFailure("outcome_mismatch", f"{context}: DriverOutcome.ok must be bool")
+    for field in ("stage", "category", "code", "reason", "line", "column", "exports", "deps"):
+        if not _strict_int(val[field]) or val[field] < 0:
+            raise LexerFailure("outcome_mismatch", f"{context}: DriverOutcome.{field} must be non-negative int")
+    if val["stage"] != 0:
+        raise LexerFailure("outcome_mismatch", f"{context}: DriverOutcome.stage != 0: {val!r}")
+    return val
+
+
+def fixtures():
+    data = json.loads(FIXTURES.read_text(encoding="utf-8"))
+    if (
+        not isinstance(data, dict)
+        or data.get("schema") != 1
+        or data.get("component") != "interface"
+        or data.get("status") != "active"
+        or not isinstance(data.get("cases"), list)
+    ):
+        raise LexerFailure("manifest_error", "interface gate requires an active schema-1 manifest")
+    cases = data["cases"]
+    ids = [c["id"] for c in cases]
+    if len(set(ids)) != len(ids) or not REQUIRED <= set(ids):
+        raise LexerFailure("manifest_error", "missing or repeated interface fixture cases")
+    for c in cases:
+        if not re.fullmatch(r"C10[5-9][0-9]", c["id"]):
+            raise LexerFailure("manifest_error", f"interface case ID outside C1050-C1099: {c['id']}")
+    other_ids = set()
+    for _, other_path in all_manifests().items():
+        if other_path.resolve() == FIXTURES.resolve():
+            continue
+        other_data = json.loads(other_path.read_text(encoding="utf-8"))
+        for other_case in other_data.get("cases", []):
+            if isinstance(other_case, dict) and isinstance(other_case.get("id"), str):
+                other_ids.add(other_case["id"])
+    mg_path = COMPILER_MANIFEST.parent / "fixtures" / "module-graph" / "cases.json"
+    if mg_path.is_file():
+        for mg_case in json.loads(mg_path.read_text(encoding="utf-8")).get("cases", []):
+            if isinstance(mg_case, dict) and isinstance(mg_case.get("id"), str):
+                other_ids.add(mg_case["id"])
+    overlap = set(ids) & other_ids
+    if overlap:
+        raise LexerFailure("manifest_error", f"interface case IDs collide with other fixtures: {sorted(overlap)}")
+    return cases
+
+
+def build_bundle(mode, context, *, source=None, cappui=None, check=None):
+    """Assemble CAPPU-INTERFACE-BUNDLE 1 wire bytes."""
+    buf = bytearray()
+    buf.extend(b"CAPPU-INTERFACE-BUNDLE 1\n")
+    buf.extend(f"MODE {mode.upper()}\n".encode("ascii"))
+
+    def add_single(tag, text):
+        raw = text.encode("utf-8") if isinstance(text, str) else bytes(text)
+        buf.extend(f"{tag} {len(raw)}\n".encode("ascii"))
+        buf.extend(raw)
+        buf.extend(b"\n")
+
+    add_single("EXPECT_PKG", context["package"])
+    add_single("EXPECT_MOD", context["module"])
+    add_single("EXPECT_SPEC", context["spec"])
+
+    t = context["target"]
+    abi_b = t["abi"].encode("utf-8")
+    end_b = t["endian"].encode("utf-8")
+    lay_b = t["layout"].encode("utf-8")
+    buf.extend(f"EXPECT_TARGET {len(abi_b)} {len(end_b)} {len(lay_b)} {t['ptr_bits']}\n".encode("ascii"))
+    buf.extend(abi_b + b"\n" + end_b + b"\n" + lay_b + b"\n")
+
+    add_single("EXPECT_GRAPH", context["graph_digest"])
+    add_single("EXPECT_TOOL", context["tool_fingerprint"])
+    add_single("EXPECT_TRUST", context["trust_binding"])
+    add_single("EXPECT_MANIFEST_SHA", context["manifest_sha256"])
+
+    for dep in context.get("deps", []):
+        m_b = dep["module"].encode("utf-8")
+        s_b = dep["sha256"].encode("utf-8")
+        buf.extend(f"EXPECT_DEP {len(m_b)} {len(s_b)}\n".encode("ascii"))
+        buf.extend(m_b + b"\n" + s_b + b"\n")
+
+    if mode == "emit":
+        add_single("SOURCE", source)
+    else:
+        add_single("INTERFACE", cappui)
+        if check is None:
+            buf.extend(b"CHECK_RECORD 0 0\n\n")
+        else:
+            c_b = check.encode("utf-8") if isinstance(check, str) else bytes(check)
+            buf.extend(f"CHECK_RECORD 1 {len(c_b)}\n".encode("ascii"))
+            buf.extend(c_b + b"\n")
+
+    buf.extend(b"END\n")
+    return bytes(buf)
+
+
+def reference_validate_emitted(cappui_bytes, check_bytes, context, source_bytes):
+    """Independent Python reference verification of canonical J1 v1 .cappui and .cappui.check."""
+    if cappui_bytes.startswith(b"\xef\xbb\xbf") or not cappui_bytes.endswith(b"\n") or b"\r" in cappui_bytes:
+        raise LexerFailure("outcome_mismatch", "emitted .cappui violates UTF-8 no-BOM / LF-only rule")
+    lines = cappui_bytes[:-1].split(b"\n")
+    if not lines or any(not ln for ln in lines):
+        raise LexerFailure("outcome_mismatch", "emitted .cappui has empty line")
+    header = _parse_strict_json(lines[0] + b"\n", "ref:header")
+    if header["kind"] != "header" or header["format"] != 1 or header["features"] != ["scalar-v1"]:
+        raise LexerFailure("outcome_mismatch", f"emitted header invalid: {header}")
+    if header["package"] != context["package"] or header["module"] != context["module"]:
+        raise LexerFailure("outcome_mismatch", "emitted header identity mismatch")
+    if header["target"] != context["target"]:
+        raise LexerFailure("outcome_mismatch", "emitted header target mismatch")
+    expected_deps = sorted(context["deps"], key=lambda d: d["module"])
+    if header["deps"] != expected_deps:
+        raise LexerFailure("outcome_mismatch", "emitted header deps not sorted or mismatched")
+
+    prev_name = None
+    for idx, raw_ln in enumerate(lines[1:], start=2):
+        rec = _parse_strict_json(raw_ln + b"\n", f"ref:fn:{idx}")
+        if rec["kind"] != "fn" or rec["visibility"] != "pub":
+            raise LexerFailure("outcome_mismatch", f"invalid fn record: {rec}")
+        if prev_name is not None and not (prev_name < rec["name"]):
+            raise LexerFailure("outcome_mismatch", "emitted fn records are not strictly sorted")
+        prev_name = rec["name"]
+        if any(ty not in SCALAR_TYPES for ty in rec["params"]):
+            raise LexerFailure("outcome_mismatch", f"non-scalar param in emitted record: {rec}")
+        if rec["ret"] not in (SCALAR_TYPES | {"void"}):
+            raise LexerFailure("outcome_mismatch", f"non-scalar ret in emitted record: {rec}")
+        for empty_k in ("effects", "ownership", "reads", "writes"):
+            if rec[empty_k] != []:
+                raise LexerFailure("outcome_mismatch", f"non-empty {empty_k} in scalar-v1 record")
+
+    check_obj = _parse_strict_json(check_bytes, "ref:check")
+    exp_iface_sha = digest_bytes(cappui_bytes)
+    exp_src_sha = digest_bytes(source_bytes)
+    if (
+        check_obj["kind"] != "check"
+        or check_obj["format"] != 1
+        or check_obj["interface_sha256"] != exp_iface_sha
+        or check_obj["source_sha256"] != exp_src_sha
+        or check_obj["graph_digest"] != context["graph_digest"]
+        or check_obj["manifest_sha256"] != context["manifest_sha256"]
+        or check_obj["tool_fingerprint"] != context["tool_fingerprint"]
+        or check_obj["trust_binding"] != context["trust_binding"]
+        or check_obj["package"] != context["package"]
+        or check_obj["module"] != context["module"]
+        or check_obj["target"] != context["target"]
+        or check_obj["deps"] != expected_deps
+    ):
+        raise LexerFailure("outcome_mismatch", f"emitted .cappui.check provenance mismatch: {check_obj}")
+    return exp_iface_sha, exp_src_sha
+
+
+def check_case_output(case, f0_outcome, f0_json_bytes):
+    cid = case["id"]
+    expected = case["expected"]
+    payload = _parse_strict_json(f0_json_bytes, cid)
+    val = _check_driver_outcome(f0_outcome, cid)
+
+    if expected["status"] == "ok":
+        if (
+            not val["ok"]
+            or val["category"] != 0
+            or val["code"] != 0
+            or val["reason"] != 0
+            or val["line"] != 0
+            or val["column"] != 0
+            or val["exports"] != expected["exports"]
+            or val["deps"] != expected["deps"]
+        ):
+            raise LexerFailure("outcome_mismatch", f"{cid}: unexpected ok DriverOutcome {val}")
+        if case["mode"] == "emit":
+            if tuple(payload.keys()) != EMIT_OK_KEYS:
+                raise LexerFailure("outcome_mismatch", f"{cid}: unexpected emit payload keys {list(payload.keys())}")
+            if (
+                payload["status"] != "ok"
+                or payload["mode"] != "emit"
+                or payload["exports"] != expected["exports"]
+                or payload["deps"] != expected["deps"]
+                or payload["cappui"] != expected["cappui"]
+                or payload["interface_sha256"] != expected["interface_sha256"]
+                or payload["source_sha256"] != expected["source_sha256"]
+            ):
+                raise LexerFailure("outcome_mismatch", f"{cid}: emitted payload mismatch: {payload}")
+            if b"$p" in payload["cappui"].encode("utf-8"):
+                raise LexerFailure("outcome_mismatch", f"{cid}: unstable $p prefix in emitted .cappui")
+            reference_validate_emitted(
+                payload["cappui"].encode("utf-8"),
+                payload["check"].encode("utf-8"),
+                case["context"],
+                case["source"].encode("utf-8"),
+            )
+        else:
+            if tuple(payload.keys()) != CHECK_OK_KEYS:
+                raise LexerFailure("outcome_mismatch", f"{cid}: unexpected check payload keys {list(payload.keys())}")
+            if (
+                payload["status"] != "ok"
+                or payload["mode"] != "check"
+                or payload["exports"] != expected["exports"]
+                or payload["deps"] != expected["deps"]
+                or payload["canonical_cappui"] != expected["cappui"]
+                or payload["interface_sha256"] != expected["interface_sha256"]
+            ):
+                raise LexerFailure("outcome_mismatch", f"{cid}: check payload mismatch: {payload}")
+    else:
+        exp_cat = expected["category"]
+        exp_code = expected["code"]
+        cat_info = CATEGORY_MAP.get(val["category"])
+        if (
+            val["ok"]
+            or cat_info is None
+            or cat_info != (exp_cat, exp_code)
+            or f"E{val['code']:04d}" != exp_code
+            or val["exports"] != 0
+            or val["deps"] != 0
+            or tuple(payload.keys()) != ERR_KEYS
+            or payload["status"] != "error"
+            or payload["category"] != exp_cat
+            or payload["code"] != exp_code
+            or not _strict_int(payload["reason"])
+            or payload["reason"] <= 0
+            or payload["reason"] != val["reason"]
+            or payload["line"] != val["line"]
+            or payload["column"] != val["column"]
+        ):
+            raise LexerFailure(
+                "outcome_mismatch",
+                f"{cid}: expected ({exp_cat}, {exp_code}), observed outcome={val} payload={payload}",
+            )
+    return payload
+
+
+def accept(recorder, binary, cc):
+    recorder.run([binary, "check", DRIVER_MANIFEST], kind="decision_mismatch")
+    root = recorder.directory / "f0-interface"
+    root.mkdir()
+    suffix = ".exe" if os.name == "nt" else ""
+    artifact = root / ("interface-driver" + suffix)
+    recorder.run([binary, "build", DRIVER_MANIFEST, "-o", artifact, "--cc", cc], kind="native_build_failure")
+    standalone = root / "standalone"
+    standalone.mkdir()
+    copied = standalone / artifact.name
+    shutil.copy2(artifact, copied)
+
+    emitted_by_id = {}
+    records = []
+    for case in fixtures():
+        cid = case["id"]
+        case_dir = root / cid
+        case_dir.mkdir()
+        bundle_bytes = build_bundle(
+            case["mode"],
+            case["context"],
+            source=case.get("source"),
+            cappui=case.get("cappui"),
+            check=case.get("check"),
+        )
+        bundle_path = case_dir / "bundle.txt"
+        bundle_path.write_bytes(bundle_bytes)
+        vm_out = case_dir / "vm.json"
+        nat_out = case_dir / "native.json"
+        expected = case["expected"]
+        exp_exit = 0 if expected["status"] == "ok" else (2 if expected["code"] == "E0002" else 1)
+
+        vm = _parse_driver_stdout(recorder.run(
+            [binary, "run", DRIVER_MANIFEST, "--input", bundle_path, "--output", vm_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+        ), f"{cid}:vm")
+        native = _parse_driver_stdout(recorder.run(
+            [copied, "--input", bundle_path, "--output", nat_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{cid}:native")
+        vm_bytes = vm_out.read_bytes()
+        nat_bytes = nat_out.read_bytes()
+        if vm != native or vm_bytes != nat_bytes:
+            raise LexerFailure("outcome_mismatch", f"{cid}: F0 interpreter and native backends differ")
+        payload = check_case_output(case, native, nat_bytes)
+
+        roundtrip_ok = None
+        if case["mode"] == "emit" and expected["status"] == "ok":
+            emitted_by_id[cid] = payload
+            # Independent round-trip: feed F0-emitted .cappui and .cappui.check into MODE CHECK
+            rt_bundle = build_bundle(
+                "check",
+                case["context"],
+                cappui=payload["cappui"],
+                check=payload["check"],
+            )
+            rt_in = case_dir / "roundtrip-bundle.txt"
+            rt_in.write_bytes(rt_bundle)
+            rt_vm_out = case_dir / "rt-vm.json"
+            rt_nat_out = case_dir / "rt-native.json"
+            rt_vm = _parse_driver_stdout(recorder.run(
+                [binary, "run", DRIVER_MANIFEST, "--input", rt_in, "--output", rt_vm_out, "--fuel", "20000000"],
+                expected=0,
+                kind="execution_failure",
+            ), f"{cid}:rt-vm")
+            rt_nat = _parse_driver_stdout(recorder.run(
+                [copied, "--input", rt_in, "--output", rt_nat_out, "--fuel", "20000000"],
+                expected=0,
+                kind="execution_failure",
+                cwd=standalone,
+                env={**os.environ, "PATH": ""},
+            ), f"{cid}:rt-native")
+            if rt_vm != rt_nat or rt_vm_out.read_bytes() != rt_nat_out.read_bytes():
+                raise LexerFailure("outcome_mismatch", f"{cid}: round-trip VM/native differ")
+            rt_case = {
+                "id": f"{cid}-roundtrip",
+                "mode": "check",
+                "context": case["context"],
+                "expected": expected,
+            }
+            check_case_output(rt_case, rt_nat, rt_nat_out.read_bytes())
+            roundtrip_ok = True
+
+        same_peer = case.get("same_interface_as")
+        if same_peer is not None:
+            peer_payload = emitted_by_id[same_peer]
+            if (
+                payload["cappui"] != peer_payload["cappui"]
+                or payload["interface_sha256"] != peer_payload["interface_sha256"]
+            ):
+                raise LexerFailure("outcome_mismatch", f"{cid}: interface differs from {same_peer}")
+        diff_src_peer = case.get("different_source_sha_from")
+        if diff_src_peer is not None:
+            peer_payload = emitted_by_id[diff_src_peer]
+            if payload["source_sha256"] == peer_payload["source_sha256"]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: source_sha256 did not change from {diff_src_peer}")
+
+        records.append({
+            "id": cid,
+            "name": case["name"],
+            "mode": case["mode"],
+            "status": "passed",
+            "f0_outcome": native["value"],
+            "output_sha256": digest_bytes(nat_bytes),
+            "roundtrip_checked": roundtrip_ok,
+        })
+
+    # Controls: corrupt bundle header, UTF-8 BOM in .cappui, CRLF in .cappui.
+    c1050 = next(c for c in fixtures() if c["id"] == "C1050")
+    valid_cappui_b = c1050["expected"]["cappui"].encode("utf-8")
+    controls = [
+        ("corrupt-bundle-control", b"CAPPU-INTERFACE-BUNDLE 99\nEND\n"),
+        (
+            "bom-cappui-control",
+            build_bundle("check", c1050["context"], cappui=b"\xef\xbb\xbf" + valid_cappui_b, check=None),
+        ),
+        (
+            "crlf-cappui-control",
+            build_bundle("check", c1050["context"], cappui=valid_cappui_b.replace(b"\n", b"\r\n"), check=None),
+        ),
+    ]
+    for label, ctrl_bytes in controls:
+        ctrl_dir = root / label
+        ctrl_dir.mkdir()
+        ctrl_in = ctrl_dir / "input.txt"
+        ctrl_in.write_bytes(ctrl_bytes)
+        ctrl_out = ctrl_dir / "out.json"
+        ctrl_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", ctrl_in, "--output", ctrl_out, "--fuel", "5000000"],
+            expected=1,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), label)
+        ctrl_case = {
+            "id": label,
+            "mode": "check",
+            "expected": {"status": "error", "category": "malformed_format", "code": "E0001"},
+        }
+        check_case_output(ctrl_case, ctrl_res, ctrl_out.read_bytes())
+
+    return {
+        "status": "passed",
+        "binary": copied.relative_to(recorder.directory).as_posix(),
+        "binary_sha256": digest(copied),
+        "c_sha256": digest(artifact.with_suffix(".c")),
+        "cases": records,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cappu", type=Path, required=True)
+    parser.add_argument("--cc", help="override the CC environment variable")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--timeout", type=float, default=600)
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    import verify
+
+    def run(ctx):
+        binary = args.cappu.resolve()
+        if not binary.is_file():
+            raise verify.Failure("tool_missing", "requires a stage 0 binary", incomplete=True)
+        ctx.report["compiler_sha256"] = digest(binary)
+        ctx.report["f0_interface_manifest_sha256"] = digest(FIXTURES)
+        ctx.report["f0_interface"] = accept(ctx.recorder, binary, ctx.cc)
+
+    gate = verify.Gate("f0-interface", run, tools=("cc",))
+    directory = (args.output or ROOT / "build/interface" / uuid.uuid4().hex).resolve()
+    previous_cc = os.environ.get("CC")
+    try:
+        if args.cc is not None:
+            os.environ["CC"] = args.cc
+        report = verify.run_gates(directory, args.timeout, gates=(gate,), complete_acceptance=False)
+    except (OSError, ValueError) as error:
+        print(f"verification[incomplete]: {error}", file=sys.stderr)
+        return 2
+    finally:
+        if previous_cc is None:
+            os.environ.pop("CC", None)
+        else:
+            os.environ["CC"] = previous_cc
+    print(f"Interface verification {report['status']} (scoped): {directory / 'report.json'}")
+    return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
