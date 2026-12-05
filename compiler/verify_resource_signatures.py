@@ -261,6 +261,9 @@ def accept(recorder, compiler, cc, result):
         require(protocol.exact(protocol.decode(out), expected), 'wide capability identities differ')
     result['wide_capabilities'] = dict(status='passed', concepts=70, capabilities=139, source_sha256=digest(source),
                                      binary_sha256=digest(copied_wide), c_sha256=digest(target.with_suffix('.c')))
+    from compiler import verify_tagged_declarations
+    result['tagged_declarations'] = {}
+    verify_tagged_declarations.accept(recorder, compiler, cc, result['tagged_declarations'])
     result.update(status='passed', signature_names_verified=True)
 
 

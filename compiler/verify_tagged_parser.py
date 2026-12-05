@@ -26,6 +26,8 @@ def fixtures():
     rows=data['cases']
     aggregate.require([c['id']for c in rows]==[f'C{i}'for i in range(1950,1980)]
         and len({c['name']for c in rows})==30 and sum('invariants'in c['expected']for c in rows)==19,'incomplete tagged syntax matrix')
+    for c in rows[:19]:
+        aggregate.require(set(c['guards'])=={'ordinary','signature','checked'},'missing tagged declaration / body boundaries')
     return rows
 
 def read_tree(raw,source):
@@ -153,11 +155,11 @@ def accept(recorder,compiler,cc,result):
     guard=build('guard',manifest)
     for case in fixtures()[:19]:
         source=root/case['id']/'source.cappu';expected=case['expected'];starts=[i['byte_offset']for i in expected['invariants']]+[t['visibility_byte_offset']for t in expected['match_tables']];at=min(starts)
-        value=dict(ordinary=dict(phase=1,code=10,at=at),signature=dict(phase=2,code=10,at=at),checked=dict(phase=2,code=10,at=at))
+        value=case['guards']
         for mode in('vm','native'):
             command=[compiler,'run',manifest]if mode=='vm'else[guard]
             out=recorder.run([*command,'--input',source,'--fuel','50000000'],cwd=isolated,env={**os.environ,'PATH':''}if mode=='native'else None)
-            aggregate.require(protocol.exact(protocol.decode(out),protocol.returned(value)),'finite tag syntax entered unvalidated semantic owner')
+            aggregate.require(protocol.exact(protocol.decode(out),protocol.returned(value)),'finite tag declaration / body boundary mismatch')
         result['semantic_guards'].append(dict(id=case['id'],status='passed',ordinary=value['ordinary'],signature=value['signature'],checked=value['checked']))
     for name,driver in(('scalar',verify_c11.DRIVER),('aggregate',verify_aggregate_c11.DRIVER)):
         emitter=build(name,driver)
