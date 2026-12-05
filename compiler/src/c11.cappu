@@ -103,6 +103,11 @@ fn literal(w: &mut out::Buffer, p: &typed::Program, node: typed::Node) -> bool {
     else { return false; }
     let mut i = node.start;
     if i >= node.end { return false; }
+    // A byte literal `b'c'` is already fixed to u8; emit its decoded value.
+    if typed::source_byte(p, i) == 98 {
+        if node.type_id != 3 { return false; }
+        out::number(&mut *w, typed::byte_literal(p, i) as usize); out::byte(w, 41); return true;
+    }
     while i + 1 < node.end && typed::source_byte(p, i) == 48 { i = i + 1; }
     while i < node.end {
         let byte = typed::source_byte(p, i);

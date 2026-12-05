@@ -1292,6 +1292,35 @@
           "byte_offset": 3
         }
       }
+    },
+    {
+      "id": "C1120",
+      "group": "N01",
+      "name": "u8-byte-literal-add",
+      "extension": "B7",
+      "source": "fn main()->u8{return b'z'+1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 123
+        }
+      }
+    },
+    {
+      "id": "C1121",
+      "group": "N03",
+      "name": "u8-byte-literal-overflow",
+      "extension": "B7",
+      "source": "fn main()->u8{return b'\\xff'+1;}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 21
+        }
+      }
     }
   ]
 }
