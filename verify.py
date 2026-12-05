@@ -287,6 +287,12 @@ def _run_cappu_c11(ctx):
     module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_c11"])
 
 
+def _run_module_graph(ctx):
+    module = importlib.import_module("compiler.verify_module_graph")
+    ctx.report["f0_module_graph_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_module_graph"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -409,6 +415,14 @@ GATES = (
         name="f0-c11", run=_run_cappu_c11,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Actual Cappu C11 generation, C compilation and standalone execution against fixed scalar cases",
+    ),
+    Gate(
+        name="f0-module-graph",
+        run=_run_module_graph,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.1 manifest and module dependency graph differential acceptance",
     ),
     _command_gate(
         "coq-projection",

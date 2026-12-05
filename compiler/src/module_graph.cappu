@@ -1,0 +1,1608 @@
+import root::source as text;
+import root::lexer as lex;
+import root::manifest as manifest;
+import std::result as result;
+
+// Wire format (CAPPU-PROJECT-BUNDLE 1) assembled by the thin host filesystem collector:
+//   CAPPU-PROJECT-BUNDLE 1
+//   ROOT <root_slot>
+//   PKG <slot> <status> <fid_token> <manifest_len>
+//   <manifest_len raw bytes>
+//   DEP <pkg_slot> <target_slot> <status> <alias_len>
+//   <alias_len raw bytes>
+//   MOD <pkg_slot> <status> <fid_token> <path_len> <src_len>
+//   <path_len raw bytes>
+//   <src_len raw bytes>
+//   END
+// Each raw payload block is followed by a single LF (10) byte.
+
+pub struct Outcome {
+    ok: bool,
+    code: u32,
+    reason: u8,
+    line: usize,
+    column: usize,
+    packages: usize,
+    modules: usize,
+    imports: usize,
+}
+
+struct PkgRec {
+    slot: usize,
+    status: u8,
+    fid_start: usize,
+    fid_end: usize,
+    man_start: usize,
+    man_end: usize,
+    canon_start: usize,
+    canon_end: usize,
+    has_canon: bool,
+    man_mod_count: usize,
+    man_dep_count: usize,
+}
+
+struct DepRec {
+    pkg_idx: usize,
+    target_idx: usize,
+    status: u8,
+    alias_start: usize,
+    alias_end: usize,
+}
+
+struct ModRec {
+    pkg_idx: usize,
+    status: u8,
+    fid_start: usize,
+    fid_end: usize,
+    path_start: usize,
+    path_end: usize,
+    src_start: usize,
+    src_end: usize,
+    canon_start: usize,
+    canon_end: usize,
+    has_canon: bool,
+    imp_start: usize,
+    imp_count: usize,
+}
+
+struct ImpRec {
+    mod_idx: usize,
+    origin_start: usize,
+    origin_end: usize,
+    path_start: usize,
+    path_end: usize,
+    alias_start: usize,
+    alias_end: usize,
+    target_mod: usize,
+    resolved: bool,
+    line: usize,
+    column: usize,
+}
+
+class Graph {
+    raw: Vec<u8>,
+    pool: Vec<u8>,
+    pkgs: Vec<PkgRec>,
+    deps: Vec<DepRec>,
+    mods: Vec<ModRec>,
+    imps: Vec<ImpRec>,
+    root_slot: usize,
+    has_root: bool,
+    root_idx: usize,
+    failed: bool,
+    code: u32,
+    reason: u8,
+    err_line: usize,
+    err_col: usize,
+    subj_start: usize,
+    subj_end: usize,
+}
+
+fn push_u8(v: &mut Vec<u8>, b: u8) -> bool {
+    match vec_try_push(v, b) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn push_usize(v: &mut Vec<usize>, x: usize) -> bool {
+    match vec_try_push(v, x) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn push_pkg(v: &mut Vec<PkgRec>, x: PkgRec) -> bool {
+    match vec_try_push(v, x) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn push_dep(v: &mut Vec<DepRec>, x: DepRec) -> bool {
+    match vec_try_push(v, x) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn push_mod(v: &mut Vec<ModRec>, x: ModRec) -> bool {
+    match vec_try_push(v, x) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn push_imp(v: &mut Vec<ImpRec>, x: ImpRec) -> bool {
+    match vec_try_push(v, x) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn fail_at(
+    g: &mut Graph,
+    code: u32,
+    reason: u8,
+    line: usize,
+    col: usize,
+    s_start: usize,
+    s_end: usize,
+) -> bool {
+    g.failed = true;
+    g.code = code;
+    g.reason = reason;
+    g.err_line = line;
+    g.err_col = col;
+    g.subj_start = s_start;
+    g.subj_end = s_end;
+    return false;
+}
+
+fn fail_plain(g: &mut Graph, code: u32, reason: u8) -> bool {
+    return fail_at(g, code, reason, 0, 0, 0, 0);
+}
+
+fn raw_eq_slice(raw: &Vec<u8>, start: usize, end: usize, pool: &Vec<u8>, p_start: usize, p_end: usize) -> bool {
+    let len = end - start;
+    if len != p_end - p_start { return false; }
+    let mut i = 0usize;
+    while i < len {
+        if vec_get_copy(raw, start + i) != vec_get_copy(pool, p_start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn pool_eq(pool: &Vec<u8>, a_s: usize, a_e: usize, b_s: usize, b_e: usize) -> bool {
+    let len = a_e - a_s;
+    if len != b_e - b_s { return false; }
+    let mut i = 0usize;
+    while i < len {
+        if vec_get_copy(pool, a_s + i) != vec_get_copy(pool, b_s + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+// Lexicographical comparison of two slices in pool: -1 (0), 0 (1), +1 (2)
+fn pool_cmp(pool: &Vec<u8>, a_s: usize, a_e: usize, b_s: usize, b_e: usize) -> u8 {
+    let alen = a_e - a_s;
+    let blen = b_e - b_s;
+    let mut min_len = alen;
+    if blen < min_len { min_len = blen; }
+    let mut i = 0usize;
+    while i < min_len {
+        let ca = vec_get_copy(pool, a_s + i);
+        let cb = vec_get_copy(pool, b_s + i);
+        if ca < cb { return 0; }
+        if ca > cb { return 2; }
+        i = i + 1;
+    }
+    if alen < blen { return 0; }
+    if alen > blen { return 2; }
+    return 1;
+}
+
+fn pool_is_dash(pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    return end - start == 1 && vec_get_copy(pool, start) == 45;
+}
+
+fn copy_raw_to_pool(g: &mut Graph, start: usize, end: usize) -> Option<usize> {
+    let out_start = vec_len(&g.pool);
+    let mut i = start;
+    while i < end {
+        let b = vec_get_copy(&g.raw, i);
+        if !push_u8(&mut g.pool, b) {
+            fail_plain(g, 1, 18);
+            return None;
+        }
+        i = i + 1;
+    }
+    return Some(out_start);
+}
+
+fn append_pool_slice(pool: &mut Vec<u8>, start: usize, end: usize) -> bool {
+    let mut i = start;
+    while i < end {
+        let b = vec_get_copy(pool, i);
+        if !push_u8(pool, b) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn parse_uint(raw: &Vec<u8>, start: usize, end: usize) -> Option<usize> {
+    if start >= end { return None; }
+    let mut acc = 0usize;
+    let mut i = start;
+    while i < end {
+        let b = vec_get_copy(raw, i);
+        if b < 48 || b > 57 { return None; }
+        let digit = (b - 48) as usize;
+        if acc > 100000000 { return None; }
+        acc = acc * 10 + digit;
+        i = i + 1;
+    }
+    return Some(acc);
+}
+
+fn line_end(raw: &Vec<u8>, start: usize, limit: usize) -> usize {
+    let mut at = start;
+    while at < limit && vec_get_copy(raw, at) != 10 {
+        at = at + 1;
+    }
+    return at;
+}
+
+fn next_field_end(raw: &Vec<u8>, start: usize, limit: usize) -> usize {
+    let mut at = start;
+    while at < limit && vec_get_copy(raw, at) != 32 {
+        at = at + 1;
+    }
+    return at;
+}
+
+fn match_raw_3(raw: &Vec<u8>, start: usize, end: usize, a: u8, b: u8, c: u8) -> bool {
+    return end - start == 3
+        && vec_get_copy(raw, start) == a
+        && vec_get_copy(raw, start + 1) == b
+        && vec_get_copy(raw, start + 2) == c;
+}
+
+fn match_raw_4(raw: &Vec<u8>, start: usize, end: usize, a: u8, b: u8, c: u8, d: u8) -> bool {
+    return end - start == 4
+        && vec_get_copy(raw, start) == a
+        && vec_get_copy(raw, start + 1) == b
+        && vec_get_copy(raw, start + 2) == c
+        && vec_get_copy(raw, start + 3) == d;
+}
+
+fn match_header_line(raw: &Vec<u8>, start: usize, end: usize) -> bool {
+    // "CAPPU-PROJECT-BUNDLE 1" (22 bytes)
+    if end - start != 22 { return false; }
+    return vec_get_copy(raw, start) == 67
+        && vec_get_copy(raw, start + 1) == 65
+        && vec_get_copy(raw, start + 2) == 80
+        && vec_get_copy(raw, start + 3) == 80
+        && vec_get_copy(raw, start + 4) == 85
+        && vec_get_copy(raw, start + 5) == 45
+        && vec_get_copy(raw, start + 6) == 80
+        && vec_get_copy(raw, start + 7) == 82
+        && vec_get_copy(raw, start + 8) == 79
+        && vec_get_copy(raw, start + 9) == 74
+        && vec_get_copy(raw, start + 10) == 69
+        && vec_get_copy(raw, start + 11) == 67
+        && vec_get_copy(raw, start + 12) == 84
+        && vec_get_copy(raw, start + 13) == 45
+        && vec_get_copy(raw, start + 14) == 66
+        && vec_get_copy(raw, start + 15) == 85
+        && vec_get_copy(raw, start + 16) == 78
+        && vec_get_copy(raw, start + 17) == 68
+        && vec_get_copy(raw, start + 18) == 76
+        && vec_get_copy(raw, start + 19) == 69
+        && vec_get_copy(raw, start + 20) == 32
+        && vec_get_copy(raw, start + 21) == 49;
+}
+
+fn find_pkg_by_slot(pkgs: &Vec<PkgRec>, slot: usize) -> Option<usize> {
+    let mut i = 0usize;
+    let count = vec_len(pkgs);
+    while i < count {
+        if vec_get_copy(pkgs, i).slot == slot { return Some(i); }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn parse_bundle(g: &mut Graph) -> bool {
+    let limit = vec_len(&g.raw);
+    let mut at = 0usize;
+    let h_end = line_end(&g.raw, at, limit);
+    if h_end >= limit { return fail_plain(g, 1, 1); }
+    let mut h_trim = h_end;
+    if h_trim > at && vec_get_copy(&g.raw, h_trim - 1) == 13 { h_trim = h_trim - 1; }
+    if !match_header_line(&g.raw, at, h_trim) { return fail_plain(g, 1, 1); }
+    at = h_end + 1;
+
+    let mut saw_end = false;
+    while at < limit && !saw_end {
+        let l_end = line_end(&g.raw, at, limit);
+        if l_end >= limit { return fail_plain(g, 1, 1); }
+        let mut l_trim = l_end;
+        if l_trim > at && vec_get_copy(&g.raw, l_trim - 1) == 13 { l_trim = l_trim - 1; }
+        let f0_end = next_field_end(&g.raw, at, l_trim);
+
+        if match_raw_3(&g.raw, at, f0_end, 69, 78, 68) {
+            // END
+            if f0_end != l_trim { return fail_plain(g, 1, 1); }
+            saw_end = true;
+            at = l_end + 1;
+        } else if match_raw_4(&g.raw, at, f0_end, 82, 79, 79, 84) {
+            // ROOT <slot>
+            if g.has_root || f0_end >= l_trim { return fail_plain(g, 1, 1); }
+            let f1_s = f0_end + 1;
+            match parse_uint(&g.raw, f1_s, l_trim) {
+                Some(slot) => { g.root_slot = slot; g.has_root = true; },
+                None => { return fail_plain(g, 1, 1); },
+            }
+            at = l_end + 1;
+        } else if match_raw_3(&g.raw, at, f0_end, 80, 75, 71) {
+            // PKG <slot> <status> <fid> <man_len>
+            if f0_end >= l_trim { return fail_plain(g, 1, 1); }
+            let f1_s = f0_end + 1; let f1_e = next_field_end(&g.raw, f1_s, l_trim);
+            if f1_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f2_s = f1_e + 1; let f2_e = next_field_end(&g.raw, f2_s, l_trim);
+            if f2_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f3_s = f2_e + 1; let f3_e = next_field_end(&g.raw, f3_s, l_trim);
+            if f3_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f4_s = f3_e + 1;
+            let mut slot = 0usize;
+            let mut status = 0usize;
+            let mut man_len = 0usize;
+            match parse_uint(&g.raw, f1_s, f1_e) { Some(v) => { slot = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f2_s, f2_e) { Some(v) => { status = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f4_s, l_trim) { Some(v) => { man_len = v; }, None => { return fail_plain(g, 1, 1); } }
+            if status > 2 || f3_s >= f3_e { return fail_plain(g, 1, 1); }
+            match find_pkg_by_slot(&g.pkgs, slot) {
+                Some(_) => { return fail_plain(g, 1, 1); },
+                None => {},
+            }
+            let man_start = l_end + 1;
+            if limit - man_start < man_len + 1 { return fail_plain(g, 1, 1); }
+            let man_end = man_start + man_len;
+            if vec_get_copy(&g.raw, man_end) != 10 { return fail_plain(g, 1, 1); }
+            let mut fid_start = 0usize;
+            match copy_raw_to_pool(&mut *g, f3_s, f3_e) {
+                Some(s) => { fid_start = s; },
+                None => { return false; },
+            }
+            let fid_end = vec_len(&g.pool);
+            if !push_pkg(&mut g.pkgs, PkgRec {
+                slot: slot,
+                status: status as u8,
+                fid_start: fid_start,
+                fid_end: fid_end,
+                man_start: man_start,
+                man_end: man_end,
+                canon_start: 0,
+                canon_end: 0,
+                has_canon: false,
+                man_mod_count: 0,
+                man_dep_count: 0,
+            }) {
+                return fail_plain(g, 1, 18);
+            }
+            at = man_end + 1;
+        } else if match_raw_3(&g.raw, at, f0_end, 68, 69, 80) {
+            // DEP <pkg_slot> <target_slot> <status> <alias_len>
+            if f0_end >= l_trim { return fail_plain(g, 1, 1); }
+            let f1_s = f0_end + 1; let f1_e = next_field_end(&g.raw, f1_s, l_trim);
+            if f1_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f2_s = f1_e + 1; let f2_e = next_field_end(&g.raw, f2_s, l_trim);
+            if f2_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f3_s = f2_e + 1; let f3_e = next_field_end(&g.raw, f3_s, l_trim);
+            if f3_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f4_s = f3_e + 1;
+            let mut pkg_slot = 0usize;
+            let mut target_slot = 0usize;
+            let mut status = 0usize;
+            let mut alias_len = 0usize;
+            match parse_uint(&g.raw, f1_s, f1_e) { Some(v) => { pkg_slot = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f2_s, f2_e) { Some(v) => { target_slot = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f3_s, f3_e) { Some(v) => { status = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f4_s, l_trim) { Some(v) => { alias_len = v; }, None => { return fail_plain(g, 1, 1); } }
+            if status > 2 || alias_len == 0 { return fail_plain(g, 1, 1); }
+            let a_start = l_end + 1;
+            if limit - a_start < alias_len + 1 { return fail_plain(g, 1, 1); }
+            let a_end = a_start + alias_len;
+            if vec_get_copy(&g.raw, a_end) != 10 { return fail_plain(g, 1, 1); }
+            let mut alias_start = 0usize;
+            match copy_raw_to_pool(&mut *g, a_start, a_end) {
+                Some(s) => { alias_start = s; },
+                None => { return false; },
+            }
+            let alias_end = vec_len(&g.pool);
+            // Store raw slots temporarily in pkg_idx/target_idx; resolved to indices after loop.
+            if !push_dep(&mut g.deps, DepRec {
+                pkg_idx: pkg_slot,
+                target_idx: target_slot,
+                status: status as u8,
+                alias_start: alias_start,
+                alias_end: alias_end,
+            }) {
+                return fail_plain(g, 1, 18);
+            }
+            at = a_end + 1;
+        } else if match_raw_3(&g.raw, at, f0_end, 77, 79, 68) {
+            // MOD <pkg_slot> <status> <fid> <path_len> <src_len>
+            if f0_end >= l_trim { return fail_plain(g, 1, 1); }
+            let f1_s = f0_end + 1; let f1_e = next_field_end(&g.raw, f1_s, l_trim);
+            if f1_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f2_s = f1_e + 1; let f2_e = next_field_end(&g.raw, f2_s, l_trim);
+            if f2_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f3_s = f2_e + 1; let f3_e = next_field_end(&g.raw, f3_s, l_trim);
+            if f3_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f4_s = f3_e + 1; let f4_e = next_field_end(&g.raw, f4_s, l_trim);
+            if f4_e >= l_trim { return fail_plain(g, 1, 1); }
+            let f5_s = f4_e + 1;
+            let mut pkg_slot = 0usize;
+            let mut status = 0usize;
+            let mut path_len = 0usize;
+            let mut src_len = 0usize;
+            match parse_uint(&g.raw, f1_s, f1_e) { Some(v) => { pkg_slot = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f2_s, f2_e) { Some(v) => { status = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f4_s, f4_e) { Some(v) => { path_len = v; }, None => { return fail_plain(g, 1, 1); } }
+            match parse_uint(&g.raw, f5_s, l_trim) { Some(v) => { src_len = v; }, None => { return fail_plain(g, 1, 1); } }
+            if status > 2 || f3_s >= f3_e || path_len == 0 { return fail_plain(g, 1, 1); }
+            let p_start = l_end + 1;
+            if limit - p_start < path_len + 1 { return fail_plain(g, 1, 1); }
+            let p_end = p_start + path_len;
+            if vec_get_copy(&g.raw, p_end) != 10 { return fail_plain(g, 1, 1); }
+            let s_start = p_end + 1;
+            if limit - s_start < src_len + 1 { return fail_plain(g, 1, 1); }
+            let s_end = s_start + src_len;
+            if vec_get_copy(&g.raw, s_end) != 10 { return fail_plain(g, 1, 1); }
+            let mut fid_start = 0usize;
+            match copy_raw_to_pool(&mut *g, f3_s, f3_e) {
+                Some(s) => { fid_start = s; },
+                None => { return false; },
+            }
+            let fid_end = vec_len(&g.pool);
+            let mut path_start = 0usize;
+            match copy_raw_to_pool(&mut *g, p_start, p_end) {
+                Some(s) => { path_start = s; },
+                None => { return false; },
+            }
+            let path_end = vec_len(&g.pool);
+            if !push_mod(&mut g.mods, ModRec {
+                pkg_idx: pkg_slot,
+                status: status as u8,
+                fid_start: fid_start,
+                fid_end: fid_end,
+                path_start: path_start,
+                path_end: path_end,
+                src_start: s_start,
+                src_end: s_end,
+                canon_start: 0,
+                canon_end: 0,
+                has_canon: false,
+                imp_start: 0,
+                imp_count: 0,
+            }) {
+                return fail_plain(g, 1, 18);
+            }
+            at = s_end + 1;
+        } else {
+            return fail_plain(g, 1, 1);
+        }
+    }
+    if !saw_end || at != limit || !g.has_root || vec_len(&g.pkgs) == 0 {
+        return fail_plain(g, 1, 1);
+    }
+    match find_pkg_by_slot(&g.pkgs, g.root_slot) {
+        Some(idx) => { g.root_idx = idx; },
+        None => { return fail_plain(g, 1, 1); },
+    }
+    // Resolve DEP and MOD slot numbers into pkgs[] indices.
+    let mut i = 0usize;
+    while i < vec_len(&g.deps) {
+        let mut d = vec_get_copy(&g.deps, i);
+        match find_pkg_by_slot(&g.pkgs, d.pkg_idx) {
+            Some(idx) => { d.pkg_idx = idx; },
+            None => { return fail_plain(g, 1, 1); },
+        }
+        if d.status == 0 {
+            match find_pkg_by_slot(&g.pkgs, d.target_idx) {
+                Some(idx) => { d.target_idx = idx; },
+                None => { return fail_plain(g, 1, 1); },
+            }
+        } else {
+            d.target_idx = 0;
+        }
+        vec_set_copy(&mut g.deps, i, d);
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&g.mods) {
+        let mut m = vec_get_copy(&g.mods, i);
+        match find_pkg_by_slot(&g.pkgs, m.pkg_idx) {
+            Some(idx) => { m.pkg_idx = idx; },
+            None => { return fail_plain(g, 1, 1); },
+        }
+        vec_set_copy(&mut g.mods, i, m);
+        i = i + 1;
+    }
+    return true;
+}
+
+fn manifest_key_eq_pool(m: &manifest::Manifest, e: manifest::Entry, pool: &Vec<u8>, s: usize, e_idx: usize) -> bool {
+    let len = e.key_end - e.key_start;
+    if len != e_idx - s { return false; }
+    let mut i = 0usize;
+    while i < len {
+        if manifest::byte_at(m, e.key_start + i) != vec_get_copy(pool, s + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn check_manifests_and_identities(g: &mut Graph) -> bool {
+    let pkg_count = vec_len(&g.pkgs);
+    let mod_count = vec_len(&g.mods);
+    let dep_count = vec_len(&g.deps);
+
+    // 1. Check package statuses and manifest-to-manifest physical file identity aliasing.
+    let mut i = 0usize;
+    while i < pkg_count {
+        let p = vec_get_copy(&g.pkgs, i);
+        if p.status == 1 { return fail_plain(g, 1010, 2); }
+        if p.status == 2 { return fail_plain(g, 2, 3); }
+        if !pool_is_dash(&g.pool, p.fid_start, p.fid_end) {
+            let mut j = 0usize;
+            while j < i {
+                let other = vec_get_copy(&g.pkgs, j);
+                if !pool_is_dash(&g.pool, other.fid_start, other.fid_end)
+                    && pool_eq(&g.pool, p.fid_start, p.fid_end, other.fid_start, other.fid_end) {
+                    return fail_plain(g, 1010, 7);
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+
+    // 2. Parse every package manifest in Cappu and verify MOD/DEP completeness.
+    i = 0;
+    while i < pkg_count {
+        let mut p = vec_get_copy(&g.pkgs, i);
+        let mut bytes = vec_new::<u8>();
+        let mut k = p.man_start;
+        while k < p.man_end {
+            if !push_u8(&mut bytes, vec_get_copy(&g.raw, k)) {
+                return fail_plain(g, 1, 18);
+            }
+            k = k + 1;
+        }
+        match text::from_bytes(bytes) {
+            Err(pos) => { return fail_at(g, 1010, 4, pos.line, pos.column, 0, 0); },
+            Ok(src) => {
+                match manifest::parse(&src) {
+                    Err(err) => {
+                        if err.code == 2 {
+                            return fail_at(g, 2, 6, err.line, err.column, 0, 0);
+                        }
+                        if err.code == 7 { return fail_plain(g, 1, 18); }
+                        return fail_at(g, 1010, 5, err.line, err.column, 0, 0);
+                    },
+                    Ok(parsed) => {
+                        let expected_mods = manifest::module_count(&parsed);
+                        let expected_deps = manifest::dep_count(&parsed);
+                        p.man_mod_count = expected_mods;
+                        p.man_dep_count = expected_deps;
+                        vec_set_copy(&mut g.pkgs, i, p);
+
+                        // Verify every manifest module entry is present in bundle MOD records for pkg i.
+                        let mut actual_mods = 0usize;
+                        let mut m_idx = 0usize;
+                        while m_idx < mod_count {
+                            if vec_get_copy(&g.mods, m_idx).pkg_idx == i {
+                                actual_mods = actual_mods + 1;
+                            }
+                            m_idx = m_idx + 1;
+                        }
+                        if actual_mods != expected_mods {
+                            return fail_plain(g, 1, 17);
+                        }
+                        let mut em = 0usize;
+                        while em < expected_mods {
+                            let entry = manifest::module_entry(&parsed, em);
+                            let mut found = false;
+                            m_idx = 0;
+                            while m_idx < mod_count {
+                                let mr = vec_get_copy(&g.mods, m_idx);
+                                if mr.pkg_idx == i && manifest_key_eq_pool(&parsed, entry, &g.pool, mr.path_start, mr.path_end) {
+                                    found = true;
+                                }
+                                m_idx = m_idx + 1;
+                            }
+                            if !found { return fail_plain(g, 1, 17); }
+                            em = em + 1;
+                        }
+
+                        // Verify every manifest dependency entry is present in bundle DEP records for pkg i.
+                        let mut actual_deps = 0usize;
+                        let mut d_idx = 0usize;
+                        while d_idx < dep_count {
+                            if vec_get_copy(&g.deps, d_idx).pkg_idx == i {
+                                actual_deps = actual_deps + 1;
+                            }
+                            d_idx = d_idx + 1;
+                        }
+                        if actual_deps != expected_deps {
+                            return fail_plain(g, 1, 17);
+                        }
+                        let mut ed = 0usize;
+                        while ed < expected_deps {
+                            let entry = manifest::dep_entry(&parsed, ed);
+                            let mut found = false;
+                            d_idx = 0;
+                            while d_idx < dep_count {
+                                let dr = vec_get_copy(&g.deps, d_idx);
+                                if dr.pkg_idx == i && manifest_key_eq_pool(&parsed, entry, &g.pool, dr.alias_start, dr.alias_end) {
+                                    found = true;
+                                }
+                                d_idx = d_idx + 1;
+                            }
+                            if !found { return fail_plain(g, 1, 17); }
+                            ed = ed + 1;
+                        }
+                    },
+                }
+            },
+        }
+        i = i + 1;
+    }
+
+    // 3. Check DEP statuses.
+    let mut d = 0usize;
+    while d < dep_count {
+        let dr = vec_get_copy(&g.deps, d);
+        if dr.status == 1 { return fail_plain(g, 1010, 2); }
+        if dr.status == 2 { return fail_plain(g, 2, 3); }
+        d = d + 1;
+    }
+
+    // 4. Check MOD statuses and physical file identity uniqueness against all manifests and modules.
+    let mut m = 0usize;
+    while m < mod_count {
+        let mr = vec_get_copy(&g.mods, m);
+        if mr.status == 1 { return fail_at(g, 1010, 8, 0, 0, mr.path_start, mr.path_end); }
+        if mr.status == 2 { return fail_at(g, 1010, 9, 0, 0, mr.path_start, mr.path_end); }
+        if !pool_is_dash(&g.pool, mr.fid_start, mr.fid_end) {
+            let mut p_idx = 0usize;
+            while p_idx < pkg_count {
+                let pr = vec_get_copy(&g.pkgs, p_idx);
+                if !pool_is_dash(&g.pool, pr.fid_start, pr.fid_end)
+                    && pool_eq(&g.pool, mr.fid_start, mr.fid_end, pr.fid_start, pr.fid_end) {
+                    return fail_at(g, 1010, 10, 0, 0, mr.path_start, mr.path_end);
+                }
+                p_idx = p_idx + 1;
+            }
+            let mut other_m = 0usize;
+            while other_m < m {
+                let om = vec_get_copy(&g.mods, other_m);
+                if !pool_is_dash(&g.pool, om.fid_start, om.fid_end)
+                    && pool_eq(&g.pool, mr.fid_start, mr.fid_end, om.fid_start, om.fid_end) {
+                    return fail_at(g, 1010, 10, 0, 0, mr.path_start, mr.path_end);
+                }
+                other_m = other_m + 1;
+            }
+        }
+        m = m + 1;
+    }
+    return true;
+}
+
+// Assign stable, load-order-independent canonical package and module identities.
+// Root package -> "root"; reachable dependency -> "dep:<shortest-lex-smallest-alias-path>".
+fn assign_canonical_identities(g: &mut Graph) -> bool {
+    let r_start = vec_len(&g.pool);
+    if !push_u8(&mut g.pool, 114) || !push_u8(&mut g.pool, 111)
+        || !push_u8(&mut g.pool, 111) || !push_u8(&mut g.pool, 116) {
+        return fail_plain(g, 1, 18);
+    }
+    let r_end = vec_len(&g.pool);
+    let mut root_pkg = vec_get_copy(&g.pkgs, g.root_idx);
+    root_pkg.canon_start = r_start;
+    root_pkg.canon_end = r_end;
+    root_pkg.has_canon = true;
+    vec_set_copy(&mut g.pkgs, g.root_idx, root_pkg);
+
+    let mut wave = vec_new::<usize>();
+    if !push_usize(&mut wave, g.root_idx) { return fail_plain(g, 1, 18); }
+
+    let dep_count = vec_len(&g.deps);
+    while vec_len(&wave) > 0 {
+        let mut next_wave = vec_new::<usize>();
+        let mut wi = 0usize;
+        while wi < vec_len(&wave) {
+            let parent = vec_get_copy(&wave, wi);
+            // Collect outgoing DEP indices of parent and sort by alias lexicographically.
+            let mut out_deps = vec_new::<usize>();
+            let mut di = 0usize;
+            while di < dep_count {
+                if vec_get_copy(&g.deps, di).pkg_idx == parent {
+                    if !push_usize(&mut out_deps, di) { return fail_plain(g, 1, 18); }
+                }
+                di = di + 1;
+            }
+            // Insertion sort out_deps by alias bytes.
+            let mut si = 1usize;
+            while si < vec_len(&out_deps) {
+                let key_dep = vec_get_copy(&out_deps, si);
+                let key_rec = vec_get_copy(&g.deps, key_dep);
+                let mut sj = si;
+                let mut moving = true;
+                while sj > 0 && moving {
+                    let prev_dep = vec_get_copy(&out_deps, sj - 1);
+                    let prev_rec = vec_get_copy(&g.deps, prev_dep);
+                    if pool_cmp(&g.pool, key_rec.alias_start, key_rec.alias_end, prev_rec.alias_start, prev_rec.alias_end) == 0 {
+                        vec_set_copy(&mut out_deps, sj, prev_dep);
+                        sj = sj - 1;
+                    } else {
+                        moving = false;
+                    }
+                }
+                vec_set_copy(&mut out_deps, sj, key_dep);
+                si = si + 1;
+            }
+
+            let parent_rec = vec_get_copy(&g.pkgs, parent);
+            let mut oi = 0usize;
+            while oi < vec_len(&out_deps) {
+                let dr = vec_get_copy(&g.deps, vec_get_copy(&out_deps, oi));
+                let mut target = vec_get_copy(&g.pkgs, dr.target_idx);
+                if !target.has_canon {
+                    let c_start = vec_len(&g.pool);
+                    if parent == g.root_idx {
+                        // "dep:"
+                        if !push_u8(&mut g.pool, 100) || !push_u8(&mut g.pool, 101)
+                            || !push_u8(&mut g.pool, 112) || !push_u8(&mut g.pool, 58) {
+                            return fail_plain(g, 1, 18);
+                        }
+                    } else {
+                        if !append_pool_slice(&mut g.pool, parent_rec.canon_start, parent_rec.canon_end)
+                            || !push_u8(&mut g.pool, 47) {
+                            return fail_plain(g, 1, 18);
+                        }
+                    }
+                    if !append_pool_slice(&mut g.pool, dr.alias_start, dr.alias_end) {
+                        return fail_plain(g, 1, 18);
+                    }
+                    let c_end = vec_len(&g.pool);
+                    target.canon_start = c_start;
+                    target.canon_end = c_end;
+                    target.has_canon = true;
+                    vec_set_copy(&mut g.pkgs, dr.target_idx, target);
+                    if !push_usize(&mut next_wave, dr.target_idx) { return fail_plain(g, 1, 18); }
+                }
+                oi = oi + 1;
+            }
+            wi = wi + 1;
+        }
+        // Sort next_wave by canonical package ID for deterministic next BFS level.
+        let mut ni = 1usize;
+        while ni < vec_len(&next_wave) {
+            let key_p = vec_get_copy(&next_wave, ni);
+            let key_rec = vec_get_copy(&g.pkgs, key_p);
+            let mut nj = ni;
+            let mut moving = true;
+            while nj > 0 && moving {
+                let prev_p = vec_get_copy(&next_wave, nj - 1);
+                let prev_rec = vec_get_copy(&g.pkgs, prev_p);
+                if pool_cmp(&g.pool, key_rec.canon_start, key_rec.canon_end, prev_rec.canon_start, prev_rec.canon_end) == 0 {
+                    vec_set_copy(&mut next_wave, nj, prev_p);
+                    nj = nj - 1;
+                } else {
+                    moving = false;
+                }
+            }
+            vec_set_copy(&mut next_wave, nj, key_p);
+            ni = ni + 1;
+        }
+        wave = next_wave;
+    }
+
+    // Reject unreachable packages in bundle (closed graph integrity).
+    let mut pi = 0usize;
+    while pi < vec_len(&g.pkgs) {
+        if !vec_get_copy(&g.pkgs, pi).has_canon { return fail_plain(g, 1, 17); }
+        pi = pi + 1;
+    }
+
+    // Build canonical module ID: "<pkg_canon>::<mod_path>".
+    let mut mi = 0usize;
+    while mi < vec_len(&g.mods) {
+        let mut mr = vec_get_copy(&g.mods, mi);
+        let pr = vec_get_copy(&g.pkgs, mr.pkg_idx);
+        let c_start = vec_len(&g.pool);
+        if !append_pool_slice(&mut g.pool, pr.canon_start, pr.canon_end)
+            || !push_u8(&mut g.pool, 58) || !push_u8(&mut g.pool, 58)
+            || !append_pool_slice(&mut g.pool, mr.path_start, mr.path_end) {
+            return fail_plain(g, 1, 18);
+        }
+        let c_end = vec_len(&g.pool);
+        mr.canon_start = c_start;
+        mr.canon_end = c_end;
+        mr.has_canon = true;
+        vec_set_copy(&mut g.mods, mi, mr);
+        mi = mi + 1;
+    }
+    return true;
+}
+
+fn tok_eq_2(source: &text::Source, tok: lex::Token, a: u8, b: u8) -> bool {
+    return tok.end - tok.start == 2
+        && text::byte_at(source, tok.start) == a
+        && text::byte_at(source, tok.start + 1) == b;
+}
+
+fn tok_eq_3(source: &text::Source, tok: lex::Token, a: u8, b: u8, c: u8) -> bool {
+    return tok.end - tok.start == 3
+        && text::byte_at(source, tok.start) == a
+        && text::byte_at(source, tok.start + 1) == b
+        && text::byte_at(source, tok.start + 2) == c;
+}
+
+fn tok_eq_4(source: &text::Source, tok: lex::Token, a: u8, b: u8, c: u8, d: u8) -> bool {
+    return tok.end - tok.start == 4
+        && text::byte_at(source, tok.start) == a
+        && text::byte_at(source, tok.start + 1) == b
+        && text::byte_at(source, tok.start + 2) == c
+        && text::byte_at(source, tok.start + 3) == d;
+}
+
+fn tok_eq_5(source: &text::Source, tok: lex::Token, a: u8, b: u8, c: u8, d: u8, e: u8) -> bool {
+    return tok.end - tok.start == 5
+        && text::byte_at(source, tok.start) == a
+        && text::byte_at(source, tok.start + 1) == b
+        && text::byte_at(source, tok.start + 2) == c
+        && text::byte_at(source, tok.start + 3) == d
+        && text::byte_at(source, tok.start + 4) == e;
+}
+
+fn tok_eq_6(source: &text::Source, tok: lex::Token, a: u8, b: u8, c: u8, d: u8, e: u8, f: u8) -> bool {
+    return tok.end - tok.start == 6
+        && text::byte_at(source, tok.start) == a
+        && text::byte_at(source, tok.start + 1) == b
+        && text::byte_at(source, tok.start + 2) == c
+        && text::byte_at(source, tok.start + 3) == d
+        && text::byte_at(source, tok.start + 4) == e
+        && text::byte_at(source, tok.start + 5) == f;
+}
+
+fn tok_eq_7(source: &text::Source, tok: lex::Token, a: u8, b: u8, c: u8, d: u8, e: u8, f: u8, g: u8) -> bool {
+    return tok.end - tok.start == 7
+        && text::byte_at(source, tok.start) == a
+        && text::byte_at(source, tok.start + 1) == b
+        && text::byte_at(source, tok.start + 2) == c
+        && text::byte_at(source, tok.start + 3) == d
+        && text::byte_at(source, tok.start + 4) == e
+        && text::byte_at(source, tok.start + 5) == f
+        && text::byte_at(source, tok.start + 6) == g;
+}
+
+fn is_reserved_name(source: &text::Source, tok: lex::Token) -> bool {
+    if tok.kind != 1 { return true; }
+    let len = tok.end - tok.start;
+    if len == 1 && text::byte_at(source, tok.start) == 95 { return true; }
+    // Match Stage 0 syntax.rs::name() reserved keyword set.
+    if tok_eq_2(source, tok, 102, 110) || tok_eq_2(source, tok, 105, 102) { return true; }
+    if tok_eq_3(source, tok, 108, 101, 116) || tok_eq_3(source, tok, 102, 111, 114)
+        || tok_eq_3(source, tok, 100, 121, 110) || tok_eq_3(source, tok, 109, 117, 116)
+        || tok_eq_3(source, tok, 112, 117, 98) { return true; }
+    if tok_eq_4(source, tok, 83, 111, 109, 101) || tok_eq_4(source, tok, 78, 111, 110, 101)
+        || tok_eq_4(source, tok, 118, 111, 105, 100) || tok_eq_4(source, tok, 101, 108, 115, 101)
+        || tok_eq_4(source, tok, 101, 110, 117, 109) || tok_eq_4(source, tok, 112, 117, 114, 101)
+        || tok_eq_4(source, tok, 105, 109, 112, 108) || tok_eq_4(source, tok, 116, 114, 117, 101) { return true; }
+    if tok_eq_5(source, tok, 99, 108, 97, 115, 115) || tok_eq_5(source, tok, 109, 97, 116, 99, 104)
+        || tok_eq_5(source, tok, 119, 104, 105, 108, 101) || tok_eq_5(source, tok, 117, 110, 105, 111, 110)
+        || tok_eq_5(source, tok, 115, 116, 97, 116, 101) || tok_eq_5(source, tok, 103, 104, 111, 115, 116)
+        || tok_eq_5(source, tok, 112, 114, 111, 111, 102) || tok_eq_5(source, tok, 109, 105, 120, 105, 110)
+        || tok_eq_5(source, tok, 117, 115, 105, 110, 103) || tok_eq_5(source, tok, 102, 97, 108, 115, 101) { return true; }
+    if tok_eq_6(source, tok, 108, 105, 110, 101, 97, 114) || tok_eq_6(source, tok, 101, 120, 116, 101, 114, 110)
+        || tok_eq_6(source, tok, 114, 101, 116, 117, 114, 110) || tok_eq_6(source, tok, 79, 112, 116, 105, 111, 110)
+        || tok_eq_6(source, tok, 115, 116, 114, 117, 99, 116) || tok_eq_6(source, tok, 117, 110, 115, 97, 102, 101) { return true; }
+    if tok_eq_7(source, tok, 99, 111, 110, 99, 101, 112, 116) { return true; }
+    return false;
+}
+
+fn is_colon(source: &text::Source, tok: lex::Token) -> bool {
+    return tok.kind == 3 && tok.end - tok.start == 1 && text::byte_at(source, tok.start) == 58;
+}
+
+fn is_semicolon(source: &text::Source, tok: lex::Token) -> bool {
+    return tok.kind == 3 && tok.end - tok.start == 1 && text::byte_at(source, tok.start) == 59;
+}
+
+fn is_lbrace(source: &text::Source, tok: lex::Token) -> bool {
+    return tok.kind == 3 && tok.end - tok.start == 1 && text::byte_at(source, tok.start) == 123;
+}
+
+fn is_rbrace(source: &text::Source, tok: lex::Token) -> bool {
+    return tok.kind == 3 && tok.end - tok.start == 1 && text::byte_at(source, tok.start) == 125;
+}
+
+fn copy_tok_to_pool(pool: &mut Vec<u8>, source: &text::Source, tok: lex::Token) -> Option<usize> {
+    let start = vec_len(pool);
+    let mut i = tok.start;
+    while i < tok.end {
+        if !push_u8(pool, text::byte_at(source, i)) { return None; }
+        i = i + 1;
+    }
+    return Some(start);
+}
+
+fn sorted_module_indices(g: &Graph) -> Option<Vec<usize>> {
+    let count = vec_len(&g.mods);
+    let mut order = vec_new::<usize>();
+    let mut i = 0usize;
+    while i < count {
+        if !push_usize(&mut order, i) { return None; }
+        i = i + 1;
+    }
+    i = 1;
+    while i < count {
+        let key = vec_get_copy(&order, i);
+        let kr = vec_get_copy(&g.mods, key);
+        let mut j = i;
+        let mut moving = true;
+        while j > 0 && moving {
+            let prev = vec_get_copy(&order, j - 1);
+            let pr = vec_get_copy(&g.mods, prev);
+            if pool_cmp(&g.pool, kr.canon_start, kr.canon_end, pr.canon_start, pr.canon_end) == 0 {
+                vec_set_copy(&mut order, j, prev);
+                j = j - 1;
+            } else {
+                moving = false;
+            }
+        }
+        vec_set_copy(&mut order, j, key);
+        i = i + 1;
+    }
+    return Some(order);
+}
+
+fn parse_module_imports(g: &mut Graph, mod_idx: usize) -> bool {
+    let mut mr = vec_get_copy(&g.mods, mod_idx);
+    let mut bytes = vec_new::<u8>();
+    let mut k = mr.src_start;
+    while k < mr.src_end {
+        if !push_u8(&mut bytes, vec_get_copy(&g.raw, k)) {
+            return fail_plain(g, 1, 18);
+        }
+        k = k + 1;
+    }
+    match text::from_bytes(bytes) {
+        Err(pos) => { return fail_at(g, 1, 11, pos.line, pos.column, mr.canon_start, mr.canon_end); },
+        Ok(src) => {
+            match lex::tokenize(&src) {
+                Err(diag) => {
+                    return fail_at(g, 1, 12, diag.position.line, diag.position.column, mr.canon_start, mr.canon_end);
+                },
+                Ok(tokens) => {
+                    let imp_start = vec_len(&g.imps);
+                    let mut imp_count = 0usize;
+                    let total = lex::count(&tokens);
+                    let mut depth = 0usize;
+                    let mut ti = 0usize;
+                    while ti < total {
+                        let tok = lex::get(&tokens, ti);
+                        if is_lbrace(&src, tok) {
+                            depth = depth + 1;
+                            ti = ti + 1;
+                        } else if is_rbrace(&src, tok) {
+                            if depth > 0 { depth = depth - 1; }
+                            ti = ti + 1;
+                        } else if depth == 0 && tok.kind == 1 && tok_eq_6(&src, tok, 105, 109, 112, 111, 114, 116) {
+                            // Top-level `import origin::seg(::seg)* as alias;`
+                            let imp_pos = text::position(&src, tok.start);
+                            ti = ti + 1;
+                            if ti >= total {
+                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                            }
+                            let origin_tok = lex::get(&tokens, ti);
+                            if is_reserved_name(&src, origin_tok) {
+                                let p = text::position(&src, origin_tok.start);
+                                return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                            }
+                            ti = ti + 1;
+                            if ti + 1 >= total || !is_colon(&src, lex::get(&tokens, ti)) || !is_colon(&src, lex::get(&tokens, ti + 1)) {
+                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                            }
+                            ti = ti + 2;
+                            if ti >= total {
+                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                            }
+                            let first_seg = lex::get(&tokens, ti);
+                            if is_reserved_name(&src, first_seg) {
+                                let p = text::position(&src, first_seg.start);
+                                return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                            }
+                            let mut o_start = 0usize;
+                            match copy_tok_to_pool(&mut g.pool, &src, origin_tok) {
+                                Some(s) => { o_start = s; },
+                                None => { return fail_plain(g, 1, 18); },
+                            }
+                            let o_end = vec_len(&g.pool);
+
+                            let mut p_start = 0usize;
+                            match copy_tok_to_pool(&mut g.pool, &src, first_seg) {
+                                Some(s) => { p_start = s; },
+                                None => { return fail_plain(g, 1, 18); },
+                            }
+                            ti = ti + 1;
+                            while ti + 1 < total && is_colon(&src, lex::get(&tokens, ti)) && is_colon(&src, lex::get(&tokens, ti + 1)) {
+                                ti = ti + 2;
+                                if ti >= total {
+                                    return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                                }
+                                let seg = lex::get(&tokens, ti);
+                                if is_reserved_name(&src, seg) {
+                                    let p = text::position(&src, seg.start);
+                                    return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                                }
+                                if !push_u8(&mut g.pool, 58) || !push_u8(&mut g.pool, 58) {
+                                    return fail_plain(g, 1, 18);
+                                }
+                                match copy_tok_to_pool(&mut g.pool, &src, seg) {
+                                    Some(_) => {},
+                                    None => { return fail_plain(g, 1, 18); },
+                                }
+                                ti = ti + 1;
+                            }
+                            let p_end = vec_len(&g.pool);
+
+                            // Expect `as <alias>;`
+                            if ti >= total || !tok_eq_2(&src, lex::get(&tokens, ti), 97, 115) {
+                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                            }
+                            ti = ti + 1;
+                            if ti >= total {
+                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                            }
+                            let alias_tok = lex::get(&tokens, ti);
+                            if is_reserved_name(&src, alias_tok) {
+                                let p = text::position(&src, alias_tok.start);
+                                return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                            }
+                            ti = ti + 1;
+                            if ti >= total || !is_semicolon(&src, lex::get(&tokens, ti)) {
+                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                            }
+                            ti = ti + 1;
+                            let mut a_start = 0usize;
+                            match copy_tok_to_pool(&mut g.pool, &src, alias_tok) {
+                                Some(s) => { a_start = s; },
+                                None => { return fail_plain(g, 1, 18); },
+                            }
+                            let a_end = vec_len(&g.pool);
+                            if !push_imp(&mut g.imps, ImpRec {
+                                mod_idx: mod_idx,
+                                origin_start: o_start,
+                                origin_end: o_end,
+                                path_start: p_start,
+                                path_end: p_end,
+                                alias_start: a_start,
+                                alias_end: a_end,
+                                target_mod: 0,
+                                resolved: false,
+                                line: imp_pos.line,
+                                column: imp_pos.column,
+                            }) {
+                                return fail_plain(g, 1, 18);
+                            }
+                            imp_count = imp_count + 1;
+                        } else {
+                            ti = ti + 1;
+                        }
+                    }
+                    mr.imp_start = imp_start;
+                    mr.imp_count = imp_count;
+                    vec_set_copy(&mut g.mods, mod_idx, mr);
+                },
+            }
+        },
+    }
+    return true;
+}
+
+fn pool_is_root_word(pool: &Vec<u8>, s: usize, e: usize) -> bool {
+    return e - s == 4
+        && vec_get_copy(pool, s) == 114
+        && vec_get_copy(pool, s + 1) == 111
+        && vec_get_copy(pool, s + 2) == 111
+        && vec_get_copy(pool, s + 3) == 116;
+}
+
+fn resolve_imports(g: &mut Graph, canon_order: &Vec<usize>) -> bool {
+    let mod_count = vec_len(canon_order);
+    let dep_count = vec_len(&g.deps);
+    let total_mods = vec_len(&g.mods);
+
+    let mut ci = 0usize;
+    while ci < mod_count {
+        let m_idx = vec_get_copy(canon_order, ci);
+        let mr = vec_get_copy(&g.mods, m_idx);
+        let mut ii = 0usize;
+        while ii < mr.imp_count {
+            let imp_idx = mr.imp_start + ii;
+            let mut imp = vec_get_copy(&g.imps, imp_idx);
+
+            // Resolve target package from origin (`root` or dependency alias).
+            let mut target_pkg = 0usize;
+            let mut found_pkg = false;
+            if pool_is_root_word(&g.pool, imp.origin_start, imp.origin_end) {
+                target_pkg = mr.pkg_idx;
+                found_pkg = true;
+            } else {
+                let mut di = 0usize;
+                while di < dep_count && !found_pkg {
+                    let dr = vec_get_copy(&g.deps, di);
+                    if dr.pkg_idx == mr.pkg_idx
+                        && pool_eq(&g.pool, dr.alias_start, dr.alias_end, imp.origin_start, imp.origin_end) {
+                        target_pkg = dr.target_idx;
+                        found_pkg = true;
+                    }
+                    di = di + 1;
+                }
+            }
+            if !found_pkg {
+                return fail_at(g, 1011, 13, imp.line, imp.column, mr.canon_start, mr.canon_end);
+            }
+
+            // Resolve target module within target_pkg.
+            let mut target_mod = 0usize;
+            let mut found_mod = false;
+            let mut tm = 0usize;
+            while tm < total_mods && !found_mod {
+                let cand = vec_get_copy(&g.mods, tm);
+                if cand.pkg_idx == target_pkg
+                    && pool_eq(&g.pool, cand.path_start, cand.path_end, imp.path_start, imp.path_end) {
+                    target_mod = tm;
+                    found_mod = true;
+                }
+                tm = tm + 1;
+            }
+            if !found_mod {
+                return fail_at(g, 1011, 14, imp.line, imp.column, mr.canon_start, mr.canon_end);
+            }
+
+            // Check duplicate import alias within the same module.
+            let mut prev_ii = 0usize;
+            while prev_ii < ii {
+                let prev_imp = vec_get_copy(&g.imps, mr.imp_start + prev_ii);
+                if pool_eq(&g.pool, prev_imp.alias_start, prev_imp.alias_end, imp.alias_start, imp.alias_end) {
+                    return fail_at(g, 1011, 15, imp.line, imp.column, mr.canon_start, mr.canon_end);
+                }
+                prev_ii = prev_ii + 1;
+            }
+
+            imp.target_mod = target_mod;
+            imp.resolved = true;
+            vec_set_copy(&mut g.imps, imp_idx, imp);
+            ii = ii + 1;
+        }
+        ci = ci + 1;
+    }
+    return true;
+}
+
+// Kahn topological check order with deterministic lexicographically-smallest canonical module tie-breaking.
+fn topological_order(g: &mut Graph, canon_order: &Vec<usize>) -> Option<Vec<usize>> {
+    let n = vec_len(&g.mods);
+    let mut pending = vec_new::<usize>();
+    let mut emitted = vec_new::<bool>();
+    let mut i = 0usize;
+    while i < n {
+        if !push_usize(&mut pending, 0) { fail_plain(g, 1, 18); return None; }
+        match vec_try_push(&mut emitted, false) {
+            Some(_) => { fail_plain(g, 1, 18); return None; },
+            None => {},
+        }
+        i = i + 1;
+    }
+
+    // Deduplicated edges: (from = importer, to = target).
+    let mut edge_from = vec_new::<usize>();
+    let mut edge_to = vec_new::<usize>();
+    i = 0;
+    while i < n {
+        let mr = vec_get_copy(&g.mods, i);
+        let mut ii = 0usize;
+        while ii < mr.imp_count {
+            let imp = vec_get_copy(&g.imps, mr.imp_start + ii);
+            let mut dup = false;
+            let mut prev = 0usize;
+            while prev < ii {
+                if vec_get_copy(&g.imps, mr.imp_start + prev).target_mod == imp.target_mod {
+                    dup = true;
+                }
+                prev = prev + 1;
+            }
+            if !dup {
+                if !push_usize(&mut edge_from, i) || !push_usize(&mut edge_to, imp.target_mod) {
+                    fail_plain(g, 1, 18);
+                    return None;
+                }
+                let cur = vec_get_copy(&pending, i);
+                vec_set_copy(&mut pending, i, cur + 1);
+            }
+            ii = ii + 1;
+        }
+        i = i + 1;
+    }
+
+    let mut result_order = vec_new::<usize>();
+    let edge_count = vec_len(&edge_from);
+    let mut step = 0usize;
+    while step < n {
+        // Pick first unemitted module in canon_order with pending == 0.
+        let mut chosen = n;
+        let mut ci = 0usize;
+        while ci < n && chosen == n {
+            let m_idx = vec_get_copy(canon_order, ci);
+            if !vec_get_copy(&emitted, m_idx) && vec_get_copy(&pending, m_idx) == 0 {
+                chosen = m_idx;
+            }
+            ci = ci + 1;
+        }
+        if chosen == n {
+            // Cycle detected! Report lexicographically first remaining module and its cyclic import line.
+            let mut ci2 = 0usize;
+            while ci2 < n {
+                let m_idx = vec_get_copy(canon_order, ci2);
+                if vec_get_copy(&pending, m_idx) != 0 {
+                    let mr = vec_get_copy(&g.mods, m_idx);
+                    let mut line = 1usize;
+                    let mut col = 1usize;
+                    let mut ii = 0usize;
+                    let mut found = false;
+                    while ii < mr.imp_count && !found {
+                        let imp = vec_get_copy(&g.imps, mr.imp_start + ii);
+                        if vec_get_copy(&pending, imp.target_mod) != 0 {
+                            line = imp.line;
+                            col = imp.column;
+                            found = true;
+                        }
+                        ii = ii + 1;
+                    }
+                    fail_at(g, 1011, 16, line, col, mr.canon_start, mr.canon_end);
+                    return None;
+                }
+                ci2 = ci2 + 1;
+            }
+            fail_plain(g, 1011, 16);
+            return None;
+        }
+        vec_set_copy(&mut emitted, chosen, true);
+        if !push_usize(&mut result_order, chosen) { fail_plain(g, 1, 18); return None; }
+        let mut ei = 0usize;
+        while ei < edge_count {
+            if vec_get_copy(&edge_to, ei) == chosen {
+                let importer = vec_get_copy(&edge_from, ei);
+                let cur = vec_get_copy(&pending, importer);
+                vec_set_copy(&mut pending, importer, cur - 1);
+            }
+            ei = ei + 1;
+        }
+        step = step + 1;
+    }
+    return Some(result_order);
+}
+
+// --- JSON serializer ---
+
+fn put_byte(out: &mut Vec<u8>, b: u8) -> bool {
+    return push_u8(out, b);
+}
+
+fn put_uint(out: &mut Vec<u8>, value: usize) -> bool {
+    let mut div = 1usize;
+    while value / div >= 10 { div = div * 10; }
+    while div != 0 {
+        if !put_byte(out, ((value / div) % 10) as u8 + 48) { return false; }
+        div = div / 10;
+    }
+    return true;
+}
+
+fn put_json_pool_str(out: &mut Vec<u8>, pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    if !put_byte(out, 34) { return false; }
+    let mut i = start;
+    while i < end {
+        let b = vec_get_copy(pool, i);
+        if b == 34 || b == 92 {
+            if !put_byte(out, 92) { return false; }
+        }
+        if !put_byte(out, b) { return false; }
+        i = i + 1;
+    }
+    return put_byte(out, 34);
+}
+
+fn put_code_str(out: &mut Vec<u8>, code: u32) -> bool {
+    // "E1010", "E1011", "E0002", "E0001"
+    if !put_byte(out, 34) || !put_byte(out, 69) { return false; }
+    if code == 1010 {
+        return put_byte(out, 49) && put_byte(out, 48) && put_byte(out, 49) && put_byte(out, 48) && put_byte(out, 34);
+    }
+    if code == 1011 {
+        return put_byte(out, 49) && put_byte(out, 48) && put_byte(out, 49) && put_byte(out, 49) && put_byte(out, 34);
+    }
+    if code == 2 {
+        return put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 50) && put_byte(out, 34);
+    }
+    return put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 49) && put_byte(out, 34);
+}
+
+fn emit_ok_json(g: &Graph, canon_mods: &Vec<usize>, topo_mods: &Vec<usize>, out: &mut Vec<u8>) -> bool {
+    // {"status":"ok","packages":[...],"modules":[...],"order":[...],"imports":[...]}
+    // Emit header: {"status":"ok","packages":[
+    if !put_byte(out, 123) || !put_byte(out, 34)
+        || !put_byte(out, 115) || !put_byte(out, 116) || !put_byte(out, 97) || !put_byte(out, 116) || !put_byte(out, 117) || !put_byte(out, 115)
+        || !put_byte(out, 34) || !put_byte(out, 58) || !put_byte(out, 34) || !put_byte(out, 111) || !put_byte(out, 107) || !put_byte(out, 34)
+        || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 112) || !put_byte(out, 97) || !put_byte(out, 99) || !put_byte(out, 107) || !put_byte(out, 97) || !put_byte(out, 103) || !put_byte(out, 101) || !put_byte(out, 115)
+        || !put_byte(out, 34) || !put_byte(out, 58) || !put_byte(out, 91) {
+        return false;
+    }
+
+    // Sort package indices by canonical package ID.
+    let pkg_count = vec_len(&g.pkgs);
+    let mut pkg_order = vec_new::<usize>();
+    let mut i = 0usize;
+    while i < pkg_count {
+        if !push_usize(&mut pkg_order, i) { return false; }
+        i = i + 1;
+    }
+    i = 1;
+    while i < pkg_count {
+        let key = vec_get_copy(&pkg_order, i);
+        let kr = vec_get_copy(&g.pkgs, key);
+        let mut j = i;
+        let mut moving = true;
+        while j > 0 && moving {
+            let prev = vec_get_copy(&pkg_order, j - 1);
+            let pr = vec_get_copy(&g.pkgs, prev);
+            if pool_cmp(&g.pool, kr.canon_start, kr.canon_end, pr.canon_start, pr.canon_end) == 0 {
+                vec_set_copy(&mut pkg_order, j, prev);
+                j = j - 1;
+            } else {
+                moving = false;
+            }
+        }
+        vec_set_copy(&mut pkg_order, j, key);
+        i = i + 1;
+    }
+    i = 0;
+    while i < pkg_count {
+        if i != 0 && !put_byte(out, 44) { return false; }
+        let pr = vec_get_copy(&g.pkgs, vec_get_copy(&pkg_order, i));
+        if !put_json_pool_str(out, &g.pool, pr.canon_start, pr.canon_end) { return false; }
+        i = i + 1;
+    }
+
+    // ],"modules":[
+    if !put_byte(out, 93) || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 109) || !put_byte(out, 111) || !put_byte(out, 100) || !put_byte(out, 117) || !put_byte(out, 108) || !put_byte(out, 101) || !put_byte(out, 115)
+        || !put_byte(out, 34) || !put_byte(out, 58) || !put_byte(out, 91) {
+        return false;
+    }
+    let mod_count = vec_len(canon_mods);
+    i = 0;
+    while i < mod_count {
+        if i != 0 && !put_byte(out, 44) { return false; }
+        let mr = vec_get_copy(&g.mods, vec_get_copy(canon_mods, i));
+        if !put_json_pool_str(out, &g.pool, mr.canon_start, mr.canon_end) { return false; }
+        i = i + 1;
+    }
+
+    // ],"order":[
+    if !put_byte(out, 93) || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 111) || !put_byte(out, 114) || !put_byte(out, 100) || !put_byte(out, 101) || !put_byte(out, 114)
+        || !put_byte(out, 34) || !put_byte(out, 58) || !put_byte(out, 91) {
+        return false;
+    }
+    i = 0;
+    while i < vec_len(topo_mods) {
+        if i != 0 && !put_byte(out, 44) { return false; }
+        let mr = vec_get_copy(&g.mods, vec_get_copy(topo_mods, i));
+        if !put_json_pool_str(out, &g.pool, mr.canon_start, mr.canon_end) { return false; }
+        i = i + 1;
+    }
+
+    // ],"imports":[
+    if !put_byte(out, 93) || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 105) || !put_byte(out, 109) || !put_byte(out, 112) || !put_byte(out, 111) || !put_byte(out, 114) || !put_byte(out, 116) || !put_byte(out, 115)
+        || !put_byte(out, 34) || !put_byte(out, 58) || !put_byte(out, 91) {
+        return false;
+    }
+    // Emit imports sorted by (importer canonical ID, alias).
+    let mut emitted_any = false;
+    i = 0;
+    while i < mod_count {
+        let m_idx = vec_get_copy(canon_mods, i);
+        let mr = vec_get_copy(&g.mods, m_idx);
+        let mut local_imps = vec_new::<usize>();
+        let mut k = 0usize;
+        while k < mr.imp_count {
+            if !push_usize(&mut local_imps, mr.imp_start + k) { return false; }
+            k = k + 1;
+        }
+        // Insertion sort local_imps by alias bytes.
+        let mut si = 1usize;
+        while si < vec_len(&local_imps) {
+            let key = vec_get_copy(&local_imps, si);
+            let kr = vec_get_copy(&g.imps, key);
+            let mut sj = si;
+            let mut moving = true;
+            while sj > 0 && moving {
+                let prev = vec_get_copy(&local_imps, sj - 1);
+                let pr = vec_get_copy(&g.imps, prev);
+                if pool_cmp(&g.pool, kr.alias_start, kr.alias_end, pr.alias_start, pr.alias_end) == 0 {
+                    vec_set_copy(&mut local_imps, sj, prev);
+                    sj = sj - 1;
+                } else {
+                    moving = false;
+                }
+            }
+            vec_set_copy(&mut local_imps, sj, key);
+            si = si + 1;
+        }
+        k = 0;
+        while k < vec_len(&local_imps) {
+            if emitted_any && !put_byte(out, 44) { return false; }
+            emitted_any = true;
+            let imp = vec_get_copy(&g.imps, vec_get_copy(&local_imps, k));
+            let tgt = vec_get_copy(&g.mods, imp.target_mod);
+            if !put_byte(out, 91)
+                || !put_json_pool_str(out, &g.pool, mr.canon_start, mr.canon_end)
+                || !put_byte(out, 44)
+                || !put_json_pool_str(out, &g.pool, imp.alias_start, imp.alias_end)
+                || !put_byte(out, 44)
+                || !put_json_pool_str(out, &g.pool, tgt.canon_start, tgt.canon_end)
+                || !put_byte(out, 93) {
+                return false;
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+
+    // ]}\n
+    return put_byte(out, 93) && put_byte(out, 125) && put_byte(out, 10);
+}
+
+fn emit_err_json(g: &Graph, out: &mut Vec<u8>) -> bool {
+    // {"status":"error","code":"EXXXX","reason":N,"subject":"...","line":L,"column":C}\n
+    if !put_byte(out, 123) || !put_byte(out, 34)
+        || !put_byte(out, 115) || !put_byte(out, 116) || !put_byte(out, 97) || !put_byte(out, 116) || !put_byte(out, 117) || !put_byte(out, 115)
+        || !put_byte(out, 34) || !put_byte(out, 58) || !put_byte(out, 34)
+        || !put_byte(out, 101) || !put_byte(out, 114) || !put_byte(out, 114) || !put_byte(out, 111) || !put_byte(out, 114)
+        || !put_byte(out, 34) || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 99) || !put_byte(out, 111) || !put_byte(out, 100) || !put_byte(out, 101)
+        || !put_byte(out, 34) || !put_byte(out, 58)
+        || !put_code_str(out, g.code)
+        || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 114) || !put_byte(out, 101) || !put_byte(out, 97) || !put_byte(out, 115) || !put_byte(out, 111) || !put_byte(out, 110)
+        || !put_byte(out, 34) || !put_byte(out, 58)
+        || !put_uint(out, g.reason as usize)
+        || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 115) || !put_byte(out, 117) || !put_byte(out, 98) || !put_byte(out, 106) || !put_byte(out, 101) || !put_byte(out, 99) || !put_byte(out, 116)
+        || !put_byte(out, 34) || !put_byte(out, 58)
+        || !put_json_pool_str(out, &g.pool, g.subj_start, g.subj_end)
+        || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 108) || !put_byte(out, 105) || !put_byte(out, 110) || !put_byte(out, 101)
+        || !put_byte(out, 34) || !put_byte(out, 58)
+        || !put_uint(out, g.err_line)
+        || !put_byte(out, 44) || !put_byte(out, 34)
+        || !put_byte(out, 99) || !put_byte(out, 111) || !put_byte(out, 108) || !put_byte(out, 117) || !put_byte(out, 109) || !put_byte(out, 110)
+        || !put_byte(out, 34) || !put_byte(out, 58)
+        || !put_uint(out, g.err_col)
+        || !put_byte(out, 125) || !put_byte(out, 10) {
+        return false;
+    }
+    return true;
+}
+
+fn outcome_err(g: &Graph) -> Outcome {
+    return Outcome {
+        ok: false,
+        code: g.code,
+        reason: g.reason,
+        line: g.err_line,
+        column: g.err_col,
+        packages: 0,
+        modules: 0,
+        imports: 0,
+    };
+}
+
+pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
+    let mut g = Graph {
+        raw: raw,
+        pool: vec_new::<u8>(),
+        pkgs: vec_new::<PkgRec>(),
+        deps: vec_new::<DepRec>(),
+        mods: vec_new::<ModRec>(),
+        imps: vec_new::<ImpRec>(),
+        root_slot: 0,
+        has_root: false,
+        root_idx: 0,
+        failed: false,
+        code: 0,
+        reason: 0,
+        err_line: 0,
+        err_col: 0,
+        subj_start: 0,
+        subj_end: 0,
+    };
+    if !parse_bundle(&mut g) {
+        emit_err_json(&g, output);
+        return outcome_err(&g);
+    }
+    if !check_manifests_and_identities(&mut g) {
+        emit_err_json(&g, output);
+        return outcome_err(&g);
+    }
+    if !assign_canonical_identities(&mut g) {
+        emit_err_json(&g, output);
+        return outcome_err(&g);
+    }
+    match sorted_module_indices(&g) {
+        None => {
+            fail_plain(&mut g, 1, 18);
+            emit_err_json(&g, output);
+            return outcome_err(&g);
+        },
+        Some(canon_mods) => {
+            let mut ci = 0usize;
+            while ci < vec_len(&canon_mods) {
+                let m_idx = vec_get_copy(&canon_mods, ci);
+                if !parse_module_imports(&mut g, m_idx) {
+                    emit_err_json(&g, output);
+                    return outcome_err(&g);
+                }
+                ci = ci + 1;
+            }
+            if !resolve_imports(&mut g, &canon_mods) {
+                emit_err_json(&g, output);
+                return outcome_err(&g);
+            }
+            match topological_order(&mut g, &canon_mods) {
+                None => {
+                    emit_err_json(&g, output);
+                    return outcome_err(&g);
+                },
+                Some(topo_mods) => {
+                    if !emit_ok_json(&g, &canon_mods, &topo_mods, output) {
+                        fail_plain(&mut g, 1, 18);
+                        return outcome_err(&g);
+                    }
+                    return Outcome {
+                        ok: true,
+                        code: 0,
+                        reason: 0,
+                        line: 0,
+                        column: 0,
+                        packages: vec_len(&g.pkgs),
+                        modules: vec_len(&g.mods),
+                        imports: vec_len(&g.imps),
+                    };
+                },
+            }
+        },
+    }
+}
