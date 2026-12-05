@@ -34,7 +34,7 @@ python compiler/tools/pack_c11_templates.py --check
 
 i32 加、减、乘先在 int64_t 中运算并核对值域；除法 / 余数先拒绝零除数和最小值与 -1 的组合。无符号加、减、乘在操作前检查上界、下界或商界，除法 / 余数先检查零。字面量沿用已定型的原始十进制词素，去除前导零，使用相应的 C 整数常量宏，不经宿主整数或浮点中转。
 
-[运行时模板](../../compiler/templates/c11/runtime.c.inc)提供检查算术、帧、执行边界及标量 JSON；[固定短语](../../compiler/templates/c11/tokens.json)保持可读。由于当前 Cappu 没有字符串 / 字节字面量，这些固定 ASCII 在开发时由[打包工具](../../compiler/tools/pack_c11_templates.py)转成 u32 字块，生成 [c11_text.cappu](../../compiler/src/c11_text.cappu)。工具不读取用户源码或 IR；实际编译时，选择操作、组织指令和写出 C 均由 Cappu 完成。核心检查拒绝模板与打包结果不同步。
+[运行时模板](../../compiler/templates/c11/runtime.c.inc)提供检查算术、帧、执行边界及标量 JSON；[固定短语](../../compiler/templates/c11/tokens.json)保持可读。这些固定 ASCII 在开发时由[打包工具](../../compiler/tools/pack_c11_templates.py)转成 u32 字块，生成 [c11_text.cappu](../../compiler/src/c11_text.cappu)。工具不读取用户源码或 IR；实际编译时，选择操作、组织指令和写出 C 均由 Cappu 完成。核心检查拒绝模板与打包结果不同步。
 
 ## 来源与运行边界
 
@@ -76,4 +76,12 @@ stdout 的正常结果仍为 `returned` 观察，其中 value 是 `{stage,code,p
 
 最终注册表专项 `a1-c11-registered-scope` 的 release、规模、AST 驱动、来源和 C11 五门槛通过：规模 10、原 AST 驱动 23、来源 10、C11 85 场景及额外控制，共 538 命令。345 个输入与 400 次输入 / C / 本机哈希检查通过，报告 SHA-256 为 `07cd73d7d5d48eeaa2a777c4e88cba4ae8a29868afaa729c5b85899c35d4cd09`，active 清单 SHA-256 为 `f42e96672f53ca7e48a8666554ec6d20ab372695558de00fbbad1d950a5f844d`。基线仍为 `752bbbe` 加最终实现工作区快照，之后仅整理状态与本文；核心五门槛及 27 项编译器 Python 控制通过。独立复审和合入前全量另在 PR #31 跟踪。
 
-上述报告只覆盖所选门槛，`complete_acceptance=false`；未运行当前最终提交的全量之前，不作为合入通过。标量 C11 已能独立运行用户程序，但资源 / 聚合 / 清理计划、控制流前端及 IR 扩展、多文件、构建驱动与完整 F0 / 自托管仍待后续工作。Coq 证明没有因该后端的执行回归而扩大到 C11 翻译保持性。
+上述报告只覆盖所选门槛，`complete_acceptance=false`；未运行当前最终提交的全量之前，不作为合入通过。标量 C11 已能独立运行用户程序；本 PR 不包含资源 / 聚合 / 清理计划、A3 的控制流 IR 与 C11、多文件构建或完整 F0 / 自托管。Coq 证明没有因该后端的执行回归而扩大到 C11 翻译保持性。
+
+### A0 合入后的重基验收
+
+2026-12-05，#6 按用户授权合入后，将 A1 的八个提交从旧 A0 头 `f2726ed` 重基到 main `31809775c34f4d95bbfdbb81d168e281894f4756`。重基头 `abf69d5` 的 `compiler/` 与原 A1 头 `9f4ed38` 逐字节相同，八份编译器补丁的 range-diff 全等；冲突只在工作计划及验收说明。保留 main 新 workplan 和六项核心，新增的来源 / C11 门槛仍仅进入 Full。
+
+`a1-main318-core` 的六项核心通过（388 输入 / 10 命令，报告 SHA-256 `9fca217e8324e796e46e6c37c164702f1f03bc19022b85e2a2d58f26cfe0059f`）。`a1-main318-native` 重新构建 release，10 来源场景、85 后端场景及 I/O / 执行控制通过，包含实际生成、编译和空 PATH 独立运行的用户程序及解释器对照（388 输入 / 450 命令，SHA `f9af961f34f42f655bd40771222edafa5d9865e9e3a6aa1431a232b896533544`）。两份报告的输入、全部日志与预期退出码复核一致，另核对 318 项源码 / C / 二进制哈希。报告之后仅补本节，未改变生产实现或验收代码。
+
+本轮核心和专项不替代重基最终头的 C6 独立复审及 Full；两项合入前证据仍在 PR #31 跟踪。main 每次 push 的不跳过 Full 兜底也有独立运行，不挪用为 A1 的通过结果。
