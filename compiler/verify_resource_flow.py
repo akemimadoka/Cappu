@@ -175,6 +175,11 @@ def accept(recorder,compiler,cc,result):
         for cmd in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
             out=recorder.run(cmd,expected=1);require('error['+code+']' in out and not target.exists() and not target.with_suffix('.c').exists(),'checked owner boundary failed')
         result['owner_controls'].append(name)
+    # The normal flow gate also exercises a separately compiled public consumer.
+    # It does not promote the frontend owner to executable cleanup IR.
+    from compiler import verify_resource_handoff
+    result['handoff'] = {}
+    verify_resource_handoff.accept(recorder,compiler,cc,result['handoff'])
     result.update(status='passed',body_ownership_verified=True,capability_flow_verified=True,initialization_and_moves_verified=True,single_file_host_bindings_verified=True)
 
 def main(argv=None):
