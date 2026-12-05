@@ -122,7 +122,7 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | S1 | **已完成**：规范 #14、Stage 0 #16 与 F0 #39 均已合入，两份前端在同一字节拒绝连用（R3-F15 / L89） | 规范 ✓ | — |
 | S2 | 切片 / 元素视图的语法与借用规则。**共享半部已合入**（#41，v0.4.27 / L91 / D048）；可变视图与下标语法待做 | — | B4、B5 |
 | S3 | 字节字面量。**已合入**：单字节 `b'c'`（#45，v0.4.28 / L92 / D049）；字节串与字符类型保留 | — | B7 |
-| S4 | 扁平 `import` 语法（RFC [#50](https://github.com/akemimadoka/Cappu/issues/50) 轨道 1，[#52](https://github.com/akemimadoka/Cappu/issues/52)）。**规范 PR 复审中**（[#53](https://github.com/akemimadoka/Cappu/pull/53)，v0.4.29 / L93 / D053）；包源根发现、`pub(pkg)`、匿名记录与单位类型另拆后续提案 | — | B8（不阻塞 A5.1） |
+| S4 | 扁平 `import` 语法（RFC [#50](https://github.com/akemimadoka/Cappu/issues/50) 轨道 1，[#52](https://github.com/akemimadoka/Cappu/issues/52)）。**已合入**：省略 `as` 与单层 `{items}`（[#53](https://github.com/akemimadoka/Cappu/pull/53)，v0.4.29 / L93 / D053）；包源根发现、`pub(pkg)`、匿名记录与单位类型另拆后续提案 | — | B8（不阻塞 A5.1） |
 | J1 | **Gemini 组织收敛与实现，Codex / Claude 复审**：公开接口的文件形式与单独检查流程（D028 / F09），接续 #35 工程草案，对齐 A5 / B6 | — | A5.2、B6 |
 | J2 | **Gemini 主责，Claude 主审、Codex 核对边界**：明确首版 F0 构建驱动如何调用 C 工具链及失败 / 产物保持规则，形成可实现的工程约定 | — | A5.3 |
 
