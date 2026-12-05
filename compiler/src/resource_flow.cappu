@@ -1,0 +1,484 @@
+import root::resource_contracts as input;
+import root::resource_moves as moves;
+import root::resource_model as model;
+import root::resource_storage as storage;
+import root::resource_typed as typed;
+import root::bind as common;
+import root::parser as parser;
+import root::source as text;
+import std::result as result;
+
+// Explicit single-file host configuration, not inferred from source names.
+// Operations match Stage 0: issue=1, consume=2, unit=3, observe=4.
+pub struct Grant { function: usize, operation: u8 }
+pub struct Primitive { function: usize, operation: u8, at: usize }
+// Root kinds: parameter=1, local=2, expression result=3. Expression reads own
+// separate logical results after a move, even when their Place names a local.
+pub struct Root { kind: u8, index: usize, type_id: usize, slots: parser::Range }
+pub struct Slot { root: usize, type_id: usize, path: parser::Range }
+// kind=1 is a rigid input-leaf identity. kind=2 is a generative CALL SITE;
+// equal site IDs never prove equal runtime identities across iterations.
+pub struct Origin { kind: u8, function: usize, node: Option<usize>, leaf: usize, at: usize }
+pub struct Call { node: usize, callee: usize, reachable: bool, primitive: Option<usize> }
+pub struct Exit { function: usize, statement: Option<usize>, at: usize }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+class Data {
+    roots: Vec<Root>, slots: Vec<Slot>, paths: Vec<usize>, origins: Vec<Origin>,
+    primitives: Vec<Primitive>, calls: Vec<Call>, exits: Vec<Exit>
+}
+// Both body obligations and ordinary initialization/moves have been checked.
+// This is still frontend data, not cleanup IR or generated user code.
+pub class Checked { priv moved: moves::Moves, priv data: Data }
+struct Failure { code: u8, at: usize }
+struct Chain { parent: Option<usize>, field: usize, depth: usize }
+struct Task { type_id: usize, path: Option<usize> }
+struct Work { kind: u8, index: usize, mode: u8, mark: usize, aux: usize }
+class Context {
+    data: Data, chains: Vec<Chain>, tasks: Vec<Task>, calls: Vec<usize>,
+    leaf_origins: Vec<usize>, targets: Vec<usize>, truths: Vec<u8>,
+    live: Vec<u8>, bits: Vec<bool>, saved_live: Vec<u8>, saved_bits: Vec<bool>,
+    work: Vec<Work>, frames: usize, function: usize, falls: bool, error: Failure
+}
+fn blank() -> parser::Range {return parser::Range{start:0,count:0};}
+fn push<T:Copy>(v:&mut Vec<T>,x:T) -> bool {match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},}}
+fn fail(c:&mut Context,code:u8,at:usize) -> bool {c.error=Failure{code:code,at:at};return false;}
+fn work(c:&mut Context,kind:u8,index:usize,mode:u8,mark:usize,aux:usize) -> bool {
+    return push(&mut c.work,Work{kind:kind,index:index,mode:mode,mark:mark,aux:aux})||fail(c,7,0);
+}
+fn consumed(p:&input::Contracts,leaf:input::Leaf,capability_id:usize) -> bool {
+    let mut i=0usize;while i<leaf.consumed.count {
+        if input::consumed(p,leaf.consumed.start+i).concept_id==capability_id{return true;}i=i+1;
+    }return false;
+}
+fn primitive_valid(p:&input::Contracts,f:usize,op:u8) -> bool {
+    let sig=input::signature(p,f);let contract=input::function(p,f);let ty=input::type_info(p,sig.result_type);
+    if op==1 {return sig.parameters.count==0 && contract.outputs.count==1 && ty.capabilities.count!=0 && ty.opaque;}
+    if op==3 {return sig.parameters.count==0 && sig.result_type==0;}
+    if op==4 {return sig.parameters.count==1 && input::parameter(p,sig.parameters.start).type_id==5 && sig.result_type==0;}
+    if op!=2 || sig.parameters.count!=1 || contract.inputs.count!=1 {return false;}
+    let leaf=input::leaf(p,contract.inputs.start);let source=input::type_info(p,leaf.type_id);
+    if leaf.path.count!=0 || leaf.consumed.count==0 {return false;}
+    if sig.result_type==0 {return leaf.consumed.count==source.capabilities.count;}
+    if ty.base!=source.base || ty.capabilities.count!=source.capabilities.count-leaf.consumed.count {return false;}
+    let mut i=0usize;let mut j=0usize;
+    while i<source.capabilities.count {
+        let cap=input::capability(p,source.capabilities.start+i);
+        if !consumed(p,leaf,cap){if input::capability(p,ty.capabilities.start+j)!=cap{return false;}j=j+1;}i=i+1;
+    }return true;
+}
+fn bindings(c:&mut Context,p:&input::Contracts,grants:&Vec<Grant>) -> bool {
+    let mut i=0usize;
+    while i<vec_len(grants) {
+        let g=vec_get_copy(grants,i);
+        if g.function>=input::function_count(p){return fail(c,5,0);}
+        let at=input::signature(p,g.function).name.start;
+        if !input::external(p,g.function) || !primitive_valid(p,g.function,g.operation){return fail(c,5,at);}
+        let mut j=0usize;while j<i {if vec_get_copy(grants,j).function==g.function{return fail(c,5,at);}j=j+1;}i=i+1;
+    }
+    let mut f=0usize;
+    while f<input::function_count(p) {
+        if input::external(p,f) {
+            let mut found=false;i=0;
+            while i<vec_len(grants) {
+                let g=vec_get_copy(grants,i);
+                if g.function==f {
+                    if !push(&mut c.data.primitives,Primitive{function:f,operation:g.operation,at:input::signature(p,f).name.start}){return fail(c,7,0);}found=true;
+                }i=i+1;
+            }
+            if !found{return fail(c,5,input::signature(p,f).name.start);}
+        }f=f+1;
+    }return true;
+}
+fn root(c:&mut Context,p:&input::Contracts,kind:u8,index:usize,ty:usize,at:usize) -> bool {
+    let id=vec_len(&c.data.roots);let first=vec_len(&c.data.slots);
+    if !push(&mut c.tasks,Task{type_id:ty,path:None}){return fail(c,7,at);}
+    while vec_len(&c.tasks)!=0 {
+        match vec_pop(&mut c.tasks) {
+            None=>{},Some(task)=>{
+                let item=input::type_info(p,task.type_id);
+                if !item.discardable {
+                    if item.capabilities.count!=0 {
+                        if vec_len(&c.data.slots)-first>=256{return fail(c,10,at);}
+                        let mut depth=0usize;match task.path{Some(i)=>{depth=vec_get_copy(&c.chains,i).depth;},None=>{},}
+                        let start=vec_len(&c.data.paths);let mut i=0usize;
+                        while i<depth {if !push(&mut c.data.paths,0){return fail(c,7,at);}i=i+1;}
+                        let mut cursor=task.path;
+                        while i!=0 {i=i-1;match cursor{Some(k)=>{let x=vec_get_copy(&c.chains,k);vec_set_copy(&mut c.data.paths,start+i,x.field);cursor=x.parent;},None=>{return fail(c,9,at);},}}
+                        if !push(&mut c.data.slots,Slot{root:id,type_id:task.type_id,path:parser::Range{start:start,count:depth}}){return fail(c,7,at);}
+                    } else {
+                        let mut i=item.fields.count;
+                        while i!=0 {i=i-1;let field=item.fields.start+i;let child=input::field(p,field);
+                            if !input::type_info(p,child.type_id).discardable {
+                                let mut depth=1usize;match task.path{Some(k)=>{depth=vec_get_copy(&c.chains,k).depth+1;},None=>{},}
+                                if depth>128{return fail(c,10,at);}let next=vec_len(&c.chains);
+                                if !push(&mut c.chains,Chain{parent:task.path,field:field,depth:depth})||!push(&mut c.tasks,Task{type_id:child.type_id,path:Some(next)}){return fail(c,7,at);}
+                            }
+                        }
+                    }
+                }
+            },
+        }
+    }
+    return push(&mut c.data.roots,Root{kind:kind,index:index,type_id:ty,slots:parser::Range{start:first,count:vec_len(&c.data.slots)-first}})||fail(c,7,at);
+}
+fn value_root(p:&input::Contracts,node:usize) -> usize {return input::parameter_count(p)+input::local_count(p)+node;}
+fn storage_root(p:&input::Contracts,place:usize) -> usize {
+    let pl=input::place(p,place);
+    if pl.kind==1{return pl.root;}if pl.kind==2{return input::parameter_count(p)+pl.root;}return value_root(p,pl.root);
+}
+fn path_step(c:&Context,path:parser::Range,i:usize) -> usize {return vec_get_copy(&c.data.paths,path.start+i);}
+fn contract_slot(c:&Context,p:&input::Contracts,root_id:usize,path:parser::Range) -> Option<usize> {
+    let slots=vec_get_copy(&c.data.roots,root_id).slots;let mut i=0usize;
+    while i<slots.count {let id=slots.start+i;let item=vec_get_copy(&c.data.slots,id);
+        if item.path.count==path.count {let mut same=true;let mut j=0usize;
+            while j<path.count {if path_step(c,item.path,j)!=input::path_step(p,path.start+j){same=false;}j=j+1;}
+            if same{return Some(id);}
+        }i=i+1;
+    }return None;
+}
+fn prepare(c:&mut Context,p:&input::Contracts,grants:&Vec<Grant>) -> bool {
+    if !bindings(c,p,grants){return false;}let mut i=0usize;
+    while i<input::parameter_count(p){if !root(c,p,1,i,input::parameter(p,i).type_id,input::parameter(p,i).name.start){return false;}i=i+1;}
+    i=0;while i<input::local_count(p){let l=input::local(p,i);if !root(c,p,2,i,l.type_id,input::statement(p,l.statement).byte_offset){return false;}i=i+1;}
+    i=0;
+    while i<input::value_count(p){let n=input::node(p,i);if !root(c,p,3,i,n.type_id,n.start){return false;}if !push(&mut c.calls,0){return fail(c,7,n.start);}i=i+1;}
+    i=0;while i<input::leaf_count(p){if !push(&mut c.leaf_origins,0){return fail(c,7,0);}i=i+1;}
+    let mut f=0usize;
+    while f<input::function_count(p){if !input::external(p,f){let leaves=input::function(p,f).inputs;i=0;
+        while i<leaves.count {let leaf=leaves.start+i;let id=vec_len(&c.data.origins);
+            if !push(&mut c.data.origins,Origin{kind:1,function:f,node:None,leaf:leaf,at:input::leaf(p,leaf).at}){return fail(c,7,0);}
+            vec_set_copy(&mut c.leaf_origins,leaf,id+1);i=i+1;}
+    }f=f+1;}
+    i=0;
+    while i<input::value_count(p){let n=input::node(p,i);
+        if n.kind==4 {
+            let mut primitive:Option<usize>=None;let mut j=0usize;
+            while j<vec_len(&c.data.primitives){if vec_get_copy(&c.data.primitives,j).function==n.index{primitive=Some(j);}j=j+1;}
+            vec_set_copy(&mut c.calls,i,vec_len(&c.data.calls)+1);
+            if !push(&mut c.data.calls,Call{node:i,callee:n.index,reachable:false,primitive:primitive}){return fail(c,7,n.start);}
+            let sig=input::function(p,n.index);j=0;
+            while j<sig.outputs.count {let leaf=sig.outputs.start+j;let mut routed=false;let mut k=0usize;
+                while k<sig.inputs.count {match input::leaf(p,sig.inputs.start+k).destination{Some(out)=>{if out==leaf{routed=true;}},None=>{},}k=k+1;}
+                if !routed && !push(&mut c.data.origins,Origin{kind:2,function:input::value(p,i).function,node:Some(i),leaf:leaf,at:n.start}){return fail(c,7,n.start);}j=j+1;
+            }
+        }
+        let mut known=0u8;
+        if n.kind==5{known=1;if n.index==1{known=2;}}
+        else if n.kind==10 && n.operator==2{let child=vec_get_copy(&c.truths,n.left);if child==1{known=2;}else if child==2{known=1;}}
+        else if n.kind==3 && n.operator>=12{let left=vec_get_copy(&c.truths,n.left);if (n.operator==12 && left==1)||(n.operator==13 && left==2){known=left;}else if left!=0{known=vec_get_copy(&c.truths,n.right);}}
+        if !push(&mut c.truths,known){return fail(c,7,n.start);}i=i+1;
+    }
+    let width=vec_len(&c.data.origins);let slots=vec_len(&c.data.slots);
+    if slots>1048576 || (width!=0 && slots>1048576/width){return fail(c,10,0);}
+    i=0;while i<slots {if !push(&mut c.live,0){return fail(c,7,0);}let mut j=0usize;while j<width{if !push(&mut c.bits,false){return fail(c,7,0);}j=j+1;}i=i+1;}
+    i=0;while i<input::statement_count(p){if !push(&mut c.targets,0){return fail(c,7,0);}i=i+1;}
+    i=0;while i<input::boundary_count(p){let b=input::boundary(p,i);if b.kind==5 {match b.statement{Some(s)=>{match b.place{Some(pl)=>{vec_set_copy(&mut c.targets,s,pl+1);},None=>{return fail(c,9,b.at);},}},None=>{return fail(c,9,b.at);},}}i=i+1;}
+    return true;
+}
+fn prefix_match(c:&Context,p:&input::Contracts,whole:parser::Range,place:Option<usize>,field:Option<usize>,tail:parser::Range) -> bool {
+    let mut depth=0usize;match place{Some(pl)=>{depth=input::place_depth(p,pl);},None=>{},}
+    let mut extra=0usize;match field{Some(_)=>{extra=1;},None=>{},}
+    if whole.count!=depth+extra+tail.count{return false;}let mut i=0usize;
+    while i<depth {match place{Some(pl)=>{match input::place_step(p,pl,i){Some(step)=>{if path_step(c,whole,i)!=step{return false;}},None=>{return false;},}},None=>{return false;},}i=i+1;}
+    match field{Some(step)=>{if path_step(c,whole,depth)!=step{return false;}},None=>{},}
+    i=0;while i<tail.count{if path_step(c,whole,depth+extra+i)!=path_step(c,tail,i){return false;}i=i+1;}return true;
+}
+fn prefixed_slot(c:&Context,p:&input::Contracts,root_id:usize,place:Option<usize>,field:Option<usize>,tail:parser::Range) -> Option<usize> {
+    let slots=vec_get_copy(&c.data.roots,root_id).slots;let mut i=0usize;
+    while i<slots.count {let id=slots.start+i;if prefix_match(c,p,vec_get_copy(&c.data.slots,id).path,place,field,tail){return Some(id);}i=i+1;}return None;
+}
+fn under_place(c:&Context,p:&input::Contracts,path:parser::Range,place:usize) -> bool {
+    let depth=input::place_depth(p,place);if path.count<depth{return false;}let mut i=0usize;
+    while i<depth{match input::place_step(p,place,i){Some(step)=>{if path_step(c,path,i)!=step{return false;}},None=>{return false;},}i=i+1;}return true;
+}
+fn clear_slot(c:&mut Context,slot:usize) {
+    vec_set_copy(&mut c.live,slot,0);let width=vec_len(&c.data.origins);let mut i=0usize;
+    while i<width{vec_set_copy(&mut c.bits,slot*width+i,false);i=i+1;}
+}
+fn transfer(c:&mut Context,source:usize,target:usize,at:usize) -> bool {
+    if source==target || vec_get_copy(&c.live,target)!=0{return fail(c,9,at);}
+    if vec_get_copy(&c.live,source)!=2{return fail(c,1,at);}let width=vec_len(&c.data.origins);let mut i=0usize;
+    while i<width{let bit=vec_get_copy(&c.bits,source*width+i);vec_set_copy(&mut c.bits,target*width+i,bit);i=i+1;}
+    vec_set_copy(&mut c.live,target,2);clear_slot(c,source);return true;
+}
+fn read_place(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
+    let mut place=0usize;match input::value(p,node).place{Some(id)=>{place=id;},None=>{return fail(c,9,input::value(p,node).origin);},}
+    let source=storage_root(p,place);let targets=vec_get_copy(&c.data.roots,value_root(p,node)).slots;let mut i=0usize;
+    while i<targets.count{let target=targets.start+i;let path=vec_get_copy(&c.data.slots,target).path;
+        match prefixed_slot(&*c,p,source,Some(place),None,path){Some(id)=>{if !transfer(c,id,target,input::value(p,node).origin){return false;}},None=>{return fail(c,9,input::value(p,node).origin);},}i=i+1;
+    }return true;
+}
+fn store(c:&mut Context,p:&input::Contracts,node:usize,place:usize,at:usize) -> bool {
+    let target=storage_root(p,place);let sources=vec_get_copy(&c.data.roots,value_root(p,node)).slots;let mut i=0usize;
+    while i<sources.count{let source=sources.start+i;let path=vec_get_copy(&c.data.slots,source).path;
+        match prefixed_slot(&*c,p,target,Some(place),None,path){Some(id)=>{if !transfer(c,source,id,at){return false;}},None=>{return fail(c,9,at);},}i=i+1;
+    }return true;
+}
+fn retire_root(c:&mut Context,root_id:usize,at:usize) -> bool {
+    let slots=vec_get_copy(&c.data.roots,root_id).slots;let mut i=0usize;
+    while i<slots.count{if vec_get_copy(&c.live,slots.start+i)!=0{return fail(c,2,at);}i=i+1;}return true;
+}
+fn retire_place(c:&mut Context,p:&input::Contracts,place:usize,at:usize) -> bool {
+    let slots=vec_get_copy(&c.data.roots,storage_root(p,place)).slots;let mut i=0usize;
+    while i<slots.count{let id=slots.start+i;if vec_get_copy(&c.live,id)!=0 && under_place(&*c,p,vec_get_copy(&c.data.slots,id).path,place){return fail(c,2,at);}i=i+1;}return true;
+}
+fn temporaries(c:&mut Context,p:&input::Contracts,at:usize) -> bool {
+    let mut i=0usize;while i<input::value_count(p){if !retire_root(c,value_root(p,i),at){return false;}i=i+1;}return true;
+}
+fn save(c:&mut Context) -> bool {
+    let width=vec_len(&c.live)+vec_len(&c.bits);
+    if width!=0 && c.frames>=1048576/width{return fail(c,10,0);}let mut i=0usize;
+    while i<vec_len(&c.live){if !push(&mut c.saved_live,vec_get_copy(&c.live,i)){return fail(c,7,0);}i=i+1;}
+    i=0;while i<vec_len(&c.bits){if !push(&mut c.saved_bits,vec_get_copy(&c.bits,i)){return fail(c,7,0);}i=i+1;}
+    c.frames=c.frames+1;return true;
+}
+fn restore(c:&mut Context,mark:usize) {
+    let mut i=0usize;let width=vec_len(&c.live);
+    while i<width{vec_set_copy(&mut c.live,i,vec_get_copy(&c.saved_live,mark*width+i));i=i+1;}
+    i=0;let bits=vec_len(&c.bits);while i<bits{vec_set_copy(&mut c.bits,i,vec_get_copy(&c.saved_bits,mark*bits+i));i=i+1;}
+}
+fn trim(c:&mut Context,mark:usize) {
+    let live_end=mark*vec_len(&c.live);let bits_end=mark*vec_len(&c.bits);
+    while vec_len(&c.saved_live)>live_end{let _=vec_pop(&mut c.saved_live);}while vec_len(&c.saved_bits)>bits_end{let _=vec_pop(&mut c.saved_bits);}c.frames=mark;
+}
+// Entry identities are rigid, including when hidden inside a local record.
+// They cannot be generalized merely because every capability will later be
+// consumed. Fresh call-site identities may be existentially generalized.
+fn compatible(c:&mut Context,mark:usize,at:usize) -> bool {
+    let width=vec_len(&c.data.origins);let bits=vec_len(&c.bits);let mut slot=0usize;
+    while slot<vec_len(&c.live){let mut i=0usize;
+        while i<width{if vec_get_copy(&c.data.origins,i).kind==1{
+            let index=slot*width+i;
+            if vec_get_copy(&c.bits,index)!=vec_get_copy(&c.saved_bits,mark*bits+index){return fail(c,6,at);}
+        }i=i+1;}slot=slot+1;
+    }return true;
+}
+fn merge(c:&mut Context,mark:usize) -> bool {
+    let mut changed=false;let width=vec_len(&c.live);let mut i=0usize;
+    while i<width{let old=vec_get_copy(&c.saved_live,mark*width+i);let mut next=vec_get_copy(&c.live,i);if old!=next{next=1;}
+        if next!=old{changed=true;}vec_set_copy(&mut c.live,i,next);i=i+1;}
+    i=0;let bits=vec_len(&c.bits);
+    while i<bits{let old=vec_get_copy(&c.saved_bits,mark*bits+i);let next=old || vec_get_copy(&c.bits,i);if next!=old{changed=true;}vec_set_copy(&mut c.bits,i,next);i=i+1;}return changed;
+}
+fn permitted_consumption(c:&Context,p:&input::Contracts,slot:usize,capability_id:usize) -> bool {
+    let width=vec_len(&c.data.origins);let mut i=0usize;
+    while i<width{if vec_get_copy(&c.bits,slot*width+i){let origin=vec_get_copy(&c.data.origins,i);
+        if origin.kind==1 && (origin.function!=c.function || !consumed(p,input::leaf(p,origin.leaf),capability_id)){return false;}
+    }i=i+1;}return true;
+}
+fn invoke(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
+    let n=input::node(p,node);let at=input::value(p,node).origin;let sig=input::signature(p,n.index);let contract=input::function(p,n.index);let result_root=value_root(p,node);let mut i=0usize;
+    let call=vec_get_copy(&c.calls,node);if call==0{return fail(c,9,n.start);}let mut item=vec_get_copy(&c.data.calls,call-1);item.reachable=true;vec_set_copy(&mut c.data.calls,call-1,item);
+    while i<contract.inputs.count{let leaf=input::leaf(p,contract.inputs.start+i);let ordinal=leaf.parameter-sig.parameters.start;
+        let argument=input::link(p,n.arguments.start+ordinal);let mut source=0usize;
+        match contract_slot(&*c,p,value_root(p,argument),leaf.path){Some(id)=>{source=id;},None=>{return fail(c,9,n.start);},}
+        if vec_get_copy(&c.live,source)!=2{return fail(c,1,input::value(p,argument).origin);}
+        let mut j=0usize;while j<leaf.consumed.count{
+            if !permitted_consumption(&*c,p,source,input::consumed(p,leaf.consumed.start+j).concept_id){return fail(c,3,at);}j=j+1;
+        }
+        match leaf.destination{Some(out)=>{let target=input::leaf(p,out);
+            match contract_slot(&*c,p,result_root,target.path){Some(id)=>{if !transfer(c,source,id,n.start){return false;}},None=>{return fail(c,9,n.start);},}
+        },None=>{clear_slot(c,source);},}i=i+1;
+    }
+    i=0;
+    while i<contract.outputs.count{let leaf=contract.outputs.start+i;let output=input::leaf(p,leaf);let mut target=0usize;
+        match contract_slot(&*c,p,result_root,output.path){Some(id)=>{target=id;},None=>{return fail(c,9,n.start);},}
+        if vec_get_copy(&c.live,target)==0{
+            let mut found=false;let mut j=0usize;
+            while j<vec_len(&c.data.origins){let origin=vec_get_copy(&c.data.origins,j);
+                if origin.kind==2 && origin.leaf==leaf{match origin.node{Some(id)=>{if id==node{vec_set_copy(&mut c.bits,target*vec_len(&c.data.origins)+j,true);found=true;}},None=>{},}}
+                j=j+1;
+            }
+            if !found{return fail(c,9,n.start);}vec_set_copy(&mut c.live,target,2);
+        }i=i+1;
+    }return true;
+}
+fn return_value(c:&mut Context,p:&input::Contracts,node:Option<usize>,statement:Option<usize>,at:usize) -> bool {
+    let contract=input::function(p,c.function);let mut i=0usize;
+    match node{Some(value)=>{
+        while i<contract.outputs.count{let leaf=contract.outputs.start+i;let mut slot=0usize;
+            match contract_slot(&*c,p,value_root(p,value),input::leaf(p,leaf).path){Some(id)=>{slot=id;},None=>{return fail(c,9,at);},}
+            if vec_get_copy(&c.live,slot)!=2{return fail(c,1,at);}let mut expected:Option<usize>=None;let mut j=0usize;
+            while j<contract.inputs.count{let input_leaf=contract.inputs.start+j;match input::leaf(p,input_leaf).destination{Some(out)=>{if out==leaf{expected=Some(vec_get_copy(&c.leaf_origins,input_leaf)-1);}},None=>{},}j=j+1;}
+            let width=vec_len(&c.data.origins);j=0;
+            while j<width{let held=vec_get_copy(&c.bits,slot*width+j);
+                match expected{Some(origin)=>{if held!=(j==origin){return fail(c,4,at);}},None=>{if held && vec_get_copy(&c.data.origins,j).kind==1{return fail(c,4,at);}},}j=j+1;
+            }
+            clear_slot(c,slot);i=i+1;
+        }
+    },None=>{if contract.outputs.count!=0{return fail(c,9,at);}},}
+    i=0;while i<vec_len(&c.live){if vec_get_copy(&c.live,i)!=0{return fail(c,2,at);}i=i+1;}
+    i=0;while i<vec_len(&c.data.exits){let e=vec_get_copy(&c.data.exits,i);if e.function==c.function && e.at==at{return true;}i=i+1;}
+    return push(&mut c.data.exits,Exit{function:c.function,statement:statement,at:at})||fail(c,7,at);
+}
+fn expression(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> bool {
+    let n=input::node(p,index);if !work(c,14,index,mode,0,0){return false;}
+    if n.kind==3{if n.operator>=12{return work(c,11,index,0,0,0)&&work(c,2,n.left,0,0,0);}return work(c,2,n.right,0,0,0)&&work(c,2,n.left,0,0,0);}
+    if n.kind==4{let mut i=n.arguments.count;while i!=0{i=i-1;if !work(c,2,input::link(p,n.arguments.start+i),0,0,0){return false;}}}
+    else if n.kind==8{let init=input::constructor(p,n.index).initializers;let mut i=init.count;while i!=0{i=i-1;if !work(c,2,input::initializer(p,init.start+i).value,0,0,0){return false;}}}
+    else if n.kind==9{return work(c,2,n.left,1,0,0);}
+    else if n.kind==10{return work(c,2,n.left,0,0,0);}
+    else if n.kind!=1 && n.kind!=2 && n.kind!=5 && n.kind!=7 && n.kind!=11 && n.kind!=12{return fail(c,9,n.start);}
+    return true;
+}
+fn complete_value(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> bool {
+    let n=input::node(p,index);
+    if n.kind==2 || n.kind==7 || n.kind==9{if mode==0{return read_place(c,p,index);}return true;}
+    if n.kind==4{return invoke(c,p,index);}
+    if n.kind==8{let init=input::constructor(p,n.index).initializers;let mut i=0usize;
+        while i<init.count{let item=input::initializer(p,init.start+i);let sources=vec_get_copy(&c.data.roots,value_root(p,item.value)).slots;let mut j=0usize;
+            while j<sources.count{let source=sources.start+j;let path=vec_get_copy(&c.data.slots,source).path;
+                match prefixed_slot(&*c,p,value_root(p,index),None,Some(item.field),path){Some(target)=>{if !transfer(c,source,target,n.start){return false;}},None=>{return fail(c,9,n.start);},}j=j+1;
+            }i=i+1;
+        }
+    }return true;
+}
+fn condition(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
+    match input::statement(p,index).item{Some(node)=>{return work(c,2,node,0,0,0);},None=>{return fail(c,9,0);},}
+}
+fn truth(c:&Context,p:&input::Contracts,index:usize) -> u8 {
+    match input::statement(p,index).item{Some(node)=>{return vec_get_copy(&c.truths,node);},None=>{return 0;},}
+}
+fn branch(c:&mut Context,p:&input::Contracts,index:usize,yes:bool) -> bool {
+    let s=input::statement(p,index);let mut block=s.else_block;if yes{block=s.then_block;}
+    match block{Some(id)=>{return work(c,10,id,0,0,0);},None=>{return true;},}
+}
+fn check_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
+    if !c.falls{return true;}let s=input::statement(p,index);
+    if s.kind==3{match s.item{Some(block)=>{return work(c,10,block,0,0,0);},None=>{return fail(c,9,s.byte_offset);},}}
+    if s.kind==7{return work(c,4,index,0,0,0)&&condition(c,p,index);}
+    if s.kind==8{return work(c,7,index,0,0,0);}
+    if !work(c,15,index,0,0,0){return false;}
+    match s.item{Some(value)=>{if !work(c,2,value,0,0,0){return false;}},None=>{if s.kind!=1{return fail(c,9,s.byte_offset);}},}
+    if s.kind==9{match s.then_block{Some(target)=>{return work(c,2,target,1,0,0);},None=>{return fail(c,9,s.byte_offset);},}}
+    return true;
+}
+fn complete_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
+    let s=input::statement(p,index);
+    if s.kind==1{if !return_value(c,p,s.item,Some(index),s.byte_offset){return false;}c.falls=false;return true;}
+    let target=vec_get_copy(&c.targets,index);
+    if target!=0{if !retire_place(c,p,target-1,s.byte_offset){return false;}match s.item{Some(node)=>{if !store(c,p,node,target-1,s.byte_offset){return false;}},None=>{return fail(c,9,s.byte_offset);},}}
+    return temporaries(c,p,s.byte_offset);
+}
+fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
+    if t.kind==1{return check_statement(c,p,t.index);}if t.kind==2{return expression(c,p,t.index,t.mode);}
+    if t.kind==14{return complete_value(c,p,t.index,t.mode);}if t.kind==15{return complete_statement(c,p,t.index);}
+    if t.kind==4{
+        let s=input::statement(p,t.index);if !temporaries(c,p,s.byte_offset){return false;}let known=truth(&*c,p,t.index);
+        if known!=0{return branch(c,p,t.index,known==2);}let mark=c.frames;return save(c)&&work(c,5,t.index,0,mark,0)&&branch(c,p,t.index,true);
+    } else if t.kind==5{
+        let mut falls=0usize;if c.falls{falls=1;}if !save(c){return false;}restore(c,t.mark);c.falls=true;
+        return work(c,6,t.index,0,t.mark,falls)&&branch(c,p,t.index,false);
+    } else if t.kind==6{
+        if t.aux!=0{if !c.falls{restore(c,t.mark+1);}else{if !compatible(c,t.mark+1,input::statement(p,t.index).byte_offset){return false;}let _=merge(c,t.mark+1);}c.falls=true;}trim(c,t.mark);
+    } else if t.kind==7{
+        let mark=c.frames;return save(c)&&work(c,8,t.index,0,mark,0)&&condition(c,p,t.index);
+    } else if t.kind==8{
+        let s=input::statement(p,t.index);if !temporaries(c,p,s.byte_offset){return false;}let known=truth(&*c,p,t.index);
+        if known==1{trim(c,t.mark);return true;}if !save(c){return false;}return work(c,9,t.index,known,t.mark,0)&&branch(c,p,t.index,true);
+    } else if t.kind==9{
+        let mut changed=false;if c.falls{if !compatible(c,t.mark,input::statement(p,t.index).byte_offset){return false;}changed=merge(c,t.mark);}if changed{trim(c,t.mark);c.falls=true;return work(c,7,t.index,0,0,0);}
+        restore(c,t.mark+1);trim(c,t.mark);c.falls=t.mode!=2;
+    } else if t.kind==10{
+        if !c.falls{return true;}let block=input::scope_statements(p,t.index);
+        if t.aux<block.count{return work(c,10,t.index,0,0,t.aux+1)&&work(c,1,input::link(p,block.start+t.aux),0,0,0);}
+        let members=input::scope(p,t.index).members;let mut i=0usize;
+        while i<members.count{let place=input::member(p,members.start+i);if !retire_place(c,p,place,input::scope(p,t.index).at){return false;}i=i+1;}
+    } else if t.kind==11{
+        let n=input::node(p,t.index);let known=vec_get_copy(&c.truths,n.left);
+        if (n.operator==12 && known==1)||(n.operator==13 && known==2){return true;}
+        if known!=0{return work(c,2,n.right,0,0,0);}let mark=c.frames;return save(c)&&work(c,12,t.index,0,mark,0)&&work(c,2,n.right,0,0,0);
+    } else if t.kind==12{if !compatible(c,t.mark,input::node(p,t.index).start){return false;}let _=merge(c,t.mark);trim(c,t.mark);}
+    else{return fail(c,9,0);}return true;
+}
+fn build(p:&input::Contracts,grants:&Vec<Grant>) -> result::Result<Data,Failure> {
+    let mut c=Context{data:Data{roots:vec_new::<Root>(),slots:vec_new::<Slot>(),paths:vec_new::<usize>(),origins:vec_new::<Origin>(),
+        primitives:vec_new::<Primitive>(),calls:vec_new::<Call>(),exits:vec_new::<Exit>()},chains:vec_new::<Chain>(),tasks:vec_new::<Task>(),calls:vec_new::<usize>(),
+        leaf_origins:vec_new::<usize>(),targets:vec_new::<usize>(),truths:vec_new::<u8>(),live:vec_new::<u8>(),bits:vec_new::<bool>(),
+        saved_live:vec_new::<u8>(),saved_bits:vec_new::<bool>(),work:vec_new::<Work>(),frames:0,function:0,falls:true,error:Failure{code:0,at:0}};
+    if !prepare(&mut c,p,grants){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
+    while f<input::function_count(p){if !input::external(p,f){
+        let mut i=0usize;while i<vec_len(&c.live){vec_set_copy(&mut c.live,i,0);i=i+1;}i=0;while i<vec_len(&c.bits){vec_set_copy(&mut c.bits,i,false);i=i+1;}
+        if c.frames!=0{return result::err::<Data,Failure>(Failure{code:9,at:0});}c.function=f;c.falls=true;let sig=input::signature(p,f);let leaves=input::function(p,f).inputs;i=0;
+        while i<leaves.count{let leaf=leaves.start+i;let item=input::leaf(p,leaf);let mut slot=0usize;
+            match contract_slot(&c,p,item.parameter,item.path){Some(id)=>{slot=id;},None=>{return result::err::<Data,Failure>(Failure{code:9,at:item.at});},}
+            let origin=vec_get_copy(&c.leaf_origins,leaf)-1;let bit=slot*vec_len(&c.data.origins)+origin;vec_set_copy(&mut c.live,slot,2);vec_set_copy(&mut c.bits,bit,true);i=i+1;
+        }
+        if !work(&mut c,10,sig.body,0,0,0){return result::err::<Data,Failure>(c.error);}
+        while vec_len(&c.work)!=0{match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err::<Data,Failure>(c.error);}},None=>{},}}
+        if c.falls && !return_value(&mut c,p,None,None,sig.name.start){return result::err::<Data,Failure>(c.error);}
+    }f=f+1;}
+    return result::ok::<Data,Failure>(c.data);
+}
+pub fn check(p:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
+    match build(&p,grants){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:e.code,position:input::position(&p,e.at)});},
+        Ok(data)=>{match moves::check(p){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+            Ok(moved)=>{return result::ok::<Checked,Diagnostic>(Checked{moved:moved,data:data});},}},}
+}
+pub fn analyze(source:text::Source,bits:u8,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
+    match input::analyze(source,bits){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p,grants);},}
+}
+pub fn root_count(p:&Checked) -> usize{return vec_len(&p.data.roots);}
+pub fn root_info(p:&Checked,i:usize) -> Root{return vec_get_copy(&p.data.roots,i);}
+pub fn slot_count(p:&Checked) -> usize{return vec_len(&p.data.slots);}
+pub fn slot(p:&Checked,i:usize) -> Slot{return vec_get_copy(&p.data.slots,i);}
+pub fn path_count(p:&Checked) -> usize{return vec_len(&p.data.paths);}
+pub fn path_at(p:&Checked,i:usize) -> usize{return vec_get_copy(&p.data.paths,i);}
+pub fn origin_count(p:&Checked) -> usize{return vec_len(&p.data.origins);}
+pub fn origin(p:&Checked,i:usize) -> Origin{return vec_get_copy(&p.data.origins,i);}
+pub fn primitive_count(p:&Checked) -> usize{return vec_len(&p.data.primitives);}
+pub fn primitive(p:&Checked,i:usize) -> Primitive{return vec_get_copy(&p.data.primitives,i);}
+pub fn call_count(p:&Checked) -> usize{return vec_len(&p.data.calls);}
+pub fn call(p:&Checked,i:usize) -> Call{return vec_get_copy(&p.data.calls,i);}
+pub fn exit_count(p:&Checked) -> usize{return vec_len(&p.data.exits);}
+pub fn exit_info(p:&Checked,i:usize) -> Exit{return vec_get_copy(&p.data.exits,i);}
+pub fn function_count(p:&Checked) -> usize{return moves::function_count(&p.moved);}
+pub fn signature(p:&Checked,i:usize) -> common::Signature{return moves::signature(&p.moved,i);}
+pub fn contract(p:&Checked,i:usize) -> input::Function{return moves::contract(&p.moved,i);}
+pub fn leaf(p:&Checked,i:usize) -> input::Leaf{return moves::leaf(&p.moved,i);}
+pub fn contract_path(p:&Checked,i:usize) -> usize{return moves::contract_path(&p.moved,i);}
+pub fn discharged(p:&Checked,i:usize) -> input::Capability{return moves::consumed(&p.moved,i);}
+pub fn type_count(p:&Checked) -> usize{return moves::type_count(&p.moved);}
+pub fn type_info(p:&Checked,i:usize) -> model::Type{return moves::type_info(&p.moved,i);}
+pub fn field(p:&Checked,i:usize) -> model::Field{return moves::field(&p.moved,i);}
+pub fn capability(p:&Checked,i:usize) -> usize{return moves::capability(&p.moved,i);}
+pub fn value_count(p:&Checked) -> usize{return moves::value_count(&p.moved);}
+pub fn value(p:&Checked,i:usize) -> storage::Value{return moves::value(&p.moved,i);}
+pub fn node(p:&Checked,i:usize) -> typed::Node{return moves::node(&p.moved,i);}
+pub fn parameter_count(p:&Checked) -> usize{return moves::parameter_count(&p.moved);}
+pub fn parameter(p:&Checked,i:usize) -> common::Parameter{return moves::parameter(&p.moved,i);}
+pub fn constructor(p:&Checked,i:usize) -> common::Constructor{return moves::constructor(&p.moved,i);}
+pub fn initializer(p:&Checked,i:usize) -> common::Initializer{return moves::initializer(&p.moved,i);}
+pub fn scope(p:&Checked,i:usize) -> storage::Scope{return moves::scope(&p.moved,i);}
+pub fn scope_statements(p:&Checked,i:usize) -> parser::Range{return moves::scope_statements(&p.moved,i);}
+pub fn link(p:&Checked,i:usize) -> usize{return moves::link(&p.moved,i);}
+pub fn statement(p:&Checked,i:usize) -> parser::Statement{return moves::statement(&p.moved,i);}
+pub fn member(p:&Checked,i:usize) -> usize{return moves::member(&p.moved,i);}
+pub fn cell_count(p:&Checked) -> usize{return moves::cell_count(&p.moved);}
+pub fn cell(p:&Checked,i:usize) -> moves::Cell{return moves::cell(&p.moved,i);}
+pub fn place_cell(p:&Checked,i:usize) -> usize{return moves::place_cell(&p.moved,i);}
+pub fn place_info(p:&Checked,i:usize) -> storage::Place{return moves::place_info(&p.moved,i);}
+pub fn boundary_count(p:&Checked) -> usize{return moves::boundary_count(&p.moved);}
+pub fn boundary(p:&Checked,i:usize) -> moves::Boundary{return moves::boundary(&p.moved,i);}
+pub fn anchor(p:&Checked,i:usize) -> storage::Boundary{return moves::anchor(&p.moved,i);}
+pub fn state_at(p:&Checked,i:usize) -> u8{return moves::state_at(&p.moved,i);}
+pub fn source_byte(p:&Checked,i:usize) -> u8{return moves::source_byte(&p.moved,i);}
+pub fn position(p:&Checked,at:usize) -> text::Position{return moves::position(&p.moved,at);}
+// Read-only consumer views; no conversion from Prepared / Moves to Checked.
+pub fn external(p:&Checked,i:usize) -> bool{return moves::external(&p.moved,i);}
+pub fn field_count(p:&Checked) -> usize{return moves::field_count(&p.moved);}
+pub fn local_count(p:&Checked) -> usize{return moves::local_count(&p.moved);}
+pub fn local(p:&Checked,i:usize) -> typed::Local{return moves::local(&p.moved,i);}
+pub fn scope_count(p:&Checked) -> usize{return moves::scope_count(&p.moved);}
+pub fn statement_count(p:&Checked) -> usize{return moves::statement_count(&p.moved);}
+pub fn constructor_count(p:&Checked) -> usize{return moves::constructor_count(&p.moved);}
+pub fn initializer_count(p:&Checked) -> usize{return moves::initializer_count(&p.moved);}
+pub fn member_count(p:&Checked) -> usize{return moves::member_count(&p.moved);}
+pub fn leaf_count(p:&Checked) -> usize{return moves::leaf_count(&p.moved);}
+pub fn contract_path_count(p:&Checked) -> usize{return moves::contract_path_count(&p.moved);}
+pub fn discharged_count(p:&Checked) -> usize{return moves::discharged_count(&p.moved);}
+pub fn place_count(p:&Checked) -> usize{return moves::place_count(&p.moved);}
+pub fn place_depth(p:&Checked,i:usize) -> usize{return moves::place_depth(&p.moved,i);}
+pub fn place_step(p:&Checked,i:usize,step:usize) -> Option<usize>{return moves::place_step(&p.moved,i,step);}
+pub fn same_place(p:&Checked,a:usize,b:usize) -> bool{return moves::same_place(&p.moved,a,b);}
+pub fn state_count(p:&Checked) -> usize{return moves::state_count(&p.moved);}

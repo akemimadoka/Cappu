@@ -1,0 +1,345 @@
+import root::resource_types as signatures;
+import root::resource_bind as bound;
+import root::resource_model as model;
+import root::resource_typed as typed;
+import root::resource_storage as storage;
+import root::parser as parser;
+import root::lexer as lex;
+import root::source as text;
+import root::bind as common;
+import std::result as result;
+
+// Function-local linear leaves, in parameter then result declaration order.
+// kind=1: input (global parameter ID); kind=2: result (parameter_count sentinel).
+// Path steps are complete real field IDs in this owner. Capabilities are
+// concept IDs, never bit positions. Only input leaves have consumption/routes.
+pub struct Leaf {
+    function: usize, kind: u8, parameter: usize, type_id: usize,
+    path: parser::Range, consumed: parser::Range, destination: Option<usize>, at: usize
+}
+pub struct Capability { concept_id: usize, at: usize }
+pub struct Function { inputs: parser::Range, outputs: parser::Range, explicit: bool, at: usize }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+struct Failure { code: u8, at: usize }
+class Data { functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability> }
+// Valid signature contracts + ordinary body types + storage preparation.
+// This is NOT body ownership/initialization/capability checking or cleanup IR.
+pub class Contracts { priv prepared: storage::Prepared, priv data: Data }
+struct Chain { parent: Option<usize>, field: usize, depth: usize }
+struct Task { type_id: usize, path: Option<usize> }
+struct Claim { leaf: usize, concept_id: usize, at: usize }
+class Builder { data: Data, work: Vec<Task>, chains: Vec<Chain>, claims: Vec<Claim>, error: Failure }
+
+fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
+fn push<T: Copy>(v: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(v, value) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn fail(b: &mut Builder, code: u8, at: usize) -> bool { b.error = Failure { code: code, at: at }; return false; }
+fn same_token(p: &model::Types, a: lex::Token, c: lex::Token) -> bool {
+    if a.end - a.start != c.end - c.start { return false; }
+    let mut i = 0usize;
+    while i < a.end - a.start { if model::source_byte(p, a.start + i) != model::source_byte(p, c.start + i) { return false; } i = i + 1; }
+    return true;
+}
+fn is_return(p: &model::Types, t: lex::Token) -> bool {
+    return t.end - t.start == 6 && model::source_byte(p,t.start)==114 && model::source_byte(p,t.start+1)==101
+        && model::source_byte(p,t.start+2)==116 && model::source_byte(p,t.start+3)==117
+        && model::source_byte(p,t.start+4)==114 && model::source_byte(p,t.start+5)==110;
+}
+fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usize, ty: usize, at: usize, first: usize) -> bool {
+    if !push(&mut b.work, Task { type_id: ty, path: None }) { return fail(b,7,at); }
+    while vec_len(&b.work) != 0 {
+        match vec_pop(&mut b.work) {
+            None => {},
+            Some(t) => {
+                let ty = model::type_info(p,t.type_id);
+                // No custom drop is supported by this model: discardable
+                // subgraphs have no outstanding linear leaf. Prune before DFS.
+                if !ty.discardable {
+                    if ty.capabilities.count != 0 {
+                        if vec_len(&b.data.leaves) - first >= 256 { return fail(b,10,at); }
+                        let start = vec_len(&b.data.paths); let mut depth = 0usize;
+                        match t.path { Some(c) => { depth = vec_get_copy(&b.chains,c).depth; }, None => {}, }
+                        let mut i = 0usize;
+                        while i < depth { if !push(&mut b.data.paths,0) { return fail(b,7,at); } i = i + 1; }
+                        let mut cursor = t.path;
+                        while i != 0 {
+                            i = i - 1;
+                            match cursor {
+                                Some(c) => { let chain = vec_get_copy(&b.chains,c); vec_set_copy(&mut b.data.paths,start+i,chain.field); cursor = chain.parent; },
+                                None => { return fail(b,9,at); },
+                            }
+                        }
+                        if !push(&mut b.data.leaves,Leaf { function: f,kind:kind,parameter:parameter,type_id:t.type_id,
+                            path:parser::Range { start:start,count:depth }, consumed:blank(), destination:None,at:at }) { return fail(b,7,at); }
+                    } else {
+                        let mut i = ty.fields.count;
+                        while i != 0 {
+                            i = i - 1; let field = ty.fields.start + i; let child = model::field(p,field);
+                            if !model::type_info(p,child.type_id).discardable {
+                                let mut depth = 1usize;
+                                match t.path { Some(c) => { depth = vec_get_copy(&b.chains,c).depth + 1; }, None => {}, }
+                                if depth > 128 { return fail(b,10,at); }
+                                let id = vec_len(&b.chains);
+                                if !push(&mut b.chains,Chain { parent:t.path,field:field,depth:depth })
+                                    || !push(&mut b.work,Task { type_id:child.type_id,path:Some(id) }) { return fail(b,7,at); }
+                            }
+                        }
+                    }
+                }
+            },
+        }
+    }
+    return true;
+}
+fn claim(b: &mut Builder, leaf: usize, capability_id: usize, at: usize) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(&b.claims) {
+        let old = vec_get_copy(&b.claims,i);
+        if old.leaf == leaf && old.concept_id == capability_id { return fail(b,6,at); } i = i + 1;
+    }
+    return push(&mut b.claims,Claim { leaf:leaf,concept_id:capability_id,at:at }) || fail(b,7,at);
+}
+fn input_capability(p: &model::Types, leaf: Leaf, capability_id: usize) -> bool {
+    let caps = model::type_info(p,leaf.type_id).capabilities; let mut i = 0usize;
+    while i < caps.count { if model::capability(p,caps.start+i)==capability_id { return true; } i=i+1; }
+    return false;
+}
+fn select_leaf(b: &mut Builder, p: &model::Types, f: usize, path: usize, output: bool) -> Option<usize> {
+    let syntax = model::ownership_path(p,path); let signature = model::function(p,f);
+    let contract = vec_get_copy(&b.data.functions,f); let mut candidates = contract.inputs;
+    let mut parameter = model::parameter_count(p); let mut ty = signature.result_type;
+    if output {
+        if !is_return(p,syntax.root) { let _=fail(b,2,syntax.root.start); return None; }
+        candidates = contract.outputs;
+    } else {
+        let mut i = 0usize;
+        while i < signature.parameters.count {
+            let id=signature.parameters.start+i;
+            if same_token(p,syntax.root,model::parameter(p,id).name) { parameter=id; ty=model::parameter(p,id).type_id; }
+            i=i+1;
+        }
+        if parameter==model::parameter_count(p) { let _=fail(b,2,syntax.root.start); return None; }
+    }
+    let mut steps=vec_new::<usize>(); let mut i=0usize;
+    while i < syntax.segments.count {
+        let token=model::ownership_step(p,syntax.segments.start+i); let projections=model::type_info(p,ty).projections;
+        let mut j=0usize; let mut found=false;
+        while j < projections.count && !found {
+            let projection=model::projection(p,projections.start+j);
+            if same_token(p,token,projection.name) {
+                let mut k=0usize;
+                while k < projection.path.count {
+                    if vec_len(&steps)>=128 { let _=fail(b,10,token.start); return None; }
+                    let field=model::path_step(p,projection.path.start+k);ty=model::field(p,field).type_id;
+                    if !push(&mut steps,field) { let _=fail(b,7,token.start); return None; } k=k+1;
+                }
+                found=true;
+            }
+            j=j+1;
+        }
+        if !found { let _=fail(b,3,token.start); return None; } i=i+1;
+    }
+    i=0;
+    while i < candidates.count {
+        let id=candidates.start+i;let leaf=vec_get_copy(&b.data.leaves,id);
+        if leaf.parameter==parameter && leaf.path.count==vec_len(&steps) {
+            let mut j=0usize;let mut equal=true;
+            while j<leaf.path.count { if vec_get_copy(&b.data.paths,leaf.path.start+j)!=vec_get_copy(&steps,j) { equal=false; } j=j+1; }
+            if equal { return Some(id); }
+        }
+        i=i+1;
+    }
+    let _=fail(b,4,syntax.root.start);return None;
+}
+fn route(b: &mut Builder, f: usize, input: usize, output: usize, at: usize) -> bool {
+    let mut source=vec_get_copy(&b.data.leaves,input);
+    match source.destination { Some(_) => { return fail(b,5,at); },None=>{}, }
+    let inputs=vec_get_copy(&b.data.functions,f).inputs;let mut i=0usize;
+    while i<inputs.count {
+        match vec_get_copy(&b.data.leaves,inputs.start+i).destination {
+            Some(id)=>{if id==output{return fail(b,5,at);}},None=>{},
+        }i=i+1;
+    }
+    source.destination=Some(output);vec_set_copy(&mut b.data.leaves,input,source);return true;
+}
+fn matches_remaining(b: &Builder, p: &model::Types, input: Leaf, output: Leaf) -> bool {
+    let source=model::type_info(p,input.type_id);let target=model::type_info(p,output.type_id);
+    if source.base!=target.base || source.capabilities.count-input.consumed.count!=target.capabilities.count { return false; }
+    let mut i=0usize;let mut j=0usize;
+    while i<source.capabilities.count {
+        let capability_id=model::capability(p,source.capabilities.start+i);let mut consumed=false;let mut k=0usize;
+        while k<input.consumed.count { if vec_get_copy(&b.data.consumed,input.consumed.start+k).concept_id==capability_id { consumed=true; } k=k+1; }
+        if !consumed { if model::capability(p,target.capabilities.start+j)!=capability_id { return false; }j=j+1; }i=i+1;
+    }
+    return true;
+}
+fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
+    let function=vec_get_copy(&b.data.functions,f);let mut i=0usize;
+    while i<function.inputs.count {
+        let id=function.inputs.start+i;let mut leaf=vec_get_copy(&b.data.leaves,id);
+        let start=vec_len(&b.data.consumed);let caps=model::type_info(p,leaf.type_id).capabilities;let mut j=0usize;
+        while j<caps.count {
+            let capability_id=model::capability(p,caps.start+j);let mut k=0usize;
+            while k<vec_len(&b.claims) {
+                let item=vec_get_copy(&b.claims,k);
+                if item.leaf==id && item.concept_id==capability_id && !push(&mut b.data.consumed,Capability { concept_id:capability_id,at:item.at }) { return fail(b,7,item.at); }
+                k=k+1;
+            }j=j+1;
+        }
+        leaf.consumed=parser::Range { start:start,count:vec_len(&b.data.consumed)-start };vec_set_copy(&mut b.data.leaves,id,leaf);
+        if leaf.consumed.count==caps.count {
+            match leaf.destination { Some(_)=>{return fail(b,8,function.at);},None=>{}, }
+        } else {
+            if !function.explicit {
+                let mut candidate:Option<usize>=None;j=0;
+                while j<function.outputs.count {
+                    let output=function.outputs.start+j;
+                    if matches_remaining(b,p,leaf,vec_get_copy(&b.data.leaves,output)) {
+                        match candidate { Some(_)=>{return fail(b,8,function.at);},None=>{candidate=Some(output);}, }
+                    }j=j+1;
+                }
+                match candidate { Some(output)=>{if !route(b,f,id,output,function.at){return false;}},None=>{return fail(b,8,function.at);}, }
+                leaf=vec_get_copy(&b.data.leaves,id);
+            }
+            match leaf.destination {
+                Some(output)=>{if !matches_remaining(b,p,leaf,vec_get_copy(&b.data.leaves,output)){return fail(b,8,function.at);}},
+                None=>{return fail(b,8,function.at);},
+            }
+        }
+        i=i+1;
+    }
+    return true;
+}
+fn build(p: &model::Types) -> result::Result<Data,Failure> {
+    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>() },
+        work:vec_new::<Task>(),chains:vec_new::<Chain>(),claims:vec_new::<Claim>(),error:Failure { code:0,at:0 } };
+    let mut f=0usize;
+    while f<model::function_count(p) {
+        let sig=model::function(p,f);let start=vec_len(&b.data.leaves);let mut i=0usize;
+        while i<sig.parameters.count {
+            let id=sig.parameters.start+i;let parameter=model::parameter(p,id);let before=vec_len(&b.data.leaves);
+            if !collect(&mut b,p,f,1,id,parameter.type_id,parameter.name.start,start) { return result::err::<Data,Failure>(b.error); }
+            let modifiers=model::parameter_modifiers(p,id);let mut j=0usize;
+            while j<modifiers.count {
+                let cap=model::signature_capability(p,modifiers.start+j);
+                if cap.consumed {
+                    if vec_len(&b.data.leaves)!=before+1 { return result::err::<Data,Failure>(Failure { code:9,at:cap.operator.start }); }
+                    if !claim(&mut b,before,cap.concept_id,cap.operator.start) { return result::err::<Data,Failure>(b.error); }
+                }j=j+1;
+            }i=i+1;
+        }
+        let middle=vec_len(&b.data.leaves);
+        if !collect(&mut b,p,f,2,model::parameter_count(p),sig.result_type,sig.name.start,middle) { return result::err::<Data,Failure>(b.error); }
+        let mut explicit=false;let mut summary:Option<usize>=None;i=0;
+        while i<model::ownership_count(p) {
+            let syntax=model::ownership(p,i);
+            if syntax.function==f {
+                if explicit { let _=fail(&mut b,1,syntax.ensures.start);return result::err::<Data,Failure>(b.error); }
+                explicit=true;summary=Some(i);
+            }i=i+1;
+        }
+        if !push(&mut b.data.functions,Function { inputs:parser::Range { start:start,count:middle-start },
+            outputs:parser::Range { start:middle,count:vec_len(&b.data.leaves)-middle },explicit:explicit,at:sig.name.start }) { return result::err::<Data,Failure>(Failure { code:7,at:sig.name.start }); }
+        match summary {
+            Some(index)=>{
+                let clauses=model::ownership(p,index).clauses;i=0;
+                while i<clauses.count {
+                    let clause=model::ownership_clause(p,clauses.start+i);let mut input=0usize;
+                    match select_leaf(&mut b,p,f,clause.input,false) { Some(id)=>{input=id;},None=>{return result::err::<Data,Failure>(b.error);}, }
+                    if clause.kind==1 {
+                        match clause.output {
+                            Some(path)=>{match select_leaf(&mut b,p,f,path,true) {
+                                Some(output)=>{if !route(&mut b,f,input,output,clause.token.start){return result::err::<Data,Failure>(b.error);}},
+                                None=>{return result::err::<Data,Failure>(b.error);},
+                            }},None=>{return result::err::<Data,Failure>(Failure { code:9,at:clause.token.start });},
+                        }
+                    } else {
+                        let mut j=0usize;
+                        while j<clause.capabilities.count {
+                            let syntax=model::ownership_capability(p,clause.capabilities.start+j);let mut capability_id:Option<usize>=None;let mut k=0usize;
+                            while k<model::concept_count(p) { if same_token(p,syntax.name,model::concept_name(p,k)){capability_id=Some(k);}k=k+1; }
+                            match capability_id {
+                                Some(c)=>{
+                                    if !input_capability(p,vec_get_copy(&b.data.leaves,input),c){return result::err::<Data,Failure>(Failure { code:6,at:syntax.name.start });}
+                                    if !claim(&mut b,input,c,syntax.operator.start){return result::err::<Data,Failure>(b.error);}
+                                },None=>{return result::err::<Data,Failure>(Failure { code:6,at:syntax.name.start });},
+                            }j=j+1;
+                        }
+                    }i=i+1;
+                }
+            },None=>{},
+        }
+        if !finish_function(&mut b,p,f) { return result::err::<Data,Failure>(b.error); }f=f+1;
+    }
+    return result::ok::<Data,Failure>(b.data);
+}
+pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
+    match build(&p) {
+        Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
+        Ok(data)=>{match typed::check(p,bits) {
+            Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+            Ok(body)=>{match storage::prepare(body) {
+                Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                Ok(prepared)=>{return result::ok::<Contracts,Diagnostic>(Contracts { prepared:prepared,data:data });},
+            }},
+        }},
+    }
+}
+pub fn analyze(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
+    match signatures::parse_contract_source(source) {
+        Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+        Ok(sig)=>{match bound::bind(sig) {
+            Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+            Ok(b)=>{match model::resolve(b) {
+                Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                Ok(p)=>{return resolve(p,bits);},
+            }},
+        }},
+    }
+}
+pub fn function_count(p: &Contracts) -> usize { return vec_len(&p.data.functions); }
+pub fn function(p: &Contracts,i:usize) -> Function { return vec_get_copy(&p.data.functions,i); }
+pub fn leaf_count(p: &Contracts) -> usize { return vec_len(&p.data.leaves); }
+pub fn leaf(p: &Contracts,i:usize) -> Leaf { return vec_get_copy(&p.data.leaves,i); }
+pub fn path_count(p: &Contracts) -> usize { return vec_len(&p.data.paths); }
+pub fn path_step(p: &Contracts,i:usize) -> usize { return vec_get_copy(&p.data.paths,i); }
+pub fn consumed_count(p: &Contracts) -> usize { return vec_len(&p.data.consumed); }
+pub fn consumed(p: &Contracts,i:usize) -> Capability { return vec_get_copy(&p.data.consumed,i); }
+pub fn signature(p: &Contracts,i:usize) -> common::Signature { return storage::function(&p.prepared,i); }
+pub fn type_count(p: &Contracts) -> usize { return storage::type_count(&p.prepared); }
+pub fn parameter_count(p: &Contracts) -> usize { return storage::parameter_count(&p.prepared); }
+pub fn type_info(p: &Contracts,i:usize) -> model::Type { return storage::type_info(&p.prepared,i); }
+pub fn value_count(p: &Contracts) -> usize { return storage::value_count(&p.prepared); }
+pub fn value(p: &Contracts,i:usize) -> storage::Value { return storage::value(&p.prepared,i); }
+pub fn place_count(p: &Contracts) -> usize { return storage::place_count(&p.prepared); }
+pub fn place(p: &Contracts,i:usize) -> storage::Place { return storage::place_info(&p.prepared,i); }
+// Read-only views retain the same owner-relative identities for the next flow
+// stage. No public constructor or "checked" flag can manufacture Contracts.
+pub fn external(p: &Contracts,i:usize) -> bool { return storage::external(&p.prepared,i); }
+pub fn parameter(p: &Contracts,i:usize) -> common::Parameter { return storage::parameter(&p.prepared,i); }
+pub fn field_count(p: &Contracts) -> usize { return storage::field_count(&p.prepared); }
+pub fn field(p: &Contracts,i:usize) -> model::Field { return storage::field(&p.prepared,i); }
+pub fn node(p: &Contracts,i:usize) -> typed::Node { return storage::node(&p.prepared,i); }
+pub fn constructor_count(p: &Contracts) -> usize { return storage::constructor_count(&p.prepared); }
+pub fn constructor(p: &Contracts,i:usize) -> common::Constructor { return storage::constructor(&p.prepared,i); }
+pub fn initializer_count(p: &Contracts) -> usize { return storage::initializer_count(&p.prepared); }
+pub fn initializer(p: &Contracts,i:usize) -> common::Initializer { return storage::initializer(&p.prepared,i); }
+pub fn scope_count(p: &Contracts) -> usize { return storage::scope_count(&p.prepared); }
+pub fn scope(p: &Contracts,i:usize) -> storage::Scope { return storage::scope(&p.prepared,i); }
+pub fn scope_statements(p: &Contracts,i:usize) -> parser::Range { return storage::scope_statements(&p.prepared,i); }
+pub fn link(p: &Contracts,i:usize) -> usize { return storage::link(&p.prepared,i); }
+pub fn statement(p: &Contracts,i:usize) -> parser::Statement { return storage::statement(&p.prepared,i); }
+pub fn statement_count(p: &Contracts) -> usize { return storage::statement_count(&p.prepared); }
+pub fn member_count(p: &Contracts) -> usize { return storage::member_count(&p.prepared); }
+pub fn member(p: &Contracts,i:usize) -> usize { return storage::member(&p.prepared,i); }
+pub fn boundary_count(p: &Contracts) -> usize { return storage::boundary_count(&p.prepared); }
+pub fn boundary(p: &Contracts,i:usize) -> storage::Boundary { return storage::boundary(&p.prepared,i); }
+pub fn place_depth(p: &Contracts,i:usize) -> usize { return storage::place_depth(&p.prepared,i); }
+pub fn place_step(p: &Contracts,i:usize,step:usize) -> Option<usize> { return storage::place_step(&p.prepared,i,step); }
+pub fn same_place(p: &Contracts,a:usize,b:usize) -> bool { return storage::same_place(&p.prepared,a,b); }
+pub fn local_count(p: &Contracts) -> usize { return storage::local_count(&p.prepared); }
+pub fn local(p: &Contracts,i:usize) -> typed::Local { return storage::local(&p.prepared,i); }
+pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::position(&p.prepared,at); }
+pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
+pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }

@@ -1,0 +1,387 @@
+import root::resource_bind as bound;
+import root::resource_types as signature;
+import root::parser as parser;
+import root::lexer as lex;
+import root::source as text;
+import root::bind as common;
+import std::result as result;
+
+// Complete storage type identities, not body/flow checks or an executable IR.
+// IDs 0..5 are primitives; 6 is reserved, and aggregate IDs start at 7.
+// Capabilities qualify an existing base; consumed flags remain in signatures.
+pub struct Type {
+    kind: u8, declaration: usize, base: usize, fields: parser::Range,
+    projections: parser::Range, capabilities: parser::Range,
+    copyable: bool, discardable: bool, opaque: bool
+}
+pub struct Field { name: lex::Token, type_id: usize, embedded: bool, visibility: u8 }
+pub struct Projection { name: lex::Token, path: parser::Range }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+struct Failure { code: u8, at: usize }
+class Data {
+    types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, uses: Vec<usize>,
+    capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>
+}
+pub class Types { priv bound: bound::Bound, priv data: Data }
+struct Edge { parent: usize, next: usize }
+class Builder {
+    data: Data, pending: Vec<usize>, heads: Vec<usize>, edges: Vec<Edge>, queue: Vec<usize>,
+    error: Failure
+}
+
+fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
+fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
+    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn fail(b: &mut Builder, code: u8, at: usize) -> bool {
+    b.error = Failure { code: code, at: at }; return false;
+}
+fn equal(p: &bound::Bound, a: lex::Token, c: lex::Token) -> bool {
+    if a.end - a.start != c.end - c.start { return false; }
+    let mut i = 0usize;
+    while i < a.end - a.start {
+        if bound::source_byte(p, a.start + i) != bound::source_byte(p, c.start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn prepare(b: &mut Builder, p: &bound::Bound) -> bool {
+    let mut i = 0usize;
+    while i < 7 {
+        let mut kind = 0u8; if i == 6 { kind = 3; }
+        if !push(&mut b.data.types, Type {
+            kind: kind, declaration: bound::declaration_count(p), base: i, fields: blank(),
+            projections: blank(), capabilities: blank(), copyable: i != 6,
+            discardable: i != 6, opaque: false
+        }) { return fail(b, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bound::declaration_count(p) {
+        if !push(&mut b.data.declarations, 0) || !push(&mut b.pending, 0) || !push(&mut b.heads, 0) {
+            return fail(b, 7, bound::declaration(p, i).name.start);
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bound::field_count(p) {
+        let field = bound::field_syntax(p, i);
+        if !push(&mut b.data.fields, Field {
+            name: field.name, type_id: 0, embedded: field.embedded, visibility: field.visibility
+        }) { return fail(b, 7, field.name.start); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bound::declaration_count(p) {
+        let declaration = bound::declaration(p, i); let mut j = 0usize;
+        while j < declaration.fields.count {
+            let field = declaration.fields.start + j;
+            let use = bound::type_use(p, bound::field_type_use(p, field));
+            if use.kind != 0 {
+                let next = vec_get_copy(&b.heads, use.index);
+                if !push(&mut b.edges, Edge { parent: i, next: next }) { return fail(b, 7, use.name.start); }
+                vec_set_copy(&mut b.heads, use.index, vec_len(&b.edges));
+                let old = vec_get_copy(&b.pending, i); vec_set_copy(&mut b.pending, i, old + 1);
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bound::declaration_count(p) {
+        if vec_get_copy(&b.pending, i) == 0 && !push(&mut b.queue, i) {
+            return fail(b, 7, bound::declaration(p, i).name.start);
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn qualify(b: &mut Builder, p: &bound::Bound, base: usize, use_id: usize) -> Option<usize> {
+    let use = bound::type_use(p, use_id);
+    if use.capabilities.count == 0 { return Some(base); }
+    // Sorted declaration IDs give a set key without a machine-word mask.
+    // Source operators, order and consume flags remain with the owning Bound.
+    let mut caps = vec_new::<usize>(); let mut i = 0usize;
+    while i < use.capabilities.count {
+        let cap = bound::capability(p, use.capabilities.start + i).concept_id;
+        if !push(&mut caps, cap) { let _ = fail(b, 7, use.name.start); return None; }
+        let mut at = vec_len(&caps) - 1;
+        while at != 0 && vec_get_copy(&caps, at - 1) > cap {
+            let previous = vec_get_copy(&caps, at - 1); vec_set_copy(&mut caps, at, previous);
+            at = at - 1;
+        }
+        vec_set_copy(&mut caps, at, cap); i = i + 1;
+    }
+    i = 7;
+    while i < vec_len(&b.data.types) {
+        let candidate = vec_get_copy(&b.data.types, i);
+        if candidate.base == base && candidate.capabilities.count == vec_len(&caps) {
+            let mut same = true; let mut j = 0usize;
+            while j < vec_len(&caps) {
+                if vec_get_copy(&b.data.capabilities, candidate.capabilities.start + j) != vec_get_copy(&caps, j) { same = false; }
+                j = j + 1;
+            }
+            if same { return Some(i); }
+        }
+        i = i + 1;
+    }
+    let start = vec_len(&b.data.capabilities); i = 0;
+    while i < vec_len(&caps) {
+        if !push(&mut b.data.capabilities, vec_get_copy(&caps, i)) { let _ = fail(b, 7, use.name.start); return None; }
+        i = i + 1;
+    }
+    let mut t = vec_get_copy(&b.data.types, base);
+    t.base = base; t.capabilities = parser::Range { start: start, count: vec_len(&caps) };
+    t.copyable = false; t.discardable = false;
+    let id = vec_len(&b.data.types);
+    if !push(&mut b.data.types, t) { let _ = fail(b, 7, use.name.start); return None; }
+    return Some(id);
+}
+
+fn resolve_use(b: &mut Builder, p: &bound::Bound, use_id: usize) -> Option<usize> {
+    let use = bound::type_use(p, use_id); let mut base = use.index;
+    if use.kind != 0 { base = vec_get_copy(&b.data.declarations, use.index); }
+    return qualify(b, p, base, use_id);
+}
+fn same_shape(b: &Builder, p: &bound::Bound, a: parser::Range, c: parser::Range) -> bool {
+    if a.count != c.count { return false; }
+    let mut i = 0usize;
+    while i < a.count {
+        let left = vec_get_copy(&b.data.fields, a.start + i);
+        let right = vec_get_copy(&b.data.fields, c.start + i);
+        if !equal(p, left.name, right.name) || left.type_id != right.type_id || left.embedded != right.embedded { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn add_projection(b: &mut Builder, p: &bound::Bound, start: usize, name: lex::Token,
+                  first: usize, suffix: parser::Range, at: usize) -> bool {
+    let mut i = start;
+    while i < vec_len(&b.data.projections) {
+        if equal(p, vec_get_copy(&b.data.projections, i).name, name) { return fail(b, 6, at); }
+        i = i + 1;
+    }
+    let begin = vec_len(&b.data.paths);
+    if !push(&mut b.data.paths, first) { return fail(b, 7, at); }
+    i = 0;
+    while i < suffix.count {
+        let step = vec_get_copy(&b.data.paths, suffix.start + i);
+        if !push(&mut b.data.paths, step) { return fail(b, 7, at); }
+        i = i + 1;
+    }
+    return push(&mut b.data.projections, Projection {
+        name: name, path: parser::Range { start: begin, count: suffix.count + 1 }
+    }) || fail(b, 7, at);
+}
+
+fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
+    let d = bound::declaration(p, index); let mut copyable = d.kind == 1;
+    let mut discardable = true; let mut j = 0usize;
+    while j < d.fields.count {
+        let at = d.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
+        match resolve_use(&mut *b, p, bound::field_type_use(p, at)) {
+            Some(id) => { field.type_id = id; }, None => { return false; },
+        }
+        let child = vec_get_copy(&b.data.types, field.type_id);
+        if field.embedded {
+            if child.kind == 2 { return fail(b, 10, field.name.start); }
+            if child.kind != 1 { return fail(b, 4, field.name.start); }
+        }
+        if d.kind == 1 && field.visibility != 0 { return fail(b, 4, field.name.start); }
+        if d.kind == 1 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
+        copyable = copyable && child.copyable; discardable = discardable && child.discardable;
+        vec_set_copy(&mut b.data.fields, at, field); j = j + 1;
+    }
+    if d.kind == 1 {
+        let mut candidate = 7usize;
+        while candidate < vec_len(&b.data.types) {
+            let previous = vec_get_copy(&b.data.types, candidate);
+            if previous.kind == 1 && same_shape(&*b, p, previous.fields, d.fields) {
+                vec_set_copy(&mut b.data.declarations, index, candidate); return true;
+            }
+            candidate = candidate + 1;
+        }
+    }
+    let start = vec_len(&b.data.projections); j = 0;
+    while j < d.fields.count {
+        let at = d.fields.start + j; let field = vec_get_copy(&b.data.fields, at);
+        if !add_projection(&mut *b, p, start, field.name, at, blank(), field.name.start) { return false; }
+        j = j + 1;
+    }
+    j = 0;
+    while j < d.fields.count {
+        let at = d.fields.start + j; let field = vec_get_copy(&b.data.fields, at);
+        if field.embedded {
+            let child = vec_get_copy(&b.data.types, field.type_id); let mut k = 0usize;
+            while k < child.projections.count {
+                let item = vec_get_copy(&b.data.projections, child.projections.start + k);
+                if !add_projection(&mut *b, p, start, item.name, at, item.path, field.name.start) { return false; }
+                k = k + 1;
+            }
+        }
+        j = j + 1;
+    }
+    let id = vec_len(&b.data.types);
+    if !push(&mut b.data.types, Type {
+        kind: d.kind, declaration: index, base: id, fields: d.fields,
+        projections: parser::Range { start: start, count: vec_len(&b.data.projections) - start },
+        capabilities: blank(), copyable: copyable, discardable: discardable,
+        opaque: d.kind == 2 && d.fields.count == 0
+    }) { return fail(b, 7, d.name.start); }
+    vec_set_copy(&mut b.data.declarations, index, id); return true;
+}
+
+fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
+    let mut b = Builder { data: Data {
+        types: vec_new::<Type>(), fields: vec_new::<Field>(), declarations: vec_new::<usize>(),
+        uses: vec_new::<usize>(), capabilities: vec_new::<usize>(),
+        projections: vec_new::<Projection>(), paths: vec_new::<usize>()
+    }, pending: vec_new::<usize>(), heads: vec_new::<usize>(), edges: vec_new::<Edge>(), queue: vec_new::<usize>(),
+       error: Failure { code: 0, at: 0 } };
+    if !prepare(&mut b, p) { return result::err::<Data, Failure>(b.error); }
+    let mut cursor = 0usize;
+    while cursor < vec_len(&b.queue) {
+        let index = vec_get_copy(&b.queue, cursor);
+        if !declaration(&mut b, p, index) { return result::err::<Data, Failure>(b.error); }
+        let mut edge = vec_get_copy(&b.heads, index);
+        while edge != 0 {
+            let item = vec_get_copy(&b.edges, edge - 1);
+            let pending = vec_get_copy(&b.pending, item.parent) - 1;
+            vec_set_copy(&mut b.pending, item.parent, pending);
+            if pending == 0 && !push(&mut b.queue, item.parent) { return result::err::<Data, Failure>(Failure {
+                code: 7, at: bound::declaration(p, item.parent).name.start
+            }); }
+            edge = item.next;
+        }
+        cursor = cursor + 1;
+    }
+    if cursor != bound::declaration_count(p) {
+        let mut i = 0usize;
+        while i < bound::declaration_count(p) {
+            if vec_get_copy(&b.pending, i) != 0 { return result::err::<Data, Failure>(Failure {
+                code: 3, at: bound::declaration(p, i).name.start
+            }); }
+            i = i + 1;
+        }
+    }
+    let mut i = 0usize;
+    while i < bound::type_use_count(p) {
+        match resolve_use(&mut b, p, i) {
+            Some(id) => { if !push(&mut b.data.uses, id) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } },
+            None => { return result::err::<Data, Failure>(b.error); },
+        }
+        i = i + 1;
+    }
+    return result::ok::<Data, Failure>(b.data);
+}
+
+pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> {
+    match build(&p) {
+        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: 4, code: e.code, position: bound::position(&p, e.at) }); },
+        Ok(data) => { return result::ok::<Types, Diagnostic>(Types { bound: p, data: data }); },
+    }
+}
+pub fn analyze(source: text::Source) -> result::Result<Types, Diagnostic> {
+    match bound::analyze(source) {
+        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { return resolve(p); },
+    }
+}
+pub fn type_count(p: &Types) -> usize { return vec_len(&p.data.types); }
+pub fn type_info(p: &Types, i: usize) -> Type { return vec_get_copy(&p.data.types, i); }
+pub fn declaration_count(p: &Types) -> usize { return vec_len(&p.data.declarations); }
+pub fn declaration_type(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.declarations, i); }
+pub fn declaration_syntax(p: &Types, i: usize) -> parser::Aggregate { return bound::declaration(&p.bound, i); }
+pub fn field_count(p: &Types) -> usize { return vec_len(&p.data.fields); }
+pub fn field(p: &Types, i: usize) -> Field { return vec_get_copy(&p.data.fields, i); }
+pub fn use_count(p: &Types) -> usize { return vec_len(&p.data.uses); }
+pub fn use_type(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.uses, i); }
+pub fn capability_count(p: &Types) -> usize { return vec_len(&p.data.capabilities); }
+pub fn capability(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.capabilities, i); }
+pub fn projection_count(p: &Types) -> usize { return vec_len(&p.data.projections); }
+pub fn projection(p: &Types, i: usize) -> Projection { return vec_get_copy(&p.data.projections, i); }
+pub fn path_count(p: &Types) -> usize { return vec_len(&p.data.paths); }
+pub fn path_step(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.paths, i); }
+pub fn source_byte(p: &Types, i: usize) -> u8 { return bound::source_byte(&p.bound, i); }
+// Public ownership clauses remain attached to the same syntax/source owner.
+pub fn ownership_count(p: &Types) -> usize { return bound::ownership_count(&p.bound); }
+pub fn ownership(p: &Types, i: usize) -> parser::Ownership { return bound::ownership(&p.bound, i); }
+pub fn ownership_clause(p: &Types, i: usize) -> parser::OwnershipClause { return bound::ownership_clause(&p.bound, i); }
+pub fn ownership_path(p: &Types, i: usize) -> parser::OwnershipPath { return bound::ownership_path(&p.bound, i); }
+pub fn ownership_step(p: &Types, i: usize) -> lex::Token { return bound::ownership_step(&p.bound, i); }
+pub fn ownership_capability(p: &Types, i: usize) -> parser::Capability { return bound::ownership_capability(&p.bound, i); }
+pub fn concept_count(p: &Types) -> usize { return bound::concept_count(&p.bound); }
+pub fn concept_name(p: &Types, i: usize) -> lex::Token { return bound::concept_name(&p.bound, i); }
+pub fn parameter_modifiers(p: &Types, i: usize) -> parser::Range { return bound::type_use(&p.bound, bound::parameter(&p.bound, i).type_use).capabilities; }
+pub fn signature_capability(p: &Types, i: usize) -> signature::Capability { return bound::capability(&p.bound, i); }
+
+// Read-only typing views. Source capabilities/consume flags remain in Bound;
+// these signatures describe complete ordinary input/output types only.
+pub fn function_count(p: &Types) -> usize { return bound::function_count(&p.bound); }
+pub fn function(p: &Types, i: usize) -> common::Signature {
+    let f = bound::function(&p.bound, i); let mut result_type = 0usize;
+    match f.result_use { Some(use) => { result_type = use_type(p, use); }, None => {}, }
+    return common::Signature { name: f.name, parameters: f.parameters, result_type: result_type, body: f.body };
+}
+pub fn external(p: &Types, i: usize) -> bool { return bound::function(&p.bound, i).external; }
+pub fn parameter_count(p: &Types) -> usize { return bound::parameter_count(&p.bound); }
+pub fn parameter(p: &Types, i: usize) -> common::Parameter {
+    let value = bound::parameter(&p.bound, i);
+    return common::Parameter { name: value.name, type_id: use_type(p, value.type_use) };
+}
+pub fn binding_count(p: &Types) -> usize { return bound::binding_count(&p.bound); }
+pub fn binding(p: &Types, i: usize) -> common::Binding { return bound::binding(&p.bound, i); }
+pub fn expression_count(p: &Types) -> usize { return bound::expression_count(&p.bound); }
+pub fn expression_at(p: &Types, i: usize) -> parser::Expression { return bound::expression_at(&p.bound, i); }
+pub fn block_count(p: &Types) -> usize { return bound::block_count(&p.bound); }
+pub fn block(p: &Types, i: usize) -> parser::Range { return bound::block(&p.bound, i); }
+pub fn link(p: &Types, i: usize) -> usize { return bound::link(&p.bound, i); }
+pub fn statement_count(p: &Types) -> usize { return bound::statement_count(&p.bound); }
+pub fn statement(p: &Types, i: usize) -> parser::Statement { return bound::statement(&p.bound, i); }
+pub fn target_count(p: &Types) -> usize { return bound::target_count(&p.bound); }
+pub fn target(p: &Types, i: usize) -> common::Target { return bound::target(&p.bound, i); }
+pub fn position(p: &Types, i: usize) -> text::Position { return bound::position(&p.bound, i); }
+pub fn constructor_count(p: &Types) -> usize { return bound::constructor_count(&p.bound); }
+pub fn constructor(p: &Types, i: usize) -> common::Constructor {
+    let value = bound::constructor(&p.bound, i);
+    return common::Constructor { expression: value.expression, type_id: declaration_type(p, value.declaration), initializers: value.initializers };
+}
+pub fn initializer_count(p: &Types) -> usize { return bound::initializer_count(&p.bound); }
+pub fn canonical_field(p: &Types, i: usize) -> usize {
+    let _ = field(p, i); let mut d = 0usize;
+    while d < declaration_count(p) {
+        let syntax = declaration_syntax(p, d);
+        if i >= syntax.fields.start && i - syntax.fields.start < syntax.fields.count {
+            let canonical = type_info(p, declaration_type(p, d));
+            return canonical.fields.start + (i - syntax.fields.start);
+        }
+        d = d + 1;
+    }
+    // No well-formed owning AST has an orphan field.
+    return field_count(p);
+}
+pub fn initializer(p: &Types, i: usize) -> common::Initializer {
+    let value = bound::initializer(&p.bound, i);
+    return common::Initializer { syntax: value.syntax, field: canonical_field(p, value.field), value: value.value };
+}
+pub fn initializer_syntax(p: &Types, i: usize) -> parser::Initializer { return bound::initializer_syntax(&p.bound, i); }
+pub fn statement_discards(p: &Types, i: usize) -> bool {
+    let s = statement(p, i);
+    if s.kind != 4 && s.kind != 5 { return false; }
+    match s.name { Some(t) => { return t.end - t.start == 1 && source_byte(p, t.start) == 95; }, None => { return false; }, }
+}
+pub fn statement_type(p: &Types, i: usize) -> Option<usize> {
+    match statement(p, i).type_name {
+        Some(t) => {
+            let mut use = 0usize;
+            while use < use_count(p) {
+                if bound::type_use(&p.bound, use).name.start == t.start { return Some(use_type(p, use)); }
+                use = use + 1;
+            }
+        }, None => {},
+    }
+    return None;
+}
