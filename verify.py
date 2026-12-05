@@ -65,6 +65,9 @@ class Recorder:
 
     def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
             separate_stderr=False):
+        allowed = (expected,) if type(expected) is int else expected
+        if not isinstance(allowed, tuple) or not allowed or any(type(code) is not int for code in allowed):
+            raise ValueError("expected must be an exit code or a nonempty tuple of exit codes")
         command = [str(arg) for arg in command]
         log = self.directory / f"command-{len(self.commands):03d}.log"
         record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
@@ -94,7 +97,7 @@ class Recorder:
             stderr_log.write_bytes(result.stderr)
         record["exit"] = result.returncode
         output = result.stdout.decode("utf-8", errors="replace")
-        if result.returncode != expected:
+        if result.returncode not in allowed:
             combined = output + (result.stderr.decode("utf-8", errors="replace") if separate_stderr else "")
             markers = re.findall(r"verification\[([a-z_]+)\]", combined)
             category = markers[-1] if markers else kind
@@ -409,6 +412,13 @@ GATES = (
         name="f0-c11", run=_run_cappu_c11,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Actual Cappu C11 generation, C compilation and standalone execution against fixed scalar cases",
+    ),
+    _f0_gate(
+        "f0-diff",
+        "tools.f0_diff",
+        "f0_diff",
+        lanes=("a", "c"),
+        description="Stage 0 vs native F0 B02 differential verdict check",
     ),
     _command_gate(
         "coq-projection",
