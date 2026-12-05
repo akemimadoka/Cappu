@@ -464,3 +464,21 @@ pub fn anchor(p:&Checked,i:usize) -> storage::Boundary{return moves::anchor(&p.m
 pub fn state_at(p:&Checked,i:usize) -> u8{return moves::state_at(&p.moved,i);}
 pub fn source_byte(p:&Checked,i:usize) -> u8{return moves::source_byte(&p.moved,i);}
 pub fn position(p:&Checked,at:usize) -> text::Position{return moves::position(&p.moved,at);}
+// Read-only consumer views; no conversion from Prepared / Moves to Checked.
+pub fn external(p:&Checked,i:usize) -> bool{return moves::external(&p.moved,i);}
+pub fn field_count(p:&Checked) -> usize{return moves::field_count(&p.moved);}
+pub fn local_count(p:&Checked) -> usize{return moves::local_count(&p.moved);}
+pub fn local(p:&Checked,i:usize) -> typed::Local{return moves::local(&p.moved,i);}
+pub fn scope_count(p:&Checked) -> usize{return moves::scope_count(&p.moved);}
+pub fn statement_count(p:&Checked) -> usize{return moves::statement_count(&p.moved);}
+pub fn constructor_count(p:&Checked) -> usize{return moves::constructor_count(&p.moved);}
+pub fn initializer_count(p:&Checked) -> usize{return moves::initializer_count(&p.moved);}
+pub fn member_count(p:&Checked) -> usize{return moves::member_count(&p.moved);}
+pub fn leaf_count(p:&Checked) -> usize{return moves::leaf_count(&p.moved);}
+pub fn contract_path_count(p:&Checked) -> usize{return moves::contract_path_count(&p.moved);}
+pub fn discharged_count(p:&Checked) -> usize{return moves::discharged_count(&p.moved);}
+pub fn place_count(p:&Checked) -> usize{return moves::place_count(&p.moved);}
+pub fn place_depth(p:&Checked,i:usize) -> usize{return moves::place_depth(&p.moved,i);}
+pub fn place_step(p:&Checked,i:usize,step:usize) -> Option<usize>{return moves::place_step(&p.moved,i,step);}
+pub fn same_place(p:&Checked,a:usize,b:usize) -> bool{return moves::same_place(&p.moved,a,b);}
+pub fn state_count(p:&Checked) -> usize{return moves::state_count(&p.moved);}

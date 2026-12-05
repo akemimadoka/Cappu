@@ -305,6 +305,8 @@ Option / union 的活跃成员选择及清理属于 A4c；一般借用、多文�
 
 Checked 提供 Root / Slot / 真实路径、Origin、Primitive、Call 的可达性和成功 Exit 表，以及保留的签名契约、类型 / 节点 / 构造字段、源码位置、作用域 / 语句 / link 和 Moves 的 Cell / Boundary 状态查询。清理端从 function.body → scope_statements → link → statement 取得控制流，再以原 Boundary / Cell 身份读取状态；它不应重解析源码来猜移动或核销。表中的 Origin 不作为运行期票据编号，Call.primitive 指向本 owner 已核验的 Primitive。
 
+清理端的详细只读入口、三种路径 arena 的区别、边界状态 / 操作及最小查询消费者见 [Checked 消费接口](resource-checked-interface.md)。Place 的真实路径使用 `place_depth/place_step/same_place`，不能误用资源叶的 `path_at`。原能力流专项同时运行这个独立 Cappu 消费者，保持静态检查与清理执行的证明边界。
+
 phase 9 的 code：1 为资源位置未完整初始化，2 为未转交 / 核销的残余义务，3 为核销超出公开输入许可，4 为返回原身份不符，5 为宿主绑定不符，6 为刚性身份合流不符，7 为分配失败，9 为内部一致性，10 为实现限额。核销错误指向调用表达式原起点，其他上游类型 / 移动诊断保留原 phase / code。Slot × Origin 布尔矩阵最多 1,048,576 单元；分支快照另限制累计状态单元，均明确报告 code 10，不静默截断。
 
 [C1200–C1239](../../compiler/fixtures/resource-cleanup/checked-flow.json) 固定 20 接受 / 20 拒绝及 22 个消费查询，覆盖逐能力保持 / 核销、换票 / 叶交换、字段提升、回填与覆盖、分支 / 短路 / 回边、未调用定义、显式宿主配置，以及 70 个反序声明 concept。另有矩阵超限、fresh 循环持有值、刚性循环转发、新票分支替换、双实参公开路由和条件残留六个探针。专项在 VM 与复制后空 PATH 的实际 C11 查询程序中核对，逐标量变异、实际协议变异和 5 组真实 owner check/build 拒绝另行检查。
