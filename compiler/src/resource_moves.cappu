@@ -1,5 +1,8 @@
 import root::resource_contracts as input;
 import root::resource_storage as storage;
+import root::resource_model as model;
+import root::resource_typed as typed;
+import root::bind as common;
 import root::parser as parser;
 import root::source as text;
 import std::result as result;
@@ -210,7 +213,7 @@ fn branch(c:&mut Context,p:&input::Contracts,index:usize,yes:bool) -> bool {
     let s=input::statement(p,index);let mut block=s.else_block;if yes {block=s.then_block;}
     match block {Some(id)=>{return work(c,10,id,0,0,0);},None=>{return true;},}
 }
-fn statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
+fn check_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
     if !c.falls {return true;}let s=input::statement(p,index);
     if s.kind==3 {match s.item {Some(block)=>{return work(c,10,block,0,0,0);},None=>{return fail(c,9,s.byte_offset);},}}
     if s.kind==7 {return work(c,4,index,0,0,0)&&condition(c,p,index);}
@@ -229,7 +232,7 @@ fn complete_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
     if !emit(c,p,1,index){return false;}temporaries(c,p);return true;
 }
 fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
-    if t.kind==1 {return statement(c,p,t.index);}
+    if t.kind==1 {return check_statement(c,p,t.index);}
     if t.kind==2 {return expression(c,p,t.index,t.mode);}
     if t.kind==14 {return complete_value(c,p,t.index,t.mode);}
     if t.kind==15 {return complete_statement(c,p,t.index);}
@@ -306,3 +309,28 @@ pub fn boundary(p:&Moves,i:usize) -> Boundary {return vec_get_copy(&p.data.bound
 pub fn anchor(p:&Moves,i:usize) -> storage::Boundary {return input::boundary(&p.contracts,i);}
 pub fn state_count(p:&Moves) -> usize {return vec_len(&p.data.states);}
 pub fn state_at(p:&Moves,i:usize) -> u8 {return vec_get_copy(&p.data.states,i);}
+// Read-only frontend data for the later capability-checked consumer owner.
+pub fn function_count(p:&Moves) -> usize{return input::function_count(&p.contracts);}
+pub fn signature(p:&Moves,i:usize) -> common::Signature{return input::signature(&p.contracts,i);}
+pub fn contract(p:&Moves,i:usize) -> input::Function{return input::function(&p.contracts,i);}
+pub fn leaf(p:&Moves,i:usize) -> input::Leaf{return input::leaf(&p.contracts,i);}
+pub fn contract_path(p:&Moves,i:usize) -> usize{return input::path_step(&p.contracts,i);}
+pub fn consumed(p:&Moves,i:usize) -> input::Capability{return input::consumed(&p.contracts,i);}
+pub fn type_count(p:&Moves) -> usize{return input::type_count(&p.contracts);}
+pub fn type_info(p:&Moves,i:usize) -> model::Type{return input::type_info(&p.contracts,i);}
+pub fn field(p:&Moves,i:usize) -> model::Field{return input::field(&p.contracts,i);}
+pub fn capability(p:&Moves,i:usize) -> usize{return input::capability(&p.contracts,i);}
+pub fn value_count(p:&Moves) -> usize{return input::value_count(&p.contracts);}
+pub fn value(p:&Moves,i:usize) -> storage::Value{return input::value(&p.contracts,i);}
+pub fn node(p:&Moves,i:usize) -> typed::Node{return input::node(&p.contracts,i);}
+pub fn parameter_count(p:&Moves) -> usize{return input::parameter_count(&p.contracts);}
+pub fn parameter(p:&Moves,i:usize) -> common::Parameter{return input::parameter(&p.contracts,i);}
+pub fn constructor(p:&Moves,i:usize) -> common::Constructor{return input::constructor(&p.contracts,i);}
+pub fn initializer(p:&Moves,i:usize) -> common::Initializer{return input::initializer(&p.contracts,i);}
+pub fn scope(p:&Moves,i:usize) -> storage::Scope{return input::scope(&p.contracts,i);}
+pub fn scope_statements(p:&Moves,i:usize) -> parser::Range{return input::scope_statements(&p.contracts,i);}
+pub fn link(p:&Moves,i:usize) -> usize{return input::link(&p.contracts,i);}
+pub fn statement(p:&Moves,i:usize) -> parser::Statement{return input::statement(&p.contracts,i);}
+pub fn member(p:&Moves,i:usize) -> usize{return input::member(&p.contracts,i);}
+pub fn source_byte(p:&Moves,i:usize) -> u8{return input::source_byte(&p.contracts,i);}
+pub fn position(p:&Moves,at:usize) -> text::Position{return input::position(&p.contracts,at);}
