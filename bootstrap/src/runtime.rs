@@ -2210,7 +2210,7 @@ impl<'a> Vm<'a> {
                         indirect,
                         base_spans,
                         union_member,
-                        ..
+                        value: stored,
                     } = &stmt.kind
                     else {
                         unreachable!()
@@ -2253,6 +2253,32 @@ impl<'a> Vm<'a> {
                             },
                         );
                         self.discard(old, stmt.span)?;
+                        continue;
+                    }
+                    let checked = stored.checked_ty.as_ref().expect("checked store value");
+                    if !checked.copyable() {
+                        // Ordinary non-Copy field assignment (§2.3.1): the
+                        // field may have been moved out; a present old value
+                        // is cleaned up with its destructors.
+                        let (field, parent) = path.split_last().unwrap();
+                        selected_path.extend(parent.iter().copied().map(Step::Field));
+                        let parent = self
+                            .reference_mut(&mut frames, owner, slot, &selected_path, false)
+                            .and_then(|parent| parent.member_slot(*field))
+                            .ok_or_else(|| {
+                                Diagnostic::runtime(
+                                    "E4003",
+                                    stmt.span,
+                                    "write through an invalid reference",
+                                )
+                            })?;
+                        if let Some(old) = parent.replace(value) {
+                            tasks.push(Task::DropValue {
+                                value: old,
+                                ty: checked.widened(),
+                                span: stmt.span,
+                            });
+                        }
                         continue;
                     }
                     selected_path.extend(path.iter().copied().map(Step::Field));

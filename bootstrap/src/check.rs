@@ -615,6 +615,100 @@ impl Checker<'_> {
         }
         ty.clone()
     }
+    /// Ordinary assignment to a non-Copy field (§2.3.1): evaluate the new
+    /// value, then drop the old one if it is still initialized and store the
+    /// new value in the fixed location. A moved-out field is simply refilled;
+    /// a live old value that cannot be dropped is rejected (E3002).
+    fn store_owned(
+        &mut self,
+        local: usize,
+        path: &[usize],
+        indirect: bool,
+        value: &mut Expr,
+        storage: &Ty,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        if !storage.droppable()
+            && !storage.has_linear()
+            && !crate::destruction::needs_cleanup(storage)
+        {
+            return Err(Diagnostic::unsupported(
+                span,
+                "non-Copy replacement requires owned storage summaries",
+            ));
+        }
+        let (field, parent) = path.split_last().expect("field store path");
+        if self.path_crosses_union(local, parent, indirect) {
+            return Err(Diagnostic::unsupported(
+                span,
+                "non-Copy stores below a union member are not implemented",
+            ));
+        }
+        self.store_parent(local, parent, indirect, span)?;
+        self.writable(local, indirect, span)?;
+        let mut replacement = self.expr(value, Some(storage))?;
+        // The right-hand side can move an ancestor; it must still exist.
+        self.store_parent(local, parent, indirect, span)?;
+        self.access(local, path, indirect, true, span)?;
+        if self.types_only {
+            return Ok(());
+        }
+        replacement.forget_copy_facts();
+        if indirect {
+            // Storage behind a borrow is never partially moved.
+            let reference = self.canonical(local, path, true);
+            let tracked = !reference.indirect || self.env.storage.contains_key(&reference.local);
+            let old = if tracked {
+                self.stored_unchecked(&reference, span)?
+            } else {
+                ValueInfo::new(storage.clone())
+            };
+            self.drop_value(&old, span, "old field value")?;
+            if tracked {
+                self.write_stored(&reference, replacement);
+            }
+            return Ok(());
+        }
+        let parent_steps: Path = parent.iter().copied().map(Step::Field).collect();
+        let root = self.env.slots[&local].as_ref().expect("checked owner");
+        if let Some(old) = self.project(root, &parent_steps, span)?.member(*field) {
+            self.drop_value(&old, span, "old field value")?;
+        }
+        let root = self.env.slots.get_mut(&local).unwrap().as_mut().unwrap();
+        root.fill(path, replacement);
+        Ok(())
+    }
+
+    /// Every ancestor of a stored field must be present; the field itself
+    /// may have been moved out.
+    fn store_parent(
+        &self,
+        local: usize,
+        parent: &[usize],
+        indirect: bool,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        if indirect {
+            return self.selected(local, parent, true, span).map(|_| ());
+        }
+        let root = self
+            .env
+            .slots
+            .get(&local)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| Diagnostic::error("E3001", span, "assignment into a moved value"))?;
+        let steps: Path = parent.iter().copied().map(Step::Field).collect();
+        self.project(root, &steps, span).map(|_| ())
+    }
+
+    fn path_crosses_union(&self, local: usize, parent: &[usize], indirect: bool) -> bool {
+        (0..=parent.len()).any(|end| {
+            matches!(
+                self.storage_type(local, &parent[..end], indirect),
+                Ty::Record(record) if record.is_union
+            )
+        })
+    }
     fn selected(
         &self,
         local: usize,
@@ -2188,6 +2282,15 @@ impl Checker<'_> {
                         }
                     }
                     return Ok(true);
+                }
+                // Whole replacement through a reference (`*p = v`) stays an
+                // explicit boundary; only field paths take the owned store.
+                if !path.is_empty() && self.env.slots.get(local).is_some_and(Option::is_some) {
+                    let storage = self.storage_type(*local, path, *indirect);
+                    if !storage.copyable() {
+                        self.store_owned(*local, path, *indirect, value, &storage, stmt.span)?;
+                        return Ok(true);
+                    }
                 }
                 self.selected(*local, path, *indirect, stmt.span)?;
                 self.writable(*local, *indirect, stmt.span)?;
