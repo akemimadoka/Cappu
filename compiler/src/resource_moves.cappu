@@ -334,3 +334,20 @@ pub fn statement(p:&Moves,i:usize) -> parser::Statement{return input::statement(
 pub fn member(p:&Moves,i:usize) -> usize{return input::member(&p.contracts,i);}
 pub fn source_byte(p:&Moves,i:usize) -> u8{return input::source_byte(&p.contracts,i);}
 pub fn position(p:&Moves,at:usize) -> text::Position{return input::position(&p.contracts,at);}
+// Keep all views in this owner. Place paths are typed projection paths, not
+// contract-leaf paths; use the flattened real-field accessor for storage.
+pub fn external(p:&Moves,i:usize) -> bool{return input::external(&p.contracts,i);}
+pub fn field_count(p:&Moves) -> usize{return input::field_count(&p.contracts);}
+pub fn local_count(p:&Moves) -> usize{return input::local_count(&p.contracts);}
+pub fn local(p:&Moves,i:usize) -> typed::Local{return input::local(&p.contracts,i);}
+pub fn scope_count(p:&Moves) -> usize{return input::scope_count(&p.contracts);}
+pub fn statement_count(p:&Moves) -> usize{return input::statement_count(&p.contracts);}
+pub fn constructor_count(p:&Moves) -> usize{return input::constructor_count(&p.contracts);}
+pub fn initializer_count(p:&Moves) -> usize{return input::initializer_count(&p.contracts);}
+pub fn member_count(p:&Moves) -> usize{return input::member_count(&p.contracts);}
+pub fn leaf_count(p:&Moves) -> usize{return input::leaf_count(&p.contracts);}
+pub fn contract_path_count(p:&Moves) -> usize{return input::path_count(&p.contracts);}
+pub fn discharged_count(p:&Moves) -> usize{return input::consumed_count(&p.contracts);}
+pub fn place_depth(p:&Moves,i:usize) -> usize{return input::place_depth(&p.contracts,i);}
+pub fn place_step(p:&Moves,i:usize,step:usize) -> Option<usize>{return input::place_step(&p.contracts,i,step);}
+pub fn same_place(p:&Moves,a:usize,b:usize) -> bool{return input::same_place(&p.contracts,a,b);}
