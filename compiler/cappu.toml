@@ -8,6 +8,9 @@ lexer = "src/lexer.cappu"
 parser = "src/parser.cappu"
 bind = "src/bind.cappu"
 typed = "src/typed.cappu"
+c11 = "src/c11.cappu"
+c11_writer = "src/c11_writer.cappu"
+c11_text = "src/c11_text.cappu"
 
 [dependencies]
 std = "../stdlib/cappu.toml"
