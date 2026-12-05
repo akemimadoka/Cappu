@@ -9,14 +9,15 @@ from compiler import verify_variant_flow as union
 
 
 class VariantFlowTests(unittest.TestCase):
-    def test_matrix_preserves_reference_boundary_difference(self):
+    def test_fresh_return_closes_only_the_recorded_output_boundary(self):
         rows = union.fixtures()
         self.assertEqual(len(rows), 33)
         fresh_return = rows[29]
         self.assertEqual(fresh_return['seed_exit'], 0)
-        self.assertEqual(fresh_return['expected']['error']['phase'], 7)
-        self.assertEqual(fresh_return['expected']['error']['code'], 10)
-        self.assertIn('deferred', fresh_return['reference_scope'])
+        self.assertEqual(fresh_return['expected'], {'queries': []})
+        for index in (28, 30):
+            self.assertEqual(rows[index]['expected']['error']['phase'], 7)
+            self.assertEqual(rows[index]['expected']['error']['code'], 10)
 
     def test_old_payload_obligations_are_not_silently_dropped(self):
         for index in (6, 7, 10, 11, 14, 23, 25):

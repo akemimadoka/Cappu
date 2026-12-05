@@ -183,6 +183,9 @@ def accept(recorder,compiler,cc,result):
     from compiler import verify_variant_flow
     result['variant_flow'] = {}
     verify_variant_flow.accept(recorder,compiler,cc,result['variant_flow'])
+    from compiler import verify_variant_outputs
+    result['variant_outputs'] = {}
+    verify_variant_outputs.accept(recorder,compiler,cc,result['variant_outputs'])
     result.update(status='passed',body_ownership_verified=True,capability_flow_verified=True,initialization_and_moves_verified=True,single_file_host_bindings_verified=True)
 
 def main(argv=None):
