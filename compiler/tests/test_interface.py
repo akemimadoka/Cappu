@@ -80,7 +80,7 @@ class InterfaceVerifierTests(unittest.TestCase):
                     verify_interface.fixtures()
 
     def test_observation_protocol_rejects_corrupt_envelopes_and_category_mismatch(self):
-        err_case = next(c for c in verify_interface.fixtures() if c["id"] == "C1062")
+        err_case = next(c for c in verify_interface.fixtures() if c["id"] == "C1312")
         good_out = _err_outcome(2, 2, reason=1, line=1, column=1)
         good_json = _err_bytes("unsupported_feature", "E0002", reason=1, line=1, column=1)
         verify_interface.check_case_output(err_case, good_out, good_json)
