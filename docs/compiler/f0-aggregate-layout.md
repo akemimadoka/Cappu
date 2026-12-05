@@ -281,7 +281,7 @@ python compiler/verify_ir.py --cappu build/stage0/release/cappu.exe
 
 [实际用户程序验收](../../compiler/verify_aggregate_c11.py)包含原 44 项聚合 IR 场景、已有标量与控制流的执行场景，以及先固定预期的 [C563–C570](../../compiler/fixtures/aggregate-layout/c11.json)。每项同时运行 Cappu VM 与 Stage 0 构建的独立生成器，要求生成的 C 字节相同；成功项再由真实 C11 编译器以 O2 编译，在空 PATH 下运行并与独立固定的返回 / Trap 预期及 Stage 0 对照。静态拒绝须保持精确阶段、code、源码位置且不创建输出。另检验入口、UTF-8、I/O、fuel 与 owner 边界。
 
-C561 的普通非 Copy 字段替换是明确的种子范围差异：F0 必须正常返回 2；Stage 0 仍以 E0002 与 owned storage summaries 消息拒绝。该项保留实际 F0 本机执行和手工预期，不把种子不支持当成 F0 失败，也不把它记为双端执行相同。非字面量负号只接受 i32；u32 / usize 参数即使运行时传入零也须静态拒绝，不新增无符号运行时取负规则。
+C561 的普通非 Copy 字段替换固定期望为正常返回 2。B9 合入后，Stage 0 已支持此项，验收按普通执行场景对照 F0 VM / 本机生成器和 Stage 0；原源码与期望不变。下文早期报告中的 E0002 范围差异保留其原基线，当前验收使用实际返回值对照。非字面量负号只接受 i32；u32 / usize 参数即使运行时传入零也须静态拒绝，不新增无符号运行时取负规则。
 
 ```powershell
 python compiler/verify_aggregate_c11.py --cappu build/stage0/release/cappu.exe
@@ -314,3 +314,17 @@ python compiler/verify_aggregate_c11.py --cappu build/stage0/release/cappu.exe
 本轮聚合门槛的 158 项 / 13 控制均通过，141 个用户程序实际以 O2 编译并执行。C571 的原样源码 SHA-256 仍为 `f8226d5767348a9d1949ccc5ec3347edda3fe6987ab474dad2d02e2911b1fe4e`，生成 C 为 `431bb5af2d897f34fb42653107929d30501730682e5f7dde5c9e7fda350dba6d`；实际独立二进制退出 0、返回 7，其对应源码 / C / 二进制路径哈希亦已复核。先前 Windows 的 96 字节栈用量观测仍仅证明该具体 O2 构建，不能据此推导任意程序的栈上界。
 
 完整通过仅属于 `400109b` 快照；本次文档记录不更改生产或验收源码。PR #36 保持 draft，依赖链与最新 main 的重基、合入时当前提交的核心 / Full 仍须完成。A4b / A4c、完整 F0、自托管及 C11 翻译保持性不由该报告完成。
+
+### A3 / B9 整合验收（2026-12-05）
+
+将 18 个 A4a 提交从旧 A3 `8193b3d` 重基到当前 A3 `43436fea96459967c8af58906e46d99a1751fb6d`（包含 main `7af3dc4` / B9），重基实现头为 `d114ddc9384b3145b8261e59b9c4cd822a50e649`。冲突仅为 workplan 的旧状态；保留现行三车道分工。重基后的 `compiler/` 与原 `51846b8` 完全相同，18 对提交的 compiler 补丁逐字节一致。
+
+B9 已接通普通非 Copy 字段回填。先对 C561 的原样源码执行 Stage 0 check、VM、GCC 原生构建及空 PATH 运行，均正常返回 2；随后移除聚合 C11 验收器中专门要求该项报 E0002 的旧范围特例。该项源码 SHA-256 仍为 `2183e8e1e5abe6e58ffa919d93b8068753c3b881112723413337756c231ee229`，固定期望未改，正式专项现在对它执行与其他成功场景相同的 Stage 0 运行对照。
+
+首次核心报告 `a4a-a3-43436-core` 保留为失败：旧 A4a 控制要求纯文档也触发聚合原生门槛，与 main 已采纳的文档范围 unaffected 策略冲突。修正该控制，明确编译器 / 清单 / verifier 改动触发、纯文档不触发，并保留 Full 缺失聚合门槛时必须拒绝的负控制；未改生产注册表或跳过策略。
+
+`a4a-a3-43436-core-fixed` 六项核心通过，432 输入 / 10 命令，报告 SHA-256 `6e87abacba79fb55b4fdbbfbc2dfaf5da4b6d5e59c69cfc35b28a257b4752783`。`a4a-a3-43436-native` 的 release / f0-aggregate-c11 通过，158 场景、13 控制，141 个生成用户程序实际以 O2 编译后空 PATH 执行；432 输入 / 787 命令，SHA `84ad8d3e24b8f4fb11f8e752a5bf5d0db37d0076e495366bff96be69ac8b0ad5`。全部输入与日志 / 预期退出码，以及 583 项原源码 / 双端生成 C / 二进制哈希已核对。报告对应重基头加已记录的验收 / 文档工作区快照，之后仅补本段。
+
+C571 原样源码 SHA `f8226d5767348a9d1949ccc5ec3347edda3fe6987ab474dad2d02e2911b1fe4e`、生成 C SHA `431bb5af2d897f34fb42653107929d30501730682e5f7dde5c9e7fda350dba6d` 与修复验收一致；本轮实际独立程序 exit 0 / value 7。该结果保留先前栈用量观测的具体平台范围，不推导通用栈上界。
+
+本轮为 core / scoped，`complete_acceptance=false`。PR #36 仍依赖 #33；C 车道增量复审，以及 #33 合入后的最新 main 重基、最终当前头核心 / Full 另行完成，不复用 `400109b` 的旧 Full 作为当前合入许可。

@@ -76,14 +76,8 @@ def accept(recorder, compiler, cc, result):
             options = ['--fuel','20'] if case['expected']['status'] == 'resource' else []
             reference.check(case, recorder.run([standalone,*options], expected=exit_code, cwd=isolated,
                 env={**os.environ, 'PATH': ''}, kind='generated_execution_failure'))
-            if case['id'] == 'C561':
-                seed = recorder.run([compiler, 'run', source], expected=2, kind='reference_scope_mismatch')
-                reference.check({**case,'expected':{'status':'rejected','code':'E0002'}},seed)
-                verify_ir.require('error[E0002]' in seed and 'non-Copy replacement requires owned storage summaries' in seed, 'changed seed replacement boundary')
-                row['seed_scope'] = 'unsupported-owned-storage-summaries'
-            else:
-                reference.check(case, recorder.run([compiler, 'run', source,*options], expected=exit_code,
-                    kind='reference_execution_failure'))
+            reference.check(case, recorder.run([compiler, 'run', source,*options], expected=exit_code,
+                kind='reference_execution_failure'))
             row.update(c_sha256=digest(targets[1]), binary_sha256=digest(standalone))
             if successful is None and case['expected']['status'] == 'returned': successful = standalone
         else:
