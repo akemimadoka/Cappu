@@ -359,6 +359,29 @@ def materialize_case(base_dir, case):
     return base_dir / case["manifest"]
 
 
+def _check_error_payload(label, val, payload, exp_code):
+    if tuple(payload.keys()) != ERR_PAYLOAD_KEYS:
+        raise LexerFailure("outcome_mismatch", f"{label}: unexpected error payload keys {list(payload.keys())}")
+    if (
+        val["ok"]
+        or val["packages"] != 0
+        or val["modules"] != 0
+        or val["imports"] != 0
+        or f"E{val['code']:04d}" != exp_code
+        or payload["status"] != "error"
+        or payload["code"] != exp_code
+        or not _strict_int(payload["reason"])
+        or payload["reason"] <= 0
+        or payload["reason"] != val["reason"]
+        or not isinstance(payload["subject"], str)
+        or not _strict_int(payload["line"])
+        or payload["line"] != val["line"]
+        or not _strict_int(payload["column"])
+        or payload["column"] != val["column"]
+    ):
+        raise LexerFailure("outcome_mismatch", f"{label}: expected error {exp_code}, observed outcome={val} payload={payload}")
+
+
 def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
     cid = case["id"]
     expected = case["expected"]
@@ -386,26 +409,7 @@ def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
             raise LexerFailure("decision_mismatch", f"{cid}: Stage 0 module count mismatch: {stage0_out!r}")
     else:
         exp_code = expected["code"]
-        if tuple(payload.keys()) != ERR_PAYLOAD_KEYS:
-            raise LexerFailure("outcome_mismatch", f"{cid}: unexpected error payload keys {list(payload.keys())}")
-        if (
-            val["ok"]
-            or val["packages"] != 0
-            or val["modules"] != 0
-            or val["imports"] != 0
-            or f"E{val['code']:04d}" != exp_code
-            or payload["status"] != "error"
-            or payload["code"] != exp_code
-            or not _strict_int(payload["reason"])
-            or payload["reason"] <= 0
-            or payload["reason"] != val["reason"]
-            or not isinstance(payload["subject"], str)
-            or not _strict_int(payload["line"])
-            or payload["line"] != val["line"]
-            or not _strict_int(payload["column"])
-            or payload["column"] != val["column"]
-        ):
-            raise LexerFailure("outcome_mismatch", f"{cid}: expected error {exp_code}, observed outcome={val} payload={payload}")
+        _check_error_payload(cid, val, payload, exp_code)
         diags = STAGE0_DIAG_RE.findall(stage0_out)
         matched = [d for d in diags if d[3] == exp_code]
         if not matched:
@@ -427,22 +431,7 @@ def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
 def _check_error_control(label, outcome, raw_bytes, exp_code):
     val = _check_driver_outcome(outcome, label)
     payload = _parse_strict_json(raw_bytes, label)
-    if (
-        tuple(payload.keys()) != ERR_PAYLOAD_KEYS
-        or val["ok"]
-        or val["packages"] != 0
-        or val["modules"] != 0
-        or val["imports"] != 0
-        or f"E{val['code']:04d}" != exp_code
-        or payload["status"] != "error"
-        or payload["code"] != exp_code
-        or not _strict_int(payload["reason"])
-        or payload["reason"] <= 0
-        or payload["reason"] != val["reason"]
-        or payload["line"] != val["line"]
-        or payload["column"] != val["column"]
-    ):
-        raise LexerFailure("outcome_mismatch", f"{label}: expected {exp_code}, observed outcome={val} payload={payload}")
+    _check_error_payload(label, val, payload, exp_code)
 
 
 def accept(recorder, binary, cc):

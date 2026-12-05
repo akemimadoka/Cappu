@@ -223,6 +223,23 @@ class ModuleGraphVerifierTests(unittest.TestCase):
             _err_bytes("E1011", reason=14, subject="root::main", line=1, column=1),
         )
 
+    def test_error_control_rejects_bool_line_column_and_null_subject(self):
+        ctrl_out = _err_outcome(1, reason=1, line=0, column=0)
+        good_ctrl = _err_bytes("E0001", reason=1, subject="", line=0, column=0)
+        verify_module_graph._check_error_control("corrupt-bundle-control", ctrl_out, good_ctrl, "E0001")
+
+        bad_line = b'{"status":"error","code":"E0001","reason":1,"subject":"","line":false,"column":0}\n'
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph._check_error_control("corrupt-bundle-control", ctrl_out, bad_line, "E0001")
+
+        bad_col = b'{"status":"error","code":"E0001","reason":1,"subject":"","line":0,"column":false}\n'
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph._check_error_control("corrupt-bundle-control", ctrl_out, bad_col, "E0001")
+
+        null_subj = b'{"status":"error","code":"E0001","reason":1,"subject":null,"line":0,"column":0}\n'
+        with self.assertRaises(verify_module_graph.LexerFailure):
+            verify_module_graph._check_error_control("corrupt-bundle-control", ctrl_out, null_subj, "E0001")
+
     def test_bundle_collector_is_deterministic_and_supports_reversal(self):
         case = next(c for c in verify_module_graph.fixtures() if c["id"] == "C1003")
         with tempfile.TemporaryDirectory() as temporary:
