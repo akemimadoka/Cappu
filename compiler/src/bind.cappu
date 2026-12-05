@@ -380,47 +380,86 @@ fn body(b: &mut Binder, source: &text::Source, function: usize) -> bool {
     return true;
 }
 
-fn contains(order: &Vec<usize>, value: usize) -> bool {
+// Kahn traversal computes the pass in which the old ascending scan emitted each
+// function. Stable bucket ordering by (pass, declaration) preserves its result.
+fn order(b: &mut Binder) -> bool {
+    let count = vec_len(&b.program.signatures); let edges = vec_len(&b.edges);
+    if count == 0 { return true; }
+    let first = vec_get_copy(&b.program.signatures, 0); let at = first.name.start;
     let mut i = 0usize;
-    while i < vec_len(order) {
-        if vec_get_copy(order, i) == value { return true; }
+    if edges == 0 {
+        while i < count {
+            let signature = vec_get_copy(&b.program.signatures, i);
+            if !push(&mut b.program.order, i) { return fail(b, 7, signature.name.start); }
+            i = i + 1;
+        }
+        return true;
+    }
+    let mut heads = vec_new::<usize>(); let mut next = vec_new::<usize>();
+    let mut pending = vec_new::<usize>(); let mut rounds = vec_new::<usize>();
+    let mut ready = vec_new::<usize>();
+    while i < count {
+        if !push(&mut heads, edges) || !push(&mut pending, 0) || !push(&mut rounds, 0) { return fail(b, 7, at); }
         i = i + 1;
     }
-    return false;
-}
-
-fn order(b: &mut Binder) -> bool {
-    let count = vec_len(&b.program.signatures);
-    while vec_len(&b.program.order) < count {
-        let mut progress = false;
-        let mut function = 0usize;
-        while function < count {
-            if !contains(&b.program.order, function) {
-                let mut ready = true;
-                let mut i = 0usize;
-                while i < vec_len(&b.edges) {
-                    let edge = vec_get_copy(&b.edges, i);
-                    if edge.caller == function && !contains(&b.program.order, edge.callee) { ready = false; }
-                    i = i + 1;
-                }
-                if ready {
-                    let signature = vec_get_copy(&b.program.signatures, function);
-                    if !push(&mut b.program.order, function) { return fail(b, 7, signature.name.start); }
-                    progress = true;
-                }
-            }
-            function = function + 1;
+    i = 0;
+    while i < edges {
+        let item = vec_get_copy(&b.edges, i);
+        if !push(&mut next, vec_get_copy(&heads, item.callee)) { return fail(b, 7, at); }
+        vec_set_copy(&mut heads, item.callee, i);
+        let old = vec_get_copy(&pending, item.caller);
+        vec_set_copy(&mut pending, item.caller, old + 1);
+        i = i + 1;
+    }
+    i = 0;
+    while i < count {
+        if vec_get_copy(&pending, i) == 0 && !push(&mut ready, i) { return fail(b, 7, at); }
+        i = i + 1;
+    }
+    let mut cursor = 0usize;
+    while cursor < vec_len(&ready) {
+        let callee = vec_get_copy(&ready, cursor); cursor = cursor + 1;
+        let mut edge = vec_get_copy(&heads, callee);
+        while edge < edges {
+            let item = vec_get_copy(&b.edges, edge);
+            let mut round = vec_get_copy(&rounds, callee);
+            if callee > item.caller { round = round + 1; }
+            if round > vec_get_copy(&rounds, item.caller) { vec_set_copy(&mut rounds, item.caller, round); }
+            let remaining = vec_get_copy(&pending, item.caller) - 1;
+            vec_set_copy(&mut pending, item.caller, remaining);
+            if remaining == 0 && !push(&mut ready, item.caller) { return fail(b, 7, at); }
+            edge = vec_get_copy(&next, edge);
         }
-        if !progress {
-            let mut i = 0usize;
-            while i < count {
-                if !contains(&b.program.order, i) {
-                    let signature = vec_get_copy(&b.program.signatures, i);
-                    return fail(b, 6, signature.name.start);
-                }
-                i = i + 1;
+    }
+    if vec_len(&ready) != count {
+        i = 0;
+        while i < count {
+            if vec_get_copy(&pending, i) != 0 {
+                let signature = vec_get_copy(&b.program.signatures, i);
+                return fail(b, 6, signature.name.start);
             }
+            i = i + 1;
         }
+    }
+    // Reuse heads and pending for bucket heads/links after consuming all edges.
+    i = 0;
+    while i < count { vec_set_copy(&mut heads, i, count); i = i + 1; }
+    i = count;
+    while i != 0 {
+        i = i - 1;
+        let round = vec_get_copy(&rounds, i);
+        vec_set_copy(&mut pending, i, vec_get_copy(&heads, round));
+        vec_set_copy(&mut heads, round, i);
+    }
+    i = 0;
+    while i < count {
+        cursor = vec_get_copy(&heads, i);
+        while cursor < count {
+            let signature = vec_get_copy(&b.program.signatures, cursor);
+            if !push(&mut b.program.order, cursor) { return fail(b, 7, signature.name.start); }
+            cursor = vec_get_copy(&pending, cursor);
+        }
+        i = i + 1;
     }
     return true;
 }

@@ -4,7 +4,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [语言设计规范](language-design.md) | 语言裁决的唯一依据，含验收场景 L1–L92 与安全命题 P1–P3 |
+| [语言设计规范](language-design.md) | 语言裁决的唯一依据，含验收场景 L1–L93 与安全命题 P1–P3 |
 | [设计讨论与决策记录](design-discussions.md) | 每项决策的问题、结论、替代方案和重新讨论条件 |
 | [开发与验证路线](roadmap.md) | 优先级队列、当前基线、里程碑和证明覆盖 |
 | [并行任务与协作计划](workplan.md) | 任务拆分与依赖、车道归属、分支 / PR 与共享文件规则 |
@@ -38,6 +38,7 @@
 | [组件需求](compiler/f0-requirements.md) | F0 所需语言子集、库与验收状态 |
 | [组件实现与验收](compiler/f0-components.md) | 词法、解析、文件驱动、名称绑定和类型阶段的入口与固定输入 |
 | [标量类型化 IR](compiler/f0-typed-ir.md) | B02 的类型检查、指令语义、源码位置与独立验收边界 |
+| [分析算法与规模回归](compiler/analysis-algorithms.md) | A0 的并查集、稳定拓扑排序、固定 fuel 场景及当前依赖 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
 
 ## 形式化（[formal/](../formal/)）
