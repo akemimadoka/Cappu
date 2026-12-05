@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "component": "source-origins",
+  "implementation_status": "active",
+  "purpose": "Frozen before the A1 diagnostic-origin implementation. Origins are expression-start token offsets, distinct from operator token offsets. Reference controls alone do not validate Cappu IR or C11 generation.",
+  "cases": [
+    {
+      "id": "C159",
+      "name": "plain-binary",
+      "source": "fn main()->i32{return 1/0;}",
+      "expected": {
+        "origins": [
+          22,
+          24,
+          22
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C160",
+      "name": "grouped-left",
+      "source": "fn main()->i32{return (1)/0;}",
+      "expected": {
+        "origins": [
+          22,
+          26,
+          22
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C161",
+      "name": "grouped-root",
+      "source": "fn main()->i32{return ((1/0));}",
+      "expected": {
+        "origins": [
+          24,
+          26,
+          22
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C162",
+      "name": "grouped-inner",
+      "source": "fn main()->i32{return 1+(2/0);}",
+      "expected": {
+        "origins": [
+          22,
+          25,
+          27,
+          24,
+          22
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C163",
+      "name": "long-left",
+      "source": "fn main()->i32{return (2147483647)+1;}",
+      "expected": {
+        "origins": [
+          22,
+          35,
+          22
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C164",
+      "name": "utf8-crlf",
+      "source": "// 夏日咖啡\r\nfn main()->i32{return ((1/0));}",
+      "expected": {
+        "origins": [
+          41,
+          43,
+          39
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 39
+        }
+      }
+    },
+    {
+      "id": "C165",
+      "name": "forwarding-call",
+      "source": "fn inner()->i32{return 1/0;}fn main()->i32{return inner();}",
+      "expected": {
+        "origins": [
+          23,
+          25,
+          23,
+          50,
+          50
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 23
+        }
+      }
+    },
+    {
+      "id": "C166",
+      "name": "two-grouped-operands",
+      "source": "fn main()->i32{return (1+2)/(3-3);}",
+      "expected": {
+        "origins": [
+          23,
+          25,
+          22,
+          29,
+          31,
+          28,
+          22
+        ],
+        "outcome": {
+          "status": "trapped",
+          "code": "E4010",
+          "byte_offset": 22
+        }
+      }
+    },
+    {
+      "id": "C167",
+      "name": "void-grouped-call",
+      "source": "fn v(){}fn main(){(v());}",
+      "expected": {
+        "origins": [
+          19,
+          18
+        ],
+        "outcome": {
+          "status": "returned",
+          "value": null
+        }
+      }
+    },
+    {
+      "id": "C168",
+      "name": "grouped-parameter",
+      "source": "fn f(x:i32)->i32{return (x)+1;}fn main()->i32{return f(1);}",
+      "expected": {
+        "origins": [
+          24,
+          28,
+          24,
+          53,
+          55,
+          53
+        ],
+        "outcome": {
+          "status": "returned",
+          "value": 2
+        }
+      }
+    }
+  ],
+  "id_migration": {
+    "C134": "C159",
+    "C135": "C160",
+    "C136": "C161",
+    "C137": "C162",
+    "C138": "C163",
+    "C139": "C164",
+    "C140": "C165",
+    "C141": "C166",
+    "C142": "C167",
+    "C143": "C168"
+  }
+}

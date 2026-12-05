@@ -18,7 +18,7 @@ struct Binary { operator: lex::Token, left: usize, right: usize }
 struct Call { callee: usize, arguments: Range, token: lex::Token }
 union ExprPayload { integer: lex::Token, name: lex::Token, binary: Binary, call: Call }
 class Expr {
-    priv tag: u8, priv payload: ExprPayload,
+    priv tag: u8, priv payload: ExprPayload, priv origin: lex::Token,
     invariant((self.tag == 1 && active(self.payload.integer))
         || (self.tag == 2 && active(self.payload.name))
         || (self.tag == 3 && active(self.payload.binary))
@@ -29,7 +29,7 @@ class Expr {
 // The shallow observation contains indices into the original flat arenas.
 pub struct Expression {
     kind: u8, token: Option<lex::Token>,
-    left: usize, right: usize, arguments: Range
+    left: usize, right: usize, arguments: Range, origin: lex::Token
 }
 pub class Ast {
     priv functions: Vec<Function>, priv parameters: Vec<Parameter>,
@@ -38,8 +38,9 @@ pub class Ast {
 }
 class Parser { at: usize, error: Diagnostic, ast: Ast }
 
-struct Operator { token: lex::Token, precedence: u8, frame: u8, base: usize, callee: usize }
-class ExpressionStack { values: Vec<usize>, operators: Vec<Operator> }
+struct Operand { index: usize, origin: lex::Token }
+struct Operator { token: lex::Token, precedence: u8, frame: u8, base: usize, callee: Operand }
+class ExpressionStack { values: Vec<Operand>, operators: Vec<Operator> }
 
 fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) {
@@ -48,7 +49,7 @@ fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
 }
 
 // Codes 1 and 2 are expected_expression and expected_declaration.
-// 3 is expected_token, 4 reserved, 5 storage_exhausted, 6 nesting_limit,
+// 3 is expected_token, 4 inconsistent_internal_shape, 5 storage_exhausted, 6 nesting_limit,
 // 7 is unparenthesized_comparison_chain.
 fn fail(p: &mut Parser, code: u8, offset: usize) -> bool {
     p.error = Diagnostic { code: code, byte_offset: offset };
@@ -112,7 +113,7 @@ fn take_symbol(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, byte
 
 fn atom(p: &mut Parser, source: &text::Source, token: lex::Token) -> Option<Expr> {
     if identifier(source, token) {
-        return Some(Expr { tag: 2, payload: ExprPayload { name: token } });
+        return Some(Expr { tag: 2, payload: ExprPayload { name: token }, origin: token });
     }
     // A byte literal is an integer expression whose token keeps the
     // original spelling; its value comes from lex::byte_value.
@@ -124,7 +125,7 @@ fn atom(p: &mut Parser, source: &text::Source, token: lex::Token) -> Option<Expr
         if byte < 48 || byte > 57 { let _ = fail(p, 3, at); return None; }
         at = at + 1;
     }
-    return Some(Expr { tag: 1, payload: ExprPayload { integer: token } });
+    return Some(Expr { tag: 1, payload: ExprPayload { integer: token }, origin: token });
 }
 
 fn precedence(source: &text::Source, token: lex::Token) -> u8 {
@@ -147,7 +148,8 @@ fn precedence(source: &text::Source, token: lex::Token) -> u8 {
 
 fn emit(p: &mut Parser, stack: &mut ExpressionStack, node: Expr, at: usize) -> bool {
     let index = vec_len(&p.ast.expressions);
-    if !push(&mut p.ast.expressions, node) || !push(&mut stack.values, index) {
+    let origin = node.origin;
+    if !push(&mut p.ast.expressions, node) || !push(&mut stack.values, Operand { index: index, origin: origin }) {
         return fail(p, 5, at);
     }
     return true;
@@ -159,8 +161,8 @@ fn reduce(p: &mut Parser, s: &mut ExpressionStack, operator: Operator) -> bool {
             match vec_pop(&mut s.values) {
                 Some(left) => {
                     return emit(p, s, Expr { tag: 3, payload: ExprPayload {
-                        binary: Binary { operator: operator.token, left: left, right: right }
-                    } }, operator.token.start);
+                        binary: Binary { operator: operator.token, left: left.index, right: right.index }
+                    }, origin: left.origin }, operator.token.start);
                 },
                 None => {},
             }
@@ -204,6 +206,40 @@ fn append_links(p: &mut Parser, values: &mut Vec<usize>, base: usize, at: usize)
     return Some(Range { start: start, count: limit - base });
 }
 
+fn append_arguments(p: &mut Parser, values: &mut Vec<Operand>, base: usize, at: usize) -> Option<Range> {
+    let start = vec_len(&p.ast.links);
+    let limit = vec_len(&*values);
+    let mut i = base;
+    while i < limit {
+        if !push(&mut p.ast.links, vec_get_copy(&*values, i).index) {
+            let _ = fail(p, 5, at);
+            return None;
+        }
+        i = i + 1;
+    }
+    while i > base { let _ = vec_pop(&mut *values); i = i - 1; }
+    return Some(Range { start: start, count: limit - base });
+}
+
+// A completed group root is the newest node in the postorder arena. Pop and
+// restore it to update metadata without an element view or a second arena.
+fn grouped_origin(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token) -> bool {
+    let top = vec_len(&s.values) - 1;
+    let mut value = vec_get_copy(&s.values, top);
+    if value.index + 1 != vec_len(&p.ast.expressions) { return fail(p, 4, token.start); }
+    match vec_pop(&mut p.ast.expressions) {
+        Some(owned) => {
+            let mut node = owned;
+            node.origin = token;
+            if !push(&mut p.ast.expressions, node) { return fail(p, 5, token.start); }
+            value.origin = token;
+            vec_set_copy(&mut s.values, top, value);
+            return true;
+        },
+        None => { return fail(p, 4, token.start); },
+    }
+}
+
 fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_value: bool) -> bool {
     if want_value {
         let depth = vec_len(&s.operators);
@@ -217,13 +253,13 @@ fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_
             let size = vec_len(&s.values);
             if frame.frame == 1 {
                 if want_value || size != frame.base + 1 { return fail(p, 1, token.start); }
-                return true;
+                return grouped_origin(p, s, frame.token);
             }
-            match append_links(&mut *p, &mut s.values, frame.base, token.start) {
+            match append_arguments(&mut *p, &mut s.values, frame.base, token.start) {
                 Some(arguments) => {
                     return emit(p, s, Expr { tag: 4, payload: ExprPayload {
-                        call: Call { callee: frame.callee, arguments: arguments, token: frame.token }
-                    } }, token.start);
+                        call: Call { callee: frame.callee.index, arguments: arguments, token: frame.token }
+                    }, origin: frame.callee.origin }, token.start);
                 },
                 None => { return false; },
             }
@@ -233,7 +269,7 @@ fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_
 }
 
 fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<usize> {
-    let mut s = ExpressionStack { values: vec_new::<usize>(), operators: vec_new::<Operator>() };
+    let mut s = ExpressionStack { values: vec_new::<Operand>(), operators: vec_new::<Operator>() };
     let mut want_value = true;
     let mut done = false;
     while !done {
@@ -245,7 +281,7 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
             if symbol(source, token, 40) {
                 let base = vec_len(&s.values);
                 if !append_operator(&mut *p, &mut s, Operator {
-                    token: token, precedence: 0, frame: 1, base: base, callee: 0
+                    token: token, precedence: 0, frame: 1, base: base, callee: Operand { index: 0, origin: token }
                 }) { return None; }
             } else {
                 match atom(&mut *p, source, token) {
@@ -293,7 +329,7 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
                     }
                 }
                 if !append_operator(&mut *p, &mut s, Operator {
-                    token: token, precedence: priority, frame: 0, base: 0, callee: 0
+                    token: token, precedence: priority, frame: 0, base: 0, callee: Operand { index: 0, origin: token }
                 }) { return None; }
                 want_value = true;
             }
@@ -306,7 +342,10 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
         let _ = fail(p, 3, end);
         return None;
     }
-    return vec_pop(&mut s.values);
+    match vec_pop(&mut s.values) {
+        Some(value) => { return Some(value.index); },
+        None => { return None; },
+    }
 }
 
 fn new_statement(kind: u8, item: Option<usize>, offset: usize) -> Statement {
@@ -601,14 +640,15 @@ pub fn link(ast: &Ast, at: usize) -> usize { return vec_get_copy(&ast.links, at)
 
 fn observe(expression: Expr) -> Expression {
     let blank = Range { start: 0, count: 0 };
+    let origin = expression.origin;
     match expression {
-        Integer(token) => { return Expression { kind: 1, token: Some(token), left: 0, right: 0, arguments: blank }; },
-        Name(token) => { return Expression { kind: 2, token: Some(token), left: 0, right: 0, arguments: blank }; },
+        Integer(token) => { return Expression { kind: 1, token: Some(token), left: 0, right: 0, arguments: blank, origin: origin }; },
+        Name(token) => { return Expression { kind: 2, token: Some(token), left: 0, right: 0, arguments: blank, origin: origin }; },
         BinaryExpr(binary) => { return Expression {
-            kind: 3, token: Some(binary.operator), left: binary.left, right: binary.right, arguments: blank
+            kind: 3, token: Some(binary.operator), left: binary.left, right: binary.right, arguments: blank, origin: origin
         }; },
         CallExpr(call) => { return Expression {
-            kind: 4, token: Some(call.token), left: call.callee, right: 0, arguments: call.arguments
+            kind: 4, token: Some(call.token), left: call.callee, right: 0, arguments: call.arguments, origin: origin
         }; },
     }
 }
