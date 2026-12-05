@@ -1,0 +1,33 @@
+# F0 A5.3：真实多文件构建驱动与 J2 产物保持验收
+
+本文件记录 F0 编译器 **A5.3**（纯 Cappu 多文件检查、接口生成与 C11 发射，以及薄宿主 J2 工具链调度与隔离暂存发布）的实现范围、失败保持边界与验收入口。上游模块图与接口产物基线见 [A5.1 模块依赖图](module-graph.md)、[A5.2 接口产物读写与核对](interface-artifacts.md) 与 [J1 / J2 契约](interfaces.md)。
+
+## 组件与 J2 分层边界
+
+- **纯 Cappu 构建编译器（`compiler/src/multifile_build.cappu`、`compiler/build-driver/`）**：
+  - 复用 A5.1 `module_graph::run_bundle` 完成封闭清单、物理文件身份去重、无加载序号依赖的规范身份（`root` / `dep:<alias_path>`）与拓扑序校验；
+  - 按拓扑序为每个模块生成规范 J1 v1 `.cappui` 与 `.cappui.check`（纯 Cappu FIPS 180-4 SHA-256 绑定 `graph_digest`、源码/清单哈希、目标四元组与依赖接口哈希）；
+  - 严格按已检查依赖模块的 `.cappui` 公开导出表校验跨模块调用（拒收私有函数调用 `E1011`、未知导出 `E1011`、参数个数或标量类型不匹配 `E2001`），遇到非标量/聚合/泛型声明报 `E0002`；
+  - 对单态标量多文件项目生成完整、无 C11 UB 的单一 C11 翻译单元（受检 `i32`/`u32`/`u8`/`usize` 算术、规范模块编号修饰避免跨包重名冲突、Trap 退出码 3）。
+- **薄宿主 J2 调度器（`compiler/f0_build.py`）**：
+  - 仅执行 OS 边界工作：项目字节与 `(st_dev, st_ino)` 采集、输出别名校验、隔离暂存目录管理与外部 C 工具链调度；
+  - **输出别名防护**：写任何字节前先通过规范路径、符号链接与硬链接 `(st_dev, st_ino)` 校验输出可执行文件与 `.c` 不得与任何清单/源码互为别名，也不得彼此重复（退出码 `4` / `output_alias`）；
+  - **隔离暂存与提交点**：F0 构建器、`.cappui`/`.cappui.check`、`.c` 生成与外部 `$CC` 编译全部在 `<out_dir>/.cappu-stage-<hex>/` 内执行，并在 `$CC` 编译前逐项复核所有生产者 `.cappui` 实际 SHA-256 与消费者读取哈希一致；仅在全部检查与 C 编译均成功后发布产物（以最终可执行文件原子 `os.replace` 为提交点），并在 `finally` 中清理暂存目录；
+  - **错误分类清晰分离**：前端静态拒绝（退出码 `1` / `frontend_error`）、范围不支持（退出码 `2` / `unsupported_feature`）、C 工具缺失（退出码 `4` / `tool_missing`）、C 编译失败（退出码 `4` / `c_compile_failed`）与输出别名（退出码 `4` / `output_alias`）彼此区分，任意失败时既有 `.c` 与可执行文件逐字节保持不变。
+
+## 多文件构建验收夹具（C1100–C1149）
+
+夹具清单为 `compiler/fixtures/multifile-build/cases.json`（登记区间 **`C1100–C1149`**，当前包含 12 项端到端场景 `C1100–C1111`），专项验收脚本为 `compiler/verify_multifile_build.py`，无工具单测为 `compiler/tests/test_multifile_build.py`：
+
+- **正例实际编译执行（`C1100–C1104`）**：双模块根项目、多包菱形依赖且同名导出无 C 符号冲突、跨模块 `if`/`else`/`while` 控制流、跨模块除零受检算术 Trap（退出码 3）、以及依赖模块修改私有本体后重建（`C1104` 对照 `C1100`：`root::math` 的 `.cappui` 字节与 `interface_sha256` 完全不变，`source_sha256` 更新且新二进制输出更新）。全部正例均复制至隔离目录并在 `PATH=""` 下运行，与 Stage 0 `cappu run` 对照输出与退出码。
+- **失败与产物保持矩阵（`C1105–C1111`）**：跨模块调用私有函数（`E1011`）、导入环（`E1011`）、跨模块类型不匹配（`E2001`）、缺失 C 编译器（`tool_missing` / 退出码 4）、强制 C 编译失败（`c_compile_failed` / 退出码 4，验证旧 `.c` 与旧可执行文件双双逐字节保持）、硬链接输出别名指向源码（`output_alias` / 退出码 4，源码逐字节不变）以及范围不支持 `pub class`（`E0002` / 退出码 2）。
+
+## 当前边界与后续对接
+
+- 本交付覆盖单态标量多文件/多包项目的真实 F0 构建与 J2 调度契约；待主栈 A1–A4（#31 / #33 / #36 / #46）与车道 B 的清理/聚合后端及 B6 全部合入 `main` 后，将在 A6 阶段对接聚合/资源/清理后端与 Stage 0 B6 双向接口核对。
+- 独立运行方式：
+
+```powershell
+python compiler/verify_multifile_build.py --cappu build/stage0/release/cappu.exe
+python -m unittest discover -s compiler/tests -p "test_multifile_build.py"
+```
