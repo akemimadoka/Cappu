@@ -42,6 +42,7 @@
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
 | [模块依赖图（A5.1）](compiler/module-graph.md) | F0 纯 Cappu 清单解析、稳定规范身份与 Stage 0 差分验收（C1000–C1049） |
 | [接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | F0 纯 Cappu SHA-256、J1 v1 `.cappui` / `.cappui.check` 读写与独立核对（C1050–C1099） |
+| [真实多文件构建驱动（A5.3）](compiler/multifile-build.md) | F0 纯 Cappu 多文件检查与 C11 发射、J2 隔离暂存发布与产物保持验收（C1100–C1149） |
 | [J1 / J2 模块接口与构建契约](compiler/interfaces.md) | `.cappui` 接口产物职责、身份稳定性、叶路径边界与 J2 调度契约（草案） |
 
 ## 形式化（[formal/](../formal/)）
