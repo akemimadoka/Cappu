@@ -165,6 +165,8 @@ fn prepare(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     let mut i = 0usize;
     while i < count {
         let entry = parser::aggregate(ast, i);
+        // Union syntax needs a separate active-member/layout proof before this owner can admit it.
+        if entry.kind == 3 { return fail(b, 8, entry.name.start); }
         if reserved(source, entry.name) { return fail(b, 4, entry.name.start); }
         if reserved_type_name(source, entry.name) { return fail(b, 1, entry.name.start); }
         let mut before = 0usize;
