@@ -1,0 +1,497 @@
+{
+  "schema": 1,
+  "component": "aggregate-layout",
+  "implementation_status": "planned",
+  "cases": [
+    {
+      "id": "C321",
+      "name": "scalar-fields",
+      "source": "struct Pair{x:i32,y:u32}fn main()->i32{let p=Pair{x:4,y:7};return p.x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 4
+      }
+    },
+    {
+      "id": "C322",
+      "name": "constructor-order-is-not-layout",
+      "source": "struct Pair{x:i32,y:u32}fn main()->Pair{return Pair{y:7,x:4};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": {
+          "x": 4,
+          "y": 7
+        }
+      },
+      "layouts": [
+        {
+          "type": "Pair",
+          "size": 8,
+          "align": 4,
+          "fields": [
+            {
+              "name": "x",
+              "offset": 0
+            },
+            {
+              "name": "y",
+              "offset": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C323",
+      "name": "transparent-alias",
+      "source": "struct A{x:i32,y:u32}struct B{x:i32,y:u32}fn get(p:A)->u32{return p.y;}fn main()->u32{return get(B{y:9,x:-1});}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 9
+      }
+    },
+    {
+      "id": "C324",
+      "name": "nested-projection",
+      "source": "struct Inner{x:i32}struct Outer{inner:Inner,y:i32}fn main()->i32{let p=Outer{inner:Inner{x:6},y:3};return p.inner.x+p.y;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 9
+      }
+    },
+    {
+      "id": "C325",
+      "name": "aggregate-result",
+      "source": "struct P{x:i32}fn make()->P{return P{x:8};}fn main()->i32{return make().x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 8
+      }
+    },
+    {
+      "id": "C326",
+      "name": "aggregate-parameter-result",
+      "source": "struct P{x:i32,y:i32}fn pass(p:P)->P{return p;}fn main()->P{return pass(P{x:3,y:5});}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": {
+          "x": 3,
+          "y": 5
+        }
+      }
+    },
+    {
+      "id": "C327",
+      "name": "copy-struct-keeps-original",
+      "source": "struct P{x:i32}fn main()->i32{let p=P{x:4};let q=p;return p.x+q.x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 8
+      }
+    },
+    {
+      "id": "C328",
+      "name": "ordinary-class-fields",
+      "source": "class Counter{value:i32,ready:bool}fn main()->i32{let c=Counter{value:6,ready:true};if c.ready{return c.value;}return 0;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 6
+      }
+    },
+    {
+      "id": "C329",
+      "name": "nominal-whole-move",
+      "source": "class C{value:i32}fn pass(c:C)->C{return c;}fn main()->i32{let c=C{value:11};let d=pass(c);return d.value;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 11
+      }
+    },
+    {
+      "id": "C330",
+      "name": "mutable-field",
+      "source": "struct P{x:i32,y:i32}fn main()->i32{let mut p=P{x:1,y:2};p.x=p.y+5;return p.x+p.y;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 9
+      }
+    },
+    {
+      "id": "C331",
+      "name": "mutable-nested-field",
+      "source": "struct I{x:i32}struct O{inner:I}fn main()->i32{let mut p=O{inner:I{x:2}};p.inner.x=p.inner.x+3;return p.inner.x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 5
+      }
+    },
+    {
+      "id": "C332",
+      "name": "whole-struct-assignment",
+      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};p=P{x:9};return p.x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 9
+      }
+    },
+    {
+      "id": "C333",
+      "name": "branch-aggregate-assignment",
+      "source": "struct P{x:i32}fn choose(flag:bool)->i32{let mut p=P{x:1};if flag{p=P{x:7};}else{p=P{x:9};}return p.x;}fn main()->i32{return choose(true)+choose(false);}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 16
+      }
+    },
+    {
+      "id": "C334",
+      "name": "loop-field-reloads",
+      "source": "struct S{i:i32,sum:i32}fn main()->i32{let mut s=S{i:0,sum:0};while s.i<10{s.sum=s.sum+s.i;s.i=s.i+1;}return s.sum;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 45
+      }
+    },
+    {
+      "id": "C335",
+      "name": "void-field",
+      "source": "struct Unit{item:void,count:i32}fn unit()->void{return;}fn main()->Unit{return Unit{item:unit(),count:7};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": {
+          "item": null,
+          "count": 7
+        }
+      },
+      "layouts": [
+        {
+          "type": "Unit",
+          "size": 4,
+          "align": 4,
+          "fields": [
+            {
+              "name": "item",
+              "offset": null
+            },
+            {
+              "name": "count",
+              "offset": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C336",
+      "name": "empty-struct",
+      "source": "struct Empty{}fn main()->Empty{return Empty{};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": {}
+      },
+      "layouts": [
+        {
+          "type": "Empty",
+          "size": 0,
+          "align": 1,
+          "fields": []
+        }
+      ]
+    },
+    {
+      "id": "C337",
+      "name": "nested-zero-storage",
+      "source": "struct Empty{}struct Data{marker:Empty,count:usize}fn main()->Data{return Data{marker:Empty{},count:5};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": {
+          "marker": {},
+          "count": 5
+        }
+      },
+      "layouts": [
+        {
+          "type": "Data",
+          "size": 8,
+          "align": 8,
+          "fields": [
+            {
+              "name": "marker",
+              "offset": null
+            },
+            {
+              "name": "count",
+              "offset": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C338",
+      "name": "unused-field-still-traps",
+      "source": "struct P{x:i32,y:i32}fn main()->i32{return P{x:7,y:1/0}.x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 51
+      }
+    },
+    {
+      "id": "C339",
+      "name": "constructor-source-order",
+      "source": "struct P{a:i32,b:i32}fn first()->i32{return 1/0;}fn second()->i32{return 2147483647+1;}fn main()->P{return P{b:first(),a:second()};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 44
+      }
+    },
+    {
+      "id": "C340",
+      "name": "real-subobject-promotion",
+      "source": "struct Outer{lead:bool,..Base,tail:bool}struct Base{large:u32,small:bool}fn main()->u32{let p=Outer{tail:false,Base:Base{small:true,large:123},lead:false};return p.large+p.Base.large;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 246
+      },
+      "layouts": [
+        {
+          "type": "Base",
+          "size": 8,
+          "align": 4,
+          "fields": [
+            {
+              "name": "large",
+              "offset": 0
+            },
+            {
+              "name": "small",
+              "offset": 4
+            }
+          ]
+        },
+        {
+          "type": "Outer",
+          "size": 16,
+          "align": 4,
+          "fields": [
+            {
+              "name": "lead",
+              "offset": 0
+            },
+            {
+              "name": "Base",
+              "offset": 4
+            },
+            {
+              "name": "tail",
+              "offset": 12
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C341",
+      "name": "nominal-whole-replacement",
+      "source": "class C{value:i32}fn main()->i32{let mut c=C{value:1};c=C{value:42};return c.value;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": 42
+      }
+    },
+    {
+      "id": "C342",
+      "name": "nominal-result-shape",
+      "source": "class C{value:i32,ready:bool}fn main()->C{return C{ready:true,value:7};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "returned",
+        "value": {
+          "value": 7,
+          "ready": true
+        }
+      },
+      "layouts": [
+        {
+          "type": "C",
+          "size": 8,
+          "align": 4,
+          "fields": [
+            {
+              "name": "value",
+              "offset": 0
+            },
+            {
+              "name": "ready",
+              "offset": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C343",
+      "name": "missing-field",
+      "source": "struct P{x:i32}fn main(){P{};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2008"
+      }
+    },
+    {
+      "id": "C344",
+      "name": "duplicate-constructor-field",
+      "source": "struct P{x:i32}fn main(){P{x:1,x:2};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2008"
+      }
+    },
+    {
+      "id": "C345",
+      "name": "unknown-constructor-field",
+      "source": "struct P{x:i32}fn main(){P{y:1};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2008"
+      }
+    },
+    {
+      "id": "C346",
+      "name": "unknown-projection",
+      "source": "struct P{x:i32}fn main()->i32{let p=P{x:1};return p.y;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2008"
+      }
+    },
+    {
+      "id": "C347",
+      "name": "field-type-mismatch",
+      "source": "struct P{x:bool}fn main(){P{x:1};}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C348",
+      "name": "reordered-struct-alias",
+      "source": "struct A{x:i32,y:u32}struct B{y:u32,x:i32}fn get(p:A)->u32{return p.y;}fn main()->u32{return get(B{y:9,x:1});}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C349",
+      "name": "different-nominal-classes",
+      "source": "class A{x:i32}class B{x:i32}fn get(p:A)->i32{return p.x;}fn main()->i32{return get(B{x:1});}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C350",
+      "name": "nominal-read-after-move",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};let d=c;return c.x+d.x;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C351",
+      "name": "recursive-layout",
+      "source": "struct A{b:B}struct B{a:A}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E1004"
+      }
+    },
+    {
+      "id": "C352",
+      "name": "ambiguous-promoted-field",
+      "source": "struct A{x:i32}struct B{x:u32}struct C{..A,..B}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      }
+    },
+    {
+      "id": "C353",
+      "name": "immutable-field-write",
+      "source": "struct P{x:i32}fn main(){let p=P{x:1};p.x=2;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2007"
+      }
+    },
+    {
+      "id": "C354",
+      "name": "nominal-is-not-transparent",
+      "source": "class A{x:i32}struct B{x:i32}fn get(p:A)->i32{return p.x;}fn main()->i32{return get(B{x:1});}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C355",
+      "name": "empty-struct-is-not-void",
+      "source": "struct Empty{}fn take(x:void){}fn main(){take(Empty{});}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    },
+    {
+      "id": "C356",
+      "name": "dead-branch-field-type",
+      "source": "struct P{x:bool}fn main()->i32{if false{P{x:1};}return 0;}",
+      "target_bits": 64,
+      "expected": {
+        "status": "rejected",
+        "code": "E2001"
+      }
+    }
+  ],
+  "scope": "A4a monomorphic closed records and ordinary field-bearing classes on the 64-bit host. Semantic decisions and selected physical layout expectations are frozen before F0 implementation; seed-only preflight does not verify F0 or the layout metadata."
+}

@@ -5,8 +5,12 @@ import std::result as result;
 pub struct Range { start: usize, count: usize }
 pub struct Parameter { name: lex::Token, type_name: lex::Token }
 pub struct Function { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize }
+pub struct Aggregate { kind: u8, name: lex::Token, fields: Range }
+pub struct Field { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 }
+pub struct Initializer { name: lex::Token, value: usize }
 // Statement kinds: return=1, expression=2, block=3, let=4, let mut=5,
-// assignment=6, if=7, while=8. `item` is the value or condition expression.
+// assignment=6, if=7, while=8, place-assignment=9. `item` is the value or
+// condition expression. Kind 9 uses then_block for its target expression.
 pub struct Statement {
     kind: u8, item: Option<usize>, byte_offset: usize,
     name: Option<lex::Token>, type_name: Option<lex::Token>,
@@ -16,14 +20,27 @@ pub struct Diagnostic { code: u8, byte_offset: usize }
 
 struct Binary { operator: lex::Token, left: usize, right: usize }
 struct Call { callee: usize, arguments: Range, token: lex::Token }
-union ExprPayload { integer: lex::Token, name: lex::Token, binary: Binary, call: Call }
+struct Record { name: lex::Token, fields: Range }
+struct Projection { base: usize, member: lex::Token }
+struct Unary { operator: lex::Token, value: usize }
+union ExprPayload {
+    integer: lex::Token, name: lex::Token, binary: Binary, call: Call,
+    record: Record, projection: Projection, unary: Unary, unit: lex::Token
+}
 class Expr {
     priv tag: u8, priv payload: ExprPayload, priv origin: lex::Token,
     invariant((self.tag == 1 && active(self.payload.integer))
         || (self.tag == 2 && active(self.payload.name))
         || (self.tag == 3 && active(self.payload.binary))
-        || (self.tag == 4 && active(self.payload.call)))
-    pub match { Integer: integer, Name: name, BinaryExpr: binary, CallExpr: call }
+        || (self.tag == 4 && active(self.payload.call))
+        || (self.tag == 5 && active(self.payload.record))
+        || (self.tag == 6 && active(self.payload.projection))
+        || (self.tag == 7 && active(self.payload.unary))
+        || (self.tag == 8 && active(self.payload.unit)))
+    pub match {
+        Integer: integer, Name: name, BinaryExpr: binary, CallExpr: call,
+        RecordExpr: record, ProjectionExpr: projection, UnaryExpr: unary, UnitExpr: unit
+    }
 }
 
 // The shallow observation contains indices into the original flat arenas.
@@ -34,13 +51,14 @@ pub struct Expression {
 pub class Ast {
     priv functions: Vec<Function>, priv parameters: Vec<Parameter>,
     priv blocks: Vec<Range>, priv statements: Vec<Statement>,
-    priv expressions: Vec<Expr>, priv links: Vec<usize>
+    priv expressions: Vec<Expr>, priv links: Vec<usize>,
+    priv aggregates: Vec<Aggregate>, priv fields: Vec<Field>, priv initializers: Vec<Initializer>, priv extended: bool
 }
 class Parser { at: usize, error: Diagnostic, ast: Ast }
 
 struct Operand { index: usize, origin: lex::Token }
 struct Operator { token: lex::Token, precedence: u8, frame: u8, base: usize, callee: Operand }
-class ExpressionStack { values: Vec<Operand>, operators: Vec<Operator> }
+class ExpressionStack { values: Vec<Operand>, operators: Vec<Operator>, names: Vec<lex::Token> }
 
 fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) {
@@ -146,6 +164,7 @@ fn precedence(source: &text::Source, token: lex::Token) -> u8 {
 fn emit(p: &mut Parser, stack: &mut ExpressionStack, node: Expr, at: usize) -> bool {
     let index = vec_len(&p.ast.expressions);
     let origin = node.origin;
+    if node.tag >= 5 { p.ast.extended = true; }
     if !push(&mut p.ast.expressions, node) || !push(&mut stack.values, Operand { index: index, origin: origin }) {
         return fail(p, 5, at);
     }
@@ -153,6 +172,15 @@ fn emit(p: &mut Parser, stack: &mut ExpressionStack, node: Expr, at: usize) -> b
 }
 
 fn reduce(p: &mut Parser, s: &mut ExpressionStack, operator: Operator) -> bool {
+    if operator.frame == 4 {
+        match vec_pop(&mut s.values) {
+            Some(value) => { return emit(p, s, Expr {
+                tag: 7, payload: ExprPayload { unary: Unary { operator: operator.token, value: value.index } },
+                origin: operator.token
+            }, operator.token.start); },
+            None => { return fail(p, 1, operator.token.start); },
+        }
+    }
     match vec_pop(&mut s.values) {
         Some(right) => {
             match vec_pop(&mut s.values) {
@@ -172,7 +200,7 @@ fn reduce(p: &mut Parser, s: &mut ExpressionStack, operator: Operator) -> bool {
 fn reduce_to(p: &mut Parser, s: &mut ExpressionStack, minimum: u8) -> bool {
     while vec_len(&s.operators) > 0 {
         let op = vec_get_copy(&s.operators, vec_len(&s.operators) - 1);
-        if op.frame != 0 || op.precedence < minimum { return true; }
+        if (op.frame != 0 && op.frame != 4) || op.precedence < minimum { return true; }
         let _ = vec_pop(&mut s.operators);
         if !reduce(&mut *p, &mut *s, op) { return false; }
     }
@@ -242,16 +270,21 @@ fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_
         let depth = vec_len(&s.operators);
         if depth == 0 { return fail(p, 1, token.start); }
         let top = vec_get_copy(&s.operators, depth - 1);
-        if top.frame != 2 || vec_len(&s.values) != top.base { return fail(p, 1, token.start); }
+        if (top.frame != 1 && top.frame != 2) || vec_len(&s.values) != top.base { return fail(p, 1, token.start); }
     }
     if !reduce_to(&mut *p, &mut *s, 1) { return false; }
     match vec_pop(&mut s.operators) {
         Some(frame) => {
             let size = vec_len(&s.values);
             if frame.frame == 1 {
+                if want_value && size == frame.base {
+                    return emit(p, s, Expr { tag: 8, payload: ExprPayload { unit: frame.token }, origin: frame.token }, token.start);
+                }
                 if want_value || size != frame.base + 1 { return fail(p, 1, token.start); }
                 return grouped_origin(p, s, frame.token);
             }
+            if frame.frame != 2 { return fail(p, 3, token.start); }
+            if want_value && size != frame.base { return fail(p, 1, token.start); }
             match append_arguments(&mut *p, &mut s.values, frame.base, token.start) {
                 Some(arguments) => {
                     return emit(p, s, Expr { tag: 4, payload: ExprPayload {
@@ -265,13 +298,110 @@ fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_
     }
 }
 
-fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<usize> {
-    let mut s = ExpressionStack { values: vec_new::<Operand>(), operators: vec_new::<Operator>() };
+fn record_field(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, tokens: &lex::Tokens) -> bool {
+    let name = peek(tokens, p.at);
+    if symbol(source, name, 125) { return true; }
+    if !identifier(source, name) { return fail(p, 3, name.start); }
+    if !push(&mut s.names, name) { return fail(p, 5, name.start); }
+    p.at = p.at + 1;
+    return take_symbol(p, source, tokens, 58);
+}
+
+fn open_record(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, tokens: &lex::Tokens) -> bool {
+    let brace = peek(tokens, p.at);
+    match vec_pop(&mut s.values) {
+        Some(callee) => {
+            if callee.origin.kind != 1 { return fail(p, 3, brace.start); }
+            if callee.index + 1 != vec_len(&p.ast.expressions) { return fail(p, 3, brace.start); }
+            match vec_pop(&mut p.ast.expressions) {
+                Some(node) => { match node {
+                    Name(name) => {
+                        let base = vec_len(&s.values); let names = vec_len(&s.names);
+                        if !append_operator(&mut *p, &mut *s, Operator {
+                            token: brace, precedence: 0, frame: 3, base: base,
+                            callee: Operand { index: names, origin: name }
+                        }) { return false; }
+                    },
+                    _ => { return fail(p, 3, brace.start); },
+                } },
+                None => { return fail(p, 4, brace.start); },
+            }
+        },
+        None => { return fail(p, 1, brace.start); },
+    }
+    p.at = p.at + 1;
+    if !record_field(&mut *p, s, source, tokens) { return false; }
+    p.at = p.at - 1;
+    return true;
+}
+
+fn close_record(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token) -> bool {
+    match vec_pop(&mut s.operators) {
+        Some(frame) => {
+            let count = vec_len(&s.names) - frame.callee.index;
+            if vec_len(&s.values) - frame.base != count { return fail(p, 1, token.start); }
+            let start = vec_len(&p.ast.initializers);
+            let mut i = 0usize;
+            while i < count {
+                if !push(&mut p.ast.initializers, Initializer {
+                    name: vec_get_copy(&s.names, frame.callee.index + i),
+                    value: vec_get_copy(&s.values, frame.base + i).index
+                }) { return fail(p, 5, token.start); }
+                i = i + 1;
+            }
+            while i != 0 { let _ = vec_pop(&mut s.names); let _ = vec_pop(&mut s.values); i = i - 1; }
+            return emit(p, s, Expr {
+                tag: 5, payload: ExprPayload { record: Record {
+                    name: frame.callee.origin, fields: Range { start: start, count: count }
+                } }, origin: frame.callee.origin
+            }, token.start);
+        },
+        None => { return fail(p, 4, token.start); },
+    }
+}
+
+fn delimited(s: &ExpressionStack) -> bool {
+    let mut i = vec_len(&s.operators);
+    while i != 0 {
+        i = i - 1;
+        let frame = vec_get_copy(&s.operators, i).frame;
+        if frame >= 1 && frame <= 3 { return true; }
+    }
+    return false;
+}
+
+fn project(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, tokens: &lex::Tokens) -> bool {
+    p.at = p.at + 1;
+    let member = peek(tokens, p.at);
+    if !identifier(source, member) { return fail(p, 3, member.start); }
+    match vec_pop(&mut s.values) {
+        Some(base) => { return emit(p, s, Expr {
+            tag: 6, payload: ExprPayload { projection: Projection { base: base.index, member: member } }, origin: base.origin
+        }, member.start); },
+        None => { return fail(p, 1, member.start); },
+    }
+}
+
+fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, records: bool) -> Option<usize> {
+    let mut s = ExpressionStack { values: vec_new::<Operand>(), operators: vec_new::<Operator>(), names: vec_new::<lex::Token>() };
     let mut want_value = true;
     let mut done = false;
     while !done {
         let token = peek(tokens, p.at);
-        if symbol(source, token, 41) {
+        if symbol(source, token, 125) {
+            if want_value {
+                let depth = vec_len(&s.operators);
+                if depth == 0 { let _ = fail(p, 1, token.start); return None; }
+                let top = vec_get_copy(&s.operators, depth - 1);
+                if top.frame != 3 { let _ = fail(p, 1, token.start); return None; }
+            }
+            if !reduce_to(&mut *p, &mut s, 1) { return None; }
+            let depth = vec_len(&s.operators);
+            if depth != 0 && vec_get_copy(&s.operators, depth - 1).frame == 3 {
+                if !close_record(&mut *p, &mut s, token) { return None; }
+                want_value = false;
+            } else { done = true; }
+        } else if symbol(source, token, 41) {
             if !close_frame(&mut *p, &mut s, token, want_value) { return None; }
             want_value = false;
         } else if want_value {
@@ -279,6 +409,10 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
                 let base = vec_len(&s.values);
                 if !append_operator(&mut *p, &mut s, Operator {
                     token: token, precedence: 0, frame: 1, base: base, callee: Operand { index: 0, origin: token }
+                }) { return None; }
+            } else if symbol(source, token, 45) || symbol(source, token, 33) {
+                if !append_operator(&mut *p, &mut s, Operator {
+                    token: token, precedence: 7, frame: 4, base: 0, callee: Operand { index: 0, origin: token }
                 }) { return None; }
             } else {
                 match atom(&mut *p, source, token) {
@@ -289,6 +423,11 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
                 }
                 want_value = false;
             }
+        } else if symbol(source, token, 46) {
+            if !project(&mut *p, &mut s, source, tokens) { return None; }
+        } else if symbol(source, token, 123) && (records || delimited(&s)) {
+            if !open_record(&mut *p, &mut s, source, tokens) { return None; }
+            want_value = true;
         } else if symbol(source, token, 40) {
             match vec_pop(&mut s.values) {
                 Some(callee) => {
@@ -303,10 +442,18 @@ fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
         } else if symbol(source, token, 44) {
             if !reduce_to(&mut *p, &mut s, 1) { return None; }
             let depth = vec_len(&s.operators);
-            if depth == 0 || vec_get_copy(&s.operators, depth - 1).frame != 2 {
+            if depth == 0 {
                 let _ = fail(p, 3, token.start);
                 return None;
             }
+            let frame = vec_get_copy(&s.operators, depth - 1);
+            if frame.frame == 3 {
+                let count = vec_len(&s.names) - frame.callee.index;
+                if vec_len(&s.values) - frame.base != count { let _ = fail(p, 1, token.start); return None; }
+                p.at = p.at + 1;
+                if !record_field(&mut *p, &mut s, source, tokens) { return None; }
+                p.at = p.at - 1;
+            } else if frame.frame != 2 { let _ = fail(p, 3, token.start); return None; }
             want_value = true;
         } else {
             let priority = precedence(source, token);
@@ -471,7 +618,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> O
             }
         } else if word == 5 || word == 7 {
             p.at = p.at + 1;
-            match parse_expression(&mut *p, source, tokens) {
+            match parse_expression(&mut *p, source, tokens, false) {
                 Some(condition) => {
                     if !take_symbol(&mut *p, source, tokens, 123) { return None; }
                     let mut kind = 1u8;
@@ -498,7 +645,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> O
                 type_name = Some(annotation);
             }
             if !take_symbol(&mut *p, source, tokens, 61) { return None; }
-            match parse_expression(&mut *p, source, tokens) {
+            match parse_expression(&mut *p, source, tokens, true) {
                 Some(value) => {
                     if !take_symbol(&mut *p, source, tokens, 59) { return None; }
                     let mut entry = new_statement(kind, Some(value), token.start);
@@ -510,7 +657,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> O
             }
         } else if word == 0 && identifier(source, token) && symbol(source, peek(tokens, p.at + 1), 61) {
             p.at = p.at + 2;
-            match parse_expression(&mut *p, source, tokens) {
+            match parse_expression(&mut *p, source, tokens, true) {
                 Some(value) => {
                     if !take_symbol(&mut *p, source, tokens, 59) { return None; }
                     let mut entry = new_statement(6, Some(value), token.start);
@@ -527,12 +674,24 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> O
                 p.at = p.at + 1;
                 if !finish(&mut *p, &mut frames, &mut ids, new_statement(1, None, token.start)) { return None; }
             } else {
-                match parse_expression(&mut *p, source, tokens) {
+                match parse_expression(&mut *p, source, tokens, true) {
                     Some(expr) => {
-                        if !take_symbol(&mut *p, source, tokens, 59) { return None; }
-                        let mut kind = 2u8;
-                        if returning { kind = 1; }
-                        if !finish(&mut *p, &mut frames, &mut ids, new_statement(kind, Some(expr), token.start)) { return None; }
+                        if !returning && symbol(source, peek(tokens, p.at), 61) {
+                            p.at = p.at + 1;
+                            match parse_expression(&mut *p, source, tokens, true) {
+                                Some(value) => {
+                                    if !take_symbol(&mut *p, source, tokens, 59) { return None; }
+                                    let mut entry = new_statement(9, Some(value), token.start);
+                                    entry.then_block = Some(expr); p.ast.extended = true;
+                                    if !finish(&mut *p, &mut frames, &mut ids, entry) { return None; }
+                                }, None => { return None; },
+                            }
+                        } else {
+                            if !take_symbol(&mut *p, source, tokens, 59) { return None; }
+                            let mut kind = 2u8;
+                            if returning { kind = 1; }
+                            if !finish(&mut *p, &mut frames, &mut ids, new_statement(kind, Some(expr), token.start)) { return None; }
+                        }
                     },
                     None => { return None; },
                 }
@@ -599,17 +758,73 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -
     }
 }
 
+fn aggregate_kind(source: &text::Source, token: lex::Token) -> u8 {
+    if spelled(source, token, 115, 116, 114, 117, 99, 6) && text::byte_at(source, token.start + 5) == 116 { return 1; }
+    if spelled(source, token, 99, 108, 97, 115, 115, 5) { return 2; }
+    return 0;
+}
+
+fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, kind: u8) -> bool {
+    p.at = p.at + 1;
+    let name = peek(tokens, p.at);
+    if !identifier(source, name) { return fail(p, 3, name.start); }
+    p.at = p.at + 1;
+    if !take_symbol(&mut *p, source, tokens, 123) { return false; }
+    let start = vec_len(&p.ast.fields);
+    while !symbol(source, peek(tokens, p.at), 125) {
+        let mut visibility = 0u8;
+        let access = peek(tokens, p.at);
+        if kind == 2 {
+            if spelled(source, access, 112, 117, 98, 0, 0, 3) { visibility = 1; p.at = p.at + 1; }
+            else if spelled(source, access, 112, 114, 105, 118, 0, 4) { visibility = 2; p.at = p.at + 1; }
+        }
+        let mut embedded = false;
+        if symbol(source, peek(tokens, p.at), 46) {
+            p.at = p.at + 1;
+            if !take_symbol(&mut *p, source, tokens, 46) { return false; }
+            embedded = true;
+        }
+        let field_name = peek(tokens, p.at);
+        if !identifier(source, field_name) { return fail(p, 3, field_name.start); }
+        p.at = p.at + 1;
+        let mut type_name = field_name;
+        if !embedded {
+            if !take_symbol(&mut *p, source, tokens, 58) { return false; }
+            type_name = peek(tokens, p.at);
+            if !identifier(source, type_name) { return fail(p, 3, type_name.start); }
+            p.at = p.at + 1;
+        }
+        if !push(&mut p.ast.fields, Field {
+            name: field_name, type_name: type_name, embedded: embedded, visibility: visibility
+        }) { return fail(p, 5, field_name.start); }
+        if symbol(source, peek(tokens, p.at), 44) { p.at = p.at + 1; }
+        else if !symbol(source, peek(tokens, p.at), 125) {
+            let at = peek(tokens, p.at).start; return fail(p, 3, at);
+        }
+    }
+    p.at = p.at + 1;
+    p.ast.extended = true;
+    return push(&mut p.ast.aggregates, Aggregate {
+        kind: kind, name: name, fields: Range { start: start, count: vec_len(&p.ast.fields) - start }
+    }) || fail(p, 5, name.start);
+}
+
 fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<Ast, Diagnostic> {
     let mut p = Parser {
         at: 0, error: Diagnostic { code: 0, byte_offset: 0 },
         ast: Ast {
             functions: vec_new::<Function>(), parameters: vec_new::<Parameter>(),
             blocks: vec_new::<Range>(), statements: vec_new::<Statement>(),
-            expressions: vec_new::<Expr>(), links: vec_new::<usize>()
+            expressions: vec_new::<Expr>(), links: vec_new::<usize>(),
+            aggregates: vec_new::<Aggregate>(), fields: vec_new::<Field>(), initializers: vec_new::<Initializer>(), extended: false
         }
     };
     while p.at < lex::count(tokens) {
-        if !parse_function(&mut p, source, tokens) { return result::err::<Ast, Diagnostic>(p.error); }
+        let kind = aggregate_kind(source, peek(tokens, p.at));
+        let mut valid = false;
+        if kind == 0 { valid = parse_function(&mut p, source, tokens); }
+        else { valid = parse_aggregate(&mut p, source, tokens, kind); }
+        if !valid { return result::err::<Ast, Diagnostic>(p.error); }
     }
     return result::ok::<Ast, Diagnostic>(p.ast);
 }
@@ -629,6 +844,13 @@ pub fn block_count(ast: &Ast) -> usize { return vec_len(&ast.blocks); }
 pub fn statement_count(ast: &Ast) -> usize { return vec_len(&ast.statements); }
 pub fn expression_count(ast: &Ast) -> usize { return vec_len(&ast.expressions); }
 pub fn link_count(ast: &Ast) -> usize { return vec_len(&ast.links); }
+pub fn aggregate_count(ast: &Ast) -> usize { return vec_len(&ast.aggregates); }
+pub fn field_count(ast: &Ast) -> usize { return vec_len(&ast.fields); }
+pub fn initializer_count(ast: &Ast) -> usize { return vec_len(&ast.initializers); }
+pub fn aggregate(ast: &Ast, at: usize) -> Aggregate { return vec_get_copy(&ast.aggregates, at); }
+pub fn field(ast: &Ast, at: usize) -> Field { return vec_get_copy(&ast.fields, at); }
+pub fn initializer(ast: &Ast, at: usize) -> Initializer { return vec_get_copy(&ast.initializers, at); }
+pub fn extended(ast: &Ast) -> bool { return ast.extended; }
 pub fn function(ast: &Ast, at: usize) -> Function { return vec_get_copy(&ast.functions, at); }
 pub fn parameter(ast: &Ast, at: usize) -> Parameter { return vec_get_copy(&ast.parameters, at); }
 pub fn block(ast: &Ast, at: usize) -> Range { return vec_get_copy(&ast.blocks, at); }
@@ -646,6 +868,18 @@ fn observe(expression: Expr) -> Expression {
         }; },
         CallExpr(call) => { return Expression {
             kind: 4, token: Some(call.token), left: call.callee, right: 0, arguments: call.arguments, origin: origin
+        }; },
+        RecordExpr(record) => { return Expression {
+            kind: 5, token: Some(record.name), left: 0, right: 0, arguments: record.fields, origin: origin
+        }; },
+        ProjectionExpr(projection) => { return Expression {
+            kind: 6, token: Some(projection.member), left: projection.base, right: 0, arguments: blank, origin: origin
+        }; },
+        UnaryExpr(unary) => { return Expression {
+            kind: 7, token: Some(unary.operator), left: unary.value, right: 0, arguments: blank, origin: origin
+        }; },
+        UnitExpr(token) => { return Expression {
+            kind: 8, token: Some(token), left: 0, right: 0, arguments: blank, origin: origin
         }; },
     }
 }

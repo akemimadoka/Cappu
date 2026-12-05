@@ -1,0 +1,814 @@
+{
+  "schema": 1,
+  "component": "aggregate-typing",
+  "scope": "types-only",
+  "cases": [
+    {
+      "id": "C481",
+      "name": "construct-and-project",
+      "source": "struct Pair{x:i32,y:u32}fn main()->i32{let p=Pair{x:4,y:7};return p.x;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 1,
+            "type_id": 1
+          },
+          {
+            "kind": 1,
+            "type_id": 4
+          },
+          {
+            "kind": 8,
+            "type_id": 7
+          },
+          {
+            "kind": 7,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 1
+          }
+        ],
+        "locals": [
+          7
+        ],
+        "projections": [
+          {
+            "node": 4,
+            "base": 3,
+            "type_id": 1,
+            "path": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C482",
+      "name": "projection-supplies-integer-context",
+      "source": "struct P{x:u8}fn f(p:P)->u8{return p.x+1;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 2,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 3
+          },
+          {
+            "kind": 1,
+            "type_id": 3
+          },
+          {
+            "kind": 3,
+            "type_id": 3
+          }
+        ],
+        "locals": [],
+        "projections": [
+          {
+            "node": 1,
+            "base": 0,
+            "type_id": 3,
+            "path": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C483",
+      "name": "nested-record-and-projection",
+      "source": "struct I{x:i32}struct O{inner:I,y:i32}fn main()->i32{return O{inner:I{x:7},y:2}.inner.x;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 1,
+            "type_id": 1
+          },
+          {
+            "kind": 8,
+            "type_id": 7
+          },
+          {
+            "kind": 1,
+            "type_id": 1
+          },
+          {
+            "kind": 8,
+            "type_id": 8
+          },
+          {
+            "kind": 9,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 1
+          }
+        ],
+        "locals": [],
+        "projections": [
+          {
+            "node": 4,
+            "base": 3,
+            "type_id": 7,
+            "path": [
+              1
+            ]
+          },
+          {
+            "node": 5,
+            "base": 4,
+            "type_id": 1,
+            "path": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C484",
+      "name": "promoted-real-subobject-path",
+      "source": "struct Base{x:u32,flag:bool}struct Outer{lead:bool,..Base,tail:bool}fn f(o:Outer)->u32{return o.x;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 2,
+            "type_id": 8
+          },
+          {
+            "kind": 9,
+            "type_id": 4
+          }
+        ],
+        "locals": [],
+        "projections": [
+          {
+            "node": 1,
+            "base": 0,
+            "type_id": 4,
+            "path": [
+              3,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C485",
+      "name": "lexical-projection-local-fix",
+      "source": "struct P{x:u8}fn main()->u8{let p=P{x:1};let v=p.x;return v;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 1,
+            "type_id": 3
+          },
+          {
+            "kind": 8,
+            "type_id": 7
+          },
+          {
+            "kind": 7,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 3
+          },
+          {
+            "kind": 7,
+            "type_id": 3
+          }
+        ],
+        "locals": [
+          7,
+          3
+        ],
+        "projections": [
+          {
+            "node": 3,
+            "base": 2,
+            "type_id": 3,
+            "path": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C486",
+      "name": "primitive-has-no-fields",
+      "source": "fn main()->i32{let p=1;return p.x;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 13,
+          "byte_offset": 32
+        }
+      }
+    },
+    {
+      "id": "C487",
+      "name": "unknown-member",
+      "source": "struct P{x:i32}fn main()->i32{return P{x:1}.no;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 13,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C488",
+      "name": "wrong-field-value-type",
+      "source": "struct P{x:i32}fn main()->P{return P{x:true};}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 14,
+          "byte_offset": 37
+        }
+      }
+    },
+    {
+      "id": "C489",
+      "name": "nominal-return-types-differ",
+      "source": "class A{x:i32}class B{x:i32}fn f(x:A)->B{return x;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 4,
+          "byte_offset": 41
+        }
+      }
+    },
+    {
+      "id": "C490",
+      "name": "transparent-signature-alias",
+      "source": "struct A{x:i32}struct B{x:i32}fn f(p:A)->B{return p;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 2,
+            "type_id": 7
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C491",
+      "name": "ordered-shape-return-types-differ",
+      "source": "struct A{x:i32,y:u32}struct B{y:u32,x:i32}fn f(p:A)->B{return p;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 4,
+          "byte_offset": 55
+        }
+      }
+    },
+    {
+      "id": "C492",
+      "name": "projected-store-type-conflict",
+      "source": "struct P{x:i32}fn main(){let mut p=P{x:1};p.x=true;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 13,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C493",
+      "name": "moves-are-a-separate-phase",
+      "source": "class C{x:i32}fn main()->i32{let c=C{x:1};let d=c;return c.x+d.x;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 1,
+            "type_id": 1
+          },
+          {
+            "kind": 8,
+            "type_id": 7
+          },
+          {
+            "kind": 7,
+            "type_id": 7
+          },
+          {
+            "kind": 7,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 1
+          },
+          {
+            "kind": 7,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 1
+          },
+          {
+            "kind": 3,
+            "type_id": 1
+          }
+        ],
+        "locals": [
+          7,
+          7
+        ],
+        "projections": [
+          {
+            "node": 4,
+            "base": 3,
+            "type_id": 1,
+            "path": [
+              0
+            ]
+          },
+          {
+            "node": 6,
+            "base": 5,
+            "type_id": 1,
+            "path": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C494",
+      "name": "zero-storage-retains-distinct-type",
+      "source": "struct E{}struct B{u:void,e:E}fn main()->E{return B{u:(),e:E{}}.e;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 11,
+            "type_id": 0
+          },
+          {
+            "kind": 8,
+            "type_id": 7
+          },
+          {
+            "kind": 8,
+            "type_id": 8
+          },
+          {
+            "kind": 9,
+            "type_id": 7
+          }
+        ],
+        "locals": [],
+        "projections": [
+          {
+            "node": 3,
+            "base": 2,
+            "type_id": 7,
+            "path": [
+              1
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C495",
+      "name": "unit-expression",
+      "source": "fn main()->void{return ();}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 11,
+            "type_id": 0
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C496",
+      "name": "negative-i32-minimum",
+      "source": "fn main()->i32{return -2147483648;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 13,
+            "type_id": 1
+          },
+          {
+            "kind": 12,
+            "type_id": 1
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C497",
+      "name": "negative-zero-context-u8",
+      "source": "fn main()->u8{return -0;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 13,
+            "type_id": 3
+          },
+          {
+            "kind": 12,
+            "type_id": 3
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C498",
+      "name": "negative-i32-overflow",
+      "source": "fn main()->i32{return -2147483649;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 5,
+          "byte_offset": 23
+        }
+      }
+    },
+    {
+      "id": "C499",
+      "name": "logical-not",
+      "source": "fn main()->bool{return !false;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 5,
+            "type_id": 2
+          },
+          {
+            "kind": 10,
+            "type_id": 2
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C500",
+      "name": "known-negated-loop",
+      "source": "fn main()->i32{while !false{}}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 5,
+            "type_id": 2
+          },
+          {
+            "kind": 10,
+            "type_id": 2
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C501",
+      "name": "later-use-cannot-retype-local",
+      "source": "struct P{x:i32}fn main()->u8{let p=P{x:1};let n=p.x;return n;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 11,
+          "byte_offset": 59
+        }
+      }
+    },
+    {
+      "id": "C502",
+      "name": "field-integer-range",
+      "source": "struct P{x:u8}fn main()->P{return P{x:256};}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 5,
+          "byte_offset": 38
+        }
+      }
+    },
+    {
+      "id": "C503",
+      "name": "aggregate-call-and-projection",
+      "source": "struct P{x:u32}fn id(p:P)->P{return p;}fn main()->u32{return id(P{x:7}).x;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 2,
+            "type_id": 7
+          },
+          {
+            "kind": 6,
+            "type_id": 6
+          },
+          {
+            "kind": 1,
+            "type_id": 4
+          },
+          {
+            "kind": 8,
+            "type_id": 7
+          },
+          {
+            "kind": 4,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 4
+          }
+        ],
+        "locals": [],
+        "projections": [
+          {
+            "node": 5,
+            "base": 4,
+            "type_id": 4,
+            "path": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C504",
+      "name": "call-cycle-is-binding-error",
+      "source": "struct P{x:i32}fn main()->P{return main();}",
+      "bits": 64,
+      "seed_decision": "unsupported",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 6,
+          "byte_offset": 18
+        }
+      }
+    },
+    {
+      "id": "C505",
+      "name": "aggregate-target-width-is-explicit",
+      "source": "struct P{x:usize}fn main()->P{return P{x:0};}",
+      "bits": 32,
+      "seed_decision": "accepted",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 9,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C506",
+      "name": "dead-code-member-still-checked",
+      "source": "struct P{x:i32}fn main()->i32{return 1;P{x:2}.no;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 13,
+          "byte_offset": 46
+        }
+      }
+    },
+    {
+      "id": "C507",
+      "name": "defaulted-integer-projection",
+      "source": "fn main()->i32{return 1.x;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 13,
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C508",
+      "name": "mutable-field-store",
+      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};p.x=2;return p.x;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 1,
+            "type_id": 1
+          },
+          {
+            "kind": 8,
+            "type_id": 7
+          },
+          {
+            "kind": 7,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 1
+          },
+          {
+            "kind": 1,
+            "type_id": 1
+          },
+          {
+            "kind": 7,
+            "type_id": 7
+          },
+          {
+            "kind": 9,
+            "type_id": 1
+          }
+        ],
+        "locals": [
+          7
+        ],
+        "projections": [
+          {
+            "node": 3,
+            "base": 2,
+            "type_id": 1,
+            "path": [
+              0
+            ]
+          },
+          {
+            "node": 6,
+            "base": 5,
+            "type_id": 1,
+            "path": [
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C509",
+      "name": "unary-negative-unsigned-value",
+      "source": "fn f(n:u8)->i32{return -n;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 23
+        }
+      }
+    },
+    {
+      "id": "C510",
+      "name": "nested-negation-preserves-runtime-operator",
+      "source": "fn main()->i32{return --1;}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 13,
+            "type_id": 1
+          },
+          {
+            "kind": 12,
+            "type_id": 1
+          },
+          {
+            "kind": 10,
+            "type_id": 1
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C511",
+      "name": "grouped-minimum-constant",
+      "source": "fn main()->i32{return -(2147483648);}",
+      "bits": 64,
+      "seed_decision": "accepted",
+      "expected": {
+        "nodes": [
+          {
+            "kind": 13,
+            "type_id": 1
+          },
+          {
+            "kind": 12,
+            "type_id": 1
+          }
+        ],
+        "locals": [],
+        "projections": []
+      }
+    },
+    {
+      "id": "C512",
+      "name": "positive-minimum-magnitude-is-invalid",
+      "source": "fn main()->i32{return 2147483648;}",
+      "bits": 64,
+      "seed_decision": "invalid",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 5,
+          "byte_offset": 22
+        }
+      }
+    }
+  ],
+  "scales": [
+    {
+      "id": "C513",
+      "pairs": 256,
+      "fuel": 30000000
+    },
+    {
+      "id": "C514",
+      "pairs": 512,
+      "fuel": 60000000
+    }
+  ]
+}

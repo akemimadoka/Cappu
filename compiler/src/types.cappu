@@ -1,0 +1,401 @@
+import root::source as text;
+import root::lexer as lex;
+import root::parser as parser;
+import std::result as result;
+
+// Primitive IDs 0..5 match B02; 6 stays reserved for call targets.
+// Aggregate IDs are canonical within this owning Program, never package IDs.
+pub struct Type {
+    kind: u8, declaration: usize, fields: parser::Range, projections: parser::Range,
+    size: usize, alignment: usize, copyable: bool
+}
+pub struct Field {
+    name: lex::Token, type_id: usize, offset: Option<usize>, embedded: bool, visibility: u8
+}
+pub struct Projection { name: lex::Token, path: parser::Range }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+struct Failure { code: u8, at: usize }
+class Data { types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize> }
+pub class Program { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
+struct Edge { parent: usize, next: usize }
+class Builder {
+    data: Data, targets: Vec<usize>, pending: Vec<usize>, heads: Vec<usize>, edges: Vec<Edge>, queue: Vec<usize>,
+    error: Failure
+}
+
+fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn fail(b: &mut Builder, code: u8, at: usize) -> bool { b.error = Failure { code: code, at: at }; return false; }
+fn equal(source: &text::Source, a: lex::Token, c: lex::Token) -> bool {
+    let length = a.end - a.start;
+    if length != c.end - c.start { return false; }
+    let mut i = 0usize;
+    while i < length {
+        if text::byte_at(source, a.start + i) != text::byte_at(source, c.start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn builtin(source: &text::Source, token: lex::Token) -> Option<usize> {
+    let at = token.start; let length = token.end - at;
+    if length == 2 && text::byte_at(source, at) == 117 && text::byte_at(source, at + 1) == 56 { return Some(3); }
+    if length == 3 && text::byte_at(source, at + 1) == 51 && text::byte_at(source, at + 2) == 50 {
+        if text::byte_at(source, at) == 105 { return Some(1); }
+        if text::byte_at(source, at) == 117 { return Some(4); }
+    }
+    if length == 4 && text::byte_at(source, at) == 98 && text::byte_at(source, at + 1) == 111
+        && text::byte_at(source, at + 2) == 111 && text::byte_at(source, at + 3) == 108 { return Some(2); }
+    if length == 4 && text::byte_at(source, at) == 118 && text::byte_at(source, at + 1) == 111
+        && text::byte_at(source, at + 2) == 105 && text::byte_at(source, at + 3) == 100 { return Some(0); }
+    if length == 5 && text::byte_at(source, at) == 117 && text::byte_at(source, at + 1) == 115
+        && text::byte_at(source, at + 2) == 105 && text::byte_at(source, at + 3) == 122
+        && text::byte_at(source, at + 4) == 101 { return Some(5); }
+    return None;
+}
+
+fn word_part(source: &text::Source, token: lex::Token, begin: usize, end: usize) -> u32 {
+    let mut value = 0u32;
+    let mut at = begin;
+    while at < end {
+        value = value * 256 + text::byte_at(source, token.start + at) as u32;
+        at = at + 1;
+    }
+    return value;
+}
+
+fn reserved(source: &text::Source, token: lex::Token) -> bool {
+    let length = token.end - token.start;
+    if length > 7 { return false; }
+    let mut first_end = length;
+    if first_end > 4 { first_end = 4; }
+    let first = word_part(source, token, 0, first_end);
+    let tail = word_part(source, token, 4, length);
+    return
+        (length == 1 && first == 95u32 && tail == 0u32)
+        || (length == 5 && first == 1668047219u32 && tail == 115u32)
+        || (length == 6 && first == 1818848869u32 && tail == 24946u32)
+        || (length == 7 && first == 1668247139u32 && tail == 6647924u32)
+        || (length == 6 && first == 1702392933u32 && tail == 29294u32)
+        || (length == 2 && first == 26222u32 && tail == 0u32)
+        || (length == 3 && first == 7103860u32 && tail == 0u32)
+        || (length == 6 && first == 1919251573u32 && tail == 29294u32)
+        || (length == 5 && first == 1835103331u32 && tail == 104u32)
+        || (length == 4 && first == 1399811429u32 && tail == 0u32)
+        || (length == 4 && first == 1315925605u32 && tail == 0u32)
+        || (length == 4 && first == 1987012964u32 && tail == 0u32)
+        || (length == 6 && first == 1332769897u32 && tail == 28526u32)
+        || (length == 2 && first == 26982u32 && tail == 0u32)
+        || (length == 4 && first == 1701606245u32 && tail == 0u32)
+        || (length == 5 && first == 2003331436u32 && tail == 101u32)
+        || (length == 3 && first == 6713202u32 && tail == 0u32)
+        || (length == 6 && first == 1937011317u32 && tail == 25460u32)
+        || (length == 5 && first == 1970170223u32 && tail == 110u32)
+        || (length == 4 && first == 1701737837u32 && tail == 0u32)
+        || (length == 5 && first == 1937006964u32 && tail == 101u32)
+        || (length == 4 && first == 1886745189u32 && tail == 0u32)
+        || (length == 5 && first == 1734897523u32 && tail == 116u32)
+        || (length == 5 && first == 1886547823u32 && tail == 102u32)
+        || (length == 4 && first == 1768779884u32 && tail == 0u32)
+        || (length == 3 && first == 6584686u32 && tail == 0u32)
+        || (length == 5 && first == 1835628649u32 && tail == 110u32)
+        || (length == 5 && first == 1970497902u32 && tail == 103u32)
+        || (length == 3 && first == 7173492u32 && tail == 0u32)
+        || (length == 3 && first == 7370082u32 && tail == 0u32)
+        || (length == 6 && first == 1970172769u32 && tail == 26213u32)
+        || (length == 4 && first == 1953658213u32 && tail == 0u32)
+        || (length == 5 && first == 1717660787u32 && tail == 101u32);
+}
+
+
+fn named(source: &text::Source, ast: &parser::Ast, token: lex::Token) -> Option<usize> {
+    let mut i = 0usize;
+    while i < parser::aggregate_count(ast) {
+        if equal(source, parser::aggregate(ast, i).name, token) { return Some(i); }
+        i = i + 1;
+    }
+    return None;
+}
+fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
+
+fn primitive(id: usize, declarations: usize) -> Type {
+    let mut size = 0usize; let mut alignment = 1usize;
+    if id == 1 || id == 4 { size = 4; alignment = 4; }
+    if id == 2 || id == 3 { size = 1; }
+    if id == 5 { size = 8; alignment = 8; }
+    return Type { kind: 0, declaration: declarations, fields: blank(), projections: blank(),
+        size: size, alignment: alignment, copyable: true };
+}
+fn data_type(data: &Data, id: usize, declarations: usize) -> Type {
+    if id < 7 { return primitive(id, declarations); }
+    return vec_get_copy(&data.types, id - 7);
+}
+
+fn prepare(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
+    let count = parser::aggregate_count(ast);
+    let mut i = 0usize;
+    while i < count {
+        let entry = parser::aggregate(ast, i);
+        if reserved(source, entry.name) { return fail(b, 4, entry.name.start); }
+        match builtin(source, entry.name) { Some(_) => { return fail(b, 1, entry.name.start); }, None => {}, }
+        let mut before = 0usize;
+        while before < i {
+            if equal(source, parser::aggregate(ast, before).name, entry.name) { return fail(b, 1, entry.name.start); }
+            before = before + 1;
+        }
+        // Empty nominal declarations are the stage-0 opaque-ticket boundary;
+        // this ordinary data layout pass must not invent a zero-byte ticket.
+        if entry.kind == 2 && entry.fields.count == 0 { return fail(b, 8, entry.name.start); }
+        if !push(&mut b.pending, 0) || !push(&mut b.heads, 0) || !push(&mut b.data.declarations, count + 7) {
+            return fail(b, 7, entry.name.start);
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::field_count(ast) {
+        let field = parser::field(ast, i);
+        if !push(&mut b.data.fields, Field { name: field.name, type_id: 0, offset: None,
+            embedded: field.embedded, visibility: field.visibility }) { return fail(b, 7, field.name.start); }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn dependencies(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
+    let mut i = 0usize;
+    while i < parser::aggregate_count(ast) {
+        let entry = parser::aggregate(ast, i); let mut j = 0usize;
+        while j < entry.fields.count {
+            let field = parser::field(ast, entry.fields.start + j);
+            if reserved(source, field.name) { return fail(b, 4, field.name.start); }
+            let mut before = 0usize;
+            while before < j {
+                if equal(source, parser::field(ast, entry.fields.start + before).name, field.name) {
+                    return fail(b, 1, field.name.start);
+                }
+                before = before + 1;
+            }
+            if entry.kind == 1 && field.visibility != 0 { return fail(b, 4, field.name.start); }
+            let mut target = 0usize;
+            match builtin(source, field.type_name) {
+                Some(id) => { target = id; },
+                None => { match named(source, ast, field.type_name) {
+                    Some(child) => {
+                        target = child + 7;
+                        let next = vec_get_copy(&b.heads, child);
+                        if !push(&mut b.edges, Edge { parent: i, next: next }) { return fail(b, 7, field.name.start); }
+                        vec_set_copy(&mut b.heads, child, vec_len(&b.edges));
+                        let pending = vec_get_copy(&b.pending, i);
+                        vec_set_copy(&mut b.pending, i, pending + 1);
+                    },
+                    None => { return fail(b, 2, field.type_name.start); },
+                } },
+            }
+            if !push(&mut b.targets, target) { return fail(b, 7, field.name.start); }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::aggregate_count(ast) {
+        if vec_get_copy(&b.pending, i) == 0 && !push(&mut b.queue, i) {
+            return fail(b, 7, parser::aggregate(ast, i).name.start);
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn aligned(value: usize, alignment: usize) -> Option<usize> {
+    let remainder = value % alignment;
+    if remainder == 0 { return Some(value); }
+    let gap = alignment - remainder;
+    if value > 18446744073709551615usize - gap { return None; }
+    return Some(value + gap);
+}
+
+fn same_shape(b: &Builder, source: &text::Source, a: parser::Range, c: parser::Range) -> bool {
+    if a.count != c.count { return false; }
+    let mut i = 0usize;
+    while i < a.count {
+        let left = vec_get_copy(&b.data.fields, a.start + i); let right = vec_get_copy(&b.data.fields, c.start + i);
+        if !equal(source, left.name, right.name) || left.type_id != right.type_id || left.embedded != right.embedded {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn add_projection(b: &mut Builder, source: &text::Source, start: usize, name: lex::Token,
+                  first: usize, suffix: parser::Range, at: usize) -> bool {
+    let mut i = start;
+    while i < vec_len(&b.data.projections) {
+        if equal(source, vec_get_copy(&b.data.projections, i).name, name) { return fail(b, 6, at); }
+        i = i + 1;
+    }
+    let path_start = vec_len(&b.data.paths);
+    if !push(&mut b.data.paths, first) { return fail(b, 7, at); }
+    i = 0;
+    while i < suffix.count {
+        let step = vec_get_copy(&b.data.paths, suffix.start + i);
+        if !push(&mut b.data.paths, step) { return fail(b, 7, at); }
+        i = i + 1;
+    }
+    return push(&mut b.data.projections, Projection {
+        name: name, path: parser::Range { start: path_start, count: suffix.count + 1 }
+    }) || fail(b, 7, at);
+}
+
+fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usize) -> bool {
+    let entry = parser::aggregate(ast, index); let mut size = 0usize; let mut alignment = 1usize;
+    let mut copyable = entry.kind == 1; let mut j = 0usize;
+    while j < entry.fields.count {
+        let at = entry.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
+        let target = vec_get_copy(&b.targets, at); let mut id = target;
+        if target >= 7 { id = vec_get_copy(&b.data.declarations, target - 7); }
+        if id >= vec_len(&b.data.types) + 7 { return fail(b, 9, field.name.start); }
+        let child = data_type(&b.data, id, parser::aggregate_count(ast));
+        if field.embedded {
+            // Nominal subobjects need permission-preserving promotion before
+            // this F0 subset can support them; this is not a language ban.
+            if child.kind == 2 { return fail(b, 8, field.name.start); }
+            if child.kind != 1 { return fail(b, 4, field.name.start); }
+        }
+        if child.alignment > alignment { alignment = child.alignment; }
+        match aligned(size, child.alignment) {
+            Some(value) => { size = value; }, None => { return fail(b, 5, field.name.start); },
+        }
+        field.offset = None;
+        if child.size != 0 { field.offset = Some(size); }
+        if size > 18446744073709551615usize - child.size { return fail(b, 5, field.name.start); }
+        size = size + child.size; field.type_id = id;
+        if entry.kind == 1 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
+        vec_set_copy(&mut b.data.fields, at, field);
+        copyable = copyable && child.copyable;
+        j = j + 1;
+    }
+    match aligned(size, alignment) { Some(value) => { size = value; }, None => { return fail(b, 5, entry.name.start); }, }
+    if entry.kind == 1 {
+        let mut candidate = 7usize;
+        while candidate < vec_len(&b.data.types) + 7 {
+            let previous = vec_get_copy(&b.data.types, candidate - 7);
+            if previous.kind == 1 && same_shape(&*b, source, previous.fields, entry.fields) {
+                vec_set_copy(&mut b.data.declarations, index, candidate); return true;
+            }
+            candidate = candidate + 1;
+        }
+    }
+    let start = vec_len(&b.data.projections);
+    j = 0;
+    while j < entry.fields.count {
+        let at = entry.fields.start + j; let field = vec_get_copy(&b.data.fields, at);
+        if !add_projection(&mut *b, source, start, field.name, at, blank(), field.name.start) { return false; }
+        j = j + 1;
+    }
+    j = 0;
+    while j < entry.fields.count {
+        let at = entry.fields.start + j; let field = vec_get_copy(&b.data.fields, at);
+        if field.embedded {
+            let child = data_type(&b.data, field.type_id, parser::aggregate_count(ast)); let mut k = 0usize;
+            while k < child.projections.count {
+                let projection = vec_get_copy(&b.data.projections, child.projections.start + k);
+                if !add_projection(&mut *b, source, start, projection.name, at, projection.path, field.name.start) { return false; }
+                k = k + 1;
+            }
+        }
+        j = j + 1;
+    }
+    let id = vec_len(&b.data.types) + 7; let projections = vec_len(&b.data.projections) - start;
+    if !push(&mut b.data.types, Type { kind: entry.kind, declaration: index, fields: entry.fields,
+        projections: parser::Range { start: start, count: projections }, size: size, alignment: alignment, copyable: copyable }) {
+        return fail(b, 7, entry.name.start);
+    }
+    vec_set_copy(&mut b.data.declarations, index, id);
+    return true;
+}
+
+fn build(source: &text::Source, ast: &parser::Ast) -> result::Result<Data, Failure> {
+    let mut b = Builder { data: Data { types: vec_new::<Type>(), fields: vec_new::<Field>(),
+        declarations: vec_new::<usize>(), projections: vec_new::<Projection>(), paths: vec_new::<usize>() },
+        targets: vec_new::<usize>(), pending: vec_new::<usize>(), heads: vec_new::<usize>(),
+        edges: vec_new::<Edge>(), queue: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
+    if !prepare(&mut b, source, ast) || !dependencies(&mut b, source, ast) { return result::err::<Data, Failure>(b.error); }
+    let mut cursor = 0usize;
+    while cursor < vec_len(&b.queue) {
+        let index = vec_get_copy(&b.queue, cursor);
+        if !layout(&mut b, source, ast, index) { return result::err::<Data, Failure>(b.error); }
+        let mut edge = vec_get_copy(&b.heads, index);
+        while edge != 0 {
+            let item = vec_get_copy(&b.edges, edge - 1); let pending = vec_get_copy(&b.pending, item.parent) - 1;
+            vec_set_copy(&mut b.pending, item.parent, pending);
+            if pending == 0 && !push(&mut b.queue, item.parent) {
+                return result::err::<Data, Failure>(Failure { code: 7, at: parser::aggregate(ast, item.parent).name.start });
+            }
+            edge = item.next;
+        }
+        cursor = cursor + 1;
+    }
+    if cursor != parser::aggregate_count(ast) {
+        let mut i = 0usize;
+        while i < parser::aggregate_count(ast) {
+            if vec_get_copy(&b.pending, i) != 0 { return result::err::<Data, Failure>(Failure {
+                code: 3, at: parser::aggregate(ast, i).name.start
+            }); }
+            i = i + 1;
+        }
+    }
+    return result::ok::<Data, Failure>(b.data);
+}
+
+// Analyze consumes the source so the resolved tables cannot be detached from
+// their AST/source owner. This phase checks declarations, not function bodies.
+pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagnostic> {
+    if bits != 64 { return result::err::<Program, Diagnostic>(Diagnostic { phase: 1, code: 8, position: text::position(&source, 0) }); }
+    match parser::parse(&source) {
+        Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+            phase: 0, code: error.code, position: text::position(&source, error.byte_offset)
+        }); },
+        Ok(ast) => { match build(&source, &ast) {
+            Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+                phase: 1, code: error.code, position: text::position(&source, error.at)
+            }); },
+            Ok(data) => { return result::ok::<Program, Diagnostic>(Program { source: source, ast: ast, data: data }); },
+        } },
+    }
+}
+pub fn type_count(program: &Program) -> usize { return vec_len(&program.data.types) + 7; }
+pub fn type_info(program: &Program, at: usize) -> Type { return data_type(&program.data, at, parser::aggregate_count(&program.ast)); }
+pub fn declaration_count(program: &Program) -> usize { return parser::aggregate_count(&program.ast); }
+pub fn declaration(program: &Program, at: usize) -> parser::Aggregate { return parser::aggregate(&program.ast, at); }
+pub fn declaration_type(program: &Program, at: usize) -> usize { return vec_get_copy(&program.data.declarations, at); }
+pub fn field_count(program: &Program) -> usize { return vec_len(&program.data.fields); }
+pub fn field(program: &Program, at: usize) -> Field { return vec_get_copy(&program.data.fields, at); }
+pub fn projection_count(program: &Program) -> usize { return vec_len(&program.data.projections); }
+pub fn projection(program: &Program, at: usize) -> Projection { return vec_get_copy(&program.data.projections, at); }
+pub fn path_count(program: &Program) -> usize { return vec_len(&program.data.paths); }
+pub fn path_step(program: &Program, at: usize) -> usize { return vec_get_copy(&program.data.paths, at); }
+pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
+pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
+pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
+pub fn resolve_type(program: &Program, token: lex::Token) -> Option<usize> {
+    match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, }
+    match named(&program.source, &program.ast, token) {
+        Some(index) => { return Some(declaration_type(program, index)); }, None => { return None; },
+    }
+}
+// These views retain the same source/AST owner when binding consumes expressions.
+pub fn extended(program: &Program) -> bool { return parser::extended(&program.ast); }
+pub fn function_count(program: &Program) -> usize { return parser::function_count(&program.ast); }
+pub fn function(program: &Program, at: usize) -> parser::Function { return parser::function(&program.ast, at); }
+pub fn parameter(program: &Program, at: usize) -> parser::Parameter { return parser::parameter(&program.ast, at); }
+pub fn block_count(program: &Program) -> usize { return parser::block_count(&program.ast); }
+pub fn block(program: &Program, at: usize) -> parser::Range { return parser::block(&program.ast, at); }
+pub fn statement_count(program: &Program) -> usize { return parser::statement_count(&program.ast); }
+pub fn statement(program: &Program, at: usize) -> parser::Statement { return parser::statement(&program.ast, at); }
+pub fn link_count(program: &Program) -> usize { return parser::link_count(&program.ast); }
+pub fn link(program: &Program, at: usize) -> usize { return parser::link(&program.ast, at); }
+pub fn initializer(program: &Program, at: usize) -> parser::Initializer { return parser::initializer(&program.ast, at); }
+pub fn expression_count(program: &Program) -> usize { return parser::expression_count(&program.ast); }
+pub fn pop_expression(program: &mut Program) -> Option<parser::Expression> { return parser::pop_expression(&mut program.ast); }
