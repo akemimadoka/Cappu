@@ -424,3 +424,9 @@ pub fn block_count(p:&Bound)->usize{return resource::block_count(&p.signatures);
 pub fn block(p:&Bound,i:usize)->parser::Range{return resource::block(&p.signatures,i);}
 pub fn link_count(p:&Bound)->usize{return resource::link_count(&p.signatures);}
 pub fn link(p:&Bound,i:usize)->usize{return resource::link(&p.signatures,i);}
+pub fn ownership_count(p:&Bound)->usize{return resource::ownership_count(&p.signatures);}
+pub fn ownership(p:&Bound,i:usize)->parser::Ownership{return resource::ownership(&p.signatures,i);}
+pub fn ownership_clause(p:&Bound,i:usize)->parser::OwnershipClause{return resource::ownership_clause(&p.signatures,i);}
+pub fn ownership_path(p:&Bound,i:usize)->parser::OwnershipPath{return resource::ownership_path(&p.signatures,i);}
+pub fn ownership_step(p:&Bound,i:usize)->lex::Token{return resource::ownership_step(&p.signatures,i);}
+pub fn ownership_capability(p:&Bound,i:usize)->parser::Capability{return resource::ownership_capability(&p.signatures,i);}
