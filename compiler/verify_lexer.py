@@ -19,10 +19,10 @@ REQUIRED["parser"].update(f"C{i}" for i in [*range(134, 144), 254, 255, 256])
 REQUIRED["parser"].update(f"C{i}" for i in range(379, 399))
 REQUIRED["binding"].update(f"C{i}" for i in [*range(144, 155), 257, 258, 259])
 REQUIRED["typed"].update(f"C{i}" for i in range(155, 159))
-# B7 / L92 byte literals.
-REQUIRED["lexer"].update(f"C{i}" for i in range(1050, 1062))
-REQUIRED["parser"].update({"C1062", "C1063"})
-REQUIRED["typed"].update(f"C{i}" for i in range(1064, 1070))
+# B7 / L92 byte literals (registered range C1100-C1149).
+REQUIRED["lexer"].update(f"C{i}" for i in range(1100, 1112))
+REQUIRED["parser"].update({"C1112", "C1113"})
+REQUIRED["typed"].update(f"C{i}" for i in range(1114, 1120))
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
     2: "unexpected_byte",
@@ -237,7 +237,9 @@ def check_output(case, data, output):
         elif first.isascii() and first.isdigit():
             kind = 2
         require(token["kind"] == kind, "wrong token kind")
-        require(entry["byte"] == (value if value is not None else 0), "wrong byte literal value")
+        observed_byte = entry.get("byte")
+        require(type(observed_byte) is int, "byte literal value is not an integer")
+        require(observed_byte == (value if value is not None else 0), "wrong byte literal value")
         require(entry["position"] == position(data, start), "wrong token position")
         positions.append({"text": spelling, **entry["position"]})
         previous_end = end

@@ -1110,7 +1110,7 @@
       }
     },
     {
-      "id": "C1064",
+      "id": "C1114",
       "component": "typed",
       "source": "fn main()->u8{return b'z';}",
       "target_bits": 64,
@@ -1138,7 +1138,7 @@
       "bootstrap_accepts": true
     },
     {
-      "id": "C1065",
+      "id": "C1115",
       "component": "typed",
       "source": "fn main()->u8{return 1+b'a';}",
       "target_bits": 64,
@@ -1168,7 +1168,7 @@
       "bootstrap_accepts": true
     },
     {
-      "id": "C1066",
+      "id": "C1116",
       "component": "typed",
       "source": "fn main()->bool{return b'a'<b'b';}",
       "target_bits": 64,
@@ -1198,7 +1198,7 @@
       "bootstrap_accepts": true
     },
     {
-      "id": "C1067",
+      "id": "C1117",
       "component": "typed",
       "source": "fn main()->u8{return b'z'+200;}",
       "target_bits": 64,
@@ -1229,7 +1229,7 @@
       "bootstrap_accepts": true
     },
     {
-      "id": "C1068",
+      "id": "C1118",
       "component": "typed",
       "source": "fn main()->u32{return b'A';}",
       "target_bits": 64,
@@ -1241,7 +1241,7 @@
       "bootstrap_accepts": false
     },
     {
-      "id": "C1069",
+      "id": "C1119",
       "component": "typed",
       "source": "fn f(x:u32){}fn main(){f(b'A');}",
       "target_bits": 64,

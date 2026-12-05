@@ -31,9 +31,9 @@ class ByteLiteralDecoder(unittest.TestCase):
     def test_new_cases_and_diagnostics_are_registered(self):
         self.assertEqual(DIAGNOSTICS[5], "malformed_byte_literal")
         self.assertEqual(DIAGNOSTICS[6], "reserved_literal")
-        self.assertTrue({f"C{i}" for i in range(1050, 1062)} <= REQUIRED["lexer"])
-        self.assertTrue({"C1062", "C1063"} <= REQUIRED["parser"])
-        self.assertTrue({f"C{i}" for i in range(1064, 1070)} <= REQUIRED["typed"])
+        self.assertTrue({f"C{i}" for i in range(1100, 1112)} <= REQUIRED["lexer"])
+        self.assertTrue({"C1112", "C1113"} <= REQUIRED["parser"])
+        self.assertTrue({f"C{i}" for i in range(1114, 1120)} <= REQUIRED["typed"])
 
 
 if __name__ == "__main__":

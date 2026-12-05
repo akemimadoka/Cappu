@@ -1271,7 +1271,7 @@
       }
     },
     {
-      "id": "C1062",
+      "id": "C1112",
       "component": "parser",
       "source": "fn main()->u8{return b'\\\\'+b'\\x41';}",
       "bootstrap_accepts": true,
@@ -1299,7 +1299,7 @@
       }
     },
     {
-      "id": "C1063",
+      "id": "C1113",
       "component": "parser",
       "source": "fn f(c: u8) -> bool { return c == b'\\n'; }",
       "bootstrap_accepts": true,

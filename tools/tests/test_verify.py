@@ -235,10 +235,18 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(raised.exception.kind, "outcome_mismatch")
         # A byte literal must report its decoded value (L92).
         token["position"]["column"] = 6
-        token["byte"] = 1
+        # It must be a real integer, not a bool or float equal to it.
+        for wrong in (1, False, 0.0, None):
+            token["byte"] = wrong
+            with self.assertRaises(verify_lexer.LexerFailure) as raised:
+                verify_lexer.check_output(case, data, output)
+            self.assertEqual(raised.exception.kind, "outcome_mismatch")
+        del token["byte"]
         with self.assertRaises(verify_lexer.LexerFailure) as raised:
             verify_lexer.check_output(case, data, output)
         self.assertEqual(raised.exception.kind, "outcome_mismatch")
+        token["byte"] = 0
+        verify_lexer.check_output(case, data, output)
 
     def test_f0_parser_rejects_unreferenced_ast_records(self):
         case = {"id": "C17", "expected": {"functions": []}}
