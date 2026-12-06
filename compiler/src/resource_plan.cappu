@@ -39,6 +39,7 @@ pub fn analyze(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> 
     }
 }
 pub fn step_count(p: &Program) -> usize { return plan::step_count(&p.data); }
+pub fn target_bits(p: &Program) -> u8 { return checked::target_bits(&p.checked); }
 pub fn instruction(p: &Program, i: usize) -> typed::Step { return plan::instruction(&p.data, i); }
 pub fn label_count(p: &Program) -> usize { return plan::label_count(&p.data); }
 pub fn place_count(p: &Program) -> usize { return plan::place_count(&p.data); }

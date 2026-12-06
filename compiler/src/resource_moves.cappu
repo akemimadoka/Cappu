@@ -417,6 +417,7 @@ pub fn position(p:&Moves,at:usize) -> text::Position{return input::position(&p.c
 // Keep all views in this owner. Place paths are typed projection paths, not
 // contract-leaf paths; use the flattened real-field accessor for storage.
 pub fn external(p:&Moves,i:usize) -> bool{return input::external(&p.contracts,i);}
+pub fn target_bits(p:&Moves) -> u8{return input::target_bits(&p.contracts);}
 pub fn field_count(p:&Moves) -> usize{return input::field_count(&p.contracts);}
 pub fn local_count(p:&Moves) -> usize{return input::local_count(&p.contracts);}
 pub fn local(p:&Moves,i:usize) -> typed::Local{return input::local(&p.contracts,i);}

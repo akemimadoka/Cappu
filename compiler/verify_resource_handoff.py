@@ -179,6 +179,9 @@ def accept(recorder, compiler, cc, result):
             flow.require('error[E2001]' in out and not target.exists() and not target.with_suffix('.c').exists(),
                          'unchecked producer reached consumer')
         result['owner_controls'].append(name)
+    from compiler import verify_resource_target
+    result['target'] = {}
+    verify_resource_target.accept(recorder,compiler,cc,result['target'])
     result.update(status='passed', checked_consumer_verified=True)
 
 

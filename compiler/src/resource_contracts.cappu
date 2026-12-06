@@ -317,6 +317,7 @@ pub fn place(p: &Contracts,i:usize) -> storage::Place { return storage::place_in
 // Read-only views retain the same owner-relative identities for the next flow
 // stage. No public constructor or "checked" flag can manufacture Contracts.
 pub fn external(p: &Contracts,i:usize) -> bool { return storage::external(&p.prepared,i); }
+pub fn target_bits(p: &Contracts) -> u8 { return storage::target_bits(&p.prepared); }
 pub fn parameter(p: &Contracts,i:usize) -> common::Parameter { return storage::parameter(&p.prepared,i); }
 pub fn field_count(p: &Contracts) -> usize { return storage::field_count(&p.prepared); }
 pub fn field(p: &Contracts,i:usize) -> model::Field { return storage::field(&p.prepared,i); }
