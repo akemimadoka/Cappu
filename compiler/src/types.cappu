@@ -172,9 +172,9 @@ fn prepare(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
             if equal(source, parser::aggregate(ast, before).name, entry.name) { return fail(b, 1, entry.name.start); }
             before = before + 1;
         }
-        // Empty nominal declarations are the stage-0 opaque-ticket boundary;
-        // this ordinary data layout pass must not invent a zero-byte ticket.
-        if entry.kind == 2 && entry.fields.count == 0 { return fail(b, 8, entry.name.start); }
+        // Empty nominal declarations remain opaque tickets. An empty union
+        // also has no admitted declaration layout in this subset.
+        if (entry.kind == 2 || entry.kind == 3) && entry.fields.count == 0 { return fail(b, 8, entry.name.start); }
         if !push(&mut b.pending, 0) || !push(&mut b.heads, 0) || !push(&mut b.data.declarations, count + 7) {
             return fail(b, 7, entry.name.start);
         }
@@ -204,7 +204,7 @@ fn dependencies(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bo
                 }
                 before = before + 1;
             }
-            if entry.kind == 1 && field.visibility != 0 { return fail(b, 4, field.name.start); }
+            if entry.kind != 2 && field.visibility != 0 { return fail(b, 4, field.name.start); }
             let mut target = 0usize;
             match builtin(source, field.type_name) {
                 Some(id) => { target = id; },
@@ -278,7 +278,7 @@ fn add_projection(b: &mut Builder, source: &text::Source, start: usize, name: le
 
 fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usize) -> bool {
     let entry = parser::aggregate(ast, index); let mut size = 0usize; let mut alignment = 1usize;
-    let mut copyable = entry.kind == 1; let mut j = 0usize;
+    let mut copyable = entry.kind != 2; let mut j = 0usize;
     while j < entry.fields.count {
         let at = entry.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         let target = vec_get_copy(&b.targets, at); let mut id = target;
@@ -288,28 +288,34 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
         if field.embedded {
             // Nominal subobjects need permission-preserving promotion before
             // this F0 subset can support them; this is not a language ban.
-            if child.kind == 2 { return fail(b, 8, field.name.start); }
+            if entry.kind == 3 || child.kind == 2 || child.kind == 3 { return fail(b, 8, field.name.start); }
             if child.kind != 1 { return fail(b, 4, field.name.start); }
         }
         if child.alignment > alignment { alignment = child.alignment; }
-        match aligned(size, child.alignment) {
-            Some(value) => { size = value; }, None => { return fail(b, 5, field.name.start); },
-        }
         field.offset = None;
-        if child.size != 0 { field.offset = Some(size); }
-        if size > 18446744073709551615usize - child.size { return fail(b, 5, field.name.start); }
-        size = size + child.size; field.type_id = id;
-        if entry.kind == 1 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
+        if entry.kind == 3 {
+            if child.size != 0 { field.offset = Some(0); }
+            if child.size > size { size = child.size; }
+        } else {
+            match aligned(size, child.alignment) {
+                Some(value) => { size = value; }, None => { return fail(b, 5, field.name.start); },
+            }
+            if child.size != 0 { field.offset = Some(size); }
+            if size > 18446744073709551615usize - child.size { return fail(b, 5, field.name.start); }
+            size = size + child.size;
+        }
+        field.type_id = id;
+        if entry.kind != 2 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
         vec_set_copy(&mut b.data.fields, at, field);
         copyable = copyable && child.copyable;
         j = j + 1;
     }
     match aligned(size, alignment) { Some(value) => { size = value; }, None => { return fail(b, 5, entry.name.start); }, }
-    if entry.kind == 1 {
+    if entry.kind != 2 {
         let mut candidate = 7usize;
         while candidate < vec_len(&b.data.types) + 7 {
             let previous = vec_get_copy(&b.data.types, candidate - 7);
-            if previous.kind == 1 && same_shape(&*b, source, previous.fields, entry.fields) {
+            if previous.kind == entry.kind && same_shape(&*b, source, previous.fields, entry.fields) {
                 vec_set_copy(&mut b.data.declarations, index, candidate); return true;
             }
             candidate = candidate + 1;

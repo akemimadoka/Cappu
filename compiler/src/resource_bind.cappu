@@ -152,7 +152,8 @@ fn bind_constructor(b:&mut Binder, source:&resource::Signatures, index:usize, e:
     while i<resource::declaration_count(source){if equal(source,resource::declaration(source,i).name,token){declaration=i;}i=i+1;}
     if declaration==resource::declaration_count(source){return fail(b,3,token.start);}
     let d=resource::declaration(source,declaration);
-    if d.fields.count!=e.arguments.count{return fail(b,13,token.start);}
+    if d.kind==3 {if e.arguments.count!=1{return fail(b,13,token.start);}}
+    else if d.fields.count!=e.arguments.count{return fail(b,13,token.start);}
     let start=vec_len(&b.program.initializers);i=0;
     while i<e.arguments.count {
         let init=resource::initializer(source,e.arguments.start+i);let mut found=resource::field_count(source);let mut j=0usize;
@@ -383,10 +384,16 @@ fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
     return result::ok::<Data,Failure>(b.program);
 }
 pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
+    // Binding consumes the signature-local runtime arenas. Constructor and
+    // protected-write proofs belong to later factories, not to Bound.
     match build(&signatures){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok::<Bound,Diagnostic>(Bound{signatures:signatures,data:data});},}
 }
 pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},}}
 pub fn function_count(p:&Bound)->usize{return vec_len(&p.data.signatures);}
+pub fn tagged_count(p:&Bound)->usize{return resource::tagged_count(&p.signatures);}
+pub fn tagged(p:&Bound,i:usize)->resource::Tagged{return resource::tagged(&p.signatures,i);}
+pub fn tag_case_count(p:&Bound)->usize{return resource::tag_case_count(&p.signatures);}
+pub fn tag_case(p:&Bound,i:usize)->resource::TagCase{return resource::tag_case(&p.signatures,i);}
 pub fn function(p:&Bound,i:usize)->resource::Function{return vec_get_copy(&p.data.signatures,i);}
 pub fn parameter(p:&Bound,i:usize)->resource::Parameter{return vec_get_copy(&p.data.parameters,i);}
 pub fn binding_count(p:&Bound)->usize{return vec_len(&p.data.bindings);}

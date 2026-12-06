@@ -17,16 +17,32 @@
 | 词法归属 | `scope.members` → `member` 得到本块局部的 Place，按源码声明顺序排列；不包含参数或子块局部，不把声明顺序等同于全程序退出次序 |
 | 存储 | `place_count/place_info/place_cell`；`place_depth/place_step/same_place` 读取完整真实字段路径和别名关系 |
 | 初始化 / 移动 | `cell_count/cell`、`function_cells`、`boundary_count/boundary/anchor`、`state_count/state_at`；每个 Boundary 只存所属函数的 Cell 状态，`boundary_state(boundary, cell)` 接收全局 Cell ID 并检查函数归属 |
-| 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；沿原公开路由和逐能力许可解释 |
+| union 成员状态 | `member_root_count/member_root`、`union_count/union_info`、`union_path_count/union_path_at`；`presence_at/selection_at/member_possible` 读取同一 Boundary 的存在性和候选成员 |
+| 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；`conditional_input/conditional_output(leaf)` 区分条件入口 / 输出；`exclusive_inputs` 核对入口互斥路径，`route_count/route_info` 保留完整归宿表；`leaf_routes/leaf_route_id` 按输入叶查询及逐能力许可 |
 | 来源 | `source_byte/position`、Value.origin 与原始 Node / Statement 位置；不是从生成代码位置反推 |
 
 记录和计数入口只读且不改变阶段裁决；表索引遵循各自计数 / Range，不承诺任意越界访问安全。唯一有界逐步入口 `place_step(place, step)` 在 step 超出真实路径长度时返回 None，前提是 Place ID 本身有效。
 
-## 三种路径不可混读
+## 完整归宿表
+
+`route_count/route_info` 在同一 Checked 上返回 Route 记录 `{function, input, output, at}`：function 是函数 ID，input / output 是该函数契约中的全局 Leaf ID，at 是原拥有子句起始 token 的 Source 字节位置。隐式普通单归宿使用原函数名位置。每条路径仍由对应 Leaf 的 `path` 读取，不将 Route 索引当作路径或状态索引。
+
+`leaf_routes(leaf) -> Option<Range>` 为同 owner 的输入叶返回索引范围。Some 的 count 可以为零，表示合法输入没有输出归宿；输出叶或越界 Leaf ID 返回 None，不能混为已核销。范围指向私有 Route ID 索引表，不是原 Route 表，也不是字段 / 状态 arena；逐项调用 `leaf_route_id(index) -> Option<usize>` 后，再用原 `route_info(id)` 读取记录。越界索引（含 usize 最大值）返回 None。
+
+索引按全局 Leaf ID 的顺序分组，组内保持原 Route ID 的相对顺序。构造阶段使用计数 / 前缀范围及一次稳定填充，不重排 Leaf 或 Route 表，不修改 Source 锚点；索引总长度等于 route_count，每个 Route 恰出现一次。索引只保存在私有 Contracts 数据中，沿 Moves / Checked 共享借用转发；从资源计划消费时使用 `&program.checked`。公开 Range / Route 记录不能制造 Checked，也不能把来自另一 owner 的相同整数当作归宿见证。
+
+一个普通输入可按有限标签关系具有多个互斥输出；消费者须枚举完整表，并按实际活跃成员执行转交。`Leaf.destination` 只在恰有一个归宿时为 Some；None 还可能表示多归宿，不能解释成已核销或无转交。一个入口身份出现在多个互斥候选中不增加其运行期实例。当前支持入口或输出一端的一层有限标签选择；多个条件输入指向同一普通输出时须覆盖全部输入成员，并保持独立 Origin。两端同时带标签及覆盖不全的来源模型继续待做。[原身份变体输出与验收](f0-variants.md#原身份到互斥变体输出的归宿)
+
+`conditional_input(leaf)` 对多成员选择下的入口叶返回 true；非入口或单成员叶为 false。`exclusive_inputs(a,b)` 只接受同 owner 的 Leaf ID，并区分完整入口参数 / 子对象前缀：不同参数、同一成员的两个字段及两个独立内嵌变体不互斥。一个普通输出可承接多个互斥输入候选，消费者保留其不同 Origin；运行时只转交实际存在的成员。Route.at 的 Source 字节位置现有独立查询验收，不能按字符索引读取UTF-8源码。见 [条件输入与验收](f0-variants.md#条件输入的独立身份归宿与核销)。
+
+条件入口依赖成功的路径见证。路径见证失败时先核对宿主授权，再报告原路径错误；失败结果不进入消费侧。没有条件入口的程序继续使用原能力优先的诊断顺序。该约定避免把后续函数的移动错误误报到前面的合法条件入口函数。
+
+## 各类路径不可混读
 
 - `Place.path` 是上游类型投影 arena 的局部片段，并且可能还有 parent 路径。消费者使用 `place_depth` 和 `place_step` 取得从存储根开始的完整真实字段 ID；不直接把该 Range 送给 `path_at`。
 - `Slot.path` 属于能力流私有的线性叶路径 arena，使用 `path_count/path_at`。Root / Slot 描述拥有位置，不是 C 字节偏移。
 - 契约 Leaf 的路径属于契约 arena，使用 `contract_path_count/contract_path`。
+- union 成员状态路径属于独立的成员 arena，使用 `union_path_count/union_path_at`。member_root 的 unions 范围索引 union_info，不是资源 Root.slots；即使两个根编号当前排列相同，也不混读其记录 / Range。
 
 字段提升 `w.x` 和显式 `w.P.x` 可以归一到同一真实路径；两个不同参数的同名字段保持不同 Place。`same_place` 检查真实根及完整路径，不按字段名称或单个 field ID 判等。Origin.kind=2 只标记签发调用站点，同一站点在循环多次运行不产生相同运行期票据。
 
@@ -53,9 +69,23 @@ Cell 状态 0 表示任何前驱上都没有初始化部分；2 表示所有前�
 
 返回锚点 3 的 `value` 指向返回表达式 Value，锚点的 `place` 为 None。应通过该 Value 查询同 owner 的来源 Place；构造或调用结果可能没有 Place，不能因此忽略返回转交。先转交结果，再清理残余临时、作用域局部和参数。锚点本身仍非可执行清理；下面的共用求值计划将锚点绑定到明确的步骤位置。
 
-Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前支持范围没有自定义析构、借用、变体和容器，后续支持它们时必须扩展相应见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked 和下面的资源计划 owner，清理端须建立自己的私有可执行 IR owner 后再生成用户程序。
+共享变体路径模块也按所属函数保存存在性、union 选择与成员候选。Root / Union / 成员 ID 及路径范围保持原身份和次序；私有索引将这些全局 ID 映射到各函数的紧凑额外状态行，不通过改写类型、字段或来源来缩小状态。`extra_state_count` 返回已发布额外状态的总单元数，`function_extra_width(f)` 返回该函数每个边界的额外宽度。没有 union 的程序额外宽度为零；在含 union 的程序中，存在性仍覆盖本函数的 Cell，包括普通字段。
+
+`presence_at`、`selection_at`、`member_possible` 继续接收各自的全局 Cell / Union / 成员索引，但只读取该 Boundary 所属函数的数据。不同函数或无效索引返回 0 / false，这些值不构成“源位置为空”的证明；需要区分归属时先查询 `function_cells` / `boundary_state`。普通状态与额外状态的已发布总量共同受 1,048,576 单元上限约束，在分配边界行前计算总量。分支、短路、标签精化和循环保存 / 恢复 / 合并只复制本函数的数据，别名结果恒为空的候选行继续省略快照复制。检查后 owner、来源绑定、标签事实失效和刚性资源身份规则不因紧凑表示而放宽。
+
+Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前已接通普通 / 局部带票 union 和新建条件输出，潜在成员槽位不表示同时存在，完整成员覆盖检查整个旧 union 的残余义务。`conditional_output` 为 false 的输出须确定存在；为 true 也不授予无证明读取或消费许可，运行期仍依据成员 / 存在性见证处理。共享 Cell / 成员见证保留候选、存在性与部分负载；不按每个候选无条件清理全部成员。普通原身份到有限标签输出、条件输入汇入普通输出及条件核销已通过完整归宿表公开；两端同时带标签、输入覆盖不全、自定义析构、借用、库变体和容器仍须扩展见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked 和下面的资源计划 owner，清理端须建立自己的私有可执行 IR owner 后再生成用户程序。
 
 宿主 Grant 仍为单文件显式测试配置，Primitive 逐项验证 issue / consume / unit / observe 的签名；不是项目 unsafe extern / 模块授权，也不能按函数名重新猜操作。前端原诊断保持：类型 / 移动 / 能力失败不进入消费者；分配失败、执行侧表示不支持和内部一致性须分别报告，不能伪装成源程序已通过或已运行。
+
+## union 成员事实与清理分派
+
+`selection_at` 的 0 / 1 / 2 表示选择状态的确定性，**不是成员编号**。例如两条路径分别构造 `U{x:7}` 和 `U{y:7}`，汇合后的完整值可以是初始化 2、存在性 2、选择状态 2，同时 `member_possible` 对 x 和 y 都为 true。这不提供任何在运行时选择 x 或 y 的判别值。成员同型、尺寸相同或载荷字节相同均不能代替 active 证明；不得选择第一个候选或清理所有候选。
+
+只读消费者可以在属于该边界的可达状态中，要求选择状态为 2 且恰好一个候选，得到静态确定的成员；随后仍须单独检查初始化和存在性。已知成员的载荷可能被部分移出，不能因成员唯一就复制或清理整个载荷。反之，0 候选也不是通用的“空位置”证明：其他函数的查询会返回 0 / false，须先核对 `boundary_state` 的归属。实际清理还要检查逐路径剩余所有权及线性义务。
+
+这些是 §2.5 / §2.6 与 [D032](../design-discussions.md#d032) 的既有边界。裸 union 没有可验证判别路径且确需不同成员清理时，清理端必须明确报告其表示 / 证明范围未支持，不能把静态候选当作运行时标签或伪造正常执行。无副作用的 Copy 载荷不因候选未知而需要标签；本边界不新增一条拒绝所有未知裸 union 的语言规则。有限标签对象须读取待清理对象自己的显式标签。当前 F0 尚不支持用户析构器，不能用静态观察器的成功宣称这类用户程序已执行。
+
+[C2700–C2716](../../compiler/fixtures/variants/union-cleanup-witness.json)将只读观察和 Stage 0 清理参考分开。观察器从同一 `resource_plan::Program` 借用 Checked，并核对 Boundary 对应的原 Action；其中 `static_member` / `whole_member_ready` 仅为专项观察字段，不是新增公共 API 或可执行清理计划。参考组另行保留裸 union 的 E0002 范围，以及显式标签跳过 / 执行会 Trap 的析构器，验证时须实际生成并执行 Stage 0 原生程序。三个空 class 构造的 E1003 参考范围与有字段类的移动对照单列，不能把这些范围差异写成 F0 拒绝。
 
 ## 共用求值计划
 
@@ -182,3 +212,34 @@ Stage 0 复用二进制的 SHA-256 为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a
 
 
 目标元数据补充的验收：`resource-target-core` 六项核心通过，10 命令，报告 SHA `91dd2b2e00df854e10789fbb30a4c2de14dec293005b6a0fc08185dbd58c146f`；`resource-target-handoff` 的原 20 项 handoff、三类 owner 负例，以及新增 20 项位宽双端查询 / 20 项伪造观察控制通过，99 命令，报告 SHA `15cbc2393f0b878716ae3075322230a67ffec19b5663391000d84dccc670655c`。两份运行冻结的 486 项输入一致；109 条日志完整。64 位两个入口均保留 owner 位宽，其他四种请求均保留 5/9 拒绝；报告明确 `target_32_supported=false`。本段只追加验收记录，沿用同一 Stage 0。此单元仅新增只读转发和验收接线；上一共用计划提交的 IR / C11 结果保留其原提交范围，不冒称重新运行了全部用户程序。
+
+
+## 输入叶分组查询验收
+
+[分组专项](../../compiler/verify_leaf_routes.py)对 [十组先验](../../compiler/fixtures/variants/leaf-routes.json)构建只读资源计划消费者。预期在实现前冻结，独立列出原 Leaf / Route ID、Source 字节锚点、分组范围和索引顺序，分别覆盖隐式单归宿、已核销输入的合法空组、新建结果的非输入域、全局 Route 顺序与 Leaf 顺序交错、跨函数、UTF-8 / CRLF、互斥输出 / 输入、部分核销及 70 输出 / 70 输入的最高索引。
+
+专项必须分别核对 VM 与空 PATH 原生结果，并实际执行 Contracts / Moves 不能进入 Checked 消费者、私有索引不可读取及 Route 记录不能伪造 owner 的 check / build 反例。它由原 `verify_variant_routes.accept` 调用，沿原 flow / Full 门槛传递执行，不重复增加注册门槛。它验证同 owner 的查询接口，不代表清理 / 用户资源代码生成或 Full 已通过。
+
+```powershell
+python compiler/verify_leaf_routes.py --cappu <stage0-cappu.exe>
+```
+
+
+### 分组接口的运行证据
+
+本单元基于 `1e26cf3`。十组 Source / 原 Route ID / 索引顺序及字节锚点在实现前冻结；实际 64 位 VM / 空 PATH 原生消费者全部核对通过。包括交错原 Route 顺序的 `[1, 2, 0, 3]` 分组索引、合法空组、输出叶 None、末尾 / usize 最大值越界、70 输出候选和 70 独立输入的全部索引。60 项查询 / 协议变异和四类真实 check / build owner 反例通过；旧 Route 表和 `Leaf.destination` 也逐字段核对，没有靠重排原表实现分组。
+
+| 报告 | 范围 | 命令 | SHA-256 |
+|---|---|---|---|
+| a4c-leaf-routes-core | 初始六项核心通过 | 10 | 611f7cb3d19609f471c2d34348218f781932895578b83f3c99a2d50451b4d065 |
+| a4c-leaf-routes-first | 十组先验 / 60 变异 / 四 owner 控制通过 | 33 | 349fcc50e913e7e62b58d7fe62c47554f1088efdd712d62c84ca68a5ca04c121 |
+| a4c-leaf-routes-contracts | 40 契约场景 / 七探针及原控制通过 | 111 | b576afba0cd04f9a713b78d16c79a0ab7ab3bf19fef298590d36e3e31208f52a |
+| a4c-leaf-routes-routes | 44 原身份场景 / 70 输出探针及新增分组专项实际集成通过 | 183 | 34b796970928dcb60e7af752b018868caba53ba22ad557f64b19b06144658a21 |
+| a4c-leaf-routes-inputs | 46 条件输入场景 / 70 输入探针及原控制通过 | 150 | 32b4baa872cc5782b463e85d34e1a37a929d68bf4ca960e1161389941c54dfeb |
+
+首次分组查询通过后，仅在 verifier 增加独立 Stage 0 Source 裁决对照，未修改生产者或先验；最终 routes 集成入口已实际重跑这一版本。九份参考 Source 接受，一份 C2614 沿原清单保留 E0002 范围不支持，未把该参考边界改写为接受或普通类型错误。三份最终专项使用同一 538 项输入；初始 core / first 的差异仅为此 verifier 的对照接线。五报告共 487 条命令退出码 / 日志和 417 项哈希字段已审计；本段是验收后追加，随后另跑最终核心 / 文档检查。
+
+新索引在契约工厂内以 O(Leaf + Route) 的计数 / 前缀 / 稳定填充构造；额外存储为 O(Leaf + Route)，不是整个检查器的复杂度保证。新增分配失败沿 phase 7 / code 7，内部一致性错误沿 phase 7 / code 9，不创建未完成的 Contracts owner。原语义判定和 C11 emit 未改；当前用户程序 C11 证据仍属于 `1e26cf3` 的原范围，本单元没有重新运行全部 C11 程序，也不声称当前头 Full / 清理执行已通过。复用同一 Stage 0 SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`；未改 Rust / Coq。
+
+
+裸 union 成员见证的独立回归已通过 `a4c-union-witness-corrected` 与 `a4c-union-witness-flow-corrected`：13 项静态观察、208 项变异控制、4 项 Stage 0 清理参考，以及集成入口原 33 项场景。两个参考用户程序实际经 C11 编译并空 PATH 执行，分别跳过非活跃析构和触发活跃析构 Trap；不证明 F0 清理已实现。报告哈希、原先验的两类修正及参考范围见[变体证据](f0-variants.md#裸-union-清理边界回归证据)。

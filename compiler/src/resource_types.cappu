@@ -7,17 +7,30 @@ import std::result as result;
 // This owner resolves declarations and explicit signature/annotation types.
 // It is not a body-checked Program and cannot enter either C11 backend.
 pub struct Capability { concept_id: usize, consumed: bool, operator: lex::Token, name: lex::Token }
-// kind=0 uses the existing primitive ID; kinds 1/2 use the owning AST's
-// struct/class declaration index. Transparent shape equivalence is not yet checked.
+// kind=0 uses the existing primitive ID; kinds 1/2/3 use the owning AST's
+// struct/class/union declaration index. Transparent equivalence is checked later.
 pub struct TypeUse { name: lex::Token, kind: u8, index: usize, capabilities: parser::Range }
 pub struct Parameter { name: lex::Token, type_use: usize }
 pub struct Function { name: lex::Token, parameters: parser::Range, result_use: Option<usize>, body: usize, external: bool }
 pub struct Annotation { statement: usize, type_use: usize }
+// Declaration/field IDs belong to this signature's AST, not canonical storage
+// types. A valid finite relation is not a proof about any constructed value.
+pub struct Tagged { declaration: usize, tag: usize, payload: usize, union_declaration: usize, cases: parser::Range, public_match: bool, at: usize }
+pub struct TagCase { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize }
+struct TagClause { tag: lex::Token, payload: lex::Token, member: lex::Token, literal: lex::Token, negative: bool }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { phase: u8, code: u8, at: usize }
+// Signature-local runtime arenas. Invariant predicates remain declaration data;
+// expressions and call-argument links use compact IDs, while statement, block,
+// initializer and declaration identities keep their original AST numbering.
+class Runtime {
+    syntax_expressions: usize, expressions: Vec<parser::Expression>, sources: Vec<usize>,
+    blocks: Vec<parser::Range>, statements: Vec<parser::Statement>,
+    links: Vec<usize>, initializers: Vec<parser::Initializer>
+}
 class Data {
     expressions: Vec<parser::Expression>, uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
-    fields: Vec<usize>, annotations: Vec<Annotation>
+    fields: Vec<usize>, annotations: Vec<Annotation>, tagged: Vec<Tagged>, tag_cases: Vec<TagCase>, runtime: Runtime
 }
 pub class Signatures { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
 class Builder { data: Data, error: Failure }
@@ -170,6 +183,13 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
     return Some(id);
 }
 fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
+    // An empty union has no admitted representation in this subset.
+    let mut declaration = 0usize;
+    while declaration < parser::aggregate_count(ast) {
+        let entry = parser::aggregate(ast, declaration);
+        if entry.kind == 3 && entry.fields.count == 0 { return fail(b, 2, 10, entry.name.start); }
+        declaration = declaration + 1;
+    }
     if !check_names(&mut *b, source, ast) { return false; }
     let mut i = 0usize;
     while i < parser::field_count(ast) {
@@ -213,10 +233,240 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     }
     return true;
 }
+fn tag_node(b:&Builder,i:usize) -> parser::Expression {
+    return vec_get_copy(&b.data.expressions,vec_len(&b.data.expressions)-1-i);
+}
+fn tag_operator(source:&text::Source,e:parser::Expression,a:u8,z:u8) -> bool {
+    if e.kind!=3{return false;}match e.token{Some(t)=>{return t.end-t.start==2 && text::byte_at(source,t.start)==a && text::byte_at(source,t.start+1)==z;},None=>{return false;},}
+}
+fn tag_self(source:&text::Source,e:parser::Expression) -> bool {
+    if e.kind!=2{return false;}match e.token{Some(t)=>{return t.end-t.start==4 && text::byte_at(source,t.start)==115 && text::byte_at(source,t.start+1)==101
+        && text::byte_at(source,t.start+2)==108 && text::byte_at(source,t.start+3)==102;},None=>{return false;},}
+}
+fn tag_clause(b:&Builder,source:&text::Source,ast:&parser::Ast,node:usize) -> Option<TagClause> {
+    let clause=tag_node(b,node);if !tag_operator(source,clause,38,38){return None;}
+    let equality=tag_node(b,clause.left);if !tag_operator(source,equality,61,61){return None;}
+    let tag=tag_node(b,equality.left);if tag.kind!=6 || !tag_self(source,tag_node(b,tag.left)){return None;}
+    let mut literal=tag_node(b,equality.right);let mut negative=false;
+    if literal.kind==7{match literal.token{Some(t)=>{if t.end-t.start!=1 || text::byte_at(source,t.start)!=45{return None;}},None=>{return None;},}
+        negative=true;literal=tag_node(b,literal.left);
+    }if literal.kind!=1{return None;}
+    let call=tag_node(b,clause.right);if call.kind!=4 || call.arguments.count!=1{return None;}
+    let callee=tag_node(b,call.left);if callee.kind!=2{return None;}
+    match callee.token{Some(t)=>{if t.end-t.start!=6 || text::byte_at(source,t.start)!=97 || text::byte_at(source,t.start+1)!=99
+        || text::byte_at(source,t.start+2)!=116 || text::byte_at(source,t.start+3)!=105 || text::byte_at(source,t.start+4)!=118 || text::byte_at(source,t.start+5)!=101{return None;}},None=>{return None;},}
+    let member=tag_node(b,parser::link(ast,call.arguments.start));if member.kind!=6{return None;}
+    let payload=tag_node(b,member.left);if payload.kind!=6 || !tag_self(source,tag_node(b,payload.left)){return None;}
+    match tag.token{Some(t)=>{match payload.token{Some(p)=>{match member.token{Some(m)=>{match literal.token{Some(value)=>{
+        return Some(TagClause{tag:t,payload:p,member:m,literal:value,negative:negative});
+    },None=>{},}},None=>{},}},None=>{},}},None=>{},}return None;
+}
+fn protected_tag_field(source:&text::Source,ast:&parser::Ast,declaration:usize,name:lex::Token) -> Option<usize> {
+    let fields=parser::aggregate(ast,declaration).fields;let mut i=0usize;
+    while i<fields.count{let id=fields.start+i;let f=parser::field(ast,id);
+        // In this single-file syntax default visibility is public. Future
+        // read-only public fields use 3; ordinary public write uses 1.
+        if !f.embedded && (f.visibility==2 || f.visibility==3) && same(source,f.name,name){return Some(id);}i=i+1;
+    }return None;
+}
+fn tag_literal(source:&text::Source,t:lex::Token,limit:usize) -> Option<usize> {
+    let mut value=0usize;let mut i=t.start;
+    while i<t.end{let byte=text::byte_at(source,i);if byte<48 || byte>57{return None;}let digit=(byte-48)as usize;
+        if value>limit/10 || (value==limit/10 && digit>limit%10){return None;}value=value*10+digit;i=i+1;
+    }return Some(value);
+}
+fn check_invariant(b:&mut Builder,source:&text::Source,ast:&parser::Ast,info:parser::Invariant) -> bool {
+    let at=info.keyword.start;let mut i=0usize;
+    while i<vec_len(&b.data.tagged){if vec_get_copy(&b.data.tagged,i).declaration==info.aggregate{return fail(b,2,10,at);}i=i+1;}
+    let mut pending=vec_new::<usize>();let mut clauses=vec_new::<TagClause>();
+    if !push(&mut pending,info.predicate){return fail(b,2,7,at);}
+    while vec_len(&pending)!=0{match vec_pop(&mut pending){Some(node)=>{let e=tag_node(&*b,node);
+        if tag_operator(source,e,124,124){if !push(&mut pending,e.right) || !push(&mut pending,e.left){return fail(b,2,7,at);}}
+        else{match tag_clause(&*b,source,ast,node){Some(clause)=>{
+            if vec_len(&clauses)!=0{let first=vec_get_copy(&clauses,0);if !same(source,first.tag,clause.tag) || !same(source,first.payload,clause.payload){return fail(b,2,10,at);}}
+            if !push(&mut clauses,clause){return fail(b,2,7,at);}
+        },None=>{return fail(b,2,10,at);},}}
+    },None=>{return fail(b,2,9,at);},}}
+    if vec_len(&clauses)==0{return fail(b,2,10,at);}let first=vec_get_copy(&clauses,0);let mut tag=0usize;let mut payload=0usize;
+    match protected_tag_field(source,ast,info.aggregate,first.tag){Some(f)=>{tag=f;},None=>{return fail(b,2,11,at);},}
+    match protected_tag_field(source,ast,info.aggregate,first.payload){Some(f)=>{payload=f;},None=>{return fail(b,2,11,at);},}
+    let tag_type=vec_get_copy(&b.data.uses,vec_get_copy(&b.data.fields,tag));let payload_type=vec_get_copy(&b.data.uses,vec_get_copy(&b.data.fields,payload));
+    if tag_type.kind!=0 || (tag_type.index!=1 && tag_type.index!=3 && tag_type.index!=4 && tag_type.index!=5)
+        || payload_type.kind!=3 || payload_type.capabilities.count!=0{return fail(b,2,11,at);}
+    let payload_decl=parser::aggregate(ast,payload_type.index);let start=vec_len(&b.data.tag_cases);i=0;
+    while i<vec_len(&clauses){let clause=vec_get_copy(&clauses,i);let mut limit=18446744073709551615usize;
+        if tag_type.index==1{limit=2147483647;if clause.negative{limit=2147483648;}}
+        else if tag_type.index==3{limit=255;}else if tag_type.index==4{limit=4294967295;}
+        let mut value=0usize;match tag_literal(source,clause.literal,limit){Some(n)=>{value=n;},None=>{return fail(b,2,11,at);},}
+        let negative=clause.negative && value!=0;if negative && tag_type.index!=1{return fail(b,2,11,at);}
+        let mut member:Option<usize>=None;let mut j=0usize;
+        while j<payload_decl.fields.count{let field=payload_decl.fields.start+j;if same(source,parser::field(ast,field).name,clause.member){member=Some(field);}j=j+1;}
+        match member{Some(field)=>{j=start;while j<vec_len(&b.data.tag_cases){let old=vec_get_copy(&b.data.tag_cases,j);
+            if old.member==field || (old.value==value && old.negative==negative){return fail(b,2,11,at);}j=j+1;
+        }if !push(&mut b.data.tag_cases,TagCase{value:value,negative:negative,member:field,name:None,at:clause.literal.start}){return fail(b,2,7,at);}},None=>{return fail(b,2,11,at);},}i=i+1;
+    }
+    if vec_len(&b.data.tag_cases)-start!=payload_decl.fields.count{return fail(b,2,11,at);}
+    return push(&mut b.data.tagged,Tagged{declaration:info.aggregate,tag:tag,payload:payload,union_declaration:payload_type.index,
+        cases:parser::Range{start:start,count:vec_len(&b.data.tag_cases)-start},public_match:false,at:at})||fail(b,2,7,at);
+}
+fn public_tag_name(source:&text::Source,t:lex::Token) -> bool {
+    if !types::reserved_identifier(source,t){return true;}
+    if t.end-t.start!=4 || text::byte_at(source,t.start+1)!=111 || text::byte_at(source,t.start+3)!=101{return false;}
+    return (text::byte_at(source,t.start)==83 && text::byte_at(source,t.start+2)==109)
+        || (text::byte_at(source,t.start)==78 && text::byte_at(source,t.start+2)==110);
+}
+fn check_match_table(b:&mut Builder,source:&text::Source,ast:&parser::Ast,table:parser::MatchTable) -> bool {
+    let at=table.visibility.start;let mut found:Option<usize>=None;let mut i=0usize;
+    while i<vec_len(&b.data.tagged){if vec_get_copy(&b.data.tagged,i).declaration==table.aggregate{found=Some(i);}i=i+1;}
+    match found{None=>{return fail(b,2,12,at);},Some(id)=>{let mut record=vec_get_copy(&b.data.tagged,id);
+        if record.public_match{return fail(b,2,12,at);}i=0;
+        while i<table.entries.count{let entry=parser::match_entry(ast,table.entries.start+i);if !public_tag_name(source,entry.name){return fail(b,2,12,at);}
+            let mut j=0usize;while j<i{if same(source,parser::match_entry(ast,table.entries.start+j).name,entry.name){return fail(b,2,12,at);}j=j+1;}
+            let mut target:Option<usize>=None;j=0;
+            while j<record.cases.count{let case_id=record.cases.start+j;let item=vec_get_copy(&b.data.tag_cases,case_id);
+                if same(source,parser::field(ast,item.member).name,entry.field){target=Some(case_id);}j=j+1;
+            }
+            match target{Some(case_id)=>{let mut item=vec_get_copy(&b.data.tag_cases,case_id);match item.name{Some(_)=>{return fail(b,2,12,at);},None=>{},}
+                item.name=Some(entry.name);vec_set_copy(&mut b.data.tag_cases,case_id,item);
+            },None=>{return fail(b,2,12,at);},}i=i+1;
+        }
+        if table.entries.count!=record.cases.count{return fail(b,2,12,at);}record.public_match=true;vec_set_copy(&mut b.data.tagged,id,record);return true;
+    },}
+}
+fn check_tags(b:&mut Builder,source:&text::Source,ast:&parser::Ast) -> bool {
+    let mut i=0usize;while i<parser::invariant_count(ast){if !check_invariant(b,source,ast,parser::invariant_info(ast,i)){return false;}i=i+1;}
+    i=0;while i<parser::match_table_count(ast){if !check_match_table(b,source,ast,parser::match_table(ast,i)){return false;}i=i+1;}return true;
+}
+
+fn runtime_id(b: &mut Builder, mapping: &Vec<usize>, old: usize, at: usize) -> Option<usize> {
+    if old < vec_len(mapping) {
+        let id = vec_get_copy(mapping, old);
+        if id < vec_len(mapping) { return Some(id); }
+    }
+    let _ = fail(b, 2, 9, at); return None;
+}
+fn runtime_links(b: &mut Builder, roles: &mut Vec<u8>, span: parser::Range, role: u8) -> bool {
+    if span.start > vec_len(&*roles) || span.count > vec_len(&*roles) - span.start { return fail(b, 2, 9, 0); }
+    let mut i = 0usize;
+    while i < span.count {
+        let at = span.start + i;
+        if vec_get_copy(&*roles, at) != 0 { return fail(b, 2, 9, 0); }
+        vec_set_copy(roles, at, role); i = i + 1;
+    }
+    return true;
+}
+fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
+    let count = vec_len(&b.data.expressions); b.data.runtime.syntax_expressions = count;
+    let mut predicates = vec_new::<bool>(); let mut mapping = vec_new::<usize>(); let mut todo = vec_new::<usize>();
+    let mut i = 0usize;
+    while i < count {
+        if !push(&mut predicates, false) || !push(&mut mapping, count) { return fail(b, 2, 7, 0); } i = i + 1;
+    }
+    i = 0;
+    while i < parser::invariant_count(ast) {
+        if !push(&mut todo, parser::invariant_info(ast, i).predicate) { return fail(b, 2, 7, 0); } i = i + 1;
+    }
+    while vec_len(&todo) != 0 {
+        let mut id = 0usize; match vec_pop(&mut todo) { Some(value) => { id = value; }, None => { return fail(b, 2, 9, 0); }, }
+        if id >= count { return fail(b, 2, 9, 0); }
+        if !vec_get_copy(&predicates, id) {
+            vec_set_copy(&mut predicates, id, true); let e = tag_node(b, id);
+            if e.kind == 3 || e.kind == 4 || e.kind == 6 || e.kind == 7 {
+                if !push(&mut todo, e.left) { return fail(b, 2, 7, e.origin.start); }
+            }
+            if e.kind == 3 { if !push(&mut todo, e.right) { return fail(b, 2, 7, e.origin.start); } }
+            if e.kind == 4 {
+                let mut j = 0usize;
+                while j < e.arguments.count {
+                    if !push(&mut todo, parser::link(ast, e.arguments.start + j)) { return fail(b, 2, 7, e.origin.start); } j = j + 1;
+                }
+            }
+            // Validated finite predicates contain no record constructors. Any
+            // future extension must also partition their initializer arena.
+            if e.kind == 5 { return fail(b, 2, 9, e.origin.start); }
+        }
+    }
+    i = 0; let mut next = 0usize;
+    while i < count {
+        if !vec_get_copy(&predicates, i) { vec_set_copy(&mut mapping, i, next); next = next + 1; } i = i + 1;
+    }
+    // Classify the shared links arena before changing any index: 1=runtime
+    // arguments, 2=ghost arguments, 3=statement IDs in a block.
+    let mut roles = vec_new::<u8>(); i = 0;
+    while i < parser::link_count(ast) { if !push(&mut roles, 0u8) { return fail(b, 2, 7, 0); } i = i + 1; }
+    i = 0;
+    while i < count {
+        let e = tag_node(b, i);
+        if e.kind == 4 {
+            let mut role = 1u8; if vec_get_copy(&predicates, i) { role = 2; }
+            if !runtime_links(b, &mut roles, e.arguments, role) { return false; }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::block_count(ast) {
+        if !runtime_links(b, &mut roles, parser::block(ast, i), 3) { return false; } i = i + 1;
+    }
+    let mut offsets = vec_new::<usize>(); i = 0;
+    while i < vec_len(&roles) {
+        if !push(&mut offsets, vec_len(&b.data.runtime.links)) { return fail(b, 2, 7, 0); }
+        let role = vec_get_copy(&roles, i); let mut value = parser::link(ast, i);
+        if role == 1 {
+            match runtime_id(b, &mapping, value, 0) { Some(id) => { value = id; }, None => { return false; }, }
+        } else if role != 2 && role != 3 { return fail(b, 2, 9, 0); }
+        if role != 2 { if !push(&mut b.data.runtime.links, value) { return fail(b, 2, 7, 0); } }
+        i = i + 1;
+    }
+    if !push(&mut offsets, vec_len(&b.data.runtime.links)) { return fail(b, 2, 7, 0); }
+    i = 0;
+    while i < count {
+        if !vec_get_copy(&predicates, i) {
+            let mut e = tag_node(b, i);
+            if e.kind == 3 || e.kind == 4 || e.kind == 6 || e.kind == 7 {
+                match runtime_id(b, &mapping, e.left, e.origin.start) { Some(id) => { e.left = id; }, None => { return false; }, }
+            }
+            if e.kind == 3 {
+                match runtime_id(b, &mapping, e.right, e.origin.start) { Some(id) => { e.right = id; }, None => { return false; }, }
+            }
+            if e.kind == 4 { e.arguments.start = vec_get_copy(&offsets, e.arguments.start); }
+            if !push(&mut b.data.runtime.expressions, e) || !push(&mut b.data.runtime.sources, i) { return fail(b, 2, 7, e.origin.start); }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::block_count(ast) {
+        let span = parser::block(ast, i);
+        if !push(&mut b.data.runtime.blocks, parser::Range { start: vec_get_copy(&offsets, span.start), count: span.count }) { return fail(b, 2, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::statement_count(ast) {
+        let mut s = parser::statement(ast, i);
+        if s.kind != 3 { match s.item {
+            Some(old) => { match runtime_id(b, &mapping, old, s.byte_offset) { Some(id) => { s.item = Some(id); }, None => { return false; }, } }, None => {},
+        } }
+        if s.kind == 9 { match s.then_block {
+            Some(old) => { match runtime_id(b, &mapping, old, s.byte_offset) { Some(id) => { s.then_block = Some(id); }, None => { return false; }, } }, None => { return fail(b, 2, 9, s.byte_offset); },
+        } }
+        if !push(&mut b.data.runtime.statements, s) { return fail(b, 2, 7, s.byte_offset); } i = i + 1;
+    }
+    i = 0;
+    while i < parser::initializer_count(ast) {
+        let mut entry = parser::initializer(ast, i);
+        match runtime_id(b, &mapping, entry.value, entry.name.start) { Some(id) => { entry.value = id; }, None => { return false; }, }
+        if !push(&mut b.data.runtime.initializers, entry) { return fail(b, 2, 7, entry.name.start); } i = i + 1;
+    }
+    b.data.expressions = vec_new::<parser::Expression>(); return true;
+}
+
 fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
+            // Syntax alone does not prove a public member, exhaustiveness or
+            // the transfer/cleanup at arm entry. No checked owner yet.
+            if parser::match_count(&ast)!=0{return result::err::<Signatures,Diagnostic>(Diagnostic{
+                phase:2,code:10,position:text::position(&source,parser::match_info(&ast,0).keyword.start)});}
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
             if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
@@ -224,7 +474,10 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
             }); }
             let mut ast = ast;
             let mut b = Builder { data: Data { expressions: vec_new::<parser::Expression>(), uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
-                parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>() },
+                parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>(),
+                tagged:vec_new::<Tagged>(),tag_cases:vec_new::<TagCase>(), runtime: Runtime {
+                    syntax_expressions: 0, expressions: vec_new::<parser::Expression>(), sources: vec_new::<usize>(),
+                    blocks: vec_new::<parser::Range>(), statements: vec_new::<parser::Statement>(), links: vec_new::<usize>(), initializers: vec_new::<parser::Initializer>() } },
                 error: Failure { phase: 0, code: 0, at: 0 } };
             if !build(&mut b, &source, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
@@ -235,6 +488,10 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
                     None => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
                 }
             }
+            if !check_tags(&mut b,&source,&ast){return result::err::<Signatures,Diagnostic>(Diagnostic{
+                phase:b.error.phase,code:b.error.code,position:text::position(&source,b.error.at)});}
+            if !partition_runtime(&mut b, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
+                phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
             return result::ok::<Signatures, Diagnostic>(Signatures { source: source, ast: ast, data: b.data });
         },
     }
@@ -253,6 +510,11 @@ pub fn function_count(p: &Signatures) -> usize { return vec_len(&p.data.function
 pub fn function(p: &Signatures, i: usize) -> Function { return vec_get_copy(&p.data.functions, i); }
 pub fn field_count(p: &Signatures) -> usize { return vec_len(&p.data.fields); }
 pub fn field_type_use(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.fields, i); }
+pub fn tagged_count(p:&Signatures) -> usize{return vec_len(&p.data.tagged);}
+pub fn tagged(p:&Signatures,i:usize) -> Tagged{return vec_get_copy(&p.data.tagged,i);}
+pub fn tag_case_count(p:&Signatures) -> usize{return vec_len(&p.data.tag_cases);}
+pub fn tag_case(p:&Signatures,i:usize) -> TagCase{return vec_get_copy(&p.data.tag_cases,i);}
+pub fn tagged_start(p:&Signatures) -> Option<usize>{return parser::tagged_start(&p.ast);}
 pub fn annotation_count(p: &Signatures) -> usize { return vec_len(&p.data.annotations); }
 pub fn annotation(p: &Signatures, i: usize) -> Annotation { return vec_get_copy(&p.data.annotations, i); }
 pub fn concept_count(p: &Signatures) -> usize { return parser::concept_count(&p.ast); }
@@ -262,21 +524,24 @@ pub fn declaration(p: &Signatures, i: usize) -> parser::Aggregate { return parse
 pub fn source_byte(p: &Signatures, i: usize) -> u8 { return text::byte_at(&p.source, i); }
 pub fn position(p: &Signatures, i: usize) -> text::Position { return text::position(&p.source, i); }
 
-// Read-only syntax queries remain attached to this signature/source owner.
-pub fn block(p: &Signatures, i: usize) -> parser::Range { return parser::block(&p.ast, i); }
-pub fn statement_count(p: &Signatures) -> usize { return parser::statement_count(&p.ast); }
-pub fn statement(p: &Signatures, i: usize) -> parser::Statement { return parser::statement(&p.ast, i); }
-pub fn link_count(p: &Signatures) -> usize { return parser::link_count(&p.ast); }
-pub fn link(p: &Signatures, i: usize) -> usize { return parser::link(&p.ast, i); }
-pub fn initializer(p: &Signatures, i: usize) -> parser::Initializer { return parser::initializer(&p.ast, i); }
+// These body queries use the compact runtime arena, with syntax provenance
+// available separately. They do not prove constructors or function bodies.
+pub fn block(p: &Signatures, i: usize) -> parser::Range { return vec_get_copy(&p.data.runtime.blocks, i); }
+pub fn statement_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.statements); }
+pub fn statement(p: &Signatures, i: usize) -> parser::Statement { return vec_get_copy(&p.data.runtime.statements, i); }
+pub fn link_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.links); }
+pub fn link(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.runtime.links, i); }
+pub fn initializer_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.initializers); }
+pub fn initializer(p: &Signatures, i: usize) -> parser::Initializer { return vec_get_copy(&p.data.runtime.initializers, i); }
 pub fn field_syntax(p: &Signatures, i: usize) -> parser::Field { return parser::field(&p.ast, i); }
-pub fn expression_count(p: &Signatures) -> usize { return vec_len(&p.data.expressions); }
+pub fn syntax_expression_count(p: &Signatures) -> usize { return p.data.runtime.syntax_expressions; }
+pub fn expression_source(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.runtime.sources, i); }
+pub fn expression_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.expressions); }
 pub fn expression_at(p: &Signatures, i: usize) -> parser::Expression {
-    let _ = vec_get_copy(&p.data.expressions, i);
-    return vec_get_copy(&p.data.expressions, vec_len(&p.data.expressions) - 1 - i);
+    return vec_get_copy(&p.data.runtime.expressions, i);
 }
 pub fn reserved_identifier(p: &Signatures, t: lex::Token) -> bool { return types::reserved_identifier(&p.source, t); }
-pub fn block_count(p: &Signatures) -> usize { return parser::block_count(&p.ast); }
+pub fn block_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.blocks); }
 pub fn ownership_count(p: &Signatures) -> usize { return parser::ownership_count(&p.ast); }
 pub fn ownership(p: &Signatures, i: usize) -> parser::Ownership { return parser::ownership_info(&p.ast, i); }
 pub fn ownership_clause(p: &Signatures, i: usize) -> parser::OwnershipClause { return parser::ownership_clause(&p.ast, i); }

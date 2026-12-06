@@ -29,7 +29,7 @@ def row(value, width):
     return value
 
 
-def read_tree(value, source):
+def read_tree(value, source, *, expression_roots=None, match_syntax=None):
     def numbers(item):
         if type(item) is list:
             for child in item:
@@ -66,6 +66,13 @@ def read_tree(value, source):
         return [take(arena, i) for i in range(start, start + count)]
 
     tables_raw = {"parameters": parameters, "links": links, "fields": fields, "initializers": initializers}
+    if match_syntax is not None:
+        matches, arms, arm_links, block_results = match_syntax
+        for name, arena in [('matches', matches), ('arms', arms), ('arm_links', arm_links), ('block_results', block_results)]:
+            require(type(arena) is list, 'match arena is not a list')
+            numbers(arena)
+            tables[name] = dict(enumerate(arena))
+            tables_raw[name] = arena
 
     def spelling(raw, kind=1):
         actual, start, end = row(raw, 3)
@@ -98,6 +105,35 @@ def read_tree(value, source):
                 name, node = row(raw, 2)
                 items.append({"name": spelling(name), "value": expression(node)})
             return {"record": spelling(token), "fields": items}
+        if kind == 9 and match_syntax is not None:
+            owner, keyword, borrow, mutable, value, arm_range = row(take('matches', right), 6)
+            require(owner == index and value == left and keyword == token and arguments == [0,0] and spelling(keyword) == 'match', 'match detached from original expression/operand')
+            mode = 'value'
+            if borrow is not None:
+                require(spelling(borrow, 3) == '&' and keyword[2] <= borrow[1], 'invalid match borrow token')
+                mode = 'shared'
+            if mutable is not None:
+                require(mode == 'shared' and spelling(mutable) == 'mut' and borrow[2] <= mutable[1], 'invalid mutable match mode')
+                mode = 'mut'
+            result_arms = []
+            last = keyword[2]
+            for arm_id in span('arm_links', arm_range):
+                pattern, qualifier, binding, arm_body, arrow = row(take('arms', arm_id), 5)
+                case = spelling(pattern)
+                require(last <= pattern[1] and pattern[2] <= arrow[1] and spelling(arrow, 3) == '=>', 'invalid match arm order/arrow')
+                qualifier_name = spelling(qualifier) if qualifier is not None else None
+                if qualifier is not None:
+                    require(last <= qualifier[1] and qualifier[2] < pattern[1], 'invalid pattern qualifier order')
+                binding_name = spelling(binding) if binding is not None else None
+                if binding is not None:
+                    require(pattern[2] < binding[1] < binding[2] < arrow[1], 'invalid payload binding order')
+                require(case != '_' or (qualifier is None and binding is None), 'wildcard has qualifier/payload')
+                arm_statements, arm_result = block(arm_body, with_result=True)
+                result_arms.append(dict(case=case, qualifier=qualifier_name, binding=binding_name,
+                    pattern_byte_offset=pattern[1], qualifier_byte_offset=None if qualifier is None else qualifier[1],
+                    binding_byte_offset=None if binding is None else binding[1], arrow_byte_offset=arrow[1], body=arm_statements, result=arm_result))
+                last = arrow[2]
+            return dict(match=expression(value),mode=mode,keyword_byte_offset=keyword[1],arms=result_arms)
         require(right == 0 and arguments == [0, 0], "unused postfix/unary fields")
         if kind == 6:
             return {"field": spelling(token), "base": expression(left)}
@@ -110,7 +146,8 @@ def read_tree(value, source):
             return {"unit": True}
         raise ValueError("unknown expression kind")
 
-    def block(index):
+    def block(index, *, with_result=False):
+        original_block=index
         body = []
         for index in span("links", take("blocks", index)):
             kind, item, name, annotation, yes, no = row(take("statements", index), 6)
@@ -139,13 +176,21 @@ def read_tree(value, source):
                 body.append({"store": expression(yes), "value": expression(item)})
             else:
                 raise ValueError("unknown statement kind")
-        return body
+        tail = None
+        if match_syntax is not None:
+            candidates = [i for i, row in tables['block_results'].items() if row[0] == original_block]
+            require(len(candidates) <= 1, 'duplicate block result')
+            if candidates:
+                require(with_result, 'result outside an arm block')
+                owner, value = row(take('block_results', candidates[0]), 2)
+                tail = expression(value)
+        return (body, tail) if with_result else body
 
     result = {"aggregates": [], "functions": []}
     for raw in declarations:
         kind, name, members = row(raw, 3)
-        require(kind in {1, 2}, "unknown aggregate declaration")
-        declaration = {"kind": "struct" if kind == 1 else "class", "name": spelling(name), "fields": []}
+        require(kind in {1, 2, 3}, "unknown aggregate declaration")
+        declaration = {"kind": {1: "struct", 2: "class", 3: "union"}[kind], "name": spelling(name), "fields": []}
         for raw in span("fields", members):
             field_name, ty, embedded, visibility = row(raw, 4)
             require(embedded in {0, 1} and visibility in {0, 1, 2}, "invalid field flags")
@@ -161,6 +206,8 @@ def read_tree(value, source):
         result["functions"].append({"name": spelling(name), "params": params,
                                      "result": spelling(result_type) if result_type is not None else None,
                                      "body": block(body)})
+    if expression_roots is not None:
+        result['extra_expressions'] = [expression(i) for i in expression_roots]
     require(not any(tables.values()), "unreferenced AST records")
     return result
 
