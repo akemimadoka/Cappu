@@ -463,6 +463,10 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
+            // Syntax alone does not prove a public member, exhaustiveness or
+            // the transfer/cleanup at arm entry. No checked owner yet.
+            if parser::match_count(&ast)!=0{return result::err::<Signatures,Diagnostic>(Diagnostic{
+                phase:2,code:10,position:text::position(&source,parser::match_info(&ast,0).keyword.start)});}
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
             if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
