@@ -434,6 +434,7 @@ pub fn conditional_input(p:&Contracts,i:usize) -> bool{return vec_get_copy(&p.da
 pub fn exclusive_inputs(p:&Contracts,a:usize,b:usize) -> bool{return exclusive_input_data(&p.data,a,b);}
 pub fn tagged_count(p:&Contracts) -> usize{return storage::tagged_count(&p.prepared);}
 pub fn tagged(p:&Contracts,i:usize) -> model::Tagged{return storage::tagged(&p.prepared,i);}
+pub fn tag_case(p:&Contracts,i:usize) -> model::TagCase{return storage::tag_case(&p.prepared,i);}
 pub fn signature(p: &Contracts,i:usize) -> common::Signature { return storage::function(&p.prepared,i); }
 pub fn type_count(p: &Contracts) -> usize { return storage::type_count(&p.prepared); }
 pub fn parameter_count(p: &Contracts) -> usize { return storage::parameter_count(&p.prepared); }
@@ -476,6 +477,11 @@ pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::posi
 pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
 pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
 pub fn match_count(p: &Contracts) -> usize { return storage::match_count(&p.prepared); }
+pub fn match_info(p: &Contracts,i:usize) -> storage::Match { return storage::match_info(&p.prepared,i); }
+pub fn match_syntax(p: &Contracts,i:usize) -> parser::MatchExpression { return storage::match_syntax(&p.prepared,i); }
+pub fn match_arm_count(p: &Contracts) -> usize { return storage::match_arm_count(&p.prepared); }
+pub fn match_arm(p: &Contracts,i:usize) -> storage::MatchArm { return storage::match_arm(&p.prepared,i); }
+pub fn match_arm_syntax(p: &Contracts,i:usize) -> parser::MatchArm { return storage::match_arm_syntax(&p.prepared,i); }
 // A leaf beneath a multi-member union is a potential output, not a promise
 // that this resource exists. A sole member remains unconditional.
 pub fn conditional_output(p:&Contracts,i:usize) -> bool {
