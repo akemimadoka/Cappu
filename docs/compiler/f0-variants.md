@@ -51,9 +51,23 @@
 
 类型求解沿原延迟投影队列等待操作数类型固定，再将成员的完整字段类型赋给载荷读取，唤醒其投影和后续局部推断。载荷读取使用 Node.kind=15，匹配表达式使用 kind=14；原 kind=1–13、普通 Local 的真实语句身份及无 match 输入的原诊断顺序保留。只读 Match / MatchArm / Payload 视图发布规范化关系、case、绑定和首个覆盖信息；这些记录不证明载荷已移动、义务已履行或余项已清理。
 
-`BodyTypes` 之后仍由 `resource_storage::prepare` 在第一个 match 处报告 phase6/code10。清理端接通载荷移交、余项臂前清理、所有权合流及结果归宿之前，不创建 Prepared / Checked，也不把新节点静默忽略。完整产值规则、借用与整个变体锁、泛型库 Option / Result 及用户 match 执行仍待接通。
+`BodyTypes` 只证明普通类型，存储准备接通后的边界见下节。逐路径移动、清理端的载荷移交、余项臂前清理、所有权合流及结果归宿仍需分别接通，不能把新节点静默忽略或把普通类型当作最终 Checked。完整产值规则、借用与整个变体锁、泛型库 Option / Result 及用户 match 执行仍待接通。
 
 [C2900–C2951](../../compiler/fixtures/variants/named-match-types.json)冻结 45 项先验，其中 19 项普通类型观察，另外覆盖普通拒绝和明确未支持边界。[专项](../../compiler/verify_named_match_types.py)比较 VM 与实际隔离空 PATH 本机观察器，查询实际成员、载荷绑定来源 / 类型、局部类型和真实投影路径，并接入原资源类型专项。70 个匹配及载荷身份用动态输出查询，不以旧观察表的固定容量裁剪。另检查携带线性能力的载荷仍保留其完整字段类型；该观察不核销线性义务，最终资源入口仍受公开归宿契约约束。它验证 F0 检查算法，不代表用户 match 已经经 F0 生成并执行 C11。验证结果另在本页证据段记录。
+
+## match 的独立判别存储与臂作用域
+
+存储准备沿用已通过普通类型检查的 Match / Payload 身份，不合成 AST 节点或 let 语句。Place.kind=4 是载荷绑定存储，root 为 Payload ID；kind=5 是一次求值后匹配所拥有的完整判别存储，root 为 Match ID。它们与原参数、局部及求值临时分开，类型继续保留完整字段 / 能力。载荷读取的 Value.place 指向本臂绑定，投影仍引用真实字段；独立判别存储的 tag 路径和所选 payload / member 路径都指向该存储，不能误用原输入或另一匹配的标签。
+
+生成路径追加在原 BodyTypes 路径索引之后，原路径编号和原参数 / 局部根编号保持。公开的 `place_step` 统一返回规范化真实字段；同一实际根及路径仍复用 Place 身份。无 match 输入不建立新增的块到臂索引或生成路径，原查询的内容及次序由旧专项对照。
+
+Prepared 发布只读 Match（原表达式 / 操作数、独立存储、tag 路径、transfer / join 锚点）与 MatchArm（所属匹配、臂作用域、所选成员 / 可选绑定路径、entry / residual 锚点）。臂作用域的 parent 是匹配表达式所属作用域；载荷最先加入 Scope.members，然后按原声明顺序加入臂内局部，因此逆序退出会先处理臂内局部。不同臂的同名绑定各有存储；重复或已被通配覆盖的臂也保留其普通作用域信息。
+
+新增锚点 kind=10 表示原操作数转入独立判别存储；kind=11 表示选择并绑定 / 丢弃所选载荷；kind=12 表示进入臂体前清理判别余项；kind=13 表示正常匹配结果的汇合位置。它们引用同 owner 的原 Value / Place / Scope 和 token 位置，不伪装为源语句。实际执行顺序须沿 Match / MatchArm 控制关系消费，不能把全局边界表的物理编号当作顺序指令流；锚点存在本身不证明其可达、初始化或清理义务已经检查。
+
+在逐臂移动 / 状态和义务尚未接通时，`resource_path_state::check` 在第一个 match 处明确报告 phase8/code10，不创建后续状态证明或最终 Checked。最终能力入口在该路径缓存失败且含 match 时先经 Moves 转交原诊断，避免继续进入仅识别旧节点的能力遍历；普通输入的能力优先及条件输入的授权优先仍保持。线性契约仍可能在更早阶段拒绝缺少条件归宿摘要的输入；Prepared 不是履约证明。原 45 项类型场景的 Source 与类型预期保留，只更新已经推进的 Prepared 成功与最终 Checked 明确关闭预期。
+
+[C3000–C3018](../../compiler/fixtures/variants/named-match-storage.json)逐字节复用 19 份类型成功输入，独立列出原输入的真实根 / 路径、匹配 / 臂作用域、载荷 / 局部次序及新锚点预期。[存储专项](../../compiler/verify_named_match_storage.py)动态查询同 owner 的实际 Prepared，在 VM 与隔离空 PATH 本机对照；原存储门槛强制调用此专项。它还核对 Expr / Match / 原操作数一致、判别存储与原输入分离、tag / member 属于同一判别存储、载荷绑定所属臂以及锚点参数；不把普通准备记录当作可执行 IR。验收结果另记于本页证据段。
 
 ## 冻结输入
 
@@ -742,3 +756,22 @@ python compiler/verify_resource_flow.py --cappu <stage0-cappu.exe>
 原语法清单的全部 Source / AST 预期保留，仅追加已经推进的语义入口预期。新增清单首轮 40 份 Source 亦逐字节保留；失败反例没有删改源码：C2912 的末尾嵌套匹配实际上是块结果，保留为 phase2/code10，并追加显式分号的 C2917 正常对照；C2918 的裸 `concept` 不在 F0 当前语法内，保留 phase0/code2，追加 `linear concept` 对照；C2950 的有字段类能力仍受原 phase2/code10 范围约束，保留并追加不透明空类 C2951，后者的载荷完整能力类型通过。普通旧入口在 `invariant` 处拒绝资源语法，初始 guard 预期误指 union 名称，按既有解析器的 resource_start 定义修正。四份早期未完成 / 失败报告保留，不能当作通过；首个集成进程会话及进程均消失且无最终报告，保留日志后重新运行，只有表中重跑的终态计为通过。
 
 存储准备对全部 19 项在实际 match 处以 phase6/code10 关闭；最终 Checked 同样不产生，其中线性输入的 C2951 先受原条件归宿摘要的 phase7/code10 边界约束。普通类型观察不代表该载荷可以被丢弃或义务已经核销。Stage 0 release SHA-256 仍为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，bootstrap tree 未变。未运行当前头 Full，未修改 Rust / Coq 或执行后端，也没有用户 match 的 F0 原生执行声明。
+
+## match 存储准备的验收证据
+
+2026-12-07，父提交 `d15aa7a` 加本单元快照完成匹配存储准备。19 项 C3000–C3018 清单 SHA-256 为 `6d53df7c7d817dde5f59a520fbd48ad87c592be881106dcdae7069718047e827`。它们逐字节复用原类型专项的成功输入；原 45 项类型清单整体及其类型预期保持 SHA-256 `1acf49833fe253fe5e3456f424debe7547382828edb4e1980c26cd38d1aaa8dc`。
+
+| 报告编号 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| a4c-named-match-storage-corrected | 43 | ea3efdd5ea94fdc6eb6941f45b58120945c2ed80d35c2a91f5ce0e749b66d950 |
+| a4c-named-match-storage-integrated | 166 | 47062f0f84f3ca44a6ee92663854023f0eea007578e37fa230c93162244432ff |
+| a4c-named-match-storage-types-wired | 134 | 9467b3efe48b93d2dca9becb365c536ac0c89ea164f923ddba92fead631bf26d |
+| a4c-named-match-storage-flow-regression | 154 | 99e3522594af9b6424a35b686b3f553d756ed8634287264784498a00cc0ff962 |
+
+497 条命令的退出码和日志逐一核对，四报告均记录相同 546 个输入路径。两份存储报告同一输入快照，完成 19 项实际存储查询和 24 项实际输出变异；集成入口还完成原 21 项存储、33 项类型重叠、2,366 项原输出变异、观察器容量对照及五项私有 owner / 后端拒绝控制。新增消费者的 80 项 Source / 输出 / C / 本机二进制哈希已复核，实际 VM / 隔离空 PATH 本机输出逐字节一致，包括 70 个匹配及载荷身份、原参数 / 局部 / 调用 / 投影 / 嵌套载荷输入、真实成员路径和 scope 成员次序。
+
+存储之后的两份报告覆盖最终诊断接线：45 项类型与 19 组四工厂观察、21 项类型输出变异通过，Prepared 对 19 项成功，最终 Checked 仍明确拒绝；原变体流的 33 项、1,693 项输出变异、13 项 union 状态见证及已有清理参考通过。其 scope 与先前验收相同，不扩大为用户 match 执行。前两份存储报告与最终接线快照只差 `resource_contracts` 的只读计数转发、`resource_flow` 的路径错误转交及本页对应说明；存储生产者、其输入与专项未变，后两报告验证这些后续改动。证据段追加之后再运行最终核心；当前未运行 Full。
+
+两项失败保留而未算作通过。首轮 C3008 的预期生成器把 `match w` 错指第一个参数 `v`；实际存储输出正确指向第二个参数。按源码中的参数声明修正唯一该项预期，19 份 Source 全部保持；原先验 SHA-256 `edfe813a0b24d1df846c2ebbfa76d836e09af92fe5db16d9d2be3bcbe37a6fbf` 保留。随后类型回归发现最终能力入口在非线性输入上忽略了 path-state 的明确 phase8/code10，继续走旧 Node14 遍历而产生 phase9/code9；保留原 phase8/code10 预期并修复生产者的诊断转交。普通无 match 输入的能力优先与条件输入的授权优先仍按原分支执行，原变体流回归通过。
+
+该单元只接通真实存储、作用域和锚点，逐臂初始化 / 移动、原身份 / 能力义务、锚点执行和清理仍待后续工作。Stage 0 release / bootstrap tree 未变，未修改 Rust、Coq、语言规范或执行后端；Prepared 不能作为检查后 IR 或最终 Checked 传给后端。

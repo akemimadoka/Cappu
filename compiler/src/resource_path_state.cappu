@@ -917,6 +917,11 @@ fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
     return result::ok::<Data,Failure>(c.data);
 }
 pub fn check(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
+    // Prepared names storage and cleanup anchors; it has not proved selected
+    // payload moves, residual retirement or the ownership join of match arms.
+    if input::match_count(p) != 0 { return result::err::<Data,Diagnostic>(Diagnostic {
+        phase:8,code:10,position:input::position(p,input::match_syntax(p,0).keyword.start)
+    }); }
     match build(p) {
         Err(e)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
         Ok(data)=>{return result::ok::<Data,Diagnostic>(data);},
