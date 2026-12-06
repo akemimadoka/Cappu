@@ -863,6 +863,180 @@
         "category": "provenance_mismatch",
         "code": "E1013"
       }
+    },
+    {
+      "id": "C1329",
+      "name": "emit-lexical-shadowing-local-not-callable",
+      "mode": "emit",
+      "stage0_exit": 1,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "fn g() -> i32 { return 1; }\npub fn f() -> i32 { let g = true; return g(); }\n",
+      "expected": {
+        "status": "error",
+        "category": "semantic_mismatch",
+        "code": "E1012"
+      }
+    },
+    {
+      "id": "C1330",
+      "name": "emit-discard-underscore-not-readable",
+      "mode": "emit",
+      "stage0_exit": 1,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> i32 { let _ = 1; return _; }\n",
+      "expected": {
+        "status": "error",
+        "category": "malformed_format",
+        "code": "E0001"
+      }
+    },
+    {
+      "id": "C1331",
+      "name": "emit-reserved-keyword-fn-name-rejected",
+      "mode": "emit",
+      "stage0_exit": 1,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn if() -> i32 { return 1; }\n",
+      "expected": {
+        "status": "error",
+        "category": "malformed_format",
+        "code": "E0001"
+      }
+    },
+    {
+      "id": "C1332",
+      "name": "emit-reserved-keyword-local-name-rejected",
+      "mode": "emit",
+      "stage0_exit": 1,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> i32 { let if = 1; return if; }\n",
+      "expected": {
+        "status": "error",
+        "category": "malformed_format",
+        "code": "E0001"
+      }
+    },
+    {
+      "id": "C1333",
+      "name": "emit-unsuffixed-int-expr-context-u8",
+      "mode": "emit",
+      "stage0_exit": 0,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> u8 { return 1 + 2; }\n",
+      "expected": {
+        "status": "ok",
+        "exports": 1,
+        "deps": 0,
+        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"f\",\"ownership\":[],\"params\":[],\"reads\":[],\"ret\":\"u8\",\"visibility\":\"pub\",\"writes\":[]}\n",
+        "interface_sha256": "52f5aabc3242dd8380e79239ac9c2a13a5594e907b3be5e173dc4c3d326b170c",
+        "source_sha256": "89f30dbc7467d52304308257ec5d65433fa8ba92f62930872c423b65b6a01abd"
+      }
+    },
+    {
+      "id": "C1334",
+      "name": "emit-known-true-if-return-accepted",
+      "mode": "emit",
+      "stage0_exit": 0,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> i32 { if true { return 1; } }\n",
+      "expected": {
+        "status": "ok",
+        "exports": 1,
+        "deps": 0,
+        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"f\",\"ownership\":[],\"params\":[],\"reads\":[],\"ret\":\"i32\",\"visibility\":\"pub\",\"writes\":[]}\n",
+        "interface_sha256": "fd8b63b7e62ed7e5540df9a3b6366bfddff906b782047793154e062fa9591d55",
+        "source_sha256": "bae565dd7f66c77928ed0d82e306fbd92bc7ee49d0bc7afc978974385123cd73"
+      }
     }
   ]
 }

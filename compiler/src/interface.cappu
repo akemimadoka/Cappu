@@ -1692,6 +1692,8 @@ struct LocalSlot {
 struct ChkVal {
     ty: u8, // 0=unsuffixed int, 1=bool, 2=i32, 3=u8, 4=u32, 5=usize, 6=void
     int_val: usize,
+    int_mask: u8,   // bitmask: +1=i32, +2=u8, +4=u32, +8=usize
+    const_bool: u8, // 0=unknown, 1=known_false, 2=known_true
 }
 
 struct ChkOp {
@@ -1707,6 +1709,7 @@ struct ChkBlock {
     saved_locals: usize,
     always_returns: bool,
     then_returns: bool,
+    cond_known: u8, // 0=unknown, 1=known_false, 2=known_true
 }
 
 struct ChkExprRes {
@@ -1811,6 +1814,70 @@ fn sort_exports(pool: &Vec<u8>, exports: &mut Vec<FnExport>) {
     }
 }
 
+fn word_part_chk(src: &text::Source, t: lex::Token, begin: usize, end: usize) -> u32 {
+    let mut value = 0u32;
+    let mut i = begin;
+    while i < end {
+        value = value * 256u32 + (text::byte_at(src, t.start + i) as u32);
+        i = i + 1;
+    }
+    return value;
+}
+
+fn is_discard_tok(src: &text::Source, t: lex::Token) -> bool {
+    return t.end - t.start == 1 && text::byte_at(src, t.start) == 95;
+}
+
+fn is_reserved_part1(length: usize, first: u32, tail: u32) -> bool {
+    return (length == 1 && first == 95u32 && tail == 0u32)
+        || (length == 5 && first == 1668047219u32 && tail == 115u32)
+        || (length == 6 && first == 1818848869u32 && tail == 24946u32)
+        || (length == 7 && first == 1668247139u32 && tail == 6647924u32)
+        || (length == 6 && first == 1702392933u32 && tail == 29294u32)
+        || (length == 2 && first == 26222u32 && tail == 0u32)
+        || (length == 3 && first == 7103860u32 && tail == 0u32)
+        || (length == 6 && first == 1919251573u32 && tail == 29294u32)
+        || (length == 5 && first == 1835103331u32 && tail == 104u32)
+        || (length == 4 && first == 1399811429u32 && tail == 0u32)
+        || (length == 4 && first == 1315925605u32 && tail == 0u32)
+        || (length == 4 && first == 1987012964u32 && tail == 0u32)
+        || (length == 6 && first == 1332769897u32 && tail == 28526u32)
+        || (length == 2 && first == 26982u32 && tail == 0u32)
+        || (length == 4 && first == 1701606245u32 && tail == 0u32)
+        || (length == 5 && first == 2003331436u32 && tail == 101u32);
+}
+
+fn is_reserved_part2(length: usize, first: u32, tail: u32) -> bool {
+    return (length == 3 && first == 6713202u32 && tail == 0u32)
+        || (length == 6 && first == 1937011317u32 && tail == 25460u32)
+        || (length == 5 && first == 1970170223u32 && tail == 110u32)
+        || (length == 4 && first == 1701737837u32 && tail == 0u32)
+        || (length == 5 && first == 1937006964u32 && tail == 101u32)
+        || (length == 4 && first == 1886745189u32 && tail == 0u32)
+        || (length == 5 && first == 1734897523u32 && tail == 116u32)
+        || (length == 5 && first == 1886547823u32 && tail == 102u32)
+        || (length == 4 && first == 1768779884u32 && tail == 0u32)
+        || (length == 3 && first == 6584686u32 && tail == 0u32)
+        || (length == 5 && first == 1835628649u32 && tail == 110u32)
+        || (length == 5 && first == 1970497902u32 && tail == 103u32)
+        || (length == 3 && first == 7173492u32 && tail == 0u32)
+        || (length == 3 && first == 7370082u32 && tail == 0u32)
+        || (length == 6 && first == 1970172769u32 && tail == 26213u32)
+        || (length == 4 && first == 1953658213u32 && tail == 0u32)
+        || (length == 5 && first == 1717660787u32 && tail == 101u32);
+}
+
+// Matches Stage 0 `syntax.rs::name` and `bind.cappu::reserved` (all 32 keywords + `_`).
+fn is_reserved_tok(src: &text::Source, t: lex::Token) -> bool {
+    let length = t.end - t.start;
+    if length == 0 || length > 7 { return false; }
+    let mut first_end = length;
+    if first_end > 4 { first_end = 4; }
+    let first = word_part_chk(src, t, 0, first_end);
+    let tail = word_part_chk(src, t, 4, length);
+    return is_reserved_part1(length, first, tail) || is_reserved_part2(length, first, tail);
+}
+
 fn is_int_type(ty: u8) -> bool {
     return ty == 2 || ty == 3 || ty == 4 || ty == 5;
 }
@@ -1821,6 +1888,31 @@ fn int_fits_type(val: usize, ty: u8) -> bool {
     if ty == 4 { return val <= 4294967295usize; }
     if ty == 5 { return true; }
     return false;
+}
+
+fn mask_for_val(val: usize) -> u8 {
+    let mut m = 8u8; // usize
+    if val <= 4294967295usize { m = m + 4u8; } // u32
+    if val <= 255usize { m = m + 2u8; }        // u8
+    if val <= 2147483647usize { m = m + 1u8; } // i32
+    return m;
+}
+
+fn mask_has(m: u8, ty: u8) -> bool {
+    if ty == 2 { return (m % 2u8) == 1u8; }
+    if ty == 3 { return ((m / 2u8) % 2u8) == 1u8; }
+    if ty == 4 { return ((m / 4u8) % 2u8) == 1u8; }
+    if ty == 5 { return ((m / 8u8) % 2u8) == 1u8; }
+    return false;
+}
+
+fn mask_and(a: u8, b: u8) -> u8 {
+    let mut r = 0u8;
+    if mask_has(a, 2) && mask_has(b, 2) { r = r + 1u8; }
+    if mask_has(a, 3) && mask_has(b, 3) { r = r + 2u8; }
+    if mask_has(a, 4) && mask_has(b, 4) { r = r + 4u8; }
+    if mask_has(a, 5) && mask_has(b, 5) { r = r + 8u8; }
+    return r;
 }
 
 fn parse_int_lit_chk(src: &text::Source, t: lex::Token) -> Option<ChkVal> {
@@ -1842,7 +1934,7 @@ fn parse_int_lit_chk(src: &text::Source, t: lex::Token) -> Option<ChkVal> {
     }
     if digits == 0 { return None; }
     if i == t.end {
-        return Some(ChkVal { ty: 0, int_val: val });
+        return Some(ChkVal { ty: 0, int_val: val, int_mask: mask_for_val(val), const_bool: 0 });
     }
     let rem = t.end - i;
     let mut ty = 0u8;
@@ -1858,7 +1950,7 @@ fn parse_int_lit_chk(src: &text::Source, t: lex::Token) -> Option<ChkVal> {
         return None;
     }
     if !int_fits_type(val, ty) { return None; }
-    return Some(ChkVal { ty: ty, int_val: val });
+    return Some(ChkVal { ty: ty, int_val: val, int_mask: 0, const_bool: 0 });
 }
 
 fn resolve_local_slot(pool: &Vec<u8>, locals: &Vec<LocalSlot>, name_s: Slice) -> Option<usize> {
@@ -1890,40 +1982,51 @@ fn unify_chk_val(v: ChkVal, expected_ty: u8) -> Option<ChkVal> {
     }
     let mut target = expected_ty;
     if target == 0 { target = 2u8; } // default unsuffixed int to i32
-    if !is_int_type(target) || !int_fits_type(v.int_val, target) { return None; }
-    return Some(ChkVal { ty: target, int_val: v.int_val });
+    if !is_int_type(target) || !mask_has(v.int_mask, target) { return None; }
+    return Some(ChkVal { ty: target, int_val: v.int_val, int_mask: 0, const_bool: 0 });
 }
 
 fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, line: usize, col: usize) -> bool {
     let mut top = ChkOp { kind: 0, op: 0, prec: 0, fn_idx: 0, arg_count: 0 };
     match vec_pop(ops) { Some(o) => { top = o; }, None => { return fail_fmt(st, 22, line, col); } }
     if top.kind == 2 {
-        let mut v = ChkVal { ty: 0, int_val: 0 };
+        let mut v = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
         match vec_pop(vals) { Some(x) => { v = x; }, None => { return fail_fmt(st, 22, line, col); } }
         if top.op == 1 {
             // unary '-'
             if v.ty == 0 {
-                if v.int_val > 2147483648usize { return fail_sem(st, 20, line, col); }
-                return push_chk_val(vals, ChkVal { ty: 2, int_val: 0 });
+                if !mask_has(v.int_mask, 2) && v.int_val != 2147483648usize { return fail_sem(st, 20, line, col); }
+                return push_chk_val(vals, ChkVal { ty: 2, int_val: 0, int_mask: 0, const_bool: 0 });
             }
             if v.ty != 2 { return fail_sem(st, 20, line, col); }
-            return push_chk_val(vals, ChkVal { ty: 2, int_val: 0 });
+            return push_chk_val(vals, ChkVal { ty: 2, int_val: 0, int_mask: 0, const_bool: 0 });
         } else {
             // unary '!'
             if v.ty != 1 { return fail_sem(st, 20, line, col); }
-            return push_chk_val(vals, ChkVal { ty: 1, int_val: 0 });
+            let mut kb = 0u8;
+            if v.const_bool == 1 { kb = 2u8; }
+            else if v.const_bool == 2 { kb = 1u8; }
+            return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: kb });
         }
     }
     // Binary op
-    let mut rv = ChkVal { ty: 0, int_val: 0 };
-    let mut lv = ChkVal { ty: 0, int_val: 0 };
+    let mut rv = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+    let mut lv = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
     match vec_pop(vals) { Some(x) => { rv = x; }, None => { return fail_fmt(st, 22, line, col); } }
     match vec_pop(vals) { Some(x) => { lv = x; }, None => { return fail_fmt(st, 22, line, col); } }
 
     if top.op == 1 || top.op == 2 {
         // ||, &&
         if lv.ty != 1 || rv.ty != 1 { return fail_sem(st, 21, line, col); }
-        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0 });
+        let mut kb = 0u8;
+        if top.op == 1 {
+            if lv.const_bool == 2 || rv.const_bool == 2 { kb = 2u8; }
+            else if lv.const_bool == 1 && rv.const_bool == 1 { kb = 1u8; }
+        } else {
+            if lv.const_bool == 1 || rv.const_bool == 1 { kb = 1u8; }
+            else if lv.const_bool == 2 && rv.const_bool == 2 { kb = 2u8; }
+        }
+        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: kb });
     }
     let mut ty = 0u8;
     if lv.ty != 0 && rv.ty != 0 {
@@ -1934,25 +2037,26 @@ fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, l
     } else if rv.ty != 0 {
         match unify_chk_val(lv, rv.ty) { Some(u) => { ty = u.ty; }, None => { return fail_sem(st, 21, line, col); } }
     } else {
-        // both unsuffixed ints -> keep unsuffixed (or i32 for cmp/eq)
+        // Both unsuffixed ints: intersect candidate type masks!
+        let both = mask_and(lv.int_mask, rv.int_mask);
+        if both == 0 { return fail_sem(st, 21, line, col); }
         if top.op <= 8 {
-            if !int_fits_type(lv.int_val, 2) || !int_fits_type(rv.int_val, 2) { return fail_sem(st, 21, line, col); }
-            return push_chk_val(vals, ChkVal { ty: 1, int_val: 0 });
+            if !mask_has(both, 2) { return fail_sem(st, 21, line, col); }
+            return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 0 });
         }
-        if !int_fits_type(lv.int_val, 2) || !int_fits_type(rv.int_val, 2) { return fail_sem(st, 21, line, col); }
-        return push_chk_val(vals, ChkVal { ty: 2, int_val: 0 });
+        return push_chk_val(vals, ChkVal { ty: 0, int_val: 0, int_mask: both, const_bool: 0 });
     }
 
     if top.op == 3 || top.op == 4 {
         // ==, !=
         if ty == 6 { return fail_sem(st, 21, line, col); }
-        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0 });
+        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 0 });
     }
     if !is_int_type(ty) { return fail_sem(st, 21, line, col); }
     if top.op >= 5 && top.op <= 8 {
-        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0 });
+        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 0 });
     }
-    return push_chk_val(vals, ChkVal { ty: ty, int_val: 0 });
+    return push_chk_val(vals, ChkVal { ty: ty, int_val: 0, int_mask: 0, const_bool: 0 });
 }
 
 fn check_expr_until(
@@ -1967,7 +2071,7 @@ fn check_expr_until(
     locals: &Vec<LocalSlot>,
     expected_ty: u8,
 ) -> ChkExprRes {
-    let fail_e = ChkExprRes { ok: false, next: start, val: ChkVal { ty: 0, int_val: 0 } };
+    let fail_e = ChkExprRes { ok: false, next: start, val: ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 } };
     let mut ops = vec_new::<ChkOp>();
     let mut vals = vec_new::<ChkVal>();
     let mut i = start;
@@ -2011,14 +2115,18 @@ fn check_expr_until(
                 expect_atom = false;
                 i = i + 1;
             } else if t.kind == 1 && tok_eq_4(src, t, 116, 114, 117, 101) {
-                if !push_chk_val(&mut vals, ChkVal { ty: 1, int_val: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                if !push_chk_val(&mut vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 2 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = i + 1;
             } else if t.kind == 1 && tok_eq_5(src, t, 102, 97, 108, 115, 101) {
-                if !push_chk_val(&mut vals, ChkVal { ty: 1, int_val: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                if !push_chk_val(&mut vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 1 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = i + 1;
             } else if t.kind == 1 {
+                if is_reserved_tok(src, t) {
+                    let _ = fail_fmt(st, 22, pos.line, pos.column);
+                    return fail_e;
+                }
                 let mut name_s = empty_slice();
                 match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { name_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } }
                 if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 58) && tok_is_byte(src, lex::get(tokens, i + 2), 58) {
@@ -2026,6 +2134,11 @@ fn check_expr_until(
                     let _ = fail_unsup(st, 10, pos.line, pos.column);
                     return fail_e;
                 } else if i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 40) {
+                    // Lexical shadowing: a local/parameter of the same name shadows any module function and is not callable!
+                    match resolve_local_slot(&st.pool, locals, name_s) {
+                        Some(_) => { let _ = fail_sem(st, 24, pos.line, pos.column); return fail_e; },
+                        None => {},
+                    }
                     // Local function call: name(args...)
                     let mut callee_idx = 0usize;
                     match resolve_mod_fn(&st.pool, mod_fns, name_s) {
@@ -2035,7 +2148,7 @@ fn check_expr_until(
                     let cf = vec_get_copy(mod_fns, callee_idx);
                     if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 2), 41) {
                         if cf.param_count != 0 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
-                        if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         expect_atom = false;
                         i = i + 3;
                     } else {
@@ -2049,7 +2162,7 @@ fn check_expr_until(
                     match resolve_local_slot(&st.pool, locals, name_s) {
                         Some(li) => {
                             let lv = vec_get_copy(locals, li);
-                            if !push_chk_val(&mut vals, ChkVal { ty: lv.ty, int_val: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                            if !push_chk_val(&mut vals, ChkVal { ty: lv.ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         },
                         None => { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; },
                     }
@@ -2075,7 +2188,7 @@ fn check_expr_until(
                 let mut ce = vec_get_copy(&ops, cidx);
                 let cf = vec_get_copy(mod_fns, ce.fn_idx);
                 if ce.arg_count >= cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
-                let mut av = ChkVal { ty: 0, int_val: 0 };
+                let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
                 match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } }
                 let exp_p = vec_get_copy(mod_params, cf.param_start + ce.arg_count).ty;
                 match unify_chk_val(av, exp_p) {
@@ -2101,14 +2214,14 @@ fn check_expr_until(
                 if open_op.kind == 4 {
                     let cf = vec_get_copy(mod_fns, open_op.fn_idx);
                     if open_op.arg_count + 1 != cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
-                    let mut av = ChkVal { ty: 0, int_val: 0 };
+                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
                     match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } }
                     let exp_p = vec_get_copy(mod_params, cf.param_start + open_op.arg_count).ty;
                     match unify_chk_val(av, exp_p) {
                         Some(_) => {},
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     }
-                    if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                    if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 }
                 expect_atom = false;
                 i = i + 1;
@@ -2167,7 +2280,7 @@ fn check_fn_body(
     }
 
     let mut blocks = vec_new::<ChkBlock>();
-    if !push_chk_blk(&mut blocks, ChkBlock { kind: 1, saved_locals: vec_len(&locals), always_returns: false, then_returns: false }) {
+    if !push_chk_blk(&mut blocks, ChkBlock { kind: 1, saved_locals: vec_len(&locals), always_returns: false, then_returns: false, cond_known: 0 }) {
         return fail_fmt(st, 99, 0, 0);
     }
     let mut fn_returns = false;
@@ -2178,7 +2291,7 @@ fn check_fn_body(
         let t = lex::get(tokens, i);
         let pos = text::position(src, t.start);
         if tok_is_byte(src, t, 125) {
-            let mut popped = ChkBlock { kind: 1, saved_locals: 0, always_returns: false, then_returns: false };
+            let mut popped = ChkBlock { kind: 1, saved_locals: 0, always_returns: false, then_returns: false, cond_known: 0 };
             match vec_pop(&mut blocks) { Some(bf) => { popped = bf; }, None => { return fail_fmt(st, 22, pos.line, pos.column); } }
             while vec_len(&locals) > popped.saved_locals { let _ = vec_pop(&mut locals); }
             i = i + 1;
@@ -2186,16 +2299,26 @@ fn check_fn_body(
                 i = i + 1;
                 if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
                 i = i + 1;
-                if !push_chk_blk(&mut blocks, ChkBlock { kind: 3, saved_locals: vec_len(&locals), always_returns: false, then_returns: popped.always_returns }) {
+                if !push_chk_blk(&mut blocks, ChkBlock { kind: 3, saved_locals: vec_len(&locals), always_returns: false, then_returns: popped.always_returns, cond_known: popped.cond_known }) {
                     return fail_fmt(st, 99, 0, 0);
                 }
             } else if popped.kind == 1 {
                 fn_returns = popped.always_returns;
-            } else if popped.kind == 3 && popped.then_returns && popped.always_returns && vec_len(&blocks) > 0 {
+            } else if popped.kind == 2 && popped.cond_known == 2 && popped.always_returns && vec_len(&blocks) > 0 {
                 let parent_idx = vec_len(&blocks) - 1;
                 let mut pbf = vec_get_copy(&blocks, parent_idx);
                 pbf.always_returns = true;
                 vec_set_copy(&mut blocks, parent_idx, pbf);
+            } else if popped.kind == 3 && vec_len(&blocks) > 0 {
+                let both_ret = (popped.then_returns && popped.always_returns)
+                    || (popped.cond_known == 2 && popped.then_returns)
+                    || (popped.cond_known == 1 && popped.always_returns);
+                if both_ret {
+                    let parent_idx = vec_len(&blocks) - 1;
+                    let mut pbf = vec_get_copy(&blocks, parent_idx);
+                    pbf.always_returns = true;
+                    vec_set_copy(&mut blocks, parent_idx, pbf);
+                }
             }
         } else if t.kind == 1 && tok_eq_3(src, t, 108, 101, 116) {
             // let [mut] name [: ty] = expr;
@@ -2207,8 +2330,11 @@ fn check_fn_body(
                 i = i + 1;
             }
             if i >= limit || lex::get(tokens, i).kind != 1 { return fail_fmt(st, 22, pos.line, pos.column); }
+            let vt = lex::get(tokens, i);
+            let is_discard = is_discard_tok(src, vt);
+            if !is_discard && is_reserved_tok(src, vt) { return fail_fmt(st, 22, pos.line, pos.column); }
             let mut vname = empty_slice();
-            match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+            match copy_tok_to_pool(&mut *st, src, vt) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
             i = i + 1;
             let mut ann_ty = 0u8;
             if i < limit && tok_is_byte(src, lex::get(tokens, i), 58) {
@@ -2226,8 +2352,10 @@ fn check_fn_body(
             if !er.ok { return false; }
             if ann_ty != 0 && er.val.ty != ann_ty { return fail_sem(st, 28, pos.line, pos.column); }
             if er.val.ty == 6 { return fail_sem(st, 28, pos.line, pos.column); }
-            if !push_local_slot(&mut locals, LocalSlot { name_s: vname, ty: er.val.ty, is_mut: is_mut }) {
-                return fail_fmt(st, 99, 0, 0);
+            if !is_discard {
+                if !push_local_slot(&mut locals, LocalSlot { name_s: vname, ty: er.val.ty, is_mut: is_mut }) {
+                    return fail_fmt(st, 99, 0, 0);
+                }
             }
             i = er.next + 1;
         } else if t.kind == 1 && tok_eq_6(src, t, 114, 101, 116, 117, 114, 110) {
@@ -2254,7 +2382,7 @@ fn check_fn_body(
             let er = check_expr_until(&mut *st, src, tokens, i, limit, 123, mod_fns, mod_params, &locals, 1);
             if !er.ok { return false; }
             if er.val.ty != 1 { return fail_sem(st, 30, pos.line, pos.column); }
-            if !push_chk_blk(&mut blocks, ChkBlock { kind: 2, saved_locals: vec_len(&locals), always_returns: false, then_returns: false }) {
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 2, saved_locals: vec_len(&locals), always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
                 return fail_fmt(st, 99, 0, 0);
             }
             i = er.next + 1;
@@ -2264,12 +2392,13 @@ fn check_fn_body(
             let er = check_expr_until(&mut *st, src, tokens, i, limit, 123, mod_fns, mod_params, &locals, 1);
             if !er.ok { return false; }
             if er.val.ty != 1 { return fail_sem(st, 30, pos.line, pos.column); }
-            if !push_chk_blk(&mut blocks, ChkBlock { kind: 4, saved_locals: vec_len(&locals), always_returns: false, then_returns: false }) {
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 4, saved_locals: vec_len(&locals), always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
                 return fail_fmt(st, 99, 0, 0);
             }
             i = er.next + 1;
         } else if t.kind == 1 && i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 61) {
             // assignment: name = expr;
+            if is_reserved_tok(src, t) { return fail_fmt(st, 22, pos.line, pos.column); }
             let mut vname = empty_slice();
             match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
             let mut lv = LocalSlot { name_s: empty_slice(), ty: 0, is_mut: false };
@@ -2352,7 +2481,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                             i = i + 1;
                             if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
                             let tn = lex::get(&tokens, i);
-                            if tn.kind != 1 { return fail_fmt(st, 22, posk.line, posk.column); }
+                            if tn.kind != 1 || is_reserved_tok(&src, tn) { return fail_fmt(st, 22, posk.line, posk.column); }
                             let mut name_s = empty_slice();
                             match copy_tok_to_pool(&mut *st, &src, tn) { Some(sl) => { name_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
                             // Reject duplicate function name (pub or private) in the same module.
@@ -2377,7 +2506,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 let mut done_params = false;
                                 while i < count && !done_params {
                                     let pn = lex::get(&tokens, i);
-                                    if pn.kind != 1 { return fail_fmt(st, 22, posk.line, posk.column); }
+                                    if pn.kind != 1 || is_reserved_tok(&src, pn) { return fail_fmt(st, 22, posk.line, posk.column); }
                                     let mut pn_s = empty_slice();
                                     match copy_tok_to_pool(&mut *st, &src, pn) { Some(sl) => { pn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
                                     // Reject duplicate parameter names in the same function signature!
