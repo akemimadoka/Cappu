@@ -265,6 +265,28 @@ def _run_aggregate_projection(ctx):
     ctx.report["aggregate_calls"] = module.accept(ctx.recorder, ctx.binary)
 
 
+def _run_analysis_scale(ctx):
+    module = importlib.import_module("compiler.verify_scale")
+    ctx.report["f0_scale_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_scale"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
+def _run_expression_origins(ctx):
+    module = importlib.import_module("compiler.verify_origins")
+    ctx.report["f0_origins_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_origins"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
+def _run_cappu_c11(ctx):
+    module = importlib.import_module("compiler.verify_c11")
+    manifest = module.reference.FIXTURES
+    if json.loads(manifest.read_text(encoding="utf-8")).get("implementation_status") != "active":
+        raise Failure("manifest_error", "Cappu C11 production fixtures must be active")
+    ctx.report["f0_c11_manifest_sha256"] = digest(manifest)
+    ctx.report["f0_c11"] = {}
+    module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_c11"])
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -286,6 +308,12 @@ GATES = (
         tools=("coqc", "coqchk"),
         paths=("formal/",),
         description="Acceptance driver failure-path and Coq assumption audit tests",
+    ),
+    _command_gate(
+        "compiler-tests",
+        [sys.executable, "-m", "unittest", "discover", "-s", "compiler/tests"],
+        lanes=("a",), core=True,
+        description="Tool-independent compiler acceptance controls",
     ),
     _command_gate(
         "rust-format",
@@ -360,12 +388,27 @@ GATES = (
         fixture_component="typed",
         description="F0 Cappu scalar typed IR acceptance",
     ),
+    Gate(
+        name="f0-analysis-scale", run=_run_analysis_scale,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Fixed-fuel F0 analysis scale regressions in VM and standalone native execution",
+    ),
     _f0_gate(
         "f0-driver",
         "compiler.verify_driver",
         "f0_driver",
         fixture_component="parser",
         description="F0 Cappu standalone file driver acceptance",
+    ),
+    Gate(
+        name="f0-origins", run=_run_expression_origins,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Expression-origin metadata and runtime trap reference in VM and native execution",
+    ),
+    Gate(
+        name="f0-c11", run=_run_cappu_c11,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Actual Cappu C11 generation, C compilation and standalone execution against fixed scalar cases",
     ),
     _command_gate(
         "coq-projection",

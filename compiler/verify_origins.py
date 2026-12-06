@@ -1,0 +1,188 @@
+"""Check Cappu expression origins against frozen rows and actual seed execution."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from compiler import verify_lexer
+from compiler.verify_protocol import exact, returned, decode
+
+
+FIXTURES = ROOT / "compiler/fixtures/source-origins/cases.json"
+
+
+class OriginFailure(verify_lexer.LexerFailure):
+    pass
+
+
+def fixtures():
+    data = json.loads(FIXTURES.read_text(encoding="utf-8"))
+    if (data.get("schema") != 1 or data.get("component") != "source-origins"
+            or data.get("implementation_status") != "active"):
+        raise OriginFailure("manifest_error", "invalid source-origin manifest")
+    cases = data["cases"]
+    if [case["id"] for case in cases] != [f"C{i}" for i in range(159, 169)]:
+        raise OriginFailure("manifest_error", "missing or duplicate frozen source-origin case")
+    for case in cases:
+        source = case["source"].encode("utf-8")
+        expected = case["expected"]
+        if not expected["origins"] or any(type(at) is not int or not 0 <= at < len(source)
+                                          for at in expected["origins"]):
+            raise OriginFailure("manifest_error", f"{case['id']}: invalid origin offsets")
+        if expected["outcome"]["status"] not in {"returned", "trapped"}:
+            raise OriginFailure("manifest_error", f"{case['id']}: invalid outcome")
+    return cases
+
+
+def driver(count):
+    fields = ",".join(f"o{i}:usize" for i in range(count))
+    values = ",".join(f"o{i}:get(&p,{i})" for i in range(count))
+    return f"""import compiler::source as text;
+import compiler::typed as typed;
+struct Data {{ nodes:usize,{fields} }}
+struct Output {{ data:Option<Data>,error:Option<typed::Diagnostic> }}
+fn get(p:&typed::Program,at:usize)->usize {{
+    if at<typed::node_count(p) {{ return typed::origin(p,at); }}
+    return 0;
+}}
+fn failed(code:u8,at:text::Position)->Output {{
+    return Output{{data:None,error:Some(typed::Diagnostic{{phase:0,code:code,position:at}})}};
+}}
+fn main()->Output {{
+    let zero=text::Position{{byte_offset:0,line:1,column:1}};
+    let mut bytes=vec_new::<u8>();
+    let status=io_read_input(&mut bytes);
+    if status!=0 {{ return failed(status,zero); }}
+    match text::from_bytes(bytes) {{
+        Err(at)=>{{ return failed(254,at); }},
+        Ok(source)=>{{ match typed::analyze(source,64) {{
+            Err(error)=>{{ return Output{{data:None,error:Some(error)}}; }},
+            Ok(p)=>{{ return Output{{data:Some(Data{{nodes:typed::node_count(&p),{values}}}),error:None}}; }},
+        }} }},
+    }}
+}}
+"""
+
+
+def check_origins(case, output, *, width=None):
+    origins = case["expected"]["origins"]
+    width = len(origins) if width is None else width
+    data = {"nodes": len(origins), **{f"o{i}": origins[i] if i < len(origins) else 0
+                                     for i in range(width)}}
+    expected = returned({"data": {"Some": data}, "error": {"None": True}})
+    if not exact(output, expected):
+        raise OriginFailure("outcome_mismatch", f"{case['id']}: wrong origin observation: {output}")
+
+
+def check_reference(case, output):
+    expected = case["expected"]["outcome"]
+    if expected["status"] == "returned":
+        actual = decode(output, OriginFailure)
+        if not exact(actual, returned(expected["value"])):
+            raise OriginFailure("reference_mismatch", f"{case['id']}: wrong seed value: {actual}")
+        return
+    position = verify_lexer.position(case["source"].encode("utf-8"), expected["byte_offset"])
+    locations = re.findall(r":(\d+):(\d+): error\[(E[0-9]+)\]:", output)
+    codes = re.findall(r"error\[(E[0-9]+)\]", output)
+    if (locations != [(str(position["line"]), str(position["column"]), expected["code"])]
+            or codes != [expected["code"]]):
+        raise OriginFailure("reference_mismatch", f"{case['id']}: wrong seed Trap position: {output}")
+
+
+def accept(recorder, compiler, cc):
+    cases = fixtures()
+    root = recorder.directory / "source-origins"
+    root.mkdir()
+    source = root / "main.cappu"
+    width = max(len(case["expected"]["origins"]) for case in cases)
+    source.write_text(driver(width),
+                      encoding="utf-8", newline="\n")
+    manifest = root / "cappu.toml"
+    manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
+                        + json.dumps(verify_lexer.COMPILER_MANIFEST.as_posix()) + "\n",
+                        encoding="utf-8", newline="\n")
+    suffix = ".exe" if os.name == "nt" else ""
+    binary = root / ("origin-query" + suffix)
+    recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+    isolated = root / "standalone"
+    isolated.mkdir()
+    copied = isolated / binary.name
+    shutil.copy2(binary, copied)
+    records = []
+    for case in cases:
+        folder = root / case["id"]
+        folder.mkdir()
+        source = folder / "source input.cappu"
+        source.write_bytes(case["source"].encode("utf-8"))
+        arguments = ["--input", source, "--fuel", "50000000"]
+        vm = decode(recorder.run([compiler, "run", manifest, *arguments], kind="execution_failure"), OriginFailure)
+        native = decode(recorder.run([copied, *arguments], cwd=isolated,
+                                     env={**os.environ, "PATH": ""}, kind="execution_failure"), OriginFailure)
+        check_origins(case, vm, width=width)
+        check_origins(case, native, width=width)
+        if vm != native:
+            raise OriginFailure("outcome_mismatch", f"{case['id']}: query backends disagree")
+        expected_exit = 0 if case["expected"]["outcome"]["status"] == "returned" else 3
+        check_reference(case, recorder.run([compiler, "run", source], expected=expected_exit))
+        reference = folder / ("reference-program" + suffix)
+        recorder.run([compiler, "build", source, "-o", reference, "--cc", cc], kind="native_build_failure")
+        reference_copy = isolated / (case["id"] + suffix)
+        shutil.copy2(reference, reference_copy)
+        check_reference(case, recorder.run([reference_copy], expected=expected_exit, cwd=isolated,
+                                           env={**os.environ, "PATH": ""}, kind="execution_failure"))
+        records.append({"id": case["id"], "status": "passed", "origins": case["expected"]["origins"],
+                        "source_sha256": verify_lexer.digest(source),
+                        "query_binary_sha256": verify_lexer.digest(copied),
+                        "query_c_sha256": verify_lexer.digest(binary.with_suffix(".c")),
+                        "reference_binary_sha256": verify_lexer.digest(reference_copy),
+                        "reference_c_sha256": verify_lexer.digest(reference.with_suffix(".c"))})
+    return records
+
+
+def main(argv=None):
+    import verify
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cappu", required=True, type=Path)
+    parser.add_argument("--cc", help="override the CC environment variable")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--timeout", type=float, default=600)
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    def run(ctx):
+        binary = args.cappu.resolve()
+        if not binary.is_file():
+            raise verify.Failure("tool_missing", "stage 0 executable is missing", incomplete=True)
+        ctx.report["compiler_sha256"] = verify_lexer.digest(binary)
+        ctx.report["f0_origins_manifest_sha256"] = verify_lexer.digest(FIXTURES)
+        ctx.report["f0_origins"] = accept(ctx.recorder, binary, ctx.cc)
+    gate = verify.Gate("f0-origins", run, tools=("cc",))
+    directory = (args.output or ROOT / "build/source-origins" / uuid.uuid4().hex).resolve()
+    previous_cc = os.environ.get("CC")
+    try:
+        if args.cc is not None:
+            os.environ["CC"] = args.cc
+        report = verify.run_gates(directory, args.timeout, gates=(gate,), complete_acceptance=False)
+    except (OSError, ValueError) as error:
+        print(f"verification[incomplete]: {error}", file=sys.stderr)
+        return 2
+    finally:
+        if previous_cc is None:
+            os.environ.pop("CC", None)
+        else:
+            os.environ["CC"] = previous_cc
+    print(f"Source origins {report['status']} (scoped): {directory / 'report.json'}", flush=True)
+    return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

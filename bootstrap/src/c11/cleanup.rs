@@ -171,6 +171,60 @@ impl Emitter<'_> {
         }
     }
 
+    /// Before a non-Copy field store, clean up the old value. Roots below the
+    /// target are dropped only while their flag says they are initialized;
+    /// a target inside a complete destructor object, or behind an exclusive
+    /// reference, is always initialized and is dropped unconditionally.
+    pub(super) fn drop_stored_field(
+        &mut self,
+        local: usize,
+        path: &[usize],
+        indirect: bool,
+        ty: &Ty,
+        span: Span,
+    ) {
+        let base = if indirect {
+            format!("(*v{local})")
+        } else {
+            format!("v{local}")
+        };
+        let place = Self::field_place(&base, path);
+        let location = format!("{}, {}", span.line, span.column);
+        let roots = if indirect {
+            Vec::new()
+        } else {
+            self.local_roots(local, span)
+        };
+        let covered = roots
+            .iter()
+            .any(|root| root.path.len() < path.len() && path.starts_with(&root.path));
+        if indirect || covered {
+            if needs_cleanup(ty) {
+                let call = self.drop_call(ty, &place, &location);
+                self.line(call);
+            }
+            return;
+        }
+        for (index, root) in roots.iter().enumerate().rev() {
+            if root.path.starts_with(path) {
+                let root_place = Self::field_place(&base, &root.path);
+                let checks = root.tag_checks(&base, format!("cp_init_{local}_{index}"));
+                let call = self.drop_call(&root.ty, &root_place, &location);
+                self.line(format!("if ({checks}) {{ {call} }}"));
+            }
+        }
+    }
+
+    /// After a non-Copy field store, the roots below the target are
+    /// initialized again.
+    pub(super) fn mark_filled(&mut self, local: usize, path: &[usize], span: Span) {
+        for (index, root) in self.local_roots(local, span).iter().enumerate() {
+            if root.path.starts_with(path) {
+                self.line(format!("cp_init_{local}_{index} = 1;"));
+            }
+        }
+    }
+
     fn field_place(base: &str, path: &[usize]) -> String {
         let mut name = base.to_owned();
         for field in path {
