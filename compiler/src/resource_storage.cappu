@@ -253,6 +253,11 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     return result::ok::<Data, Failure>(b.data);
 }
 pub fn prepare(body: typed::BodyTypes) -> result::Result<Prepared, typed::Diagnostic> {
+    // Ordinary arm/member types do not prove payload transfer, residual cleanup
+    // or the branch's ownership join. Do not let new nodes disappear here.
+    if typed::match_count(&body) != 0 { return result::err::<Prepared,typed::Diagnostic>(typed::Diagnostic {
+        phase: 6, code: 10, position: typed::position(&body, typed::match_syntax(&body, 0).keyword.start)
+    }); }
     match build(&body) {
         Err(e) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
         Ok(data) => { return result::ok::<Prepared, typed::Diagnostic>(Prepared { body: body, data: data }); },

@@ -337,6 +337,13 @@ pub fn parameter(p: &Types, i: usize) -> common::Parameter {
     return common::Parameter { name: value.name, type_id: use_type(p, value.type_use) };
 }
 pub fn binding_count(p: &Types) -> usize { return bound::binding_count(&p.bound); }
+pub fn payload_count(p: &Types) -> usize { return bound::payload_count(&p.bound); }
+pub fn payload(p: &Types, i: usize) -> bound::Payload { return bound::payload(&p.bound, i); }
+pub fn match_count(p: &Types) -> usize { return bound::match_count(&p.bound); }
+pub fn match_info(p: &Types, i: usize) -> parser::MatchExpression { return bound::match_info(&p.bound, i); }
+pub fn match_arm_count(p: &Types) -> usize { return bound::match_arm_count(&p.bound); }
+pub fn match_arm(p: &Types, i: usize) -> parser::MatchArm { return bound::match_arm(&p.bound, i); }
+pub fn match_link(p: &Types, i: usize) -> usize { return bound::match_link(&p.bound, i); }
 pub fn binding(p: &Types, i: usize) -> common::Binding { return bound::binding(&p.bound, i); }
 pub fn expression_count(p: &Types) -> usize { return bound::expression_count(&p.bound); }
 pub fn expression_at(p: &Types, i: usize) -> parser::Expression { return bound::expression_at(&p.bound, i); }
