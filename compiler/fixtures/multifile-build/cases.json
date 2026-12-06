@@ -2,10 +2,10 @@
   "schema": 1,
   "component": "multifile-build",
   "status": "active",
-  "range": "C1100-C1149",
+  "range": "C1350-C1399",
   "cases": [
     {
-      "id": "C1100",
+      "id": "C1350",
       "name": "two-module-root-project",
       "manifest": "cappu.toml",
       "files": {
@@ -21,7 +21,7 @@
       }
     },
     {
-      "id": "C1101",
+      "id": "C1351",
       "name": "multi-package-diamond-no-symbol-collision",
       "manifest": "cappu.toml",
       "files": {
@@ -42,7 +42,7 @@
       }
     },
     {
-      "id": "C1102",
+      "id": "C1352",
       "name": "cross-module-control-flow-and-loops",
       "manifest": "cappu.toml",
       "files": {
@@ -58,7 +58,7 @@
       }
     },
     {
-      "id": "C1103",
+      "id": "C1353",
       "name": "cross-module-runtime-div-zero-trap",
       "manifest": "cappu.toml",
       "files": {
@@ -74,7 +74,7 @@
       }
     },
     {
-      "id": "C1104",
+      "id": "C1354",
       "name": "private-body-edit-preserves-dep-interface-hash",
       "manifest": "cappu.toml",
       "files": {
@@ -83,7 +83,7 @@
         "src/main.cappu": "import root::math as m;\nfn main() -> i32 { return m::add_mul(5, 7); }\n"
       },
       "same_dep_interface_as": {
-        "case": "C1100",
+        "case": "C1350",
         "module": "root::math"
       },
       "expected": {
@@ -94,7 +94,7 @@
       }
     },
     {
-      "id": "C1105",
+      "id": "C1355",
       "name": "frontend-reject-private-cross-module-call",
       "manifest": "cappu.toml",
       "files": {
@@ -112,7 +112,7 @@
       }
     },
     {
-      "id": "C1106",
+      "id": "C1356",
       "name": "frontend-reject-cyclic-imports",
       "manifest": "cappu.toml",
       "files": {
@@ -131,7 +131,7 @@
       }
     },
     {
-      "id": "C1107",
+      "id": "C1357",
       "name": "frontend-reject-cross-module-type-mismatch",
       "manifest": "cappu.toml",
       "files": {
@@ -149,7 +149,7 @@
       }
     },
     {
-      "id": "C1108",
+      "id": "C1358",
       "name": "j2-missing-c-compiler-preserves-artifacts",
       "manifest": "cappu.toml",
       "files": {
@@ -165,7 +165,7 @@
       }
     },
     {
-      "id": "C1109",
+      "id": "C1359",
       "name": "j2-c-compile-failure-preserves-c-and-exe",
       "manifest": "cappu.toml",
       "files": {
@@ -181,7 +181,7 @@
       }
     },
     {
-      "id": "C1110",
+      "id": "C1360",
       "name": "j2-output-hardlink-alias-rejected",
       "manifest": "cappu.toml",
       "files": {
@@ -196,7 +196,7 @@
       }
     },
     {
-      "id": "C1111",
+      "id": "C1361",
       "name": "unsupported-pub-class-preserves-artifacts",
       "manifest": "cappu.toml",
       "files": {
@@ -209,6 +209,86 @@
         "category": "unsupported_feature",
         "exit_code": 2,
         "code": "E0002"
+      }
+    },
+    {
+      "id": "C1362",
+      "name": "frontend-reject-local-shadows-fn-call",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn g() -> i32 { return 1; }\nfn main() -> i32 { let g = true; return g(); }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1363",
+      "name": "frontend-reject-discard-read",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { let _ = 1; return _; }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1364",
+      "name": "frontend-reject-reserved-keyword-fn-name",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "pub fn if() -> i32 { return 1; }\nfn main() -> i32 { return 0; }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1365",
+      "name": "cross-module-unsuffixed-int-context-u8",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nlib = \"lib.cappu\"\n",
+        "lib.cappu": "pub fn answer() -> u8 { return 1 + 2; }\n",
+        "main.cappu": "import root::lib as l;\nfn main() -> u8 { return l::answer(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 3
+      }
+    },
+    {
+      "id": "C1366",
+      "name": "cross-module-known-bool-return-flow",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nlib = \"lib.cappu\"\n",
+        "lib.cappu": "pub fn answer() -> i32 { if true { return 1; } }\n",
+        "main.cappu": "import root::lib as l;\nfn main() -> i32 { return l::answer(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 1
       }
     }
   ]

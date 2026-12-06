@@ -18,7 +18,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "build-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "multifile-build" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1100, 1112)}
+REQUIRED = {f"C{i}" for i in range(1350, 1367)}
 ENVELOPE_KEYS = frozenset({
     "status",
     "value",
@@ -106,8 +106,8 @@ def fixtures():
     if len(set(ids)) != len(ids) or not REQUIRED <= set(ids):
         raise LexerFailure("manifest_error", "missing or repeated multifile-build fixture cases")
     for c in cases:
-        if not re.fullmatch(r"C11[0-4][0-9]", c["id"]):
-            raise LexerFailure("manifest_error", f"multifile-build case ID outside C1100-C1149: {c['id']}")
+        if not re.fullmatch(r"C13[5-9][0-9]", c["id"]):
+            raise LexerFailure("manifest_error", f"multifile-build case ID outside C1350-C1399: {c['id']}")
     other_ids = set()
     for _, other_path in all_manifests().items():
         if other_path.resolve() == FIXTURES.resolve():
