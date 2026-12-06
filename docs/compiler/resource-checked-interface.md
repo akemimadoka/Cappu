@@ -77,6 +77,16 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 
 宿主 Grant 仍为单文件显式测试配置，Primitive 逐项验证 issue / consume / unit / observe 的签名；不是项目 unsafe extern / 模块授权，也不能按函数名重新猜操作。前端原诊断保持：类型 / 移动 / 能力失败不进入消费者；分配失败、执行侧表示不支持和内部一致性须分别报告，不能伪装成源程序已通过或已运行。
 
+## union 成员事实与清理分派
+
+`selection_at` 的 0 / 1 / 2 表示选择状态的确定性，**不是成员编号**。例如两条路径分别构造 `U{x:7}` 和 `U{y:7}`，汇合后的完整值可以是初始化 2、存在性 2、选择状态 2，同时 `member_possible` 对 x 和 y 都为 true。这不提供任何在运行时选择 x 或 y 的判别值。成员同型、尺寸相同或载荷字节相同均不能代替 active 证明；不得选择第一个候选或清理所有候选。
+
+只读消费者可以在属于该边界的可达状态中，要求选择状态为 2 且恰好一个候选，得到静态确定的成员；随后仍须单独检查初始化和存在性。已知成员的载荷可能被部分移出，不能因成员唯一就复制或清理整个载荷。反之，0 候选也不是通用的“空位置”证明：其他函数的查询会返回 0 / false，须先核对 `boundary_state` 的归属。实际清理还要检查逐路径剩余所有权及线性义务。
+
+这些是 §2.5 / §2.6 与 [D032](../design-discussions.md#d032) 的既有边界。裸 union 没有可验证判别路径且确需不同成员清理时，清理端必须明确报告其表示 / 证明范围未支持，不能把静态候选当作运行时标签或伪造正常执行。无副作用的 Copy 载荷不因候选未知而需要标签；本边界不新增一条拒绝所有未知裸 union 的语言规则。有限标签对象须读取待清理对象自己的显式标签。当前 F0 尚不支持用户析构器，不能用静态观察器的成功宣称这类用户程序已执行。
+
+[C2700–C2716](../../compiler/fixtures/variants/union-cleanup-witness.json)将只读观察和 Stage 0 清理参考分开。观察器从同一 `resource_plan::Program` 借用 Checked，并核对 Boundary 对应的原 Action；其中 `static_member` / `whole_member_ready` 仅为专项观察字段，不是新增公共 API 或可执行清理计划。参考组另行保留裸 union 的 E0002 范围，以及显式标签跳过 / 执行会 Trap 的析构器，验证时须实际生成并执行 Stage 0 原生程序。三个空 class 构造的 E1003 参考范围与有字段类的移动对照单列，不能把这些范围差异写成 F0 拒绝。
+
 ## 共用求值计划
 
 [共用算法](../../compiler/src/evaluation_plan.cappu)同时服务旧 [ir::Program](../../compiler/src/ir.cappu) 和新的 [resource_plan::Program](../../compiler/src/resource_plan.cappu)。旧聚合端继续查询原 op 1–12 的 Step 视图；资源端查询交错的 Action 序列，将清理插在同一求值顺序中。两端没有各自从 AST 重新选择实参、构造字段、短路或分支的求值顺序。
@@ -230,3 +240,6 @@ python compiler/verify_leaf_routes.py --cappu <stage0-cappu.exe>
 首次分组查询通过后，仅在 verifier 增加独立 Stage 0 Source 裁决对照，未修改生产者或先验；最终 routes 集成入口已实际重跑这一版本。九份参考 Source 接受，一份 C2614 沿原清单保留 E0002 范围不支持，未把该参考边界改写为接受或普通类型错误。三份最终专项使用同一 538 项输入；初始 core / first 的差异仅为此 verifier 的对照接线。五报告共 487 条命令退出码 / 日志和 417 项哈希字段已审计；本段是验收后追加，随后另跑最终核心 / 文档检查。
 
 新索引在契约工厂内以 O(Leaf + Route) 的计数 / 前缀 / 稳定填充构造；额外存储为 O(Leaf + Route)，不是整个检查器的复杂度保证。新增分配失败沿 phase 7 / code 7，内部一致性错误沿 phase 7 / code 9，不创建未完成的 Contracts owner。原语义判定和 C11 emit 未改；当前用户程序 C11 证据仍属于 `1e26cf3` 的原范围，本单元没有重新运行全部 C11 程序，也不声称当前头 Full / 清理执行已通过。复用同一 Stage 0 SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`；未改 Rust / Coq。
+
+
+裸 union 成员见证的独立回归已通过 `a4c-union-witness-corrected` 与 `a4c-union-witness-flow-corrected`：13 项静态观察、208 项变异控制、4 项 Stage 0 清理参考，以及集成入口原 33 项场景。两个参考用户程序实际经 C11 编译并空 PATH 执行，分别跳过非活跃析构和触发活跃析构 Trap；不证明 F0 清理已实现。报告哈希、原先验的两类修正及参考范围见[变体证据](f0-variants.md#裸-union-清理边界回归证据)。
