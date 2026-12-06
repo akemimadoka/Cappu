@@ -31,6 +31,16 @@ pub fn analyze(source:text::Source,bits:u8) -> result::Result<Moves,Diagnostic> 
     match input::analyze(source,bits){Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p);},}
 }
 pub fn cell_count(p:&Moves) -> usize {return states::cell_count(&p.data);}
+pub fn match_count(p:&Moves) -> usize{return input::match_count(&p.contracts);}
+pub fn match_info(p:&Moves,i:usize) -> storage::Match{return input::match_info(&p.contracts,i);}
+pub fn match_syntax(p:&Moves,i:usize) -> parser::MatchExpression{return input::match_syntax(&p.contracts,i);}
+pub fn match_arm_count(p:&Moves) -> usize{return input::match_arm_count(&p.contracts);}
+pub fn match_arm(p:&Moves,i:usize) -> storage::MatchArm{return input::match_arm(&p.contracts,i);}
+pub fn match_arm_syntax(p:&Moves,i:usize) -> parser::MatchArm{return input::match_arm_syntax(&p.contracts,i);}
+pub fn match_case_count(p:&Moves) -> usize{return states::match_case_count(&p.data);}
+pub fn match_case(p:&Moves,i:usize) -> states::MatchCase{return states::match_case(&p.data,i);}
+pub fn match_cases(p:&Moves,i:usize) -> parser::Range{return states::match_cases(&p.data,i);}
+pub fn tag_case(p:&Moves,i:usize) -> model::TagCase{return input::tag_case(&p.contracts,i);}
 pub fn cell(p:&Moves,i:usize) -> Cell {return states::cell(&p.data,i);}
 pub fn place_count(p:&Moves) -> usize {return states::place_count(&p.data);}
 pub fn place_info(p:&Moves,i:usize) -> storage::Place {return input::place(&p.contracts,i);}
