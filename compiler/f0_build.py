@@ -169,8 +169,66 @@ def _verify_interface_hashes(modules):
     return None
 
 
+_MAX_STEM_LEN = 120
+
+
 def _safe_artifact_stem(canon_id):
-    return canon_id.replace("::", "__").replace(":", "_").replace("/", "_")
+    """Injective, case-insensitive-safe ASCII filename stem for a canonical module identity.
+
+    Encoding over UTF-8 bytes of `canon_id`:
+    - `"::"` -> `"-"` (greedy left-to-right; literal `"-"` is escaped as `"_2d"`,
+      single `":"` as `"_3a"`).
+    - Lowercase ASCII `[a-z0-9]` -> literal byte.
+    - All other bytes (including uppercase `[A-Z]`, `"_"`, `"-"`, `":"`, `"/"`, and
+      non-ASCII UTF-8) -> `"_<2 lowercase hex>"`.
+
+    Because the alphabet is strictly `[a-z0-9_-]` and every token is prefix-free,
+    distinct module identities never collide even on case-insensitive filesystems
+    (e.g. `root::lib::util` vs `root::lib__util`, `root::Foo` vs `root::foo`,
+    `dep:a/b::c` vs `dep:a_b::c`). Stems longer than `_MAX_STEM_LEN` fall back to
+    `<prefix>_h<sha256(utf8)>`, which is disjoint from untruncated stems (`'h'` is
+    not a hex digit).
+    """
+    raw = canon_id.encode("utf-8")
+    out = []
+    i = 0
+    n = len(raw)
+    while i < n:
+        if i + 1 < n and raw[i] == 0x3A and raw[i + 1] == 0x3A:
+            out.append("-")
+            i += 2
+            continue
+        b = raw[i]
+        if (0x61 <= b <= 0x7A) or (0x30 <= b <= 0x39):
+            out.append(chr(b))
+        else:
+            out.append(f"_{b:02x}")
+        i += 1
+    encoded = "".join(out)
+    if len(encoded) > _MAX_STEM_LEN:
+        return f"{encoded[:48]}_h{hashlib.sha256(raw).hexdigest()}"
+    return encoded
+
+
+def _decode_artifact_stem(stem):
+    """Inverse of `_safe_artifact_stem` for non-truncated stems."""
+    buf = bytearray()
+    i = 0
+    n = len(stem)
+    while i < n:
+        ch = stem[i]
+        if ch == "-":
+            buf.extend(b"::")
+            i += 1
+        elif ch == "_":
+            if i + 2 >= n or stem[i + 1] == "h":
+                raise ValueError(f"cannot invert truncated or malformed stem: {stem!r}")
+            buf.append(int(stem[i + 1 : i + 3], 16))
+            i += 3
+        else:
+            buf.append(ord(ch))
+            i += 1
+    return buf.decode("utf-8")
 
 
 def build_project(

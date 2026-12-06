@@ -18,7 +18,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "build-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "multifile-build" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1350, 1371)}
+REQUIRED = {f"C{i}" for i in range(1350, 1372)}
 ENVELOPE_KEYS = frozenset({
     "status",
     "value",
@@ -278,6 +278,37 @@ def accept(recorder, binary, cc):
                     )
 
             mod_map = {m["id"]: m for m in res["published_interfaces"]}
+            seen_ui_paths = set()
+            seen_chk_paths = set()
+            for mod_id, entry in mod_map.items():
+                ui_path = Path(entry["cappui"]).resolve(strict=True)
+                chk_path = Path(entry["check"]).resolve(strict=True)
+                if ui_path in seen_ui_paths or chk_path in seen_chk_paths:
+                    raise LexerFailure("outcome_mismatch", f"{cid}: duplicate published interface path for {mod_id}")
+                seen_ui_paths.add(ui_path)
+                seen_chk_paths.add(chk_path)
+                ui_lines = ui_path.read_text(encoding="utf-8").splitlines()
+                if not ui_lines:
+                    raise LexerFailure("outcome_mismatch", f"{cid}: empty .cappui for {mod_id}")
+                ui_header = _loads_strict_json(ui_lines[0])
+                chk_obj = _loads_strict_json(chk_path.read_text(encoding="utf-8"))
+                if (
+                    ui_header.get("module") != mod_id
+                    or chk_obj.get("module") != mod_id
+                    or chk_obj.get("interface_sha256") != entry["interface_sha256"]
+                    or chk_obj.get("source_sha256") != entry["source_sha256"]
+                    or digest(ui_path) != entry["interface_sha256"]
+                ):
+                    raise LexerFailure(
+                        "outcome_mismatch",
+                        f"{cid}: published artifact identity/hash mismatch for {mod_id}",
+                    )
+            expected_modules = case.get("expected_modules")
+            if expected_modules is not None and set(mod_map.keys()) != set(expected_modules):
+                raise LexerFailure(
+                    "outcome_mismatch",
+                    f"{cid}: expected modules {sorted(expected_modules)}, got {sorted(mod_map.keys())}",
+                )
             interfaces_by_case[cid] = mod_map
 
             same_dep = case.get("same_dep_interface_as")
