@@ -436,6 +436,32 @@ fn visit(
     Ok(height)
 }
 
+/// Built-in call names that an unqualified call resolves to when no
+/// function of that name is declared. Item imports may not rebind them.
+pub(crate) fn builtin_call(name: &str) -> bool {
+    crate::vector::Op::by_name(name).is_some()
+        || matches!(
+            name,
+            "heap_reserve"
+                | "heap_init"
+                | "owned_into_inner"
+                | "owned_borrow"
+                | "owned_borrow_mut"
+                | "replace"
+        )
+}
+
+/// Type names an item import may not bind (§2.9.1): every reserved
+/// primitive name, the specified built-in constructors, and Stage 0's
+/// internal `HeapSlot`.
+pub(crate) fn reserved_import_type(name: &str) -> bool {
+    validate_type_name(name, Span::default()).is_err()
+        || matches!(
+            name,
+            "void" | "Vec" | "Slice" | "SliceMut" | "Owned" | "Ptr" | "Arena" | "SlotMem" | "Cont"
+        )
+}
+
 pub(crate) fn validate_type_name(name: &str, span: Span) -> Result<(), Diagnostic> {
     if [
         "bool", "char", "str", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32",

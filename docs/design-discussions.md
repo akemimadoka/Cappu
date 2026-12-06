@@ -58,7 +58,7 @@
 | [D050](#d050) | 设计自检原则与保持 Cappu 内核区分度 | 建议，尚未冻结（RFC [#50](https://github.com/akemimadoka/Cappu/issues/50) 讨论中） | §2–§6、[设计规范](language-design.md) |
 | [D051](#d051) | 包源根模块约定、顶层 `pub(pkg)` 与扁平 `import` | 扁平 `import` 已拆分由 [D053](#d053) / v0.4.29 采纳，其余两项仍为建议草案（RFC [#50](https://github.com/akemimadoka/Cappu/issues/50)） | §2.9.1、[D028](#d028)、J1 / A5 |
 | [D052](#d052) | 表面语法一致性收束、匿名记录与单位类型边界 | 建议，尚未冻结（RFC [#50](https://github.com/akemimadoka/Cappu/issues/50) 讨论中） | §2.1、§2.3、§2.4、§3.5、§4.1 |
-| [D053](#d053) | 扁平 `import` 语法：省略 `as` 默认末段名与单层按名导入 | 已采纳 v0.4.29，Stage 0（B8）与 F0 待做 | §2.9.1、L93、S4 |
+| [D053](#d053) | 扁平 `import` 语法：省略 `as` 默认末段名与单层按名导入 | 已采纳 v0.4.29，Stage 0 已接通（B8），F0 待做 | §2.9.1、L93、S4 |
 
 ## D001
 
