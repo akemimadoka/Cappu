@@ -37,7 +37,7 @@ python verify.py --profile full  # 等价写法
 | `f0-aggregate-c11` | [普通聚合 C11 后端](compiler/f0-aggregate-layout.md#检查后聚合-ir-到-c11) | 158 项固定聚合、标量与控制流场景；另含 33 项独立种子裁决与移动观察。双端 Cappu 生成相同 C，真实 O2 编译及空 PATH 用户程序执行；明确区分静态拒绝、E4010 与 E4004；B9 后 C554 / C561 均按当前种子接受结果对照；入口 / I/O / 对象上限及 owner 负控制 |
 | `f0-module-graph` | [F0 模块依赖图（A5.1）](compiler/module-graph.md) | 27 项多模块 / 多包夹具（C1000–C1026）三方对照 Stage 0 `cappu check`、F0 解释器与隔离本机二进制；核对硬链接、越界、Unicode 空白、环检测、规范包身份及加载顺序置换不变性。 |
 | `f0-resource-checks` | [资源静态前端](compiler/f0-resource-cleanup.md) | 十个既有语法 / 签名 / 绑定 / 完整类型 / 普通类型 / 存储 / 契约 / 移动 / 能力流专项全部执行，包含拥有摘要解析；实际 VM / 独立本机查询、严格观察变异与 owner 负控制。限单文件显式宿主配置，清理及资源用户程序生成另验 |
-| `f0-interface` | [F0 接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | 35 项正反例夹具（C1300–C1334）校验纯 Cappu FIPS 180-4 SHA-256、全函数体静态检查、J1 v1 规范 JSON Lines `.cappui` 与含 `source_sha256` 绑定的 `.cappui.check` 来源核对；在 Stage 0、独立参考校验器、F0 解释器与隔离本机二进制间逐字节对照，覆盖四类错误与往返不变性。 |
+| `f0-interface` | [F0 接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | 41 项正反例夹具（C1300–C1340）校验纯 Cappu FIPS 180-4 SHA-256、全函数体静态检查、J1 v1 规范 JSON Lines `.cappui` 与含 `source_sha256` 绑定的 `.cappui.check` 来源核对；在 Stage 0、独立参考校验器、F0 解释器与隔离本机二进制间逐字节对照，覆盖四类错误与往返不变性。 |
 | `coq-projection` | [Coq 源码投影对照](bootstrap/coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap/call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
 | `coq-aggregate` | [聚合调用签名](formal/aggregate-signatures.md) | 独立固定的前端 / 范围 / 签名结构与布尔预期；实际生成 Coq 的有效 / 拒绝命题及 coqchk 闭合审计；不构成函数体模拟 |
 | `coq-core` | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
