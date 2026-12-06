@@ -290,6 +290,68 @@
         "runtime_exit": 0,
         "runtime_value": 1
       }
+    },
+    {
+      "id": "C1367",
+      "name": "frontend-reject-chained-equality-no-parens",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { if true == false == true { return 1; } return 0; }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1368",
+      "name": "parenthesized-equality-chain-accepted",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { if (true == false) == true { return 1; } return 0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 0
+      }
+    },
+    {
+      "id": "C1369",
+      "name": "unsigned-neg-zero-and-void-discard",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn unit() {}\nfn main() -> u8 { let _ = unit(); return -0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 0
+      }
+    },
+    {
+      "id": "C1370",
+      "name": "j2-artifact-target-aliases-source-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"root__main.cappui\"\n",
+        "root__main.cappui": "fn main() -> i32 { return 7; }\n"
+      },
+      "artifacts_dir_is_project": true,
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "output_alias",
+        "exit_code": 4
+      }
     }
   ]
 }
