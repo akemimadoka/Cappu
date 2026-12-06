@@ -1,0 +1,1199 @@
+{
+  "schema": 1,
+  "component": "shared-variant-evaluation-plan",
+  "cases": [
+    {
+      "id": "variant-plan-00",
+      "reference": "C1850",
+      "name": "ordinary-union-enters-checked-with-member-view",
+      "source": "union U{x:i32,y:i32}fn main()->i32{let u=U{x:7};return u.x;}",
+      "source_sha256": "8aa2a96aeacc140fd14ea9486104ab32cca9fd368846d49981cb185460cda130",
+      "grants": [],
+      "functions": [
+        [
+          "E1:7",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "P:x",
+          "T:x",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-01",
+      "reference": "C1851",
+      "name": "ordinary-union-parameter-and-return-remain-opaque",
+      "source": "union U{x:i32,y:i32}fn id(u:U)->U{return u;}fn main(){let v=id(U{x:7});}",
+      "source_sha256": "da1d6954fcffa77d7f877b181b5b6658df749e53d4a30fb9541be9dc7cd873bb",
+      "grants": [],
+      "functions": [
+        [
+          "E2:u",
+          "T:u",
+          "B3",
+          "R"
+        ],
+        [
+          "E1:7",
+          "E8:U",
+          "E4:id",
+          "S0",
+          "B5",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "variant-plan-02",
+      "reference": "C1854",
+      "name": "local-ticket-union-move-discharge-and-rebuild",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn main(){let mut u=U{ticket:issue()};let t=u.ticket;clear(t);u.empty=();}",
+      "source_sha256": "1c241f7243c6afac42582ceed92a6ef662b8e569fc09827b9d06b70c57480aa7",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "P:ticket",
+          "S1",
+          "B5",
+          "B1",
+          "E7:t",
+          "E4:clear",
+          "D",
+          "B1",
+          "E11:(",
+          "B4",
+          "W",
+          "B5",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-03",
+      "reference": "C1855",
+      "name": "empty-member-does-not-make-whole-type-copy",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn main(){let u=U{empty:()};let v=u;}",
+      "source_sha256": "6193ba0180ccc5f82b153207ce63fc7a2ee46692f63187632d4a4df3eb381d31",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E11:(",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "E7:u",
+          "S1",
+          "B5",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "variant-plan-04",
+      "reference": "C1862",
+      "name": "both-branches-discharge-before-join",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn f(c:bool){let u=U{ticket:issue()};if c{clear(u.ticket);}else{clear(u.ticket);}return;}fn main(){}",
+      "source_sha256": "8afa55598632ea4758720614cac718315fdbf1d308d7d3085a11f00f0ce42d03",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "E2:c",
+          "B1",
+          "F0",
+          "P:ticket",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "J1",
+          "L0",
+          "P:ticket",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "L1",
+          "B6",
+          "B3",
+          "V"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-05",
+      "reference": "C1865",
+      "name": "fresh-loop-ticket-replacement-preserves-each-obligation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn main(){let mut u=U{ticket:issue()};let mut i=0;while i<2{clear(u.ticket);u.ticket=issue();i=i+1;}clear(u.ticket);}",
+      "source_sha256": "6fee62c5b08d01d7f3e432cceeb66a8da0c0015268c5caef1c2a257d8cd7634f",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "E1:0",
+          "S1",
+          "B5",
+          "B1",
+          "L0",
+          "B7",
+          "E7:i",
+          "E1:2",
+          "E3:<",
+          "B1",
+          "F1",
+          "P:ticket",
+          "E4:clear",
+          "D",
+          "B1",
+          "E4:issue",
+          "B4",
+          "W",
+          "B5",
+          "B1",
+          "E7:i",
+          "E1:1",
+          "E3:+",
+          "B4",
+          "S1",
+          "B5",
+          "B1",
+          "B2",
+          "B8",
+          "J0",
+          "L1",
+          "B9",
+          "P:ticket",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-06",
+      "reference": "C1866",
+      "name": "rigid-input-identity-survives-local-union-route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn relay(t:T +A +B)->T +A +B{let u=U{ticket:t};return u.ticket;}fn main(){clear(relay(issue()));}",
+      "source_sha256": "1673371d00b1ce976dfe0ab5a1f806fc31fbdf26e398239da0bea4779f193dfe",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E2:t",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "P:ticket",
+          "T:ticket",
+          "B3",
+          "R"
+        ],
+        [
+          "E4:issue",
+          "E4:relay",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-07",
+      "reference": "C1869",
+      "name": "partial-capability-discharge-routes-original-out-of-union",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn main(){let mut u=U{ticket:issue()};let t=strip(u.ticket);release(t);u.empty=();}",
+      "source_sha256": "013595f64012ebc38f920ea130ed433c5de6f9bc24fc8dcfc8dc4e279cc58593",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "P:ticket",
+          "E4:strip",
+          "S1",
+          "B5",
+          "B1",
+          "E7:t",
+          "E4:release",
+          "D",
+          "B1",
+          "E11:(",
+          "B4",
+          "W",
+          "B5",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-08",
+      "reference": "C1872",
+      "name": "nested-union-whole-transfer-retains-ticket",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{u:U,n:i32}fn main(){let w=W{u:U{ticket:issue()},n:0};let v=w;clear(v.u.ticket);}",
+      "source_sha256": "6ba99682b84e6cec858fda023b7a45e46be6cd9150a41054dd7c6c612d3233c7",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E8:U",
+          "E1:0",
+          "E8:W",
+          "S0",
+          "B5",
+          "B1",
+          "E7:w",
+          "S1",
+          "B5",
+          "B1",
+          "P:ticket",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          1,
+          [
+            2
+          ]
+        ],
+        [
+          2,
+          1,
+          [
+            2,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-09",
+      "reference": "C1874",
+      "name": "nested-union-retirement-does-not-retire-unrelated-sibling",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}struct W{u:U,spare:T +A +B}fn main(){let mut w=W{u:U{empty:()},spare:issue()};w.u.empty=();clear(w.spare);}",
+      "source_sha256": "5fc59fc8a64854cefddf2a986f00d0ee400e814b924ce63c7cb23183d40c9930",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E11:(",
+          "E8:U",
+          "E4:issue",
+          "E8:W",
+          "S0",
+          "B5",
+          "B1",
+          "E11:(",
+          "B4",
+          "W",
+          "B5",
+          "B1",
+          "P:spare",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            2
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            3
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-10",
+      "reference": "C1876",
+      "name": "fully-discharged-partial-payload-can-rebuild",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct P{a:T +A +B,b:T +A +B}union U{pair:P,empty:void}fn main(){let mut u=U{pair:P{a:issue(),b:issue()}};clear(u.pair.a);clear(u.pair.b);u.empty=();}",
+      "source_sha256": "57848c50f899917a3b57f4c5e77cd3e0530a31a3bb722af90cd61e54f84de272",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E4:issue",
+          "E8:P",
+          "E8:U",
+          "S0",
+          "B5",
+          "B1",
+          "P:a",
+          "E4:clear",
+          "D",
+          "B1",
+          "P:b",
+          "E4:clear",
+          "D",
+          "B1",
+          "E11:(",
+          "B4",
+          "W",
+          "B5",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            2
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            2
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            2,
+            1
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            3
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-11",
+      "reference": "C1879",
+      "name": "fresh-linear-union-return-now-checked",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn f()->U{return U{ticket:issue()};}fn main(){}",
+      "source_sha256": "55937b5081cb061d7c42cfbb5a6c050a703842773f99b89ac8505a89e6e0ea8f",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E8:U",
+          "T:U",
+          "B3",
+          "R"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "variant-plan-12",
+      "reference": "C1881",
+      "name": "ordinary-affine-union-has-no-linear-signature-leaf",
+      "source": "class A{x:i32}union U{a:A,n:i32}fn id(v:U)->U{return v;}fn main(){let _=id(U{n:7});}",
+      "source_sha256": "20f5f1c76f76fc9ae0a054fc40fb87713685d4020f56e56974122ef1855bca9d",
+      "grants": [],
+      "functions": [
+        [
+          "E2:v",
+          "T:v",
+          "B3",
+          "R"
+        ],
+        [
+          "E1:7",
+          "E8:U",
+          "E4:id",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "variant-plan-13",
+      "reference": "C1900",
+      "name": "fresh-ticket-result-is-conditional",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{ticket:issue()};}fn main(){}",
+      "source_sha256": "ae8784485b4fc157d20b161eb3a7891d01cb0b4d6474af75c857bf120941a190",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E4:issue",
+          "E8:U",
+          "T:U",
+          "B3",
+          "R"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "variant-plan-14",
+      "reference": "C1901",
+      "name": "private-empty-body-does-not-change-public-output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make()->U{return U{empty:()};}fn main(){}",
+      "source_sha256": "379092715b22e7813bb48ab644d0c4c585a3f623207a86c818320abc21c2719d",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E11:(",
+          "E8:U",
+          "T:U",
+          "B3",
+          "R"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "variant-plan-15",
+      "reference": "C1902",
+      "name": "branch-ticket-or-empty-result",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;union U{ticket:T +A +B,empty:void}fn make(flag:bool)->U{if flag{return U{ticket:issue()};}return U{empty:()};}fn main(){}",
+      "source_sha256": "b9f887da3ea237122a0bf448530184682c7be99633836e3391803dadaaedb9c1",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          "E2:flag",
+          "B1",
+          "F0",
+          "E4:issue",
+          "E8:U",
+          "T:U",
+          "B3",
+          "R",
+          "L0",
+          "B6",
+          "E11:(",
+          "E8:U",
+          "T:U",
+          "B3",
+          "R"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "variant-plan-16",
+      "reference": "C2300",
+      "name": "equal-current-tag",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==0{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "source_sha256": "d905fc513d57effee7723f14ef1e60608280867e0f56c65dc6a27ecc441af5e9",
+      "grants": [],
+      "functions": [
+        [
+          "P:tag",
+          "E1:0",
+          "E3:==",
+          "B1",
+          "F0",
+          "P:a",
+          "T:a",
+          "B3",
+          "R",
+          "L0",
+          "P:b",
+          "T:b",
+          "B3",
+          "R",
+          "B6"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          1,
+          0,
+          [
+            2
+          ]
+        ],
+        [
+          1,
+          0,
+          [
+            3
+          ]
+        ],
+        [
+          1,
+          0,
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          1,
+          0,
+          [
+            3
+          ]
+        ],
+        [
+          1,
+          0,
+          [
+            3,
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "variant-plan-17",
+      "reference": "C2401",
+      "name": "current-empty-skips-ticket-call",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:0,payload:U{empty:()}};if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "source_sha256": "349c7b48f8e2415f96b31238f4e362ad575d65530d5406e01fc6071b993b17ca",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [
+          "E1:0",
+          "E11:(",
+          "E8:U",
+          "E8:V",
+          "S0",
+          "B5",
+          "B1",
+          "P:tag",
+          "E1:1",
+          "E3:==",
+          "B1",
+          "F0",
+          "P:ticket",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "L0",
+          "B6",
+          "B3",
+          "V"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            2
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            3
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            3,
+            1
+          ]
+        ]
+      ]
+    }
+  ]
+}
