@@ -1,0 +1,484 @@
+{
+  "schema": 1,
+  "component": "module-graph",
+  "status": "active",
+  "range": "C1000-C1049",
+  "cases": [
+    {
+      "id": "C1000",
+      "name": "single-module",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { return 0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main"],
+        "order": ["root::main"],
+        "imports": []
+      }
+    },
+    {
+      "id": "C1001",
+      "name": "multi-segment-quotes-and-comments",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "# root project manifest\n[package]\nname = \"demo\"\n\n[modules]\nmain = 'src/main.cappu' # entry\nprotocol = \"src/protocol.cappu\"\n\"protocol::child\" = \"src/child.cappu\"\n",
+        "src/main.cappu": "import root::protocol::child as sub;\nfn main() -> u32 { return sub::answer(); }\n",
+        "src/protocol.cappu": "pub fn base() -> u32 { return 40; }\n",
+        "src/child.cappu": "import root::protocol as proto;\npub fn answer() -> u32 { return proto::base() + 2; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main", "root::protocol", "root::protocol::child"],
+        "order": ["root::protocol", "root::protocol::child", "root::main"],
+        "imports": [
+          ["root::main", "sub", "root::protocol::child"],
+          ["root::protocol::child", "proto", "root::protocol"]
+        ]
+      }
+    },
+    {
+      "id": "C1002",
+      "name": "diamond-topological-order",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nb = \"b.cappu\"\na = \"a.cappu\"\nbase = \"base.cappu\"\n",
+        "base.cappu": "pub fn v() -> u32 { return 1; }\n",
+        "a.cappu": "import root::base as base;\npub fn fa() -> u32 { return base::v(); }\n",
+        "b.cappu": "import root::base as base;\npub fn fb() -> u32 { return base::v(); }\n",
+        "main.cappu": "import root::b as b;\nimport root::a as a;\nfn main() -> u32 { return a::fa() + b::fb(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::a", "root::b", "root::base", "root::main"],
+        "order": ["root::base", "root::a", "root::b", "root::main"],
+        "imports": [
+          ["root::a", "base", "root::base"],
+          ["root::b", "base", "root::base"],
+          ["root::main", "a", "root::a"],
+          ["root::main", "b", "root::b"]
+        ]
+      }
+    },
+    {
+      "id": "C1003",
+      "name": "multi-package-dedup-and-same-display-name",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n[dependencies]\na = \"east/cappu.toml\"\na_alias = \"east/./cappu.toml\"\nb = \"west/cappu.toml\"\n",
+        "east/cappu.toml": "[package]\nname = \"same\"\n[modules]\nprotocol = \"api.cappu\"\n",
+        "west/cappu.toml": "[package]\nname = \"same\"\n[modules]\nprotocol = \"api.cappu\"\n",
+        "east/api.cappu": "pub fn provide() -> u32 { return 3; }\n",
+        "west/api.cappu": "pub fn provide() -> u32 { return 5; }\n",
+        "main.cappu": "import a::protocol as first;\nimport b::protocol as second;\nimport a_alias::protocol as alias_of_first;\nfn main() -> u32 { return first::provide() + second::provide() + alias_of_first::provide(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["dep:a", "dep:b", "root"],
+        "modules": ["dep:a::protocol", "dep:b::protocol", "root::main"],
+        "order": ["dep:a::protocol", "dep:b::protocol", "root::main"],
+        "imports": [
+          ["root::main", "alias_of_first", "dep:a::protocol"],
+          ["root::main", "first", "dep:a::protocol"],
+          ["root::main", "second", "dep:b::protocol"]
+        ]
+      }
+    },
+    {
+      "id": "C1004",
+      "name": "multi-package-permuted-dep-order",
+      "same_canonical_json_as": "C1003",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n[dependencies]\nb = \"west/cappu.toml\"\na_alias = \"east/./cappu.toml\"\na = \"east/cappu.toml\"\n",
+        "east/cappu.toml": "[package]\nname = \"same\"\n[modules]\nprotocol = \"api.cappu\"\n",
+        "west/cappu.toml": "[package]\nname = \"same\"\n[modules]\nprotocol = \"api.cappu\"\n",
+        "east/api.cappu": "pub fn provide() -> u32 { return 3; }\n",
+        "west/api.cappu": "pub fn provide() -> u32 { return 5; }\n",
+        "main.cappu": "import b::protocol as second;\nimport a_alias::protocol as alias_of_first;\nimport a::protocol as first;\nfn main() -> u32 { return first::provide() + second::provide() + alias_of_first::provide(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["dep:a", "dep:b", "root"],
+        "modules": ["dep:a::protocol", "dep:b::protocol", "root::main"],
+        "order": ["dep:a::protocol", "dep:b::protocol", "root::main"],
+        "imports": [
+          ["root::main", "alias_of_first", "dep:a::protocol"],
+          ["root::main", "first", "dep:a::protocol"],
+          ["root::main", "second", "dep:b::protocol"]
+        ]
+      }
+    },
+    {
+      "id": "C1005",
+      "name": "transitive-diamond-stable-pkg-identity",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n[dependencies]\nmid = \"mid/cappu.toml\"\nalt = \"alt/cappu.toml\"\n",
+        "mid/cappu.toml": "[modules]\napi = \"api.cappu\"\n[dependencies]\nleaf = \"../leaf/cappu.toml\"\n",
+        "alt/cappu.toml": "[modules]\napi = \"api.cappu\"\n[dependencies]\nleaf = \"../leaf/cappu.toml\"\n",
+        "leaf/cappu.toml": "[modules]\ncore = \"core.cappu\"\n",
+        "leaf/core.cappu": "pub fn k() -> u32 { return 7; }\n",
+        "mid/api.cappu": "import leaf::core as c;\npub fn m() -> u32 { return c::k(); }\n",
+        "alt/api.cappu": "import leaf::core as c;\npub fn a() -> u32 { return c::k(); }\n",
+        "main.cappu": "import mid::api as m;\nimport alt::api as a;\nfn main() -> u32 { return m::m() + a::a(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["dep:alt", "dep:alt/leaf", "dep:mid", "root"],
+        "modules": ["dep:alt/leaf::core", "dep:alt::api", "dep:mid::api", "root::main"],
+        "order": ["dep:alt/leaf::core", "dep:alt::api", "dep:mid::api", "root::main"],
+        "imports": [
+          ["dep:alt::api", "c", "dep:alt/leaf::core"],
+          ["dep:mid::api", "c", "dep:alt/leaf::core"],
+          ["root::main", "a", "dep:alt::api"],
+          ["root::main", "m", "dep:mid::api"]
+        ]
+      }
+    },
+    {
+      "id": "C1006",
+      "name": "comments-ignore-fake-imports",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nhelper = \"helper.cappu\"\n",
+        "helper.cappu": "pub fn ok() -> u32 { return 1; }\n",
+        "main.cappu": "// import ghost::nope as bad;\n/* outer /* import root::missing as nested; */ */\nimport root::helper as h;\nfn main() -> u32 { return h::ok(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::helper", "root::main"],
+        "order": ["root::helper", "root::main"],
+        "imports": [
+          ["root::main", "h", "root::helper"]
+        ]
+      }
+    },
+    {
+      "id": "C1007",
+      "name": "manifest-empty-modules",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"empty\"\n[modules]\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1008",
+      "name": "manifest-duplicate-table",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n[modules]\nother = \"other.cappu\"\n",
+        "main.cappu": "fn main() {}\n",
+        "other.cappu": "fn other() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1009",
+      "name": "manifest-duplicate-module-key",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmain = \"other.cappu\"\n",
+        "main.cappu": "fn main() {}\n",
+        "other.cappu": "fn other() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1010",
+      "name": "manifest-root-as-dep-alias",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n[dependencies]\nroot = \"dep/cappu.toml\"\n",
+        "main.cappu": "fn main() {}\n",
+        "dep/cappu.toml": "[modules]\napi = \"api.cappu\"\n",
+        "dep/api.cappu": "pub fn f() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1011",
+      "name": "manifest-invalid-module-segment",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n\"a::1bad\" = \"bad.cappu\"\n",
+        "main.cappu": "fn main() {}\n",
+        "bad.cappu": "fn bad() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1012",
+      "name": "manifest-unsupported-table",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[workspace]\nmembers = \"a\"\n[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E0002",
+        "stage0_exit": 2
+      }
+    },
+    {
+      "id": "C1013",
+      "name": "missing-module-source",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"missing.cappu\"\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1014",
+      "name": "module-escapes-package-root",
+      "manifest": "pkg/cappu.toml",
+      "files": {
+        "pkg/cappu.toml": "[modules]\nmain = \"../outside.cappu\"\n",
+        "outside.cappu": "fn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1015",
+      "name": "module-relative-path-alias",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nother = \"./main.cappu\"\n",
+        "main.cappu": "fn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1016",
+      "name": "module-hardlink-alias",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nother = \"alias.cappu\"\n",
+        "main.cappu": "fn main() {}\n"
+      },
+      "hardlinks": [
+        ["main.cappu", "alias.cappu"]
+      ],
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1017",
+      "name": "manifest-hardlink-alias",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n[dependencies]\na = \"east/cappu.toml\"\nb = \"east/dup.toml\"\n",
+        "east/cappu.toml": "[modules]\napi = \"api.cappu\"\n",
+        "east/api.cappu": "pub fn f() -> u32 { return 1; }\n",
+        "main.cappu": "fn main() {}\n"
+      },
+      "hardlinks": [
+        ["east/cappu.toml", "east/dup.toml"]
+      ],
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1018",
+      "name": "unknown-dependency-alias",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "import unknown_dep::api as g;\nfn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1011",
+        "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
+        "line": 1
+      }
+    },
+    {
+      "id": "C1019",
+      "name": "unknown-module-in-root",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "import root::missing as m;\nfn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1011",
+        "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
+        "line": 1
+      }
+    },
+    {
+      "id": "C1020",
+      "name": "duplicate-import-alias",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\n",
+        "a.cappu": "pub fn f() -> i32 { return 1; }\n",
+        "b.cappu": "pub fn g() -> i32 { return 2; }\n",
+        "main.cappu": "import root::a as dup;\nimport root::b as dup;\nfn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1011",
+        "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
+        "line": 2
+      }
+    },
+    {
+      "id": "C1021",
+      "name": "cyclic-two-module-imports",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\n",
+        "main.cappu": "fn main() {}\n",
+        "a.cappu": "import root::b as mod_b;\npub fn f() -> i32 { return 1; }\n",
+        "b.cappu": "import root::a as mod_a;\npub fn g() -> i32 { return 2; }\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1011",
+        "stage0_exit": 1,
+        "line": 1
+      }
+    },
+    {
+      "id": "C1022",
+      "name": "self-import-cycle",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "import root::main as me;\nfn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1011",
+        "stage0_exit": 1,
+        "stage0_file": "main.cappu",
+        "subject": "root::main",
+        "line": 1
+      }
+    },
+    {
+      "id": "C1023",
+      "name": "cyclic-three-module-imports",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\nc = \"c.cappu\"\n",
+        "main.cappu": "fn main() {}\n",
+        "a.cappu": "import root::b as mb;\npub fn fa() -> i32 { return 1; }\n",
+        "b.cappu": "import root::c as mc;\npub fn fb() -> i32 { return 2; }\n",
+        "c.cappu": "import root::a as ma;\npub fn fc() -> i32 { return 3; }\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1011",
+        "stage0_exit": 1,
+        "line": 1
+      }
+    },
+    {
+      "id": "C1024",
+      "name": "manifest-duplicate-dependency-alias",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n[dependencies]\nd = \"east/cappu.toml\"\nd = \"west/cappu.toml\"\n",
+        "main.cappu": "fn main() {}\n",
+        "east/cappu.toml": "[modules]\napi = \"api.cappu\"\n",
+        "east/api.cappu": "pub fn f() {}\n",
+        "west/cappu.toml": "[modules]\napi = \"api.cappu\"\n",
+        "west/api.cappu": "pub fn f() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1025",
+      "name": "manifest-unicode-whitespace-vt",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "\u000b[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { return 0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main"],
+        "order": ["root::main"],
+        "imports": []
+      }
+    },
+    {
+      "id": "C1026",
+      "name": "manifest-unicode-whitespace-nbsp",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "\u00a0[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { return 0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main"],
+        "order": ["root::main"],
+        "imports": []
+      }
+    }
+  ]
+}
