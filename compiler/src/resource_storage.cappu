@@ -271,6 +271,7 @@ pub fn initializer(p: &Prepared, i: usize) -> common::Initializer { return typed
 pub fn function_count(p: &Prepared) -> usize { return typed::function_count(&p.body); }
 pub fn function(p: &Prepared, i: usize) -> common::Signature { return typed::function(&p.body, i); }
 pub fn external(p: &Prepared, i: usize) -> bool { return typed::external(&p.body, i); }
+pub fn target_bits(p: &Prepared) -> u8 { return typed::target_bits(&p.body); }
 pub fn parameter_count(p: &Prepared) -> usize { return typed::parameter_count(&p.body); }
 pub fn parameter(p: &Prepared, i: usize) -> common::Parameter { return typed::parameter(&p.body, i); }
 pub fn local_count(p: &Prepared) -> usize { return typed::local_count(&p.body); }

@@ -65,6 +65,7 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 
 | 查询 / 记录 | 约定 |
 |---|---|
+| `target_bits` | 从同 owner 的 BodyTypes 逐层转发；Checked 和资源计划均可查询 |
 | `step_count` / `instruction` | 原 Core Step；过滤全部 kind 1 Action 后必须逐项相同 |
 | `Action { kind, index, function, byte_offset }`，kind 1 | `index` 是 Core Step ID |
 | kind 2 | `index` 是返回表达式 Value ID；先预留 / 转交结果，再到 kind 3 返回边界；Core return 随后使用预留结果 |
@@ -87,6 +88,7 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 
 ```powershell
 python compiler/verify_evaluation_plan.py --cappu <stage0-cappu.exe>
+python compiler/verify_resource_target.py --cappu <stage0-cappu.exe>
 python compiler/verify_ir.py --cappu <stage0-cappu.exe>
 python compiler/verify_aggregate_c11.py --cappu <stage0-cappu.exe>
 ```
@@ -173,4 +175,10 @@ Stage 0 复用二进制的 SHA-256 为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a
 
 失败记录保留：`shared-plan-first` 在查询展示层把 Call 的原始左括号范围误当函数名，七项通过后停止。修正展示为从原 Source 读取该括号前的标识符，原字节锚点、手写调用顺序及生产算法保持不变；随后初始 24 项、扩展 30 项及最终集成均重新执行通过。这不是源程序或生产求值算法的修复。
 
-当前清理端还需要从同 owner 查询目标位宽，既有 Checked 尚未转发 BodyTypes 的只读 `target_bits`。在执行端接入前须补齐此项并核对 32 / 64 位，不能由可替换的旁路参数猜测 ABI。该缺口不改变本轮计划的顺序观察结论，也不表示资源执行已经可用。
+后续只读补充已沿 storage / contracts / moves / flow 转发 BodyTypes 保存的 `target_bits`，资源计划也从自己持有的同一个 Checked 查询。清理 / 执行消费者必须据此核对目标 ABI，不能用可替换的旁路参数猜测。当前 BodyTypes 明确只允许 64 位；32、16、0、128 位请求仍在创建 Checked 前报告 phase 5 / code 9。这不构成 32 位资源支持或资源执行通过。
+
+
+[目标元数据专项](../../compiler/verify_resource_target.py)分别走 `Checked::analyze → resource_plan::lower` 和 `resource_plan::analyze`，读取 lower 前后的同 owner 位宽。两份固定 Source（含 UTF-8 / CRLF 及 usize 的 64 位最大值）交叉五种位宽和两个入口，共 20 项 VM / 空 PATH 原生查询；四种非 64 位请求保留原上游拒绝，而非静默改为 64。该专项由 handoff 调用，仍沿原 flow 门槛进入 Full。
+
+
+目标元数据补充的验收：`resource-target-core` 六项核心通过，10 命令，报告 SHA `91dd2b2e00df854e10789fbb30a4c2de14dec293005b6a0fc08185dbd58c146f`；`resource-target-handoff` 的原 20 项 handoff、三类 owner 负例，以及新增 20 项位宽双端查询 / 20 项伪造观察控制通过，99 命令，报告 SHA `15cbc2393f0b878716ae3075322230a67ffec19b5663391000d84dccc670655c`。两份运行冻结的 486 项输入一致；109 条日志完整。64 位两个入口均保留 owner 位宽，其他四种请求均保留 5/9 拒绝；报告明确 `target_32_supported=false`。本段只追加验收记录，沿用同一 Stage 0。此单元仅新增只读转发和验收接线；上一共用计划提交的 IR / C11 结果保留其原提交范围，不冒称重新运行了全部用户程序。
