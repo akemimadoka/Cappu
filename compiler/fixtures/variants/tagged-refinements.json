@@ -1,0 +1,2225 @@
+{
+  "schema": 1,
+  "component": "tagged-refinements",
+  "range": "C2300-C2399",
+  "cases": [
+    {
+      "id": "C2300",
+      "name": "equal-current-tag",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==0{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 173
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 198
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2301",
+      "name": "not-equal-current-tag",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag!=0{return v.payload.b;}else{return v.payload.a;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 198
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 173
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2302",
+      "name": "symmetric-equal",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if 0==v.tag{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 173
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 198
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2303",
+      "name": "symmetric-not-equal",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if 1!=v.tag{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 173
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 198
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2304",
+      "name": "negative-tag",
+      "source": "union U{a:i32,b:i32}class V{priv tag:i32,priv payload:U,invariant((self.tag==-1&&active(self.payload.a))||(self.tag==2&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==-1{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 176
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 201
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2305",
+      "name": "negative-zero-tag",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==-0{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 174
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 199
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2306",
+      "name": "maximum-index-tag",
+      "source": "union U{a:i32,b:i32}class V{priv tag:usize,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==18446744073709551615&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==18446744073709551615{return v.payload.b;}else{return v.payload.a;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 239
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 214
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2307",
+      "name": "wrong-true-member",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==0{return v.payload.b;}else{return v.payload.a;}}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 180
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 180
+        }
+      }
+    },
+    {
+      "id": "C2308",
+      "name": "wrong-false-member",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==0{return v.payload.a;}else{return v.payload.a;}}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 205
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 205
+        }
+      }
+    },
+    {
+      "id": "C2309",
+      "name": "copied-tag-is-not-current-evidence",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{let t=v.tag;if t==0{return v.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 188
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 188
+        }
+      }
+    },
+    {
+      "id": "C2310",
+      "name": "other-object-is-not-refined",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V,w:V)->i32{if v.tag==0{return w.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 184
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 184
+        }
+      }
+    },
+    {
+      "id": "C2311",
+      "name": "nested-real-subobject",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}struct Wrap{inner:V}fn read(w:Wrap)->i32{if w.inner.tag==0{return w.inner.payload.a;}return w.inner.payload.b;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4,
+            3
+          ],
+          "at": 202
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4,
+            3
+          ],
+          "at": 228
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2312",
+      "name": "same-class-sibling-stays-unknown",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}struct Outer{left:V,right:V}fn read(o:Outer)->i32{if o.left.tag==0{let x=o.left.payload.a;return 0;}return 1;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4,
+            3
+          ],
+          "at": 233
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            5,
+            3
+          ],
+          "at": 233
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 3
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2313",
+      "name": "nominal-other-root-stays-unknown",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}class W{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.b))||(self.tag==1&&active(self.payload.a)))}fn read(v:V,w:W)->i32{if v.tag==0{return w.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 307
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 307
+        }
+      }
+    },
+    {
+      "id": "C2314",
+      "name": "early-return-preserves-false-refinement",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag!=0{return v.payload.b;}return v.payload.a;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 193
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 173
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2315",
+      "name": "normal-join-reunites-candidates",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==0{let a=v.payload.a;}else{let b=v.payload.b;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 1,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 173
+        },
+        {
+          "kind": 1,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 197
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 216
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3,
+            0
+          ],
+          "at": 216
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 3
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 1,
+              "present": 1,
+              "selection": 0,
+              "members": 0
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2316",
+      "name": "outside-map-true-edge-is-unreachable",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==2{return v.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 173
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 193
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-unreachable-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": false,
+              "initialized": 0,
+              "present": 0,
+              "selection": 0,
+              "members": 0
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 3
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2317",
+      "name": "partial-member-is-not-restored",
+      "source": "class Item{}struct Pair{x:Item,y:Item}union U{a:Pair,b:Pair}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V){if v.tag==0{let x=v.payload.a.x;if v.tag==0{let again=v.payload.a.x;}}}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 1,
+            "byte_offset": 250
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 1,
+          "at": 250
+        }
+      }
+    },
+    {
+      "id": "C2318",
+      "name": "moved-member-does-not-make-edge-impossible",
+      "source": "class Item{}union U{a:Item,b:Item}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V){if v.tag==0{let x=v.payload.a;if v.tag==0{let again=v.payload.a;}}}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 222
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 222
+        }
+      }
+    },
+    {
+      "id": "C2319",
+      "name": "partial-object-cannot-establish-new-proof",
+      "source": "class Item{}union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,extra:Item,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{let x=v.extra;if v.tag==0{return v.payload.a;}return v.payload.b;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 217
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 217
+        }
+      }
+    },
+    {
+      "id": "C2320",
+      "name": "construct-from-refined-payload",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->V{if v.tag==0{return V{tag:0,payload:v.payload};}return V{tag:1,payload:v.payload};}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 171
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 206
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2321",
+      "name": "whole-replacement-invalidates-old-selection",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read()->i32{let mut v=V{tag:0,payload:U{a:1}};if v.tag==0{v=V{tag:1,payload:U{b:2}};return v.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 237
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 237
+        }
+      }
+    },
+    {
+      "id": "C2322",
+      "name": "new-current-tag-can-refine-after-replacement",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read()->i32{let mut v=V{tag:0,payload:U{a:1}};if v.tag==0{v=V{tag:1,payload:U{b:2}};if v.tag==1{return v.payload.b;}}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 242
+        },
+        {
+          "kind": 3,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 263
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            },
+            {
+              "found": true,
+              "reachable": false,
+              "initialized": 0,
+              "present": 0,
+              "selection": 0,
+              "members": 0
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2323",
+      "name": "copied-boolean-does-not-refine-new-value",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read()->i32{let mut v=V{tag:0,payload:U{a:1}};let old=v.tag==0;v=V{tag:1,payload:U{b:2}};if old{return v.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 249
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 249
+        }
+      }
+    },
+    {
+      "id": "C2324",
+      "name": "and-establishes-proof-before-rhs",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==0&&v.payload.a>0{return v.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 188
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2325",
+      "name": "or-establishes-proof-on-false-left",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag!=0||v.payload.a>0{return 0;}return v.payload.a;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 198
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2326",
+      "name": "boolean-not-swaps-outcomes",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if !(v.tag==0){return v.payload.b;}else{return v.payload.a;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 201
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 176
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2327",
+      "name": "true-and-preserves-predicate",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if true&&v.tag==0{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 179
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 204
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2328",
+      "name": "false-and-skips-unproven-rhs",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if false&&(v.tag==0&&v.payload.a>0){return v.payload.b;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 197
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 217
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": false,
+              "initialized": 0,
+              "present": 0,
+              "selection": 0,
+              "members": 0
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 3
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2329",
+      "name": "true-or-skips-unproven-rhs",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{if true||(v.tag==0&&v.payload.a>0){return 0;}return v.payload.a;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 196
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 206
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 3
+            },
+            {
+              "found": true,
+              "reachable": false,
+              "initialized": 0,
+              "present": 0,
+              "selection": 0,
+              "members": 0
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2330",
+      "name": "and-intersects-three-cases",
+      "source": "union U{a:i32,b:i32,c:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b))||(self.tag==2&&active(self.payload.c)))}fn read(v:V)->i32{if v.tag!=0&&v.tag!=1{return v.payload.c;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4
+          ],
+          "at": 228
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 4
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2331",
+      "name": "or-false-excludes-both-cases",
+      "source": "union U{a:i32,b:i32,c:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b))||(self.tag==2&&active(self.payload.c)))}fn read(v:V)->i32{if v.tag==0||v.tag==1{return 0;}return v.payload.c;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4
+          ],
+          "at": 238
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 4
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2332",
+      "name": "or-true-does-not-invent-unique-member",
+      "source": "union U{a:i32,b:i32,c:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b))||(self.tag==2&&active(self.payload.c)))}fn read(v:V)->i32{if v.tag==0||v.tag==1{return v.payload.b;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 235
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 235
+        }
+      }
+    },
+    {
+      "id": "C2333",
+      "name": "and-constrains-two-independent-roots",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V,w:V)->i32{if v.tag==0&&w.tag==1{let a=v.payload.a;let b=w.payload.b;return 0;}return 1;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 1,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 187
+        },
+        {
+          "kind": 1,
+          "root_kind": 1,
+          "root": 1,
+          "path": [
+            3
+          ],
+          "at": 187
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2334",
+      "name": "mixed-logical-false-outcome",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V,c:bool)->i32{if (v.tag==0&&c)||v.tag==1{return 0;}return v.payload.a;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 205
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2335",
+      "name": "rhs-move-cannot-be-used-twice",
+      "source": "class Item{}union U{a:Item,b:Item}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn take(x:Item)->bool{return true;}fn read(v:V){if v.tag==0&&take(v.payload.a){let again=v.payload.a;}}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 246
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 246
+        }
+      }
+    },
+    {
+      "id": "C2336",
+      "name": "rhs-move-and-skipped-path-join",
+      "source": "class Item{}union U{a:Item,b:Item}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn take(x:Item)->bool{return true;}fn read(v:V)->i32{if v.tag==0&&take(v.payload.a){return 0;}else{return 1;}}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 1,
+          "path": [
+            3
+          ],
+          "at": 241
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 1,
+          "path": [
+            3
+          ],
+          "at": 256
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 0,
+              "present": 2,
+              "selection": 0,
+              "members": 0
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 1,
+              "present": 2,
+              "selection": 1,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2337",
+      "name": "while-body-and-false-exit",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{while v.tag==0{return v.payload.a;}return v.payload.b;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 176
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 196
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-loop-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2338",
+      "name": "loop-header-and-replacement",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(w:V)->i32{let mut v=w;while v.tag==0{let a=v.payload.a;v=V{tag:1,payload:U{b:2}};}return v.payload.b;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 1,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 188
+        },
+        {
+          "kind": 3,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 233
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "reference-loop-gap",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2339",
+      "name": "while-wrong-body-member",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{while v.tag==0{let bad=v.payload.b;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 184
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 184
+        }
+      }
+    },
+    {
+      "id": "C2340",
+      "name": "while-exit-keeps-false-evidence",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(w:V)->i32{let mut v=w;while v.tag==0{v=V{tag:1,payload:U{b:2}};}return v.payload.a;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 222
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 222
+        }
+      }
+    },
+    {
+      "id": "C2341",
+      "name": "known-true-loop-has-no-normal-exit",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(){let mut v=V{tag:0,payload:U{a:1}};while v.tag==0{}let unreachable=9;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 7,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 187
+        },
+        {
+          "kind": 9,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 187
+        },
+        {
+          "kind": 1,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 203
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": false,
+              "initialized": 0,
+              "present": 0,
+              "selection": 0,
+              "members": 0
+            },
+            {
+              "found": true,
+              "reachable": false,
+              "initialized": 0,
+              "present": 0,
+              "selection": 0,
+              "members": 0
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2342",
+      "name": "loop-body-replacement-invalidates-proof",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read()->i32{let mut v=V{tag:0,payload:U{a:1}};while v.tag==0{v=V{tag:1,payload:U{b:2}};let bad=v.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 241
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 241
+        }
+      }
+    },
+    {
+      "id": "C2343",
+      "name": "copied-tag-does-not-refine-loop",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V)->i32{let t=v.tag;while t==0{let bad=v.payload.a;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [],
+      "seed_exit": 1,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "error": {
+            "phase": 8,
+            "code": 11,
+            "byte_offset": 192
+          }
+        },
+        "checked": {
+          "phase": 8,
+          "code": 11,
+          "at": 192
+        }
+      }
+    },
+    {
+      "id": "C2344",
+      "name": "nested-not-equal-then-equal",
+      "source": "union U{a:i32,b:i32,c:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b))||(self.tag==2&&active(self.payload.c)))}fn read(v:V)->i32{if v.tag!=0{if v.tag==1{return v.payload.b;}return v.payload.c;}return v.payload.a;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4
+          ],
+          "at": 230
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4
+          ],
+          "at": 250
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            4
+          ],
+          "at": 270
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 4
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2345",
+      "name": "capability-ledger-still-needs-tag-edges",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(){let v=V{tag:1,payload:U{ticket:issue()}};if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 338
+        }
+      ],
+      "seed_exit": 1,
+      "scope": "capability-tag-edges-pending",
+      "host": true,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 0,
+              "present": 2,
+              "selection": 0,
+              "members": 0
+            }
+          ]
+        },
+        "checked": {
+          "phase": 9,
+          "code": 2,
+          "at": 338
+        }
+      }
+    },
+    {
+      "id": "C2346",
+      "name": "utf8-crlf-source-anchors",
+      "source": "// 夏日\r\nunion U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}\r\nfn read(v:V)->i32{\r\nif v.tag==0{\r\nreturn v.payload.a;}\r\nreturn v.payload.b;}\r\nfn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 190
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 212
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "C2347",
+      "name": "ordinary-outer-condition-retains-frame-order",
+      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))}fn read(v:V,c:bool)->i32{if c{if v.tag==0{return v.payload.a;}return v.payload.b;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 185
+        },
+        {
+          "kind": 3,
+          "root_kind": 1,
+          "root": 0,
+          "path": [
+            3
+          ],
+          "at": 205
+        }
+      ],
+      "seed_exit": 0,
+      "scope": "implemented",
+      "host": false,
+      "expected": {
+        "state": {
+          "queries": [
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 1
+            },
+            {
+              "found": true,
+              "reachable": true,
+              "initialized": 2,
+              "present": 2,
+              "selection": 2,
+              "members": 2
+            }
+          ]
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    }
+  ],
+  "probes": [
+    {
+      "id": "seventieth-refinement",
+      "source": "union U{m0:i32,m1:i32,m2:i32,m3:i32,m4:i32,m5:i32,m6:i32,m7:i32,m8:i32,m9:i32,m10:i32,m11:i32,m12:i32,m13:i32,m14:i32,m15:i32,m16:i32,m17:i32,m18:i32,m19:i32,m20:i32,m21:i32,m22:i32,m23:i32,m24:i32,m25:i32,m26:i32,m27:i32,m28:i32,m29:i32,m30:i32,m31:i32,m32:i32,m33:i32,m34:i32,m35:i32,m36:i32,m37:i32,m38:i32,m39:i32,m40:i32,m41:i32,m42:i32,m43:i32,m44:i32,m45:i32,m46:i32,m47:i32,m48:i32,m49:i32,m50:i32,m51:i32,m52:i32,m53:i32,m54:i32,m55:i32,m56:i32,m57:i32,m58:i32,m59:i32,m60:i32,m61:i32,m62:i32,m63:i32,m64:i32,m65:i32,m66:i32,m67:i32,m68:i32,m69:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.m0))||(self.tag==1&&active(self.payload.m1))||(self.tag==2&&active(self.payload.m2))||(self.tag==3&&active(self.payload.m3))||(self.tag==4&&active(self.payload.m4))||(self.tag==5&&active(self.payload.m5))||(self.tag==6&&active(self.payload.m6))||(self.tag==7&&active(self.payload.m7))||(self.tag==8&&active(self.payload.m8))||(self.tag==9&&active(self.payload.m9))||(self.tag==10&&active(self.payload.m10))||(self.tag==11&&active(self.payload.m11))||(self.tag==12&&active(self.payload.m12))||(self.tag==13&&active(self.payload.m13))||(self.tag==14&&active(self.payload.m14))||(self.tag==15&&active(self.payload.m15))||(self.tag==16&&active(self.payload.m16))||(self.tag==17&&active(self.payload.m17))||(self.tag==18&&active(self.payload.m18))||(self.tag==19&&active(self.payload.m19))||(self.tag==20&&active(self.payload.m20))||(self.tag==21&&active(self.payload.m21))||(self.tag==22&&active(self.payload.m22))||(self.tag==23&&active(self.payload.m23))||(self.tag==24&&active(self.payload.m24))||(self.tag==25&&active(self.payload.m25))||(self.tag==26&&active(self.payload.m26))||(self.tag==27&&active(self.payload.m27))||(self.tag==28&&active(self.payload.m28))||(self.tag==29&&active(self.payload.m29))||(self.tag==30&&active(self.payload.m30))||(self.tag==31&&active(self.payload.m31))||(self.tag==32&&active(self.payload.m32))||(self.tag==33&&active(self.payload.m33))||(self.tag==34&&active(self.payload.m34))||(self.tag==35&&active(self.payload.m35))||(self.tag==36&&active(self.payload.m36))||(self.tag==37&&active(self.payload.m37))||(self.tag==38&&active(self.payload.m38))||(self.tag==39&&active(self.payload.m39))||(self.tag==40&&active(self.payload.m40))||(self.tag==41&&active(self.payload.m41))||(self.tag==42&&active(self.payload.m42))||(self.tag==43&&active(self.payload.m43))||(self.tag==44&&active(self.payload.m44))||(self.tag==45&&active(self.payload.m45))||(self.tag==46&&active(self.payload.m46))||(self.tag==47&&active(self.payload.m47))||(self.tag==48&&active(self.payload.m48))||(self.tag==49&&active(self.payload.m49))||(self.tag==50&&active(self.payload.m50))||(self.tag==51&&active(self.payload.m51))||(self.tag==52&&active(self.payload.m52))||(self.tag==53&&active(self.payload.m53))||(self.tag==54&&active(self.payload.m54))||(self.tag==55&&active(self.payload.m55))||(self.tag==56&&active(self.payload.m56))||(self.tag==57&&active(self.payload.m57))||(self.tag==58&&active(self.payload.m58))||(self.tag==59&&active(self.payload.m59))||(self.tag==60&&active(self.payload.m60))||(self.tag==61&&active(self.payload.m61))||(self.tag==62&&active(self.payload.m62))||(self.tag==63&&active(self.payload.m63))||(self.tag==64&&active(self.payload.m64))||(self.tag==65&&active(self.payload.m65))||(self.tag==66&&active(self.payload.m66))||(self.tag==67&&active(self.payload.m67))||(self.tag==68&&active(self.payload.m68))||(self.tag==69&&active(self.payload.m69)))}fn read(w:V)->i32{let v=w;if v.tag==69{return v.payload.m69;}return 0;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "at": 3562,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            71
+          ]
+        }
+      ],
+      "host": false,
+      "seed_exit": 0,
+      "scope": "implemented",
+      "expected": {
+        "state": {
+          "selected": 2,
+          "low": false,
+          "high": true,
+          "count": 70,
+          "initialized": 2,
+          "present": 2
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    },
+    {
+      "id": "seventy-case-composition",
+      "fuel": 100000000,
+      "source": "union U{m0:i32,m1:i32,m2:i32,m3:i32,m4:i32,m5:i32,m6:i32,m7:i32,m8:i32,m9:i32,m10:i32,m11:i32,m12:i32,m13:i32,m14:i32,m15:i32,m16:i32,m17:i32,m18:i32,m19:i32,m20:i32,m21:i32,m22:i32,m23:i32,m24:i32,m25:i32,m26:i32,m27:i32,m28:i32,m29:i32,m30:i32,m31:i32,m32:i32,m33:i32,m34:i32,m35:i32,m36:i32,m37:i32,m38:i32,m39:i32,m40:i32,m41:i32,m42:i32,m43:i32,m44:i32,m45:i32,m46:i32,m47:i32,m48:i32,m49:i32,m50:i32,m51:i32,m52:i32,m53:i32,m54:i32,m55:i32,m56:i32,m57:i32,m58:i32,m59:i32,m60:i32,m61:i32,m62:i32,m63:i32,m64:i32,m65:i32,m66:i32,m67:i32,m68:i32,m69:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.m0))||(self.tag==1&&active(self.payload.m1))||(self.tag==2&&active(self.payload.m2))||(self.tag==3&&active(self.payload.m3))||(self.tag==4&&active(self.payload.m4))||(self.tag==5&&active(self.payload.m5))||(self.tag==6&&active(self.payload.m6))||(self.tag==7&&active(self.payload.m7))||(self.tag==8&&active(self.payload.m8))||(self.tag==9&&active(self.payload.m9))||(self.tag==10&&active(self.payload.m10))||(self.tag==11&&active(self.payload.m11))||(self.tag==12&&active(self.payload.m12))||(self.tag==13&&active(self.payload.m13))||(self.tag==14&&active(self.payload.m14))||(self.tag==15&&active(self.payload.m15))||(self.tag==16&&active(self.payload.m16))||(self.tag==17&&active(self.payload.m17))||(self.tag==18&&active(self.payload.m18))||(self.tag==19&&active(self.payload.m19))||(self.tag==20&&active(self.payload.m20))||(self.tag==21&&active(self.payload.m21))||(self.tag==22&&active(self.payload.m22))||(self.tag==23&&active(self.payload.m23))||(self.tag==24&&active(self.payload.m24))||(self.tag==25&&active(self.payload.m25))||(self.tag==26&&active(self.payload.m26))||(self.tag==27&&active(self.payload.m27))||(self.tag==28&&active(self.payload.m28))||(self.tag==29&&active(self.payload.m29))||(self.tag==30&&active(self.payload.m30))||(self.tag==31&&active(self.payload.m31))||(self.tag==32&&active(self.payload.m32))||(self.tag==33&&active(self.payload.m33))||(self.tag==34&&active(self.payload.m34))||(self.tag==35&&active(self.payload.m35))||(self.tag==36&&active(self.payload.m36))||(self.tag==37&&active(self.payload.m37))||(self.tag==38&&active(self.payload.m38))||(self.tag==39&&active(self.payload.m39))||(self.tag==40&&active(self.payload.m40))||(self.tag==41&&active(self.payload.m41))||(self.tag==42&&active(self.payload.m42))||(self.tag==43&&active(self.payload.m43))||(self.tag==44&&active(self.payload.m44))||(self.tag==45&&active(self.payload.m45))||(self.tag==46&&active(self.payload.m46))||(self.tag==47&&active(self.payload.m47))||(self.tag==48&&active(self.payload.m48))||(self.tag==49&&active(self.payload.m49))||(self.tag==50&&active(self.payload.m50))||(self.tag==51&&active(self.payload.m51))||(self.tag==52&&active(self.payload.m52))||(self.tag==53&&active(self.payload.m53))||(self.tag==54&&active(self.payload.m54))||(self.tag==55&&active(self.payload.m55))||(self.tag==56&&active(self.payload.m56))||(self.tag==57&&active(self.payload.m57))||(self.tag==58&&active(self.payload.m58))||(self.tag==59&&active(self.payload.m59))||(self.tag==60&&active(self.payload.m60))||(self.tag==61&&active(self.payload.m61))||(self.tag==62&&active(self.payload.m62))||(self.tag==63&&active(self.payload.m63))||(self.tag==64&&active(self.payload.m64))||(self.tag==65&&active(self.payload.m65))||(self.tag==66&&active(self.payload.m66))||(self.tag==67&&active(self.payload.m67))||(self.tag==68&&active(self.payload.m68))||(self.tag==69&&active(self.payload.m69)))}fn read(w:V)->i32{let v=w;if v.tag==0||v.tag==1||v.tag==2||v.tag==3||v.tag==4||v.tag==5||v.tag==6||v.tag==7||v.tag==8||v.tag==9||v.tag==10||v.tag==11||v.tag==12||v.tag==13||v.tag==14||v.tag==15||v.tag==16||v.tag==17||v.tag==18||v.tag==19||v.tag==20||v.tag==21||v.tag==22||v.tag==23||v.tag==24||v.tag==25||v.tag==26||v.tag==27||v.tag==28||v.tag==29||v.tag==30||v.tag==31||v.tag==32||v.tag==33||v.tag==34||v.tag==35||v.tag==36||v.tag==37||v.tag==38||v.tag==39||v.tag==40||v.tag==41||v.tag==42||v.tag==43||v.tag==44||v.tag==45||v.tag==46||v.tag==47||v.tag==48||v.tag==49||v.tag==50||v.tag==51||v.tag==52||v.tag==53||v.tag==54||v.tag==55||v.tag==56||v.tag==57||v.tag==58||v.tag==59||v.tag==60||v.tag==61||v.tag==62||v.tag==63||v.tag==64||v.tag==65||v.tag==66||v.tag==67||v.tag==68{return 0;}return v.payload.m69;}fn main(){}",
+      "bits": 64,
+      "queries": [
+        {
+          "kind": 3,
+          "at": 4310,
+          "root_kind": 2,
+          "root": 0,
+          "path": [
+            71
+          ]
+        }
+      ],
+      "host": false,
+      "seed_exit": 1,
+      "scope": "reference-composition-gap",
+      "expected": {
+        "state": {
+          "selected": 2,
+          "low": false,
+          "high": true,
+          "count": 70,
+          "initialized": 2,
+          "present": 2
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
+    }
+  ]
+}
