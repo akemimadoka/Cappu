@@ -18,10 +18,16 @@
 | 存储 | `place_count/place_info/place_cell`；`place_depth/place_step/same_place` 读取完整真实字段路径和别名关系 |
 | 初始化 / 移动 | `cell_count/cell`、`function_cells`、`boundary_count/boundary/anchor`、`state_count/state_at`；每个 Boundary 只存所属函数的 Cell 状态，`boundary_state(boundary, cell)` 接收全局 Cell ID 并检查函数归属 |
 | union 成员状态 | `member_root_count/member_root`、`union_count/union_info`、`union_path_count/union_path_at`；`presence_at/selection_at/member_possible` 读取同一 Boundary 的存在性和候选成员 |
-| 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；`conditional_output(leaf)` 区分多成员 union 下的潜在输出与无条件输出；沿原公开路由和逐能力许可解释 |
+| 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；`conditional_output(leaf)` 区分潜在 / 无条件输出；`route_count/route_info` 枚举完整归宿表及逐能力许可 |
 | 来源 | `source_byte/position`、Value.origin 与原始 Node / Statement 位置；不是从生成代码位置反推 |
 
 记录和计数入口只读且不改变阶段裁决；表索引遵循各自计数 / Range，不承诺任意越界访问安全。唯一有界逐步入口 `place_step(place, step)` 在 step 超出真实路径长度时返回 None，前提是 Place ID 本身有效。
+
+## 完整归宿表
+
+`route_count/route_info` 在同一 Checked 上返回 Route 记录 `{function, input, output, at}`：function 是函数 ID，input / output 是该函数契约中的全局 Leaf ID，at 是原拥有子句起始 token 的 Source 字节位置。隐式普通单归宿使用原函数名位置。每条路径仍由对应 Leaf 的 `path` 读取，不将 Route 索引当作路径或状态索引。
+
+一个普通输入可按有限标签关系具有多个互斥输出；消费者须枚举完整表，并按实际活跃成员执行转交。`Leaf.destination` 只在恰有一个归宿时为 Some；None 还可能表示多归宿，不能解释成已核销或无转交。一个入口身份出现在多个互斥候选中不增加其运行期实例。当前仅支持输出端的一层有限标签选择；条件输入及两个标签选择另行接通。[原身份变体输出与验收](f0-variants.md#原身份到互斥变体输出的归宿)
 
 ## 各类路径不可混读
 
@@ -55,7 +61,7 @@ Cell 状态 0 表示任何前驱上都没有初始化部分；2 表示所有前�
 
 返回锚点 3 的 `value` 指向返回表达式 Value，锚点的 `place` 为 None。应通过该 Value 查询同 owner 的来源 Place；构造或调用结果可能没有 Place，不能因此忽略返回转交。先转交结果，再清理残余临时、作用域局部和参数。锚点本身仍非可执行清理；下面的共用求值计划将锚点绑定到明确的步骤位置。
 
-Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前已接通普通 / 局部带票 union 和新建条件输出，潜在成员槽位不表示同时存在，完整成员覆盖检查整个旧 union 的残余义务。`conditional_output` 为 false 的输出须确定存在；为 true 也不授予无证明读取或消费许可，运行期仍依据成员 / 存在性见证处理。共享 Cell / 成员见证保留候选、存在性与部分负载；不按每个候选无条件清理全部成员。公开原身份变体归宿、自定义析构、借用、库变体和容器仍须扩展见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked 和下面的资源计划 owner，清理端须建立自己的私有可执行 IR owner 后再生成用户程序。
+Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前已接通普通 / 局部带票 union 和新建条件输出，潜在成员槽位不表示同时存在，完整成员覆盖检查整个旧 union 的残余义务。`conditional_output` 为 false 的输出须确定存在；为 true 也不授予无证明读取或消费许可，运行期仍依据成员 / 存在性见证处理。共享 Cell / 成员见证保留候选、存在性与部分负载；不按每个候选无条件清理全部成员。普通原身份到有限标签输出已通过完整归宿表公开；变体条件输入、自定义析构、借用、库变体和容器仍须扩展见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked 和下面的资源计划 owner，清理端须建立自己的私有可执行 IR owner 后再生成用户程序。
 
 宿主 Grant 仍为单文件显式测试配置，Primitive 逐项验证 issue / consume / unit / observe 的签名；不是项目 unsafe extern / 模块授权，也不能按函数名重新猜操作。前端原诊断保持：类型 / 移动 / 能力失败不进入消费者；分配失败、执行侧表示不支持和内部一致性须分别报告，不能伪装成源程序已通过或已运行。
 

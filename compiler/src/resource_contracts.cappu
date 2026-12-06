@@ -19,10 +19,11 @@ pub struct Leaf {
     path: parser::Range, consumed: parser::Range, destination: Option<usize>, at: usize
 }
 pub struct Capability { concept_id: usize, at: usize }
+pub struct Route { function:usize,input:usize,output:usize,at:usize }
 pub struct Function { inputs: parser::Range, outputs: parser::Range, explicit: bool, at: usize }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { code: u8, at: usize }
-class Data { functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability> }
+class Data { functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability>,routes:Vec<Route> }
 // Valid signature contracts + ordinary body types + storage preparation.
 // This is NOT body ownership/initialization/capability checking or cleanup IR.
 pub class Contracts {
@@ -166,17 +167,40 @@ fn output_under_union(b:&Builder,p:&model::Types,leaf:Leaf) -> bool {
         ty=model::field(p,vec_get_copy(&b.data.paths,leaf.path.start+i)).type_id;i=i+1;
     }return false;
 }
+fn guarded_union(p:&model::Types,parent:usize,field:usize,ty:usize) -> bool {
+    let mut i=0usize;while i<model::tagged_count(p){let t=model::tagged(p,i);
+        if t.type_id==parent && t.payload==field && t.payload_type==ty{return true;}i=i+1;
+    }return false;
+}
+fn valid_output_route(b:&mut Builder,p:&model::Types,leaf:Leaf,at:usize) -> bool {
+    let mut ty=model::function(p,leaf.function).result_type;let mut parent=model::type_count(p);let mut field=model::field_count(p);let mut choices=0usize;let mut i=0usize;
+    while i<leaf.path.count{let t=model::type_info(p,ty);
+        if ty>=7 && t.kind==3{
+            if !guarded_union(p,parent,field,ty){return fail(b,10,at);}
+            if t.fields.count>1{if choices!=0{return fail(b,10,at);}choices=choices+1;}
+        }
+        parent=ty;field=vec_get_copy(&b.data.paths,leaf.path.start+i);ty=model::field(p,field).type_id;i=i+1;
+    }return true;
+}
+fn exclusive_outputs(b:&Builder,p:&model::Types,a:Leaf,c:Leaf) -> bool {
+    let mut ty=model::function(p,a.function).result_type;let mut parent=model::type_count(p);let mut field=model::field_count(p);let mut i=0usize;
+    while i<a.path.count && i<c.path.count{let left=vec_get_copy(&b.data.paths,a.path.start+i);let right=vec_get_copy(&b.data.paths,c.path.start+i);
+        if left!=right{return ty>=7 && model::type_info(p,ty).kind==3 && guarded_union(p,parent,field,ty);}
+        parent=ty;field=left;ty=model::field(p,left).type_id;i=i+1;
+    }return false;
+}
 fn route(b: &mut Builder, p:&model::Types, f: usize, input: usize, output: usize, at: usize) -> bool {
-    if output_under_union(&*b,p,vec_get_copy(&b.data.leaves,output)){return fail(b,10,at);}
-    let mut source=vec_get_copy(&b.data.leaves,input);
-    match source.destination { Some(_) => { return fail(b,5,at); },None=>{}, }
-    let inputs=vec_get_copy(&b.data.functions,f).inputs;let mut i=0usize;
-    while i<inputs.count {
-        match vec_get_copy(&b.data.leaves,inputs.start+i).destination {
-            Some(id)=>{if id==output{return fail(b,5,at);}},None=>{},
+    let target=vec_get_copy(&b.data.leaves,output);if !valid_output_route(b,p,target,at){return false;}
+    let mut count=0usize;let mut i=0usize;
+    while i<vec_len(&b.data.routes){let old=vec_get_copy(&b.data.routes,i);
+        if old.function==f{
+            if old.output==output{return fail(b,5,at);}
+            if old.input==input{if !exclusive_outputs(&*b,p,vec_get_copy(&b.data.leaves,old.output),target){return fail(b,5,at);}count=count+1;}
         }i=i+1;
     }
-    source.destination=Some(output);vec_set_copy(&mut b.data.leaves,input,source);return true;
+    let mut source=vec_get_copy(&b.data.leaves,input);source.destination=None;if count==0{source.destination=Some(output);}
+    if !push(&mut b.data.routes,Route{function:f,input:input,output:output,at:at}){return fail(b,7,at);}
+    vec_set_copy(&mut b.data.leaves,input,source);return true;
 }
 fn matches_remaining(b: &Builder, p: &model::Types, input: Leaf, output: Leaf) -> bool {
     let source=model::type_info(p,input.type_id);let target=model::type_info(p,output.type_id);
@@ -204,7 +228,7 @@ fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
         }
         leaf.consumed=parser::Range { start:start,count:vec_len(&b.data.consumed)-start };vec_set_copy(&mut b.data.leaves,id,leaf);
         if leaf.consumed.count==caps.count {
-            match leaf.destination { Some(_)=>{return fail(b,8,function.at);},None=>{}, }
+            j=0;while j<vec_len(&b.data.routes){if vec_get_copy(&b.data.routes,j).input==id{return fail(b,8,function.at);}j=j+1;}
         } else {
             if !function.explicit {
                 let mut candidate:Option<usize>=None;j=0;
@@ -220,17 +244,18 @@ fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
                 match candidate { Some(output)=>{if !route(b,p,f,id,output,function.at){return false;}},None=>{return fail(b,8,function.at);}, }
                 leaf=vec_get_copy(&b.data.leaves,id);
             }
-            match leaf.destination {
-                Some(output)=>{if !matches_remaining(b,p,leaf,vec_get_copy(&b.data.leaves,output)){return fail(b,8,function.at);}},
-                None=>{return fail(b,8,function.at);},
-            }
+            let mut found=false;j=0;
+            while j<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,j);if r.input==id{
+                if !matches_remaining(b,p,leaf,vec_get_copy(&b.data.leaves,r.output)){return fail(b,8,function.at);}found=true;
+            }j=j+1;}
+            if !found{return fail(b,8,function.at);}
         }
         i=i+1;
     }
     return true;
 }
 fn build(p: &model::Types) -> result::Result<Data,Failure> {
-    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>() },
+    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>(),routes:vec_new::<Route>() },
         work:vec_new::<Task>(),chains:vec_new::<Chain>(),claims:vec_new::<Claim>(),error:Failure { code:0,at:0 } };
     let mut f=0usize;
     while f<model::function_count(p) {
@@ -324,6 +349,12 @@ pub fn path_count(p: &Contracts) -> usize { return vec_len(&p.data.paths); }
 pub fn path_step(p: &Contracts,i:usize) -> usize { return vec_get_copy(&p.data.paths,i); }
 pub fn consumed_count(p: &Contracts) -> usize { return vec_len(&p.data.consumed); }
 pub fn consumed(p: &Contracts,i:usize) -> Capability { return vec_get_copy(&p.data.consumed,i); }
+// Leaf.destination is the legacy single-destination view. For zero or more
+// than one route it is None; consumers must enumerate this complete table.
+pub fn route_count(p:&Contracts) -> usize{return vec_len(&p.data.routes);}
+pub fn route_info(p:&Contracts,i:usize) -> Route{return vec_get_copy(&p.data.routes,i);}
+pub fn tagged_count(p:&Contracts) -> usize{return storage::tagged_count(&p.prepared);}
+pub fn tagged(p:&Contracts,i:usize) -> model::Tagged{return storage::tagged(&p.prepared,i);}
 pub fn signature(p: &Contracts,i:usize) -> common::Signature { return storage::function(&p.prepared,i); }
 pub fn type_count(p: &Contracts) -> usize { return storage::type_count(&p.prepared); }
 pub fn parameter_count(p: &Contracts) -> usize { return storage::parameter_count(&p.prepared); }
