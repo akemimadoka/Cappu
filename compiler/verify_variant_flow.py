@@ -91,7 +91,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='variant-flo
         outputs = []
         for mode in ('vm', 'native'):
             command = [compiler, 'run', manifest] if mode == 'vm' else [copied]
-            out = recorder.run([*command, '--input', raw, '--fuel', '50000000'], cwd=isolated,
+            out = recorder.run([*command, '--input', raw, '--fuel', str(case.get('fuel', 50000000))], cwd=isolated,
                                env={**os.environ, 'PATH': ''} if mode == 'native' else None)
             value = flow.check(case, out)
             outputs.append(protocol.decode(out))
