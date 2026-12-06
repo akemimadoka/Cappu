@@ -297,7 +297,7 @@ def _run_control_flow(ctx):
 
 def _run_aggregate_c11(ctx):
     module = importlib.import_module("compiler.verify_aggregate_c11")
-    manifests = (module.FIXTURES, module.verify_ir.FIXTURES,
+    manifests = (module.FIXTURES, module.verify_ir.FIXTURES, module.verify_moves.FIXTURES,
                  ctx.root / "compiler/fixtures/aggregate-layout/cases.json",
                  module.scalar.FIXTURES, module.reference.FIXTURES)
     ctx.report["f0_aggregate_c11_manifests"] = {

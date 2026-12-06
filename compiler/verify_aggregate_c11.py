@@ -11,7 +11,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from compiler import verify_ir, verify_c11, verify_control_reference as reference, verify_scalar_reference as scalar
+from compiler import verify_ir, verify_moves, verify_c11, verify_control_reference as reference, verify_scalar_reference as scalar
 from compiler.verify_lexer import digest, position
 
 DRIVER = ROOT / 'compiler/aggregate-driver/cappu.toml'
@@ -31,7 +31,11 @@ def accept(recorder, compiler, cc, result):
     if struct.calcsize('P') != 8:
         import verify
         raise verify.Failure('unsupported_target', 'aggregate C11 requires a 64-bit host', incomplete=True)
-    result.update(status='incomplete', aggregate_codegen_verified=False, native_user_programs_verified=False, cases=[])
+    result.update(status='incomplete', aggregate_codegen_verified=False, native_user_programs_verified=False, cases=[],
+                  move_manifest_sha256=digest(verify_moves.FIXTURES), moves={})
+    # Keep the independent Stage 0 classifications and move-only owner checks
+    # mandatory in both this scoped entry point and the registered Full gate.
+    verify_moves.accept(recorder, compiler, cc, result['moves'])
     root = recorder.directory / 'aggregate-c11'
     root.mkdir()
     isolated = root / 'standalone'
