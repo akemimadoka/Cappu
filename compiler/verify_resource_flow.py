@@ -192,6 +192,9 @@ def accept(recorder,compiler,cc,result):
     from compiler import verify_tagged_constructors
     result['tagged_constructors'] = {}
     verify_tagged_constructors.accept(recorder,compiler,cc,result['tagged_constructors'])
+    from compiler import verify_tagged_refinements
+    result['tagged_refinements'] = {}
+    verify_tagged_refinements.accept(recorder,compiler,cc,result['tagged_refinements'])
     result.update(status='passed',body_ownership_verified=True,capability_flow_verified=True,initialization_and_moves_verified=True,single_file_host_bindings_verified=True)
 
 def main(argv=None):

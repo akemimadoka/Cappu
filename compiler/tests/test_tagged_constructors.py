@@ -31,15 +31,15 @@ class TaggedConstructorsTests(unittest.TestCase):
         self.assertEqual(cases[34]['expected']['moves']['code'], 12)
         self.assertEqual(cases[37]['scope'], 'single-file-grant-boundary')
 
-    def test_closed_writes_and_pending_refinement_have_explicit_boundaries(self):
+    def test_closed_writes_and_direct_refinement_have_explicit_boundaries(self):
         cases, _ = tags.fixtures()
         for i in (18, 19, 20, 21, 25):
             self.assertIsNone(cases[i]['expected']['metadata'])
             self.assertEqual((cases[i]['expected']['moves']['phase'], cases[i]['expected']['moves']['code']), (6, 10))
         for i in (17, 22, 23, 24): self.assertEqual(cases[i]['expected']['checked'], tags.ZERO)
         self.assertEqual(cases[38]['seed_exit'], 0)
-        self.assertEqual(cases[38]['scope'], 'tag-refinement-pending')
-        self.assertEqual(cases[38]['expected']['moves']['code'], 11)
+        self.assertEqual(cases[38]['scope'], 'implemented')
+        self.assertEqual(cases[38]['expected']['moves'], tags.ZERO)
 
     def test_numeric_domains_wide_last_case_and_padding_are_strict(self):
         cases, probes = tags.fixtures()

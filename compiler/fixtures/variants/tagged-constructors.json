@@ -2374,21 +2374,21 @@
     },
     {
       "id": "C2238",
-      "name": "tag-branch-refinement-still-pending",
+      "name": "direct-tag-branch-refinement",
       "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn read(v:V)->i32{if v.tag==0{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
       "seed_exit": 0,
       "host": false,
-      "scope": "tag-refinement-pending",
+      "scope": "implemented",
       "expected": {
         "moves": {
-          "phase": 8,
-          "code": 11,
-          "at": 198
+          "phase": 0,
+          "code": 0,
+          "at": 0
         },
         "checked": {
-          "phase": 8,
-          "code": 11,
-          "at": 198
+          "phase": 0,
+          "code": 0,
+          "at": 0
         },
         "metadata": {
           "tagged": [
