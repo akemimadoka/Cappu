@@ -14,9 +14,9 @@
 | 普通完整类型 | `type_count/type_info`、`field_count/field`、`capability`；类型记录的能力范围以既有 capability arena 解释 |
 | 函数体 | `parameter_count/parameter`、`local_count/local`、`value_count/value/node`、`constructor_count/constructor`、`initializer_count/initializer` |
 | 控制流 | `signature.body` → `scope_statements` → `link` → `statement`；`scope_count/scope` 保存词法父子关系，语句种类与分支块沿原 AST |
-| 词法归属 | `scope.members` → `member` 得到 Place；`member_count` 是范围上界，不把声明顺序等同于全程序退出次序 |
+| 词法归属 | `scope.members` → `member` 得到本块局部的 Place，按源码声明顺序排列；不包含参数或子块局部，不把声明顺序等同于全程序退出次序 |
 | 存储 | `place_count/place_info/place_cell`；`place_depth/place_step/same_place` 读取完整真实字段路径和别名关系 |
-| 初始化 / 移动 | `cell_count/cell`、`boundary_count/boundary/anchor`、`state_count/state_at`；每个 Boundary 的状态范围按全局 Cell ID 索引 |
+| 初始化 / 移动 | `cell_count/cell`、`function_cells`、`boundary_count/boundary/anchor`、`state_count/state_at`；每个 Boundary 只存所属函数的 Cell 状态，`boundary_state(boundary, cell)` 接收全局 Cell ID 并检查函数归属 |
 | 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；沿原公开路由和逐能力许可解释 |
 | 来源 | `source_byte/position`、Value.origin 与原始 Node / Statement 位置；不是从生成代码位置反推 |
 
@@ -43,7 +43,15 @@
 | 存入（5） | 新目标已经初始化；与覆盖锚点属于同一真实目的位置，运行期初始化标志由执行侧更新 |
 | 分支 / 循环（6–9） | 合流与回边后的静态近似；执行侧仍按实际前驱 / 迭代维护标志，不把状态近似当作运行期事实 |
 
-Cell 状态 0 表示任何前驱上都没有初始化部分；2 表示所有前驱上完整初始化；1 表示条件或部分。1 不能无条件清理整个对象，也不能全部跳过。对已拆分 Cell 结合直接 children 和运行期标志处理；未投影的子树保持稀疏原子，不展开巨大的 Copy DAG。`reachable=false` 的候选保留供源码查询，不生成正常清理动作。
+Cell 状态 0 表示任何前驱上都没有初始化部分；2 表示所有前驱上完整初始化；1 表示条件或部分。1 不能无条件清理整个对象，也不能全部跳过。对已拆分 Cell 结合直接 children 和运行期标志处理；直接 children 保持真实字段声明顺序，清理时须在每层逆序处理，不能将整个 arena 的逆序视为对象清理顺序。未投影的子树保持稀疏原子，不展开巨大的 Copy DAG。`reachable=false` 的候选保留供源码查询，不生成正常清理动作。
+
+`function_cells(f)` 返回该函数的连续全局 Cell 范围，包含参数、局部、临时和已拆分子 Cell。不同函数的范围互不重叠，空函数可有零宽范围。分组不会改变 Place / 字段身份或兄弟顺序；Cell ID 只在当前 owner 内有效，不保证与旧版本或另一 owner 数值相同。extern 的参数仍有 Cell，但没有正常清理边界。
+
+设锚点所属函数的范围为 `cells`，其快照为 `snapshot`；`snapshot.states.count == cells.count`，全局 Cell `c` 的状态位于 `snapshot.states.start + c - cells.start`，前提是 `c` 在该范围内。优先使用 `boundary_state(boundary, c)`：合法归属返回 Some(0 / 1 / 2)，其他函数的 Cell、越界 Cell 或不存在的 Boundary 返回 None；这与合法但不可达的边界不同，后者仍返回状态并由 `reachable` 区分。原始 `state_at` 只接收状态 arena 索引，不能直接加全局 Cell ID。
+
+状态总量为各函数的 `Cell 数 × Boundary 数` 之和，仍保留 1,048,576 单元的显式实现上限；超限报告 phase 8 / code 10，不截断。分支快照、恢复、合并、临时退役和后代状态更新也限制到当前函数。这个表示避免保存其他函数的状态，不构成整个检查器时间复杂度的保证。
+
+返回锚点 3 的 `value` 指向返回表达式 Value，锚点的 `place` 为 None。应通过该 Value 查询同 owner 的来源 Place；构造或调用结果可能没有 Place，不能因此忽略返回转交。先转交结果，再清理残余临时、作用域局部和参数。现有锚点仍非可执行求值计划；与清理端共享计划及步骤映射的接通另行验收。
 
 Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前支持范围没有自定义析构、借用、变体和容器，后续支持它们时必须扩展相应见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked，清理端须建立自己的私有 IR owner 后再生成用户程序。
 
@@ -77,3 +85,36 @@ python compiler/verify_resource_flow.py --cappu <stage0-cappu.exe>
 报告对应父提交 `635852c` 加本生产 / 验收快照，期间未编辑输入；之后仅追加本文证据。首次 `a4b-handoff-first` 因消费者局部名使用保留字 state 而失败，第二次 `a4b-handoff-consumer-ident` 因比较 u8 / usize 而失败，均保留。改为 snapshot 并显式转换边界种类后得到上表结果，没有修改源程序裁决或按观察结果改写手写预期。
 
 本轮为 core / scoped，`complete_acceptance=false`；非作者复审、当前头 Full 和真实清理消费者 / 用户资源执行仍待完成。
+
+## 函数内状态范围与规模回归（2026-12-06）
+
+按 Claude 对 `02e3b43` 的 P1 复审，将状态矩阵改为本页所述的函数内范围。24 个 A4b 提交先重基到 A4a `1c3b055`，重基头为 `4358d673fefb89f3fdfb1be682aec438fbeb569a`；冲突仅为验收表格，保留最新聚合移动接线及资源门槛。重基前后的资源生产模块一致，本轮在此基础上增加稳定分组及新查询接口，不修改语言裁决。
+
+修复前独立冻结 1 / 120 / 300 函数的原样源码和结构预期：每个函数有四个 `let aK=C{x:K}` 与返回零，产生 13 个 Cell、10 个边界，所需状态数应为 130。300 函数的源码为 24,506 字节，SHA-256 `da6fb6d037739117403341784c37e61536046c079c3659b2f8959727b5895ef9`。在固定 20 亿 fuel 下，旧消费者接受单函数，但 120 / 300 函数均报 phase 8 / code 10。最初 5,000 万 fuel 的基线探针在更早的契约阶段耗尽燃料，另行保留，不把该次耗尽解释为状态上限或语言非法；20 亿预算在修复前确定。
+
+修复后的 VM 与空 PATH 原生消费者检查同一源码，逐项得到以下结果，并核对首个、中间、末个函数的 Cell 范围与边界宽度，以及其他函数 Cell 没有状态的结果。这里执行的是 Cappu 检查消费者，不是用户资源程序的 C11 生成。
+
+| 函数数 | Cell | Boundary | 状态单元 |
+| --- | --- | --- | --- |
+| 1 | 13 | 10 | 130 |
+| 120 | 1,560 | 1,200 | 15,600 |
+| 300 | 3,900 | 3,000 | 39,000 |
+
+原 13 项 / 78 个观察继续保留。C1712 的总状态数由 16 改为 12：extern 参数不再占用 main 的四个边界，而 main 仅有三个 Cell；C1201 的原参数观察由全局偏移 4 改为函数内偏移 0，源码、移动状态与语言预期不变。新增 C1713–C1719 覆盖零宽函数、参数 / 局部 / 临时重新编号、兄弟字段次序、部分移动、跨函数查询、分支 / 循环快照及规模。最终 20 项 / 119 个观察、988 项元数据变异、40 项协议控制和三类未检查 owner 负例通过。
+
+验证报告如下，均为 core / scoped，`complete_acceptance=false`：
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4b-function-cells-v2-core` | 10 | `da143d89480fff825b38bdef3d902ba2b14bee0f936d36d1d210e79acc75e37b` |
+| `a4b-function-cells-final-moves` | 77 | `4b38db1b78c8882ebe3a237747ee3a39783864f55a27e9e4c569f751cc482b19` |
+| `a4b-function-cells-handoff-v2` | 58 | `fa83a64277f49fd60a2821def426c64d5fdedb288beae069bcbdafe4d8022444` |
+| `a4b-function-cells-v2-flow` | 195 | `808ef34b96329c91a091ce29808be21115419cdec08bb0037e16b31d88f8e39a` |
+
+六项核心通过。移动专项的 30 项、原单函数容量边界、815 项变异和五类 owner 控制通过；总状态超过上限仍在分配快照前报告 code 10。能力流组合入口通过 40 项、六项探针、17 项重叠检查及同一新增消费者回归；原能力流的 2,342 项变异、46 项协议控制和五类 owner 控制继续通过。尚在范围之外的重叠源码边界仍单独记录，不因本轮通过而扩大已实现语言范围。
+
+四份报告的 340 条命令 / 日志、480 项输入及 182 项记录的 C / 二进制 / 输入 / 观察哈希已审计。核心、最终消费者及最终能力流的输入快照完全相同；移动专项之后仅修订了它不读取的 handoff 夹具，生产模块及其自己的输入、预期均与该报告一致，未为此重复运行已通过的移动专项。所有检查运行期间无输入改动，随后仅追加本证据段。
+
+失败记录保留：首个消费者报告因 C1715 的手写 AST 编号按打开而非闭合次序计算而失败，修正范围仅为观察编号；后一次能力流报告在新增 Stage 0 对照中发现 C1715 / C1716 使用其不支持的无字段类直接构造。改为经 Stage 0 接受的普通带字段类，按新增的一个字面量 Cell 重新推导状态数及 Source 字节锚点，再冻结预期后运行 v2；这些是夹具问题，不计作生产算法修复或原样程序双端通过。
+
+Stage 0 复用二进制的 SHA-256 为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，其 bootstrap tree 与本分支相同；没有修改 Rust 源码。精确提交的增量非作者复审、最新 main 基线及 Full 仍待完成。共享求值计划 / 清理动作 / 资源用户程序执行，以及 #66 提取后的变体状态模块对应修复，均不由本轮验收完成。
