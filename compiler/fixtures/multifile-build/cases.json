@@ -342,8 +342,8 @@
       "name": "j2-artifact-target-aliases-source-rejected",
       "manifest": "cappu.toml",
       "files": {
-        "cappu.toml": "[modules]\nmain = \"root__main.cappui\"\n",
-        "root__main.cappui": "fn main() -> i32 { return 7; }\n"
+        "cappu.toml": "[modules]\nmain = \"root-main.cappui\"\n",
+        "root-main.cappui": "fn main() -> i32 { return 7; }\n"
       },
       "artifacts_dir_is_project": true,
       "preserve_existing": true,
@@ -351,6 +351,30 @@
         "status": "error",
         "category": "output_alias",
         "exit_code": 4
+      }
+    },
+    {
+      "id": "C1371",
+      "name": "distinct-nested-and-underscore-module-identities-no-artifact-collision",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nlib = \"lib.cappu\"\n\"lib::util\" = \"nested.cappu\"\nlib__util = \"flat.cappu\"\n",
+        "lib.cappu": "pub fn tag() -> i32 { return 0; }\n",
+        "nested.cappu": "pub fn f() -> i32 { return 1; }\n",
+        "flat.cappu": "pub fn f() -> i32 { return 2; }\n",
+        "main.cappu": "import root::lib::util as nested;\nimport root::lib__util as flat;\nfn main() -> i32 { return nested::f() + flat::f(); }\n"
+      },
+      "expected_modules": [
+        "root::lib",
+        "root::lib::util",
+        "root::lib__util",
+        "root::main"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 3
       }
     }
   ]

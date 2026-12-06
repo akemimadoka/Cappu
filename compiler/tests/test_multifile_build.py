@@ -230,6 +230,45 @@ class MultifileBuildTests(unittest.TestCase):
     def test_publish_failure_on_secondary_artifact_rolls_back_committed_exe(self):
         self._run_mocked_publish_failure("c")
 
+    def test_artifact_stem_encoding_is_injective_reversible_and_case_insensitive_safe(self):
+        samples = [
+            "root::main",
+            "root::lib::util",
+            "root::lib__util",
+            "root::lib-util",
+            "root::lib_util",
+            "root::Foo",
+            "root::foo",
+            "dep:a/b::util",
+            "dep:a_b::util",
+            "dep:a::b::util",
+            "dep:a-b::util",
+            "dep:my_pkg::sub::mod",
+            "dep:my_pkg::sub__mod",
+            "root::a:::b",
+        ]
+        stems = {}
+        for mod_id in samples:
+            stem = f0_build._safe_artifact_stem(mod_id)
+            self.assertRegex(stem, r"^[a-z0-9_-]+$")
+            self.assertEqual(stem, stem.lower())
+            self.assertEqual(f0_build._decode_artifact_stem(stem), mod_id)
+            self.assertNotIn(stem, stems, f"collision for {mod_id} and {stems.get(stem)}")
+            stems[stem] = mod_id
+
+        # Overlong module identities stay bounded, distinct, and disjoint from reversible stems.
+        long_a = "dep:" + "/".join(["pkg"] * 35) + "::alpha"
+        long_b = "dep:" + "/".join(["pkg"] * 35) + "::beta"
+        stem_a = f0_build._safe_artifact_stem(long_a)
+        stem_b = f0_build._safe_artifact_stem(long_b)
+        self.assertNotEqual(stem_a, stem_b)
+        self.assertLessEqual(len(stem_a), 120)
+        self.assertLessEqual(len(stem_b), 120)
+        self.assertIn("_h", stem_a)
+        self.assertIn("_h", stem_b)
+        for short_stem in stems:
+            self.assertNotIn("_h", short_stem)
+
 
 if __name__ == "__main__":
     unittest.main()
