@@ -24,7 +24,10 @@ pub struct Function { inputs: parser::Range, outputs: parser::Range, explicit: b
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { code: u8, at: usize }
 struct InputCase { conditional:bool,union_type:usize,depth:usize,member:usize }
-class Data { functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability>,routes:Vec<Route>,input_cases:Vec<InputCase> }
+class Data {
+    functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability>,
+    routes:Vec<Route>,input_cases:Vec<InputCase>,leaf_routes:Vec<parser::Range>,route_ids:Vec<usize>
+}
 // Valid signature contracts + ordinary body types + storage preparation.
 // This is NOT body ownership/initialization/capability checking or cleanup IR.
 pub class Contracts {
@@ -288,8 +291,37 @@ fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
         }i=i+1;
     }return true;
 }
+// A stable counting index; neither the Route table nor owner-relative Leaf IDs
+// are reordered. Each input group references original Route IDs in table order.
+fn index_routes(b:&mut Builder) -> bool {
+    let mut cursors=vec_new::<usize>();let mut i=0usize;
+    while i<vec_len(&b.data.leaves){
+        if !push(&mut b.data.leaf_routes,blank()) || !push(&mut cursors,0){return fail(b,7,0);}i=i+1;
+    }
+    i=0;
+    while i<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,i);
+        if r.input>=vec_len(&b.data.leaves)||r.output>=vec_len(&b.data.leaves){return fail(b,9,r.at);}
+        let source=vec_get_copy(&b.data.leaves,r.input);let target=vec_get_copy(&b.data.leaves,r.output);
+        if source.kind!=1||target.kind!=2||source.function!=r.function||target.function!=r.function{return fail(b,9,r.at);}
+        let range=vec_get_copy(&b.data.leaf_routes,r.input);
+        vec_set_copy(&mut b.data.leaf_routes,r.input,parser::Range{start:0,count:range.count+1});
+        if !push(&mut b.data.route_ids,0){return fail(b,7,r.at);}i=i+1;
+    }
+    let mut start=0usize;i=0;
+    while i<vec_len(&b.data.leaves){let count=vec_get_copy(&b.data.leaf_routes,i).count;
+        vec_set_copy(&mut b.data.leaf_routes,i,parser::Range{start:start,count:count});
+        vec_set_copy(&mut cursors,i,start);start=start+count;i=i+1;
+    }
+    if start!=vec_len(&b.data.routes){return fail(b,9,0);}i=0;
+    while i<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,i);let at=vec_get_copy(&cursors,r.input);
+        let range=vec_get_copy(&b.data.leaf_routes,r.input);
+        if at<range.start||at-range.start>=range.count{return fail(b,9,r.at);}
+        vec_set_copy(&mut b.data.route_ids,at,i);vec_set_copy(&mut cursors,r.input,at+1);i=i+1;
+    }
+    return true;
+}
 fn build(p: &model::Types) -> result::Result<Data,Failure> {
-    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>(),routes:vec_new::<Route>(),input_cases:vec_new::<InputCase>() },
+    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>(),routes:vec_new::<Route>(),input_cases:vec_new::<InputCase>(),leaf_routes:vec_new::<parser::Range>(),route_ids:vec_new::<usize>() },
         work:vec_new::<Task>(),chains:vec_new::<Chain>(),claims:vec_new::<Claim>(),error:Failure { code:0,at:0 } };
     let mut f=0usize;
     while f<model::function_count(p) {
@@ -349,6 +381,7 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
         }
         if !finish_function(&mut b,p,f) { return result::err::<Data,Failure>(b.error); }f=f+1;
     }
+    if !index_routes(&mut b){return result::err::<Data,Failure>(b.error);}
     return result::ok::<Data,Failure>(b.data);
 }
 pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
@@ -387,6 +420,16 @@ pub fn consumed(p: &Contracts,i:usize) -> Capability { return vec_get_copy(&p.da
 // than one route it is None; consumers must enumerate this complete table.
 pub fn route_count(p:&Contracts) -> usize{return vec_len(&p.data.routes);}
 pub fn route_info(p:&Contracts,i:usize) -> Route{return vec_get_copy(&p.data.routes,i);}
+// Range indexes route_ids, not routes. Some(empty) is a valid input with no
+// outgoing route. Output leaves and invalid IDs are outside this query's domain.
+pub fn leaf_routes(p:&Contracts,i:usize) -> Option<parser::Range>{
+    if i>=vec_len(&p.data.leaves){return None;}
+    if vec_get_copy(&p.data.leaves,i).kind!=1{return None;}
+    return Some(vec_get_copy(&p.data.leaf_routes,i));
+}
+pub fn leaf_route_id(p:&Contracts,i:usize) -> Option<usize>{
+    if i>=vec_len(&p.data.route_ids){return None;}return Some(vec_get_copy(&p.data.route_ids,i));
+}
 pub fn conditional_input(p:&Contracts,i:usize) -> bool{return vec_get_copy(&p.data.input_cases,i).conditional;}
 pub fn exclusive_inputs(p:&Contracts,a:usize,b:usize) -> bool{return exclusive_input_data(&p.data,a,b);}
 pub fn tagged_count(p:&Contracts) -> usize{return storage::tagged_count(&p.prepared);}
