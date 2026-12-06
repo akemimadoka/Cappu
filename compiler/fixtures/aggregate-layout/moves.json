@@ -368,12 +368,12 @@
     },
     {
       "id": "C554",
-      "name": "noncopy-field-replacement-seed-scope-limit",
+      "name": "noncopy-field-replacement",
       "source": "class C{x:i32}class O{c:C}fn main()->i32{let mut o=O{c:C{x:1}};o.c=C{x:2};return o.c.x;}",
       "expected": {
         "accepted": true
       },
-      "seed_decision": "unsupported"
+      "seed_decision": "accepted"
     }
   ]
 }

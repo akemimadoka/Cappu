@@ -229,9 +229,9 @@ python compiler/verify_moves.py --cappu build/stage0/release/cappu.exe
 
 布局 / 类型单元 45060e2 的干净克隆非作者复审已完成，另有 36 个独立程序和四个封装反例，精确范围见 PR #36 的复审记录；这份旧头复审没有覆盖本次新增的 moves 单元。本次普通移动单元仍需独立复审，当前提交 Full 未执行。
 
-非作者增量复审为 b5f35bb 提供了 43 个额外组合场景，其中普通非 Copy 字段替换 `o.c = C{x:2}` 在 F0 移动阶段通过，Stage 0 却以 E0002 报其尚需 owned storage summaries。§2.3.1 已允许清理可丢弃旧值后的普通赋值，本例中的类无析构器或线性义务，不应因种子范围较窄改成语言静态拒绝。C554 以独立正例保留该差异；验收驱动明确区分种子 accepted / invalid / unsupported 及对应退出码，E0002 不能当作 invalid 或双端一致证据。
+非作者增量复审为 b5f35bb 提供了 43 个额外组合场景。在该历史快照上，普通非 Copy 字段替换 `o.c = C{x:2}` 在 F0 移动阶段通过，Stage 0 以 E0002 报其尚需 owned storage summaries。§2.3.1 已允许清理可丢弃旧值后的普通赋值，本例中的类无析构器或线性义务，因此保留 C554 的独立正例。B9 合入后 Stage 0 已支持同一源码，C554 的当前种子分类改为 accepted，与相同源码的 C561 一致；源码及 F0 接受预期不变。验收驱动继续明确区分种子 accepted / invalid / unsupported 及对应退出码，历史 E0002 不能当作当前裁决。
 
-C554 专项 a4a-moves-seed-scope 的全部 33 项 VM / 空 PATH 本机查询及独立种子分类、七变异和后端 owner 边界通过；106 命令、417 输入、72 项哈希及日志复核，SHA-256 为 82d705ef08a7bb3125fc7292906e29b4b13dc4ea9c8cf1616ccfa9fd4e2e0a09。核心五项 / 61 项 Python 控制通过。此单元只补范围回归和驱动分类，生产移动算法没有改动。
+C554 专项 a4a-moves-seed-scope 的全部 33 项 VM / 空 PATH 本机查询及独立种子分类、七变异和后端 owner 边界通过；106 命令、417 输入、72 项哈希及日志复核，SHA-256 为 82d705ef08a7bb3125fc7292906e29b4b13dc4ea9c8cf1616ccfa9fd4e2e0a09。核心五项 / 61 项 Python 控制通过。这是 B9 之前的证据，不覆盖当前种子分类。当前聚合 C11 验收入口及注册门槛同时执行 `verify_moves.accept` 的完整 33 项独立种子裁决、双端移动观察和负控制；其失败会阻断聚合门槛，不再仅靠手动运行独立 moves 专项发现陈旧预期。生产移动算法没有因分类修正而改变。
 
 ## 检查后聚合 IR
 
@@ -328,3 +328,13 @@ B9 已接通普通非 Copy 字段回填。先对 C561 的原样源码执行 Stag
 C571 原样源码 SHA `f8226d5767348a9d1949ccc5ec3347edda3fe6987ab474dad2d02e2911b1fe4e`、生成 C SHA `431bb5af2d897f34fb42653107929d30501730682e5f7dde5c9e7fda350dba6d` 与修复验收一致；本轮实际独立程序 exit 0 / value 7。该结果保留先前栈用量观测的具体平台范围，不推导通用栈上界。
 
 本轮为 core / scoped，`complete_acceptance=false`。PR #36 仍依赖 #33；C 车道增量复审，以及 #33 合入后的最新 main 重基、最终当前头核心 / Full 另行完成，不复用 `400109b` 的旧 Full 作为当前合入许可。
+
+### C554 参考分类与聚合门槛补漏（2026-12-06）
+
+按 Claude 对 `5d9d91a` 的复审，修正 C554 的陈旧 unsupported 分类。其原样源码与 C561 的 SHA-256 均为 `2183e8e1e5abe6e58ffa919d93b8068753c3b881112723413337756c231ee229`，F0 接受预期保持；当前 Stage 0 检查接受，实际执行返回 2。这个等价仅覆盖无析构器、无清理成员和线性义务的普通字段替换；有可观察清理的 B9 次序仍由 A4b 执行接通。
+
+`verify_aggregate_c11.accept` 现在先执行完整的 `verify_moves.accept`，因此独立聚合入口和 Full 的既有 `f0-aggregate-c11` 都包含 33 项移动观察、种子分类及负控制。注册入口记录移动夹具哈希；独立失败注入已确认，移动专项抛错会直接阻断注册的聚合门槛。没有新增门槛或扩大日常核心范围。
+
+`a4a-moves-reference-core` 六项核心通过：432 输入、10 命令，报告 SHA-256 `dac73c3916028723f3a93da68e829bc8397a4efe4cb3e7a99a712be5c4d37434`。`a4a-moves-reference-aggregate` 聚合专项通过：同一 432 输入、887 命令；33 项移动观察、七项变异及 owner 边界，另有 158 项聚合 / 标量 / 控制流场景、13 个控制；141 个生成的用户程序实际以 O2 编译并在空 PATH 运行。报告 SHA-256 `c50fd54692be9e2fcfbaaa097d5bc97eedabc2420c867fa237adfe7a8a3020c1`。
+
+两个报告的输入快照、全部命令退出码 / 日志，以及 651 项移动与聚合源码 / 双端 C / 二进制 / 观察输出哈希已核对；验证期间无输入编辑，随后仅补本证据段。复用 Stage 0 的 bootstrap tree 与本分支一致，二进制 SHA-256 为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`。本轮仅为 core / scoped，新的非作者复审、最新 main 基线及当前头 Full 仍待完成。
