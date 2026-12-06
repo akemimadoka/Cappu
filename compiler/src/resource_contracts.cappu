@@ -475,6 +475,7 @@ pub fn local(p: &Contracts,i:usize) -> typed::Local { return storage::local(&p.p
 pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::position(&p.prepared,at); }
 pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
 pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
+pub fn match_count(p: &Contracts) -> usize { return storage::match_count(&p.prepared); }
 // A leaf beneath a multi-member union is a potential output, not a promise
 // that this resource exists. A sole member remains unconditional.
 pub fn conditional_output(p:&Contracts,i:usize) -> bool {
