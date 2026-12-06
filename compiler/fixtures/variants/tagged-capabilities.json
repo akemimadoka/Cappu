@@ -1,0 +1,738 @@
+{
+  "schema": 1,
+  "component": "tagged-capabilities",
+  "range": "C2400-C2499",
+  "cases": [
+    {
+      "id": "C2400",
+      "name": "current-ticket-then-consumed",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3002",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [
+        {
+          "at": 315,
+          "expected": {
+            "seen": true,
+            "yes": true,
+            "no": false,
+            "guarded": true,
+            "count": 2,
+            "yes_count": 1,
+            "no_count": 0,
+            "yes_first": false,
+            "yes_last": true,
+            "no_first": false,
+            "no_last": false
+          }
+        }
+      ],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2401",
+      "name": "current-empty-skips-ticket-call",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:0,payload:U{empty:()}};if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [
+        {
+          "at": 309,
+          "expected": {
+            "seen": true,
+            "yes": false,
+            "no": true,
+            "guarded": true,
+            "count": 2,
+            "yes_count": 0,
+            "no_count": 1,
+            "yes_first": false,
+            "yes_last": false,
+            "no_first": true,
+            "no_last": false
+          }
+        }
+      ],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2402",
+      "name": "current-ticket-inequality-else",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};if v.tag!=1{}else{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3002",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2403",
+      "name": "current-ticket-symmetric",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};if 1==v.tag{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3002",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2404",
+      "name": "current-ticket-negated",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};if !(v.tag==0){clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3002",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2405",
+      "name": "unknown-return-active-ticket-consumed",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [
+        {
+          "at": 392,
+          "expected": {
+            "seen": true,
+            "yes": true,
+            "no": true,
+            "guarded": true,
+            "count": 2,
+            "yes_count": 1,
+            "no_count": 1,
+            "yes_first": false,
+            "yes_last": true,
+            "no_first": true,
+            "no_last": false
+          }
+        }
+      ],
+      "seed_diagnostics": []
+    },
+    {
+      "id": "C2406",
+      "name": "unknown-return-else-consumed",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==0{}else{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": []
+    },
+    {
+      "id": "C2407",
+      "name": "unknown-return-early-empty-exit",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==0{return;}clear(v.payload.ticket);return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": []
+    },
+    {
+      "id": "C2408",
+      "name": "unknown-return-negated-early-empty",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if !(v.tag==1){return;}clear(v.payload.ticket);return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3002",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2409",
+      "name": "leaked-ticket-not-erased",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==0{}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "implemented",
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 397
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2410",
+      "name": "wrong-member-still-rejected",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:0,payload:U{empty:()}};if v.tag==0{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "implemented",
+      "expected": {
+        "phase": 9,
+        "code": 1,
+        "at": 319
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2411",
+      "name": "moved-payload-not-resurrected",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};clear(v.payload.ticket);if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "implemented",
+      "expected": {
+        "phase": 9,
+        "code": 1,
+        "at": 349
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2412",
+      "name": "copied-tag-not-current-evidence",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);let tag=v.tag;if tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "implemented",
+      "expected": {
+        "phase": 9,
+        "code": 1,
+        "at": 414
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2413",
+      "name": "other-object-not-current-evidence",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);let w=V{tag:0,payload:U{empty:()}};if w.tag==1{clear(v.payload.ticket);}if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2414",
+      "name": "short-circuit-and-keeps-move",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==1&&b{clear(v.payload.ticket);}else{if v.tag==1{clear(v.payload.ticket);}}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2415",
+      "name": "short-circuit-or-false-edge",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==0||b{if v.tag==1{clear(v.payload.ticket);}}else{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2416",
+      "name": "discarded-logical-result-once",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn take(t:T ~Live)->bool{clear(t);return true;}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};let flag=v.tag==0||take(v.payload.ticket);return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3002",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2417",
+      "name": "discarded-skipped-rhs-keeps-ticket",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn take(t:T ~Live)->bool{clear(t);return true;}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};let flag=v.tag==1||take(v.payload.ticket);clear(v.payload.ticket);return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2418",
+      "name": "conditional-rhs-still-leaks",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn take(t:T ~Live)->bool{clear(t);return true;}fn read(b:bool){let v=make(b);let flag=v.tag==1&&take(v.payload.ticket);return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2419",
+      "name": "loop-known-false-preserves-ticket",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};while v.tag==0{clear(v.payload.ticket);}clear(v.payload.ticket);return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2420",
+      "name": "loop-return-does-not-duplicate-consumption",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);while v.tag==1{clear(v.payload.ticket);return;}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2421",
+      "name": "stable-infinite-loop-has-no-normal-exit",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};while v.tag==1{}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3002",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2422",
+      "name": "ordinary-branch-missing-discharge",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};if b{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "implemented",
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 337
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2423",
+      "name": "whole-replacement-retains-overwrite-check",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let mut v=V{tag:1,payload:U{ticket:issue()}};v=V{tag:0,payload:U{empty:()}};return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "implemented",
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 311
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2424",
+      "name": "resource-authorization-still-required",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": false,
+      "seed_exit": 1,
+      "scope": "ungranted-host",
+      "expected": {
+        "phase": 9,
+        "code": 5,
+        "at": 40
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3002"
+      ]
+    },
+    {
+      "id": "C2425",
+      "name": "same-current-tag-repeated-and",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==1&&v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2426",
+      "name": "contradictory-and-has-no-ticket-read",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:0,payload:U{empty:()}};if v.tag==0&&v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "scope": "seed-conservative-E3013",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": [
+        "E3013"
+      ]
+    },
+    {
+      "id": "C2427",
+      "name": "nested-ordinary-condition-under-tag",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){let v=make(b);if v.tag==1{if b{clear(v.payload.ticket);}else{clear(v.payload.ticket);}}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": []
+    },
+    {
+      "id": "C2428",
+      "name": "short-circuit-false-does-not-evaluate-issue",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn take(t:T ~Live)->bool{clear(t);return true;}fn read(b:bool){let v=V{tag:0,payload:U{empty:()}};let flag=v.tag==1&&take(issue());return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [],
+      "seed_diagnostics": []
+    },
+    {
+      "id": "C2429",
+      "name": "utf8-crlf-provenance",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}fn read(b:bool){// 夏\r\nlet v=make(b);if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [
+        {
+          "at": 400,
+          "expected": {
+            "seen": true,
+            "yes": true,
+            "no": true,
+            "guarded": true,
+            "count": 2,
+            "yes_count": 1,
+            "no_count": 1,
+            "yes_first": false,
+            "yes_last": true,
+            "no_first": true,
+            "no_last": false
+          }
+        }
+      ],
+      "seed_diagnostics": []
+    },
+    {
+      "id": "C2430",
+      "name": "partial-owner-does-not-prove-an-edge",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};clear(v.payload.ticket);while b{if v.tag==1{}}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [
+        {
+          "at": 347,
+          "expected": {
+            "seen": true,
+            "yes": true,
+            "no": true,
+            "guarded": false,
+            "count": 2,
+            "yes_count": 0,
+            "no_count": 0,
+            "yes_first": false,
+            "yes_last": false,
+            "no_first": false,
+            "no_last": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "C2431",
+      "name": "loop-joins-ticket-and-replacement",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(b:bool){let mut v=V{tag:1,payload:U{ticket:issue()}};while b{if v.tag==1{clear(v.payload.ticket);v=V{tag:0,payload:U{empty:()}};}}if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [
+        {
+          "at": 327,
+          "expected": {
+            "seen": true,
+            "yes": true,
+            "no": true,
+            "guarded": true,
+            "count": 2,
+            "yes_count": 1,
+            "no_count": 1,
+            "yes_first": false,
+            "yes_last": true,
+            "no_first": true,
+            "no_last": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "C2432",
+      "name": "nested-subobject-keeps-sibling-resource",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}struct W{left:V,right:V}fn read(b:bool){let w=W{left:make(b),right:V{tag:1,payload:U{ticket:issue()}}};if w.left.tag==1{clear(w.left.payload.ticket);}clear(w.right.payload.ticket);return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": []
+    },
+    {
+      "id": "C2433",
+      "name": "nested-subobject-cannot-discard-sibling",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn make(b:bool)->V{if b{return V{tag:1,payload:U{ticket:issue()}};}return V{tag:0,payload:U{empty:()}};}struct W{left:V,right:V}fn read(b:bool){let w=W{left:make(b),right:V{tag:1,payload:U{ticket:issue()}}};if w.left.tag==1{clear(w.left.payload.ticket);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 1,
+      "seed_diagnostics": [
+        "E3002"
+      ],
+      "scope": "implemented",
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 504
+      },
+      "proof_queries": []
+    }
+  ],
+  "probes": [
+    {
+      "id": "seventieth-resource-member",
+      "name": "seventieth-resource-member",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{m0:void,m1:void,m2:void,m3:void,m4:void,m5:void,m6:void,m7:void,m8:void,m9:void,m10:void,m11:void,m12:void,m13:void,m14:void,m15:void,m16:void,m17:void,m18:void,m19:void,m20:void,m21:void,m22:void,m23:void,m24:void,m25:void,m26:void,m27:void,m28:void,m29:void,m30:void,m31:void,m32:void,m33:void,m34:void,m35:void,m36:void,m37:void,m38:void,m39:void,m40:void,m41:void,m42:void,m43:void,m44:void,m45:void,m46:void,m47:void,m48:void,m49:void,m50:void,m51:void,m52:void,m53:void,m54:void,m55:void,m56:void,m57:void,m58:void,m59:void,m60:void,m61:void,m62:void,m63:void,m64:void,m65:void,m66:void,m67:void,m68:void,m69:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.m0))||(self.tag==1&&active(self.payload.m1))||(self.tag==2&&active(self.payload.m2))||(self.tag==3&&active(self.payload.m3))||(self.tag==4&&active(self.payload.m4))||(self.tag==5&&active(self.payload.m5))||(self.tag==6&&active(self.payload.m6))||(self.tag==7&&active(self.payload.m7))||(self.tag==8&&active(self.payload.m8))||(self.tag==9&&active(self.payload.m9))||(self.tag==10&&active(self.payload.m10))||(self.tag==11&&active(self.payload.m11))||(self.tag==12&&active(self.payload.m12))||(self.tag==13&&active(self.payload.m13))||(self.tag==14&&active(self.payload.m14))||(self.tag==15&&active(self.payload.m15))||(self.tag==16&&active(self.payload.m16))||(self.tag==17&&active(self.payload.m17))||(self.tag==18&&active(self.payload.m18))||(self.tag==19&&active(self.payload.m19))||(self.tag==20&&active(self.payload.m20))||(self.tag==21&&active(self.payload.m21))||(self.tag==22&&active(self.payload.m22))||(self.tag==23&&active(self.payload.m23))||(self.tag==24&&active(self.payload.m24))||(self.tag==25&&active(self.payload.m25))||(self.tag==26&&active(self.payload.m26))||(self.tag==27&&active(self.payload.m27))||(self.tag==28&&active(self.payload.m28))||(self.tag==29&&active(self.payload.m29))||(self.tag==30&&active(self.payload.m30))||(self.tag==31&&active(self.payload.m31))||(self.tag==32&&active(self.payload.m32))||(self.tag==33&&active(self.payload.m33))||(self.tag==34&&active(self.payload.m34))||(self.tag==35&&active(self.payload.m35))||(self.tag==36&&active(self.payload.m36))||(self.tag==37&&active(self.payload.m37))||(self.tag==38&&active(self.payload.m38))||(self.tag==39&&active(self.payload.m39))||(self.tag==40&&active(self.payload.m40))||(self.tag==41&&active(self.payload.m41))||(self.tag==42&&active(self.payload.m42))||(self.tag==43&&active(self.payload.m43))||(self.tag==44&&active(self.payload.m44))||(self.tag==45&&active(self.payload.m45))||(self.tag==46&&active(self.payload.m46))||(self.tag==47&&active(self.payload.m47))||(self.tag==48&&active(self.payload.m48))||(self.tag==49&&active(self.payload.m49))||(self.tag==50&&active(self.payload.m50))||(self.tag==51&&active(self.payload.m51))||(self.tag==52&&active(self.payload.m52))||(self.tag==53&&active(self.payload.m53))||(self.tag==54&&active(self.payload.m54))||(self.tag==55&&active(self.payload.m55))||(self.tag==56&&active(self.payload.m56))||(self.tag==57&&active(self.payload.m57))||(self.tag==58&&active(self.payload.m58))||(self.tag==59&&active(self.payload.m59))||(self.tag==60&&active(self.payload.m60))||(self.tag==61&&active(self.payload.m61))||(self.tag==62&&active(self.payload.m62))||(self.tag==63&&active(self.payload.m63))||(self.tag==64&&active(self.payload.m64))||(self.tag==65&&active(self.payload.m65))||(self.tag==66&&active(self.payload.m66))||(self.tag==67&&active(self.payload.m67))||(self.tag==68&&active(self.payload.m68))||(self.tag==69&&active(self.payload.m69)))}fn make(b:bool)->V{if b{return V{tag:69,payload:U{m69:issue()}};}return V{tag:0,payload:U{m0:()}};}fn read(b:bool){let v=make(b);if v.tag==69{clear(v.payload.m69);}return;}fn main(){}",
+      "bits": 64,
+      "host": true,
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "scope": "implemented",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "proof_queries": [
+        {
+          "at": 3817,
+          "expected": {
+            "seen": true,
+            "yes": true,
+            "no": true,
+            "guarded": true,
+            "count": 70,
+            "yes_count": 1,
+            "no_count": 69,
+            "yes_first": false,
+            "yes_last": true,
+            "no_first": true,
+            "no_last": false
+          }
+        }
+      ]
+    }
+  ]
+}

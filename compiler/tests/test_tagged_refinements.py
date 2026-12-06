@@ -38,8 +38,9 @@ class TaggedRefinementsTests(unittest.TestCase):
         cases, _ = tags.fixtures()
         self.assertEqual([q['members'] for q in cases[38]['expected']['state']['queries']], [1, 2])
         self.assertEqual([q['reachable'] for q in cases[41]['expected']['state']['queries']], [True, False, False])
-        self.assertEqual(cases[45]['expected']['checked']['phase'], 9)
-        self.assertEqual(cases[45]['scope'], 'capability-tag-edges-pending')
+        self.assertEqual(cases[45]['expected']['checked']['phase'], 0)
+        self.assertEqual(cases[45]['scope'], 'implemented-seed-conservative-E3002')
+        self.assertEqual(cases[45]['seed_exit'], 1)
         self.assertNotIn('error', cases[45]['expected']['state'])
 
     def test_wide_composition_keeps_original_budget_and_high_member(self):

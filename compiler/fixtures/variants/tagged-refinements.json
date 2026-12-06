@@ -2001,7 +2001,7 @@
     },
     {
       "id": "C2345",
-      "name": "capability-ledger-still-needs-tag-edges",
+      "name": "capability-ledger-uses-current-tag-edges",
       "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn read(){let v=V{tag:1,payload:U{ticket:issue()}};if v.tag==1{clear(v.payload.ticket);}return;}fn main(){}",
       "bits": 64,
       "queries": [
@@ -2016,7 +2016,7 @@
         }
       ],
       "seed_exit": 1,
-      "scope": "capability-tag-edges-pending",
+      "scope": "implemented-seed-conservative-E3002",
       "host": true,
       "expected": {
         "state": {
@@ -2032,9 +2032,9 @@
           ]
         },
         "checked": {
-          "phase": 9,
-          "code": 2,
-          "at": 338
+          "phase": 0,
+          "code": 0,
+          "at": 0
         }
       }
     },
