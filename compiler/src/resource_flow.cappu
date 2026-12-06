@@ -749,5 +749,7 @@ pub fn member_possible(p:&Checked,b:usize,union_id:usize,member:usize) -> bool{r
 pub fn conditional_output(p:&Checked,i:usize) -> bool{return moves::conditional_output(&p.moved,i);}
 pub fn route_count(p:&Checked) -> usize{return moves::route_count(&p.moved);}
 pub fn route_info(p:&Checked,i:usize) -> input::Route{return moves::route_info(&p.moved,i);}
+pub fn leaf_routes(p:&Checked,i:usize) -> Option<parser::Range>{return moves::leaf_routes(&p.moved,i);}
+pub fn leaf_route_id(p:&Checked,i:usize) -> Option<usize>{return moves::leaf_route_id(&p.moved,i);}
 pub fn conditional_input(p:&Checked,i:usize) -> bool{return moves::conditional_input(&p.moved,i);}
 pub fn exclusive_inputs(p:&Checked,a:usize,b:usize) -> bool{return moves::exclusive_inputs(&p.moved,a,b);}

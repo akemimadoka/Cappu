@@ -71,6 +71,9 @@ def accept(recorder, compiler, cc, result):
         for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
             raw=recorder.run(command,expected=1);flow.require('error['+code+']' in raw and not target.exists() and not target.with_suffix('.c').exists(),'route records forged checked owner')
         result['owner_controls'].append(name)
+    from compiler import verify_leaf_routes
+    result['leaf_routes'] = {}
+    verify_leaf_routes.accept(recorder,compiler,cc,result['leaf_routes'])
     result['finite_original_output_routes_verified'] = True
 
 
