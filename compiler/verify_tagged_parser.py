@@ -32,7 +32,10 @@ def fixtures():
 
 def read_tree(raw,source):
     require=aggregate.require
-    aggregate.row(raw,17);require(type(raw[0])is int and raw[0]==5,'wrong finite tag AST version')
+    require(type(raw) is list and raw and type(raw[0]) is int, 'wrong finite tag AST version')
+    matched = raw[0] == 6
+    aggregate.row(raw,21 if matched else 17);require(raw[0] in (5,6),'wrong finite tag AST version')
+    match_syntax = raw[17:21] if matched else None
     def token(value,word=None):
         k,a,b=aggregate.row(value,3)
         require(all(type(x)is int for x in value)and k==1 and 0<=a<b<=len(source),'invalid tagged token')
@@ -45,10 +48,10 @@ def read_tree(raw,source):
         i,keyword,root=aggregate.row(row,3);owner(i);token(keyword,'invariant');roots.append(root)
         invariants.append(dict(aggregate=i,byte_offset=keyword[1]))
     if any(raw[i]for i in (5,6,7)):
-        resources=resource.read_tree([3,*raw[1:9]],source,expression_roots=roots);base=resources.pop('base')
+        resources=resource.read_tree([3,*raw[1:9]],source,expression_roots=roots,match_syntax=match_syntax);base=resources.pop('base')
     else:
         require(raw[8]==[],'orphan capabilities')
-        base=aggregate.read_tree([2,*raw[1:5]],source,expression_roots=roots)
+        base=aggregate.read_tree([2,*raw[1:5]],source,expression_roots=roots,match_syntax=match_syntax)
         resources=dict(concepts=[],externals=[],type_uses=[])
     predicates=base.pop('extra_expressions')
     nodes={row[0]:row[1:]for row in raw[1][4]}

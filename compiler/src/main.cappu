@@ -328,6 +328,21 @@ fn tagged_syntax(w:&mut Writer,ast:&parser::Ast){
     }put(w,93);
 }
 
+fn match_syntax(w:&mut Writer,ast:&parser::Ast){
+    put(w,91);let mut i=0usize;
+    while i<parser::match_count(ast) && !w.failed{let x=parser::match_info(ast,i);comma(w,i);put(w,91);number(w,x.expression);
+        put(w,44);token(w,x.keyword);put(w,44);optional_token(w,x.borrow);put(w,44);optional_token(w,x.mutable);
+        item(w,x.value);put(w,44);range(w,x.arms);put(w,93);i=i+1;
+    }put(w,93);put(w,44);put(w,91);i=0;
+    while i<parser::match_arm_count(ast) && !w.failed{let x=parser::match_arm(ast,i);comma(w,i);put(w,91);token(w,x.pattern);
+        put(w,44);optional_token(w,x.qualifier);put(w,44);optional_token(w,x.binding);item(w,x.body);put(w,44);token(w,x.arrow);put(w,93);i=i+1;
+    }put(w,93);put(w,44);put(w,91);i=0;
+    while i<parser::match_link_count(ast) && !w.failed{comma(w,i);number(w,parser::match_link(ast,i));i=i+1;}put(w,93);
+    put(w,44);put(w,91);i=0;while i<parser::block_result_count(ast) && !w.failed{let x=parser::block_result(ast,i);
+        comma(w,i);put(w,91);number(w,x.block);item(w,x.value);put(w,93);i=i+1;
+    }put(w,93);
+}
+
 fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let mut tree = ast;
     let mut writer = Writer { bytes: vec_new::<u8>(), failed: false };
@@ -336,13 +351,16 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     // version 4 further appends public summary, clause, path, step and cap arenas.
     // Version 5 always includes the five ownership arenas and appends finite
     // invariant roots, public tables and entries. Old formats stay unchanged.
+    // Version 6 adds match expressions/arms/arm IDs and arm-block results.
     let extended = parser::extended(&tree);
     let resources = parser::resources(&tree);
     let mut tagged=false;match parser::tagged_start(&tree){Some(_)=>{tagged=true;},None=>{},}
+    let matched=parser::match_count(&tree)!=0;
     if extended {
         let mut version = 2usize; if resources { version = 3; }
         if parser::ownership_count(&tree) != 0 { version = 4; }
         if tagged{version=5;}
+        if matched{version=6;}
         put(&mut writer, 91); number(&mut writer, version); put(&mut writer, 44);
     }
     put(&mut writer, 91);
@@ -367,8 +385,9 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
             put(&mut writer, 44); externals(&mut writer, &tree);
             put(&mut writer, 44); type_uses(&mut writer, &tree);
             put(&mut writer, 44); capabilities(&mut writer, &tree);
-            if parser::ownership_count(&tree) != 0 || tagged { put(&mut writer, 44); ownership(&mut writer, &tree); }
-            if tagged{put(&mut writer,44);tagged_syntax(&mut writer,&tree);}
+            if parser::ownership_count(&tree) != 0 || tagged || matched { put(&mut writer, 44); ownership(&mut writer, &tree); }
+            if tagged || matched{put(&mut writer,44);tagged_syntax(&mut writer,&tree);}
+            if matched{put(&mut writer,44);match_syntax(&mut writer,&tree);}
         }
         put(&mut writer, 93);
     }
