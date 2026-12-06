@@ -208,6 +208,9 @@ def accept(recorder, compiler, cc, result):
             require(not target.exists() and not target.with_suffix('.c').exists(), 'body type owner emitted unchecked output')
         result['owner_controls'].append(name)
     result.update(status='passed', ordinary_body_types_verified=True)
+    from compiler import verify_named_match_types
+    result['named_match_types'] = {}
+    verify_named_match_types.accept(recorder, compiler, cc, result['named_match_types'])
 
 
 def main(argv=None):

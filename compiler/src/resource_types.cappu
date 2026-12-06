@@ -26,7 +26,8 @@ struct Failure { phase: u8, code: u8, at: usize }
 class Runtime {
     syntax_expressions: usize, expressions: Vec<parser::Expression>, sources: Vec<usize>,
     blocks: Vec<parser::Range>, statements: Vec<parser::Statement>,
-    links: Vec<usize>, initializers: Vec<parser::Initializer>
+    links: Vec<usize>, initializers: Vec<parser::Initializer>,
+    matches: Vec<parser::MatchExpression>
 }
 class Data {
     expressions: Vec<parser::Expression>, uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
@@ -422,7 +423,7 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
     while i < count {
         if !vec_get_copy(&predicates, i) {
             let mut e = tag_node(b, i);
-            if e.kind == 3 || e.kind == 4 || e.kind == 6 || e.kind == 7 {
+            if e.kind == 3 || e.kind == 4 || e.kind == 6 || e.kind == 7 || e.kind == 9 {
                 match runtime_id(b, &mapping, e.left, e.origin.start) { Some(id) => { e.left = id; }, None => { return false; }, }
             }
             if e.kind == 3 {
@@ -456,17 +457,52 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
         match runtime_id(b, &mapping, entry.value, entry.name.start) { Some(id) => { entry.value = id; }, None => { return false; }, }
         if !push(&mut b.data.runtime.initializers, entry) { return fail(b, 2, 7, entry.name.start); } i = i + 1;
     }
+    i = 0;
+    while i < parser::match_count(ast) {
+        let mut m = parser::match_info(ast, i);
+        match runtime_id(b, &mapping, m.expression, m.keyword.start) { Some(id) => { m.expression = id; }, None => { return false; }, }
+        match runtime_id(b, &mapping, m.value, m.keyword.start) { Some(id) => { m.value = id; }, None => { return false; }, }
+        if !push(&mut b.data.runtime.matches, m) { return fail(b, 2, 7, m.keyword.start); }
+        i = i + 1;
+    }
     b.data.expressions = vec_new::<parser::Expression>(); return true;
+}
+
+// The existing block-arm subset can now enter ordinary name/type checking.
+// Produced values and borrowed operands need the separately reviewed result /
+// ownership rules. Keep their expression syntax, and close them explicitly.
+fn match_boundary(ast: &parser::Ast) -> Option<usize> {
+    if parser::match_count(ast) == 0 { return None; }
+    let mut roots = vec_new::<bool>(); let mut i = 0usize;
+    while i < parser::expression_count(ast) {
+        if !push(&mut roots, false) { return Some(parser::match_info(ast, 0).keyword.start); } i = i + 1;
+    }
+    i = 0;
+    while i < parser::statement_count(ast) {
+        let s = parser::statement(ast, i);
+        if s.kind == 2 { match s.item {
+            Some(id) => { vec_set_copy(&mut roots, id, true); }, None => {},
+        } }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::match_count(ast) {
+        let m = parser::match_info(ast, i);
+        if !vec_get_copy(&roots, m.expression) { return Some(m.keyword.start); }
+        match m.borrow { Some(_) => { return Some(m.keyword.start); }, None => {}, }
+        i = i + 1;
+    }
+    if parser::block_result_count(ast) != 0 { return Some(parser::match_info(ast, 0).keyword.start); }
+    return None;
 }
 
 fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
-            // Syntax alone does not prove a public member, exhaustiveness or
-            // the transfer/cleanup at arm entry. No checked owner yet.
-            if parser::match_count(&ast)!=0{return result::err::<Signatures,Diagnostic>(Diagnostic{
-                phase:2,code:10,position:text::position(&source,parser::match_info(&ast,0).keyword.start)});}
+            match match_boundary(&ast) {
+                Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+            }
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
             if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
@@ -477,7 +513,8 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
                 parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>(),
                 tagged:vec_new::<Tagged>(),tag_cases:vec_new::<TagCase>(), runtime: Runtime {
                     syntax_expressions: 0, expressions: vec_new::<parser::Expression>(), sources: vec_new::<usize>(),
-                    blocks: vec_new::<parser::Range>(), statements: vec_new::<parser::Statement>(), links: vec_new::<usize>(), initializers: vec_new::<parser::Initializer>() } },
+                    blocks: vec_new::<parser::Range>(), statements: vec_new::<parser::Statement>(), links: vec_new::<usize>(), initializers: vec_new::<parser::Initializer>(),
+                    matches: vec_new::<parser::MatchExpression>() } },
                 error: Failure { phase: 0, code: 0, at: 0 } };
             if !build(&mut b, &source, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
@@ -542,6 +579,11 @@ pub fn expression_at(p: &Signatures, i: usize) -> parser::Expression {
 }
 pub fn reserved_identifier(p: &Signatures, t: lex::Token) -> bool { return types::reserved_identifier(&p.source, t); }
 pub fn block_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.blocks); }
+pub fn match_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.matches); }
+pub fn match_info(p: &Signatures, i: usize) -> parser::MatchExpression { return vec_get_copy(&p.data.runtime.matches, i); }
+pub fn match_arm_count(p: &Signatures) -> usize { return parser::match_arm_count(&p.ast); }
+pub fn match_arm(p: &Signatures, i: usize) -> parser::MatchArm { return parser::match_arm(&p.ast, i); }
+pub fn match_link(p: &Signatures, i: usize) -> usize { return parser::match_link(&p.ast, i); }
 pub fn ownership_count(p: &Signatures) -> usize { return parser::ownership_count(&p.ast); }
 pub fn ownership(p: &Signatures, i: usize) -> parser::Ownership { return parser::ownership_info(&p.ast, i); }
 pub fn ownership_clause(p: &Signatures, i: usize) -> parser::OwnershipClause { return parser::ownership_clause(&p.ast, i); }

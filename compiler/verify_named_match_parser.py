@@ -112,6 +112,8 @@ def accept(recorder,compiler,cc,result):
     for case in (c for c in rows if 'guard_at' in c):
         expected=dict(ordinary=dict(phase=1,code=10,at=case.get('ordinary_guard_at',case['guard_at'])),
                       signature=dict(phase=2,code=10,at=case['guard_at']),checked=dict(phase=2,code=10,at=case['guard_at']))
+        if 'semantic_guard' in case:
+            expected['signature']=case['semantic_guard'];expected['checked']=case['semantic_guard']
         source=root/case['id']/'source.cappu'
         for mode,cmd in [('vm',[compiler,'run',manifest]),('native',[guarded])]:
             raw=recorder.run([*cmd,'--input',source,'--fuel',str(case.get('fuel',50000000))],cwd=isolated,

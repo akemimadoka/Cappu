@@ -8,12 +8,13 @@ import std::result as result;
 // Declaration indices below belong to the signature owner, not layout IDs.
 pub struct Constructor { expression: usize, declaration: usize, initializers: parser::Range }
 pub struct Initializer { syntax: usize, field: usize, value: usize }
-struct Local { name: lex::Token, statement: usize, mutable: bool }
+pub struct Payload { arm: usize, function: usize, name: lex::Token }
+struct Local { name: lex::Token, kind: u8, index: usize, mutable: bool }
 struct Failure { code: u8, byte_offset: usize }
 class Data {
     expressions: Vec<parser::Expression>, signatures: Vec<resource::Function>, parameters: Vec<resource::Parameter>,
     bindings: Vec<common::Binding>, targets: Vec<common::Target>, order: Vec<usize>,
-    constructors: Vec<Constructor>, initializers: Vec<Initializer>
+    constructors: Vec<Constructor>, initializers: Vec<Initializer>, payloads: Vec<Payload>
 }
 struct Edge { caller: usize, callee: usize }
 struct Task { kind: u8, index: usize }
@@ -61,7 +62,7 @@ fn lookup(b: &Binder, source: &resource::Signatures, function: usize, expression
         depth = depth - 1;
         let local = vec_get_copy(&b.locals, depth);
         if equal(source, local.name, token) {
-            return Some(common::Binding { expression: expression, function: function, token: token, kind: 4, index: local.statement });
+            return Some(common::Binding { expression: expression, function: function, token: token, kind: local.kind, index: local.index });
         }
     }
     let current = vec_get_copy(&b.program.signatures, function);
@@ -140,6 +141,13 @@ fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, in
         return bind_constructor(b, source, index, entry);
     } else if entry.kind == 6 || entry.kind == 7 {
         return task(b, 3, entry.left);
+    } else if entry.kind == 9 {
+        let matched = resource::match_info(source, entry.right); let mut remaining = matched.arms.count;
+        while remaining != 0 {
+            remaining = remaining - 1;
+            if !task(&mut *b, 8, resource::match_link(source, matched.arms.start + remaining)) { return false; }
+        }
+        return task(b, 3, entry.left);
     } else if entry.kind != 1 && entry.kind != 8 {
         return fail(b, 12, entry.origin.start);
     }
@@ -175,7 +183,7 @@ fn declare_local(b: &mut Binder, source: &resource::Signatures, index: usize) ->
         Some(name) => {
             if !discard_name(source, name) && reserved(source, name) { return fail(b, 8, name.start); }
             if discard_name(source, name) { return true; }
-            if !push(&mut b.locals, Local { name: name, statement: index, mutable: entry.kind == 5 }) {
+            if !push(&mut b.locals, Local { name: name, kind: 4, index: index, mutable: entry.kind == 5 }) {
                 return fail(b, 7, name.start);
             }
             return true;
@@ -194,7 +202,7 @@ fn assignment_target(b: &mut Binder, source: &resource::Signatures, function: us
                 let local = vec_get_copy(&b.locals, depth);
                 if equal(source, local.name, name) {
                     if !local.mutable { return fail(b, 9, name.start); }
-                    if !push(&mut b.program.targets, common::Target { statement: index, kind: 4, index: local.statement }) {
+                    if !push(&mut b.program.targets, common::Target { statement: index, kind: local.kind, index: local.index }) {
                         return fail(b, 7, name.start);
                     }
                     return true;
@@ -276,6 +284,19 @@ fn body(b: &mut Binder, source: &resource::Signatures, function: usize) -> bool 
                     if !assignment_target(&mut *b, source, function, work.index) { return false; }
                 } else if work.kind == 7 {
                     if !place_target(&mut *b, source, function, work.index) { return false; }
+                } else if work.kind == 8 {
+                    let arm = resource::match_arm(source, work.index); let outer = vec_len(&b.locals);
+                    if !task(&mut *b, 5, outer) || !task(&mut *b, 1, arm.body) { return false; }
+                    match arm.binding {
+                        Some(token) => {
+                            if !discard_name(source, token) {
+                                if reserved(source, token) { return fail(b, 8, token.start); }
+                                let identity = vec_len(&b.program.payloads);
+                                if !push(&mut b.program.payloads, Payload { arm: work.index, function: function, name: token })
+                                    || !push(&mut b.locals, Local { name: token, kind: 5, index: identity, mutable: false }) { return fail(b, 7, token.start); }
+                            }
+                        }, None => {},
+                    }
                 } else {
                     if !expression(&mut *b, source, function, work.index) { return false; }
                 }
@@ -371,7 +392,7 @@ fn order(b: &mut Binder) -> bool {
 }
 
 fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
-    let mut b=Binder{program:Data{expressions:vec_new::<parser::Expression>(),signatures:vec_new::<resource::Function>(),parameters:vec_new::<resource::Parameter>(),bindings:vec_new::<common::Binding>(),targets:vec_new::<common::Target>(),order:vec_new::<usize>(),constructors:vec_new::<Constructor>(),initializers:vec_new::<Initializer>()},edges:vec_new::<Edge>(),work:vec_new::<Task>(),locals:vec_new::<Local>(),error:Failure{code:0,byte_offset:0}};
+    let mut b=Binder{program:Data{expressions:vec_new::<parser::Expression>(),signatures:vec_new::<resource::Function>(),parameters:vec_new::<resource::Parameter>(),bindings:vec_new::<common::Binding>(),targets:vec_new::<common::Target>(),order:vec_new::<usize>(),constructors:vec_new::<Constructor>(),initializers:vec_new::<Initializer>(),payloads:vec_new::<Payload>()},edges:vec_new::<Edge>(),work:vec_new::<Task>(),locals:vec_new::<Local>(),error:Failure{code:0,byte_offset:0}};
     let mut i=0usize;
     while i<resource::function_count(&*source){if !push(&mut b.program.signatures,resource::function(&*source,i)){return result::err::<Data,Failure>(Failure{code:7,byte_offset:0});}i=i+1;}
     i=0;
@@ -397,6 +418,13 @@ pub fn tag_case(p:&Bound,i:usize)->resource::TagCase{return resource::tag_case(&
 pub fn function(p:&Bound,i:usize)->resource::Function{return vec_get_copy(&p.data.signatures,i);}
 pub fn parameter(p:&Bound,i:usize)->resource::Parameter{return vec_get_copy(&p.data.parameters,i);}
 pub fn binding_count(p:&Bound)->usize{return vec_len(&p.data.bindings);}
+pub fn payload_count(p:&Bound)->usize{return vec_len(&p.data.payloads);}
+pub fn payload(p:&Bound,i:usize)->Payload{return vec_get_copy(&p.data.payloads,i);}
+pub fn match_count(p:&Bound)->usize{return resource::match_count(&p.signatures);}
+pub fn match_info(p:&Bound,i:usize)->parser::MatchExpression{return resource::match_info(&p.signatures,i);}
+pub fn match_arm_count(p:&Bound)->usize{return resource::match_arm_count(&p.signatures);}
+pub fn match_arm(p:&Bound,i:usize)->parser::MatchArm{return resource::match_arm(&p.signatures,i);}
+pub fn match_link(p:&Bound,i:usize)->usize{return resource::match_link(&p.signatures,i);}
 pub fn binding(p:&Bound,i:usize)->common::Binding{return vec_get_copy(&p.data.bindings,i);}
 pub fn target_count(p:&Bound)->usize{return vec_len(&p.data.targets);}
 pub fn target(p:&Bound,i:usize)->common::Target{return vec_get_copy(&p.data.targets,i);}
