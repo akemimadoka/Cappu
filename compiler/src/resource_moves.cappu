@@ -407,6 +407,9 @@ pub fn initializer(p:&Moves,i:usize) -> common::Initializer{return input::initia
 pub fn scope(p:&Moves,i:usize) -> storage::Scope{return input::scope(&p.contracts,i);}
 pub fn scope_statements(p:&Moves,i:usize) -> parser::Range{return input::scope_statements(&p.contracts,i);}
 pub fn link(p:&Moves,i:usize) -> usize{return input::link(&p.contracts,i);}
+pub fn link_count(p:&Moves) -> usize{return input::link_count(&p.contracts);}
+pub fn target_count(p:&Moves) -> usize{return input::target_count(&p.contracts);}
+pub fn target(p:&Moves,i:usize) -> common::Target{return input::target(&p.contracts,i);}
 pub fn statement(p:&Moves,i:usize) -> parser::Statement{return input::statement(&p.contracts,i);}
 pub fn member(p:&Moves,i:usize) -> usize{return input::member(&p.contracts,i);}
 pub fn source_byte(p:&Moves,i:usize) -> u8{return input::source_byte(&p.contracts,i);}

@@ -663,6 +663,7 @@ pub fn block(p: &BodyTypes, i: usize) -> parser::Range { return bind::block(&p.m
 pub fn statement_count(p: &BodyTypes) -> usize { return bind::statement_count(&p.model); }
 pub fn statement(p: &BodyTypes, i: usize) -> parser::Statement { return bind::statement(&p.model, i); }
 pub fn link(p: &BodyTypes, i: usize) -> usize { return bind::link(&p.model, i); }
+pub fn link_count(p: &BodyTypes) -> usize { return bind::link_count(&p.model); }
 pub fn target_count(p: &BodyTypes) -> usize { return bind::target_count(&p.model); }
 pub fn target(p: &BodyTypes, i: usize) -> common::Target { return bind::target(&p.model, i); }
 pub fn field_count(p: &BodyTypes) -> usize { return bind::field_count(&p.model); }
