@@ -201,6 +201,9 @@ def accept(recorder,compiler,cc,result):
     from compiler import verify_variant_routes
     result['variant_original_routes'] = {}
     verify_variant_routes.accept(recorder,compiler,cc,result['variant_original_routes'])
+    from compiler import verify_variant_inputs
+    result['variant_conditional_inputs'] = {}
+    verify_variant_inputs.accept(recorder,compiler,cc,result['variant_conditional_inputs'])
     result.update(status='passed',body_ownership_verified=True,capability_flow_verified=True,initialization_and_moves_verified=True,single_file_host_bindings_verified=True)
 
 def main(argv=None):

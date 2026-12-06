@@ -100,3 +100,5 @@ pub fn member_possible(p:&Moves,b:usize,union_id:usize,member:usize) -> bool{ret
 pub fn conditional_output(p:&Moves,i:usize) -> bool{return input::conditional_output(&p.contracts,i);}
 pub fn route_count(p:&Moves) -> usize{return input::route_count(&p.contracts);}
 pub fn route_info(p:&Moves,i:usize) -> input::Route{return input::route_info(&p.contracts,i);}
+pub fn conditional_input(p:&Moves,i:usize) -> bool{return input::conditional_input(&p.contracts,i);}
+pub fn exclusive_inputs(p:&Moves,a:usize,b:usize) -> bool{return input::exclusive_inputs(&p.contracts,a,b);}

@@ -1089,7 +1089,7 @@
     },
     {
       "id": "C2522",
-      "name": "variant-input-stays-an-explicit-next-boundary",
+      "name": "two-tagged-endpoints-stay-an-explicit-boundary",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn wrap(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn main(){}",
       "bits": 64,
       "grants": [
@@ -1115,7 +1115,7 @@
         "error": {
           "phase": 7,
           "code": 10,
-          "byte_offset": 331
+          "byte_offset": 357
         }
       },
       "seed_exit": 2,
