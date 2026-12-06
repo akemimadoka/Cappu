@@ -1037,6 +1037,186 @@
         "interface_sha256": "fd8b63b7e62ed7e5540df9a3b6366bfddff906b782047793154e062fa9591d55",
         "source_sha256": "bae565dd7f66c77928ed0d82e306fbd92bc7ee49d0bc7afc978974385123cd73"
       }
+    },
+    {
+      "id": "C1335",
+      "name": "emit-reject-chained-equality-no-parens",
+      "mode": "emit",
+      "stage0_exit": 1,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> bool { return true == false == true; }\n",
+      "expected": {
+        "status": "error",
+        "category": "malformed_format",
+        "code": "E0001"
+      }
+    },
+    {
+      "id": "C1336",
+      "name": "emit-parenthesized-equality-chain-accepted",
+      "mode": "emit",
+      "stage0_exit": 0,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> bool { return (true == false) == true; }\n",
+      "expected": {
+        "status": "ok",
+        "exports": 1,
+        "deps": 0,
+        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"f\",\"ownership\":[],\"params\":[],\"reads\":[],\"ret\":\"bool\",\"visibility\":\"pub\",\"writes\":[]}\n",
+        "interface_sha256": "9bbaf8ad40101bfc4cd21998ffc60f766fcb324ea908d55fc1497149893101a3",
+        "source_sha256": "85a386d3e006db67a9469e2aa47597ad92dfb5ae583bf5488a1f6714dae17d88"
+      }
+    },
+    {
+      "id": "C1337",
+      "name": "emit-unsigned-neg-zero-accepted",
+      "mode": "emit",
+      "stage0_exit": 0,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> u8 { return -0; }\n",
+      "expected": {
+        "status": "ok",
+        "exports": 1,
+        "deps": 0,
+        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"f\",\"ownership\":[],\"params\":[],\"reads\":[],\"ret\":\"u8\",\"visibility\":\"pub\",\"writes\":[]}\n",
+        "interface_sha256": "52f5aabc3242dd8380e79239ac9c2a13a5594e907b3be5e173dc4c3d326b170c",
+        "source_sha256": "35faac754a6717b09ffef6f5e1785b3570bbc66738a7f907ccbde1c0108674f2"
+      }
+    },
+    {
+      "id": "C1338",
+      "name": "emit-unsigned-neg-nonzero-rejected",
+      "mode": "emit",
+      "stage0_exit": 1,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> u8 { return -1; }\n",
+      "expected": {
+        "status": "error",
+        "category": "semantic_mismatch",
+        "code": "E1012"
+      }
+    },
+    {
+      "id": "C1339",
+      "name": "emit-discard-void-call-accepted",
+      "mode": "emit",
+      "stage0_exit": 0,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "fn unit() {}\npub fn f() { let _ = unit(); }\n",
+      "expected": {
+        "status": "ok",
+        "exports": 1,
+        "deps": 0,
+        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"f\",\"ownership\":[],\"params\":[],\"reads\":[],\"ret\":\"void\",\"visibility\":\"pub\",\"writes\":[]}\n",
+        "interface_sha256": "1d6cd3d8a35c580ef916f4362d26098e09258e04e037f3e7f4d774fbef10ea32",
+        "source_sha256": "fc5e70e0689272eedd8c3ddf975afe112f776fc7c54e4fb4a74b001552e1fac7"
+      }
+    },
+    {
+      "id": "C1340",
+      "name": "emit-while-true-diverges-accepted",
+      "mode": "emit",
+      "stage0_exit": 0,
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> i32 { while true {} }\n",
+      "expected": {
+        "status": "ok",
+        "exports": 1,
+        "deps": 0,
+        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"f\",\"ownership\":[],\"params\":[],\"reads\":[],\"ret\":\"i32\",\"visibility\":\"pub\",\"writes\":[]}\n",
+        "interface_sha256": "fd8b63b7e62ed7e5540df9a3b6366bfddff906b782047793154e062fa9591d55",
+        "source_sha256": "cdbc7524c6916590fd135fa617177514f7a17e25f6620c4b15cc4e1cc89b7905"
+      }
     }
   ]
 }

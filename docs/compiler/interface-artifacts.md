@@ -21,9 +21,9 @@
 
 ## 黄金正反例夹具（C1300–C1349）
 
-夹具清单为 `compiler/fixtures/interfaces/cases.json`（登记区间 **`C1300–C1349`**，当前包含 35 项正反例 `C1300–C1334`），专项验证脚本为 `compiler/verify_interface.py`，无工具单测为 `compiler/tests/test_interface.py`：
+夹具清单为 `compiler/fixtures/interfaces/cases.json`（登记区间 **`C1300–C1349`**，当前包含 41 项正反例 `C1300–C1340`），专项验证脚本为 `compiler/verify_interface.py`，无工具单测为 `compiler/tests/test_interface.py`：
 
-- **正例、Stage 0 对照与往返复核（`C1300–C1303`、`C1333–C1334`）**：多函数标量导出（保持参数声明序、按函数名排序）、无序依赖输入自动规范排序、**私有函数体修改与新增私有辅助函数后 `.cappui` 逐字节及 `interface_sha256` 完全不变而 `source_sha256` 变化，且旧 `.cappui.check` 对新源码摘要在 `MODE CHECK` 下必须被拒（`E1013`）**（`C1302` 对照 `C1300`）、零公开导出头记录、无后缀整数表达式外层 `u8` 上下文合流（`C1333`）与已知真条件 `if true { return 1; }` 正常后继传播（`C1334`）；每项 `MODE EMIT` 源码均另由 Stage 0 `cappu check` 独立裁决对照，并经独立 Python 参考校验器核对规范字节与 `hashlib.sha256`，再把 F0 产出的 `.cappui` + `.cappui.check` 回灌 `MODE CHECK` 在解释器与隔离 `PATH=""` 本机二进制往返复核。
+- **正例、Stage 0 对照与往返复核（`C1300–C1303`、`C1333–C1334`、`C1336–C1337`、`C1339–C1340`）**：多函数标量导出（保持参数声明序、按函数名排序）、无序依赖输入自动规范排序、**私有函数体修改与新增私有辅助函数后 `.cappui` 逐字节及 `interface_sha256` 完全不变而 `source_sha256` 变化，且旧 `.cappui.check` 对新源码摘要在 `MODE CHECK` 下必须被拒（`E1013`）**（`C1302` 对照 `C1300`）、零公开导出头记录、无后缀整数表达式外层 `u8` 上下文合流（`C1333`）、已知真条件 `if true { return 1; }` 正常后继传播（`C1334`）、显式加括号的相等比较 `(true == false) == true`（`C1336`）、无符号负零 `-0`（`C1337`）、丢弃 `void` 调用 `let _ = unit();`（`C1339`）与 `while true {}` 永不正常落出（`C1340`）；另有未加括号比较链拒绝（`C1335`）与无符号非零负数拒绝（`C1338`）对照。每项 `MODE EMIT` 源码均另由 Stage 0 `cappu check` 独立裁决对照，并经独立 Python 参考校验器核对规范字节与 `hashlib.sha256`，再把 F0 产出的 `.cappui` + `.cappui.check` 回灌 `MODE CHECK` 在解释器与隔离 `PATH=""` 本机二进制往返复核。
 - **四类负例矩阵（`C1304–C1332`）**：覆盖重复键、键乱序、布尔冒充整数、`-0`、前导零与浮点、多余未知字段、缺尾 LF、导出未排序、`$p0` 泄露、未知版本 `format=2`、未知特性 `generics-v1`、未知记录 `template`、非标量类型 `Option<i32>`、`pub class` 源码提取拒绝、目标 `ptr_bits` 不符、包/模块身份伪造、重导出依赖哈希失配、缺 `.cappui.check`、篡改 `.cappui` 哈希失配、`graph_digest` 变化、裸工具标签 `"f0"`，以及**公开函数体返回类型错（`C1325`）、私有函数体未绑定名字（`C1326`）、重复参数名（`C1327`）、伪造/过期 `source_sha256`（`C1328`）、局部词法遮蔽不可调用（`C1329`）、`_` 丢弃不可读取（`C1330`）及保留关键字作函数名/局部名（`C1331–C1332`）**。
 - **损坏与字节边界控制**：损坏包头（`CAPPU-INTERFACE-BUNDLE 99`）、UTF-8 BOM 与 CRLF 均由隔离本机二进制拒绝（`E0001` / `malformed_format`）。
 

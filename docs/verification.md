@@ -34,7 +34,7 @@ python verify.py --profile full  # 等价写法
 | `f0-origins` | [表达式来源](compiler/f0-codegen.md) | 全部来源字节、原始执行结果及 Trap 位置；实际 Cappu 查询与用户程序分别进行解释器 / 独立本机对照 |
 | `f0-c11` | [Cappu 标量 C11 后端](compiler/f0-codegen.md) | VM / 本机 Cappu 生成器输出相同 C，实际编译并独立运行用户程序，对照固定 N01–N03 及种子解释器；前端失败不写文件，I/O、燃料和字节缓冲失败另核对 |
 | `f0-module-graph` | [F0 模块依赖图（A5.1）](compiler/module-graph.md) | 27 项多模块 / 多包夹具（C1000–C1026）三方对照 Stage 0 `cappu check`、F0 解释器与隔离本机二进制；核对硬链接、越界、Unicode 空白、环检测、规范包身份及加载顺序置换不变性。 |
-| `f0-interface` | [F0 接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | 35 项正反例夹具（C1300–C1334）校验纯 Cappu FIPS 180-4 SHA-256、全函数体静态检查、J1 v1 规范 JSON Lines `.cappui` 与含 `source_sha256` 绑定的 `.cappui.check` 来源核对；在 Stage 0、独立参考校验器、F0 解释器与隔离本机二进制间逐字节对照，覆盖四类错误与往返不变性。 |
+| `f0-interface` | [F0 接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | 41 项正反例夹具（C1300–C1340）校验纯 Cappu FIPS 180-4 SHA-256、全函数体静态检查、J1 v1 规范 JSON Lines `.cappui` 与含 `source_sha256` 绑定的 `.cappui.check` 来源核对；在 Stage 0、独立参考校验器、F0 解释器与隔离本机二进制间逐字节对照，覆盖四类错误与往返不变性。 |
 | `coq-projection` | [Coq 源码投影对照](bootstrap/coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap/call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
 | `coq-aggregate` | [聚合调用签名](formal/aggregate-signatures.md) | 独立固定的前端 / 范围 / 签名结构与布尔预期；实际生成 Coq 的有效 / 拒绝命题及 coqchk 闭合审计；不构成函数体模拟 |
 | `coq-core` | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |
