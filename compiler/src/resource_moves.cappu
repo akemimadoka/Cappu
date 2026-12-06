@@ -18,7 +18,7 @@ pub struct Cell {
 // path; 1 = conditional or partial. Only 2 permits a by-value read.
 pub struct Boundary { reachable: bool, states: parser::Range }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-class Data { cells: Vec<Cell>, places: Vec<usize>, boundaries: Vec<Boundary>, states: Vec<u8> }
+class Data { cells: Vec<Cell>, places: Vec<usize>, functions: Vec<parser::Range>, boundaries: Vec<Boundary>, states: Vec<u8> }
 // Initialization/moves only. Capability conservation and origin contracts must
 // still be checked before an executable owner can be produced.
 pub class Moves { priv contracts: input::Contracts, priv data: Data }
@@ -26,7 +26,7 @@ struct Failure { code: u8, at: usize }
 struct Work { kind: u8, index: usize, mode: u8, mark: usize, aux: usize }
 class Context {
     data: Data, live: Vec<u8>, saved: Vec<u8>, work: Vec<Work>, truths: Vec<u8>,
-    targets: Vec<usize>, anchors: Vec<usize>, falls: bool, error: Failure
+    targets: Vec<usize>, anchors: Vec<usize>, active: parser::Range, falls: bool, error: Failure
 }
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
@@ -50,6 +50,65 @@ fn split(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
         i=i+1;
     }
     vec_set_copy(&mut c.data.cells,index,cell);return true;
+}
+// Stable counting partition: parameter, local and temporary arenas have
+// different orders. Group their Cells by function without changing storage
+// identity or the declaration order of any direct sibling block.
+fn partition(c:&mut Context,p:&input::Contracts) -> bool {
+    let count=vec_len(&c.data.cells);if count>1048576{return fail(c,10,0);}
+    let mut parameters=vec_new::<usize>();let mut owners=vec_new::<usize>();
+    let mut mapping=vec_new::<usize>();let mut cursors=vec_new::<usize>();let mut ordered=vec_new::<Cell>();
+    let mut i=0usize;
+    while i<input::parameter_count(p){if !push(&mut parameters,0){return fail(c,7,0);}i=i+1;}
+    i=0;
+    while i<input::function_count(p){
+        if !push(&mut c.data.functions,blank()){return fail(c,7,0);}
+        let params=input::signature(p,i).parameters;let mut j=0usize;
+        while j<params.count{vec_set_copy(&mut parameters,params.start+j,i);j=j+1;}i=i+1;
+    }
+    i=0;
+    while i<count{
+        let cell=vec_get_copy(&c.data.cells,i);let place=input::place(p,cell.place);let mut f=input::function_count(p);
+        if place.kind==1{f=vec_get_copy(&parameters,place.root);}
+        else if place.kind==2{f=input::local(p,place.root).function;}
+        else if place.kind==3{f=input::value(p,place.root).function;}
+        if f>=input::function_count(p){return fail(c,9,0);}
+        let range=vec_get_copy(&c.data.functions,f);
+        vec_set_copy(&mut c.data.functions,f,parser::Range{start:0,count:range.count+1});
+        if !push(&mut owners,f){return fail(c,7,0);}i=i+1;
+    }
+    let mut start=0usize;i=0;
+    while i<input::function_count(p){
+        let range=vec_get_copy(&c.data.functions,i);
+        vec_set_copy(&mut c.data.functions,i,parser::Range{start:start,count:range.count});
+        if !push(&mut cursors,start){return fail(c,7,0);}start=start+range.count;i=i+1;
+    }
+    i=0;
+    while i<count{
+        let f=vec_get_copy(&owners,i);let next=vec_get_copy(&cursors,f);
+        if !push(&mut mapping,next)||!push(&mut ordered,vec_get_copy(&c.data.cells,i)){return fail(c,7,0);}
+        vec_set_copy(&mut cursors,f,next+1);i=i+1;
+    }
+    i=0;
+    while i<count{
+        let mut cell=vec_get_copy(&c.data.cells,i);let f=vec_get_copy(&owners,i);
+        match cell.parent{Some(parent)=>{
+            if vec_get_copy(&owners,parent)!=f{return fail(c,9,0);}cell.parent=Some(vec_get_copy(&mapping,parent));
+        },None=>{},}
+        if cell.children.count!=0{
+            let first=vec_get_copy(&mapping,cell.children.start);let mut j=0usize;
+            while j<cell.children.count{
+                let child=cell.children.start+j;
+                if vec_get_copy(&owners,child)!=f||vec_get_copy(&mapping,child)!=first+j{return fail(c,9,0);}j=j+1;
+            }
+            cell.children=parser::Range{start:first,count:cell.children.count};
+        }
+        vec_set_copy(&mut ordered,vec_get_copy(&mapping,i),cell);i=i+1;
+    }
+    i=0;while i<vec_len(&c.data.places){
+        let old=vec_get_copy(&c.data.places,i);vec_set_copy(&mut c.data.places,i,vec_get_copy(&mapping,old));i=i+1;
+    }
+    c.data.cells=ordered;return true;
 }
 fn prepare(c:&mut Context,p:&input::Contracts) -> bool {
     let mut i=0usize;
@@ -78,16 +137,23 @@ fn prepare(c:&mut Context,p:&input::Contracts) -> bool {
         }
         if !push(&mut c.data.places,index) {return fail(c,7,0);}i=i+1;
     }
+    if !partition(c,p){return false;}
     let width=vec_len(&c.data.cells);
     // Explicit witness size bound; never truncate a state table silently.
     if width>1048576 {return fail(c,10,0);}
-    if input::boundary_count(p)!=0 && width>1048576/input::boundary_count(p) {return fail(c,10,0);}
+    let mut required=0usize;i=0;
+    while i<input::boundary_count(p){
+        let owner=input::boundary(p,i).function;let count=vec_get_copy(&c.data.functions,owner).count;
+        if count>1048576-required{return fail(c,10,0);}required=required+count;i=i+1;
+    }
     i=0;
     while i<width {if !push(&mut c.live,0){return fail(c,7,0);}i=i+1;}
     i=0;
     while i<input::boundary_count(p) {
-        if !push(&mut c.data.boundaries,Boundary{reachable:false,states:parser::Range{start:i*width,count:width}}){return fail(c,7,0);}
-        let mut j=0usize;while j<width {if !push(&mut c.data.states,0){return fail(c,7,0);}j=j+1;}i=i+1;
+        let owner=input::boundary(p,i).function;let cells=vec_get_copy(&c.data.functions,owner);
+        let start=vec_len(&c.data.states);
+        if !push(&mut c.data.boundaries,Boundary{reachable:false,states:parser::Range{start:start,count:cells.count}}){return fail(c,7,0);}
+        let mut j=0usize;while j<cells.count {if !push(&mut c.data.states,0){return fail(c,7,0);}j=j+1;}i=i+1;
     }
     i=0;
     while i<input::statement_count(p) {
@@ -129,7 +195,7 @@ fn inside(c:&Context,index:usize,ancestor:usize) -> bool {
 }
 fn set(c:&mut Context,index:usize,status:u8) {
     let mut i=index;
-    while i<vec_len(&c.live) {if inside(&*c,i,index){vec_set_copy(&mut c.live,i,status);}i=i+1;}
+    while i<c.active.start+c.active.count {if inside(&*c,i,index){vec_set_copy(&mut c.live,i,status);}i=i+1;}
     let mut parent=vec_get_copy(&c.data.cells,index).parent;
     while true {
         match parent {
@@ -152,27 +218,27 @@ fn emit(c:&mut Context,p:&input::Contracts,kind:u8,index:usize) -> bool {
     let anchor=vec_get_copy(&c.anchors,key);if anchor==0 {return fail(c,9,0);}
     let mut b=vec_get_copy(&c.data.boundaries,anchor-1);let mut i=0usize;
     while i<b.states.count {
-        let mut value=vec_get_copy(&c.live,i);
+        let mut value=vec_get_copy(&c.live,c.active.start+i);
         if b.reachable {value=join(value,vec_get_copy(&c.data.states,b.states.start+i));}
         vec_set_copy(&mut c.data.states,b.states.start+i,value);i=i+1;
     }
     b.reachable=true;vec_set_copy(&mut c.data.boundaries,anchor-1,b);return true;
 }
 fn save(c:&mut Context) -> bool {
-    let mut i=0usize;while i<vec_len(&c.live){if !push(&mut c.saved,vec_get_copy(&c.live,i)){return fail(c,7,0);}i=i+1;}return true;
+    let mut i=0usize;while i<c.active.count{if !push(&mut c.saved,vec_get_copy(&c.live,c.active.start+i)){return fail(c,7,0);}i=i+1;}return true;
 }
 fn restore(c:&mut Context,mark:usize) {
-    let mut i=0usize;while i<vec_len(&c.live){vec_set_copy(&mut c.live,i,vec_get_copy(&c.saved,mark+i));i=i+1;}
+    let mut i=0usize;while i<c.active.count{vec_set_copy(&mut c.live,c.active.start+i,vec_get_copy(&c.saved,mark+i));i=i+1;}
 }
 fn trim(c:&mut Context,mark:usize){while vec_len(&c.saved)>mark{let _=vec_pop(&mut c.saved);}}
 fn merge(c:&mut Context,mark:usize) -> bool {
     let mut changed=false;let mut i=0usize;
-    while i<vec_len(&c.live){let old=vec_get_copy(&c.saved,mark+i);let next=join(old,vec_get_copy(&c.live,i));
-        if next!=old {changed=true;}vec_set_copy(&mut c.live,i,next);i=i+1;}return changed;
+    while i<c.active.count{let old=vec_get_copy(&c.saved,mark+i);let next=join(old,vec_get_copy(&c.live,c.active.start+i));
+        if next!=old {changed=true;}vec_set_copy(&mut c.live,c.active.start+i,next);i=i+1;}return changed;
 }
 fn temporaries(c:&mut Context,p:&input::Contracts) {
-    let mut i=0usize;
-    while i<vec_len(&c.data.cells){let cell=vec_get_copy(&c.data.cells,i);
+    let mut i=c.active.start;
+    while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
         match cell.parent {None=>{if input::place(p,cell.place).kind==3 {set(c,i,0);}},Some(_)=>{},}i=i+1;}
 }
 fn expression(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> bool {
@@ -245,7 +311,7 @@ fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
         let mut falls=0usize;if c.falls {falls=1;}if !save(c){return false;}
         restore(c,t.mark);c.falls=true;return work(c,6,t.index,0,t.mark,falls)&&branch(c,p,t.index,false);
     } else if t.kind==6 {
-        let then_mark=t.mark+vec_len(&c.live);
+        let then_mark=t.mark+c.active.count;
         if t.aux!=0 {if !c.falls {restore(c,then_mark);}else {let _=merge(c,then_mark);}c.falls=true;}
         trim(c,t.mark);if c.falls {return emit(c,p,6,t.index);}
     } else if t.kind==16 {if c.falls {return emit(c,p,6,t.index);}}
@@ -260,7 +326,7 @@ fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
         let mut changed=false;
         if c.falls {if !emit(c,p,8,t.index){return false;}changed=merge(c,t.mark);}
         if changed {trim(c,t.mark);c.falls=true;return work(c,7,t.index,0,0,0);}
-        let exit_mark=t.mark+vec_len(&c.live);restore(c,exit_mark);trim(c,t.mark);c.falls=t.mode!=2;
+        let exit_mark=t.mark+c.active.count;restore(c,exit_mark);trim(c,t.mark);c.falls=t.mode!=2;
         if c.falls {return emit(c,p,9,t.index);}
     } else if t.kind==10 {
         if !c.falls {return true;}let block=input::scope_statements(p,t.index);
@@ -277,13 +343,14 @@ fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
     else {return fail(c,9,0);}return true;
 }
 fn build(p:&input::Contracts) -> result::Result<Data,Failure> {
-    let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>()},
+    let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),functions:vec_new::<parser::Range>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>()},
         live:vec_new::<u8>(),saved:vec_new::<u8>(),work:vec_new::<Work>(),truths:vec_new::<u8>(),
-        targets:vec_new::<usize>(),anchors:vec_new::<usize>(),falls:true,error:Failure{code:0,at:0}};
+        targets:vec_new::<usize>(),anchors:vec_new::<usize>(),active:blank(),falls:true,error:Failure{code:0,at:0}};
     if !prepare(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
     while f<input::function_count(p) {
         if !input::external(p,f) {
-            let mut i=0usize;while i<vec_len(&c.live){vec_set_copy(&mut c.live,i,0);i=i+1;}
+            c.active=vec_get_copy(&c.data.functions,f);
+            let mut i=c.active.start;while i<c.active.start+c.active.count{vec_set_copy(&mut c.live,i,0);i=i+1;}
             c.falls=true;let sig=input::signature(p,f);i=0;
             while i<sig.parameters.count {let cell=cell_of_place(&c,sig.parameters.start+i);set(&mut c,cell,2);i=i+1;}
             if !work(&mut c,10,sig.body,0,0,0){return result::err::<Data,Failure>(c.error);}
@@ -309,6 +376,16 @@ pub fn boundary(p:&Moves,i:usize) -> Boundary {return vec_get_copy(&p.data.bound
 pub fn anchor(p:&Moves,i:usize) -> storage::Boundary {return input::boundary(&p.contracts,i);}
 pub fn state_count(p:&Moves) -> usize {return vec_len(&p.data.states);}
 pub fn state_at(p:&Moves,i:usize) -> u8 {return vec_get_copy(&p.data.states,i);}
+pub fn function_cells(p:&Moves,f:usize) -> parser::Range{return vec_get_copy(&p.data.functions,f);}
+// A Boundary stores only its function's range. A foreign-function Cell has
+// no state at this boundary; Cell IDs remain global within this Moves owner.
+pub fn boundary_state(p:&Moves,boundary:usize,cell:usize) -> Option<u8>{
+    if boundary>=vec_len(&p.data.boundaries){return None;}
+    let cells=function_cells(p,input::boundary(&p.contracts,boundary).function);
+    if cell<cells.start||cell-cells.start>=cells.count{return None;}
+    let snapshot=vec_get_copy(&p.data.boundaries,boundary);
+    return Some(vec_get_copy(&p.data.states,snapshot.states.start+cell-cells.start));
+}
 // Read-only frontend data for the later capability-checked consumer owner.
 pub fn function_count(p:&Moves) -> usize{return input::function_count(&p.contracts);}
 pub fn signature(p:&Moves,i:usize) -> common::Signature{return input::signature(&p.contracts,i);}

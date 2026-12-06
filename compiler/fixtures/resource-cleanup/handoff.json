@@ -1196,9 +1196,360 @@
           {
             "found": true,
             "a": 9,
-            "b": 16,
+            "b": 12,
             "c": 1,
             "d": 4,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1713",
+      "name": "empty-and-distinct-function-ranges",
+      "source": "fn empty(){}fn take(x:i32)->i32{return x;}fn main()->i32{let a=1;return a;}",
+      "bits": 64,
+      "grants": [],
+      "queries": [
+        {
+          "kind": 3,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 14,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 18,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 18,
+          "index": 1,
+          "aux": 0
+        },
+        {
+          "kind": 18,
+          "index": 2,
+          "aux": 0
+        },
+        {
+          "kind": 19,
+          "index": 1,
+          "aux": 0
+        },
+        {
+          "kind": 19,
+          "index": 1,
+          "aux": 1
+        },
+        {
+          "kind": 19,
+          "index": 3,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 3,
+            "b": 3,
+            "c": 1,
+            "d": 7,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 7,
+            "b": 10,
+            "c": 1,
+            "d": 7,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 2,
+            "d": 2,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 2,
+            "c": 8,
+            "d": 4,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 2,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": false,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": false
+          },
+          {
+            "found": false,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1714",
+      "name": "remapped-parameters-locals-and-direct-siblings",
+      "source": "class T{x:i32}struct Pair{a:T,b:T}fn main()->i32{let p=Pair{a:T{x:1},b:T{x:2}};let b=p.b;return b.x;}fn f(p:Pair)->i32{let a=p.a;return a.x;}",
+      "bits": 64,
+      "grants": [],
+      "queries": [
+        {
+          "kind": 10,
+          "index": 89,
+          "aux": 3
+        },
+        {
+          "kind": 7,
+          "index": 88,
+          "aux": 0
+        },
+        {
+          "kind": 7,
+          "index": 128,
+          "aux": 0
+        },
+        {
+          "kind": 8,
+          "index": 88,
+          "aux": 128
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 3,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 2,
+            "b": 0,
+            "c": 1,
+            "d": 3,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 0,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 7,
+            "d": 7,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1715",
+      "name": "local-snapshot-stride-after-empty-function",
+      "source": "fn empty(){}class T{x:i32}fn main(flag:bool){let t=T{x:1};if flag{let x=t;}else{}}",
+      "bits": 64,
+      "grants": [],
+      "queries": [
+        {
+          "kind": 9,
+          "index": 58,
+          "aux": 6
+        },
+        {
+          "kind": 9,
+          "index": 45,
+          "aux": 5
+        },
+        {
+          "kind": 9,
+          "index": 29,
+          "aux": 2
+        },
+        {
+          "kind": 18,
+          "index": 1,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 6,
+            "b": 3,
+            "c": 3,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 5,
+            "b": 3,
+            "c": 1,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 2,
+            "b": 3,
+            "c": 0,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 5,
+            "c": 45,
+            "d": 9,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1716",
+      "name": "local-loop-snapshots-and-retirement",
+      "source": "fn empty(){}class T{x:i32}fn f(c:bool){while c{let t=T{x:1};t;}}fn main(){}",
+      "bits": 64,
+      "grants": [],
+      "queries": [
+        {
+          "kind": 10,
+          "index": 39,
+          "aux": 7
+        },
+        {
+          "kind": 10,
+          "index": 39,
+          "aux": 8
+        },
+        {
+          "kind": 10,
+          "index": 39,
+          "aux": 9
+        },
+        {
+          "kind": 18,
+          "index": 1,
+          "aux": 0
+        },
+        {
+          "kind": 18,
+          "index": 2,
+          "aux": 0
+        },
+        {
+          "kind": 19,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 19,
+          "index": 11,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 4,
+            "c": 36,
+            "d": 9,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 0,
+            "c": 0,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": false,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": false
+          },
+          {
+            "found": false,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
             "flag": false
           }
         ]

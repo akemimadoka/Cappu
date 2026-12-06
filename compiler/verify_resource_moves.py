@@ -62,7 +62,7 @@ fn snapshot(p:&r::Moves,raw:&Vec<u8>,q:usize)->Snapshot{
  let mut step=0usize;
  while step<depth{match selected{None=>{return empty();},Some(id)=>{selected=None;let children=r::cell(p,id).children;let field=u32_at(raw,at+11+step*4);i=0;
  while i<children.count{match r::cell(p,children.start+i).field{Some(f)=>{if f==field{selected=Some(children.start+i);}},None=>{},}i=i+1;}}}step=step+1;}
- match selected{None=>{return empty();},Some(cell)=>{i=0;while i<r::boundary_count(p){let a=r::anchor(p,i);if a.kind==kind && a.at==offset{let b=r::boundary(p,i);return Snapshot{found:true,reachable:b.reachable,flag:r::state_at(p,b.states.start+cell)};}i=i+1;}}}
+ match selected{None=>{return empty();},Some(cell)=>{i=0;while i<r::boundary_count(p){let a=r::anchor(p,i);if a.kind==kind && a.at==offset{let b=r::boundary(p,i);match r::boundary_state(p,i,cell){Some(flag)=>{return Snapshot{found:true,reachable:b.reachable,flag:flag};},None=>{return empty();},}}i=i+1;}}}
  return empty();
 }
 fn failure(code:u8)->Output{return Output{error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}}),'''+empty+'''};}

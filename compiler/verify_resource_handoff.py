@@ -23,17 +23,47 @@ def fixtures():
                  and data.get('component') == 'resource-checked-handoff'
                  and data.get('range') == 'C1700-C1749', 'wrong handoff manifest')
     cases = data['cases']
-    flow.require([c['id'] for c in cases] == [f'C{i}' for i in range(1700, 1713)]
-                 and len({c['name'] for c in cases}) == 13, 'incomplete handoff matrix')
+    flow.require([c['id'] for c in cases] == [f'C{i}' for i in range(1700, 1717)]
+                 and len({c['name'] for c in cases}) == 17, 'incomplete handoff matrix')
+    cases = cases + scale_cases()
     for c in cases:
         flow.require(type(c['bits']) is int and c['bits'] == 64 and len(c['queries']) <= flow.QUERIES
                      and len(c['grants']) <= flow.GRANTS, 'handoff observer capacity exceeded')
         for q in c['queries']:
             flow.require(set(q) == {'kind', 'index', 'aux'}
                          and all(type(x) is int and x >= 0 for x in q.values())
-                         and q['kind'] in {*range(1, 15), 17}, 'invalid handoff query')
+                         and q['kind'] in {*range(1, 15), 17, 18, 19}, 'invalid handoff query')
         if 'queries' in c['expected']:
             flow.require(len(c['queries']) == len(c['expected']['queries']), 'missing handoff oracle')
+    return cases
+
+
+def scale_cases():
+    # Source hashes and 13 Cells / 10 anchors / 130 states per function were
+    # frozen independently before the representation repair. No F0-generated
+    # observation is used to choose these expectations or the 2e9 fuel budget.
+    hashes = ('ec7bff2edc7b4b942e42328dbc0e55170829665a5dda516bf090d50b293eca5f',
+              '4249ca6826c30918c4505c9d40430ae70825dd71d6c4111ddb05b781051ebdfb',
+              'da6fb6d037739117403341784c37e61536046c079c3659b2f8959727b5895ef9')
+    cases = []
+    for offset, (count, sha) in enumerate(zip((1, 120, 300), hashes)):
+        body = ''.join(f'let a{i}=C{{x:{i}}};' for i in range(4)) + 'return 0;'
+        functions = ['fn %s()->i32{%s}' % ('main' if i == count-1 else f'f{i}', body) for i in range(count)]
+        source = 'struct C{x:i32}\n' + '\n'.join(functions) + '\n'
+        import hashlib
+        flow.require(hashlib.sha256(source.encode()).hexdigest() == sha, 'scale source changed')
+        def row(a=0, b=0, c=0, d=0, flag=False, found=True):
+            return dict(found=found, a=a, b=b, c=c, d=d, flag=flag)
+        queries = [dict(kind=3, index=0, aux=0), dict(kind=14, index=0, aux=0)]
+        expected = [row(13*count, 13*count, 4*count, 10*count), row(8, 130*count, 4*count, 10*count)]
+        for function in (0, count//2, count-1):
+            queries.append(dict(kind=18, index=function, aux=0))
+            expected.append(row(13*function, 13, 130, 10))
+        queries.append(dict(kind=19, index=0, aux=13))
+        expected.append(row(found=False))
+        cases.append(dict(id=f'C{1717+offset}', name=f'function-local-states-{count}', source=source,
+                          bits=64, grants=[], queries=queries, fuel=2000000000,
+                          expected=dict(queries=expected)))
     return cases
 
 
@@ -49,6 +79,9 @@ def driver():
 fn local_place(p:&r::Checked,local:usize)->Option<usize>{
  let mut i=0usize;while i<r::place_count(p){let x=r::place_info(p,i);if x.kind==2 && x.root==local{match x.parent{None=>{return Some(i);},Some(_)=>{},}}i=i+1;}return None;
 }
+fn init_code(p:&r::Checked,b:usize,cell:usize)->usize{
+ match r::boundary_state(p,b,cell){Some(flag)=>{return (flag as usize)+1;},None=>{return 0;},}
+}
 fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
  if q>=(vec_get_copy(raw,321) as usize){return empty();}let at=322+q*9;let kind=vec_get_copy(raw,at);let i=u32_at(raw,at+1);let aux=u32_at(raw,at+5);
  if kind==1{return row(r::function_count(p),r::parameter_count(p),r::local_count(p),r::value_count(p),false);}
@@ -61,8 +94,8 @@ fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
  if kind==8{match projection_place(p,i){Some(a)=>{match projection_place(p,aux){Some(b)=>{return row(r::place_depth(p,a),r::place_depth(p,b),r::place_info(p,a).type_id,r::place_info(p,b).type_id,r::same_place(p,a,b));},None=>{},}},None=>{},}}
  if kind==9 || kind==10 || kind==17{
   let mut local=0usize;if kind==17{local=1;}
-  match local_place(p,local){Some(place)=>{let cell=r::place_cell(p,place);let mut b=0usize;while b<r::boundary_count(p){let anchor=r::anchor(p,b);if (anchor.kind as usize)==aux && anchor.at==i{let snapshot=r::boundary(p,b);let current=r::state_at(p,snapshot.states.start+cell) as usize;
-   if kind==10{let children=r::cell(p,cell).children;let mut first=0usize;let mut second=0usize;if children.count>0{first=(r::state_at(p,snapshot.states.start+children.start) as usize)+1;}if children.count>1{second=(r::state_at(p,snapshot.states.start+children.start+1) as usize)+1;}return row(current,first,second,children.count,snapshot.reachable);}
+  match local_place(p,local){Some(place)=>{let cell=r::place_cell(p,place);let mut b=0usize;while b<r::boundary_count(p){let anchor=r::anchor(p,b);if (anchor.kind as usize)==aux && anchor.at==i{let snapshot=r::boundary(p,b);let code=init_code(p,b,cell);if code==0{return empty();}let current=code-1;
+   if kind==10{let children=r::cell(p,cell).children;let mut first=0usize;let mut second=0usize;if children.count>0{first=init_code(p,b,children.start);}if children.count>1{second=init_code(p,b,children.start+1);}return row(current,first,second,children.count,snapshot.reachable);}
    let mut statement=0usize;match anchor.statement{Some(s)=>{statement=s+1;},None=>{},}return row(anchor.kind as usize,anchor.scope,statement,current,snapshot.reachable);
   }b=b+1;}},None=>{},}
  }
@@ -70,6 +103,11 @@ fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
  if kind==12 && i<r::scope_count(p){let block=r::scope_statements(p,i);if aux<block.count{let id=r::link(p,block.start+aux);let s=r::statement(p,id);let mut item=0usize;match s.item{Some(n)=>{item=n+1;},None=>{},}return row(id,s.kind as usize,item,s.byte_offset,false);}}
  if kind==13 && i<r::scope_count(p){let members=r::scope(p,i).members;if aux<members.count{let id=r::member(p,members.start+aux);let x=r::place_info(p,id);return row(id,x.kind as usize,x.root,x.type_id,false);}}
  if kind==14{return row(r::type_count(p),r::state_count(p),r::member_count(p),r::boundary_count(p),false);}
+ if kind==18 && i<r::function_count(p){let cells=r::function_cells(p,i);let mut states=0usize;let mut boundaries=0usize;let mut b=0usize;
+  while b<r::boundary_count(p){if r::anchor(p,b).function==i{states=states+r::boundary(p,b).states.count;boundaries=boundaries+1;}b=b+1;}
+  return row(cells.start,cells.count,states,boundaries,false);
+ }
+ if kind==19{match r::boundary_state(p,i,aux){Some(flag)=>{return row(flag as usize,0,0,0,r::boundary(p,i).reachable);},None=>{return empty();},}}
  return empty();
 }
 fn failure(''' + after
@@ -99,10 +137,14 @@ def accept(recorder, compiler, cc, result):
         folder.mkdir()
         path = folder / 'input.bin'
         path.write_bytes(flow.encode(case))
+        if int(case['id'][1:]) >= 1713:
+            source = folder / 'source.cappu'
+            source.write_text(case['source'], encoding='utf-8', newline='\n')
+            recorder.run([compiler, 'check', source], kind='decision_mismatch')
         outputs = []
         for mode in ('vm', 'native'):
             command = [compiler, 'run', manifest] if mode == 'vm' else [copied]
-            raw = recorder.run([*command, '--input', path, '--fuel', '50000000'], cwd=standalone,
+            raw = recorder.run([*command, '--input', path, '--fuel', str(case.get('fuel', 50000000))], cwd=standalone,
                                env={**os.environ, 'PATH': ''} if mode == 'native' else None)
             value = flow.check(case, raw)
             outputs.append(protocol.decode(raw))
