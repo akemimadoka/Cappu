@@ -259,6 +259,7 @@ def build_project(
         emit_c.parent.mkdir(parents=True, exist_ok=True)
     staging = output_exe.parent / f".cappu-stage-{uuid.uuid4().hex}"
     staging.mkdir(parents=True, exist_ok=False)
+    preserve_staging = False
 
     try:
         driver_sha = hashlib.sha256(Path(build_driver_exe).read_bytes()).hexdigest()[:12]
@@ -344,14 +345,13 @@ def build_project(
             }
 
         # 6. All checks + C compilation succeeded -> stage interface artifacts, then publish
-        #    with output_exe committed first and full rollback on any OSError.
+        #    with output_exe committed LAST as the J2 commit point and full rollback on any OSError.
         published_interfaces = []
-        publish_plan = [
-            (staged_exe, output_exe),
-            (staged_c, emit_c),
-        ]
+        publish_plan = []
+        art_dir_existed = True
         if artifacts_dir is not None:
             art_dir = Path(artifacts_dir)
+            art_dir_existed = art_dir.exists()
             for mod in payload["modules"]:
                 stem = _safe_artifact_stem(mod["id"])
                 staged_ui = staging / f"{stem}.cappui"
@@ -369,6 +369,9 @@ def build_project(
                     "cappui": str(dst_ui),
                     "check": str(dst_chk),
                 })
+
+        publish_plan.append((staged_c, emit_c))
+        publish_plan.append((staged_exe, output_exe))  # Final atomic commit point
 
         full_alias_err = check_output_aliases(manifest_path, [dst for _, dst in publish_plan])
         if full_alias_err is not None:
@@ -401,6 +404,7 @@ def build_project(
                         raise
                 committed.append((dst_path, existed_before, backup_path))
         except OSError as error:
+            unrestored_paths = []
             for dst_path, existed_before, backup_path in reversed(committed):
                 try:
                     if existed_before and backup_path is not None and backup_path.is_file():
@@ -414,12 +418,28 @@ def build_project(
                                     tmp_restore.unlink()
                                 except OSError:
                                     pass
-                            shutil.copy2(backup_path, dst_path)
+                            raise
                     else:
                         if dst_path.exists():
                             dst_path.unlink()
                 except OSError:
+                    unrestored_paths.append(str(dst_path))
+            if artifacts_dir is not None and not art_dir_existed and not unrestored_paths:
+                try:
+                    Path(artifacts_dir).rmdir()
+                except OSError:
                     pass
+            if unrestored_paths:
+                preserve_staging = True
+                return {
+                    "status": "error",
+                    "category": "publish_rollback_failed",
+                    "exit_code": 5,
+                    "message": str(error),
+                    "unrestored_paths": unrestored_paths,
+                    "backup_dir": str(backup_dir),
+                    "staging_dir": str(staging),
+                }
             return {
                 "status": "error",
                 "category": "publish_failed",
@@ -447,7 +467,8 @@ def build_project(
             "published_interfaces": published_interfaces,
         }
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        if not preserve_staging:
+            shutil.rmtree(staging, ignore_errors=True)
 
 
 def main(argv=None):

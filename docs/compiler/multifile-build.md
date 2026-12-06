@@ -12,8 +12,8 @@
 - **薄宿主 J2 调度器（`compiler/f0_build.py`）**：
   - 仅执行 OS 边界工作：项目字节与 `(st_dev, st_ino)` 采集、输出别名校验、隔离暂存目录管理与外部 C 工具链调度；
   - **输出别名防护与无碰撞接口命名**：写任何字节前先通过规范路径、符号链接与硬链接 `(st_dev, st_ino)` 校验输出可执行文件、`.c` 及全部接口产物不得与任何清单/源码互为别名，也不得彼此重复（退出码 `4` / `output_alias`）；规范模块身份到 `.cappui`/`.cappui.check` 文件名采用纯小写 `[a-z0-9_-]` 可逆单射编码（`::` 映射为 `-`，其余非 `[a-z0-9]` 字节逐字节转义为 `_<hex>`，超长身份追加独立 `_h<sha256>` 后缀），确保 `root::lib::util` 与 `root::lib__util`、`root::Foo` 与 `root::foo` 等合法不同模块身份在大小写不敏感文件系统上也永不碰撞；
-  - **隔离暂存与原子发布回滚**：F0 构建器、`.cappui`/`.cappui.check`、`.c` 生成与外部 `$CC` 编译全部在 `<out_dir>/.cappu-stage-<hex>/` 内执行，并在 `$CC` 编译前逐项复核所有生产者 `.cappui` 实际 SHA-256 与消费者读取哈希一致；仅在全部检查与 C 编译均成功后按“目标可执行文件优先”的顺序发布，任意 `OSError`（例如目标可执行文件或 `.c` 被占用拒绝替换）触发逆序回滚并返还结构化 `publish_failed`（退出码 `4`），`finally` 中清理暂存目录；
-  - **错误分类清晰分离**：前端静态拒绝（退出码 `1` / `frontend_error`）、范围不支持（退出码 `2` / `unsupported_feature`）、C 工具缺失（退出码 `4` / `tool_missing`）、C 编译失败（退出码 `4` / `c_compile_failed`）、发布失败（退出码 `4` / `publish_failed`）与输出别名（退出码 `4` / `output_alias`）彼此区分，任意失败时既有 `.c` 与可执行文件逐字节保持不变。
+  - **隔离暂存、最终提交点与回滚边界**：F0 构建器、`.cappui`/`.cappui.check`、`.c` 生成与外部 `$CC` 编译全部在 `<out_dir>/.cappu-stage-<hex>/` 内执行，并在 `$CC` 编译前逐项复核所有生产者 `.cappui` 实际 SHA-256 与消费者读取哈希一致；仅在全部检查与 C 编译均成功后，按“`.cappui`/`.cappui.check` → `.c` → **最终可执行文件最后原子提交**”的顺序发布（与 [J2 契约](interfaces.md#j2-构建调度与多产物提交点)一致）。任意 `OSError` 触发逆序回滚：回滚全部成功时清理暂存目录并返回 `publish_failed`（退出码 `4`），既有产物逐字节保持；若回滚本身也失败，则**保留暂存与 `publish-backup` 目录不删除**，返回独立的 `publish_rollback_failed`（退出码 `5`）并列出 `unrestored_paths`、`backup_dir` 与 `staging_dir`。首版不对发布中途进程被强杀做自动恢复，残留 `.cappu-stage-*/publish-backup` 由用户检查后处置，不静默删除；
+  - **错误分类清晰分离**：前端静态拒绝（退出码 `1` / `frontend_error`）、范围不支持（退出码 `2` / `unsupported_feature`）、C 工具缺失（退出码 `4` / `tool_missing`）、C 编译失败（退出码 `4` / `c_compile_failed`）、发布失败且完整回滚（退出码 `4` / `publish_failed`）、发布及回滚双失败（退出码 `5` / `publish_rollback_failed`，保留备份）与输出别名（退出码 `4` / `output_alias`）彼此区分。
 
 ## 多文件构建验收夹具（C1350–C1399）
 

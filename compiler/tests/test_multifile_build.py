@@ -119,7 +119,7 @@ class MultifileBuildTests(unittest.TestCase):
         with self.assertRaises(verify_multifile_build.LexerFailure):
             verify_multifile_build._check_driver_envelope(bad_extra, "bad-extra")
 
-    def _run_mocked_publish_failure(self, fail_target_kind):
+    def _run_mocked_publish_failure(self, fail_target_kind, *, fail_restore_c=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             proj = root / "proj"
@@ -194,13 +194,19 @@ class MultifileBuildTests(unittest.TestCase):
                 raise AssertionError(f"unexpected subprocess command: {cmd}")
 
             real_replace = os.replace
+            replaced_order = []
 
             def failing_replace(src_p, dst_p):
+                src_name = Path(src_p).name
                 dst = Path(dst_p)
+                if fail_restore_c and src_name.startswith(".cappu-restore-") and dst == target_c:
+                    raise PermissionError("Access is denied: restore of target .c failed")
                 if fail_target_kind == "exe" and dst == target_exe:
                     raise PermissionError("Access is denied: target executable is locked")
                 if fail_target_kind == "c" and dst == target_c:
                     raise PermissionError("Access is denied: target .c is locked")
+                if not src_name.startswith(".cappu-restore-"):
+                    replaced_order.append(dst)
                 return real_replace(src_p, dst_p)
 
             with patch.object(f0_build.subprocess, "run", side_effect=fake_run), patch.object(
@@ -215,20 +221,39 @@ class MultifileBuildTests(unittest.TestCase):
                     artifacts_dir=art_dir,
                 )
 
-            self.assertEqual(res["status"], "error")
-            self.assertEqual(res["category"], "publish_failed")
-            self.assertEqual(res["exit_code"], 4)
-            self.assertEqual(target_exe.read_bytes(), old_exe)
-            self.assertEqual(target_c.read_bytes(), old_c)
-            self.assertFalse(art_dir.exists())
-            stray = [p.name for p in out_dir.iterdir() if p.name.startswith(".cappu-")]
-            self.assertEqual(stray, [])
+            if fail_restore_c:
+                self.assertEqual(res["status"], "error")
+                self.assertEqual(res["category"], "publish_rollback_failed")
+                self.assertEqual(res["exit_code"], 5)
+                self.assertIn(str(target_c), res["unrestored_paths"])
+                self.assertEqual(target_exe.read_bytes(), old_exe)
+                backup_dir = Path(res["backup_dir"])
+                staging_dir = Path(res["staging_dir"])
+                self.assertTrue(backup_dir.is_dir())
+                self.assertTrue(staging_dir.is_dir())
+                backups = [p.read_bytes() for p in backup_dir.iterdir()]
+                self.assertIn(old_c, backups)
+            else:
+                self.assertEqual(res["status"], "error")
+                self.assertEqual(res["category"], "publish_failed")
+                self.assertEqual(res["exit_code"], 4)
+                self.assertEqual(target_exe.read_bytes(), old_exe)
+                self.assertEqual(target_c.read_bytes(), old_c)
+                self.assertFalse(art_dir.exists())
+                stray = [p.name for p in out_dir.iterdir() if p.name.startswith(".cappu-")]
+                self.assertEqual(stray, [])
+                if fail_target_kind == "exe":
+                    # Verify output_exe was attempted AFTER .c and interface artifacts (final commit point)
+                    self.assertIn(target_c, replaced_order)
 
-    def test_publish_failure_on_exe_preserves_existing_targets_and_cleans_staging(self):
+    def test_publish_failure_on_exe_rolls_back_c_and_interfaces_and_cleans_staging(self):
         self._run_mocked_publish_failure("exe")
 
-    def test_publish_failure_on_secondary_artifact_rolls_back_committed_exe(self):
+    def test_publish_failure_on_c_rolls_back_interfaces_without_touching_exe(self):
         self._run_mocked_publish_failure("c")
+
+    def test_publish_rollback_failure_reports_distinct_category_and_preserves_backup(self):
+        self._run_mocked_publish_failure("exe", fail_restore_c=True)
 
     def test_artifact_stem_encoding_is_injective_reversible_and_case_insensitive_safe(self):
         samples = [
