@@ -1,0 +1,46 @@
+// Candidate domains stay constant-size as the program gains aggregate types.
+// kind 0: any type; kind 1: scalar mask (zero is empty); kind 2: exact ID >= 7.
+// IDs 0..5 are value primitives; 6 is the internal call-target marker.
+pub struct Domain { kind: u8, mask: u8, identity: usize }
+
+pub fn any() -> Domain { return Domain { kind: 0, mask: 0, identity: 0 }; }
+pub fn scalars(mask: u8) -> Domain {
+    let mut valid = mask;
+    if mask >= 128 { valid = 0; }
+    return Domain { kind: 1, mask: valid, identity: 0 };
+}
+pub fn exact(identity: usize) -> Domain {
+    if identity >= 7 { return Domain { kind: 2, mask: 0, identity: identity }; }
+    let mut mask = 1u8; let mut i = 0usize;
+    while i < identity { mask = mask * 2; i = i + 1; }
+    return scalars(mask);
+}
+pub fn empty(value: Domain) -> bool { return value.kind == 1 && value.mask == 0; }
+pub fn intersect(left: Domain, right: Domain) -> Domain {
+    if left.kind == 0 { return right; }
+    if right.kind == 0 { return left; }
+    if left.kind == 2 && right.kind == 2 {
+        if left.identity == right.identity { return left; }
+        return scalars(0);
+    }
+    if left.kind != 1 || right.kind != 1 { return scalars(0); }
+    let mut mask = 0u8; let mut weight = 1u8;
+    while weight <= 64 {
+        if (left.mask / weight) % 2 == 1 && (right.mask / weight) % 2 == 1 { mask = mask + weight; }
+        weight = weight * 2;
+    }
+    return scalars(mask);
+}
+pub fn resolved(value: Domain) -> Option<usize> {
+    if value.kind == 2 { return Some(value.identity); }
+    if value.kind != 1 { return None; }
+    let mut weight = 1u8; let mut i = 0usize;
+    while weight <= 64 {
+        if value.mask == weight { return Some(i); }
+        weight = weight * 2; i = i + 1;
+    }
+    return None;
+}
+pub fn singleton(value: Domain) -> bool {
+    match resolved(value) { Some(_) => { return true; }, None => { return false; }, }
+}

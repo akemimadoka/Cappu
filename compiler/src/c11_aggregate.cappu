@@ -1,0 +1,537 @@
+import root::ir as ir;
+import root::typed as nodes;
+import root::source as text;
+import root::c11_writer as out;
+import root::c11_text as c;
+import std::result as result;
+
+// Backend diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
+// 4 inconsistent checked IR, 5 unsupported target width, 6 layout exceeds the C target object limit.
+pub struct Diagnostic { code: u8, position: text::Position }
+class Plan {
+    node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
+    paths: Vec<usize>, path_starts: Vec<usize>, path_ends: Vec<usize>,
+    first: Vec<usize>, end: Vec<usize>, slots: Vec<usize>, arguments: Vec<usize>
+}
+fn stored(p: &ir::Program, ty: usize) -> bool { return ty != 6 && ir::type_info(p, ty).size != 0; }
+fn field_name(w: &mut out::Buffer, field: usize) { c::aggregate_field_name(&mut *w); out::number(w, field); }
+fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn make_plan(p: &ir::Program) -> result::Result<Plan, u8> {
+    let mut plan = Plan {
+        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(),
+        paths: vec_new::<usize>(), path_starts: vec_new::<usize>(), path_ends: vec_new::<usize>(),
+        first: vec_new::<usize>(), end: vec_new::<usize>(), slots: vec_new::<usize>(), arguments: vec_new::<usize>()
+    };
+    let mut i = 0usize;
+    while i < ir::node_count(p) {
+        if !push(&mut plan.node_slot, 0) { return result::err::<Plan, u8>(3); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < ir::parameter_count(p) {
+        if !push(&mut plan.parameter_slot, 0) { return result::err::<Plan, u8>(3); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < ir::function_count(p) {
+        if !push(&mut plan.first, ir::step_count(p)) || !push(&mut plan.end, ir::step_count(p))
+            || !push(&mut plan.slots, 0) || !push(&mut plan.arguments, 0) { return result::err::<Plan, u8>(3); }
+        let signature = ir::function(p, i);
+        let mut j = 0usize; let mut compact = 0usize;
+        while j < signature.parameters.count {
+            let at = signature.parameters.start + j;
+            if stored(p, ir::parameter(p, at).type_id) {
+                vec_set_copy(&mut plan.parameter_slot, at, compact);
+                compact = compact + 1;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < ir::step_count(p) {
+        let s = ir::instruction(p, i);
+        if s.function >= ir::function_count(p) { return result::err::<Plan, u8>(4); }
+        if vec_get_copy(&plan.first, s.function) == ir::step_count(p) { vec_set_copy(&mut plan.first, s.function, i); }
+        vec_set_copy(&mut plan.end, s.function, i + 1);
+        if (s.op >= 1 && s.op <= 3) || s.op == 11 {
+            if s.node >= ir::node_count(p) { return result::err::<Plan, u8>(4); }
+            let node = ir::node(p, s.node);
+            if stored(p, node.type_id) && vec_get_copy(&plan.node_slot, s.node) == 0 {
+                let count = vec_get_copy(&plan.slots, s.function) + 1;
+                vec_set_copy(&mut plan.slots, s.function, count);
+                vec_set_copy(&mut plan.node_slot, s.node, count);
+            }
+            if s.op == 1 && node.kind == 4 {
+                if node.index >= ir::function_count(p) { return result::err::<Plan, u8>(4); }
+                let callee = ir::function(p, node.index);
+                if callee.parameters.count != node.arguments.count { return result::err::<Plan, u8>(4); }
+                let mut j = 0usize; let mut count = 0usize;
+                while j < callee.parameters.count {
+                    if stored(p, ir::parameter(p, callee.parameters.start + j).type_id) { count = count + 1; }
+                    j = j + 1;
+                }
+                if count > vec_get_copy(&plan.arguments, s.function) { vec_set_copy(&mut plan.arguments, s.function, count); }
+            }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < ir::local_count(p) {
+        let local = ir::local(p, i); let mut slot = 0usize;
+        if local.function >= ir::function_count(p) { return result::err::<Plan, u8>(4); }
+        if stored(p, local.type_id) {
+            slot = vec_get_copy(&plan.slots, local.function) + 1;
+            vec_set_copy(&mut plan.slots, local.function, slot);
+        }
+        if !push(&mut plan.local_slot, slot) { return result::err::<Plan, u8>(3); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < ir::place_count(p) {
+        if !push(&mut plan.path_starts, vec_len(&plan.paths)) { return result::err::<Plan, u8>(3); }
+        let mut chain = vec_new::<usize>(); let mut at = i + 1;
+        while at != 0 {
+            if !push(&mut chain, at - 1) { return result::err::<Plan, u8>(3); }
+            at = ir::place(p, at - 1).parent;
+        }
+        while vec_len(&chain) != 0 {
+            match vec_pop(&mut chain) { Some(id) => {
+                let path = ir::place(p, id).path; let mut j = 0usize;
+                while j < path.count {
+                    if !push(&mut plan.paths, ir::path_step(p, path.start + j)) { return result::err::<Plan, u8>(3); }
+                    j = j + 1;
+                }
+            }, None => {}, }
+        }
+        if !push(&mut plan.path_ends, vec_len(&plan.paths)) { return result::err::<Plan, u8>(3); }
+        i = i + 1;
+    }
+    return result::ok::<Plan, u8>(plan);
+}
+fn c_type(w: &mut out::Buffer, p: &ir::Program, ty: usize) -> bool {
+    if !stored(p, ty) { c::type_void(w); } else if ty == 1 { c::type_i32(w); }
+    else if ty == 2 { c::type_bool(w); } else if ty == 3 { c::type_u8(w); }
+    else if ty == 4 { c::type_u32(w); } else if ty == 5 { c::type_usize(w); }
+    else if ty >= 7 { c::aggregate_type_name(&mut *w); out::number(&mut *w, ty); }
+    else { return false; }
+    return true;
+}
+fn member(w: &mut out::Buffer, ty: usize) -> bool {
+    if ty == 1 { c::member_i32(w); } else if ty == 2 { c::member_bool(w); }
+    else if ty == 3 { c::member_u8(w); } else if ty == 4 { c::member_u32(w); }
+    else if ty == 5 { c::member_usize(w); } else if ty >= 7 { c::aggregate_member(&mut *w); out::number(&mut *w, ty); } else { return false; }
+    return true;
+}
+fn end_statement(w: &mut out::Buffer) { out::byte(&mut *w, 59); out::byte(w, 10); }
+fn function_name(w: &mut out::Buffer, index: usize) { c::function_name(&mut *w); out::number(w, index); }
+fn variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: usize) -> bool {
+    if index >= vec_len(&plan.node_slot) { return false; }
+    let slot = vec_get_copy(&plan.node_slot, index);
+    if slot == 0 { return false; }
+    c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
+    return member(w, ty);
+}
+fn local_variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: usize) -> bool {
+    if index >= vec_len(&plan.local_slot) { return false; }
+    let slot = vec_get_copy(&plan.local_slot, index);
+    if slot == 0 { return false; }
+    c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
+    return member(w, ty);
+}
+fn literal(w: &mut out::Buffer, p: &ir::Program, node: nodes::Node) -> bool {
+    if node.type_id == 1 { c::literal_i32(&mut *w); } else if node.type_id == 3 { c::literal_u8(&mut *w); }
+    else if node.type_id == 4 { c::literal_u32(&mut *w); } else if node.type_id == 5 { c::literal_usize(&mut *w); }
+    else { return false; }
+    let mut i = node.start;
+    if i >= node.end { return false; }
+    while i + 1 < node.end && ir::source_byte(p, i) == 48 { i = i + 1; }
+    while i < node.end {
+        let byte = ir::source_byte(p, i);
+        if byte < 48 || byte > 57 { return false; }
+        out::byte(&mut *w, byte); i = i + 1;
+    }
+    out::byte(w, 41); return true;
+}
+fn operator_text(w: &mut out::Buffer, op: u8) -> bool {
+    if op == 6 { c::op_eq(w); } else if op == 7 { c::op_ne(w); } else if op == 8 { c::op_lt(w); }
+    else if op == 9 { c::op_le(w); } else if op == 10 { c::op_gt(w); } else if op == 11 { c::op_ge(w); }
+    else if op == 12 { c::op_and(w); } else if op == 13 { c::op_or(w); } else { return false; }
+    return true;
+}
+fn binary(w: &mut out::Buffer, p: &ir::Program, plan: &Plan, index: usize, node: nodes::Node) -> bool {
+    let ty = ir::node(p, node.left).type_id;
+    if node.operator >= 6 {
+        return variable(&mut *w, plan, node.left, ty) && operator_text(&mut *w, node.operator)
+            && variable(w, plan, node.right, ty);
+    }
+    if node.operator < 1 || node.operator > 5 { return false; }
+    if ty == 1 { c::arith_i32(&mut *w); }
+    else if ty >= 3 && ty <= 5 { c::arith_unsigned(&mut *w); } else { return false; }
+    out::number(&mut *w, node.operator as usize); out::byte(&mut *w, 44);
+    if !variable(&mut *w, plan, node.left, ty) { return false; }
+    out::byte(&mut *w, 44);
+    if !variable(&mut *w, plan, node.right, ty) { return false; }
+    out::byte(&mut *w, 44);
+    if ty != 1 {
+        if ty == 3 { c::limit_u8(&mut *w); } else if ty == 4 { c::limit_u32(&mut *w); }
+        else { c::limit_usize(&mut *w); }
+        out::byte(&mut *w, 44);
+    }
+    out::number(&mut *w, ir::origin(p, index)); out::byte(w, 41); return true;
+}
+fn copy_begin(w: &mut out::Buffer, ty: usize) {
+    if ty >= 7 { c::aggregate_copy_begin(&mut *w); }
+}
+fn copy_middle(w: &mut out::Buffer, ty: usize) {
+    if ty >= 7 { c::aggregate_copy_middle(&mut *w); } else { out::byte(w, 61); }
+}
+fn copy_end(w: &mut out::Buffer, p: &ir::Program, ty: usize) -> bool {
+    if ty >= 7 {
+        c::aggregate_copy_size(&mut *w);
+        if !c_type(&mut *w, p, ty) { return false; }
+        out::byte(&mut *w, 41); out::byte(&mut *w, 41);
+    }
+    end_statement(w); return true;
+}
+fn call(w: &mut out::Buffer, p: &ir::Program, plan: &Plan, function: usize, index: usize, node: nodes::Node) -> bool {
+    let callee = ir::function(p, node.index);
+    let mut i = 0usize; let mut count = 0usize;
+    let base = vec_get_copy(&plan.slots, function);
+    while i < callee.parameters.count {
+        let ty = ir::parameter(p, callee.parameters.start + i).type_id;
+        if stored(p, ty) {
+            copy_begin(&mut *w, ty);
+            c::slot_begin(&mut *w); out::number(&mut *w, base + count); out::byte(&mut *w, 93);
+            if !member(&mut *w, ty) { return false; }
+            copy_middle(&mut *w, ty);
+            let child = ir::argument(p, node.arguments.start + i);
+            if !variable(&mut *w, plan, child, ty) || !copy_end(&mut *w, p, ty) { return false; }
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    function_name(&mut *w, node.index); out::byte(&mut *w, 40);
+    if stored(p, node.type_id) {
+        c::aggregate_output_slot(&mut *w); out::number(&mut *w, vec_get_copy(&plan.node_slot, index) - 1);
+    } else { c::aggregate_null_pointer(&mut *w); }
+    out::byte(&mut *w, 44);
+    if count == 0 { c::aggregate_null_pointer(&mut *w); }
+    else { c::aggregate_output_slot(&mut *w); out::number(&mut *w, base); }
+    c::close_statement(w); return true;
+}
+fn evaluate(w: &mut out::Buffer, p: &ir::Program, plan: &Plan, function: usize, index: usize) -> bool {
+    let node = ir::node(p, index);
+    if node.kind == 4 { return call(w, p, plan, function, index, node); }
+    if !stored(p, node.type_id) { c::unit_statement(w); return true; }
+    if node.kind == 8 { return construct(w, p, plan, index, node); }
+    copy_begin(&mut *w, node.type_id);
+    if !variable(&mut *w, plan, index, node.type_id) { return false; }
+    copy_middle(&mut *w, node.type_id);
+    if node.kind == 1 {
+        if !literal(&mut *w, p, node) { return false; }
+    } else if node.kind == 2 {
+        let signature = ir::function(p, node.scope);
+        let at = signature.parameters.start + node.index;
+        c::parameter_begin(&mut *w); out::number(&mut *w, vec_get_copy(&plan.parameter_slot, at)); out::byte(&mut *w, 93);
+        if !member(&mut *w, node.type_id) { return false; }
+    } else if node.kind == 7 {
+        if node.scope != function || !local_variable(&mut *w, plan, node.index, node.type_id) { return false; }
+    } else if node.kind == 3 {
+        if !binary(&mut *w, p, plan, index, node) { return false; }
+    } else if node.kind == 5 {
+        if node.index == 0 { c::boolean_false(&mut *w); } else { c::boolean_true(&mut *w); }
+    } else if node.kind == 12 {
+        let child = ir::node(p, node.left);
+        if node.type_id == 1 { c::aggregate_negative_i32(&mut *w); } else { c::aggregate_unsigned_literal(&mut *w); }
+        let mut at = child.start;
+        while at + 1 < child.end && ir::source_byte(p, at) == 48 { at = at + 1; }
+        while at < child.end { out::byte(&mut *w, ir::source_byte(p, at)); at = at + 1; }
+        out::byte(&mut *w, 41); if node.type_id == 1 { out::byte(&mut *w, 41); }
+    } else if node.kind == 10 {
+        if node.operator == 2 { out::byte(&mut *w, 33); out::byte(&mut *w, 40); }
+        else if node.type_id == 1 { c::aggregate_negate_i32(&mut *w); } else { return false; }
+        if !variable(&mut *w, plan, node.left, node.type_id) { return false; }
+        if node.operator != 2 { out::byte(&mut *w, 44); out::number(&mut *w, ir::origin(p, index)); }
+        out::byte(&mut *w, 41);
+    } else { return false; }
+    return copy_end(w, p, node.type_id);
+}
+fn construct(w: &mut out::Buffer, p: &ir::Program, plan: &Plan, index: usize, n: nodes::Node) -> bool {
+    c::aggregate_zero_begin(&mut *w);
+    if !variable(&mut *w, plan, index, n.type_id) { return false; }
+    c::aggregate_zero_size(&mut *w);
+    if !c_type(&mut *w, p, n.type_id) { return false; }
+    c::aggregate_call_end(&mut *w);
+    let mut i = 0usize;
+    while i < n.arguments.count {
+        let init = ir::initializer(p, n.arguments.start + i); let ty = ir::field(p, init.field).type_id;
+        if stored(p, ty) {
+            copy_begin(&mut *w, ty);
+            if !variable(&mut *w, plan, index, n.type_id) { return false; }
+            out::byte(&mut *w, 46); field_name(&mut *w, init.field); copy_middle(&mut *w, ty);
+            if !variable(&mut *w, plan, init.value, ty) || !copy_end(&mut *w, p, ty) { return false; }
+        }
+        i = i + 1;
+    }
+    return true;
+}
+fn place_value(w: &mut out::Buffer, p: &ir::Program, plan: &Plan, identity: usize) -> bool {
+    let place = ir::place(p, identity);
+    if place.kind == 1 {
+        let ty = ir::parameter(p, place.root).type_id;
+        c::parameter_begin(&mut *w); out::number(&mut *w, vec_get_copy(&plan.parameter_slot, place.root)); out::byte(&mut *w, 93);
+        if !member(&mut *w, ty) { return false; }
+    } else if place.kind == 2 {
+        if !local_variable(&mut *w, plan, place.root, ir::local(p, place.root).type_id) { return false; }
+    } else {
+        if !variable(&mut *w, plan, place.root, ir::node(p, place.root).type_id) { return false; }
+    }
+    let mut i = vec_get_copy(&plan.path_starts, identity);
+    let end = vec_get_copy(&plan.path_ends, identity);
+    while i < end {
+        out::byte(&mut *w, 46); field_name(&mut *w, vec_get_copy(&plan.paths, i)); i = i + 1;
+    }
+    return true;
+}
+fn instruction(w: &mut out::Buffer, p: &ir::Program, plan: &Plan, s: nodes::Step) -> bool {
+    if s.op == 4 {
+        c::label_name(&mut *w); out::number(&mut *w, s.label); out::byte(&mut *w, 58); end_statement(w); return true;
+    }
+    let mut at = s.byte_offset;
+    if (s.op >= 1 && s.op <= 3) || s.op == 11 { at = ir::origin(p, s.node); }
+    c::step_begin(&mut *w); out::number(&mut *w, at); c::close_statement(&mut *w);
+    if s.op == 11 || s.op == 12 {
+        let ty = ir::place(p, s.label).type_id;
+        if !stored(p, ty) { c::unit_statement(w); return true; }
+        copy_begin(&mut *w, ty);
+        if s.op == 11 {
+            if !variable(&mut *w, plan, s.node, ty) { return false; }
+            copy_middle(&mut *w, ty); if !place_value(&mut *w, p, plan, s.label) { return false; }
+        } else {
+            if !place_value(&mut *w, p, plan, s.label) { return false; }
+            copy_middle(&mut *w, ty); if !variable(&mut *w, plan, s.node, ty) { return false; }
+        }
+        return copy_end(w, p, ty);
+    }
+    if s.op == 1 { return evaluate(w, p, plan, s.function, s.node); }
+    if s.op == 2 || s.op == 3 {
+        let node = ir::node(p, s.node);
+        if node.kind != 3 || node.type_id != 2 { return false; }
+        if !variable(&mut *w, plan, s.node, 2) { return false; }
+        out::byte(&mut *w, 61);
+        if !variable(&mut *w, plan, node.left, 2) { return false; }
+        end_statement(&mut *w);
+        if s.op == 2 { c::guard_false(&mut *w); } else { c::guard_true(&mut *w); }
+        if !variable(&mut *w, plan, node.left, 2) { return false; }
+        c::guard_jump(&mut *w); out::number(&mut *w, s.label); end_statement(w); return true;
+    }
+    if s.op == 8 {
+        if s.label >= ir::local_count(p) { return false; }
+        let local = ir::local(p, s.label); let ty = local.type_id;
+        if local.function != s.function || ir::node(p, s.node).type_id != ty { return false; }
+        if !stored(p, ty) { c::unit_statement(w); return true; }
+        copy_begin(&mut *w, ty);
+        if !local_variable(&mut *w, plan, s.label, ty) { return false; }
+        copy_middle(&mut *w, ty);
+        if !variable(&mut *w, plan, s.node, ty) { return false; }
+        return copy_end(w, p, ty);
+    }
+    if s.op == 9 {
+        if ir::node(p, s.node).type_id != 2 { return false; }
+        c::guard_false(&mut *w);
+        if !variable(&mut *w, plan, s.node, 2) { return false; }
+        c::guard_jump(&mut *w); out::number(&mut *w, s.label); end_statement(w); return true;
+    }
+    if s.op == 10 { c::jump_name(&mut *w); out::number(&mut *w, s.label); end_statement(w); return true; }
+    if s.op == 5 {
+        let ty = ir::node(p, s.node).type_id;
+        if !stored(p, ty) { c::return_void(w); return true; }
+        copy_begin(&mut *w, ty);
+        c::aggregate_output_value(&mut *w);
+        if !member(&mut *w, ty) { return false; }
+        copy_middle(&mut *w, ty);
+        if !variable(&mut *w, plan, s.node, ty) || !copy_end(&mut *w, p, ty) { return false; }
+        c::return_void(w); return true;
+    }
+    if s.op == 6 { c::return_void(w); return true; }
+    if s.op == 7 {
+        let ty = ir::node(p, s.node).type_id;
+        if !stored(p, ty) { c::unit_statement(w); return true; }
+        c::discard_begin(&mut *w);
+        if !variable(&mut *w, plan, s.node, ty) { return false; }
+        end_statement(w); return true;
+    }
+    return false;
+}
+fn source(w: &mut out::Buffer, p: &ir::Program) {
+    c::source_begin(&mut *w);
+    let mut i = 0usize;
+    while i < ir::source_length(p) && !out::failed(&*w) {
+        out::number(&mut *w, ir::source_byte(p, i) as usize); out::byte(&mut *w, 44); i = i + 1;
+    }
+    c::source_end(&mut *w); out::number(&mut *w, ir::source_length(p)); end_statement(w);
+}
+fn functions(w: &mut out::Buffer, p: &ir::Program, plan: &Plan) -> bool {
+    let mut i = 0usize;
+    while i < ir::function_count(p) && !out::failed(&*w) {
+        c::type_void(&mut *w);
+        out::byte(&mut *w, 32); function_name(&mut *w, i); c::aggregate_prototype_args(&mut *w); i = i + 1;
+    }
+    i = 0;
+    while i < ir::function_count(p) && !out::failed(&*w) {
+        let first = vec_get_copy(&plan.first, i); let end = vec_get_copy(&plan.end, i);
+        if first >= end { return false; }
+        let f = ir::function(p, i);
+        c::type_void(&mut *w);
+        out::byte(&mut *w, 32); function_name(&mut *w, i); c::aggregate_function_args(&mut *w);
+        out::number(&mut *w, vec_get_copy(&plan.slots, i) + vec_get_copy(&plan.arguments, i));
+        out::byte(&mut *w, 44); out::number(&mut *w, f.name.start); c::aggregate_function_enter_end(&mut *w);
+        let mut j = first;
+        while j < end && !out::failed(&*w) {
+            if !instruction(&mut *w, p, plan, ir::instruction(p, j)) { return false; }
+            j = j + 1;
+        }
+        out::byte(&mut *w, 125); out::byte(&mut *w, 10); i = i + 1;
+    }
+    return true;
+}
+fn json_name(w: &mut out::Buffer, ty: usize) { c::aggregate_json_name(&mut *w); out::number(w, ty); }
+fn wrapper(w: &mut out::Buffer, p: &ir::Program, entry: usize) -> bool {
+    let ty = ir::function(p, entry).result_type;
+    c::main_begin(&mut *w);
+    if stored(p, ty) { c::aggregate_entry_frame(&mut *w); }
+    function_name(&mut *w, entry);
+    if stored(p, ty) { c::aggregate_entry_call(&mut *w); }
+    else { c::aggregate_unit_call(&mut *w); }
+    c::aggregate_json_begin(&mut *w);
+    json_name(&mut *w, ty); out::byte(&mut *w, 40);
+    if stored(p, ty) {
+        if ty >= 7 { out::byte(&mut *w, 38); }
+        c::aggregate_entry_result(&mut *w);
+        if !member(&mut *w, ty) { return false; }
+    }
+    c::close_statement(&mut *w); c::aggregate_json_end(&mut *w);
+    if stored(p, ty) { c::aggregate_entry_leave(&mut *w); }
+    c::main_end(w); return true;
+}
+fn declarations(w: &mut out::Buffer, p: &ir::Program) -> bool {
+    let mut i = 7usize;
+    while i < ir::type_count(p) {
+        let t = ir::type_info(p, i);
+        if stored(p, i) {
+            c::aggregate_struct_begin(&mut *w);
+            let mut j = 0usize;
+            while j < t.fields.count {
+                let id = t.fields.start + j; let f = ir::field(p, id);
+                if stored(p, f.type_id) {
+                    if !c_type(&mut *w, p, f.type_id) { return false; }
+                    out::byte(&mut *w, 32); field_name(&mut *w, id); end_statement(&mut *w);
+                }
+                j = j + 1;
+            }
+            c::aggregate_struct_end(&mut *w); if !c_type(&mut *w, p, i) { return false; } end_statement(&mut *w);
+            c::aggregate_assert_size(&mut *w); if !c_type(&mut *w, p, i) { return false; }
+            c::aggregate_assert_equal(&mut *w); out::number(&mut *w, t.size);
+            c::aggregate_assert_alignment(&mut *w); if !c_type(&mut *w, p, i) { return false; }
+            c::aggregate_assert_equal(&mut *w); out::number(&mut *w, t.alignment); c::aggregate_assert_layout_end(&mut *w);
+            j = 0;
+            while j < t.fields.count {
+                let id = t.fields.start + j; let f = ir::field(p, id);
+                match f.offset { Some(offset) => {
+                    c::aggregate_assert_offset(&mut *w); if !c_type(&mut *w, p, i) { return false; }
+                    out::byte(&mut *w, 44); field_name(&mut *w, id); c::aggregate_assert_equal(&mut *w); out::number(&mut *w, offset);
+                    c::aggregate_assert_offset_end(&mut *w);
+                }, None => {}, }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    c::aggregate_value_union_begin(&mut *w);
+    i = 7;
+    while i < ir::type_count(p) {
+        if stored(p, i) { if !c_type(&mut *w, p, i) { return false; } c::aggregate_value_union_member(&mut *w); out::number(&mut *w, i); end_statement(&mut *w); } i = i + 1;
+    }
+    c::aggregate_value_union_end(&mut *w); return true;
+}
+fn json_functions(w: &mut out::Buffer, p: &ir::Program) -> bool {
+    let mut i = 0usize;
+    while i < ir::type_count(p) {
+        if i != 6 {
+            c::aggregate_json_function(&mut *w); json_name(&mut *w, i); out::byte(&mut *w, 40);
+            if stored(p, i) {
+                if i >= 7 { c::aggregate_const_type(&mut *w); }
+                if !c_type(&mut *w, p, i) { return false; }
+                if i >= 7 { out::byte(&mut *w, 42); }
+                c::aggregate_json_parameter(&mut *w);
+            }
+            else { c::type_void(&mut *w); }
+            c::aggregate_function_begin(&mut *w);
+            if i == 0 { c::aggregate_json_void(&mut *w); }
+            else if i == 1 { c::aggregate_json_i32(&mut *w); }
+            else if i == 2 { c::aggregate_json_bool(&mut *w); }
+            else if i < 6 { c::aggregate_json_uint(&mut *w); }
+            else {
+                c::aggregate_json_object_begin(&mut *w);
+                let t = ir::type_info(p, i); let mut j = 0usize;
+                while j < t.fields.count {
+                    let id = t.fields.start + j; let f = ir::field(p, id);
+                    if j != 0 { c::aggregate_json_comma(&mut *w); }
+                    c::aggregate_json_key_begin(&mut *w);
+                    let mut at = f.name.start;
+                    while at < f.name.end { out::byte(&mut *w, ir::source_byte(p, at)); at = at + 1; }
+                    c::aggregate_json_key_end(&mut *w);
+                    json_name(&mut *w, f.type_id); out::byte(&mut *w, 40);
+                    if stored(p, f.type_id) {
+                        if f.type_id >= 7 { out::byte(&mut *w, 38); }
+                        c::aggregate_json_field_pointer(&mut *w); field_name(&mut *w, id);
+                    }
+                    c::close_statement(&mut *w); j = j + 1;
+                }
+                c::aggregate_json_object_end(&mut *w);
+            }
+            out::byte(&mut *w, 125); out::byte(&mut *w, 10);
+        }
+        i = i + 1;
+    }
+    return true;
+}
+fn diagnostic(p: &ir::Program, code: u8, at: usize) -> Diagnostic {
+    return Diagnostic { code: code, position: ir::position(p, at) };
+}
+pub fn emit(p: &ir::Program) -> result::Result<out::Buffer, Diagnostic> {
+    if ir::target_bits(p) != 64 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 5, 0)); }
+    let mut selected = ir::function_count(p); let mut i = 0usize;
+    while i < ir::function_count(p) {
+        let f = ir::function(p, i); let t = f.name;
+        if t.end - t.start == 4 && ir::source_byte(p, t.start) == 109
+            && ir::source_byte(p, t.start + 1) == 97 && ir::source_byte(p, t.start + 2) == 105
+            && ir::source_byte(p, t.start + 3) == 110 { selected = i; }
+        i = i + 1;
+    }
+    if selected == ir::function_count(p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 1, 0)); }
+    let main_function = ir::function(p, selected);
+    if main_function.parameters.count != 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 2, main_function.name.start)); }
+    i = 7;
+    while i < ir::type_count(p) {
+        if ir::type_info(p, i).size > 9223372036854775807usize { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 6, 0)); }
+        i = i + 1;
+    }
+    match make_plan(p) {
+        Err(code) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, code, 0)); },
+        Ok(plan) => {
+            let mut w = out::create(); c::headers(&mut w);
+            if !declarations(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
+            source(&mut w, p); c::runtime(&mut w);
+            if !json_functions(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
+            if !functions(&mut w, p, &plan) || !wrapper(&mut w, p, selected) {
+                return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0));
+            }
+            if out::failed(&w) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 3, 0)); }
+            return result::ok::<out::Buffer, Diagnostic>(w);
+        },
+    }
+}

@@ -1,0 +1,8 @@
+[package]
+name = "cappu-aggregate-emitter"
+
+[modules]
+main = "src/main.cappu"
+
+[dependencies]
+compiler = "../cappu.toml"
