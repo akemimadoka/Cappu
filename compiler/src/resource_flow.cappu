@@ -452,6 +452,9 @@ pub fn initializer(p:&Checked,i:usize) -> common::Initializer{return moves::init
 pub fn scope(p:&Checked,i:usize) -> storage::Scope{return moves::scope(&p.moved,i);}
 pub fn scope_statements(p:&Checked,i:usize) -> parser::Range{return moves::scope_statements(&p.moved,i);}
 pub fn link(p:&Checked,i:usize) -> usize{return moves::link(&p.moved,i);}
+pub fn link_count(p:&Checked) -> usize{return moves::link_count(&p.moved);}
+pub fn target_count(p:&Checked) -> usize{return moves::target_count(&p.moved);}
+pub fn target(p:&Checked,i:usize) -> common::Target{return moves::target(&p.moved,i);}
 pub fn statement(p:&Checked,i:usize) -> parser::Statement{return moves::statement(&p.moved,i);}
 pub fn member(p:&Checked,i:usize) -> usize{return moves::member(&p.moved,i);}
 pub fn cell_count(p:&Checked) -> usize{return moves::cell_count(&p.moved);}

@@ -256,6 +256,9 @@ pub fn scope_count(p: &Prepared) -> usize { return vec_len(&p.data.scopes); }
 pub fn scope(p: &Prepared, i: usize) -> Scope { return vec_get_copy(&p.data.scopes, i); }
 pub fn scope_statements(p: &Prepared, i: usize) -> parser::Range { return typed::block(&p.body, i); }
 pub fn link(p: &Prepared, i: usize) -> usize { return typed::link(&p.body, i); }
+pub fn link_count(p: &Prepared) -> usize { return typed::link_count(&p.body); }
+pub fn target_count(p: &Prepared) -> usize { return typed::target_count(&p.body); }
+pub fn target(p: &Prepared, i: usize) -> common::Target { return typed::target(&p.body, i); }
 pub fn member_count(p: &Prepared) -> usize { return vec_len(&p.data.members); }
 pub fn member(p: &Prepared, i: usize) -> usize { return vec_get_copy(&p.data.members, i); }
 pub fn boundary_count(p: &Prepared) -> usize { return vec_len(&p.data.boundaries); }
