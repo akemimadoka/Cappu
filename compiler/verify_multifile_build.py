@@ -18,7 +18,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "build-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "multifile-build" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1350, 1367)}
+REQUIRED = {f"C{i}" for i in range(1350, 1371)}
 ENVELOPE_KEYS = frozenset({
     "status",
     "value",
@@ -164,8 +164,38 @@ def accept(recorder, binary, cc):
 
         target_exe = out_dir / ("app" + suffix)
         target_c = target_exe.with_suffix(".c")
+        if case.get("artifacts_dir_is_project"):
+            art_dir = proj_dir
         use_cc = case.get("cc_override", cc)
         extra_cc_args = tuple(case.get("cc_args", ()))
+
+        if case.get("artifacts_dir_is_project"):
+            src_snapshots = {
+                rel: (proj_dir / rel).read_bytes()
+                for rel in case["files"]
+            }
+            if case.get("preserve_existing"):
+                target_exe.write_bytes(SENTINEL_EXE)
+                target_c.write_bytes(SENTINEL_C)
+            res = f0_build.build_project(
+                manifest_path,
+                target_exe,
+                build_driver_exe=driver_exe,
+                cc=use_cc,
+                cc_args=extra_cc_args,
+                emit_c_path=target_c,
+                artifacts_dir=art_dir,
+            )
+            if res["status"] != "error" or res["category"] != expected["category"] or res["exit_code"] != expected["exit_code"]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: expected {expected}, observed {res}")
+            for rel, before_bytes in src_snapshots.items():
+                if (proj_dir / rel).read_bytes() != before_bytes:
+                    raise LexerFailure("outcome_mismatch", f"{cid}: project input {rel} modified on artifact alias rejection")
+            if case.get("preserve_existing"):
+                if target_exe.read_bytes() != SENTINEL_EXE or target_c.read_bytes() != SENTINEL_C:
+                    raise LexerFailure("outcome_mismatch", f"{cid}: pre-existing .c or exe modified on artifact alias rejection")
+            records.append({"id": cid, "name": case["name"], "status": "passed", "category": res["category"]})
+            continue
 
         if case.get("hardlink_output_to"):
             src_target = proj_dir / case["hardlink_output_to"]

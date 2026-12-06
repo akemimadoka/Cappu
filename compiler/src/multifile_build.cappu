@@ -1330,9 +1330,12 @@ fn apply_unop(st: &mut State, op: u8, v: ExprVal, line: usize, col: usize) -> Op
         else if v.const_bool == 2 { kb = 1u8; }
         return Some(ExprVal { ty: 1, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: kb });
     }
-    // unary - on i32
+    // unary - on i32 (or unsuffixed -0 which stays polymorphic across scalar integer types)
     let mut val = v;
     if val.ty == 0 {
+        if val.int_val == 0 {
+            return Some(ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 });
+        }
         match materialize_expr_ty(&mut *st, val, 2) { Some(mv) => { val = mv; }, None => { fail(st, 2001, 30, line, col); return None; } }
     }
     if val.ty != 2 { fail(st, 2001, 30, line, col); return None; }
@@ -1722,10 +1725,10 @@ fn parse_expr_until(
                 else if tok_2(src, t, 38, 38) { op_id = 2; prec = 2; }
                 else if tok_2(src, t, 61, 61) { op_id = 3; prec = 3; }
                 else if tok_2(src, t, 33, 61) { op_id = 4; prec = 3; }
-                else if tok_byte(src, t, 60) { op_id = 5; prec = 4; }
-                else if tok_2(src, t, 60, 61) { op_id = 6; prec = 4; }
-                else if tok_byte(src, t, 62) { op_id = 7; prec = 4; }
-                else if tok_2(src, t, 62, 61) { op_id = 8; prec = 4; }
+                else if tok_byte(src, t, 60) { op_id = 5; prec = 3; }
+                else if tok_2(src, t, 60, 61) { op_id = 6; prec = 3; }
+                else if tok_byte(src, t, 62) { op_id = 7; prec = 3; }
+                else if tok_2(src, t, 62, 61) { op_id = 8; prec = 3; }
                 else if tok_byte(src, t, 43) { op_id = 9; prec = 5; }
                 else if tok_byte(src, t, 45) { op_id = 10; prec = 5; }
                 else if tok_byte(src, t, 42) { op_id = 11; prec = 6; }
@@ -1736,7 +1739,14 @@ fn parse_expr_until(
                 let mut reducing = true;
                 while reducing && vec_len(&ops) > 0 {
                     let top = vec_get_copy(&ops, vec_len(&ops) - 1);
-                    if (top.kind == 1 || top.kind == 2) && top.prec >= prec {
+                    if (top.kind == 1 || top.kind == 2) && top.prec > prec {
+                        if !reduce_top_op(&mut *st, &mut ops, &mut vals, hint_ty, pos.line, pos.column) { return fail_e; }
+                    } else if (top.kind == 1 || top.kind == 2) && top.prec == prec {
+                        if prec == 3 {
+                            // §4.1: comparison and equality operators are non-associative and may not be chained without parens.
+                            let _ = fail(st, 1, 41, pos.line, pos.column);
+                            return fail_e;
+                        }
                         if !reduce_top_op(&mut *st, &mut ops, &mut vals, hint_ty, pos.line, pos.column) { return fail_e; }
                     } else { reducing = false; }
                 }
@@ -1807,6 +1817,11 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
                     let mut pbf = vec_get_copy(&blocks, parent_idx);
                     pbf.always_returns = true;
                     vec_set_copy(&mut blocks, parent_idx, pbf);
+                } else if popped.kind == 4 && popped.cond_known == 2 && vec_len(&blocks) > 0 {
+                    let parent_idx = vec_len(&blocks) - 1;
+                    let mut pbf = vec_get_copy(&blocks, parent_idx);
+                    pbf.always_returns = true;
+                    vec_set_copy(&mut blocks, parent_idx, pbf);
                 } else if popped.kind == 3 && vec_len(&blocks) > 0 {
                     let both_ret = (popped.then_returns && popped.always_returns)
                         || (popped.cond_known == 2 && popped.then_returns)
@@ -1850,7 +1865,6 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             let er = parse_expr_until(&mut *st, src, tokens, i, limit, 59, f.mod_idx, &locals, ann_ty);
             if !er.ok { return false; }
             if ann_ty != 0 && er.val.ty != ann_ty { return fail(st, 2001, 47, pos.line, pos.column); }
-            if er.val.ty == 6 { return fail(st, 2001, 47, pos.line, pos.column); }
             if is_discard {
                 if !push_u8(&mut st.c_out, 40) || !push_u8(&mut st.c_out, 118) || !push_u8(&mut st.c_out, 111) || !push_u8(&mut st.c_out, 105) || !push_u8(&mut st.c_out, 100) || !push_u8(&mut st.c_out, 41) || !push_u8(&mut st.c_out, 40)
                     || !append_bytes_to(&mut st.c_out, &st.cpool, er.val.c_s.start, er.val.c_s.end)
@@ -1858,6 +1872,7 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
                     return fail(st, 1, 99, 0, 0);
                 }
             } else {
+                if er.val.ty == 6 { return fail(st, 2001, 47, pos.line, pos.column); }
                 let cid = next_cid;
                 next_cid = next_cid + 1;
                 if !push_local(&mut locals, LocalVar { name_s: vname, ty: er.val.ty, is_mut: is_mut, c_id: cid, depth: vec_len(&blocks) }) { return fail(st, 1, 99, 0, 0); }

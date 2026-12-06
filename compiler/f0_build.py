@@ -312,6 +312,10 @@ def build_project(
                     "check": str(dst_chk),
                 })
 
+        full_alias_err = check_output_aliases(manifest_path, [dst for _, dst in publish_plan])
+        if full_alias_err is not None:
+            return {"status": "error", "category": "output_alias", "exit_code": 4, "message": full_alias_err}
+
         backup_dir = staging / "publish-backup"
         backup_dir.mkdir(exist_ok=False)
         committed = []

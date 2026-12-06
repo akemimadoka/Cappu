@@ -17,10 +17,10 @@
 
 ## 多文件构建验收夹具（C1350–C1399）
 
-夹具清单为 `compiler/fixtures/multifile-build/cases.json`（登记区间 **`C1350–C1399`**，当前包含 17 项端到端场景 `C1350–C1366`），专项验收脚本为 `compiler/verify_multifile_build.py`，无工具单测为 `compiler/tests/test_multifile_build.py`：
+夹具清单为 `compiler/fixtures/multifile-build/cases.json`（登记区间 **`C1350–C1399`**，当前包含 21 项端到端场景 `C1350–C1370`），专项验收脚本为 `compiler/verify_multifile_build.py`，无工具单测为 `compiler/tests/test_multifile_build.py`：
 
-- **正例实际编译执行（`C1350–C1354`、`C1365–C1366`）**：双模块根项目、多包菱形依赖且同名导出无 C 符号冲突、跨模块 `if`/`else`/`while` 控制流、跨模块除零受检算术 Trap（退出码 3）、依赖模块修改私有本体后重建（`C1354` 对照 `C1350`：`root::math` 的 `.cappui` 字节与 `interface_sha256` 完全不变，`source_sha256` 更新且新二进制输出更新）、目标 `u8` 上下文无后缀整数运算（`1 + 2`）以及已知 `if true { return 1; }` 必返控制流。全部正例均复制至隔离目录并在 `PATH=""` 下运行，与 Stage 0 `cappu run` 对照输出与退出码。
-- **失败与产物保持矩阵（`C1355–C1364`）**：跨模块调用私有函数（`E1011`）、导入环（`E1011`）、跨模块类型不匹配（`E2001`）、缺失 C 编译器（`tool_missing` / 退出码 4）、强制 C 编译失败（`c_compile_failed` / 退出码 4，验证旧 `.c` 与旧可执行文件双双逐字节保持）、硬链接输出别名指向源码（`output_alias` / 退出码 4，源码逐字节不变）、范围不支持 `pub class`（`E0002` / 退出码 2），以及局部遮蔽函数调用（`let g = true; return g();`）、丢弃绑定读取（`let _ = 1; return _;`）和保留字函数名（`pub fn if()`）与 Stage 0 对齐拒绝。无工具单测另覆盖发布阶段 `PermissionError` 注入（目标可执行文件与次级 `.c` 产物失败回滚）。
+- **正例实际编译执行（`C1350–C1354`、`C1365–C1366`、`C1368–C1369`）**：双模块根项目、多包菱形依赖且同名导出无 C 符号冲突、跨模块 `if`/`else`/`while` 控制流、跨模块除零受检算术 Trap（退出码 3）、依赖模块修改私有本体后重建（`C1354` 对照 `C1350`：`root::math` 的 `.cappui` 字节与 `interface_sha256` 完全不变，`source_sha256` 更新且新二进制输出更新）、目标 `u8` 上下文无后缀整数运算（`1 + 2`）、已知 `if true { return 1; }` 必返控制流、显式加括号的相等比较 `(true == false) == true` 以及无符号 `-0` 与丢弃 `void` 调用 `let _ = unit();`。全部正例均复制至隔离目录并在 `PATH=""` 下运行，与 Stage 0 `cappu run` 对照输出与退出码。
+- **失败与产物保持矩阵（`C1355–C1364`、`C1367`、`C1370`）**：跨模块调用私有函数（`E1011`）、导入环（`E1011`）、跨模块类型不匹配（`E2001`）、缺失 C 编译器（`tool_missing` / 退出码 4）、强制 C 编译失败（`c_compile_failed` / 退出码 4，验证旧 `.c` 与旧可执行文件双双逐字节保持）、硬链接输出别名指向源码（`output_alias` / 退出码 4，源码逐字节不变）、接口产物目标别名指向清单源码（`C1370`，`root__main.cappui` 逐字节保持且旧 `.c`/`.exe` 不变）、范围不支持 `pub class`（`E0002` / 退出码 2），以及局部遮蔽函数调用（`let g = true; return g();`）、丢弃绑定读取（`let _ = 1; return _;`）、保留字函数名（`pub fn if()`）与未加括号比较链（`true == false == true`）与 Stage 0 对齐拒绝。无工具单测另覆盖发布阶段 `PermissionError` 注入（目标可执行文件与次级 `.c` 产物失败回滚）。
 
 ## 当前边界与后续对接
 
