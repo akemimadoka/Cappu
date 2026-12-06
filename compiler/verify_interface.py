@@ -17,7 +17,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "interface-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "interfaces" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1300, 1341)}
+REQUIRED = {f"C{i}" for i in range(1300, 1343)}
 ENVELOPE_KEYS = frozenset({
     "status",
     "value",
@@ -307,6 +307,7 @@ def check_case_output(case, f0_outcome, f0_json_bytes):
                 or not isinstance(payload["cappui"], str)
                 or not isinstance(payload["check"], str)
                 or payload["cappui"] != expected["cappui"]
+                or payload["check"] != expected["cappui_check"]
                 or payload["interface_sha256"] != expected["interface_sha256"]
                 or payload["source_sha256"] != expected["source_sha256"]
             ):

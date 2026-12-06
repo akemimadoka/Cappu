@@ -436,6 +436,17 @@ fn mod_belongs_to_pkg(pool: &Vec<u8>, mod_s: Slice, pkg_s: Slice) -> bool {
         && vec_get_copy(pool, mod_s.start + plen + 1) == 58;
 }
 
+// Require printable ASCII only (0x20..=0x7E) for canonical J1 v1 (scalar-v1) strings.
+fn is_canonical_ascii_str(pool: &Vec<u8>, s: Slice) -> bool {
+    let mut i = s.start;
+    while i < s.end {
+        let b = vec_get_copy(pool, i);
+        if b < 32 || b >= 127 { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
 // Require exact build fingerprint (must include '@' or ':' with non-empty prefix and suffix).
 fn is_exact_tool_fingerprint(pool: &Vec<u8>, s: Slice) -> bool {
     if s.end - s.start < 3 { return false; }
@@ -843,30 +854,15 @@ fn scan_json_string(st: &mut State, pos: usize, end: usize) -> ScanRes {
                 is_neg: false,
             };
         }
-        if b < 32 { return fail_r; }
+        if b < 32 || b >= 127 { return fail_r; }
         if b == 92 {
             if at + 1 >= end { return fail_r; }
             let e = vec_get_copy(&st.raw, at + 1);
-            if e == 34 || e == 92 || e == 47 {
+            if e == 34 || e == 92 {
                 if !push_u8(&mut st.pool, e) { return fail_r; }
                 at = at + 2;
-            } else if e == 98 {
-                if !push_u8(&mut st.pool, 8) { return fail_r; }
-                at = at + 2;
-            } else if e == 102 {
-                if !push_u8(&mut st.pool, 12) { return fail_r; }
-                at = at + 2;
-            } else if e == 110 {
-                if !push_u8(&mut st.pool, 10) { return fail_r; }
-                at = at + 2;
-            } else if e == 114 {
-                if !push_u8(&mut st.pool, 13) { return fail_r; }
-                at = at + 2;
-            } else if e == 116 {
-                if !push_u8(&mut st.pool, 9) { return fail_r; }
-                at = at + 2;
             } else {
-                // Reject invalid escapes (and non-canonical \u escapes for ASCII/scalar-v1)
+                // J1 v1 (scalar-v1): only printable ASCII (0x20..=0x7E) with \" and \\ escapes.
                 return fail_r;
             }
         } else {
@@ -2440,6 +2436,24 @@ fn check_fn_body(
 }
 
 fn extract_scalar_v1_from_source(st: &mut State) -> bool {
+    if !is_canonical_ascii_str(&st.pool, st.exp_pkg)
+        || !is_canonical_ascii_str(&st.pool, st.exp_mod)
+        || !is_canonical_ascii_str(&st.pool, st.exp_spec)
+        || !is_canonical_ascii_str(&st.pool, st.exp_target.abi_s)
+        || !is_canonical_ascii_str(&st.pool, st.exp_target.endian_s)
+        || !is_canonical_ascii_str(&st.pool, st.exp_target.layout_s)
+        || !is_canonical_ascii_str(&st.pool, st.exp_trust)
+    {
+        return fail_fmt(st, 35, 1, 1);
+    }
+    let mut di = 0usize;
+    while di < vec_len(&st.exp_deps) {
+        let dp = vec_get_copy(&st.exp_deps, di);
+        if !is_canonical_ascii_str(&st.pool, dp.mod_s) || !is_canonical_ascii_str(&st.pool, dp.sha_s) {
+            return fail_fmt(st, 35, 1, 1);
+        }
+        di = di + 1;
+    }
     if !is_exact_tool_fingerprint(&st.pool, st.exp_tool) {
         return fail_prov(st, 5, 1, 1);
     }
@@ -2695,6 +2709,7 @@ fn put_json_bytes_escaped(out: &mut Vec<u8>, buf: &Vec<u8>, s: usize, e: usize) 
 }
 
 fn put_json_slice(out: &mut Vec<u8>, pool: &Vec<u8>, s: Slice) -> bool {
+    if !is_canonical_ascii_str(pool, s) { return false; }
     return put_json_bytes_escaped(out, pool, s.start, s.end);
 }
 

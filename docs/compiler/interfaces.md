@@ -51,10 +51,35 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 首轮 A5.2 / B6 采用确定顺序的 UTF-8（无 BOM）JSON Lines（后缀 `.cappui`，位于构建产物目录），每条记录以单个 LF（`0x0A`）结尾（含最后一条，无额外空行、无 CRLF），对象键按 ASCII 字节序严格递增且禁止重复键，语义数组保持原顺序，字符串不做 Unicode 归一化，绝不写入地址、时间戳或宿主绝对路径。
 
 - **精确整数文法**：仅接受十进制整数 `0`、`[1-9][0-9]*` 或 `-[1-9][0-9]*`；拒绝 `-0`、前导零、指数或小数形式；布尔值 `true` / `false` 不能充作整数。
-- **v1（单态标量首轮）记录与字段约束**：
-  - `header`（必需且仅 1 条，位于第 1 行）：必填 `kind`（`"header"`）、`format`（`1`）、`features`（有序特性字符串数组，首轮要求 `["scalar-v1"]`）、`spec`（规范兼容版本）、`target`（必填对象，至少含 `endian`、`ptr_bits`、`layout`、`abi` 四键，或由必需特性/格式版本唯一锁定并拒绝其他目标）、`package`（当前构建图规范包身份）、`module`（当前规范模块身份）、`deps`（按规范模块身份排序的 `{"module", "sha256"}` 数组）；无可选字段，出现未知/多余字段一律拒收。
-  - `fn`（0 条或多条，按规范项名排序）：必填 `kind`（`"fn"`）、`name`、`visibility`（`"pub"`）、`params`（按声明顺序的标量类型数组）、`ret`（标量类型或 `"void"`）、`effects`、`ownership`、`reads`、`writes`；无可选字段，多余字段拒收。**单态标量首轮中的空 `effects` / `ownership` / `reads` / `writes` 只能由该子集实际检查得出，不能作为未知或未检查信息的默认值**；超出单态标量子集的声明须报范围不支持，而非写出伪造空摘要。
-  - **错误分类**：所需特性/版本不支持（`unsupported_feature`）、字节/语法/键序/重复键/非规范整数/多余字段损坏（`malformed_format`）、目标或语义签名/身份不匹配（`semantic_mismatch`）、以及缺少或失效的生产检查记录（`provenance_mismatch`）须明确区分报告，不得静默忽略或混为一类。
+- **v1（`scalar-v1`）字符串合法域与唯一转义**：`.cappui` 与 `.cappui.check` 内所有字符串值只允许可打印 ASCII（`0x20..=0x7E`），读写两端一律拒绝控制字节（`< 0x20`、`0x7F`）与非 ASCII 字节（`>= 0x80`）；转义序列仅允许 `\"` 与 `\\`，读端拒绝 `\/`、`\b`、`\f`、`\n`、`\r`、`\t` 及 `\uXXXX` 等非规范转义（报 `malformed_format` / `E0001`）。
+- **v1（单态标量首轮）`.cappui` 记录与字段约束**：
+  - `header`（必需且仅 1 条，位于第 1 行）：必填 `kind`（`"header"`）、`format`（`1`）、`features`（有序特性字符串数组，首轮要求 `["scalar-v1"]`）、`spec`（规范兼容版本）、`target`（必填对象，键按 ASCII 顺序为 `abi`、`endian`、`layout`、`ptr_bits`，首轮锁定 `c11-v1 / little / c11-v1 / 64`）、`package`（当前构建图规范包身份）、`module`（当前规范模块身份）、`deps`（按规范模块身份排序的 `{"module", "sha256"}` 数组）；无可选字段，出现未知/多余字段一律拒收。
+  - `fn`（0 条或多条，按规范项名排序）：必填 `kind`（`"fn"`）、`name`、`visibility`（`"pub"`）、`params`（按声明顺序的标量类型数组：`bool`/`i32`/`u8`/`u32`/`usize`）、`ret`（标量类型或 `"void"`）、`effects`、`ownership`、`reads`、`writes`；无可选字段，多余字段拒收。**单态标量首轮中的空 `effects` / `ownership` / `reads` / `writes` 只能由该子集实际检查得出，不能作为未知或未检查信息的默认值**；超出单态标量子集的声明须报范围不支持，而非写出伪造空摘要。
+- **v1 `.cappui.check` 单行记录完整字段表（键按 ASCII 严格递增，以单个 LF 结尾，无可选/多余键）**：
+
+| 序号 | 键名 | 类型 | 含义与约束 |
+| --- | --- | --- | --- |
+| 1 | `deps` | `[{"module": str, "sha256": hex64}]` | 按 `module` ASCII 升序排列的已消费依赖 `.cappui` 哈希表，与对应 `.cappui` header 中 `deps` 完全一致 |
+| 2 | `format` | `int`（固定 `1`） | 检查记录格式版本 |
+| 3 | `graph_digest` | `hex64` | 当前封闭构建图的规范图摘要（见下文定义） |
+| 4 | `interface_sha256` | `hex64` | 同模块规范 `.cappui` 完整字节的 SHA-256 |
+| 5 | `kind` | `str`（固定 `"check"`） | 记录类别 |
+| 6 | `manifest_sha256` | `hex64` | 所属包 `cappu.toml` 清单文件**原始字节**（不做换行/空白归一化）的 SHA-256 |
+| 7 | `module` | `str` | 当前规范模块身份（`<package>::<module_path>`） |
+| 8 | `package` | `str` | 当前规范包身份（`root` 或 `dep:<alias_path>`） |
+| 9 | `source_sha256` | `hex64` | 当前模块 `.cappu` 源码文件**原始字节**（不做归一化）的 SHA-256 |
+| 10 | `target` | `{"abi": str, "endian": str, "layout": str, "ptr_bits": int}` | 完整目标四元组，与 `.cappui` header 完全一致 |
+| 11 | `tool_fingerprint` | `str` | 精确构建指纹（可打印非空 ASCII，须含 `@` 或 `:` 且前后均非空，如 `stage0@<sha>` / `f0-a5.2@<sha>`；拒绝裸标签 `"stage0"` / `"f0"`） |
+| 12 | `trust_binding` | `str` | 受信原语绑定与契约版本（首轮单态标量无自定义受信原语，为 `"none-v1"`） |
+
+- **`graph_digest`、`manifest_sha256` 与 `source_sha256` 规范计算定义**：
+  - `manifest_sha256` = 小写 64 位十六进制 `SHA-256(所属包 cappu.toml 原始字节)`。固定样例：清单原始字节 `[modules]\nmain = "main.cappu"\n`（LF 结尾）→ `ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1`。
+  - `source_sha256` = 小写 64 位十六进制 `SHA-256(模块 .cappu 源码原始字节)`。
+  - `graph_digest` = 小写 64 位十六进制 `SHA-256(A5.1 模块图规范输出紧凑 JSON 字节)`，即 `{"modules":[...],"order":[...],"packages":[...],"status":"ok"}`（无尾随换行、键按 ASCII 升序、`packages` 与 `modules` 均按规范身份升序、不含宿主绝对路径且与加载顺序无关）。固定样例：`{"modules":[{"id":"root::main","imports":[],"package":"root"}],"order":["root::main"],"packages":[{"dependencies":[],"id":"root","modules":["main"]}],"status":"ok"}` → `d8e909f3d05bc102a250a1a4361679d3aa298db4e3d6379f11c1267da0fb3b18`。
+- **A5.2 / B6 跨工具差分与互读时的 `tool_fingerprint` 规则**：
+  - **测试差分对照**：Stage 0（B6）与 F0（A5.2）对同一输入分别产出接口时，`.cappui` 字节与 `interface_sha256` 必须**逐字节完全一致**；`.cappui.check` 在各自通过完整来源校验的前提下，允许仅 `tool_fingerprint` 字段反映各自生产者指纹，其余 11 个字段必须逐一相同。
+  - **跨工具互读（`MODE CHECK`）**：不得为了互读而忽略或放宽 `tool_fingerprint` 核对；调用方必须传入实际生产者的期望指纹/受信上下文，缺失、格式非法、不匹配或不受信的 `tool_fingerprint` 仍一律报 `provenance_mismatch`（`E1013`）。
+- **错误分类**：所需特性/版本不支持（`unsupported_feature`）、字节/语法/键序/重复键/非规范整数/非法字符串或转义/多余字段损坏（`malformed_format`）、目标或语义签名/身份不匹配（`semantic_mismatch`）、以及缺少或失效的生产检查记录（`provenance_mismatch`）须明确区分报告，不得静默忽略或混为一类。
 
 语义接口哈希覆盖完整规范化 `.cappui` 字节，记录在同目录伴生生产检查记录（`.cappui.check`）中，避免把自身哈希写入自身输入。**身份与生产记录绑定规则**：
 
