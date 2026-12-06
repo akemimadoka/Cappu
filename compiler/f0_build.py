@@ -285,11 +285,15 @@ def build_project(
                 "message": c_proc.stderr or c_proc.stdout or f"C compiler exited {c_proc.returncode}",
             }
 
-        # 6. All checks + C compilation succeeded -> publish artifacts, .c, and executable (commit point).
+        # 6. All checks + C compilation succeeded -> stage interface artifacts, then publish
+        #    with output_exe committed first and full rollback on any OSError.
         published_interfaces = []
+        publish_plan = [
+            (staged_exe, output_exe),
+            (staged_c, emit_c),
+        ]
         if artifacts_dir is not None:
             art_dir = Path(artifacts_dir)
-            art_dir.mkdir(parents=True, exist_ok=True)
             for mod in payload["modules"]:
                 stem = _safe_artifact_stem(mod["id"])
                 staged_ui = staging / f"{stem}.cappui"
@@ -298,8 +302,8 @@ def build_project(
                 staged_chk.write_text(mod["check"], encoding="utf-8", newline="\n")
                 dst_ui = art_dir / f"{stem}.cappui"
                 dst_chk = art_dir / f"{stem}.cappui.check"
-                shutil.copy2(staged_ui, dst_ui)
-                shutil.copy2(staged_chk, dst_chk)
+                publish_plan.append((staged_ui, dst_ui))
+                publish_plan.append((staged_chk, dst_chk))
                 published_interfaces.append({
                     "id": mod["id"],
                     "interface_sha256": mod["interface_sha256"],
@@ -308,8 +312,58 @@ def build_project(
                     "check": str(dst_chk),
                 })
 
-        shutil.copy2(staged_c, emit_c)
-        os.replace(staged_exe, output_exe)  # Atomic commit point
+        backup_dir = staging / "publish-backup"
+        backup_dir.mkdir(exist_ok=False)
+        committed = []
+        try:
+            for idx, (src_path, dst_path) in enumerate(publish_plan):
+                existed_before = dst_path.is_file()
+                backup_path = None
+                if existed_before:
+                    backup_path = backup_dir / f"bak-{idx}"
+                    shutil.copy2(dst_path, backup_path)
+                dst_path.parent.mkdir(parents=True, exist_ok=True)
+                if src_path.parent == dst_path.parent or dst_path.parent == staging.parent:
+                    os.replace(src_path, dst_path)
+                else:
+                    tmp_dst = dst_path.parent / f".cappu-pub-{uuid.uuid4().hex}"
+                    try:
+                        shutil.copy2(src_path, tmp_dst)
+                        os.replace(tmp_dst, dst_path)
+                    except OSError:
+                        if tmp_dst.exists():
+                            try:
+                                tmp_dst.unlink()
+                            except OSError:
+                                pass
+                        raise
+                committed.append((dst_path, existed_before, backup_path))
+        except OSError as error:
+            for dst_path, existed_before, backup_path in reversed(committed):
+                try:
+                    if existed_before and backup_path is not None and backup_path.is_file():
+                        tmp_restore = dst_path.parent / f".cappu-restore-{uuid.uuid4().hex}"
+                        try:
+                            shutil.copy2(backup_path, tmp_restore)
+                            os.replace(tmp_restore, dst_path)
+                        except OSError:
+                            if tmp_restore.exists():
+                                try:
+                                    tmp_restore.unlink()
+                                except OSError:
+                                    pass
+                            shutil.copy2(backup_path, dst_path)
+                    else:
+                        if dst_path.exists():
+                            dst_path.unlink()
+                except OSError:
+                    pass
+            return {
+                "status": "error",
+                "category": "publish_failed",
+                "exit_code": 4,
+                "message": str(error),
+            }
 
         return {
             "status": "ok",

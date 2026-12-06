@@ -119,6 +119,117 @@ class MultifileBuildTests(unittest.TestCase):
         with self.assertRaises(verify_multifile_build.LexerFailure):
             verify_multifile_build._check_driver_envelope(bad_extra, "bad-extra")
 
+    def _run_mocked_publish_failure(self, fail_target_kind):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            proj = root / "proj"
+            out_dir = root / "out"
+            art_dir = root / "artifacts"
+            proj.mkdir()
+            out_dir.mkdir()
+            manifest = proj / "cappu.toml"
+            src = proj / "main.cappu"
+            manifest.write_text('[modules]\nmain = "main.cappu"\n', encoding="utf-8")
+            src.write_text("fn main() -> i32 { return 7; }\n", encoding="utf-8")
+
+            fake_driver = root / "fake-driver"
+            fake_driver.write_bytes(b"driver-bytes")
+            fake_cc = root / "fake-cc"
+            fake_cc.write_bytes(b"cc-bytes")
+
+            target_exe = out_dir / "app.exe"
+            target_c = out_dir / "app.c"
+            old_exe = b"OLD-EXECUTABLE-BYTES"
+            old_c = b"/* OLD-C-BYTES */"
+            target_exe.write_bytes(old_exe)
+            target_c.write_bytes(old_c)
+
+            cappui = (
+                '{"deps":[],"features":["scalar-v1"],"format":1,"kind":"header",'
+                '"module":"root::main","package":"root","spec":"0.4.29",'
+                '"target":{"abi":"c11-v1","endian":"little","layout":"c11-v1","ptr_bits":64}}\n'
+            )
+            cappui_sha = verify_multifile_build.digest_bytes(cappui.encode("utf-8"))
+            driver_payload = {
+                "status": "ok",
+                "graph_digest": "0" * 64,
+                "c_source": "int main(void) { return 0; }\n",
+                "modules": [
+                    {
+                        "id": "root::main",
+                        "cappui": cappui,
+                        "check": '{"format":1,"kind":"check"}\n',
+                        "interface_sha256": cappui_sha,
+                        "source_sha256": "1" * 64,
+                    }
+                ],
+            }
+            driver_stdout = json.dumps({
+                "status": "returned",
+                "issued": [],
+                "consumed": [],
+                "capabilities_consumed": [],
+                "choices_used": 0,
+                "value": {
+                    "stage": 0, "ok": True, "code": 0, "reason": 0,
+                    "line": 0, "column": 0, "modules": 1, "functions": 1, "interfaces": 1,
+                },
+            })
+
+            class FakeProc:
+                def __init__(self, returncode, stdout="", stderr=""):
+                    self.returncode = returncode
+                    self.stdout = stdout
+                    self.stderr = stderr
+
+            def fake_run(cmd, **kwargs):
+                if str(cmd[0]) == str(fake_driver):
+                    out_idx = cmd.index("--output") + 1
+                    Path(cmd[out_idx]).write_text(json.dumps(driver_payload), encoding="utf-8")
+                    return FakeProc(0, stdout=driver_stdout)
+                if str(cmd[0]) == str(fake_cc):
+                    out_idx = cmd.index("-o") + 1
+                    Path(cmd[out_idx]).write_bytes(b"NEW-EXECUTABLE-BYTES")
+                    return FakeProc(0)
+                raise AssertionError(f"unexpected subprocess command: {cmd}")
+
+            real_replace = os.replace
+
+            def failing_replace(src_p, dst_p):
+                dst = Path(dst_p)
+                if fail_target_kind == "exe" and dst == target_exe:
+                    raise PermissionError("Access is denied: target executable is locked")
+                if fail_target_kind == "c" and dst == target_c:
+                    raise PermissionError("Access is denied: target .c is locked")
+                return real_replace(src_p, dst_p)
+
+            with patch.object(f0_build.subprocess, "run", side_effect=fake_run), patch.object(
+                f0_build.os, "replace", side_effect=failing_replace
+            ):
+                res = f0_build.build_project(
+                    manifest,
+                    target_exe,
+                    build_driver_exe=fake_driver,
+                    cc=str(fake_cc),
+                    emit_c_path=target_c,
+                    artifacts_dir=art_dir,
+                )
+
+            self.assertEqual(res["status"], "error")
+            self.assertEqual(res["category"], "publish_failed")
+            self.assertEqual(res["exit_code"], 4)
+            self.assertEqual(target_exe.read_bytes(), old_exe)
+            self.assertEqual(target_c.read_bytes(), old_c)
+            self.assertFalse(art_dir.exists())
+            stray = [p.name for p in out_dir.iterdir() if p.name.startswith(".cappu-")]
+            self.assertEqual(stray, [])
+
+    def test_publish_failure_on_exe_preserves_existing_targets_and_cleans_staging(self):
+        self._run_mocked_publish_failure("exe")
+
+    def test_publish_failure_on_secondary_artifact_rolls_back_committed_exe(self):
+        self._run_mocked_publish_failure("c")
+
 
 if __name__ == "__main__":
     unittest.main()

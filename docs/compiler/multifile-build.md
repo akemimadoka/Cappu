@@ -12,15 +12,15 @@
 - **薄宿主 J2 调度器（`compiler/f0_build.py`）**：
   - 仅执行 OS 边界工作：项目字节与 `(st_dev, st_ino)` 采集、输出别名校验、隔离暂存目录管理与外部 C 工具链调度；
   - **输出别名防护**：写任何字节前先通过规范路径、符号链接与硬链接 `(st_dev, st_ino)` 校验输出可执行文件与 `.c` 不得与任何清单/源码互为别名，也不得彼此重复（退出码 `4` / `output_alias`）；
-  - **隔离暂存与提交点**：F0 构建器、`.cappui`/`.cappui.check`、`.c` 生成与外部 `$CC` 编译全部在 `<out_dir>/.cappu-stage-<hex>/` 内执行，并在 `$CC` 编译前逐项复核所有生产者 `.cappui` 实际 SHA-256 与消费者读取哈希一致；仅在全部检查与 C 编译均成功后发布产物（以最终可执行文件原子 `os.replace` 为提交点），并在 `finally` 中清理暂存目录；
-  - **错误分类清晰分离**：前端静态拒绝（退出码 `1` / `frontend_error`）、范围不支持（退出码 `2` / `unsupported_feature`）、C 工具缺失（退出码 `4` / `tool_missing`）、C 编译失败（退出码 `4` / `c_compile_failed`）与输出别名（退出码 `4` / `output_alias`）彼此区分，任意失败时既有 `.c` 与可执行文件逐字节保持不变。
+  - **隔离暂存与原子发布回滚**：F0 构建器、`.cappui`/`.cappui.check`、`.c` 生成与外部 `$CC` 编译全部在 `<out_dir>/.cappu-stage-<hex>/` 内执行，并在 `$CC` 编译前逐项复核所有生产者 `.cappui` 实际 SHA-256 与消费者读取哈希一致；仅在全部检查与 C 编译均成功后按“目标可执行文件优先”的顺序发布，任意 `OSError`（例如目标可执行文件或 `.c` 被占用拒绝替换）触发逆序回滚并返还结构化 `publish_failed`（退出码 `4`），`finally` 中清理暂存目录；
+  - **错误分类清晰分离**：前端静态拒绝（退出码 `1` / `frontend_error`）、范围不支持（退出码 `2` / `unsupported_feature`）、C 工具缺失（退出码 `4` / `tool_missing`）、C 编译失败（退出码 `4` / `c_compile_failed`）、发布失败（退出码 `4` / `publish_failed`）与输出别名（退出码 `4` / `output_alias`）彼此区分，任意失败时既有 `.c` 与可执行文件逐字节保持不变。
 
-## 多文件构建验收夹具（C1100–C1149）
+## 多文件构建验收夹具（C1350–C1399）
 
-夹具清单为 `compiler/fixtures/multifile-build/cases.json`（登记区间 **`C1100–C1149`**，当前包含 12 项端到端场景 `C1100–C1111`），专项验收脚本为 `compiler/verify_multifile_build.py`，无工具单测为 `compiler/tests/test_multifile_build.py`：
+夹具清单为 `compiler/fixtures/multifile-build/cases.json`（登记区间 **`C1350–C1399`**，当前包含 17 项端到端场景 `C1350–C1366`），专项验收脚本为 `compiler/verify_multifile_build.py`，无工具单测为 `compiler/tests/test_multifile_build.py`：
 
-- **正例实际编译执行（`C1100–C1104`）**：双模块根项目、多包菱形依赖且同名导出无 C 符号冲突、跨模块 `if`/`else`/`while` 控制流、跨模块除零受检算术 Trap（退出码 3）、以及依赖模块修改私有本体后重建（`C1104` 对照 `C1100`：`root::math` 的 `.cappui` 字节与 `interface_sha256` 完全不变，`source_sha256` 更新且新二进制输出更新）。全部正例均复制至隔离目录并在 `PATH=""` 下运行，与 Stage 0 `cappu run` 对照输出与退出码。
-- **失败与产物保持矩阵（`C1105–C1111`）**：跨模块调用私有函数（`E1011`）、导入环（`E1011`）、跨模块类型不匹配（`E2001`）、缺失 C 编译器（`tool_missing` / 退出码 4）、强制 C 编译失败（`c_compile_failed` / 退出码 4，验证旧 `.c` 与旧可执行文件双双逐字节保持）、硬链接输出别名指向源码（`output_alias` / 退出码 4，源码逐字节不变）以及范围不支持 `pub class`（`E0002` / 退出码 2）。
+- **正例实际编译执行（`C1350–C1354`、`C1365–C1366`）**：双模块根项目、多包菱形依赖且同名导出无 C 符号冲突、跨模块 `if`/`else`/`while` 控制流、跨模块除零受检算术 Trap（退出码 3）、依赖模块修改私有本体后重建（`C1354` 对照 `C1350`：`root::math` 的 `.cappui` 字节与 `interface_sha256` 完全不变，`source_sha256` 更新且新二进制输出更新）、目标 `u8` 上下文无后缀整数运算（`1 + 2`）以及已知 `if true { return 1; }` 必返控制流。全部正例均复制至隔离目录并在 `PATH=""` 下运行，与 Stage 0 `cappu run` 对照输出与退出码。
+- **失败与产物保持矩阵（`C1355–C1364`）**：跨模块调用私有函数（`E1011`）、导入环（`E1011`）、跨模块类型不匹配（`E2001`）、缺失 C 编译器（`tool_missing` / 退出码 4）、强制 C 编译失败（`c_compile_failed` / 退出码 4，验证旧 `.c` 与旧可执行文件双双逐字节保持）、硬链接输出别名指向源码（`output_alias` / 退出码 4，源码逐字节不变）、范围不支持 `pub class`（`E0002` / 退出码 2），以及局部遮蔽函数调用（`let g = true; return g();`）、丢弃绑定读取（`let _ = 1; return _;`）和保留字函数名（`pub fn if()`）与 Stage 0 对齐拒绝。无工具单测另覆盖发布阶段 `PermissionError` 注入（目标可执行文件与次级 `.c` 产物失败回滚）。
 
 ## 当前边界与后续对接
 
