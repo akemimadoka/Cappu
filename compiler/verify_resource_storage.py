@@ -261,6 +261,9 @@ def accept(recorder, compiler, cc, result):
             require(not target.exists() and not target.with_suffix('.c').exists(),'unchecked owner produced output')
         result['owner_controls'].append(name)
     result.update(status='passed',storage_identities_verified=True)
+    from compiler import verify_named_match_storage
+    result['named_match_storage'] = {}
+    verify_named_match_storage.accept(recorder, compiler, cc, result['named_match_storage'])
 
 
 def main(argv=None):

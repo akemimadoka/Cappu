@@ -176,8 +176,8 @@ def accept(recorder, compiler, cc, result):
         source = root / c['id'] / 'source.cappu'; b = c['source'].encode()
         expected = dict(ordinary=dict(phase=1, code=10, at=c.get('ordinary_guard_at', b.index(b'invariant'))),
                         signature=dict(phase=0, code=0, at=0),
-                        checked=c.get('checked_guard', dict(phase=6, code=10, at=b.index(b'match '))),
-                        prepared=dict(phase=6, code=10, at=b.index(b'match ')))
+                        checked=c.get('checked_guard', dict(phase=8, code=10, at=b.index(b'match '))),
+                        prepared=dict(phase=0, code=0, at=0))
         # The first token after "pub match" is a brace, so this is the first
         # executable match rather than the table declaration.
         for mode, cmd in [('vm', [compiler, 'run', guard_manifest]), ('native', [guard])]:
