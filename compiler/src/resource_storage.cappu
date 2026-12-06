@@ -360,6 +360,8 @@ pub fn place_count(p: &Prepared) -> usize { return vec_len(&p.data.places); }
 pub fn match_count(p: &Prepared) -> usize { return vec_len(&p.data.matches); }
 pub fn match_info(p: &Prepared, i: usize) -> Match { return vec_get_copy(&p.data.matches, i); }
 pub fn match_syntax(p: &Prepared, i: usize) -> parser::MatchExpression { return typed::match_syntax(&p.body, i); }
+pub fn match_relation(p: &Prepared, i: usize) -> model::Tagged { return typed::tagged(&p.body, typed::match_info(&p.body, i).relation); }
+pub fn match_link(p: &Prepared, i: usize) -> usize { return typed::match_link(&p.body, i); }
 pub fn match_arm_count(p: &Prepared) -> usize { return vec_len(&p.data.arms); }
 pub fn match_arm(p: &Prepared, i: usize) -> MatchArm { return vec_get_copy(&p.data.arms, i); }
 pub fn match_arm_syntax(p: &Prepared, i: usize) -> parser::MatchArm { return typed::match_arm_syntax(&p.body, i); }

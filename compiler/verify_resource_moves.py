@@ -143,6 +143,9 @@ def accept(recorder,compiler,cc,result):
     result['variant_state'] = {}
     verify_variant_state.accept(recorder,compiler,cc,result['variant_state'])
     result.update(status='passed',initialization_and_moves_verified=True)
+    from compiler import verify_named_match_moves
+    result['named_match_moves'] = {}
+    verify_named_match_moves.accept(recorder, compiler, cc, result['named_match_moves'])
 
 def main(argv=None):
     import verify
