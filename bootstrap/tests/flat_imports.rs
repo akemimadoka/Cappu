@@ -337,3 +337,83 @@ fn main() -> u32 { return id(g(f())) + id(1u32); }",
         4,
     );
 }
+
+/// A project with one `main` module that depends on the real standard library.
+fn std_project(source: &str) -> PathBuf {
+    let directory = common::directory("flat imports std");
+    let dependency = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../stdlib/cappu.toml")
+        .to_string_lossy()
+        .replace('\\', "/");
+    fs::write(
+        directory.join("cappu.toml"),
+        format!("[modules]\nmain = \"main.cappu\"\n[dependencies]\nstd = \"{dependency}\"\n"),
+    )
+    .unwrap();
+    fs::write(directory.join("main.cappu"), source).unwrap();
+    directory
+}
+
+fn std_runs(source: &str, expected: u32) {
+    let program = compile(&std_project(source)).unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(
+        program
+            .program
+            .run("main", Config::default())
+            .unwrap()
+            .value,
+        Value::Integer(expected.into(), IntTy::U32)
+    );
+}
+
+#[test]
+fn library_option_imports_by_name_like_any_public_class() {
+    // D053: Option is an ordinary public class, so it imports by name and
+    // can be renamed. The imported name resolves to the library class,
+    // not to the unqualified M0 Option.
+    std_runs(
+        "import std::option::{Option, some, none,};
+fn pick(flag: bool) -> Option<u32> { if flag { return some(40u32); } return none::<u32>(); }
+fn main() -> u32 {
+    let value: Option<u32> = pick(true);
+    match value { Some(x) => { return x + 2; }, None => { return 0; }, }
+}",
+        42,
+    );
+    std_runs(
+        "import std::option::{Option as Maybe, some as wrap};
+fn main() -> u32 {
+    let value: Maybe<u32> = wrap(7u32);
+    match value { Some(x) => { return x; }, None => { return 0; }, }
+}",
+        7,
+    );
+    // Without the import the same spelling still means the M0 Option, which
+    // is a different type from the library class.
+    let error = compile(&std_project(
+        "import std::option;
+fn main() -> u32 { let value: Option<u32> = option::some(42u32); return 0; }",
+    ))
+    .err()
+    .expect("M0 Option is not the library Option");
+    assert_eq!(error.diagnostic.code, "E2001", "{error:?}");
+    // Module-qualified access is unchanged.
+    std_runs(
+        "import std::option;
+fn main() -> u32 {
+    let value: option::Option<u32> = option::some(9u32);
+    match value { Some(x) => { return x; }, None => { return 0; }, }
+}",
+        9,
+    );
+    // Any class may be bound under the local name Option, which then
+    // shadows M0 Option in this module, as a local declaration would.
+    std_runs(
+        "import std::result::{Result as Option, ok};
+fn main() -> u32 {
+    let value: Option<u32, u8> = ok::<u32, u8>(5u32);
+    match value { Ok(x) => { return x; }, Err(_) => { return 0; }, }
+}",
+        5,
+    );
+}

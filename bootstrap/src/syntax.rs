@@ -1021,14 +1021,16 @@ impl Parser {
                 return Err(self.syntax("'self' cannot be imported as an item"));
             }
             let span = self.token().span;
-            let name = self.name()?;
+            // Library variants such as Option are ordinary public classes
+            // (D053), so item names follow the project item rule.
+            let name = self.item_segment()?;
             if self.qualification() || self.is("{") {
                 return Err(
                     self.syntax("item imports name one level; import the child module separately")
                 );
             }
             let local = if self.take("as") {
-                self.name()?
+                self.item_segment()?
             } else {
                 name.clone()
             };
