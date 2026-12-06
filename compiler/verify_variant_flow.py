@@ -3,6 +3,7 @@ import argparse
 import copy
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -62,7 +63,7 @@ def driver():
     return source.replace(point, member + outputs + point)
 
 
-def accept(recorder, compiler, cc, result, *, cases=None, directory='variant-flow'):
+def accept(recorder, compiler, cc, result, *, cases=None, directory='variant-flow', observer=None):
     result.update(status='incomplete', checked_union_flow_verified=False, cleanup_verified=False,
                   user_union_codegen_verified=False, public_linear_union_routes_verified=False,
                   cases=[], mutations=0, protocol_controls=[], reference_decisions=[])
@@ -72,7 +73,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='variant-flo
     isolated.mkdir()
     project = root / 'consumer'
     project.mkdir()
-    (project / 'main.cappu').write_text(driver(), encoding='utf-8', newline='\n')
+    (project / 'main.cappu').write_text(driver() if observer is None else observer, encoding='utf-8', newline='\n')
     manifest = project / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8', newline='\n')
     binary = project / ('consumer.exe' if os.name == 'nt' else 'consumer')
@@ -107,7 +108,9 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='variant-flo
                     else:
                         raise ValueError('noninteger result protocol accepted')
         flow.require(protocol.exact(outputs[0], outputs[1]), 'VM/native Checked union differs')
-        recorder.run([compiler, 'check', source], expected=case['seed_exit'], kind='reference_decision_mismatch')
+        reference = recorder.run([compiler, 'check', source], expected=case['seed_exit'], kind='reference_decision_mismatch')
+        if 'seed_diagnostics' in case:
+            flow.require(re.findall(r'error\[(E\d+)\]', reference) == case['seed_diagnostics'], 'reference diagnostic changed')
         result['reference_decisions'].append(dict(id=case['id'], status='passed', exit=case['seed_exit'],
             scope=case.get('reference_scope', 'same source decision')))
         result['cases'].append(dict(id=case['id'], status='passed', input_sha256=digest(raw),
