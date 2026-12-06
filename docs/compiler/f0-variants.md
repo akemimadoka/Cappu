@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射，并分离声明谓词与运行时表达式，接通字面量构造、受保护字段写入及当前标签分支精化；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射，并分离声明谓词与运行时表达式，接通字面量构造、受保护字段写入及当前标签分支精化和能力条件边；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -250,7 +250,24 @@ python -m unittest compiler.tests.test_tagged_refinements
 
 [专项](../../compiler/verify_tagged_refinements.py)构建真实状态与最终 Checked 消费者，执行 VM 和隔离空 PATH 本机，独立核对 Source 身份、状态查询、最终诊断、标量突变、严格协议及 owner 拒绝。Stage 0 目前未完整支持组合条件、循环及空分支精化，参考裁决逐项记录，不能将其拒绝写成语言禁止。C2319 按规范的完整对象前提拒绝：无关字段移出后也不能凭 tag 新建证明。
 
-该专项由原 resource flow accept 注册，不扩大核心范围。线性能力的条件边仍有独立缺口：C2345 的 Moves 能证明实际读取与移动，但最终 Checked 仍因现有能力流没有 tag 条件边而报 phase9/code2。公开原身份变体归宿、Option / 匹配、清理与用户代码生成继续分别完成，不由本节的普通成员证明替代。
+该专项由原 resource flow accept 注册，不扩大核心范围。C2345 在 `2e9120f` 的 Moves 已能证明实际读取与移动，当时最终 Checked 仍报 phase9/code2；下节接通能力条件边后，该固定源码的 Checked 改为接受，Stage 0 仍以 E3002 保守拒绝。公开原身份变体归宿、Option / 匹配、清理与用户代码生成继续分别完成。
+
+## 标签分支中的逐能力检查
+
+[成员状态分析](../../compiler/src/resource_path_state.cappu)为每个布尔结果记录同一表达式全部求值的可达性，并为直接当前标签比较保存对应物理 union 的候选集合。循环重复求值取并集；任一次在对象不完整或关系未闭合时求值，就撤销该比较的成员筛选资格。空候选仅在原有完整关系证明下才能排除结果。动态成员向量保留完整宽度。
+
+这些证据缓存于私有的 [Contracts](../../compiler/src/resource_contracts.cappu) 内，只能由其自身 Prepared 计算。成功与失败都缓存；能力检查只读取成功证据，Moves 最后取走同一份结果并封装源码 owner，避免重算整个分析。没有接受外部 Data 的构造 / 安装入口。公开只读 Edge 记录本身不授予 Checked / Moves 身份，失败状态不能充当证明。缓存计算提前，但原有能力错误优先于移动错误的裁决顺序保留。
+
+[能力流](../../compiler/src/resource_flow.cappu)沿真 / 假结果保存和汇合实际逐槽义务及原身份集合，支持 if、while、`&&`、`||`、`!` 与被丢弃的布尔结果。短路右侧只计算一次，条件临时值逐结果核对。已证明不可能的结果不进入该分支；成员筛选仅影响同一物理根及真实子路径下的对应 union 成员，不能清掉兄弟对象的义务。读取选中成员时，同一 owner 的成功移动检查证明该实际读取完整；能力流保留已有身份位，只把有身份的条件存在性提升为确定存在，不生成缺失票据。未核销、重取、覆盖、原身份消费权限和刚性身份汇合检查继续执行。
+
+[C2400–C2433](../../compiler/fixtures/variants/tagged-capabilities.json)登记 C2400–C2499，另有 70 成员资源探针。独立预期覆盖已知 / 未知返回成员、相等 / 不等 / 对称 / 否定、提前退出、短路移出 / 跳过、循环假出口 / 返回 / 无限循环 / 替换汇合、旧标签、不同根、部分对象及嵌套兄弟资源。只读观察直接查询原比较运算符 token 的 Source 字节位置，核对真 / 假可达性、证明资格、首 / 末成员与候选数量，不用机器字截断成员表。UTF-8 / CRLF 源码保留原字节。Stage 0 的接受及 E3002 / E3013 保守拒绝逐项记录；F0 的能力首诊断与最终接受由固定预期单独判定。
+
+```powershell
+python compiler/verify_tagged_capabilities.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_tagged_capabilities
+```
+
+[专项](../../compiler/verify_tagged_capabilities.py)通过既有 resource flow accept 注册，不新增核心或独立 Full gate。它实际编译 Cappu 检查消费者，在 VM 与隔离空 PATH 的本机核对同一源码、输入、精确诊断和只读观察，并检查标量突变、协议类型以及私有缓存访问 / 外来 Data 不能成为 Contracts。这是静态组件的原生验收；公开原身份变体归宿、Option / 匹配、用户变体清理与 C11 生成仍待实现，不能从检查消费者运行推出用户程序已支持。
 
 ## 当前标签分支单元验收证据
 
@@ -463,3 +480,21 @@ python -m unittest compiler.tests.test_tagged_refinements
 | `a4c-tagged-declarations-final-flow` | 371 | `bd449f6d6a1649a365ad4097d41b844d911889b36eb2cf7ec2676fd2c588f3ce` |
 
 本轮均为 core / scoped，`complete_acceptance=false`。新子报告只设置 `finite_tag_declarations_verified=true`；构造、成员分支精化、公开匹配、清理及用户代码生成仍 false。实际非作者复审与当前头 Full 待完成；按用户要求停止 issue / PR 巡检不豁免这些合入门槛。
+
+## 标签能力单元验收证据
+
+2026-12-06，六项核心、契约、移动与注册资源流专项通过。新增34场景及70成员资源探针在VM / 隔离空PATH本机一致，490项标量突变、70项严格协议控制及两组真实check / build owner拒绝通过。原C2345仅改变最终接受分类，Source、成员状态及其他旧预期不变。原48项标签精化和两个宽探针仍在原一亿fuel预算通过。
+
+契约40项 / 7探针、移动30项及union状态36项 / 4探针，资源流原40项 / 6探针 / 17重叠、13项交接、新建条件输出32项、局部union33项、构造40项 / 1探针均通过。Stage 0沿用SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，未修改或重建Rust。
+
+以下四份报告共享521项输入，共1152条命令、954项产物哈希；输入、日志 / 退出码与源码 / 输入 / C / 二进制 / JSON哈希核对通过。提交前将两份JSON夹具文件的CRLF统一为仓库要求的LF；反向换行SHA与原报告一致，解析值、嵌入Source字节及固定预期不变。规范化后另重跑核心，未将原专项的原始文件SHA冒充LF文件SHA。只有夹具文件的空白换行及本文证据追加晚于专项输入快照。
+
+| 报告 | 命令 | SHA-256 |
+| --- | ---: | --- |
+| a4c-tagged-capabilities-final-core | 10 | 6c64f8f5200630075ce5a0f8f832385bc1ad697dfc0f51df8f64fc579f36b419 |
+| a4c-tagged-capabilities-final-contracts | 111 | bb48e5453cb5c91151678fce3f5d3c90f5c2bf52820d1a0a9083164fa54be675 |
+| a4c-tagged-capabilities-final-moves | 167 | 5b42c417f54547339dfc2ff7dcd6141794bcbdf4bf56b4ca642e858da5367c47 |
+| a4c-tagged-capabilities-final-flow | 864 | deeda92daa963b627a175ea5a2d6cb94f15d4497df53eac51b7b95ab9b840a81 |
+| a4c-tagged-capabilities-lf-core（换行统一后） | 10 | 22190080e2bb0d45c0fcb01bba2463965e22c91ee97025faa8f1c819ad17fbcd |
+
+全部为core / scoped，`complete_acceptance=false`。能力条件边在本组件范围设置验证标记；公开原身份变体归宿、Option / 匹配、用户清理及用户变体代码生成继续待做。当前头Full与实际非作者复审没有由这些报告完成。

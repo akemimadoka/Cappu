@@ -18,9 +18,13 @@ pub struct Boundary { reachable: bool, states: parser::Range }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 pub struct Root { kind:u8,index:usize,type_id:usize,unions:parser::Range }
 pub struct Union { root:usize,type_id:usize,path:parser::Range,members:parser::Range }
+// Joined over every evaluation, including loop iterations. A guarded edge
+// may narrow only this physical union; an unclosed evaluation revokes it.
+pub struct Edge { seen:bool,yes:bool,no:bool,guarded:bool,union_id:Option<usize>,members:parser::Range }
 pub class Data {
     cells:Vec<Cell>,places:Vec<usize>,boundaries:Vec<Boundary>,states:Vec<u8>,
-    roots:Vec<Root>,unions:Vec<Union>,paths:Vec<usize>,extra:Vec<u8>,member_count:usize
+    roots:Vec<Root>,unions:Vec<Union>,paths:Vec<usize>,extra:Vec<u8>,member_count:usize,
+    edges:Vec<Edge>,edge_members:Vec<bool>,refines:Vec<bool>
 }
 struct Chain { parent:Option<usize>,field:usize,depth:usize }
 struct FactWork { type_id:usize,path:Option<usize> }
@@ -208,6 +212,24 @@ fn tag_test(c: &Context, p: &input::Prepared, value: usize) -> Option<TagTest> {
     } }
     return None;
 }
+fn closed_test(c:&Context,t:TagTest) -> bool {
+    return vec_get_copy(&c.live,t.owner)==2 && vec_get_copy(&c.presence,t.owner)==2
+        && vec_get_copy(&c.live,t.tag)==2 && vec_get_copy(&c.live,t.payload)==2
+        && vec_get_copy(&c.presence,t.tag)==2 && vec_get_copy(&c.presence,t.payload)==2
+        && vec_get_copy(&c.selection,t.union_id)==2;
+}
+fn record_outcome(c:&mut Context,p:&input::Prepared,value:usize,yes:bool,possible:bool) {
+    let mut edge=vec_get_copy(&c.data.edges,value);edge.seen=true;
+    if yes{edge.yes=edge.yes||possible;}else{edge.no=edge.no||possible;}
+    match tag_test(&*c,p,value){None=>{},Some(t)=>{
+        if !closed_test(&*c,t){edge.guarded=false;}
+        if possible{let f=vec_get_copy(&c.data.unions,t.union_id);let mut i=0usize;let mut start=edge.members.start;
+            if !yes{start=start+edge.members.count;}
+            while i<f.members.count{if vec_get_copy(&c.members,f.members.start+i){vec_set_copy(&mut c.data.edge_members,start+i,true);}i=i+1;}
+        }
+    },}
+    vec_set_copy(&mut c.data.edges,value,edge);
+}
 fn assume(c: &mut Context, p: &input::Prepared, value: usize, yes: bool) -> bool {
     let known = vec_get_copy(&c.truths, value);
     if known != 0 && (known == 2) != yes { c.falls = false; return true; }
@@ -215,10 +237,7 @@ fn assume(c: &mut Context, p: &input::Prepared, value: usize, yes: bool) -> bool
         // A moved/partial payload cannot justify an invariant, even if its
         // old tag is still readable. In particular, no empty set proves that
         // such an edge is unreachable and no fill may resurrect its members.
-        if vec_get_copy(&c.live, t.owner) != 2 || vec_get_copy(&c.presence, t.owner) != 2
-            || vec_get_copy(&c.live, t.tag) != 2 || vec_get_copy(&c.live, t.payload) != 2
-            || vec_get_copy(&c.presence, t.tag) != 2 || vec_get_copy(&c.presence, t.payload) != 2
-            || vec_get_copy(&c.selection, t.union_id) != 2 { return true; }
+        if !closed_test(&*c,t) { return true; }
         let f = vec_get_copy(&c.data.unions, t.union_id); let start = input::type_info(p, f.type_id).fields.start;
         let mut i = 0usize; let mut any = false;
         while i < f.members.count {
@@ -437,7 +456,12 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
         match tag_test(&*c, p, i) { Some(_) => { refines = true; }, None => {}, }
         if n.kind == 3 { refines = refines || vec_get_copy(&c.refines, n.left) || vec_get_copy(&c.refines, n.right); }
         if n.kind == 10 && n.operator == 2 { refines = refines || vec_get_copy(&c.refines, n.left); }
-        if !push(&mut c.refines, refines) { return fail(c, 7, n.start); } i = i + 1;
+        if !push(&mut c.refines, refines)||!push(&mut c.data.refines,refines) { return fail(c, 7, n.start); }
+        let mut union_id:Option<usize>=None;let mut count=0usize;
+        match tag_test(&*c,p,i){None=>{},Some(t)=>{union_id=Some(t.union_id);count=vec_get_copy(&c.data.unions,t.union_id).members.count;},}
+        let start=vec_len(&c.data.edge_members);if count>524288 || start>1048576-2*count{return fail(c,10,n.start);}
+        let mut j=0usize;while j<2*count{if !push(&mut c.data.edge_members,false){return fail(c,7,n.start);}j=j+1;}
+        if !push(&mut c.data.edges,Edge{seen:false,yes:false,no:false,guarded:true,union_id:union_id,members:parser::Range{start:start,count:count}}){return fail(c,7,n.start);}i=i+1;
     }
     // Aliased parameter/local/projection results only write cached logical
     // facts. Their member/selection rows stay empty: complete_value never
@@ -550,6 +574,7 @@ fn copy_saved(c: &mut Context, source_mark: usize, destination_mark: usize) {
 }
 fn load_yes(c: &mut Context, pair: BoolStates) { restore(c, pair.yes); c.falls = pair.yes_falls; }
 fn pair_complete(c: &mut Context, p: &input::Prepared, value: usize, pair: BoolStates) -> bool {
+    record_outcome(c,p,value,true,pair.yes_falls);record_outcome(c,p,value,false,pair.no_falls);
     if pair.yes_falls { restore(c, pair.yes); if !complete_value(c, p, value, 0) { return false; } write_saved(c, pair.yes); }
     if pair.no_falls { restore(c, pair.no); if !complete_value(c, p, value, 0) { return false; } write_saved(c, pair.no); }
     load_yes(c, pair); return true;
@@ -562,9 +587,9 @@ fn condition_complete(c: &mut Context, p: &input::Prepared, statement: usize, pa
 fn split_atomic(c: &mut Context, p: &input::Prepared, value: usize) -> bool {
     let base = vec_len(&c.saved); let width = vec_len(&c.live);
     if !save(c) || !save(c) { return false; }
-    if !assume(c, p, value, true) { return false; } let yes = c.falls; write_saved(c, base);
+    if !assume(c, p, value, true) { return false; } let yes = c.falls; record_outcome(c,p,value,true,yes);write_saved(c, base);
     restore(c, base + width); c.falls = true;
-    if !assume(c, p, value, false) { return false; } let no = c.falls; write_saved(c, base + width);
+    if !assume(c, p, value, false) { return false; } let no = c.falls; record_outcome(c,p,value,false,no);write_saved(c, base + width);
     let pair = BoolStates { base: base, yes: base, no: base + width, yes_falls: yes, no_falls: no };
     if !push(&mut c.conditions, pair) { return fail(c, 7, 0); } load_yes(c, pair); return true;
 }
@@ -754,7 +779,7 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
     else {return fail(c,9,0);}return true;
 }
 fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
-    let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0},
+    let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0,edges:vec_new::<Edge>(),edge_members:vec_new::<bool>(),refines:vec_new::<bool>()},
         live:vec_new::<u8>(),saved:vec_new::<u8>(),work:vec_new::<Work>(),truths:vec_new::<u8>(),
         targets:vec_new::<usize>(),anchors:vec_new::<usize>(),contains:vec_new::<bool>(),presence:vec_new::<u8>(),selection:vec_new::<u8>(),members:vec_new::<bool>(),cached:vec_new::<bool>(),saved_extra:vec_new::<u8>(),chains:vec_new::<Chain>(),fact_work:vec_new::<FactWork>(),refines:vec_new::<bool>(),conditions:vec_new::<BoolStates>(),save_ids:vec_new::<usize>(),falls:true,error:Failure{code:0,at:0}};
     if !prepare(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
@@ -802,4 +827,10 @@ pub fn selection_at(p:&Data,boundary:usize,union_id:usize) -> u8 {
 pub fn member_at(p:&Data,boundary:usize,union_id:usize,member:usize) -> bool {
     let f=vec_get_copy(&p.unions,union_id);let width=vec_len(&p.cells)+vec_len(&p.unions)+p.member_count;
     return vec_get_copy(&p.extra,boundary*width+vec_len(&p.cells)+vec_len(&p.unions)+f.members.start+member)!=0;
+}
+pub fn refines(p:&Data,i:usize) -> bool{return vec_get_copy(&p.refines,i);}
+pub fn edge(p:&Data,i:usize) -> Edge{return vec_get_copy(&p.edges,i);}
+pub fn edge_member(p:&Data,i:usize,yes:bool,member:usize) -> bool {
+    let e=vec_get_copy(&p.edges,i);let mut at=e.members.start+member;if !yes{at=at+e.members.count;}
+    return vec_get_copy(&p.edge_members,at);
 }
