@@ -80,7 +80,12 @@
           ]
         }
       },
-      "guard_at": -1
+      "guard_at": -1,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2101",
@@ -159,7 +164,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2102",
@@ -238,7 +248,12 @@
           ]
         }
       },
-      "guard_at": 80
+      "guard_at": 80,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2103",
@@ -373,7 +388,12 @@
           ]
         }
       },
-      "guard_at": 81
+      "guard_at": 81,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2104",
@@ -508,7 +528,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2105",
@@ -526,7 +551,12 @@
           "functions": []
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2106",
@@ -558,7 +588,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2107",
@@ -757,7 +792,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2108",
@@ -1168,7 +1208,12 @@
           ]
         }
       },
-      "guard_at": 120
+      "guard_at": 120,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2109",
@@ -1384,7 +1429,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2110",
@@ -1764,7 +1814,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2111",
@@ -2279,7 +2334,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2112",
@@ -2382,7 +2442,12 @@
           ]
         }
       },
-      "guard_at": 56
+      "guard_at": 56,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2113",
@@ -2461,7 +2526,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 3,
+        "code": 4,
+        "at": 183
+      }
     },
     {
       "id": "C2114",
@@ -2645,7 +2715,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2115",
@@ -2828,7 +2903,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2116",
@@ -2907,7 +2987,12 @@
           ]
         }
       },
-      "guard_at": 66
+      "guard_at": 66,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2117",
@@ -2921,7 +3006,12 @@
           "byte_offset": 56
         }
       },
-      "guard_at": 56
+      "guard_at": 56,
+      "checked": {
+        "phase": 2,
+        "code": 11,
+        "at": 56
+      }
     },
     {
       "id": "C2118",
@@ -2935,7 +3025,12 @@
           "byte_offset": 142
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 2,
+        "code": 10,
+        "at": 142
+      }
     },
     {
       "id": "C2119",
@@ -3115,7 +3210,12 @@
           ]
         }
       },
-      "guard_at": 55
+      "guard_at": 55,
+      "checked": {
+        "phase": 8,
+        "code": 12,
+        "at": 177
+      }
     }
   ],
   "probes": [
@@ -3196,7 +3296,12 @@
           ]
         }
       },
-      "guard_at": 593
+      "guard_at": 593,
+      "checked": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     }
   ]
 }

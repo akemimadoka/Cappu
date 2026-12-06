@@ -384,14 +384,16 @@ fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
     return result::ok::<Data,Failure>(b.program);
 }
 pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
-    // A finite declaration table does not validate constructors, field writes
-    // or current-object tag refinements. Keep those bodies outside Bound.
-    match resource::tagged_start(&signatures){Some(at)=>{return result::err::<Bound,Diagnostic>(Diagnostic{
-        phase:3,code:10,position:resource::position(&signatures,at)});},None=>{},}
+    // Binding consumes the signature-local runtime arenas. Constructor and
+    // protected-write proofs belong to later factories, not to Bound.
     match build(&signatures){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok::<Bound,Diagnostic>(Bound{signatures:signatures,data:data});},}
 }
 pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},}}
 pub fn function_count(p:&Bound)->usize{return vec_len(&p.data.signatures);}
+pub fn tagged_count(p:&Bound)->usize{return resource::tagged_count(&p.signatures);}
+pub fn tagged(p:&Bound,i:usize)->resource::Tagged{return resource::tagged(&p.signatures,i);}
+pub fn tag_case_count(p:&Bound)->usize{return resource::tag_case_count(&p.signatures);}
+pub fn tag_case(p:&Bound,i:usize)->resource::TagCase{return resource::tag_case(&p.signatures,i);}
 pub fn function(p:&Bound,i:usize)->resource::Function{return vec_get_copy(&p.data.signatures,i);}
 pub fn parameter(p:&Bound,i:usize)->resource::Parameter{return vec_get_copy(&p.data.parameters,i);}
 pub fn binding_count(p:&Bound)->usize{return vec_len(&p.data.bindings);}

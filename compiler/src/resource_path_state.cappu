@@ -194,6 +194,49 @@ fn fill_complete(c:&mut Context,p:&input::Prepared,cell:usize) -> bool {
         vec_set_copy(&mut c.live,i,flag);vec_set_copy(&mut c.presence,i,flag);
     }i=i+1;}propagate(c,p,cell);return true;
 }
+fn closed_constructor(c: &mut Context, p: &input::Prepared, value: usize, cell: usize) -> bool {
+    let n = input::node(p, value); let mut i = 0usize;
+    while i < input::tagged_count(p) {
+        let t = input::tagged(p, i);
+        if t.type_id == n.type_id {
+            let ctor = input::constructor(p, n.index); let mut tag_value = input::value_count(p); let mut j = 0usize;
+            while j < ctor.initializers.count {
+                let init = input::initializer(p, ctor.initializers.start + j);
+                if init.field == t.tag { tag_value = init.value; } j = j + 1;
+            }
+            if tag_value == input::value_count(p) { return fail(c, 9, n.start); }
+            let mut literal = input::node(p, tag_value); let mut negative = false;
+            if literal.kind == 12 { negative = true; literal = input::node(p, literal.left); }
+            else if literal.kind != 1 { return fail(c, 10, n.start); }
+            if literal.kind != 1 && literal.kind != 13 { return fail(c, 9, n.start); }
+            let mut magnitude = 0usize; let mut at = literal.start;
+            while at < literal.end {
+                let byte = input::source_byte(p, at); if byte < 48 || byte > 57 { return fail(c, 9, n.start); }
+                let digit = (byte - 48) as usize;
+                if magnitude > (18446744073709551615usize - digit) / 10 { return fail(c, 9, n.start); }
+                magnitude = magnitude * 10 + digit; at = at + 1;
+            }
+            if magnitude == 0 { negative = false; }
+            let mut selected = input::field_count(p); j = 0;
+            while j < t.cases.count {
+                let candidate = input::tag_case(p, t.cases.start + j);
+                if candidate.value == magnitude && candidate.negative == negative { selected = candidate.member; } j = j + 1;
+            }
+            if selected == input::field_count(p) { return fail(c, 12, n.start); }
+            let mut payload = 0usize;
+            match child_cell(&*c, cell, t.payload) { Some(id) => { payload = id; }, None => { return fail(c, 9, n.start); }, }
+            if vec_get_copy(&c.live, payload) != 2 { return fail(c, 12, n.start); }
+            match fact_cell(&*c, p, payload) {
+                Some(f) => { match single_member(&*c, f) {
+                    Some(member) => { if input::type_info(p, t.payload_type).fields.start + member != selected { return fail(c, 12, n.start); } },
+                    None => { return fail(c, 12, n.start); },
+                } }, None => { return fail(c, 9, n.start); },
+            }
+        }
+        i = i + 1;
+    }
+    return true;
+}
 fn fresh_value(c:&mut Context,p:&input::Prepared,value:usize,cell:usize) -> bool {
     let n=input::node(p,value);
     if !vec_get_copy(&c.contains,n.type_id){set(c,p,cell,2);return true;}
@@ -205,7 +248,8 @@ fn fresh_value(c:&mut Context,p:&input::Prepared,value:usize,cell:usize) -> bool
     while i<ctor.initializers.count{let init=input::initializer(p,ctor.initializers.start+i);
         if vec_get_copy(&c.contains,input::value(p,init.value).type_id){match child_cell(&*c,cell,init.field){Some(child)=>{if !store_cache(c,p,init.value,child){return false;}},None=>{return fail(c,9,n.start);},}}
         i=i+1;
-    }return fill_complete(c,p,cell);
+    }
+    if !fill_complete(c,p,cell){return false;}return closed_constructor(c,p,value,cell);
 }
 fn take_cell(c:&mut Context,p:&input::Prepared,cell:usize) {
     if vec_len(&c.presence)!=0{clear_cell_facts(c,p,cell);match vec_get_copy(&c.data.cells,cell).parent{Some(parent)=>{
