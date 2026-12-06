@@ -30,7 +30,7 @@ class TaggedRuntimeTests(unittest.TestCase):
         bad = cases[19]
         self.assertEqual(bad['seed_exit'], 1)
         self.assertEqual([e['node']['kind'] for e in bad['expected']['data']['expressions']], [1, 1, 5, 5])
-        self.assertEqual(runtime.guard_expected(bad)['phase'], 3)
+        self.assertEqual((runtime.guard_expected(bad)['phase'], runtime.guard_expected(bad)['code']), (8, 12))
 
     def test_tokens_origins_and_unused_rows_are_strict(self):
         case = runtime.fixtures()[0][7]; raw = runtime.expected(case)

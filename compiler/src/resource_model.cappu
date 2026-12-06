@@ -17,6 +17,9 @@ pub struct Type {
 }
 pub struct Field { name: lex::Token, type_id: usize, embedded: bool, visibility: u8 }
 pub struct Projection { name: lex::Token, path: parser::Range }
+// Canonical type/field IDs, distinct from the AST IDs in signature records.
+pub struct Tagged { type_id: usize, tag: usize, payload: usize, payload_type: usize, cases: parser::Range, public_match: bool, at: usize }
+pub struct TagCase { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 struct Failure { code: u8, at: usize }
 class Data {
@@ -368,6 +371,18 @@ pub fn canonical_field(p: &Types, i: usize) -> usize {
 pub fn initializer(p: &Types, i: usize) -> common::Initializer {
     let value = bound::initializer(&p.bound, i);
     return common::Initializer { syntax: value.syntax, field: canonical_field(p, value.field), value: value.value };
+}
+pub fn tagged_count(p: &Types) -> usize { return bound::tagged_count(&p.bound); }
+pub fn tagged(p: &Types, i: usize) -> Tagged {
+    let t = bound::tagged(&p.bound, i);
+    return Tagged { type_id: declaration_type(p, t.declaration), tag: canonical_field(p, t.tag),
+        payload: canonical_field(p, t.payload), payload_type: declaration_type(p, t.union_declaration),
+        cases: t.cases, public_match: t.public_match, at: t.at };
+}
+pub fn tag_case_count(p: &Types) -> usize { return bound::tag_case_count(&p.bound); }
+pub fn tag_case(p: &Types, i: usize) -> TagCase {
+    let c = bound::tag_case(&p.bound, i);
+    return TagCase { value: c.value, negative: c.negative, member: canonical_field(p, c.member), name: c.name, at: c.at };
 }
 pub fn initializer_syntax(p: &Types, i: usize) -> parser::Initializer { return bound::initializer_syntax(&p.bound, i); }
 pub fn statement_discards(p: &Types, i: usize) -> bool {

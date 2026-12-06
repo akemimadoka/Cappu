@@ -39,14 +39,14 @@ class TaggedDeclarationsTests(unittest.TestCase):
             bad=copy.deepcopy(raw);bad['data']['Some'][index]['item']['member']=value
             with self.assertRaises(ValueError):tags.check(case,json.dumps(tags.protocol.returned(bad)))
 
-    def test_signature_witness_does_not_validate_a_constructor(self):
+    def test_signature_and_final_constructor_checks_are_distinct(self):
         case=tags.fixtures()[0][38]
         self.assertEqual(case['seed_exit'],1)
         self.assertIn('data',case['expected'])
-        self.assertEqual((case['guards']['checked']['phase'],case['guards']['checked']['code']),(3,10))
+        self.assertEqual((case['guards']['checked']['phase'],case['guards']['checked']['code']),(8,12))
         old=syntax.fixtures()[18]
         self.assertEqual(old['guards']['signature']['at'],old['source'].encode().index(b'ensures'))
-        self.assertEqual((old['guards']['checked']['phase'],old['guards']['checked']['code']),(3,10))
+        self.assertEqual((old['guards']['checked']['phase'],old['guards']['checked']['code']),(0,0))
 
 
 if __name__=='__main__':unittest.main()
