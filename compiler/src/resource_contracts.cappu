@@ -25,7 +25,9 @@ struct Failure { code: u8, at: usize }
 class Data { functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability> }
 // Valid signature contracts + ordinary body types + storage preparation.
 // This is NOT body ownership/initialization/capability checking or cleanup IR.
-pub class Contracts { priv prepared: storage::Prepared, priv data: Data }
+pub class Contracts {
+    priv prepared:storage::Prepared,priv data:Data,priv paths:result::Result<states::Data,states::Diagnostic>,priv paths_ready:bool
+}
 struct Chain { parent: Option<usize>, field: usize, depth: usize }
 struct Task { type_id: usize, path: Option<usize> }
 struct Claim { leaf: usize, concept_id: usize, at: usize }
@@ -297,7 +299,7 @@ pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic
             Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
             Ok(body)=>{match storage::prepare(body) {
                 Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
-                Ok(prepared)=>{return result::ok::<Contracts,Diagnostic>(Contracts { prepared:prepared,data:data });},
+                Ok(prepared)=>{return result::ok::<Contracts,Diagnostic>(Contracts { prepared:prepared,data:data,paths:empty_paths(),paths_ready:false });},
             }},
         }},
     }
@@ -375,6 +377,31 @@ pub fn conditional_output(p:&Contracts,i:usize) -> bool {
 }
 // Compute only against this owner's Prepared; no externally supplied state
 // result can be substituted when the Moves factory seals its source binding.
-pub fn path_state(p:&Contracts) -> result::Result<states::Data,states::Diagnostic> {
-    return states::check(&p.prepared);
+fn empty_paths() -> result::Result<states::Data,states::Diagnostic> {
+    return result::err::<states::Data,states::Diagnostic>(states::Diagnostic{phase:8,code:9,position:text::Position{byte_offset:0,line:1,column:1}});
+}
+pub fn cache_paths(p:&mut Contracts) -> bool {
+    if !p.paths_ready{p.paths=states::check(&p.prepared);p.paths_ready=true;}
+    match &p.paths{Ok(_)=>{return true;},Err(_)=>{return false;},}
+}
+pub fn control_ready(p:&Contracts) -> bool {
+    if !p.paths_ready{return false;}match &p.paths{Ok(_)=>{return true;},Err(_)=>{return false;},}
+}
+pub fn control_refines(p:&Contracts,i:usize) -> bool {
+    match &p.paths{Ok(data)=>{return p.paths_ready&&states::refines(data,i);},Err(_)=>{return false;},}
+}
+pub fn control_edge(p:&Contracts,i:usize) -> states::Edge {
+    match &p.paths{Ok(data)=>{return states::edge(data,i);},Err(_)=>{return states::Edge{seen:false,yes:true,no:true,guarded:false,union_id:None,members:parser::Range{start:0,count:0}};},}
+}
+pub fn control_union(p:&Contracts,i:usize) -> states::Union {
+    match &p.paths{Ok(data)=>{return states::union_info(data,i);},Err(_)=>{return states::Union{root:0,type_id:0,path:parser::Range{start:0,count:0},members:parser::Range{start:0,count:0}};},}
+}
+pub fn control_path(p:&Contracts,i:usize) -> usize {
+    match &p.paths{Ok(data)=>{return states::path_at(data,i);},Err(_)=>{return 0;},}
+}
+pub fn control_member(p:&Contracts,i:usize,yes:bool,member:usize) -> bool {
+    match &p.paths{Ok(data)=>{return states::edge_member(data,i,yes,member);},Err(_)=>{return true;},}
+}
+pub fn path_state(p:&mut Contracts) -> result::Result<states::Data,states::Diagnostic> {
+    let _=cache_paths(p);p.paths_ready=false;return replace(&mut p.paths,empty_paths());
 }

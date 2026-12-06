@@ -22,8 +22,9 @@ pub struct Boundary { reachable: bool, states: parser::Range }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
 // This factory binds state data to the same Contracts / Prepared owner.
 pub class Moves { priv contracts: input::Contracts, priv data: states::Data }
-pub fn check(p:input::Contracts) -> result::Result<Moves,Diagnostic> {
-    match input::path_state(&p) {Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+pub fn check(source:input::Contracts) -> result::Result<Moves,Diagnostic> {
+    let mut p=source;
+    match input::path_state(&mut p) {Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
         Ok(data)=>{return result::ok::<Moves,Diagnostic>(Moves{contracts:p,data:data});},}
 }
 pub fn analyze(source:text::Source,bits:u8) -> result::Result<Moves,Diagnostic> {
