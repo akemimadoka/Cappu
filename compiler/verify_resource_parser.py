@@ -19,11 +19,12 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, posit
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/parser.json'
 
 
-def read_tree(raw, source, *, expression_roots=None):
+def read_tree(raw, source, *, expression_roots=None, match_syntax=None):
     require = aggregate.require
     version, old, declarations, fields, initializers, concepts, externals, uses, caps = aggregate.row(raw, 9)
     require(type(version) is int and version == 3, 'wrong resource AST version')
-    base = aggregate.read_tree([2, old, declarations, fields, initializers], source, expression_roots=expression_roots)
+    base = aggregate.read_tree([2, old, declarations, fields, initializers], source,
+                               expression_roots=expression_roots, match_syntax=match_syntax)
 
     def token(t, kind=1):
         k, start, end = aggregate.row(t, 3)
@@ -189,6 +190,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_tagged_parser
     result['tagged_parser'] = {}
     verify_tagged_parser.accept(recorder, compiler, cc, result['tagged_parser'])
+    from compiler import verify_named_match_parser
+    result['named_match_parser'] = {}
+    verify_named_match_parser.accept(recorder, compiler, cc, result['named_match_parser'])
     result['status'] = 'passed'
 
 
