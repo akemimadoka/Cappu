@@ -1,0 +1,143 @@
+import root::moves as old;
+import root::resource_flow as checked;
+import root::resource_storage as storage;
+import root::typed as typed;
+import root::bind as bind;
+import root::parser as parser;
+import std::result as result;
+
+// Only validated owners can create this immutable planner input. Copy records
+// preserve source node/local/function/field IDs; they are not checked witnesses.
+pub class Input {
+    priv nodes: Vec<typed::Node>, priv locals: Vec<typed::Local>,
+    priv functions: Vec<bind::Signature>, priv externs: Vec<bool>,
+    priv statements: Vec<parser::Statement>, priv blocks: Vec<parser::Range>,
+    priv links: Vec<usize>, priv targets: Vec<bind::Target>,
+    priv initializers: Vec<bind::Initializer>, priv projections: Vec<typed::Projection>,
+    priv paths: Vec<usize>, priv values: Vec<Option<usize>>,
+    priv local_places: Vec<Option<usize>>, priv anchors: Vec<storage::Boundary>
+}
+pub struct Failure { code: u8, at: usize }
+fn empty() -> Input {
+    return Input { nodes: vec_new::<typed::Node>(), locals: vec_new::<typed::Local>(),
+        functions: vec_new::<bind::Signature>(), externs: vec_new::<bool>(),
+        statements: vec_new::<parser::Statement>(), blocks: vec_new::<parser::Range>(),
+        links: vec_new::<usize>(), targets: vec_new::<bind::Target>(),
+        initializers: vec_new::<bind::Initializer>(), projections: vec_new::<typed::Projection>(),
+        paths: vec_new::<usize>(), values: vec_new::<Option<usize>>(),
+        local_places: vec_new::<Option<usize>>(), anchors: vec_new::<storage::Boundary>() };
+}
+fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
+    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn allocation() -> result::Result<Input, Failure> { return result::err::<Input, Failure>(Failure { code: 7, at: 0 }); }
+fn blank() -> typed::Projection {
+    return typed::Projection { node: 0, base: 0, type_id: 0, path: parser::Range { start: 0, count: 0 } };
+}
+pub fn from_moves(p: &old::Program) -> result::Result<Input, Failure> {
+    let mut data = empty(); let mut i = 0usize;
+    while i < old::node_count(p) {
+        if !push(&mut data.nodes, old::node(p, i)) || !push(&mut data.values, None)
+            || !push(&mut data.projections, blank()) { return allocation(); } i = i + 1;
+    }
+    i = 0;
+    while i < old::node_count(p) {
+        let n = old::node(p, i);
+        if n.kind == 9 { vec_set_copy(&mut data.projections, n.index, old::projection(p, n.index)); } i = i + 1;
+    }
+    i = 0;
+    while i < old::path_count(p) { if !push(&mut data.paths, old::path_step(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < old::local_count(p) {
+        if !push(&mut data.locals, old::local(p, i)) || !push(&mut data.local_places, None) { return allocation(); } i = i + 1;
+    }
+    i = 0;
+    while i < old::function_count(p) {
+        if !push(&mut data.functions, old::function(p, i)) || !push(&mut data.externs, false) { return allocation(); } i = i + 1;
+    }
+    i = 0;
+    while i < old::statement_count(p) { if !push(&mut data.statements, old::statement(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < old::block_count(p) { if !push(&mut data.blocks, old::block(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < old::link_count(p) { if !push(&mut data.links, old::link(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < old::target_count(p) { if !push(&mut data.targets, old::target(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < old::initializer_count(p) { if !push(&mut data.initializers, old::initializer(p, i)) { return allocation(); } i = i + 1; }
+    return result::ok::<Input, Failure>(data);
+}
+pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
+    let mut data = empty(); let mut i = 0usize;
+    while i < checked::value_count(p) {
+        if !push(&mut data.nodes, checked::node(p, i)) || !push(&mut data.values, checked::value(p, i).place)
+            || !push(&mut data.projections, blank()) { return allocation(); } i = i + 1;
+    }
+    i = 0;
+    while i < checked::value_count(p) {
+        let n = checked::node(p, i);
+        if n.kind == 9 {
+            let mut place = 0usize; let mut base = 0usize;
+            match checked::value(p, i).place { Some(x) => { place = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, }
+            match checked::value(p, n.left).place { Some(x) => { base = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, }
+            let depth = checked::place_depth(p, place); let start = checked::place_depth(p, base);
+            if depth < start { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }
+            let path = parser::Range { start: vec_len(&data.paths), count: depth - start }; let mut j = start;
+            while j < depth {
+                match checked::place_step(p, place, j) {
+                    Some(field) => { if !push(&mut data.paths, field) { return allocation(); } },
+                    None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); },
+                } j = j + 1;
+            }
+            vec_set_copy(&mut data.projections, n.index, typed::Projection { node: i, base: n.left, type_id: n.type_id, path: path });
+        } i = i + 1;
+    }
+    i = 0;
+    while i < checked::local_count(p) {
+        if !push(&mut data.locals, checked::local(p, i)) || !push(&mut data.local_places, None) { return allocation(); } i = i + 1;
+    }
+    i = 0;
+    while i < checked::place_count(p) {
+        let place = checked::place_info(p, i);
+        if place.kind == 2 { match place.parent { None => { vec_set_copy(&mut data.local_places, place.root, Some(i)); }, Some(_) => {}, } } i = i + 1;
+    }
+    i = 0;
+    while i < checked::function_count(p) {
+        if !push(&mut data.functions, checked::signature(p, i)) || !push(&mut data.externs, checked::external(p, i)) { return allocation(); } i = i + 1;
+    }
+    i = 0;
+    while i < checked::statement_count(p) { if !push(&mut data.statements, checked::statement(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < checked::scope_count(p) { if !push(&mut data.blocks, checked::scope_statements(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < checked::link_count(p) { if !push(&mut data.links, checked::link(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < checked::target_count(p) { if !push(&mut data.targets, checked::target(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < checked::initializer_count(p) { if !push(&mut data.initializers, checked::initializer(p, i)) { return allocation(); } i = i + 1; }
+    i = 0;
+    while i < checked::boundary_count(p) { if !push(&mut data.anchors, checked::anchor(p, i)) { return allocation(); } i = i + 1; }
+    return result::ok::<Input, Failure>(data);
+}
+pub fn node_count(p: &Input) -> usize { return vec_len(&p.nodes); }
+pub fn node(p: &Input, i: usize) -> typed::Node { return vec_get_copy(&p.nodes, i); }
+pub fn local_count(p: &Input) -> usize { return vec_len(&p.locals); }
+pub fn local(p: &Input, i: usize) -> typed::Local { return vec_get_copy(&p.locals, i); }
+pub fn function_count(p: &Input) -> usize { return vec_len(&p.functions); }
+pub fn function(p: &Input, i: usize) -> bind::Signature { return vec_get_copy(&p.functions, i); }
+pub fn external(p: &Input, i: usize) -> bool { return vec_get_copy(&p.externs, i); }
+pub fn statement_count(p: &Input) -> usize { return vec_len(&p.statements); }
+pub fn statement(p: &Input, i: usize) -> parser::Statement { return vec_get_copy(&p.statements, i); }
+pub fn block_count(p: &Input) -> usize { return vec_len(&p.blocks); }
+pub fn block(p: &Input, i: usize) -> parser::Range { return vec_get_copy(&p.blocks, i); }
+pub fn link(p: &Input, i: usize) -> usize { return vec_get_copy(&p.links, i); }
+pub fn target_count(p: &Input) -> usize { return vec_len(&p.targets); }
+pub fn target(p: &Input, i: usize) -> bind::Target { return vec_get_copy(&p.targets, i); }
+pub fn initializer(p: &Input, i: usize) -> bind::Initializer { return vec_get_copy(&p.initializers, i); }
+pub fn projection(p: &Input, i: usize) -> typed::Projection { return vec_get_copy(&p.projections, i); }
+pub fn path_count(p: &Input) -> usize { return vec_len(&p.paths); }
+pub fn path_step(p: &Input, i: usize) -> usize { return vec_get_copy(&p.paths, i); }
+pub fn value_place(p: &Input, i: usize) -> Option<usize> { return vec_get_copy(&p.values, i); }
+pub fn local_place(p: &Input, i: usize) -> Option<usize> { return vec_get_copy(&p.local_places, i); }
+pub fn boundary_count(p: &Input) -> usize { return vec_len(&p.anchors); }
+pub fn anchor(p: &Input, i: usize) -> storage::Boundary { return vec_get_copy(&p.anchors, i); }

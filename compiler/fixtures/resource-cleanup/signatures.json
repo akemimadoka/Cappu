@@ -1,0 +1,916 @@
+{
+  "schema": 1,
+  "component": "resource-signatures",
+  "scope": "Declaration identity and explicit type occurrences only; not function body ownership or executable IR.",
+  "cases": [
+    {
+      "id": "C647",
+      "name": "forward-reference-capability",
+      "source": "class Ticket{}extern fn issue()->Ticket +Live;linear concept Live{}fn main(){}",
+      "expected": {
+        "data": {
+          "concepts": [
+            {
+              "name": "Live",
+              "byte_offset": 61
+            }
+          ],
+          "declarations": [
+            {
+              "name": "Ticket",
+              "kind": 2,
+              "byte_offset": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              }
+            }
+          ],
+          "uses": [
+            {
+              "name": "Ticket",
+              "byte_offset": 33,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": false,
+                  "operator_byte": 40,
+                  "name_byte": 41
+                }
+              ]
+            }
+          ],
+          "parameters": [],
+          "functions": [
+            {
+              "name": "issue",
+              "byte_offset": 24,
+              "parameters": [],
+              "result_use": 0,
+              "body": 0,
+              "external": true
+            },
+            {
+              "name": "main",
+              "byte_offset": 70,
+              "parameters": [],
+              "result_use": null,
+              "body": 1,
+              "external": false
+            }
+          ],
+          "fields": [],
+          "annotations": []
+        }
+      }
+    },
+    {
+      "id": "C648",
+      "name": "multi-capability-parameter",
+      "source": "linear concept Live{}class Ticket{}linear concept Mapped{}extern fn phase(t:Ticket ~Live +Mapped)->Ticket +Mapped;fn main(){}",
+      "expected": {
+        "data": {
+          "concepts": [
+            {
+              "name": "Live",
+              "byte_offset": 15
+            },
+            {
+              "name": "Mapped",
+              "byte_offset": 50
+            }
+          ],
+          "declarations": [
+            {
+              "name": "Ticket",
+              "kind": 2,
+              "byte_offset": 27,
+              "fields": {
+                "start": 0,
+                "count": 0
+              }
+            }
+          ],
+          "uses": [
+            {
+              "name": "Ticket",
+              "byte_offset": 76,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": true,
+                  "operator_byte": 83,
+                  "name_byte": 84
+                },
+                {
+                  "name": "Mapped",
+                  "concept_id": 1,
+                  "consumed": false,
+                  "operator_byte": 89,
+                  "name_byte": 90
+                }
+              ]
+            },
+            {
+              "name": "Ticket",
+              "byte_offset": 99,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Mapped",
+                  "concept_id": 1,
+                  "consumed": false,
+                  "operator_byte": 106,
+                  "name_byte": 107
+                }
+              ]
+            }
+          ],
+          "parameters": [
+            {
+              "name": "t",
+              "byte_offset": 74,
+              "type_use": 0
+            }
+          ],
+          "functions": [
+            {
+              "name": "phase",
+              "byte_offset": 68,
+              "parameters": [
+                0
+              ],
+              "result_use": 1,
+              "body": 0,
+              "external": true
+            },
+            {
+              "name": "main",
+              "byte_offset": 117,
+              "parameters": [],
+              "result_use": null,
+              "body": 1,
+              "external": false
+            }
+          ],
+          "fields": [],
+          "annotations": []
+        }
+      }
+    },
+    {
+      "id": "C649",
+      "name": "same-spelling-value-and-capability",
+      "source": "linear concept Live{}class Ticket{}fn Live(){}fn main(){}",
+      "expected": {
+        "data": {
+          "concepts": [
+            {
+              "name": "Live",
+              "byte_offset": 15
+            }
+          ],
+          "declarations": [
+            {
+              "name": "Ticket",
+              "kind": 2,
+              "byte_offset": 27,
+              "fields": {
+                "start": 0,
+                "count": 0
+              }
+            }
+          ],
+          "uses": [],
+          "parameters": [],
+          "functions": [
+            {
+              "name": "Live",
+              "byte_offset": 38,
+              "parameters": [],
+              "result_use": null,
+              "body": 0,
+              "external": false
+            },
+            {
+              "name": "main",
+              "byte_offset": 49,
+              "parameters": [],
+              "result_use": null,
+              "body": 1,
+              "external": false
+            }
+          ],
+          "fields": [],
+          "annotations": []
+        }
+      }
+    },
+    {
+      "id": "C650",
+      "name": "ordinary-field-and-resource-field",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,count:usize}fn main(){}",
+      "expected": {
+        "data": {
+          "concepts": [
+            {
+              "name": "Live",
+              "byte_offset": 15
+            }
+          ],
+          "declarations": [
+            {
+              "name": "Ticket",
+              "kind": 2,
+              "byte_offset": 27,
+              "fields": {
+                "start": 0,
+                "count": 0
+              }
+            },
+            {
+              "name": "Pair",
+              "kind": 1,
+              "byte_offset": 42,
+              "fields": {
+                "start": 0,
+                "count": 2
+              }
+            }
+          ],
+          "uses": [
+            {
+              "name": "Ticket",
+              "byte_offset": 52,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": false,
+                  "operator_byte": 59,
+                  "name_byte": 60
+                }
+              ]
+            },
+            {
+              "name": "usize",
+              "byte_offset": 71,
+              "kind": 0,
+              "index": 5,
+              "capabilities": []
+            }
+          ],
+          "parameters": [],
+          "functions": [
+            {
+              "name": "main",
+              "byte_offset": 80,
+              "parameters": [],
+              "result_use": null,
+              "body": 0,
+              "external": false
+            }
+          ],
+          "fields": [
+            0,
+            1
+          ],
+          "annotations": []
+        }
+      }
+    },
+    {
+      "id": "C651",
+      "name": "owned-parameter-and-return",
+      "source": "linear concept Live{}class Ticket{}fn relay(t:Ticket +Live)->Ticket +Live{return t;}fn main(){}",
+      "expected": {
+        "data": {
+          "concepts": [
+            {
+              "name": "Live",
+              "byte_offset": 15
+            }
+          ],
+          "declarations": [
+            {
+              "name": "Ticket",
+              "kind": 2,
+              "byte_offset": 27,
+              "fields": {
+                "start": 0,
+                "count": 0
+              }
+            }
+          ],
+          "uses": [
+            {
+              "name": "Ticket",
+              "byte_offset": 46,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": false,
+                  "operator_byte": 53,
+                  "name_byte": 54
+                }
+              ]
+            },
+            {
+              "name": "Ticket",
+              "byte_offset": 61,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": false,
+                  "operator_byte": 68,
+                  "name_byte": 69
+                }
+              ]
+            }
+          ],
+          "parameters": [
+            {
+              "name": "t",
+              "byte_offset": 44,
+              "type_use": 0
+            }
+          ],
+          "functions": [
+            {
+              "name": "relay",
+              "byte_offset": 38,
+              "parameters": [
+                0
+              ],
+              "result_use": 1,
+              "body": 0,
+              "external": false
+            },
+            {
+              "name": "main",
+              "byte_offset": 87,
+              "parameters": [],
+              "result_use": null,
+              "body": 1,
+              "external": false
+            }
+          ],
+          "fields": [],
+          "annotations": []
+        }
+      }
+    },
+    {
+      "id": "C652",
+      "name": "local-annotation",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let t:Ticket +Live=issue();release(t);}",
+      "expected": {
+        "data": {
+          "concepts": [
+            {
+              "name": "Live",
+              "byte_offset": 15
+            }
+          ],
+          "declarations": [
+            {
+              "name": "Ticket",
+              "kind": 2,
+              "byte_offset": 27,
+              "fields": {
+                "start": 0,
+                "count": 0
+              }
+            }
+          ],
+          "uses": [
+            {
+              "name": "Ticket",
+              "byte_offset": 54,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": false,
+                  "operator_byte": 61,
+                  "name_byte": 62
+                }
+              ]
+            },
+            {
+              "name": "Ticket",
+              "byte_offset": 87,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": true,
+                  "operator_byte": 94,
+                  "name_byte": 95
+                }
+              ]
+            },
+            {
+              "name": "Ticket",
+              "byte_offset": 117,
+              "kind": 2,
+              "index": 0,
+              "capabilities": [
+                {
+                  "name": "Live",
+                  "concept_id": 0,
+                  "consumed": false,
+                  "operator_byte": 124,
+                  "name_byte": 125
+                }
+              ]
+            }
+          ],
+          "parameters": [
+            {
+              "name": "t",
+              "byte_offset": 85,
+              "type_use": 1
+            }
+          ],
+          "functions": [
+            {
+              "name": "issue",
+              "byte_offset": 45,
+              "parameters": [],
+              "result_use": 0,
+              "body": 0,
+              "external": true
+            },
+            {
+              "name": "release",
+              "byte_offset": 77,
+              "parameters": [
+                0
+              ],
+              "result_use": null,
+              "body": 1,
+              "external": true
+            },
+            {
+              "name": "main",
+              "byte_offset": 104,
+              "parameters": [],
+              "result_use": null,
+              "body": 2,
+              "external": false
+            }
+          ],
+          "fields": [],
+          "annotations": [
+            {
+              "statement": 0,
+              "type_use": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C653",
+      "name": "plain-empty-ticket",
+      "source": "linear concept Live{}class Ticket{}fn discard(t:Ticket){}fn main(){discard(Ticket{});}",
+      "expected": {
+        "data": {
+          "concepts": [
+            {
+              "name": "Live",
+              "byte_offset": 15
+            }
+          ],
+          "declarations": [
+            {
+              "name": "Ticket",
+              "kind": 2,
+              "byte_offset": 27,
+              "fields": {
+                "start": 0,
+                "count": 0
+              }
+            }
+          ],
+          "uses": [
+            {
+              "name": "Ticket",
+              "byte_offset": 48,
+              "kind": 2,
+              "index": 0,
+              "capabilities": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "t",
+              "byte_offset": 46,
+              "type_use": 0
+            }
+          ],
+          "functions": [
+            {
+              "name": "discard",
+              "byte_offset": 38,
+              "parameters": [
+                0
+              ],
+              "result_use": null,
+              "body": 0,
+              "external": false
+            },
+            {
+              "name": "main",
+              "byte_offset": 60,
+              "parameters": [],
+              "result_use": null,
+              "body": 1,
+              "external": false
+            }
+          ],
+          "fields": [],
+          "annotations": []
+        }
+      }
+    },
+    {
+      "id": "C654",
+      "name": "primitive-and-transparent-signatures",
+      "source": "struct A{x:i32}fn id(x:A)->A{return x;}fn main()->i32{return id(A{x:7}).x;}",
+      "expected": {
+        "data": {
+          "concepts": [],
+          "declarations": [
+            {
+              "name": "A",
+              "kind": 1,
+              "byte_offset": 7,
+              "fields": {
+                "start": 0,
+                "count": 1
+              }
+            }
+          ],
+          "uses": [
+            {
+              "name": "i32",
+              "byte_offset": 11,
+              "kind": 0,
+              "index": 1,
+              "capabilities": []
+            },
+            {
+              "name": "A",
+              "byte_offset": 23,
+              "kind": 1,
+              "index": 0,
+              "capabilities": []
+            },
+            {
+              "name": "A",
+              "byte_offset": 27,
+              "kind": 1,
+              "index": 0,
+              "capabilities": []
+            },
+            {
+              "name": "i32",
+              "byte_offset": 50,
+              "kind": 0,
+              "index": 1,
+              "capabilities": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x",
+              "byte_offset": 21,
+              "type_use": 1
+            }
+          ],
+          "functions": [
+            {
+              "name": "id",
+              "byte_offset": 18,
+              "parameters": [
+                0
+              ],
+              "result_use": 2,
+              "body": 0,
+              "external": false
+            },
+            {
+              "name": "main",
+              "byte_offset": 42,
+              "parameters": [],
+              "result_use": 3,
+              "body": 1,
+              "external": false
+            }
+          ],
+          "fields": [
+            0
+          ],
+          "annotations": []
+        }
+      }
+    },
+    {
+      "id": "C655",
+      "name": "duplicate-concept",
+      "source": "linear concept Live{}linear concept Live{}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 36
+        }
+      }
+    },
+    {
+      "id": "C656",
+      "name": "type-and-concept-conflict",
+      "source": "class Live{}linear concept Live{}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 27
+        }
+      }
+    },
+    {
+      "id": "C657",
+      "name": "concept-and-struct-conflict",
+      "source": "linear concept Live{}struct Live{x:i32}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 28
+        }
+      }
+    },
+    {
+      "id": "C658",
+      "name": "reserved-concept",
+      "source": "linear concept i64{}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C659",
+      "name": "reserved-class",
+      "source": "class HeapSlot{}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 6
+        }
+      }
+    },
+    {
+      "id": "C660",
+      "name": "unknown-type",
+      "source": "fn f(x:Missing){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 2,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C661",
+      "name": "capability-is-not-type",
+      "source": "linear concept Live{}fn f(x:Live){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 3,
+          "byte_offset": 28
+        }
+      }
+    },
+    {
+      "id": "C662",
+      "name": "unknown-capability",
+      "source": "class Ticket{}extern fn f(x:Ticket +Missing);fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 2,
+          "byte_offset": 36
+        }
+      }
+    },
+    {
+      "id": "C663",
+      "name": "class-is-not-capability",
+      "source": "class Ticket{}class Live{}extern fn f(x:Ticket +Live);fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 3,
+          "byte_offset": 48
+        }
+      }
+    },
+    {
+      "id": "C664",
+      "name": "duplicate-positive-capability",
+      "source": "linear concept Live{}class Ticket{}extern fn f(x:Ticket +Live +Live);fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 62
+        }
+      }
+    },
+    {
+      "id": "C665",
+      "name": "duplicate-consumed-capability",
+      "source": "linear concept Live{}class Ticket{}extern fn f(x:Ticket +Live ~Live);fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 1,
+          "byte_offset": 62
+        }
+      }
+    },
+    {
+      "id": "C666",
+      "name": "consumed-result",
+      "source": "linear concept Live{}class Ticket{}extern fn f()->Ticket ~Live;fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 6,
+          "byte_offset": 57
+        }
+      }
+    },
+    {
+      "id": "C667",
+      "name": "consumed-field",
+      "source": "linear concept Live{}class Ticket{}struct P{x:Ticket ~Live}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 6,
+          "byte_offset": 53
+        }
+      }
+    },
+    {
+      "id": "C668",
+      "name": "consumed-local",
+      "source": "linear concept Live{}class Ticket{}fn main(){let x:Ticket ~Live=Ticket{};}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 6,
+          "byte_offset": 58
+        }
+      }
+    },
+    {
+      "id": "C669",
+      "name": "data-class-capabilities-outside-current-range",
+      "source": "linear concept Live{}class T{x:i32}extern fn f()->T +Live;fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 52
+        }
+      }
+    },
+    {
+      "id": "C670",
+      "name": "struct-capabilities-outside-current-range",
+      "source": "linear concept Live{}struct T{x:i32}extern fn f()->T +Live;fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 53
+        }
+      }
+    },
+    {
+      "id": "C671",
+      "name": "duplicate-function",
+      "source": "fn f(){}extern fn f();fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 18
+        }
+      }
+    },
+    {
+      "id": "C672",
+      "name": "duplicate-parameter",
+      "source": "fn f(x:i32,x:i32){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 11
+        }
+      }
+    },
+    {
+      "id": "C673",
+      "name": "unsupported-scalar-use",
+      "source": "fn f(x:i64){}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C674",
+      "name": "reserved-concept-name",
+      "source": "linear concept true{}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C675",
+      "name": "builtin-is-not-capability",
+      "source": "class Ticket{}extern fn f(t:Ticket +i64);fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 3,
+          "byte_offset": 36
+        }
+      }
+    },
+    {
+      "id": "C676",
+      "name": "duplicate-field",
+      "source": "struct P{x:i32,x:i32}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 1,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C677",
+      "name": "reserved-field",
+      "source": "struct P{true:i32}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 4,
+          "byte_offset": 9
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,4583 @@
+{
+  "schema": 1,
+  "component": "resource-storage",
+  "scope": "preparation-only",
+  "cases": [
+    {
+      "id": "C809",
+      "name": "parameter-local-and-return-transfer",
+      "source": "fn f(x:i32)->i32{let y=x;return y;}fn main()->i32{return f(7);}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "functions": 2,
+          "parameters": 1,
+          "locals": 1,
+          "places": [
+            {
+              "item": {
+                "kind": 1,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 3,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 4,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 0
+              },
+              "origin": 23
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 1
+              },
+              "origin": 32
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 57
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 2
+              },
+              "origin": 59
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 3
+              },
+              "origin": 57
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 1
+                },
+                "at": 3
+              },
+              "statements": [
+                0,
+                1
+              ]
+            },
+            {
+              "item": {
+                "function": 1,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 1,
+                  "count": 0
+                },
+                "at": 38
+              },
+              "statements": [
+                2
+              ]
+            }
+          ],
+          "members": [
+            1
+          ],
+          "boundaries": [
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "Some": 1
+              },
+              "at": 17
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "None": true
+              },
+              "at": 17
+            },
+            {
+              "kind": 3,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 25
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 3
+            },
+            {
+              "kind": 3,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 4
+              },
+              "place": {
+                "None": true
+              },
+              "at": 50
+            },
+            {
+              "kind": 2,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 38
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C810",
+      "name": "promoted-and-explicit-path-share-place",
+      "source": "struct Base{x:i32}struct Outer{..Base}fn main()->i32{let p=Outer{Base:Base{x:7}};return p.x+p.Base.x;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "functions": 1,
+          "parameters": 0,
+          "locals": 1,
+          "places": [
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 7
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "Some": 0
+                },
+                "path": {
+                  "start": 2,
+                  "count": 2
+                },
+                "type_id": 1
+              },
+              "depth": 2,
+              "past_end": {
+                "None": true
+              },
+              "s0": 1,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "Some": 0
+                },
+                "path": {
+                  "start": 1,
+                  "count": 1
+                },
+                "type_id": 7
+              },
+              "depth": 1,
+              "past_end": {
+                "None": true
+              },
+              "s0": 1,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 8,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 1
+              },
+              "origin": 77
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 7,
+              "place": {
+                "Some": 2
+              },
+              "origin": 70
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 8,
+              "place": {
+                "Some": 3
+              },
+              "origin": 59
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 8,
+              "place": {
+                "Some": 0
+              },
+              "origin": 88
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 88
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 8,
+              "place": {
+                "Some": 0
+              },
+              "origin": 92
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 7,
+              "place": {
+                "Some": 5
+              },
+              "origin": 92
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 92
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 6
+              },
+              "origin": 88
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 1
+                },
+                "at": 41
+              },
+              "statements": [
+                0,
+                1
+              ]
+            }
+          ],
+          "members": [
+            0
+          ],
+          "boundaries": [
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 53
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "None": true
+              },
+              "at": 53
+            },
+            {
+              "kind": 3,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 8
+              },
+              "place": {
+                "None": true
+              },
+              "at": 81
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 41
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C811",
+      "name": "nested-shadowing-has-distinct-roots-and-parent",
+      "source": "class Note{pub id:i32}fn main(){let n=Note{id:1};{let n=Note{id:2};n;}}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 8,
+          "functions": 1,
+          "parameters": 0,
+          "locals": 2,
+          "places": [
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 7
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 7
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 7
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 3,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 7
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 2
+              },
+              "origin": 46
+            },
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 7,
+              "place": {
+                "Some": 3
+              },
+              "origin": 38
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 64
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 7,
+              "place": {
+                "Some": 5
+              },
+              "origin": 56
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 7,
+              "place": {
+                "Some": 1
+              },
+              "origin": 67
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "Some": 1
+                },
+                "members": {
+                  "start": 1,
+                  "count": 1
+                },
+                "at": 69
+              },
+              "statements": [
+                1,
+                2
+              ]
+            },
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 1
+                },
+                "at": 25
+              },
+              "statements": [
+                0,
+                3
+              ]
+            }
+          ],
+          "members": [
+            0,
+            1
+          ],
+          "boundaries": [
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 32
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 32
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 25
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "Some": 1
+              },
+              "at": 50
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "None": true
+              },
+              "at": 50
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 4
+              },
+              "place": {
+                "None": true
+              },
+              "at": 67
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 69
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C812",
+      "name": "if-join-is-an-anchor-not-a-cleanup-proof",
+      "source": "fn f(flag:bool){if flag{let x=1;}else{let x=2;}}fn main(){f(true);}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "functions": 2,
+          "parameters": 1,
+          "locals": 2,
+          "places": [
+            {
+              "item": {
+                "kind": 1,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 2
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 4,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 2
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 5,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 0
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 2,
+              "type_id": 2,
+              "place": {
+                "Some": 0
+              },
+              "origin": 19
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 3
+              },
+              "origin": 30
+            },
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 44
+            },
+            {
+              "function": 1,
+              "scope": 3,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 58
+            },
+            {
+              "function": 1,
+              "scope": 3,
+              "type_id": 2,
+              "place": {
+                "Some": 5
+              },
+              "origin": 60
+            },
+            {
+              "function": 1,
+              "scope": 3,
+              "type_id": 0,
+              "place": {
+                "Some": 6
+              },
+              "origin": 58
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "Some": 2
+                },
+                "members": {
+                  "start": 1,
+                  "count": 1
+                },
+                "at": 16
+              },
+              "statements": [
+                0
+              ]
+            },
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "Some": 2
+                },
+                "members": {
+                  "start": 0,
+                  "count": 1
+                },
+                "at": 16
+              },
+              "statements": [
+                1
+              ]
+            },
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 3
+              },
+              "statements": [
+                2
+              ]
+            },
+            {
+              "item": {
+                "function": 1,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 2,
+                  "count": 0
+                },
+                "at": 51
+              },
+              "statements": [
+                3
+              ]
+            }
+          ],
+          "members": [
+            2,
+            1
+          ],
+          "boundaries": [
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 2,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "None": true
+              },
+              "at": 16
+            },
+            {
+              "kind": 6,
+              "function": 0,
+              "scope": 2,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "None": true
+              },
+              "at": 16
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 2,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 3
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "Some": 2
+              },
+              "at": 38
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "None": true
+              },
+              "at": 38
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 16
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "Some": 1
+              },
+              "at": 24
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 24
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 16
+            },
+            {
+              "kind": 1,
+              "function": 1,
+              "scope": 3,
+              "statement": {
+                "Some": 3
+              },
+              "value": {
+                "Some": 5
+              },
+              "place": {
+                "None": true
+              },
+              "at": 58
+            },
+            {
+              "kind": 2,
+              "function": 1,
+              "scope": 3,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 51
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C813",
+      "name": "loop-boundaries-and-root-overwrite",
+      "source": "fn main(){let mut x=0;while false{let y=1;x=y;}}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "functions": 1,
+          "parameters": 0,
+          "locals": 2,
+          "places": [
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 2
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 2
+              },
+              "origin": 20
+            },
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 2,
+              "place": {
+                "Some": 3
+              },
+              "origin": 28
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 40
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 1
+              },
+              "origin": 44
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "Some": 1
+                },
+                "members": {
+                  "start": 1,
+                  "count": 1
+                },
+                "at": 22
+              },
+              "statements": [
+                1,
+                2
+              ]
+            },
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 1
+                },
+                "at": 3
+              },
+              "statements": [
+                0,
+                3
+              ]
+            }
+          ],
+          "members": [
+            0,
+            1
+          ],
+          "boundaries": [
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 10
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "None": true
+              },
+              "at": 10
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 3
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 22
+            },
+            {
+              "kind": 7,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 3
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 22
+            },
+            {
+              "kind": 8,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 3
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 22
+            },
+            {
+              "kind": 9,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 3
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 22
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 3
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "Some": 1
+              },
+              "at": 34
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "None": true
+              },
+              "at": 34
+            },
+            {
+              "kind": 4,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 42
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 42
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "None": true
+              },
+              "at": 42
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 22
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C814",
+      "name": "field-overwrites-capture-the-same-real-subobject",
+      "source": "struct Base{x:i32}struct Outer{..Base}fn main(){let mut p=Outer{Base:Base{x:1}};p.Base.x=2;p.x=3;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "functions": 1,
+          "parameters": 0,
+          "locals": 1,
+          "places": [
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 7
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "Some": 0
+                },
+                "path": {
+                  "start": 1,
+                  "count": 1
+                },
+                "type_id": 7
+              },
+              "depth": 1,
+              "past_end": {
+                "None": true
+              },
+              "s0": 1,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "Some": 4
+                },
+                "path": {
+                  "start": 0,
+                  "count": 1
+                },
+                "type_id": 1
+              },
+              "depth": 2,
+              "past_end": {
+                "None": true
+              },
+              "s0": 1,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 6,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 9,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 1
+              },
+              "origin": 76
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 7,
+              "place": {
+                "Some": 2
+              },
+              "origin": 69
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 8,
+              "place": {
+                "Some": 3
+              },
+              "origin": 58
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 8,
+              "place": {
+                "Some": 0
+              },
+              "origin": 80
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 7,
+              "place": {
+                "Some": 4
+              },
+              "origin": 80
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 5
+              },
+              "origin": 80
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 6
+              },
+              "origin": 89
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 8,
+              "place": {
+                "Some": 0
+              },
+              "origin": 91
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 5
+              },
+              "origin": 91
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 7
+              },
+              "origin": 95
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 1
+                },
+                "at": 41
+              },
+              "statements": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "members": [
+            0
+          ],
+          "boundaries": [
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 48
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "None": true
+              },
+              "at": 48
+            },
+            {
+              "kind": 4,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 6
+              },
+              "place": {
+                "Some": 5
+              },
+              "at": 80
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 6
+              },
+              "place": {
+                "Some": 5
+              },
+              "at": 80
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 6
+              },
+              "place": {
+                "None": true
+              },
+              "at": 80
+            },
+            {
+              "kind": 4,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 9
+              },
+              "place": {
+                "Some": 5
+              },
+              "at": 91
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 9
+              },
+              "place": {
+                "Some": 5
+              },
+              "at": 91
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 9
+              },
+              "place": {
+                "None": true
+              },
+              "at": 91
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 41
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C815",
+      "name": "extern-has-no-normal-exit-and-linear-parameters-keep-full-types",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn pass(t:Ticket +Live)->Ticket +Live{return t;}fn main(){release(pass(issue()));}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "functions": 4,
+          "parameters": 2,
+          "locals": 0,
+          "places": [
+            {
+              "item": {
+                "kind": 1,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 1,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 4,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 5,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 6,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 0
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 2,
+              "scope": 2,
+              "type_id": 8,
+              "place": {
+                "Some": 1
+              },
+              "origin": 146
+            },
+            {
+              "function": 3,
+              "scope": 3,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 159
+            },
+            {
+              "function": 3,
+              "scope": 3,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 167
+            },
+            {
+              "function": 3,
+              "scope": 3,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 172
+            },
+            {
+              "function": 3,
+              "scope": 3,
+              "type_id": 8,
+              "place": {
+                "Some": 2
+              },
+              "origin": 172
+            },
+            {
+              "function": 3,
+              "scope": 3,
+              "type_id": 8,
+              "place": {
+                "Some": 3
+              },
+              "origin": 167
+            },
+            {
+              "function": 3,
+              "scope": 3,
+              "type_id": 0,
+              "place": {
+                "Some": 4
+              },
+              "origin": 159
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 45
+              },
+              "statements": []
+            },
+            {
+              "item": {
+                "function": 1,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 77
+              },
+              "statements": []
+            },
+            {
+              "item": {
+                "function": 2,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 104
+              },
+              "statements": [
+                0
+              ]
+            },
+            {
+              "item": {
+                "function": 3,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 152
+              },
+              "statements": [
+                1
+              ]
+            }
+          ],
+          "members": [],
+          "boundaries": [
+            {
+              "kind": 3,
+              "function": 2,
+              "scope": 2,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "None": true
+              },
+              "at": 139
+            },
+            {
+              "kind": 2,
+              "function": 2,
+              "scope": 2,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 104
+            },
+            {
+              "kind": 1,
+              "function": 3,
+              "scope": 3,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 6
+              },
+              "place": {
+                "None": true
+              },
+              "at": 159
+            },
+            {
+              "kind": 2,
+              "function": 3,
+              "scope": 3,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 152
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C816",
+      "name": "void-return-and-discard-do-not-invent-a-local",
+      "source": "fn f(){return;}fn main(){let _=f();f();}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "functions": 2,
+          "parameters": 0,
+          "locals": 0,
+          "places": [
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 0
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 3,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 0
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 31
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 0,
+              "place": {
+                "Some": 0
+              },
+              "origin": 31
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 35
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 0,
+              "place": {
+                "Some": 1
+              },
+              "origin": 35
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 3
+              },
+              "statements": [
+                0
+              ]
+            },
+            {
+              "item": {
+                "function": 1,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 18
+              },
+              "statements": [
+                1,
+                2
+              ]
+            }
+          ],
+          "members": [],
+          "boundaries": [
+            {
+              "kind": 3,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 7
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 3
+            },
+            {
+              "kind": 1,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 25
+            },
+            {
+              "kind": 1,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "None": true
+              },
+              "at": 35
+            },
+            {
+              "kind": 2,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 18
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C817",
+      "name": "dead-source-keeps-scope-and-return-anchors",
+      "source": "fn main()->i32{return 1;let x=2;{let x=3;x;}return x;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "functions": 1,
+          "parameters": 0,
+          "locals": 2,
+          "places": [
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 2
+              },
+              "origin": 22
+            },
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 3
+              },
+              "origin": 30
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 39
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 1
+              },
+              "origin": 41
+            },
+            {
+              "function": 0,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 0
+              },
+              "origin": 51
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "Some": 1
+                },
+                "members": {
+                  "start": 1,
+                  "count": 1
+                },
+                "at": 43
+              },
+              "statements": [
+                2,
+                3
+              ]
+            },
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 1
+                },
+                "at": 3
+              },
+              "statements": [
+                0,
+                1,
+                4,
+                5
+              ]
+            }
+          ],
+          "members": [
+            0,
+            1
+          ],
+          "boundaries": [
+            {
+              "kind": 3,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 0
+              },
+              "place": {
+                "None": true
+              },
+              "at": 15
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 24
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 24
+            },
+            {
+              "kind": 3,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "Some": 5
+              },
+              "value": {
+                "Some": 4
+              },
+              "place": {
+                "None": true
+              },
+              "at": 44
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 3
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "Some": 1
+              },
+              "at": 33
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "None": true
+              },
+              "at": 33
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 3
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "None": true
+              },
+              "at": 41
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 43
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C818",
+      "name": "magnitude-token-is-not-a-value-temporary",
+      "source": "fn main()->i32{let a=-7;let b=!false;return a+1;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "functions": 1,
+          "parameters": 0,
+          "locals": 2,
+          "places": [
+            {
+              "item": {
+                "kind": 2,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 2,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 2
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 2
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 3,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 2
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 5,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 6,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "None": true
+              },
+              "origin": 22
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 2
+              },
+              "origin": 21
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 2,
+              "place": {
+                "Some": 3
+              },
+              "origin": 31
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 2,
+              "place": {
+                "Some": 4
+              },
+              "origin": 30
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 0
+              },
+              "origin": 44
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 5
+              },
+              "origin": 46
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 6
+              },
+              "origin": 44
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 2
+                },
+                "at": 3
+              },
+              "statements": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "members": [
+            0,
+            1
+          ],
+          "boundaries": [
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "Some": 0
+              },
+              "at": 15
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 15
+            },
+            {
+              "kind": 5,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "Some": 1
+              },
+              "at": 24
+            },
+            {
+              "kind": 1,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 3
+              },
+              "place": {
+                "None": true
+              },
+              "at": 24
+            },
+            {
+              "kind": 3,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 2
+              },
+              "value": {
+                "Some": 6
+              },
+              "place": {
+                "None": true
+              },
+              "at": 37
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C819",
+      "name": "equal-types-do-not-merge-parameter-or-temporary-roots",
+      "source": "fn f(a:i32,b:i32)->i32{return a+b;}fn main()->i32{return f(1,2);}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "functions": 2,
+          "parameters": 2,
+          "locals": 0,
+          "places": [
+            {
+              "item": {
+                "kind": 1,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 1,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 2,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 4,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 5,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 6,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 1
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 0
+              },
+              "origin": 30
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 1
+              },
+              "origin": 32
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 2
+              },
+              "origin": 30
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 57
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 3
+              },
+              "origin": 59
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 61
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 1,
+              "place": {
+                "Some": 5
+              },
+              "origin": 57
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 3
+              },
+              "statements": [
+                0
+              ]
+            },
+            {
+              "item": {
+                "function": 1,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 38
+              },
+              "statements": [
+                1
+              ]
+            }
+          ],
+          "members": [],
+          "boundaries": [
+            {
+              "kind": 3,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 2
+              },
+              "place": {
+                "None": true
+              },
+              "at": 23
+            },
+            {
+              "kind": 2,
+              "function": 0,
+              "scope": 0,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 3
+            },
+            {
+              "kind": 3,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "Some": 1
+              },
+              "value": {
+                "Some": 6
+              },
+              "place": {
+                "None": true
+              },
+              "at": 50
+            },
+            {
+              "kind": 2,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 38
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C820",
+      "name": "types-only-success-does-not-prove-original-resource-return",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;fn bad(t:Ticket +Live)->Ticket +Live{return issue();}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "functions": 3,
+          "parameters": 1,
+          "locals": 0,
+          "places": [
+            {
+              "item": {
+                "kind": 1,
+                "root": 0,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": true,
+              "same_previous": true
+            },
+            {
+              "item": {
+                "kind": 3,
+                "root": 1,
+                "parent": {
+                  "None": true
+                },
+                "path": {
+                  "start": 0,
+                  "count": 0
+                },
+                "type_id": 8
+              },
+              "depth": 0,
+              "past_end": {
+                "None": true
+              },
+              "s0": 0,
+              "s1": 0,
+              "s2": 0,
+              "s3": 0,
+              "s4": 0,
+              "s5": 0,
+              "s6": 0,
+              "s7": 0,
+              "same_self": true,
+              "same_first": false,
+              "same_previous": false
+            }
+          ],
+          "values": [
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 6,
+              "place": {
+                "None": true
+              },
+              "origin": 111
+            },
+            {
+              "function": 1,
+              "scope": 1,
+              "type_id": 8,
+              "place": {
+                "Some": 1
+              },
+              "origin": 111
+            }
+          ],
+          "scopes": [
+            {
+              "item": {
+                "function": 0,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 45
+              },
+              "statements": []
+            },
+            {
+              "item": {
+                "function": 1,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 70
+              },
+              "statements": [
+                0
+              ]
+            },
+            {
+              "item": {
+                "function": 2,
+                "parent": {
+                  "None": true
+                },
+                "members": {
+                  "start": 0,
+                  "count": 0
+                },
+                "at": 123
+              },
+              "statements": []
+            }
+          ],
+          "members": [],
+          "boundaries": [
+            {
+              "kind": 3,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "Some": 0
+              },
+              "value": {
+                "Some": 1
+              },
+              "place": {
+                "None": true
+              },
+              "at": 104
+            },
+            {
+              "kind": 2,
+              "function": 1,
+              "scope": 1,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 70
+            },
+            {
+              "kind": 2,
+              "function": 2,
+              "scope": 2,
+              "statement": {
+                "None": true
+              },
+              "value": {
+                "None": true
+              },
+              "place": {
+                "None": true
+              },
+              "at": 123
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C821",
+      "name": "forward-transparent-fields-cannot-have-nominal-visibility",
+      "source": "struct S{pub x:i32}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 0,
+          "code": 3,
+          "byte_offset": 13
+        }
+      }
+    },
+    {
+      "id": "C822",
+      "name": "forward-capability-bearing-data-class-stays-unsupported",
+      "source": "linear concept Live{}class C{x:i32}fn f(x:C +Live){}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C823",
+      "name": "forward-recursive-owned-storage-is-rejected",
+      "source": "struct A{next:A}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 4,
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C824",
+      "name": "forward-wrong-nominal-return",
+      "source": "class A{}class B{}fn main()->A{return B{};}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 31
+        }
+      }
+    },
+    {
+      "id": "C825",
+      "name": "forward-return-suffix-is-type-checked",
+      "source": "fn main()->i32{return 1;return true;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C826",
+      "name": "forward-unknown-projection-member",
+      "source": "struct P{x:i32}fn main()->i32{return P{x:1}.y;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 13,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C827",
+      "name": "unsupported-target-is-not-prepared",
+      "source": "fn main(){}",
+      "bits": 32,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 9,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C828",
+      "name": "forward-unbound-name",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let issue=1;issue();}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 5,
+          "byte_offset": 123
+        }
+      }
+    }
+  ],
+  "wide": {
+    "id": "storage-wide",
+    "name": "production-is-not-limited-by-fixed-observer",
+    "source": "fn main(){let v0=0;let v1=0;let v2=0;let v3=0;let v4=0;let v5=0;let v6=0;let v7=0;let v8=0;let v9=0;let v10=0;let v11=0;let v12=0;let v13=0;let v14=0;let v15=0;let v16=0;let v17=0;let v18=0;let v19=0;let v20=0;let v21=0;let v22=0;let v23=0;let v24=0;let v25=0;let v26=0;let v27=0;let v28=0;let v29=0;let v30=0;let v31=0;let v32=0;let v33=0;let v34=0;let v35=0;let v36=0;let v37=0;let v38=0;let v39=0;let v40=0;let v41=0;let v42=0;let v43=0;let v44=0;let v45=0;let v46=0;let v47=0;let v48=0;let v49=0;let v50=0;let v51=0;let v52=0;let v53=0;let v54=0;let v55=0;let v56=0;let v57=0;let v58=0;let v59=0;let v60=0;let v61=0;let v62=0;let v63=0;let v64=0;let v65=0;let v66=0;let v67=0;let v68=0;let v69=0;let v70=0;let v71=0;let v72=0;let v73=0;let v74=0;let v75=0;let v76=0;let v77=0;let v78=0;let v79=0;}",
+    "bits": 64,
+    "expected": {
+      "data": {
+        "types": 7,
+        "functions": 1,
+        "parameters": 0,
+        "locals": 80,
+        "places": 160,
+        "values": 80,
+        "scopes": 1,
+        "members": 80,
+        "boundaries": 161,
+        "last_place": {
+          "kind": 3,
+          "root": 79,
+          "parent": {
+            "None": true
+          },
+          "path": {
+            "start": 0,
+            "count": 0
+          },
+          "type_id": 1
+        },
+        "last_value": {
+          "function": 0,
+          "scope": 0,
+          "type_id": 1,
+          "place": {
+            "Some": 159
+          },
+          "origin": 798
+        },
+        "last_member": 79,
+        "last_statement": 79
+      }
+    }
+  }
+}

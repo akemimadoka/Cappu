@@ -1,0 +1,1961 @@
+{
+  "schema": 1,
+  "component": "resource-checked-flow",
+  "scope": "single-file-explicit-host-bindings",
+  "cases": [
+    {
+      "id": "C1200",
+      "name": "issue-partial-discharge-return",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main()->T +B{return strip(issue());}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 2,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 3,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 3,
+          "index": 1,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 6,
+            "c": 2,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 2,
+            "b": 0,
+            "c": 1,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 3,
+            "b": 2,
+            "c": 3,
+            "d": 0,
+            "flag": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1201",
+      "name": "wrapper-preserves-original-remaining-capability",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(t:T ~A +B)->T +B{return strip(t);}fn main(){release(f(issue()));}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 2,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 8,
+          "index": 0,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 6,
+            "c": 0,
+            "d": 7,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1202",
+      "name": "fully-discharged-shell-can-be-returned",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main()->T{return shell(issue());}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1203",
+      "name": "missing-residual-capability-is-rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){let t=strip(issue());}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 217
+        }
+      }
+    },
+    {
+      "id": "C1204",
+      "name": "ignored-issued-value-is-rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){issue();}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 224
+        }
+      }
+    },
+    {
+      "id": "C1205",
+      "name": "kept-capability-cannot-be-consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(t:T +A +B)->T +A +B{clear(t);return issue();}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 3,
+          "byte_offset": 239
+        }
+      }
+    },
+    {
+      "id": "C1206",
+      "name": "same-type-fresh-ticket-cannot-replace-input",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(t:T +A +B)->T +A +B{return issue();}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 239
+        }
+      }
+    },
+    {
+      "id": "C1207",
+      "name": "dead-branch-does-not-consume-kept-input",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(t:T +A +B)->T +A +B{if false{clear(t);}return t;}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1208",
+      "name": "both-branches-discharge-input",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(flag:bool,t:T ~A ~B){if flag{clear(t);}else{clear(t);}}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1209",
+      "name": "one-arm-cannot-leave-input-live",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(flag:bool,t:T ~A ~B){if flag{clear(t);}}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 6,
+          "byte_offset": 240
+        }
+      }
+    },
+    {
+      "id": "C1210",
+      "name": "rigid-input-origins-cannot-be-generalized-at-join",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(flag:bool,t:T ~A ~B,u:T ~A ~B){let mut p=Pair{a:t,b:u};if flag{p=Pair{a:p.b,b:p.a};}clear(p.a);clear(p.b);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 6,
+          "byte_offset": 306
+        }
+      }
+    },
+    {
+      "id": "C1211",
+      "name": "explicit-two-leaf-preservation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(p:Pair)->Pair ensures ownership{return.a <- p.a;return.b <- p.b;}{return Pair{a:p.a,b:p.b};}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1212",
+      "name": "swapped-explicit-return-origins-rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(p:Pair)->Pair ensures ownership{return.a <- p.a;return.b <- p.b;}{return Pair{a:p.b,b:p.a};}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 317
+        }
+      }
+    },
+    {
+      "id": "C1213",
+      "name": "aggregate-partial-discharge-preserves-each-input",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Before{a:T +A +B,b:T +A +B}struct After{a:T +B,b:T +B}fn f(p:Before)->After ensures ownership{consume p.a ~A;consume p.b ~A;return.a <- p.a;return.b <- p.b;}{return After{a:strip(p.a),b:strip(p.b)};}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 2,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 2,
+          "index": 1,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 6,
+            "c": 0,
+            "d": 7,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 6,
+            "c": 0,
+            "d": 8,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1214",
+      "name": "aggregate-all-input-leaves-are-consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(p:Pair) ensures ownership{consume p.a ~A ~B;consume p.b ~A ~B;}{clear(p.a);clear(p.b);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1215",
+      "name": "residual-linear-temporary-on-return-is-rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f()->T +A +B{return Pair{a:issue(),b:issue()}.a;}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 262
+        }
+      }
+    },
+    {
+      "id": "C1216",
+      "name": "overwrite-cannot-discard-old-resource",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){let mut x=issue();x=issue();clear(x);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 242
+        }
+      }
+    },
+    {
+      "id": "C1217",
+      "name": "self-reassembly-moves-before-overwrite",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn main(){let mut p=Pair{a:issue(),b:issue()};p=Pair{a:p.b,b:p.a};clear(p.a);clear(p.b);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1218",
+      "name": "field-refill-after-consumption",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn main(){let mut p=Pair{a:issue(),b:issue()};clear(p.a);p.a=issue();clear(p.a);clear(p.b);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1219",
+      "name": "loop-backedge-cannot-reuse-input",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(flag:bool,t:T ~A ~B){while flag{clear(t);}}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 6,
+          "byte_offset": 240
+        }
+      }
+    },
+    {
+      "id": "C1220",
+      "name": "fresh-loop-sites-are-not-rigid-identities",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){let mut i=0;while i<2{release(strip(issue()));i=i+1;}}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1221",
+      "name": "false-loop-has-no-capability-effect",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(t:T +A +B)->T +A +B{while false{clear(t);}return t;}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 3,
+          "index": 0,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 3,
+            "b": 3,
+            "c": 4,
+            "d": 0,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1222",
+      "name": "nonreturning-loop-has-no-normal-obligation-exit",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(t:T ~A ~B){while true{}}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 4,
+          "index": 0,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": false,
+            "a": 0,
+            "b": 0,
+            "c": 0,
+            "d": 0,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1223",
+      "name": "false-short-circuit-does-not-invoke-consumer",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn take(t:T ~A ~B)->bool{clear(t);return true;}fn f(t:T +A +B)->T +A +B{let x=false && take(t);return t;}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 3,
+          "index": 1,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 7,
+            "b": 6,
+            "c": 0,
+            "d": 0,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1224",
+      "name": "unknown-short-circuit-must-discharge-on-all-paths",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn take(t:T ~A ~B)->bool{clear(t);return true;}fn f(flag:bool,t:T ~A ~B){let x=flag && take(t);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 6,
+          "byte_offset": 298
+        }
+      }
+    },
+    {
+      "id": "C1225",
+      "name": "early-return-and-fallthrough-both-discharge",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(flag:bool,t:T ~A ~B){if flag{clear(t);return;}clear(t);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1226",
+      "name": "promoted-and-explicit-paths-share-origin",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Base{t:T +A +B}struct Outer{..Base}fn f(p:Outer) ensures ownership{consume p.t ~A ~B;}{clear(p.Base.t);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "C1227",
+      "name": "promoted-alias-cannot-consume-twice",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Base{t:T +A +B}struct Outer{..Base}fn f(p:Outer) ensures ownership{consume p.t ~A ~B;}{clear(p.t);clear(p.Base.t);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 1,
+          "byte_offset": 325
+        }
+      }
+    },
+    {
+      "id": "C1228",
+      "name": "missing-explicit-host-binding",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "byte_offset": 55
+        }
+      }
+    },
+    {
+      "id": "C1229",
+      "name": "duplicate-host-binding-rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        },
+        {
+          "function": 0,
+          "operation": 1
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "byte_offset": 55
+        }
+      }
+    },
+    {
+      "id": "C1230",
+      "name": "extra-host-binding-rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        },
+        {
+          "function": 99,
+          "operation": 1
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C1231",
+      "name": "binding-a-source-function-rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        },
+        {
+          "function": 6,
+          "operation": 3
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "byte_offset": 217
+        }
+      }
+    },
+    {
+      "id": "C1232",
+      "name": "binding-operation-must-match-signature",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 2
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "byte_offset": 55
+        }
+      }
+    },
+    {
+      "id": "C1233",
+      "name": "ordinary-nonlinear-moves-still-checked",
+      "source": "class Plain{}fn f(t:Plain){let x=t;let y=t;}",
+      "bits": 64,
+      "grants": [],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 41
+        }
+      }
+    },
+    {
+      "id": "C1234",
+      "name": "seventy-capabilities-consume-concept-id-69",
+      "source": "class T{}linear concept C69{}linear concept C68{}linear concept C67{}linear concept C66{}linear concept C65{}linear concept C64{}linear concept C63{}linear concept C62{}linear concept C61{}linear concept C60{}linear concept C59{}linear concept C58{}linear concept C57{}linear concept C56{}linear concept C55{}linear concept C54{}linear concept C53{}linear concept C52{}linear concept C51{}linear concept C50{}linear concept C49{}linear concept C48{}linear concept C47{}linear concept C46{}linear concept C45{}linear concept C44{}linear concept C43{}linear concept C42{}linear concept C41{}linear concept C40{}linear concept C39{}linear concept C38{}linear concept C37{}linear concept C36{}linear concept C35{}linear concept C34{}linear concept C33{}linear concept C32{}linear concept C31{}linear concept C30{}linear concept C29{}linear concept C28{}linear concept C27{}linear concept C26{}linear concept C25{}linear concept C24{}linear concept C23{}linear concept C22{}linear concept C21{}linear concept C20{}linear concept C19{}linear concept C18{}linear concept C17{}linear concept C16{}linear concept C15{}linear concept C14{}linear concept C13{}linear concept C12{}linear concept C11{}linear concept C10{}linear concept C09{}linear concept C08{}linear concept C07{}linear concept C06{}linear concept C05{}linear concept C04{}linear concept C03{}linear concept C02{}linear concept C01{}linear concept C00{}extern fn issue()->T +C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn strip(t:T ~C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->T +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn release(t:T ~C01 ~C02 ~C03 ~C04 ~C05 ~C06 ~C07 ~C08 ~C09 ~C10 ~C11 ~C12 ~C13 ~C14 ~C15 ~C16 ~C17 ~C18 ~C19 ~C20 ~C21 ~C22 ~C23 ~C24 ~C25 ~C26 ~C27 ~C28 ~C29 ~C30 ~C31 ~C32 ~C33 ~C34 ~C35 ~C36 ~C37 ~C38 ~C39 ~C40 ~C41 ~C42 ~C43 ~C44 ~C45 ~C46 ~C47 ~C48 ~C49 ~C50 ~C51 ~C52 ~C53 ~C54 ~C55 ~C56 ~C57 ~C58 ~C59 ~C60 ~C61 ~C62 ~C63 ~C64 ~C65 ~C66 ~C67 ~C68 ~C69);fn f(t:T ~C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->T +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69{return strip(t);}fn main(){release(f(issue()));}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 2,
+          "index": 0,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 3,
+            "c": 0,
+            "d": 4,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1235",
+      "name": "high-id-capability-still-needs-consume-permission",
+      "source": "class T{}linear concept C69{}linear concept C68{}linear concept C67{}linear concept C66{}linear concept C65{}linear concept C64{}linear concept C63{}linear concept C62{}linear concept C61{}linear concept C60{}linear concept C59{}linear concept C58{}linear concept C57{}linear concept C56{}linear concept C55{}linear concept C54{}linear concept C53{}linear concept C52{}linear concept C51{}linear concept C50{}linear concept C49{}linear concept C48{}linear concept C47{}linear concept C46{}linear concept C45{}linear concept C44{}linear concept C43{}linear concept C42{}linear concept C41{}linear concept C40{}linear concept C39{}linear concept C38{}linear concept C37{}linear concept C36{}linear concept C35{}linear concept C34{}linear concept C33{}linear concept C32{}linear concept C31{}linear concept C30{}linear concept C29{}linear concept C28{}linear concept C27{}linear concept C26{}linear concept C25{}linear concept C24{}linear concept C23{}linear concept C22{}linear concept C21{}linear concept C20{}linear concept C19{}linear concept C18{}linear concept C17{}linear concept C16{}linear concept C15{}linear concept C14{}linear concept C13{}linear concept C12{}linear concept C11{}linear concept C10{}linear concept C09{}linear concept C08{}linear concept C07{}linear concept C06{}linear concept C05{}linear concept C04{}linear concept C03{}linear concept C02{}linear concept C01{}linear concept C00{}extern fn issue()->T +C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn strip(t:T ~C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->T +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn release(t:T ~C01 ~C02 ~C03 ~C04 ~C05 ~C06 ~C07 ~C08 ~C09 ~C10 ~C11 ~C12 ~C13 ~C14 ~C15 ~C16 ~C17 ~C18 ~C19 ~C20 ~C21 ~C22 ~C23 ~C24 ~C25 ~C26 ~C27 ~C28 ~C29 ~C30 ~C31 ~C32 ~C33 ~C34 ~C35 ~C36 ~C37 ~C38 ~C39 ~C40 ~C41 ~C42 ~C43 ~C44 ~C45 ~C46 ~C47 ~C48 ~C49 ~C50 ~C51 ~C52 ~C53 ~C54 ~C55 ~C56 ~C57 ~C58 ~C59 ~C60 ~C61 ~C62 ~C63 ~C64 ~C65 ~C66 ~C67 ~C68 ~C69);fn f(t:T +C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->T +C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69{let x=strip(t);return issue();}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 3,
+          "byte_offset": 3586
+        }
+      }
+    },
+    {
+      "id": "C1236",
+      "name": "checked-consumer-views-link-source-contract-and-results",
+      "source": "linear concept A{}class T{}extern fn issue()->T +A;extern fn release(t:T ~A);fn f(t:T +A)->T +A{return t;}fn main(){release(f(issue()));}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 2,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 2,
+          "index": 1,
+          "aux": 0
+        },
+        {
+          "kind": 3,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 3,
+          "index": 1,
+          "aux": 0
+        },
+        {
+          "kind": 3,
+          "index": 2,
+          "aux": 0
+        },
+        {
+          "kind": 6,
+          "index": 2,
+          "aux": 0
+        },
+        {
+          "kind": 5,
+          "index": 2,
+          "aux": 0
+        },
+        {
+          "kind": 1,
+          "index": 1,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 2,
+            "c": 0,
+            "d": 2,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 2,
+            "b": 3,
+            "c": 4,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 0,
+            "c": 1,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 5,
+            "b": 2,
+            "c": 0,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 6,
+            "b": 1,
+            "c": 2,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 3,
+            "b": 0,
+            "c": 1,
+            "d": 8,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 2,
+            "b": 8,
+            "c": 0,
+            "d": 0,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 2,
+            "c": 61,
+            "d": 0,
+            "flag": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1237",
+      "name": "unit-and-observer-bindings-are-explicit",
+      "source": "extern fn nop();extern fn observe(tag:usize);fn main(){nop();observe(7);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 3
+        },
+        {
+          "function": 1,
+          "operation": 4
+        }
+      ],
+      "queries": [
+        {
+          "kind": 1,
+          "index": 0,
+          "aux": 0
+        },
+        {
+          "kind": 3,
+          "index": 0,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 3,
+            "c": 10,
+            "d": 0,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 0,
+            "c": 1,
+            "d": 0,
+            "flag": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1238",
+      "name": "partial-call-then-undeclared-remaining-consumption",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(t:T ~A +B)->T +B{let x=strip(t);release(x);return issue_b();}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 3,
+          "byte_offset": 251
+        }
+      }
+    },
+    {
+      "id": "C1239",
+      "name": "empty-program-has-no-authority-or-obligation",
+      "source": "fn main(){}",
+      "bits": 64,
+      "grants": [],
+      "queries": [
+        {
+          "kind": 4,
+          "index": 0,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 3,
+            "d": 0,
+            "flag": false
+          }
+        ]
+      }
+    }
+  ],
+  "probes": [
+    {
+      "id": "origin-matrix-capacity",
+      "name": "explicit-origin-matrix-capacity",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn main(){clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());clear(issue());}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 10,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "fresh-loop-carried-value",
+      "name": "fresh-loop-carried-value",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(flag:bool){let mut t=issue();while flag{clear(t);t=issue();}clear(t);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "rigid-loop-carried-original",
+      "name": "rigid-loop-carried-original",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn id(t:T +A +B)->T +A +B{return t;}fn f(flag:bool,t:T +A +B)->T +A +B{let mut x=t;while flag{x=id(x);}return x;}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "fresh-branch-replacement",
+      "name": "fresh-branch-replacement",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(flag:bool)->T +A +B{let mut x=issue();if flag{clear(x);x=issue();}return x;}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "two-input-passthrough-arguments",
+      "name": "two-input-passthrough-arguments",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn pair(t:T +A +B,u:T +A +B)->Pair ensures ownership{return.a <- t;return.b <- u;}{return Pair{a:t,b:u};}fn f(t:T +A +B,u:T +A +B)->Pair ensures ownership{return.a <- t;return.b <- u;}{return pair(t,u);}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
+    },
+    {
+      "id": "conditional-fresh-leftover",
+      "name": "conditional-fresh-leftover",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;fn f(flag:bool){let x=issue();if flag{clear(x);}}",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 1
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        },
+        {
+          "function": 4,
+          "operation": 2
+        },
+        {
+          "function": 5,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 217
+        }
+      }
+    }
+  ]
+}
