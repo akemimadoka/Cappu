@@ -48,7 +48,7 @@ def driver():
     j=0;while j<r::boundary_count(p){let anchor=r::anchor(p,j);if (anchor.kind as usize)==kind && anchor.at==i{
     let b=r::boundary(p,j);let mut mask=0usize;let mut bit=1usize;let mut k=0usize;let count=r::union_info(p,f).members.count;
     if count>63{return empty();}while k<count{if r::member_possible(p,j,f,k){mask=mask+bit;}k=k+1;if k<count{bit=bit*2;}}
-    if nested{mask=path;}return row(r::state_at(p,b.states.start+chosen) as usize,r::presence_at(p,j,chosen) as usize,r::selection_at(p,j,f) as usize,mask,b.reachable);
+    if nested{mask=path;}match r::boundary_state(p,j,chosen){Some(flag)=>{return row(flag as usize,r::presence_at(p,j,chosen) as usize,r::selection_at(p,j,f) as usize,mask,b.reachable);},None=>{return empty();},}
   }j=j+1;}},None=>{},}},None=>{},}
   return empty();
  }

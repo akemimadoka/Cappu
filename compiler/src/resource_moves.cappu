@@ -40,6 +40,11 @@ pub fn boundary(p:&Moves,i:usize) -> Boundary {return states::boundary(&p.data,i
 pub fn anchor(p:&Moves,i:usize) -> storage::Boundary {return input::boundary(&p.contracts,i);}
 pub fn state_count(p:&Moves) -> usize {return states::state_count(&p.data);}
 pub fn state_at(p:&Moves,i:usize) -> u8 {return states::state_at(&p.data,i);}
+pub fn function_cells(p:&Moves,f:usize) -> parser::Range{return states::function_cells(&p.data,f);}
+pub fn boundary_state(p:&Moves,b:usize,cell:usize) -> Option<u8>{return states::boundary_state(&p.data,b,cell);}
+pub fn extra_state_count(p:&Moves) -> usize{return states::extra_state_count(&p.data);}
+pub fn function_extra_width(p:&Moves,f:usize) -> usize{return states::function_extra_width(&p.data,f);}
+
 // Read-only frontend data for the later capability-checked consumer owner.
 pub fn function_count(p:&Moves) -> usize{return input::function_count(&p.contracts);}
 pub fn signature(p:&Moves,i:usize) -> common::Signature{return input::signature(&p.contracts,i);}

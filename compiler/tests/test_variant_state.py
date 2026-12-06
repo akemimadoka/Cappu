@@ -5,6 +5,7 @@ import unittest
 
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_state as state
+from compiler import verify_variant_state_scale as scale
 
 
 class VariantStateTests(unittest.TestCase):
@@ -58,6 +59,30 @@ class VariantStateTests(unittest.TestCase):
                 protocol.require_equal(probes[1], bad, raw, 'corrupt_wide_state')
         for case in probes[2:]:
             self.assertEqual(case['expected']['error'], dict(phase=8, code=10, byte_offset=0))
+
+    def test_padded_sources_keep_state_oracles_and_shift_storage_identity(self):
+        originals = {c['id']: c for c in state.fixtures()}
+        self.assertEqual(len(state.padded_cases()), 9)
+        for case in state.padded_cases():
+            original = originals[case['id'].removeprefix('padded-')]
+            self.assertTrue(case['source'].endswith(original['source']))
+            state.check(case, json.dumps(protocol.returned(state.expected_value(case))))
+            for old, new in zip(original['queries'], case['queries']):
+                self.assertGreater(new['at'], old['at'])
+                self.assertEqual(new['root']-old['root'], 1 if old['root_kind'] in (2, 3) else 0)
+
+    def test_extra_state_size_and_foreign_function_are_strict_observations(self):
+        for case in scale.fixtures():
+            value = scale.expected_value(case)
+            scale.check(case, json.dumps(protocol.returned(value)))
+            for key, replacement in [('extra_states', value['extra_states']+1), ('unions', True)]:
+                bad = copy.deepcopy(value)
+                bad[key] = replacement
+                with self.assertRaises(ValueError):
+                    scale.check(case, json.dumps(protocol.returned(bad)))
+            value['last']['foreign'] = False
+            with self.assertRaises(ValueError):
+                scale.check(case, json.dumps(protocol.returned(value)))
 
 
 if __name__ == '__main__':

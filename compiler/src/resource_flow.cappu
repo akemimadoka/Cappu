@@ -712,6 +712,9 @@ pub fn boundary(p:&Checked,i:usize) -> moves::Boundary{return moves::boundary(&p
 pub fn anchor(p:&Checked,i:usize) -> storage::Boundary{return moves::anchor(&p.moved,i);}
 pub fn state_at(p:&Checked,i:usize) -> u8{return moves::state_at(&p.moved,i);}
 pub fn function_cells(p:&Checked,f:usize) -> parser::Range{return moves::function_cells(&p.moved,f);}
+pub fn extra_state_count(p:&Checked) -> usize{return moves::extra_state_count(&p.moved);}
+pub fn function_extra_width(p:&Checked,f:usize) -> usize{return moves::function_extra_width(&p.moved,f);}
+
 pub fn boundary_state(p:&Checked,boundary:usize,cell:usize) -> Option<u8>{return moves::boundary_state(&p.moved,boundary,cell);}
 pub fn source_byte(p:&Checked,i:usize) -> u8{return moves::source_byte(&p.moved,i);}
 pub fn position(p:&Checked,at:usize) -> text::Position{return moves::position(&p.moved,at);}
