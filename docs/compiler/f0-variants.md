@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射，并分离声明谓词与运行时表达式；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射，并分离声明谓词与运行时表达式，接通字面量构造与受保护字段写入检查；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -161,7 +161,7 @@ python -m unittest compiler.tests.test_variant_outputs
 
 打印器仅在有这些元数据时使用版本 5：保留原九个资源格式元素及五个拥有摘要 arena，再追加 invariant / match table / entry 三个 arena。没有新语法的源码保持原 1–4 格式。独立树读取器只在显式传入额外根时认领不变量表达式；默认仍拒绝未引用表达式，重复使用同一根继续失败。新观察器同时核对结构树和条件各叶 / 运算符 / 调用 token 的精确 UTF-8 字节范围，不能用别处同名 self 替换来源。
 
-普通 types 入口保留 resource_start 的 phase1/code10。Signatures 现按下一节检查有限声明关系；合法声明产生只读签名见证，尚未接通构造 / 分支证明的函数体在绑定层 phase3/code10 关闭，最终 Checked 转发该边界。非法关系 / 公开表分别报告 phase2/code11 或 code12，未支持谓词形状仍 code10。AST 不充当类型或 active-member 见证，旧双 C11 驱动保持精确失败且没有用户 C 输出。条件 Copy、函数体 match、公开 case 承诺与逻辑 Option 的类型应用仍需后续单元，不能把类声明解析完成写成 Option 或匹配语义已完成。
+普通 types 入口保留 resource_start 的 phase1/code10。Signatures 现按下一节检查有限声明关系；合法声明产生只读签名见证，绑定与普通函数体类型不充当构造证明。下游 Moves 验证字面量构造与实际成员；受保护字段的原地写入仍在存储准备层关闭，分支当前标签精化尚未接通。非法关系 / 公开表分别报告 phase2/code11 或 code12，未支持谓词形状仍 code10。AST 不充当类型或 active-member 见证，旧双 C11 驱动保持精确失败且没有用户 C 输出。条件 Copy、函数体 match、公开 case 承诺与逻辑 Option 的类型应用仍需后续单元，不能把类声明解析完成写成 Option 或匹配语义已完成。
 
 [C1950–C1979](../../compiler/fixtures/variants/tagged-parser.json) 登记 C1950–C1999：19 份 AST、11 个精确语法拒绝，覆盖声明前后顺序、可选逗号、Some / None 公开名、两个类归属、重复 / 缺漏 / 未知映射、未支持谓词、拥有摘要共存及 UTF-8 / CRLF。每项固定结构 / 源 token 或诊断位置，单独核对 Stage 0 源码裁决；19 项 AST 均在 VM / 隔离本机检查普通、Signatures 与 Checked 三层边界及两个后端无 C 输出。另固定三份旧格式探针，实际核对原标量、前缀 / 调用与控制流的完整 AST，保持版本 1 / 2；原资源与拥有摘要专项分别继续核对 3 / 4。
 
@@ -182,9 +182,9 @@ python -m unittest compiler.tests.test_tagged_parser
 
 同源 Signatures 私有保存 `Tagged` 与 `TagCase`，通过 `tagged_count/tagged` 和 `tag_case_count/tag_case` 只读观察。Tagged 的 declaration / tag / payload / union_declaration 都是本 owner 的 AST 声明 / 真实字段 ID，未冒充规范化存储类型 ID。cases 按谓词源码顺序排列，公开名按成员附着，独立于公开表行序；TagCase 的 value 保存绝对值，negative 保存负号，at 指向原数字词素。name 为公开名的原 token 或 None。完整成员类型及能力仍从同一签名字段 / TypeUse / Capability 表读取。
 
-这只验证声明关系，不验证任何构造对象已满足它。绑定层在 tagged_start 显式报告 phase3/code10，构造与写入保护接通前不创建函数体 owner。Signatures 的普通入口仍关闭未接通的拥有摘要，Contracts 专用入口保留原行为；带空拥有摘要的 C1968 因此在两个入口有不同、明确的阶段预期。普通完整类型、构造验证、分支当前标签与成员精化、匹配和清理继续逐项接通。
+这只验证声明关系，不验证任何构造对象已满足它。绑定层消费划分后的运行时表，完整模型另行转换规范化身份；构造与受保护字段写入分别由后续工厂检查。Signatures 的普通入口仍关闭未接通的拥有摘要，Contracts 专用入口保留原行为；带空拥有摘要的 C1968 因此在两个入口有不同、明确的阶段预期。字面量构造的实施边界见下节；分支当前标签与成员精化、匹配和清理继续逐项接通。
 
-[C2000–C2049](../../compiler/fixtures/variants/tagged-declarations.json) 登记 C2000–C2099：50 场景与独立 70 成员探针。覆盖数值域 / 正负零、定义 / 真实字段身份、两个类、公共名称位置、线性载荷完整能力、无匹配表、声明顺序、重复 / 缺漏 / 未知映射、未支持形状及 UTF-8 / CRLF。C2038 的错误构造在 Stage 0 拒绝，但声明查询成功，函数体仍报告范围边界，明确区分声明见证与整程序接受。所有源码的 Stage 0 先验预检首轮 51/51，预期未从 F0 输出倒填。
+[C2000–C2049](../../compiler/fixtures/variants/tagged-declarations.json) 登记 C2000–C2099：50 场景与独立 70 成员探针。覆盖数值域 / 正负零、定义 / 真实字段身份、两个类、公共名称位置、线性载荷完整能力、无匹配表、声明顺序、重复 / 缺漏 / 未知映射、未支持形状及 UTF-8 / CRLF。C2038 的错误构造在 Stage 0 及最终 Checked 均拒绝，声明查询仍成功，明确区分声明见证与整程序接受。所有源码的 Stage 0 先验预检首轮 51/51，预期未从 F0 输出倒填。
 
 ```powershell
 python compiler/verify_tagged_declarations.py --cappu <stage0-cappu.exe>
@@ -199,7 +199,7 @@ Signatures 在有限声明验证成功后，从原 invariant 根迭代标记幽�
 
 调用参数与代码块共用的 links 表先按用途分类：删除幽灵调用参数，只重映射运行时参数中的表达式 ID，代码块内的语句 ID 保持不变，Range 起点同步调整。语句的表达式根、kind9 的赋值目标以及记录初始化值同样重映射；kind3 的 item 仍是代码块 ID，if / while 分支仍是代码块 ID。声明、字段、函数、语句、代码块和初始化项各自的身份不变，既有签名类型与公开成员表不进入运行时值表。有限关系不支持记录构造谓词；将来扩展该规则时须一并处理幽灵初始化项，不能静默擦除。
 
-这项划分只准备后续构造检查所需的输入。Signatures 不证明函数体；绑定层仍按最早标签元数据在 phase3/code10 关闭。运行时的普通 `active(...)` 调用、未绑定名字和错误构造保留在值表中，不能因出现同名字或同词素而被删除。非法或不支持的声明关系在划分前按既有诊断拒绝。
+这项划分准备构造检查所需的输入，Signatures 不证明函数体。绑定层现处理普通函数体名字，最终 Checked 另检查构造；缺失运行时名字与错误构造分别保留各自的阶段诊断。运行时的普通 `active(...)` 调用、未绑定名字和错误构造保留在值表中，不能因出现同名字或同词素而被删除。非法或不支持的声明关系在划分前按既有诊断拒绝。
 
 [C2100–C2119](../../compiler/fixtures/variants/tagged-runtime.json) 登记 C2100–C2199，另有 70 个谓词调用的探针。固定观察覆盖声明前后及函数之间的谓词、多个类、无函数 / 空函数、嵌套调用、聚合初始化、投影、块语句、位置赋值、if / while、负数和分组 origin、同名运行时调用、错误函数体，以及 UTF-8 / CRLF。原始表达式 ID、全部运行时节点与源码 token、语句 / 块 / 参数链接及初始化值分别有独立预期，不从 F0 查询结果生成。
 
@@ -208,7 +208,47 @@ python compiler/verify_tagged_runtime.py --cappu <stage0-cappu.exe>
 python -m unittest compiler.tests.test_tagged_runtime
 ```
 
-[专项](../../compiler/verify_tagged_runtime.py)实际构建运行时表与最终 Checked 边界的消费者，执行 VM 和隔离空 PATH 本机，并检查有效行、未使用填充、标量突变及严格协议。由原 signatures accept 调用，沿用现有 Full 资源门槛，不扩大核心范围。报告分别记录 `runtime_partition_verified` 及尚未接通的构造、成员精化、公开匹配、清理和用户生成范围。
+[专项](../../compiler/verify_tagged_runtime.py)实际构建运行时表与最终 Checked 边界的消费者，执行 VM 和隔离空 PATH 本机，并检查有效行、未使用填充、标量突变及严格协议。由原 signatures accept 调用，沿用现有 Full 资源门槛，不扩大核心范围。该专项只记录 `runtime_partition_verified`，构造由下面独立专项验证；成员精化、公开匹配、清理和用户生成仍分别待接通。
+
+## 字面量构造与已关闭对象的写入
+
+沿用 [D031](../design-discussions.md#d031)，完整模型在 Bound 之后提供独立的 `Tagged` / `TagCase` 类型：type_id / payload_type 指向规范化类型，tag / payload / member 指向规范化真实字段，cases 保留专用标签表范围。Signatures 中的同名记录仍使用 AST 声明 / 字段 ID，两种身份不混用。透明 union 别名的成员转到代表类型的真实字段，名义类各自保留关系，公开名及数字 token 仍来自原 Source。BodyTypes 与 Prepared 只读转发这些记录，本身不证明任何构造有效。
+
+共享路径状态引擎在构造表达式的各初始化项求值后，先恢复缓存的真实载荷成员及完整初始化状态，再核对字面量标签与该成员的关系。支持已检查类型的正整数、直接负整数字面量及负零规范化，覆盖当前 64 位目标的 i32 / u8 / u32 / usize。标签不是直接字面量时保留 phase8/code10；标签未定义、选择错误或载荷成员无法唯一证明时为 phase8/code12。部分移动 / 未初始化仍按既有 phase8/code1 拒绝，不由标签值补齐初始化。
+
+载荷可以来自具有确定成员的局部值及同成员分支汇合。独立检查的裸 union 参数 / 调用结果保留未知候选，不能读取被调用者本体来替代证明。已关闭的带标签对象可以整值传参、返回、搬移或替换；对象内部成员不因整值调用自动获得确定选择。针对当前对象标签的分支精化仍待下一单元，C2238 保留 Stage 0 接受而 F0 phase8/code11 拒绝读取的明确边界。
+
+存储准备层按赋值的完整真实路径检查每个祖先类型：路径穿过任一带标签类的 tag / payload 时，原地写入继续为 phase6/code10，等待打开与重封闭实现。整值替换该对象，或普通外层结构的该对象子字段，可以接受；无关额外字段及其后代可写。构造时的初始化与受保护字段赋值分开。该检查不替代覆写旧值时的线性义务，也不将外部符号赋予测试宿主 Grant。
+
+[C2200–C2239](../../compiler/fixtures/variants/tagged-constructors.json) 登记 C2200–C2299，另有第 70 成员构造探针。固定预期覆盖上述正反例、初始化项顺序、负数 / 最大整数、透明 union 别名的规范化字段、两个名义类的不同关系、类字段顺序、嵌套构造、部分移动，以及正确标签仍须核销资源 / 处置旧值的场景。构造 Moves 与最终 Checked 分别观察，不能把前者当作能力守恒的证据。
+
+```powershell
+python compiler/verify_tagged_constructors.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_tagged_constructors
+```
+
+[专项](../../compiler/verify_tagged_constructors.py)实际构建 Prepared 元数据、Moves 与 Checked 的同源消费者，分别运行 VM 和隔离空 PATH 本机。输入首字节只选择本夹具明确的单文件 issue / clear Grant，源码另存并独立核对 Stage 0 退出码。元数据核对两个类、前四项及最后一项和总计数，宽表全部声明关系仍由原声明专项核对。观察包括有效行 / 填充的标量突变、严格结果协议及只读记录不能伪造 owner 的真实 check / build 控制。该专项由原 resource flow accept 接入现有 Full 资源门槛，不扩大核心范围。
+
+旧 C1950 / C2000 / C2100 源码及主要 AST / 签名 / 运行时表预期保持，仅更新最终工厂的阶段观察：合法空函数体可以通过，错误构造到达 phase8/code12，未绑定运行时名字仍在绑定层拒绝。C1968 普通 Signatures 入口继续拒绝未接通的拥有摘要，Contracts 专用入口与最终 Checked 保留独立裁决。语法、签名与运行时划分子报告仍只宣称各自范围，不因总体前端扩展而冒充完整构造或匹配验收。
+
+## 有限标签构造单元验收证据
+
+报告对应父提交 `43217de` 加本单元快照。六核心通过；原 signatures accept 连同声明 50 场景 / 70 成员探针、运行时划分 20 场景 / 宽探针均通过。原 parser accept 连同资源 AST 22 场景、标签 AST 30 场景、3 个旧格式探针、15 个损坏控制、19 组阶段边界及旧后端拒绝通过。资源流的原 40 场景 / 6 探针 / 17 重叠、检查后接口 13 场景 / 78 查询、局部 union 33 场景及新建条件输出 32 场景回归通过。
+
+新增构造 40 场景和第 70 成员探针在 VM / 隔离空 PATH 本机一致，2199 次标量突变、82 项严格协议控制及 2 组真实 check / build owner 拒绝通过。独立首轮 `a4c-tagged-constructors-first` 也通过全部构造观察；最终注册入口另在下面统一快照执行。首轮 Stage 0 预检误将未授予 Grant 的外部函数声明记为范围拒绝，实际 check 接受；仅更正参考退出码为 0，并记录 F0 单文件 Grant 的独立边界，源码未变。`a4c-tagged-constructors-reference-final` 41/41 预检通过，最终 41 份源码 SHA 与之逐项一致。
+
+旧三个标签夹具的源码和主要 AST / 签名 / 运行时表预期逐项未变，普通及 Signatures 的已有诊断未改；声明表更新 20 组最终 Checked 边界，AST 表更新 9 组，运行时表增加明确的最终诊断。C1968 专用拥有入口、C2038 / C2119 错误构造和 C2113 缺失名字分别到达各自工厂，未用放宽预期掩盖消失的运行时表达式。
+
+四份报告具有相同的 515 项输入，合计 1236 条命令和 712 项产物哈希。输入、日志 / 预期退出码、源码 / 传输输入 / C / 二进制 / 输出 JSON 哈希核对通过，之后仅追加本文证据。文档检查 1112 条本地链接通过。Stage 0 沿用 SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，本单元未修改或重建 Rust。
+
+| 报告 | 命令 | SHA-256 |
+| --- | ---: | --- |
+| a4c-tagged-constructors-final-core | 10 | 8e44f04902ba8bd4332ce8596f20c107ca794e33f5ff226eb8cbdfde893e9f13 |
+| a4c-tagged-constructors-final-signatures | 446 | 093cb06b327f2bc4470dc244eae8b1af64b47f6c28ce53a24b0e4787ca18d37f |
+| a4c-tagged-constructors-final-parser | 281 | 381b563e65f7e699e6e77e82869961416aabd1d69f1606eacddfa5405969482b |
+| a4c-tagged-constructors-final-flow | 499 | 2c32d4948545bdfaf627dfa6b224535c5720abf10030c574874312997ec6ff15 |
+
+仍全部为 core / scoped，`complete_acceptance=false`。本单元验证当前字面量构造与关闭受保护原地写入；分支标签精化、公开原身份归宿、Option / 匹配、清理执行及用户变体代码生成继续待接通。当前头 Full 和实际非作者复审分别待完成，A4c 保持进行中。
 
 ## 运行时表达式划分单元验收证据
 

@@ -48,6 +48,8 @@ def fixtures():
     for c in cases + probes:
         require(type(c['seed_exit']) is int and c['seed_exit'] in (0, 1, 2)
                 and type(c['guard_at']) is int, 'invalid source boundary oracle')
+        require(set(c['checked']) == {'phase', 'code', 'at'}
+                and all(type(x) is int and x >= 0 for x in c['checked'].values()), 'missing final constructor/body boundary')
         if 'data' in c['expected']:
             d = c['expected']['data']
             require(type(d['syntax_expressions']) is int and d['syntax_expressions'] >= len(d['expressions']), 'invalid syntax count')
@@ -107,11 +109,7 @@ def expected(case):
 
 
 def guard_expected(case):
-    if 'error' in case['expected']:
-        e = case['expected']['error']; return dict(phase=e['phase'], code=e['code'], at=e['byte_offset'])
-    if case['guard_at'] >= 0:
-        return dict(phase=3, code=10, at=case['guard_at'])
-    return dict(phase=0, code=0, at=0)
+    return copy.deepcopy(case['checked'])
 
 
 def check(case, raw):
