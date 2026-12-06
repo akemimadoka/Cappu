@@ -1,6 +1,6 @@
 # A4c 变体静态前端与验收
 
-状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射，并分离声明谓词与运行时表达式，接通字面量构造、受保护字段写入及当前标签分支精化和能力条件边；公开原身份变体归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+状态：首批输入和独立参考预期已固定，Cappu F0 已接通裸 union AST、普通重叠布局、完整成员类型、候选成员 / 逐路径初始化、普通 / 局部带票 union 的 Checked 及新建条件输出，有限标签类声明已有独立 AST 及经验证的签名映射，并分离声明谓词与运行时表达式，接通字面量构造、受保护字段写入及当前标签分支精化和能力条件边，并支持普通原身份进入有限标签的互斥输出；变体条件输入归宿、Option / 标签匹配语义和用户代码生成仍待接通。工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)，初始分支基于 A4b `635852c`，现跟进 `02e3b43` 的检查后消费接口。沿用 [workplan](../workplan.md) 的职责：Codex 负责静态前端，Claude 负责活跃成员执行与清理。本文不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
@@ -269,6 +269,25 @@ python -m unittest compiler.tests.test_tagged_capabilities
 
 [专项](../../compiler/verify_tagged_capabilities.py)通过既有 resource flow accept 注册，不新增核心或独立 Full gate。它实际编译 Cappu 检查消费者，在 VM 与隔离空 PATH 的本机核对同一源码、输入、精确诊断和只读观察，并检查标量突变、协议类型以及私有缓存访问 / 外来 Data 不能成为 Contracts。这是静态组件的原生验收；公开原身份变体归宿、Option / 匹配、用户变体清理与 C11 生成仍待实现，不能从检查消费者运行推出用户程序已支持。
 
+## 原身份到互斥变体输出的归宿
+
+沿用规范 [有限标签路径](../language-design.md#拥有聚合的公开归宿摘要)与 [D033](../design-discussions.md#d033)。显式 `ensures ownership` 可为一个普通输入资源叶列出多个返回叶，每对路径须在同一个已验证有限标签 union 的不同成员处首次分歧。共存字段、重复路径或不同输入占用同一返回叶在签名处拒绝；每条路由的名义基底与剩余能力都独立匹配。单个条件选择可位于普通包装字段下，路径不通过第二个标签选择。裸 union 及变体条件输入仍报告原范围边界；本单元不从函数体推断隐式条件路由。
+
+[Contracts](../../compiler/src/resource_contracts.cappu)保存完整的只读 Route 表，记录所属函数、输入 / 返回 Leaf ID 与子句的 Source 起始 token。原 `Leaf.destination` 仅保留单归宿观察：无归宿或多归宿均为 None。消费者必须枚举 `route_count/route_info`，不能从 None 推出资源已消费或没有公开归宿。普通单归宿及其已有观察不变；Moves / Checked 原 owner 转发同一表，普通 Copy 路由记录不能构造检查后 owner。消费约定见 [Checked 接口](resource-checked-interface.md)。
+
+定义处逐实际正常返回检查：当前存在的路由载荷必须携带指定原身份及全部剩余能力，不存在的成员不要求交付，但入口资源仍须有实际归宿或合法核销。返回一个空成员不能抹去入口义务。核销旧值再签发、交换同类型输入，以及仅用相等能力数量都不能履约。调用处把同一输入的候选原身份分别放入互斥返回位置，随后移走实参；这些位置是条件候选，不表示复制出多个同时存在的值，也不新增签发来源。
+
+分支 / 回边允许同一刚性身份在同一物理对象的互斥成员间汇合，普通字段换位和不同根继续拒绝。汇合后仍核对每个返回路径应承接的具体输入，因此互斥分支中的同型输入互换也不能通过。标签证据汇总循环全部求值，能力流同时保留当前迭代的存在性：只有每个候选成员均含固定、必有的线性叶，且当前确有其他成员资源时，才能排除当前没有资源的那一分支。任何空成员或可选内叶均禁用该推理，不以“没看见票据”泛化为不可达。
+
+[C2500–C2543](../../compiler/fixtures/variants/original-routes.json)登记 C2500–C2599，另有70归宿探针。固定预期覆盖完整表 / 单归宿观察、调用后恢复原身份、部分能力核销、分支与循环切换、嵌套包装与透明 union 别名、单成员有限标签，以及重复 / 共存 / 冲突路径、缺失摘要、能力或名义类型不符、空输出、伪造新原值和同型输入互换。两层标签和条件输入单列范围边界，Stage 0 的接受、拒绝或 E0002 分类分别记录，不据其保守结果改写语言规则。Source 与 UTF-8 / CRLF 保留；70条路由和末成员查询不截断为机器字位图。
+
+```powershell
+python compiler/verify_variant_routes.py --cappu <stage0-cappu.exe>
+python -m unittest compiler.tests.test_variant_routes
+```
+
+[专项](../../compiler/verify_variant_routes.py)复用真实 Checked 查询消费者，实际编译并执行 VM / 隔离空 PATH 本机，核对精确诊断、完整归宿表、逐字段标量突变、严格协议及两组 owner 拒绝。该专项由既有 resource flow accept 注册；不新增核心或独立 Full gate。公开表是清理端所需的静态信息，变体条件输入、Option / 匹配、用户清理与资源 C11 执行继续分别接通。
+
 ## 当前标签分支单元验收证据
 
 报告对应父提交 `74c1d6d` 加本单元快照。六核心、原注册 signatures accept 及原逐路径 moves accept 均通过；后者包含原 30 场景和 union 状态 36 场景 / 4 探针，核对快照内部稀疏保存后原公开状态、成员表和来源仍一致。注册 resource flow accept 包含旧能力 / 移动、检查后接口、局部 union、新建条件输出及构造专项，连同本单元全部通过。旧构造 C2238 仅更新名字 / 状态分类及 Moves / Checked 为接受，源码和规范化元数据逐项未变。
@@ -498,3 +517,20 @@ python -m unittest compiler.tests.test_tagged_capabilities
 | a4c-tagged-capabilities-lf-core（换行统一后） | 10 | 22190080e2bb0d45c0fcb01bba2463965e22c91ee97025faa8f1c819ad17fbcd |
 
 全部为core / scoped，`complete_acceptance=false`。能力条件边在本组件范围设置验证标记；公开原身份变体归宿、Option / 匹配、用户清理及用户变体代码生成继续待做。当前头Full与实际非作者复审没有由这些报告完成。
+
+## 原身份输出归宿单元验收证据
+
+2026-12-06，六项核心、契约、移动及注册资源流专项通过。新增44场景与70归宿探针在VM / 隔离空PATH本机一致，2309项标量突变、90项严格协议控制和两组真实check / build owner拒绝通过。原契约40项 / 7探针、移动30项及union状态36项 / 4探针、资源流40项 / 6探针 / 17重叠、13项交接、局部union33项、新建输出32项、构造40项 / 1探针、精化48项 / 2探针及标签能力34项 / 1探针全部通过。新增五项快速控制并入compiler-tests。
+
+四份报告具有相同524项输入，合计1292条命令和1091项产物哈希；输入、日志 / 预期退出码及源码 / 输入 / C / 二进制 / JSON哈希逐项核对通过，之后只追加本文证据。全部45份新增源码、查询与最终固定预期与冻结清单一致，既有夹具未修改。新文件在验证前已采用仓库要求的LF，无验证后换行转换。Stage 0仍为SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，未修改或重建Rust。
+
+| 报告 | 命令 | SHA-256 |
+| --- | ---: | --- |
+| a4c-original-routes-final-core | 10 | bee6f2af6c0e54bb27211dca6c7be50d06d6e76979ffe3b2c5f2edf088f04125 |
+| a4c-original-routes-final-contracts | 111 | a18fae47ce9d98af7d99e8dde9e64fd85912f7ff29aae858a20301a406a5f51f |
+| a4c-original-routes-final-moves | 167 | 2326532c043fd9f72eeae8977e3ca3489e6f55b866471708238b1b7b06e7090d |
+| a4c-original-routes-final-flow | 1004 | ce100790e7c2d4fc70ae4a25e4747de76095f0e5a45b7f5d8d63d009e9a0f346 |
+
+失败证据保留：首轮C2509的签名冲突裁决为预期的7/5，但位置预期误取箭头；对照解析器OwnershipClause.token改为子句起始token，相关源码和拒绝裁决不变。第二轮C2517的合法循环报9/1；实际生成的静态消费者以GCC `-O0 -g`重新编译，在GDB断点中核对调用栈、当前空能力槽与成功的路径缓存，定位到全循环标签结果和当前迭代混用。修正当前必有资源约束后，原循环源码及接受预期保留，第三轮32场景 / 宽探针、扩展后44场景 / 宽探针及最终注册回归均通过。没有把该原生调试消费者当作用户变体生成完成。
+
+本单元仅在有限输出归宿范围设置验证标记；变体条件输入、Option / 匹配、用户清理和资源C11生成仍待接通。全部报告为core / scoped，`complete_acceptance=false`；当前头Full与真实非作者复审继续分别完成。
