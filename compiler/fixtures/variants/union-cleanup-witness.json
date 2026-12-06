@@ -1,0 +1,452 @@
+{
+  "schema": 1,
+  "component": "union-cleanup-witness",
+  "range": "C2700-C2799",
+  "scope": "static Checked witness; Stage 0 destructor references are separate",
+  "cases": [
+    {
+      "id": "C2700",
+      "name": "known-first-member",
+      "source": "union U{x:i32,y:i32}fn main(){let u=U{x:7};}",
+      "source_sha256": "3dca17f43ead245b11571ebc59e120c8abc17913f57c89c97195f99697643e3f",
+      "query": {
+        "function": 0,
+        "at": 30,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 2
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 1,
+        "static_member": {
+          "Some": 0
+        },
+        "whole_member_ready": true
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2701",
+      "name": "known-second-member",
+      "source": "union U{x:i32,y:i32}fn main(){let u=U{y:7};}",
+      "source_sha256": "c3e09e22af32e340715c2e1ad98a777f2f839683877d3fb5a6fbbd5be882d245",
+      "query": {
+        "function": 0,
+        "at": 30,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 2
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 2,
+        "static_member": {
+          "Some": 1
+        },
+        "whole_member_ready": true
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2702",
+      "name": "same-payload-different-members-after-join",
+      "source": "union U{x:i32,y:i32}fn f(c:bool){let mut u=U{x:7};if c{u=U{x:7};}else{u=U{y:7};}let v=u;}fn main(){f(true);f(false);}",
+      "source_sha256": "5dc7c061306c0fcb37347d49dca05489dd4784ec32791182e9e29b4749b5095a",
+      "query": {
+        "function": 0,
+        "at": 80,
+        "local": 1
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 2
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 3,
+        "static_member": {
+          "None": true
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2703",
+      "name": "different-payloads-same-member-after-join",
+      "source": "union U{x:i32,y:i32}fn f(c:bool){let mut u=U{x:1};if c{u=U{x:7};}else{u=U{x:9};}let v=u;}fn main(){f(true);f(false);}",
+      "source_sha256": "84237705a2f0cc342f1e99b055d1205195d55f2eea31708c022fe787e6cb756f",
+      "query": {
+        "function": 0,
+        "at": 80,
+        "local": 1
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 2
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 1,
+        "static_member": {
+          "Some": 0
+        },
+        "whole_member_ready": true
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2704",
+      "name": "opaque-return-does-not-publish-member",
+      "source": "union U{x:i32,y:i32}fn id(u:U)->U{return u;}fn main(){let v=id(U{x:7});}",
+      "source_sha256": "da1d6954fcffa77d7f877b181b5b6658df749e53d4a30fb9541be9dc7cd873bb",
+      "query": {
+        "function": 1,
+        "at": 54,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 2
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 3,
+        "static_member": {
+          "None": true
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2705",
+      "name": "known-member-with-partially-moved-payload",
+      "source": "class Item{}struct P{item:Item,n:i32}union U{x:P,y:P}fn main(){let u=U{x:P{item:Item{},n:7}};let taken=u.x.item;}",
+      "source_sha256": "2b83a98f6290b0e207a7d34afce261bf693d96c5e205b06644bd3754756cde0a",
+      "query": {
+        "function": 0,
+        "at": 93,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 1
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 1,
+        "static_member": {
+          "Some": 0
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 1,
+      "fuel": 50000000,
+      "seed_diagnostics": [
+        "E1003"
+      ],
+      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 static expectation is unchanged"
+    },
+    {
+      "id": "C2706",
+      "name": "whole-move-removes-member-fact-at-old-location",
+      "source": "class Item{}union U{x:Item,y:Item}fn main(){let u=U{x:Item{}};let v=u;}",
+      "source_sha256": "d08bf34352f21b52e4e1bb2e81d54ccad03b69f18d703412104c2dfafee3f21d",
+      "query": {
+        "function": 0,
+        "at": 62,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 0
+        },
+        "presence": 0,
+        "selection": 0,
+        "candidates": 0,
+        "static_member": {
+          "None": true
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 1,
+      "fuel": 50000000,
+      "seed_diagnostics": [
+        "E1003"
+      ],
+      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 static expectation is unchanged"
+    },
+    {
+      "id": "C2707",
+      "name": "foreign-function-zero-is-not-an-empty-proof",
+      "source": "union U{x:i32,y:i32}fn f(){let u=U{x:7};}fn main(){let other=U{y:7};}",
+      "source_sha256": "5439deba469e251c3ac3a15986a61e0ca2317576fa679119ac72ca61124b8d5a",
+      "query": {
+        "function": 1,
+        "at": 51,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": false,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "None": true
+        },
+        "presence": 0,
+        "selection": 0,
+        "candidates": 0,
+        "static_member": {
+          "None": true
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2708",
+      "name": "zero-storage-member-still-has-member-identity",
+      "source": "union U{empty:void,x:i32}fn main(){let u=U{empty:()};}",
+      "source_sha256": "40012223151087d30d5051e1f30b2eb811411f378d2d1ee248465c7b8e803845",
+      "query": {
+        "function": 0,
+        "at": 35,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 2
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 1,
+        "static_member": {
+          "Some": 0
+        },
+        "whole_member_ready": true
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2709",
+      "name": "one-candidate-with-conditional-selection-is-not-selected",
+      "source": "class Item{}union U{x:Item,y:Item}fn f(c:bool){let u=U{x:Item{}};if c{let taken=u.x;}let after=0;}fn main(){}",
+      "source_sha256": "bd4211d0a0a1ea7e3e07d07fd390fc6cf9c0c6371b7bba77658f92af2c591c6f",
+      "query": {
+        "function": 0,
+        "at": 85,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 1
+        },
+        "presence": 2,
+        "selection": 1,
+        "candidates": 1,
+        "static_member": {
+          "None": true
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 1,
+      "fuel": 50000000,
+      "seed_diagnostics": [
+        "E1003"
+      ],
+      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 static expectation is unchanged"
+    },
+    {
+      "id": "C2714",
+      "name": "data-class-known-member-with-partially-moved-payload",
+      "source": "class Item{n:u8}struct P{item:Item,n:i32}union U{x:P,y:P}fn main(){let u=U{x:P{item:Item{n:1},n:7}};let taken=u.x.item;}",
+      "source_sha256": "49ab513b37b6f33c5cedae88a7f70d075df51fe3e61d988c970ef94ce5482688",
+      "query": {
+        "function": 0,
+        "at": 100,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 1
+        },
+        "presence": 2,
+        "selection": 2,
+        "candidates": 1,
+        "static_member": {
+          "Some": 0
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2715",
+      "name": "data-class-whole-move-removes-old-member-fact",
+      "source": "class Item{n:u8}union U{x:Item,y:Item}fn main(){let u=U{x:Item{n:1}};let v=u;}",
+      "source_sha256": "18c201a3e52f9196a23f45e2eb3bad29e8a42cfcde205a2925970eb79a4630f2",
+      "query": {
+        "function": 0,
+        "at": 69,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 0
+        },
+        "presence": 0,
+        "selection": 0,
+        "candidates": 0,
+        "static_member": {
+          "None": true
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    },
+    {
+      "id": "C2716",
+      "name": "data-class-single-candidate-with-conditional-selection",
+      "source": "class Item{n:u8}union U{x:Item,y:Item}fn f(c:bool){let u=U{x:Item{n:1}};if c{let taken=u.x;}let after=0;}fn main(){}",
+      "source_sha256": "afbff04e2bed1ef414c537ace3c0007810a94283b7a55e14de1e97a5bbdf8039",
+      "query": {
+        "function": 0,
+        "at": 92,
+        "local": 0
+      },
+      "expected": {
+        "found": true,
+        "belongs": true,
+        "reachable": true,
+        "planned": true,
+        "initialized": {
+          "Some": 1
+        },
+        "presence": 2,
+        "selection": 1,
+        "candidates": 1,
+        "static_member": {
+          "None": true
+        },
+        "whole_member_ready": false
+      },
+      "seed_exit": 0,
+      "fuel": 50000000
+    }
+  ],
+  "reference_cleanup": [
+    {
+      "id": "C2710",
+      "name": "bare-known-member-needing-cleanup-is-stage0-unsupported",
+      "source": "class Good{n:u8}class Bad{n:u8,drop(&mut self){let _=1/0;}}union Payload{good:Good,bad:Bad}fn main(){let u=Payload{good:Good{n:7}};}",
+      "source_sha256": "5405c8c7fbdf3c00b2d713f8103e0ecdff38a4016c72cf96446ab038e82724aa",
+      "expected": {
+        "status": "unsupported",
+        "code": "E0002"
+      },
+      "events": [],
+      "bindings": {}
+    },
+    {
+      "id": "C2711",
+      "name": "bare-opaque-return-needing-cleanup-is-stage0-unsupported",
+      "source": "class Good{n:u8}class Bad{n:u8,drop(&mut self){let _=1/0;}}union Payload{good:Good,bad:Bad}fn choose(c:bool)->Payload{if c{return Payload{good:Good{n:7}};}else{return Payload{bad:Bad{n:7}};}}fn main(){let u=choose(true);}",
+      "source_sha256": "916b7400ea69a02c86e922c6eb04e06156b379c1c433fdc0a1192dc8989e2e48",
+      "expected": {
+        "status": "unsupported",
+        "code": "E0002"
+      },
+      "events": [],
+      "bindings": {}
+    },
+    {
+      "id": "C2712",
+      "name": "explicit-tag-skips-inactive-trapping-destructor",
+      "source": "class Good{n:u8}class Bad{n:u8,drop(&mut self){let _=1/0;}}union Payload{good:Good,bad:Bad}class Choice{tag:u8,payload:Payload,invariant((self.tag==0 && active(self.payload.good)) || (self.tag==1 && active(self.payload.bad)))}fn choose(c:bool)->Choice{if c{return Choice{tag:0,payload:Payload{good:Good{n:7}}};}else{return Choice{tag:1,payload:Payload{bad:Bad{n:7}}};}}fn main()->i32{let value=choose(true);return 7;}",
+      "source_sha256": "ecd40a2c28e396d7b0a6c151369e7cb056e71375286d7ee5b077798924fa3535",
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      },
+      "events": [],
+      "bindings": {}
+    },
+    {
+      "id": "C2713",
+      "name": "explicit-tag-runs-selected-trapping-destructor",
+      "source": "class Good{n:u8}class Bad{n:u8,drop(&mut self){let _=1/0;}}union Payload{good:Good,bad:Bad}class Choice{tag:u8,payload:Payload,invariant((self.tag==0 && active(self.payload.good)) || (self.tag==1 && active(self.payload.bad)))}fn choose(c:bool)->Choice{if c{return Choice{tag:0,payload:Payload{good:Good{n:7}}};}else{return Choice{tag:1,payload:Payload{bad:Bad{n:7}}};}}fn main()->i32{let value=choose(false);return 7;}",
+      "source_sha256": "f8c6f1d3fdda12a5293ba49ba5b0db87335bee279539ec8ab278c19751fa6229",
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 53
+      },
+      "events": [],
+      "bindings": {}
+    }
+  ]
+}
