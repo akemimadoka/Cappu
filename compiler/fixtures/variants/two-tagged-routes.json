@@ -1923,6 +1923,220 @@
         "E3003"
       ],
       "reference_scope": "independent reference; static raw tag remains unchanged after payload move"
+    },
+    {
+      "id": "C3434",
+      "name": "thirty-two-entries-eight-branches-preserve-distinct-inputs",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}struct R{v0:V,v1:V,v2:V,v3:V,v4:V}fn f(p0:V,p1:V,p2:V,p3:V,p4:V,b0:bool,b1:bool,b2:bool,b3:bool)->R ensures ownership{return.v0.payload.ticket <- p0.payload.ticket;return.v1.payload.ticket <- p1.payload.ticket;return.v2.payload.ticket <- p2.payload.ticket;return.v3.payload.ticket <- p3.payload.ticket;return.v4.payload.ticket <- p4.payload.ticket;}{let mut n=0;if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if p0.tag==1&&p1.tag==1&&p2.tag==1&&p3.tag==1&&p4.tag==1{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}else{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}}fn main(){}",
+      "source_sha256": "a976e1f7147bc8885db05099ff6b4be2b817c04dfa4bca9e918fc95625979fc0",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 100000000,
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 13,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 13,
+          "index": 4,
+          "aux": 4
+        },
+        {
+          "kind": 15,
+          "index": 4,
+          "aux": 4
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 4
+        },
+        {
+          "kind": 17,
+          "index": 4,
+          "aux": 4
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 5,
+            "b": 5,
+            "c": 5,
+            "d": 5,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 3,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 4,
+            "c": 3,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 2,
+            "c": 1,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 4,
+            "c": 662,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 4,
+            "c": 2,
+            "d": 2,
+            "flag": false
+          }
+        ]
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/identity/fuel oracle frozen before observation",
+      "entry_scale": {
+        "parameters": 5,
+        "members": 2,
+        "combinations": 32,
+        "scalar_branches": 8,
+        "late_case": 31
+      }
+    },
+    {
+      "id": "C3435",
+      "name": "last-entry-cannot-replace-fifth-original-with-fresh",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}struct R{v0:V,v1:V,v2:V,v3:V,v4:V}fn f(p0:V,p1:V,p2:V,p3:V,p4:V,b0:bool,b1:bool,b2:bool,b3:bool)->R ensures ownership{return.v0.payload.ticket <- p0.payload.ticket;return.v1.payload.ticket <- p1.payload.ticket;return.v2.payload.ticket <- p2.payload.ticket;return.v3.payload.ticket <- p3.payload.ticket;return.v4.payload.ticket <- p4.payload.ticket;}{let mut n=0;if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if p0.tag==1&&p1.tag==1&&p2.tag==1&&p3.tag==1&&p4.tag==1{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:V{tag:1,payload:U{ticket:issue()}}};}else{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}}fn main(){}",
+      "source_sha256": "df28d1baf6e3e7296438adffe08450e61e523f949a312a9de921d1ee49f342ba",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 100000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 979
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/identity/fuel oracle frozen before observation",
+      "entry_scale": {
+        "parameters": 5,
+        "members": 2,
+        "combinations": 32,
+        "scalar_branches": 8,
+        "late_case": 31
+      }
+    },
+    {
+      "id": "C3436",
+      "name": "last-entry-cannot-swap-first-and-fifth-originals",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}struct R{v0:V,v1:V,v2:V,v3:V,v4:V}fn f(p0:V,p1:V,p2:V,p3:V,p4:V,b0:bool,b1:bool,b2:bool,b3:bool)->R ensures ownership{return.v0.payload.ticket <- p0.payload.ticket;return.v1.payload.ticket <- p1.payload.ticket;return.v2.payload.ticket <- p2.payload.ticket;return.v3.payload.ticket <- p3.payload.ticket;return.v4.payload.ticket <- p4.payload.ticket;}{let mut n=0;if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if p0.tag==1&&p1.tag==1&&p2.tag==1&&p3.tag==1&&p4.tag==1{return R{v0:p4,v1:p1,v2:p2,v3:p3,v4:p0};}else{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}}fn main(){}",
+      "source_sha256": "5300d6b066dc7380d5a4f319a1beea1096d974df5a714df9ae692651bdb6066e",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 100000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 979
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/identity/fuel oracle frozen before observation",
+      "entry_scale": {
+        "parameters": 5,
+        "members": 2,
+        "combinations": 32,
+        "scalar_branches": 8,
+        "late_case": 31
+      }
     }
   ],
   "probes": []
