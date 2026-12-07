@@ -21,7 +21,7 @@ flowchart LR
 
 ## 实现顺序
 
-B01 单文件绑定、B02 标量类型化 IR、B03 标量 / 控制流及普通聚合 C11 已合入。A4b 的公开拥有摘要、完整类型、初始化 / 移动及能力检查已通过 [#46](https://github.com/akemimadoka/Cappu/pull/46)合入；检查后 owner 和消费约定见[资源接口](resource-checked-interface.md)。它不包含用户资源清理 / C11 执行。A4c 正分为 [#75](https://github.com/akemimadoka/Cappu/pull/75) union / 有限标签静态检查、[#76](https://github.com/akemimadoka/Cappu/pull/76)匹配及计划输入、[#78](https://github.com/akemimadoka/Cappu/pull/78)双端路由 / 字节整合；这些 PR 尚未合入，不计作 main 能力；B 的[匹配 Actions 原型 #79](https://github.com/akemimadoka/Cappu/pull/79)也尚未合入，其范围是计划而非用户匹配执行 / 残余清理。B04–B06 的整体退出条件仍未满足，已复现的 P0 优先处理。
+B01 单文件绑定、B02 标量类型化 IR、B03 标量 / 控制流及普通聚合 C11 已合入。A4b 的公开拥有摘要、完整类型、初始化 / 移动及能力检查已通过 [#46](https://github.com/akemimadoka/Cappu/pull/46)合入；检查后 owner 和消费约定见[资源接口](resource-checked-interface.md)。它不包含用户资源清理 / C11 执行。A4c 正分为 [#75](https://github.com/akemimadoka/Cappu/pull/75) union / 有限标签静态检查、[#76](https://github.com/akemimadoka/Cappu/pull/76)匹配及计划输入、[#78](https://github.com/akemimadoka/Cappu/pull/78)双端路由 / 字节整合；#75 已合入 main `72089c6`；#76 / #78 尚未合入，不计作 main 的匹配或双端路由能力；B 的[匹配 Actions 原型 #79](https://github.com/akemimadoka/Cappu/pull/79)也尚未合入，其范围是计划而非用户匹配执行 / 残余清理。B04–B06 的整体退出条件仍未满足，已复现的 P0 优先处理。
 
 | 阶段 | 工作与交付 | 必须验证的边界 |
 | --- | --- | --- |

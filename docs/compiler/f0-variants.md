@@ -1,10 +1,10 @@
 # A4c 变体静态前端与验收
 
-状态：union / 有限标签的静态前端由 [#75](https://github.com/akemimadoka/Cappu/pull/75) 先行交付；本段继续接通具名独立按值、无尾值匹配的类型、独立判别存储、逐路径初始化 / 移动、原身份 / 逐能力义务，以及同 owner 的共用计划输入。匹配 Actions、清理、用户 C11 和借用匹配尚未接通。双端有限标签路由、资源字节字面量整合分别保留在后续单元，不属于本段。
+状态：union / 有限标签的静态前端已由 [#75](https://github.com/akemimadoka/Cappu/pull/75) 合入 main `72089c6`；本段继续接通具名独立按值、无尾值匹配的类型、独立判别存储、逐路径初始化 / 移动、原身份 / 逐能力义务，以及同 owner 的共用计划输入。匹配 Actions、清理、用户 C11 和借用匹配尚未接通。双端有限标签路由、资源字节字面量整合分别保留在后续单元，不属于本段。
 
-本段从 [#66](https://github.com/akemimadoka/Cappu/pull/66) 提取旧 `312b108` 至 `e5d4d9a` 的九个完整提交，基于首段 `937c4cb`。重基只解决一处交付范围说明的文档冲突，生产源码与变体夹具逐字节保持。未采纳的产值匹配提案不作为已实现规则；旧报告保留原快照范围，本段当前头的验证另行记录。本段 `a4c-match-front-core`、`a4c-match-front-capabilities`（含计划输入）及 `a4c-match-front-plan` 均通过；当前头 Full 尚未完成。
+本段从 [#66](https://github.com/akemimadoka/Cappu/pull/66) 分离，沿用已审的具名匹配实现；在 union 前端合入后接续当前 main。未采纳的产值匹配提案不作为已实现规则；各快照的验收证据和重基等价说明见 [#76](https://github.com/akemimadoka/Cappu/pull/76)，当前头仍须完成自己的合入门槛。
 
-工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。沿用 [workplan](../workplan.md)：Codex 负责静态前端及只读计划输入，Claude 负责匹配 Actions、活跃成员执行与清理。本段不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。验收器继承 #75 的 `guard-source` 路径修复，无扩展名输出 `guard` 与源码目录分开；不改变编译器语义。匹配预扫描排除声明名和字段选择位置，避免把 `fn match(){}` 或 `let match=1` 标记为资源语法；这些名字仍由原保留字检查拒绝。原 C52 / C153 的源码和诊断预期保持，`a4c-match-name-binding`、匹配解析专项、声明位置对照及核心检查通过。
+工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。沿用 [workplan](../workplan.md)：Codex 负责静态前端及只读计划输入，Claude 负责匹配 Actions、活跃成员执行与清理。本段不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。验收器的源码目录与无扩展名程序路径分开。匹配预扫描排除声明名和字段选择位置，避免把 `fn match(){}` 或 `let match=1` 标记为资源语法；这些名字仍由原保留字检查拒绝，保留原 C52 / C153 的源码和诊断预期。
 
 ## 已有规则与实现顺序
 
