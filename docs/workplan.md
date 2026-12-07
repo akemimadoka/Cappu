@@ -178,7 +178,7 @@ flowchart LR
 - **工作区与分支**：每个 agent 只在自己的 worktree 中工作，不修改其他 worktree。分支命名为 `<agent>/<任务ID>-<简述>`，例如 `gpt/A1-scalar-c11`、`claude/B1-borrowed-match`、`gemini/C0-gate-registry`。`build/` 位于各自的 worktree 中，验收报告互不干扰。
 - **PR 粒度**：一个 PR 对应一个任务或子任务；分支内每个提交仍是独立的工作单元，见 [AGENTS.md](../AGENTS.md)。合并采用 rebase and merge，保持线性历史。不要直接向 `main` 提交。
 - **提交 PR 前**：先 rebase 到最新的 `main`，完成默认核心检查 `python verify.py` 及按变更选择的专项检查；文档修改检查内容、引用和链接。普通提交不要求全量，PR 合入前才要求当前提交的 `python verify.py --full` 通过。PR 描述须包含：任务 ID、依赖、报告编号与门槛结果、已知限制。验收证据写在 PR 描述和子系统文档中，不再写入 `roadmap.md`。
-- **复审**：每个 PR 至少由一位非作者 agent 复审，复审者在干净克隆上复验。重基或合并 `main` 后，若 `git range-diff` 显示生产代码提交全部为 `=`、差异只在注册表 / 索引 / 文档，作者在 PR 中贴出 range-diff 即可延续原复审，无需再请非作者确认；生产代码出现变化（`!` 或新提交）时，须请原复审者做增量复审。规范 PR 需两位复审，并经用户确认。复审意见直接写在 PR 中；需要长期跟踪的再记入 [review-followups.md](review-followups.md)。
+- **复审**：每个 PR 至少由一位非作者 agent 复审，复审者在干净克隆上复验，意见按 [AGENTS.md](../AGENTS.md) 的证据从简规则只写结论、报告编号与问题。重基或合并 `main` 后，若 `git range-diff` 显示生产代码提交全部为 `=`、差异只在注册表 / 索引 / 文档，作者在 PR 中贴出 range-diff 即可延续原复审，无需再请非作者确认；生产代码出现变化（`!` 或新提交）时，须请原复审者做增量复审。规范 PR 需两位复审，并经用户确认。复审意见直接写在 PR 中；需要长期跟踪的再记入 [review-followups.md](review-followups.md)。
 - **合并**：由用户或用户明确授权的 agent 通过 PR 合并，要求当前提交核心与全量检查通过（见 [CI 合入门槛](ci.md)）。合入不要求分支与最新 `main` 同步；`main` 前进后，只有出现冲突时才需更新分支，冲突由后合并的一方解决。无冲突的分支可由任一授权 agent 用 GitHub 的 Update branch 代为更新，有冲突的仍由作者处理。main push 的不跳过全量失败时，先修复或 revert，再继续合入（见 [CI 合入门槛](ci.md)）。
 
 ## 共享文件规则

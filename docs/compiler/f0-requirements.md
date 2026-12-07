@@ -1,6 +1,6 @@
 # F0 编译器组件的最小需求
 
-2026-11-30 开始的 R16 需求盘点，交付状态核对至 2026-12-07 的 main `832d43e`。依据 [Rust 词法器与解析器](../../bootstrap/src/syntax.rs)、[命令行与文件读取](../../bootstrap/src/main.rs)及 [C11 构建驱动](../../bootstrap/src/native.rs)。本文件确定 F0 的工程验收需求，不新增语言裁决；候选库接口须在对应子集开工时补齐规范与反例。[Source、词法器](f0-components.md#f0-词法组件)、[解析器](f0-components.md#f0-解析组件)、[文件驱动及 AST 输出](f0-components.md#f0-文件驱动)、[B01 名称与签名绑定](f0-components.md#f0-名称与签名绑定)、[B02 标量类型化 IR](f0-typed-ir.md)、[B03 标量 C11](f0-codegen.md)、[普通聚合 C11](f0-aggregate-layout.md)、[A4b 资源静态检查](f0-resource-cleanup.md)和 [A5.1 模块图](module-graph.md)已合入。资源清理 / 执行、A4c 变体分段与多文件接口 / 构建仍待交付；当前范围见[后端队列](f0-backend.md)。取舍见 [D015](../design-discussions.md#d015)。
+2026-11-30 开始的 R16 需求盘点，交付状态核对至 2026-12-07 的 main `a29c311`。依据 [Rust 词法器与解析器](../../bootstrap/src/syntax.rs)、[命令行与文件读取](../../bootstrap/src/main.rs)及 [C11 构建驱动](../../bootstrap/src/native.rs)。本文件确定 F0 的工程验收需求，不新增语言裁决；候选库接口须在对应子集开工时补齐规范与反例。[Source、词法器](f0-components.md#f0-词法组件)、[解析器](f0-components.md#f0-解析组件)、[文件驱动及 AST 输出](f0-components.md#f0-文件驱动)、[B01 名称与签名绑定](f0-components.md#f0-名称与签名绑定)、[B02 标量类型化 IR](f0-typed-ir.md)、[B03 标量 C11](f0-codegen.md)、[普通聚合 C11](f0-aggregate-layout.md)、[A4b 资源静态检查](f0-resource-cleanup.md)、[A5.1 模块图](module-graph.md)和 [A5.2 单态标量接口](interface-artifacts.md)已合入。资源清理 / 执行、A4c 变体分段、泛型 / 聚合 / 资源接口及两端联调与多文件构建仍待交付；当前范围见[后端队列](f0-backend.md)。取舍见 [D015](../design-discussions.md#d015)。
 
 ## 交付链路
 
