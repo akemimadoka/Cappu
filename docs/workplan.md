@@ -52,7 +52,7 @@
 
 ### 本轮优先级与交接
 
-1. 已复现 P0 / 健全性问题优先；既有 PR 按依赖顺序完成重基、复审和合入准备。A0 [#6](https://github.com/akemimadoka/Cappu/pull/6)、A1 [#31](https://github.com/akemimadoka/Cappu/pull/31) 和 A3 [#33](https://github.com/akemimadoka/Cappu/pull/33) 已合入，当前主栈从 main `87bc243` 上的 [#36](https://github.com/akemimadoka/Cappu/pull/36) → [#46](https://github.com/akemimadoka/Cappu/pull/46) 继续。栈底 PR 在最新 main 基线上满足非作者复审及当前头核心 / 全量门槛后，及时交由用户或已获明确授权者合入，随后上层依次 rebase，不等待整栈完成。作者负责自身 PR 的冲突和失败修复；Gemini 作为 C6 主复验人，为每个待合入栈底 PR 记录精确头 / 基线的干净克隆复验报告，不新增必须经 Codex 总审的环节。合入授权和门槛不变，旧头的通过记录不能代替新头门槛。
+1. 已复现 P0 / 健全性问题优先；既有 PR 按依赖顺序完成重基、复审和合入准备。A0 [#6](https://github.com/akemimadoka/Cappu/pull/6)、A1 [#31](https://github.com/akemimadoka/Cappu/pull/31) 和 A3 [#33](https://github.com/akemimadoka/Cappu/pull/33) 已合入，当前主栈从 main `87bc243` 上的 [#36](https://github.com/akemimadoka/Cappu/pull/36) → [#46](https://github.com/akemimadoka/Cappu/pull/46) 继续。栈底 PR 在记录的精确 PR 头与验证基线上满足非作者复审及当前头核心 / 全量门槛后，及时交由用户或已获明确授权者合入，不要求先同步最新 main（见下文[分支与 PR](#分支与-pr) 的合并规则）；上层只在出现冲突时更新，不等待整栈完成。作者负责自身 PR 的冲突和失败修复；Gemini 作为 C6 主复验人，为每个待合入栈底 PR 记录精确头 / 基线的干净克隆复验报告，不新增必须经 Codex 总审的环节。合入授权和门槛不变，旧头的通过记录不能代替新头门槛。
 2. Codex 继续 A4b 的拥有摘要、逐身份 / 逐能力及逐路径初始化 / 移动检查；Claude 接手其后的清理与执行。Codex 的下一项对接交付为单独可审阅的接口提交，约定检查后的值 / 路径身份、控制流、清理点 / 操作及诊断边界，并与 Claude 补最小生产者 / 消费者检查。在接口接通前，Claude 先按 Stage 0 的 `bootstrap/src/destruction.rs` 冻结 A4b / A4c 清理与资源执行夹具，独立写出清理轨迹、Trap 和原生退出码；据此开自己的依赖 PR，不等待整个 A4b 完成才开始。检查或生成工作仍由 Cappu 实现。
 3. Gemini 以 A5 为首要实现任务，本轮第一项实现交付明确为 A5.1 的可执行模块图与差分夹具；先组织 J1 / J2 的工程接口收敛，再接接口检查和真实构建。以 Stage 0 的 `bootstrap/src/project.rs` 作为模块行为差分基准，在同一组项目夹具上比较模块图与诊断，覆盖未知依赖、缺失模块、重复别名和导入环；不要求沿用宿主内部不稳定的加载编号。已有 [J1 草案 #35](https://github.com/akemimadoka/Cappu/pull/35) 由 Codex 交接背景、Gemini 接续推进，Claude 对齐 B6；草案中的编码或工具链方案须明确确认，不能因换负责人视为已冻结。A5 可先做独立模块图与固定接口输入，不因 A4b 未完成而整体等待。
 4. 本轮不扩大非紧急语言设计范围；现有规范草案完成必要复审 / 交接，未采纳建议不作为 A5 首个实现的前置条件。C1–C4 保留明确的证明范围和里程碑，C5 / C6 为当前实现与合入服务；它们不替代 Gemini 的 A5 交付。
@@ -113,7 +113,7 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | C3 | **局部定理已通过 [#29](https://github.com/akemimadoka/Cappu/pull/29) 合入**：L21 / R10 槽位类型不变量、元素借用入口与部分单步边界；剩余完整 typed_k 多步嵌入 | — | XL |
 | C4 | **抽象规则及局部操作定理已通过 [#30](https://github.com/akemimadoka/Cappu/pull/30) 合入**：L35–L40、L84–L87；前端 / C11 翻译证明不在已交付范围 | C2 ✓ | L |
 | C5 | **Gemini 接续推进差分门槛**：从草稿 [#26](https://github.com/akemimadoka/Cappu/pull/26) 提取尚未合入的 C5 / 结果协议修复，在最新 main 基线上独立交付并复验，不继续等待旧 C1 分支。Codex 交接背景并收尾旧 PR；接续 PR 明确替代关系后关闭旧草稿。随 F0 子集扩展，A5.1 优先使用项目级差分夹具 | A0；与 A5.1 对齐范围 | M |
-| C6 | **Gemini 主责主栈独立复验**：逐个待合入的栈底 PR 交付当前头 / 最新 main 基线的干净克隆报告，记录探针、核心 / 全量及范围边界；已有证据按精确快照复用。作者修复各自失败，合入后上层再重基，长期事项跟进 `review-followups.md` | 持续；按当前可合入栈底安排 | — |
+| C6 | **Gemini 主责主栈独立复验**：逐个待合入的栈底 PR 交付当前头及其 PR base 基线的干净克隆报告，记录探针、核心 / 全量及范围边界；已有证据按精确快照复用。作者修复各自失败，合入后上层再重基，长期事项跟进 `review-followups.md` | 持续；按当前可合入栈底安排 | — |
 
 ### 共享任务：规范（S）与联合决策（J）
 
