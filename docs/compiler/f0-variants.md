@@ -1,14 +1,10 @@
 # A4c 变体静态前端与验收
 
-状态：本交付段提供裸 union 的重叠布局、完整类型、成员初始化 / 移动、局部能力流和新建条件输出；有限标签的声明、字面量构造、当前对象分支精化、普通输入到互斥输出以及条件输入到普通输出 / 核销均已接通。两端同时带标签的路由、具名 match、字节标签整合及用户清理 / C11 不在本段，分别保留在后续提交或 B 车道执行工作中。
+状态：union / 有限标签的静态前端由 [#75](https://github.com/akemimadoka/Cappu/pull/75) 先行交付；本段继续接通具名独立按值、无尾值匹配的类型、独立判别存储、逐路径初始化 / 移动、原身份 / 逐能力义务，以及同 owner 的共用计划输入。匹配 Actions、清理、用户 C11 和借用匹配尚未接通。双端有限标签路由、资源字节字面量整合分别保留在后续单元，不属于本段。
 
-本段从 [#66](https://github.com/akemimadoka/Cappu/pull/66) 提取匹配解析之前的 20 个完整提交，截止旧头 `9efee3d`。重基到 main `832d43e` 无冲突，20 个提交的 range-diff 全为 `=`；没有重做算法或更改夹具预期。后续 match 从旧 `312b108` 起保留，未采纳的产值匹配提案不作为已实现规则。历史报告继续只证明其原快照范围；本段当前头的门槛单独验证。提取后的 `a4c-union-front-core` 核心检查及 `a4c-union-front-conditional-inputs` 专项通过；当前头 Full 在 PR 中另行请求，不沿用后续实现的通过记录。
+本段从 [#66](https://github.com/akemimadoka/Cappu/pull/66) 提取旧 `312b108` 至 `e5d4d9a` 的九个完整提交，基于首段 `937c4cb`。重基只解决一处交付范围说明的文档冲突，生产源码与变体夹具逐字节保持。未采纳的产值匹配提案不作为已实现规则；旧报告保留原快照范围，本段当前头的验证另行记录。本段 `a4c-match-front-core`、`a4c-match-front-capabilities`（含计划输入）及 `a4c-match-front-plan` 均通过；当前头 Full 尚未完成。
 
-工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。沿用 [workplan](../workplan.md)：Codex 负责静态前端，Claude 负责活跃成员执行与清理；本段不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。有限标签验收器的源码目录使用 `guard-source`，与无扩展名输出 `guard` 分开；这修复了 #66 托管 Linux 验收的路径冲突，不改变源码裁决。`a4c-union-front-guard-extensionless` 已在本机实际构建和执行无扩展名观察器，核心检查通过；新的托管 Linux Full 仍需独立通过。
-
-`1116c58` 的托管 Full `47840368823` 未通过：前面的解析 / 绑定 / 类型 / 原生聚合门槛已通过，资源 signatures 子项在命令 3629 构建有限标签声明观察器时，源码目录 `consumer` 与 Linux 无扩展名程序同名，报 E5001。失败报告已保留；后续资源子项未执行，不计通过。声明、运行时分区、构造、精化和能力五个验收器的项目目录现统一加 `-source`，与程序输出分开；生产源码、固定输入、预期和预算不变。
-
-修复后的核心 `a4c-union-front-consumer-path-core` 通过；`a4c-union-front-declarations-extensionless`（声明 / 运行时分区）与 `a4c-union-front-payload-extensionless-stable`（构造 / 精化 / 能力）五个门槛均通过。专项在 Windows 上实际构建无扩展名 PE，复制后以空 PATH 执行，并与 VM / 固定预期比较；这不是 Linux Full。首次 payload 报告因运行中更新本文而标为 `inputs_changed/incomplete`，已保留且不计通过，稳定输入重跑另记上述报告。新提交的托管 Full 仍须独立通过。
+工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。沿用 [workplan](../workplan.md)：Codex 负责静态前端及只读计划输入，Claude 负责匹配 Actions、活跃成员执行与清理。本段不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
 
 ## 已有规则与实现顺序
 
