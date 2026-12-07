@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "component": "control-flow-diagnostics",
+  "cases": {
+    "C302": {
+      "code": 11,
+      "byte_offset": 16
+    },
+    "C303": {
+      "code": 11,
+      "byte_offset": 22
+    },
+    "C304": {
+      "code": 12,
+      "byte_offset": 13
+    },
+    "C305": {
+      "code": 12,
+      "byte_offset": 16
+    },
+    "C306": {
+      "code": 3,
+      "byte_offset": 3
+    },
+    "C307": {
+      "code": 4,
+      "byte_offset": 23
+    },
+    "C308": {
+      "code": 11,
+      "byte_offset": 44
+    },
+    "C309": {
+      "code": 11,
+      "byte_offset": 33
+    },
+    "C310": {
+      "code": 11,
+      "byte_offset": 30
+    },
+    "C311": {
+      "code": 11,
+      "byte_offset": 29
+    }
+  }
+}
