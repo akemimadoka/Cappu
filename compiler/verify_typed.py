@@ -1,6 +1,6 @@
 """Validate actual Cappu typed rows and control flow, then replay fixed programs."""
 
-from compiler.verify_lexer import LexerFailure, accept_component, position
+from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value, position
 
 OPS = {1: "+", 2: "-", 3: "*", 4: "/", 5: "%", 6: "==", 7: "!=", 8: "<", 9: "<=",
        10: ">", 11: ">=", 12: "&&", 13: "||"}
@@ -81,9 +81,14 @@ def validate(data, source):
     for i, n in enumerate(nodes):
         text = spelling(n["start"], n["end"]); ty = n["type_id"]; kind = n["kind"]
         if kind == 1:
-            if ty not in INTS or not text.isdecimal(): raise ValueError("invalid typed integer")
-            lo, hi = bounds(ty, data["bits"])
-            if not lo <= int(text) <= hi: raise ValueError("integer outside its chosen type")
+            byte = byte_literal_value(text)
+            if byte is not None:
+                # A byte literal has the fixed type u8 (L92).
+                if ty != 3: raise ValueError("byte literal is not u8")
+            elif ty not in INTS or not text.isdecimal(): raise ValueError("invalid typed integer")
+            else:
+                lo, hi = bounds(ty, data["bits"])
+                if not lo <= int(text) <= hi: raise ValueError("integer outside its chosen type")
         elif kind == 2:
             f = functions[n["scope"]]; span = f["parameters"]
             if n["index"] >= span["count"] or params[span["start"]+n["index"]]["type_id"] != ty:
@@ -184,7 +189,10 @@ def execute(model, source, entry):
             s = group[pc]; op = s["op"]
             if op == 1:
                 n = nodes[s["node"]]; kind = n["kind"]
-                if kind == 1: value = int(source[n["start"]:n["end"]])
+                if kind == 1:
+                    text = source[n["start"]:n["end"]].decode("ascii")
+                    byte = byte_literal_value(text)
+                    value = byte if byte is not None else int(text)
                 elif kind == 2: value = args[n["index"]]
                 elif kind == 5: value = bool(n["index"])
                 elif kind == 4:

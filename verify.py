@@ -374,6 +374,54 @@ def _run_aggregate_c11(ctx):
     }
     ctx.report["f0_aggregate_c11"] = {}
     module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_aggregate_c11"])
+def _run_module_graph(ctx):
+    module = importlib.import_module("compiler.verify_module_graph")
+    ctx.report["f0_module_graph_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_module_graph"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
+RESOURCE_CHECK_SUITES = (
+    ("parser", "compiler.verify_resource_parser"),
+    ("ownership-parser", "compiler.verify_ownership_parser"),
+    ("signatures", "compiler.verify_resource_signatures"),
+    ("binding", "compiler.verify_resource_binding"),
+    ("model", "compiler.verify_resource_model"),
+    ("typing", "compiler.verify_resource_typing"),
+    ("storage", "compiler.verify_resource_storage"),
+    ("contracts", "compiler.verify_resource_contracts"),
+    ("moves", "compiler.verify_resource_moves"),
+    ("flow", "compiler.verify_resource_flow"),
+)
+
+
+def _run_resource_checks(ctx):
+    result = {
+        "status": "incomplete",
+        "scope": "single-file resource frontend with explicit host bindings",
+        "source_frontend_verified": False,
+        "user_resource_codegen_verified": False,
+        "manifests": {},
+        "suites": {},
+    }
+    ctx.report["f0_resource_checks"] = result
+    for name, module_name in RESOURCE_CHECK_SUITES:
+        print(f"  Resource checks: {name}", flush=True)
+        module = importlib.import_module(module_name)
+        result["manifests"][name] = {"fixtures_sha256": digest(module.FIXTURES)}
+        if hasattr(module, "OVERLAP"):
+            result["manifests"][name]["overlap_sha256"] = digest(module.OVERLAP)
+        observed = {}
+        result["suites"][name] = observed
+        module.accept(ctx.recorder, ctx.binary, ctx.cc, observed)
+        if observed.get("status") != "passed":
+            raise Failure("incomplete_evidence", f"resource suite {name} did not finish", incomplete=True)
+    result.update(status="passed", source_frontend_verified=True)
+
+
+def _run_interface(ctx):
+    module = importlib.import_module("compiler.verify_interface")
+    ctx.report["f0_interface_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_interface"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
 
 
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
@@ -508,6 +556,27 @@ GATES = (
         name="f0-aggregate-c11", run=_run_aggregate_c11,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Move-checked aggregate C11 generation and actual optimized standalone user execution",
+    ),
+    Gate(
+        name="f0-module-graph",
+        run=_run_module_graph,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.1 manifest and module dependency graph differential acceptance",
+    ),
+    Gate(
+        name="f0-resource-checks", run=_run_resource_checks,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="All implemented resource frontend suites with actual VM/native queries and private-owner controls",
+    ),
+    Gate(
+        name="f0-interface",
+        run=_run_interface,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.2 J1 v1 interface artifact reader, emitter, and provenance verification",
     ),
     _command_gate(
         "coq-projection",

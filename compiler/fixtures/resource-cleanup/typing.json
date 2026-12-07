@@ -1,0 +1,1560 @@
+{
+  "schema": 1,
+  "component": "resource-typing",
+  "scope": "types-only",
+  "cases": [
+    {
+      "id": "C752",
+      "name": "direct-calls-use-full-input-and-result-types",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){release(issue());}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "nodes": [
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 1,
+              "scope": 2,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 111,
+              "end": 118
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 2,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 119,
+              "end": 124
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 1,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 124,
+              "end": 125
+            },
+            {
+              "kind": 4,
+              "type_id": 0,
+              "operator": 0,
+              "index": 1,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 1
+              },
+              "start": 118,
+              "end": 119
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            111,
+            119,
+            119,
+            111
+          ]
+        }
+      }
+    },
+    {
+      "id": "C753",
+      "name": "owned-parameter-forwarding-has-complete-type",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn relay(t:Ticket +Live)->Ticket +Live{return t;}fn main(){release(relay(issue()));}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "nodes": [
+            {
+              "kind": 2,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 2,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 147,
+              "end": 148
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 1,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 160,
+              "end": 167
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 2,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 168,
+              "end": 173
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 174,
+              "end": 179
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 3,
+              "right": 0,
+              "arguments": {
+                "start": 1,
+                "count": 0
+              },
+              "start": 179,
+              "end": 180
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 2,
+              "scope": 0,
+              "left": 2,
+              "right": 0,
+              "arguments": {
+                "start": 1,
+                "count": 1
+              },
+              "start": 173,
+              "end": 174
+            },
+            {
+              "kind": 4,
+              "type_id": 0,
+              "operator": 0,
+              "index": 1,
+              "scope": 0,
+              "left": 1,
+              "right": 0,
+              "arguments": {
+                "start": 2,
+                "count": 1
+              },
+              "start": 167,
+              "end": 168
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            147,
+            160,
+            168,
+            174,
+            174,
+            168,
+            160
+          ]
+        }
+      }
+    },
+    {
+      "id": "C754",
+      "name": "partial-capability-call-preserves-result-qualification",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);fn main(){release(strip(issue()));}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "nodes": [
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 2,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 166,
+              "end": 173
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 1,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 174,
+              "end": 179
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 180,
+              "end": 185
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 2,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 185,
+              "end": 186
+            },
+            {
+              "kind": 4,
+              "type_id": 9,
+              "operator": 0,
+              "index": 1,
+              "scope": 0,
+              "left": 1,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 1
+              },
+              "start": 179,
+              "end": 180
+            },
+            {
+              "kind": 4,
+              "type_id": 0,
+              "operator": 0,
+              "index": 2,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 1,
+                "count": 1
+              },
+              "start": 173,
+              "end": 174
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            166,
+            174,
+            180,
+            180,
+            174,
+            166
+          ]
+        }
+      }
+    },
+    {
+      "id": "C755",
+      "name": "plain-shell-constructor-has-no-capabilities",
+      "source": "class Ticket{}fn main(){Ticket{};}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 8,
+          "nodes": [
+            {
+              "kind": 8,
+              "type_id": 7,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 24,
+              "end": 30
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [
+            {
+              "expression": 0,
+              "type_id": 7,
+              "initializers": {
+                "start": 0,
+                "count": 0
+              }
+            }
+          ],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            24
+          ]
+        }
+      }
+    },
+    {
+      "id": "C756",
+      "name": "alias-constructor-initializers-use-canonical-fields",
+      "source": "struct P{x:i32}struct Q{x:i32}fn main()->P{return Q{x:7};}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 8,
+          "nodes": [
+            {
+              "kind": 1,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 54,
+              "end": 55
+            },
+            {
+              "kind": 8,
+              "type_id": 7,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 1
+              },
+              "start": 50,
+              "end": 51
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [
+            {
+              "expression": 1,
+              "type_id": 7,
+              "initializers": {
+                "start": 0,
+                "count": 1
+              }
+            }
+          ],
+          "initializers": [
+            {
+              "syntax": 0,
+              "field": 0,
+              "value": 0
+            }
+          ],
+          "paths": [
+            0
+          ],
+          "bits": 64,
+          "origins": [
+            54,
+            50
+          ]
+        }
+      }
+    },
+    {
+      "id": "C757",
+      "name": "field-projection-retains-complete-resource-type",
+      "source": "linear concept Live{}class Ticket{}struct Holder{t:Ticket +Live}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let h=Holder{t:issue()};release(h.t);}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "nodes": [
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 2,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 155,
+              "end": 160
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 160,
+              "end": 161
+            },
+            {
+              "kind": 8,
+              "type_id": 9,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 1
+              },
+              "start": 146,
+              "end": 152
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 1,
+              "scope": 2,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 164,
+              "end": 171
+            },
+            {
+              "kind": 7,
+              "type_id": 9,
+              "operator": 0,
+              "index": 0,
+              "scope": 2,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 172,
+              "end": 173
+            },
+            {
+              "kind": 9,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 4,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 174,
+              "end": 175
+            },
+            {
+              "kind": 4,
+              "type_id": 0,
+              "operator": 0,
+              "index": 1,
+              "scope": 0,
+              "left": 3,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 1
+              },
+              "start": 171,
+              "end": 172
+            }
+          ],
+          "locals": [
+            {
+              "statement": 0,
+              "function": 2,
+              "type_id": 9
+            }
+          ],
+          "projections": [
+            {
+              "node": 5,
+              "base": 4,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            }
+          ],
+          "constructors": [
+            {
+              "expression": 2,
+              "type_id": 9,
+              "initializers": {
+                "start": 0,
+                "count": 1
+              }
+            }
+          ],
+          "initializers": [
+            {
+              "syntax": 0,
+              "field": 0,
+              "value": 1
+            }
+          ],
+          "paths": [
+            0
+          ],
+          "bits": 64,
+          "origins": [
+            155,
+            155,
+            146,
+            164,
+            172,
+            172,
+            164
+          ]
+        }
+      }
+    },
+    {
+      "id": "C758",
+      "name": "promoted-projection-retains-real-field-path",
+      "source": "struct Base{x:i32}struct Outer{..Base}fn main()->i32{return Outer{Base:Base{x:7}}.x;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "nodes": [
+            {
+              "kind": 1,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 78,
+              "end": 79
+            },
+            {
+              "kind": 8,
+              "type_id": 7,
+              "operator": 0,
+              "index": 1,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 1,
+                "count": 1
+              },
+              "start": 71,
+              "end": 75
+            },
+            {
+              "kind": 8,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 1
+              },
+              "start": 60,
+              "end": 65
+            },
+            {
+              "kind": 9,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 2,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 82,
+              "end": 83
+            }
+          ],
+          "locals": [],
+          "projections": [
+            {
+              "node": 3,
+              "base": 2,
+              "type_id": 1,
+              "path": {
+                "start": 2,
+                "count": 2
+              }
+            }
+          ],
+          "constructors": [
+            {
+              "expression": 2,
+              "type_id": 8,
+              "initializers": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "expression": 1,
+              "type_id": 7,
+              "initializers": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ],
+          "initializers": [
+            {
+              "syntax": 1,
+              "field": 1,
+              "value": 1
+            },
+            {
+              "syntax": 0,
+              "field": 0,
+              "value": 0
+            }
+          ],
+          "paths": [
+            0,
+            1,
+            1,
+            0
+          ],
+          "bits": 64,
+          "origins": [
+            78,
+            71,
+            60,
+            60
+          ]
+        }
+      }
+    },
+    {
+      "id": "C759",
+      "name": "return-context-fixes-integer-type-before-range-check",
+      "source": "fn main()->u8{return 255;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "nodes": [
+            {
+              "kind": 1,
+              "type_id": 3,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 21,
+              "end": 24
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            21
+          ]
+        }
+      }
+    },
+    {
+      "id": "C760",
+      "name": "local-annotation-fixes-complete-type",
+      "source": "fn main()->u8{let x:u8=7;return x;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "nodes": [
+            {
+              "kind": 1,
+              "type_id": 3,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 23,
+              "end": 24
+            },
+            {
+              "kind": 7,
+              "type_id": 3,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 32,
+              "end": 33
+            }
+          ],
+          "locals": [
+            {
+              "statement": 0,
+              "function": 0,
+              "type_id": 3
+            }
+          ],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            23,
+            32
+          ]
+        }
+      }
+    },
+    {
+      "id": "C761",
+      "name": "all-branches-have-ordinary-return-types",
+      "source": "fn pick(flag:bool)->i32{if flag{return 1;}else{return 2;}}fn main()->i32{return pick(true);}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "nodes": [
+            {
+              "kind": 2,
+              "type_id": 2,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 27,
+              "end": 31
+            },
+            {
+              "kind": 1,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 39,
+              "end": 40
+            },
+            {
+              "kind": 1,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 54,
+              "end": 55
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 1,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 80,
+              "end": 84
+            },
+            {
+              "kind": 5,
+              "type_id": 2,
+              "operator": 0,
+              "index": 1,
+              "scope": 1,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 85,
+              "end": 89
+            },
+            {
+              "kind": 4,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 3,
+              "right": 0,
+              "arguments": {
+                "start": 3,
+                "count": 1
+              },
+              "start": 84,
+              "end": 85
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            27,
+            39,
+            54,
+            80,
+            85,
+            80
+          ]
+        }
+      }
+    },
+    {
+      "id": "C762",
+      "name": "dead-branch-still-has-well-typed-nodes",
+      "source": "fn main()->i32{if false{return 1;}return 2;}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "nodes": [
+            {
+              "kind": 5,
+              "type_id": 2,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 18,
+              "end": 23
+            },
+            {
+              "kind": 1,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 31,
+              "end": 32
+            },
+            {
+              "kind": 1,
+              "type_id": 1,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 41,
+              "end": 42
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            18,
+            31,
+            41
+          ]
+        }
+      }
+    },
+    {
+      "id": "C763",
+      "name": "types-only-success-is-not-an-original-identity-proof",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn bad(t:Ticket +Live)->Ticket +Live{return issue();}fn main(){release(bad(issue()));}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "nodes": [
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 2,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 145,
+              "end": 150
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 150,
+              "end": 151
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 1,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 164,
+              "end": 171
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 2,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 172,
+              "end": 175
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 176,
+              "end": 181
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 4,
+              "right": 0,
+              "arguments": {
+                "start": 1,
+                "count": 0
+              },
+              "start": 181,
+              "end": 182
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 2,
+              "scope": 0,
+              "left": 3,
+              "right": 0,
+              "arguments": {
+                "start": 1,
+                "count": 1
+              },
+              "start": 175,
+              "end": 176
+            },
+            {
+              "kind": 4,
+              "type_id": 0,
+              "operator": 0,
+              "index": 1,
+              "scope": 0,
+              "left": 2,
+              "right": 0,
+              "arguments": {
+                "start": 2,
+                "count": 1
+              },
+              "start": 171,
+              "end": 172
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            145,
+            145,
+            164,
+            172,
+            176,
+            176,
+            172,
+            164
+          ]
+        }
+      }
+    },
+    {
+      "id": "C764",
+      "name": "missing-input-capability",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket;extern fn release(t:Ticket ~Live);fn main(){release(issue());}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 8,
+          "byte_offset": 118
+        }
+      }
+    },
+    {
+      "id": "C765",
+      "name": "wrong-nominal-return",
+      "source": "class A{}class B{}fn main()->A{return B{};}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 31
+        }
+      }
+    },
+    {
+      "id": "C766",
+      "name": "constructor-cannot-forge-capability",
+      "source": "linear concept Live{}class Ticket{}fn main()->Ticket +Live{return Ticket{};}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 59
+        }
+      }
+    },
+    {
+      "id": "C767",
+      "name": "owned-argument-cannot-hide-extra-capability",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn release(t:Ticket ~A);fn main(){release(issue());}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 8,
+          "byte_offset": 136
+        }
+      }
+    },
+    {
+      "id": "C768",
+      "name": "integer-cannot-be-resource-argument",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){release(7);}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 8,
+          "byte_offset": 119
+        }
+      }
+    },
+    {
+      "id": "C769",
+      "name": "call-arity-is-checked",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){release();}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 2,
+          "byte_offset": 118
+        }
+      }
+    },
+    {
+      "id": "C770",
+      "name": "unknown-projection-member",
+      "source": "struct P{x:i32}fn main()->i32{return P{x:1}.y;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 13,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C771",
+      "name": "constructor-field-has-complete-type",
+      "source": "class Ticket{}struct Wrap{t:Ticket}fn main(){Wrap{t:7};}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 14,
+          "byte_offset": 50
+        }
+      }
+    },
+    {
+      "id": "C772",
+      "name": "local-annotation-cannot-erase-capability",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let t:Ticket=issue();}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 11,
+          "byte_offset": 117
+        }
+      }
+    },
+    {
+      "id": "C773",
+      "name": "later-use-cannot-retroactively-infer-let",
+      "source": "fn take(x:u8){}fn main(){let y=1;take(y);}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 11,
+          "byte_offset": 38
+        }
+      }
+    },
+    {
+      "id": "C774",
+      "name": "condition-must-be-boolean",
+      "source": "fn main(){if 1{}}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 12,
+          "byte_offset": 13
+        }
+      }
+    },
+    {
+      "id": "C775",
+      "name": "uncalled-body-return-is-checked",
+      "source": "fn bad()->i32{return true;}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 14
+        }
+      }
+    },
+    {
+      "id": "C776",
+      "name": "dead-branch-return-is-checked",
+      "source": "fn main()->i32{if false{return true;}return 1;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C777",
+      "name": "return-suffix-is-type-checked",
+      "source": "fn main()->i32{return 1;return true;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C778",
+      "name": "short-circuit-right-type-is-checked",
+      "source": "fn main(){false&&1;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 1,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C779",
+      "name": "nonvoid-function-cannot-fall-through",
+      "source": "fn main()->i32{}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 3,
+          "byte_offset": 3
+        }
+      }
+    },
+    {
+      "id": "C780",
+      "name": "integer-must-fit-resolved-u8",
+      "source": "fn main()->u8{return 256;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 5,
+          "byte_offset": 21
+        }
+      }
+    },
+    {
+      "id": "C781",
+      "name": "consume-annotation-does-not-change-input-value-type",
+      "source": "linear concept A{}linear concept B{}class Ticket{}fn step(t:Ticket ~A +B)->Ticket +B{return t;}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 85
+        }
+      }
+    },
+    {
+      "id": "C782",
+      "name": "field-assignment-preserves-complete-type",
+      "source": "linear concept Live{}class Ticket{}struct Holder{t:Ticket +Live}extern fn issue()->Ticket +Live;fn main(){let mut h=Holder{t:issue()};h.t=Ticket{};}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 13,
+          "byte_offset": 136
+        }
+      }
+    },
+    {
+      "id": "C783",
+      "name": "function-value-is-not-supported",
+      "source": "fn f(){}fn main(){f;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 6,
+          "byte_offset": 18
+        }
+      }
+    },
+    {
+      "id": "C784",
+      "name": "call-typing-has-no-capability-bitmask-limit",
+      "source": "class Ticket{}linear concept C69{}linear concept C68{}linear concept C67{}linear concept C66{}linear concept C65{}linear concept C64{}linear concept C63{}linear concept C62{}linear concept C61{}linear concept C60{}linear concept C59{}linear concept C58{}linear concept C57{}linear concept C56{}linear concept C55{}linear concept C54{}linear concept C53{}linear concept C52{}linear concept C51{}linear concept C50{}linear concept C49{}linear concept C48{}linear concept C47{}linear concept C46{}linear concept C45{}linear concept C44{}linear concept C43{}linear concept C42{}linear concept C41{}linear concept C40{}linear concept C39{}linear concept C38{}linear concept C37{}linear concept C36{}linear concept C35{}linear concept C34{}linear concept C33{}linear concept C32{}linear concept C31{}linear concept C30{}linear concept C29{}linear concept C28{}linear concept C27{}linear concept C26{}linear concept C25{}linear concept C24{}linear concept C23{}linear concept C22{}linear concept C21{}linear concept C20{}linear concept C19{}linear concept C18{}linear concept C17{}linear concept C16{}linear concept C15{}linear concept C14{}linear concept C13{}linear concept C12{}linear concept C11{}linear concept C10{}linear concept C09{}linear concept C08{}linear concept C07{}linear concept C06{}linear concept C05{}linear concept C04{}linear concept C03{}linear concept C02{}linear concept C01{}linear concept C00{}extern fn issue()->Ticket +C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn strip(t:Ticket ~C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->Ticket +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;extern fn release(t:Ticket ~C01 ~C02 ~C03 ~C04 ~C05 ~C06 ~C07 ~C08 ~C09 ~C10 ~C11 ~C12 ~C13 ~C14 ~C15 ~C16 ~C17 ~C18 ~C19 ~C20 ~C21 ~C22 ~C23 ~C24 ~C25 ~C26 ~C27 ~C28 ~C29 ~C30 ~C31 ~C32 ~C33 ~C34 ~C35 ~C36 ~C37 ~C38 ~C39 ~C40 ~C41 ~C42 ~C43 ~C44 ~C45 ~C46 ~C47 ~C48 ~C49 ~C50 ~C51 ~C52 ~C53 ~C54 ~C55 ~C56 ~C57 ~C58 ~C59 ~C60 ~C61 ~C62 ~C63 ~C64 ~C65 ~C66 ~C67 ~C68 ~C69);fn main(){release(strip(issue()));}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "nodes": [
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 2,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 2902,
+              "end": 2909
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 1,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 2910,
+              "end": 2915
+            },
+            {
+              "kind": 6,
+              "type_id": 6,
+              "operator": 0,
+              "index": 0,
+              "scope": 3,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 2916,
+              "end": 2921
+            },
+            {
+              "kind": 4,
+              "type_id": 8,
+              "operator": 0,
+              "index": 0,
+              "scope": 0,
+              "left": 2,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 0
+              },
+              "start": 2921,
+              "end": 2922
+            },
+            {
+              "kind": 4,
+              "type_id": 9,
+              "operator": 0,
+              "index": 1,
+              "scope": 0,
+              "left": 1,
+              "right": 0,
+              "arguments": {
+                "start": 0,
+                "count": 1
+              },
+              "start": 2915,
+              "end": 2916
+            },
+            {
+              "kind": 4,
+              "type_id": 0,
+              "operator": 0,
+              "index": 2,
+              "scope": 0,
+              "left": 0,
+              "right": 0,
+              "arguments": {
+                "start": 1,
+                "count": 1
+              },
+              "start": 2909,
+              "end": 2910
+            }
+          ],
+          "locals": [],
+          "projections": [],
+          "constructors": [],
+          "initializers": [],
+          "paths": [],
+          "bits": 64,
+          "origins": [
+            2902,
+            2910,
+            2916,
+            2916,
+            2910,
+            2902
+          ]
+        }
+      }
+    }
+  ]
+}

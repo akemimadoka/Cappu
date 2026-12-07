@@ -1,0 +1,184 @@
+# A4b Checked 与清理消费者接口
+
+状态：单文件静态检查后 owner 的只读接口、共用求值计划及查询消费者；实际清理 IR / 用户资源 C11 未接通。生产者为 [resource_flow.cappu](../../compiler/src/resource_flow.cappu)，职责沿 [workplan](../workplan.md)：Codex 提供静态前端与本接口，Claude 实现清理 / 执行并复审消费约定。上游阶段和验收历史见 [A4b 说明](f0-resource-cleanup.md)。本文不新增语言规则。
+
+## 创建与身份
+
+`analyze(Source, 64, &grants)` 或 `check(Contracts, &grants)` 成功才产生 `Checked`。它私有持有同一输入的 `Moves` 和能力流数据；失败只返回原 phase / code / Source 位置。`Prepared`、`Contracts`、`Moves` 不能传给要求 `&Checked` 的消费者，外部不能构造其字段或按布尔标志升级阶段。
+
+消费者借用 `&Checked`，所有返回记录和 usize ID 只对这个 owner 有效，不能与另一个文件 / 重建后的 owner 混用。普通 Copy 记录只是观察数据，不携带创建另一个 Checked 的权限。函数、参数、局部、表达式、真实字段与 Cell 的身份不互换。
+
+| 数据 | 只读入口与关联 |
+| --- | --- |
+| 签名与宿主操作 | `function_count/signature/external`；Primitive 和 Call 查询沿原接口，`Call.primitive` 指向同一 owner 的已验证宿主操作 |
+| 普通完整类型 | `type_count/type_info`、`field_count/field`、`capability`；类型记录的能力范围以既有 capability arena 解释 |
+| 函数体 | `parameter_count/parameter`、`local_count/local`、`value_count/value/node`、`constructor_count/constructor`、`initializer_count/initializer` |
+| 控制流 | `signature.body` → `scope_statements` → `link` → `statement`；`scope_count/scope` 保存词法父子关系，语句种类与分支块沿原 AST |
+| 词法归属 | `scope.members` → `member` 得到本块局部的 Place，按源码声明顺序排列；不包含参数或子块局部，不把声明顺序等同于全程序退出次序 |
+| 存储 | `place_count/place_info/place_cell`；`place_depth/place_step/same_place` 读取完整真实字段路径和别名关系 |
+| 初始化 / 移动 | `cell_count/cell`、`function_cells`、`boundary_count/boundary/anchor`、`state_count/state_at`；每个 Boundary 只存所属函数的 Cell 状态，`boundary_state(boundary, cell)` 接收全局 Cell ID 并检查函数归属 |
+| 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；沿原公开路由和逐能力许可解释 |
+| 来源 | `source_byte/position`、Value.origin 与原始 Node / Statement 位置；不是从生成代码位置反推 |
+
+记录和计数入口只读且不改变阶段裁决；表索引遵循各自计数 / Range，不承诺任意越界访问安全。唯一有界逐步入口 `place_step(place, step)` 在 step 超出真实路径长度时返回 None，前提是 Place ID 本身有效。
+
+## 三种路径不可混读
+
+- `Place.path` 是上游类型投影 arena 的局部片段，并且可能还有 parent 路径。消费者使用 `place_depth` 和 `place_step` 取得从存储根开始的完整真实字段 ID；不直接把该 Range 送给 `path_at`。
+- `Slot.path` 属于能力流私有的线性叶路径 arena，使用 `path_count/path_at`。Root / Slot 描述拥有位置，不是 C 字节偏移。
+- 契约 Leaf 的路径属于契约 arena，使用 `contract_path_count/contract_path`。
+
+字段提升 `w.x` 和显式 `w.P.x` 可以归一到同一真实路径；两个不同参数的同名字段保持不同 Place。`same_place` 检查真实根及完整路径，不按字段名称或单个 field ID 判等。Origin.kind=2 只标记签发调用站点，同一站点在循环多次运行不产生相同运行期票据。
+
+## 清理边界与操作约定
+
+存储层的 [九种 Boundary](f0-resource-cleanup.md#存储身份词法作用域与清理边界准备) 保留原语句、作用域和 Value / Place。向量按准备遍历追加，不能用其全局正序 / 逆序代替控制流或析构顺序。消费者按实际语句 / 分支 / 回边连接锚点。
+
+| 锚点 | 检查后状态与消费要求 |
+| --- | --- |
+| 表达式结束（1） | 尚待退出的临时状态；先按表达式实际求值顺序追踪，再处理未转移的残余临时值 |
+| 作用域退出（2） | 作用域局部退役前的状态；仅处理实际可达出口，作用域内按声明逆序及各对象剩余字段处理 |
+| 返回（3） | 返回结果先移交，状态保留其他残余位置；随后处理临时、退出作用域及参数，不能清理已经转出的返回载荷 |
+| 覆盖旧目标（4） | RHS 已求值，旧目的值尚未退役；读取旧目标的部分 / 完整状态，不提前清理 RHS 或仍未覆盖的旧目标 |
+| 存入（5） | 新目标已经初始化；与覆盖锚点属于同一真实目的位置，运行期初始化标志由执行侧更新 |
+| 分支 / 循环（6–9） | 合流与回边后的静态近似；执行侧仍按实际前驱 / 迭代维护标志，不把状态近似当作运行期事实 |
+
+Cell 状态 0 表示任何前驱上都没有初始化部分；2 表示所有前驱上完整初始化；1 表示条件或部分。1 不能无条件清理整个对象，也不能全部跳过。对已拆分 Cell 结合直接 children 和运行期标志处理；直接 children 保持真实字段声明顺序，清理时须在每层逆序处理，不能将整个 arena 的逆序视为对象清理顺序。未投影的子树保持稀疏原子，不展开巨大的 Copy DAG。`reachable=false` 的候选保留供源码查询，不生成正常清理动作。
+
+`function_cells(f)` 返回该函数的连续全局 Cell 范围，包含参数、局部、临时和已拆分子 Cell。不同函数的范围互不重叠，空函数可有零宽范围。分组不会改变 Place / 字段身份或兄弟顺序；Cell ID 只在当前 owner 内有效，不保证与旧版本或另一 owner 数值相同。extern 的参数仍有 Cell，但没有正常清理边界。
+
+设锚点所属函数的范围为 `cells`，其快照为 `snapshot`；`snapshot.states.count == cells.count`，全局 Cell `c` 的状态位于 `snapshot.states.start + c - cells.start`，前提是 `c` 在该范围内。优先使用 `boundary_state(boundary, c)`：合法归属返回 Some(0 / 1 / 2)，其他函数的 Cell、越界 Cell 或不存在的 Boundary 返回 None；这与合法但不可达的边界不同，后者仍返回状态并由 `reachable` 区分。原始 `state_at` 只接收状态 arena 索引，不能直接加全局 Cell ID。
+
+状态总量为各函数的 `Cell 数 × Boundary 数` 之和，仍保留 1,048,576 单元的显式实现上限；超限报告 phase 8 / code 10，不截断。分支快照、恢复、合并、临时退役和后代状态更新也限制到当前函数。这个表示避免保存其他函数的状态，不构成整个检查器时间复杂度的保证。
+
+返回锚点 3 的 `value` 指向返回表达式 Value，锚点的 `place` 为 None。应通过该 Value 查询同 owner 的来源 Place；构造或调用结果可能没有 Place，不能因此忽略返回转交。先转交结果，再清理残余临时、作用域局部和参数。锚点本身仍非可执行清理；下面的共用求值计划将锚点绑定到明确的步骤位置。
+
+Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于已经生成清理计划。当前支持范围没有自定义析构、借用、变体和容器，后续支持它们时必须扩展相应见证与消费者。Trap 直接停止，不沿正常退出锚点发射清理。旧标量 / 聚合后端继续拒绝 Checked 和下面的资源计划 owner，清理端须建立自己的私有可执行 IR owner 后再生成用户程序。
+
+宿主 Grant 仍为单文件显式测试配置，Primitive 逐项验证 issue / consume / unit / observe 的签名；不是项目 unsafe extern / 模块授权，也不能按函数名重新猜操作。前端原诊断保持：类型 / 移动 / 能力失败不进入消费者；分配失败、执行侧表示不支持和内部一致性须分别报告，不能伪装成源程序已通过或已运行。
+
+## 共用求值计划
+
+[共用算法](../../compiler/src/evaluation_plan.cappu)同时服务旧 [ir::Program](../../compiler/src/ir.cappu) 和新的 [resource_plan::Program](../../compiler/src/resource_plan.cappu)。旧聚合端继续查询原 op 1–12 的 Step 视图；资源端查询交错的 Action 序列，将清理插在同一求值顺序中。两端没有各自从 AST 重新选择实参、构造字段、短路或分支的求值顺序。
+
+[evaluation_input](../../compiler/src/evaluation_input.cappu)仅由 `from_moves(&moves::Program)` 或 `from_checked(&Checked)` 创建私有字段的不可变输入，保留节点、函数、局部、字段、链接及 Boundary 的原身份。它复制计划所需的记录，不重新解析 Source，不把普通 Copy 记录当成检查见证。`resource_plan::lower` 消费 Checked，在模块内从这个 owner 构造计划并私有持有两者；没有外部传入 `(Checked, Plan)` 的拼接入口。`pub read checked` 仅允许共享借用，消费者不能移动、替换或独占借用该字段。
+
+| 查询 / 记录 | 约定 |
+|---|---|
+| `target_bits` | 从同 owner 的 BodyTypes 逐层转发；Checked 和资源计划均可查询 |
+| `step_count` / `instruction` | 原 Core Step；过滤全部 kind 1 Action 后必须逐项相同 |
+| `Action { kind, index, function, byte_offset }`，kind 1 | `index` 是 Core Step ID |
+| kind 2 | `index` 是返回表达式 Value ID；先预留 / 转交结果，再到 kind 3 返回边界；Core return 随后使用预留结果 |
+| kind 3 | `index` 是原 Checked Boundary ID；字节偏移、函数、Scope / Statement 均来自同 owner 的 anchor |
+| `boundary_action(b)` | 返回该候选对应的静态 Action ID；每个 reachable 边界必须有位置，源代码中不可达的候选允许没有位置 |
+| `function_steps(f)` / `function_actions(f)` | 连续范围，保留原函数 ID；extern 的两个范围均为零宽 |
+| `place` / `path_step` | 计划用的投影描述及相对真实字段路径；`source_place` 映射到同 Checked 的存储 Place，`local_place` 映射到原局部根 |
+
+返回的运行期预留槽由 B 的清理消费者实现；kind 2 不是一次新的源码求值。void 返回表达式仍先执行，之后进入返回边界，无须预留普通值。边界清理修改拥有存储及其初始化标志，已经求出的条件等寄存器值须保留到相应 Core Step 使用。Core 标签仍由 label Step 定义；分支跳到该 Step 在 Action 流中的位置，不能用 Step ID 直接索引 Action。
+
+普通表达式先求值并结束 discard，再进入 expression-end 1。声明先求 RHS、store，再到 initialize 5 和 expression-end 1。覆盖先求 RHS，再到 overwrite 4、store、initialize 5 和 expression-end 1。返回先求表达式、预留值、进入 return 3，再发 Core return。正常 Scope exit 2 只位于有正常后继的块末；显式返回不重复经过这些块末。
+
+未知 if 在条件求值后、Core branch 前经过 expression-end 1；每条分支按自身的 Scope 规则退出，if-join 6 位于 Core 汇合点。常量条件只规划所选分支，仍保留条件求值。循环 header 7 位于头部 label 后、条件求值前；expression-end 1 位于条件求值后；backedge 8 位于正常体退出后、跳回前；exit 9 位于假分支出口。已知 false 的循环没有体或回边，已知 true 的循环没有正常 exit。循环中的一个静态 Action 可随回边执行多次。
+
+投影描述复用 Core op 11 / 12。旧 ir 子集的 op 11 只读 Copy 字段；资源消费者须按 Checked 的类型及来源决定 Copy 或移动，保持部分移动及剩余字段的初始化标志。不要因相同 opcode 假设非 Copy 字段也可以复制。原生资源清理及用户程序生成仍由 B 实现，本接口不宣称它们已经通过。
+
+计划内部的分配失败为 phase 10 / code 7，一致性失败为 phase 10 / code 9；此前各阶段的源程序诊断保持原 phase / code / Source 位置。Prepared、Contracts、Moves 不能直接进入资源计划。公开的 Step、Action 和 Place 记录不能构造计划 owner，旧 C11 emit 也不能接收它。
+
+[专项](../../compiler/verify_evaluation_plan.py)编译独立消费者，在 VM 与空 PATH 原生环境中核对 [30 份手写动作序列](../../compiler/fixtures/resource-cleanup/evaluation-plan.json)、真实路径和函数范围；同时执行 owner 负例、观察变异及原有的 22 份上游拒绝诊断。规模沿用此前冻结的 1 / 120 / 300 函数 Source，分别要求每函数 24 Actions、14 Core Steps、10 候选 Boundary、4 局部、13 Cells 和 130 状态；summary 消费者仍先完成真实规划，再核对函数范围完整覆盖步骤与事件。该专项由原资源流门槛调用，不增加核心检查依赖。旧端另运行原 IR 语义重放及 C11 用户程序验收；冻结的旧查询输出仅作兼容对照，不反推新预期。
+
+```powershell
+python compiler/verify_evaluation_plan.py --cappu <stage0-cappu.exe>
+python compiler/verify_resource_target.py --cappu <stage0-cappu.exe>
+python compiler/verify_ir.py --cappu <stage0-cappu.exe>
+python compiler/verify_aggregate_c11.py --cappu <stage0-cappu.exe>
+```
+
+## 最小生产者 / 消费者验证
+
+[C1700–C1712](../../compiler/fixtures/resource-cleanup/handoff.json) 固定 13 份源码和 78 个公开消费观察，登记区间 C1700–C1749。覆盖表边界、extern 与源码函数、提升别名及不同存储根、同名局部、源控制流与 arena 顺序不同、部分覆盖 / 存入、返回后的残余局部、条件状态、不可达源码和阶段失败。
+
+[专项](../../compiler/verify_resource_handoff.py) 实际构建只接收 `&Checked` 的 Cappu 查询消费者，VM / 隔离空 PATH 本机分别核对手写预期；坏标量 / 协议控制不能把观察出错变成通过。三个真实 check / build 反例拒绝 Prepared / Contracts / Moves 调用同一消费者。它还由原 `verify_resource_flow.py` 的 accept 调用，因此现有 Full 的资源流门槛包含此消费边界，不另增核心工具依赖。
+
+```powershell
+python compiler/verify_resource_handoff.py --cappu <stage0-cappu.exe>
+python compiler/verify_resource_flow.py --cappu <stage0-cappu.exe>
+```
+
+报告区分 `checked_consumer_verified`、`cleanup_verified=false` 和 `user_codegen_verified=false`。本机程序是实际前端 / 查询消费者，不是用户资源程序或 Claude 的清理实现；B 车道的实际消费侧复审和最小清理 IR 集成仍待完成。
+
+## 本单元验收证据
+
+`a4b-handoff-consumer-width` 的 13 项 / 78 观察通过，645 个标量变异和 26 个实际协议控制全部拒绝，Prepared / Contracts / Moves 三组真实 check / build 不能进入 `&Checked` 消费者。查询程序实际由 Cappu 生成 C，经 GCC 编译并复制到隔离目录，以空 PATH 执行，与 VM 分别对照手写预期。
+
+`a4b-handoff-flow-regression` 在原能力流入口重跑 40 主场景、6 探针、17 重叠 / 显式边界和原控制，再运行同一最小消费者，全部通过。六项核心也通过。三份报告记录 480 个相同输入，221 条命令的日志 / 预期退出码及 121 项输入 / JSON / C / 二进制哈希已实际复核。
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4b-handoff-consumer-width` | 37 | `320fc5903a682bb805b24f3e763f5cb0775a01d0769c3f0491bf12d75e09e668` |
+| `a4b-handoff-core` | 10 | `45c695d609416f840367a3786e811d6c34a2ecbf7b18c7c76db6d519faec4f4d` |
+| `a4b-handoff-flow-regression` | 174 | `d44390fb3c004bad94d8fb5884da14044611259839ab2afdd5034b89e288886a` |
+
+报告对应父提交 `635852c` 加本生产 / 验收快照，期间未编辑输入；之后仅追加本文证据。首次 `a4b-handoff-first` 因消费者局部名使用保留字 state 而失败，第二次 `a4b-handoff-consumer-ident` 因比较 u8 / usize 而失败，均保留。改为 snapshot 并显式转换边界种类后得到上表结果，没有修改源程序裁决或按观察结果改写手写预期。
+
+本轮为 core / scoped，`complete_acceptance=false`；非作者复审、当前头 Full 和真实清理消费者 / 用户资源执行仍待完成。
+
+## 函数内状态范围与规模回归（2026-12-06）
+
+按 Claude 对 `02e3b43` 的 P1 复审，将状态矩阵改为本页所述的函数内范围。24 个 A4b 提交先重基到 A4a `1c3b055`，重基头为 `4358d673fefb89f3fdfb1be682aec438fbeb569a`；冲突仅为验收表格，保留最新聚合移动接线及资源门槛。重基前后的资源生产模块一致，本轮在此基础上增加稳定分组及新查询接口，不修改语言裁决。
+
+修复前独立冻结 1 / 120 / 300 函数的原样源码和结构预期：每个函数有四个 `let aK=C{x:K}` 与返回零，产生 13 个 Cell、10 个边界，所需状态数应为 130。300 函数的源码为 24,506 字节，SHA-256 `da6fb6d037739117403341784c37e61536046c079c3659b2f8959727b5895ef9`。在固定 20 亿 fuel 下，旧消费者接受单函数，但 120 / 300 函数均报 phase 8 / code 10。最初 5,000 万 fuel 的基线探针在更早的契约阶段耗尽燃料，另行保留，不把该次耗尽解释为状态上限或语言非法；20 亿预算在修复前确定。
+
+修复后的 VM 与空 PATH 原生消费者检查同一源码，逐项得到以下结果，并核对首个、中间、末个函数的 Cell 范围与边界宽度，以及其他函数 Cell 没有状态的结果。这里执行的是 Cappu 检查消费者，不是用户资源程序的 C11 生成。
+
+| 函数数 | Cell | Boundary | 状态单元 |
+| --- | --- | --- | --- |
+| 1 | 13 | 10 | 130 |
+| 120 | 1,560 | 1,200 | 15,600 |
+| 300 | 3,900 | 3,000 | 39,000 |
+
+原 13 项 / 78 个观察继续保留。C1712 的总状态数由 16 改为 12：extern 参数不再占用 main 的四个边界，而 main 仅有三个 Cell；C1201 的原参数观察由全局偏移 4 改为函数内偏移 0，源码、移动状态与语言预期不变。新增 C1713–C1719 覆盖零宽函数、参数 / 局部 / 临时重新编号、兄弟字段次序、部分移动、跨函数查询、分支 / 循环快照及规模。最终 20 项 / 119 个观察、988 项元数据变异、40 项协议控制和三类未检查 owner 负例通过。
+
+验证报告如下，均为 core / scoped，`complete_acceptance=false`：
+
+| 报告 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| `a4b-function-cells-v2-core` | 10 | `da143d89480fff825b38bdef3d902ba2b14bee0f936d36d1d210e79acc75e37b` |
+| `a4b-function-cells-final-moves` | 77 | `4b38db1b78c8882ebe3a237747ee3a39783864f55a27e9e4c569f751cc482b19` |
+| `a4b-function-cells-handoff-v2` | 58 | `fa83a64277f49fd60a2821def426c64d5fdedb288beae069bcbdafe4d8022444` |
+| `a4b-function-cells-v2-flow` | 195 | `808ef34b96329c91a091ce29808be21115419cdec08bb0037e16b31d88f8e39a` |
+
+六项核心通过。移动专项的 30 项、原单函数容量边界、815 项变异和五类 owner 控制通过；总状态超过上限仍在分配快照前报告 code 10。能力流组合入口通过 40 项、六项探针、17 项重叠检查及同一新增消费者回归；原能力流的 2,342 项变异、46 项协议控制和五类 owner 控制继续通过。尚在范围之外的重叠源码边界仍单独记录，不因本轮通过而扩大已实现语言范围。
+
+四份报告的 340 条命令 / 日志、480 项输入及 182 项记录的 C / 二进制 / 输入 / 观察哈希已审计。核心、最终消费者及最终能力流的输入快照完全相同；移动专项之后仅修订了它不读取的 handoff 夹具，生产模块及其自己的输入、预期均与该报告一致，未为此重复运行已通过的移动专项。所有检查运行期间无输入改动，随后仅追加本证据段。
+
+失败记录保留：首个消费者报告因 C1715 的手写 AST 编号按打开而非闭合次序计算而失败，修正范围仅为观察编号；后一次能力流报告在新增 Stage 0 对照中发现 C1715 / C1716 使用其不支持的无字段类直接构造。改为经 Stage 0 接受的普通带字段类，按新增的一个字面量 Cell 重新推导状态数及 Source 字节锚点，再冻结预期后运行 v2；这些是夹具问题，不计作生产算法修复或原样程序双端通过。
+
+Stage 0 复用二进制的 SHA-256 为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，其 bootstrap tree 与本分支相同；没有修改 Rust 源码。精确提交的增量非作者复审、最新 main 基线及 Full 仍待完成。共享求值计划 / 清理动作 / 资源用户程序执行，以及 #66 提取后的变体状态模块对应修复，均不由本轮验收完成。
+
+
+## 共用计划接通证据
+
+本轮以 `4c8cc69` 为增量基线，抽出同一个求值算法；未修改旧 C11 emit 或用户 C 编译命令。以下报告均为 core / scoped，不代表当前头在最新 main 基线上的 Full，也不证明资源清理或用户资源程序执行。
+
+| 报告 | 结果 | 命令 | SHA-256 |
+|---|---|---|---|
+| shared-plan-core-final | 六项核心通过 | 10 | cc9e080875b9a4e37cc583184e0e4a1193282f48bc8aaf73ae1eda1e397c8843 |
+| shared-plan-ir | 44 份 Source 的 VM / 原生查询、独立语义重放及旧 owner 边界通过 | 95 | 2dd4ee473ef3e65a0d8658b06e94bd3d60c94dc28f3641d1799b810fdf57c775 |
+| shared-plan-c11 | 187 项输入、33 项移动检查及 13 项控制通过；144 个用户本机程序实际以 C11 / O2 编译运行 | 980 | 3c00443b052228e74553b9b31f8998e4ae7e5d213315a5a8572b86d0337080b5 |
+| shared-plan-flow-final | 原 40 场景 / 六探针 / 17 重叠及 20 项 handoff；新增 30 顺序 / 150 变异 / 十类 owner 反例 / 22 上游诊断 / 三种规模全部通过 | 356 | 994526f5942188607f7b58b551be44a0b95be2e5953611e539c665aa55389bac |
+
+44 项原生查询与修改前冻结输出逐字节一致，仍另行运行独立语义检查，没有用旧输出生成新预期。与 A4a 已通过的 `a4a-moves-reference-aggregate` 报告对照，141 份相同 Source 的 C 文本哈希全部一致；C571 的 C SHA 仍为 `431bb5af2d897f34fb42653107929d30501730682e5f7dde5c9e7fda350dba6d`。其余实际编译执行的程序按当前专项预期核对，不冒称都在旧报告中存在。
+
+规模保持原 Source 哈希及预先冻结的 20 亿 fuel。300 函数仍为 24,506 B，Source SHA `da6fb6d037739117403341784c37e61536046c079c3659b2f8959727b5895ef9`；实际产生 7,200 Actions、4,200 Core Steps、3,000 候选 Boundary，仍仅有 39,000 个函数内状态。VM 和空 PATH 原生 summary 消费者均核对通过。
+
+四份报告的 1,441 条命令 / 日志、485 项输入及 852 项哈希字段已审计。IR / C11 之后仅完善新计划专项的精确 E1012 控制、编译器哈希记录和文档说明，未修改其读取的 Cappu 算法、旧验收夹具或预期；最终 flow 和 core 已读取这些更新。所有运行期间冻结输入。本段为验收后的证据追加。复用 Stage 0 SHA `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，未改 Rust。
+
+失败记录保留：`shared-plan-first` 在查询展示层把 Call 的原始左括号范围误当函数名，七项通过后停止。修正展示为从原 Source 读取该括号前的标识符，原字节锚点、手写调用顺序及生产算法保持不变；随后初始 24 项、扩展 30 项及最终集成均重新执行通过。这不是源程序或生产求值算法的修复。
+
+后续只读补充已沿 storage / contracts / moves / flow 转发 BodyTypes 保存的 `target_bits`，资源计划也从自己持有的同一个 Checked 查询。清理 / 执行消费者必须据此核对目标 ABI，不能用可替换的旁路参数猜测。当前 BodyTypes 明确只允许 64 位；32、16、0、128 位请求仍在创建 Checked 前报告 phase 5 / code 9。这不构成 32 位资源支持或资源执行通过。
+
+
+[目标元数据专项](../../compiler/verify_resource_target.py)分别走 `Checked::analyze → resource_plan::lower` 和 `resource_plan::analyze`，读取 lower 前后的同 owner 位宽。两份固定 Source（含 UTF-8 / CRLF 及 usize 的 64 位最大值）交叉五种位宽和两个入口，共 20 项 VM / 空 PATH 原生查询；四种非 64 位请求保留原上游拒绝，而非静默改为 64。该专项由 handoff 调用，仍沿原 flow 门槛进入 Full。
+
+
+目标元数据补充的验收：`resource-target-core` 六项核心通过，10 命令，报告 SHA `91dd2b2e00df854e10789fbb30a4c2de14dec293005b6a0fc08185dbd58c146f`；`resource-target-handoff` 的原 20 项 handoff、三类 owner 负例，以及新增 20 项位宽双端查询 / 20 项伪造观察控制通过，99 命令，报告 SHA `15cbc2393f0b878716ae3075322230a67ffec19b5663391000d84dccc670655c`。两份运行冻结的 486 项输入一致；109 条日志完整。64 位两个入口均保留 owner 位宽，其他四种请求均保留 5/9 拒绝；报告明确 `target_32_supported=false`。本段只追加验收记录，沿用同一 Stage 0。此单元仅新增只读转发和验收接线；上一共用计划提交的 IR / C11 结果保留其原提交范围，不冒称重新运行了全部用户程序。

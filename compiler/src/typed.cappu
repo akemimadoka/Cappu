@@ -112,6 +112,8 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
         left: raw.left, right: raw.right, arguments: raw.arguments, start: start, end: end
     };
     let mut candidates = domain::scalars(58);
+    // A byte literal `b'c'` starts with `b`; its type is fixed to u8 (L92).
+    if raw.kind == 1 && bind::source_byte(program, start) == 98 { candidates = domain::scalars(8); }
     if raw.kind == 2 {
         match name(&*c, program, index) {
             Some(binding) => {
@@ -569,6 +571,8 @@ fn limit_digit(id: usize, at: usize) -> u8 {
     if at == 18 { return 1; } return 5;
 }
 fn in_range(program: &bind::Program, node: Node, bits: u8) -> bool {
+    // A byte literal always holds one byte.
+    if bind::source_byte(program, node.start) == 98 { return true; }
     let id = limit_type(node.type_id, bits); let mut start = node.start;
     while start + 1 < node.end && bind::source_byte(program, start) == 48 { start = start + 1; }
     let length = node.end - start; let maximum = limit_length(id);
@@ -830,6 +834,7 @@ pub fn resolved_field(program: &ResolvedTypes, at: usize) -> types::Field { retu
 pub fn resolved_step_count(program: &ResolvedTypes) -> usize { return vec_len(&program.data.steps); }
 pub fn resolved_source_length(program: &ResolvedTypes) -> usize { return bind::source_length(&program.bound); }
 pub fn resolved_source_byte(program: &ResolvedTypes, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
+pub fn resolved_byte_literal(program: &ResolvedTypes, at: usize) -> u8 { return bind::byte_literal(&program.bound, at); }
 pub fn resolved_function(program: &ResolvedTypes, at: usize) -> bind::Signature { return bind::function(&program.bound, at); }
 pub fn resolved_parameter_count(program: &ResolvedTypes) -> usize { return bind::parameter_count(&program.bound); }
 pub fn resolved_parameter(program: &ResolvedTypes, at: usize) -> bind::Parameter { return bind::parameter(&program.bound, at); }
@@ -862,6 +867,8 @@ pub fn link_count(program: &Program) -> usize { return bind::link_count(&program
 pub fn dependency(program: &Program, at: usize) -> usize { return bind::dependency(&program.bound, at); }
 pub fn argument(program: &Program, at: usize) -> usize { return bind::link(&program.bound, at); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
+// The decoded value of the byte literal `b'c'` whose `b` is at `at` (L92).
+pub fn byte_literal(program: &Program, at: usize) -> u8 { return bind::byte_literal(&program.bound, at); }
 pub fn source_length(program: &Program) -> usize { return bind::source_length(&program.bound); }
 pub fn position(program: &Program, at: usize) -> text::Position { return bind::position(&program.bound, at); }
 

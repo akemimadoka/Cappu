@@ -65,6 +65,31 @@ fn word_part(source: &text::Source, token: lex::Token, begin: usize, end: usize)
     return value;
 }
 
+// All scalar names remain reserved even before their value semantics are implemented.
+// This check applies to type declarations, not to field or value names.
+pub fn reserved_type_name(source: &text::Source, token: lex::Token) -> bool {
+    match builtin(source, token) { Some(_) => { return true; }, None => {}, }
+    let length = token.end - token.start;
+    if length > 8 { return false; }
+    let mut first_end = length; if first_end > 4 { first_end = 4; }
+    let first = word_part(source, token, 0, first_end);
+    let tail = word_part(source, token, 4, length);
+    return
+(length == 4 && first == 1667785074u32 && tail == 0u32)
+        || (length == 3 && first == 7566450u32 && tail == 0u32)
+        || (length == 3 && first == 7680310u32 && tail == 0u32)
+        || (length == 3 && first == 7681588u32 && tail == 0u32)
+        || (length == 4 && first == 1966158392u32 && tail == 0u32)
+        || (length == 2 && first == 26936u32 && tail == 0u32)
+        || (length == 3 && first == 6893878u32 && tail == 0u32)
+        || (length == 3 && first == 6895156u32 && tail == 0u32)
+        || (length == 4 && first == 1764831800u32 && tail == 0u32)
+        || (length == 5 && first == 1769171322u32 && tail == 101u32)
+        || (length == 3 && first == 6697778u32 && tail == 0u32)
+        || (length == 3 && first == 6698548u32 && tail == 0u32)
+        || (length == 8 && first == 1214603632u32 && tail == 1399615348u32);
+}
+
 fn reserved(source: &text::Source, token: lex::Token) -> bool {
     let length = token.end - token.start;
     if length > 7 { return false; }
@@ -108,6 +133,9 @@ fn reserved(source: &text::Source, token: lex::Token) -> bool {
         || (length == 5 && first == 1717660787u32 && tail == 101u32);
 }
 
+pub fn builtin_type(source: &text::Source, token: lex::Token) -> Option<usize> { return builtin(source, token); }
+pub fn reserved_identifier(source: &text::Source, token: lex::Token) -> bool { return reserved(source, token); }
+
 
 fn named(source: &text::Source, ast: &parser::Ast, token: lex::Token) -> Option<usize> {
     let mut i = 0usize;
@@ -138,7 +166,7 @@ fn prepare(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     while i < count {
         let entry = parser::aggregate(ast, i);
         if reserved(source, entry.name) { return fail(b, 4, entry.name.start); }
-        match builtin(source, entry.name) { Some(_) => { return fail(b, 1, entry.name.start); }, None => {}, }
+        if reserved_type_name(source, entry.name) { return fail(b, 1, entry.name.start); }
         let mut before = 0usize;
         while before < i {
             if equal(source, parser::aggregate(ast, before).name, entry.name) { return fail(b, 1, entry.name.start); }
@@ -357,7 +385,11 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
         Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
             phase: 0, code: error.code, position: text::position(&source, error.byte_offset)
         }); },
-        Ok(ast) => { match build(&source, &ast) {
+        Ok(ast) => {
+            if parser::resources(&ast) { return result::err::<Program, Diagnostic>(Diagnostic {
+                phase: 1, code: 10, position: text::position(&source, parser::resource_start(&ast))
+            }); }
+            match build(&source, &ast) {
             Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: error.code, position: text::position(&source, error.at)
             }); },
@@ -378,6 +410,7 @@ pub fn path_count(program: &Program) -> usize { return vec_len(&program.data.pat
 pub fn path_step(program: &Program, at: usize) -> usize { return vec_get_copy(&program.data.paths, at); }
 pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
+pub fn byte_literal(program: &Program, at: usize) -> u8 { return lex::byte_value_at(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
 pub fn resolve_type(program: &Program, token: lex::Token) -> Option<usize> {
     match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, }

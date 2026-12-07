@@ -8,6 +8,18 @@ pub struct Function { name: lex::Token, parameters: Range, result_type: Option<l
 pub struct Aggregate { kind: u8, name: lex::Token, fields: Range }
 pub struct Field { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 }
 pub struct Initializer { name: lex::Token, value: usize }
+pub struct Concept { linear_keyword: lex::Token, keyword: lex::Token, name: lex::Token }
+pub struct External { keyword: lex::Token, function: usize }
+pub struct Capability { operator: lex::Token, name: lex::Token }
+pub struct TypeUse { type_name: lex::Token, capabilities: Range }
+// Public syntax only. Paths/clauses retain their own source token identities;
+// consume capabilities are separate from type-use capability modifiers.
+pub struct Ownership { function: usize, ensures: lex::Token, keyword: lex::Token, clauses: Range }
+pub struct OwnershipPath { root: lex::Token, segments: Range }
+pub struct OwnershipClause {
+    kind: u8, token: lex::Token, output: Option<usize>, input: usize,
+    arrow: Option<lex::Token>, capabilities: Range
+}
 // Statement kinds: return=1, expression=2, block=3, let=4, let mut=5,
 // assignment=6, if=7, while=8, place-assignment=9. `item` is the value or
 // condition expression. Kind 9 uses then_block for its target expression.
@@ -52,7 +64,11 @@ pub class Ast {
     priv functions: Vec<Function>, priv parameters: Vec<Parameter>,
     priv blocks: Vec<Range>, priv statements: Vec<Statement>,
     priv expressions: Vec<Expr>, priv links: Vec<usize>,
-    priv aggregates: Vec<Aggregate>, priv fields: Vec<Field>, priv initializers: Vec<Initializer>, priv extended: bool
+    priv aggregates: Vec<Aggregate>, priv fields: Vec<Field>, priv initializers: Vec<Initializer>, priv extended: bool,
+    priv concepts: Vec<Concept>, priv externals: Vec<External>, priv capabilities: Vec<Capability>, priv type_uses: Vec<TypeUse>,
+    priv ownership: Vec<Ownership>, priv ownership_clauses: Vec<OwnershipClause>,
+    priv ownership_paths: Vec<OwnershipPath>, priv ownership_steps: Vec<lex::Token>, priv ownership_capabilities: Vec<Capability>,
+    priv resources: bool, priv resource_start: usize
 }
 class Parser { at: usize, error: Diagnostic, ast: Ast }
 
@@ -129,10 +145,38 @@ fn take_symbol(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, byte
     return true;
 }
 
+fn resource_syntax(p: &mut Parser, at: usize) {
+    if !p.ast.resources { p.ast.resource_start = at; }
+    p.ast.resources = true; p.ast.extended = true;
+}
+
+// Keep each modifier attached to its source type occurrence. Type checking
+// must reject resource syntax until it can interpret these records.
+fn type_modifiers(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, base: lex::Token) -> bool {
+    let start = vec_len(&p.ast.capabilities);
+    let mut token = peek(tokens, p.at);
+    while symbol(source, token, 43) || symbol(source, token, 126) {
+        resource_syntax(&mut *p, token.start);
+        p.at = p.at + 1;
+        let name = peek(tokens, p.at);
+        if !identifier(source, name) { return fail(p, 3, name.start); }
+        if !push(&mut p.ast.capabilities, Capability { operator: token, name: name }) { return fail(p, 5, token.start); }
+        p.at = p.at + 1; token = peek(tokens, p.at);
+    }
+    let count = vec_len(&p.ast.capabilities) - start;
+    if count != 0 && !push(&mut p.ast.type_uses, TypeUse { type_name: base, capabilities: Range { start: start, count: count } }) {
+        return fail(p, 5, base.start);
+    }
+    return true;
+}
+
 fn atom(p: &mut Parser, source: &text::Source, token: lex::Token) -> Option<Expr> {
     if identifier(source, token) {
         return Some(Expr { tag: 2, payload: ExprPayload { name: token }, origin: token });
     }
+    // A byte literal is an integer expression whose token keeps the
+    // original spelling; its value comes from lex::byte_value.
+    if token.kind == 4 { return Some(Expr { tag: 1, payload: ExprPayload { integer: token }, origin: token }); }
     if token.kind != 2 { let _ = fail(p, 1, token.start); return None; }
     let mut at = token.start;
     while at < token.end {
@@ -642,6 +686,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> O
                 let annotation = peek(tokens, p.at);
                 if !identifier(source, annotation) { let _ = fail(p, 3, annotation.start); return None; }
                 p.at = p.at + 1;
+                if !type_modifiers(&mut *p, source, tokens, annotation) { return None; }
                 type_name = Some(annotation);
             }
             if !take_symbol(&mut *p, source, tokens, 61) { return None; }
@@ -713,6 +758,7 @@ fn parse_parameters(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
         let type_name = peek(tokens, p.at);
         if !identifier(source, type_name) { let _ = fail(p, 3, type_name.start); return None; }
         p.at = p.at + 1;
+        if !type_modifiers(&mut *p, source, tokens, type_name) { return None; }
         if !push(&mut p.ast.parameters, Parameter { name: name, type_name: type_name }) {
             let _ = fail(p, 5, name.start);
             return None;
@@ -725,7 +771,94 @@ fn parse_parameters(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
     return Some(Range { start: start, count: vec_len(&p.ast.parameters) - start });
 }
 
-fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> bool {
+fn function_body(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, external: bool) -> Option<usize> {
+    if !external { return parse_block(p, source, tokens); }
+    if !take_symbol(&mut *p, source, tokens, 59) { return None; }
+    let body = vec_len(&p.ast.blocks);
+    if !push(&mut p.ast.blocks, Range { start: vec_len(&p.ast.links), count: 0 }) {
+        let at = peek(tokens, p.at).start; let _ = fail(p, 5, at); return None;
+    }
+    return Some(body);
+}
+
+fn ownership_word(source: &text::Source, token: lex::Token) -> u8 {
+    if spelled(source, token, 101, 110, 115, 117, 114, 7)
+        && text::byte_at(source, token.start + 5) == 101 && text::byte_at(source, token.start + 6) == 115 { return 1; }
+    if spelled(source, token, 111, 119, 110, 101, 114, 9)
+        && text::byte_at(source, token.start + 5) == 115 && text::byte_at(source, token.start + 6) == 104
+        && text::byte_at(source, token.start + 7) == 105 && text::byte_at(source, token.start + 8) == 112 { return 2; }
+    if spelled(source, token, 99, 111, 110, 115, 117, 7)
+        && text::byte_at(source, token.start + 5) == 109 && text::byte_at(source, token.start + 6) == 101 { return 3; }
+    return 0;
+}
+fn ownership_path(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, output: bool) -> Option<usize> {
+    let root = peek(tokens, p.at);
+    if !identifier(source, root) && !(output && word_return(source, root)) {
+        let _ = fail(p, 3, root.start); return None;
+    }
+    p.at = p.at + 1; let start = vec_len(&p.ast.ownership_steps);
+    while symbol(source, peek(tokens, p.at), 46) {
+        p.at = p.at + 1; let part = peek(tokens, p.at);
+        if !identifier(source, part) { let _ = fail(p, 3, part.start); return None; }
+        if vec_len(&p.ast.ownership_steps) - start >= 128 { let _ = fail(p, 6, root.start); return None; }
+        if !push(&mut p.ast.ownership_steps, part) { let _ = fail(p, 5, part.start); return None; }
+        p.at = p.at + 1;
+    }
+    let index = vec_len(&p.ast.ownership_paths);
+    if !push(&mut p.ast.ownership_paths, OwnershipPath {
+        root: root, segments: Range { start: start, count: vec_len(&p.ast.ownership_steps) - start }
+    }) { let _ = fail(p, 5, root.start); return None; }
+    return Some(index);
+}
+fn ownership_summary(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> bool {
+    let ensures = peek(tokens, p.at);
+    if ownership_word(source, ensures) != 1 { return true; }
+    resource_syntax(&mut *p, ensures.start); p.at = p.at + 1;
+    let keyword = peek(tokens, p.at);
+    if ownership_word(source, keyword) != 2 { return fail(p, 3, keyword.start); }
+    p.at = p.at + 1;
+    if !take_symbol(&mut *p, source, tokens, 123) { return false; }
+    let start = vec_len(&p.ast.ownership_clauses);
+    while !symbol(source, peek(tokens, p.at), 125) {
+        let token = peek(tokens, p.at); let mut kind = 1u8;
+        let mut output: Option<usize> = None; let mut arrow: Option<lex::Token> = None;
+        let mut input = 0usize; let cap_start = vec_len(&p.ast.ownership_capabilities);
+        if ownership_word(source, token) == 3 {
+            kind = 2; p.at = p.at + 1;
+            match ownership_path(&mut *p, source, tokens, false) { Some(path) => { input = path; }, None => { return false; }, }
+            while symbol(source, peek(tokens, p.at), 126) {
+                let operator = peek(tokens, p.at); p.at = p.at + 1;
+                let name = peek(tokens, p.at);
+                if !identifier(source, name) { return fail(p, 3, name.start); }
+                if !push(&mut p.ast.ownership_capabilities, Capability { operator: operator, name: name }) { return fail(p, 5, name.start); }
+                p.at = p.at + 1;
+            }
+            if cap_start == vec_len(&p.ast.ownership_capabilities) { let at = peek(tokens, p.at).start; return fail(p, 3, at); }
+        } else {
+            match ownership_path(&mut *p, source, tokens, true) { Some(path) => { output = Some(path); }, None => { return false; }, }
+            let operator = peek(tokens, p.at);
+            if operator.kind != 3 || operator.end - operator.start != 2
+                || text::byte_at(source, operator.start) != 60 || text::byte_at(source, operator.start + 1) != 45 {
+                return fail(p, 3, operator.start);
+            }
+            arrow = Some(operator); p.at = p.at + 1;
+            match ownership_path(&mut *p, source, tokens, false) { Some(path) => { input = path; }, None => { return false; }, }
+        }
+        if !take_symbol(&mut *p, source, tokens, 59) { return false; }
+        if !push(&mut p.ast.ownership_clauses, OwnershipClause {
+            kind: kind, token: token, output: output, input: input, arrow: arrow,
+            capabilities: Range { start: cap_start, count: vec_len(&p.ast.ownership_capabilities) - cap_start }
+        }) { return fail(p, 5, token.start); }
+    }
+    p.at = p.at + 1;
+    if !push(&mut p.ast.ownership, Ownership {
+        function: vec_len(&p.ast.functions), ensures: ensures, keyword: keyword,
+        clauses: Range { start: start, count: vec_len(&p.ast.ownership_clauses) - start }
+    }) { return fail(p, 5, ensures.start); }
+    return true;
+}
+
+fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, external: Option<lex::Token>) -> bool {
     let keyword = peek(tokens, p.at);
     if !word_fn(source, keyword) { return fail(p, 2, keyword.start); }
     p.at = p.at + 1;
@@ -742,13 +875,23 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -
                 let type_name = peek(tokens, p.at);
                 if !identifier(source, type_name) { return fail(p, 3, type_name.start); }
                 p.at = p.at + 1;
+                if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
                 result_type = Some(type_name);
             }
-            match parse_block(&mut *p, source, tokens) {
+            if !ownership_summary(&mut *p, source, tokens) { return false; }
+            let mut is_external = false;
+            match external { Some(_) => { is_external = true; }, None => {}, }
+            match function_body(&mut *p, source, tokens, is_external) {
                 Some(body) => {
+                    let index = vec_len(&p.ast.functions);
                     if !push(&mut p.ast.functions, Function {
                         name: name, parameters: parameters, result_type: result_type, body: body
                     }) { return fail(p, 5, name.start); }
+                    match external {
+                        Some(token) => {
+                            if !push(&mut p.ast.externals, External { keyword: token, function: index }) { return fail(p, 5, token.start); }
+                        }, None => {},
+                    }
                     return true;
                 },
                 None => { return false; },
@@ -793,6 +936,7 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
             type_name = peek(tokens, p.at);
             if !identifier(source, type_name) { return fail(p, 3, type_name.start); }
             p.at = p.at + 1;
+            if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
         }
         if !push(&mut p.ast.fields, Field {
             name: field_name, type_name: type_name, embedded: embedded, visibility: visibility
@@ -809,6 +953,25 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
     }) || fail(p, 5, name.start);
 }
 
+fn parse_concept(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> bool {
+    let linear_keyword = peek(tokens, p.at); p.at = p.at + 1;
+    let token = peek(tokens, p.at);
+    if !spelled(source, token, 99, 111, 110, 99, 101, 7)
+        || text::byte_at(source, token.start + 5) != 112 || text::byte_at(source, token.start + 6) != 116 {
+        return fail(p, 3, token.start);
+    }
+    p.at = p.at + 1;
+    let name = peek(tokens, p.at);
+    if !identifier(source, name) { return fail(p, 3, name.start); }
+    p.at = p.at + 1;
+    if !take_symbol(&mut *p, source, tokens, 123) || !take_symbol(&mut *p, source, tokens, 125) { return false; }
+    resource_syntax(&mut *p, linear_keyword.start);
+    if !push(&mut p.ast.concepts, Concept { linear_keyword: linear_keyword, keyword: token, name: name }) {
+        return fail(p, 5, name.start);
+    }
+    return true;
+}
+
 fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<Ast, Diagnostic> {
     let mut p = Parser {
         at: 0, error: Diagnostic { code: 0, byte_offset: 0 },
@@ -816,13 +979,23 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             functions: vec_new::<Function>(), parameters: vec_new::<Parameter>(),
             blocks: vec_new::<Range>(), statements: vec_new::<Statement>(),
             expressions: vec_new::<Expr>(), links: vec_new::<usize>(),
-            aggregates: vec_new::<Aggregate>(), fields: vec_new::<Field>(), initializers: vec_new::<Initializer>(), extended: false
+            aggregates: vec_new::<Aggregate>(), fields: vec_new::<Field>(), initializers: vec_new::<Initializer>(), extended: false,
+            concepts: vec_new::<Concept>(), externals: vec_new::<External>(), capabilities: vec_new::<Capability>(), type_uses: vec_new::<TypeUse>(),
+            ownership: vec_new::<Ownership>(), ownership_clauses: vec_new::<OwnershipClause>(), ownership_paths: vec_new::<OwnershipPath>(),
+            ownership_steps: vec_new::<lex::Token>(), ownership_capabilities: vec_new::<Capability>(),
+            resources: false, resource_start: 0
         }
     };
     while p.at < lex::count(tokens) {
         let kind = aggregate_kind(source, peek(tokens, p.at));
         let mut valid = false;
-        if kind == 0 { valid = parse_function(&mut p, source, tokens); }
+        let token = peek(tokens, p.at);
+        if spelled(source, token, 108, 105, 110, 101, 97, 6) && text::byte_at(source, token.start + 5) == 114 {
+            valid = parse_concept(&mut p, source, tokens);
+        } else if spelled(source, token, 101, 120, 116, 101, 114, 6) && text::byte_at(source, token.start + 5) == 110 {
+            resource_syntax(&mut p, token.start); p.at = p.at + 1;
+            valid = parse_function(&mut p, source, tokens, Some(token));
+        } else if kind == 0 { valid = parse_function(&mut p, source, tokens, None); }
         else { valid = parse_aggregate(&mut p, source, tokens, kind); }
         if !valid { return result::err::<Ast, Diagnostic>(p.error); }
     }
@@ -851,6 +1024,26 @@ pub fn aggregate(ast: &Ast, at: usize) -> Aggregate { return vec_get_copy(&ast.a
 pub fn field(ast: &Ast, at: usize) -> Field { return vec_get_copy(&ast.fields, at); }
 pub fn initializer(ast: &Ast, at: usize) -> Initializer { return vec_get_copy(&ast.initializers, at); }
 pub fn extended(ast: &Ast) -> bool { return ast.extended; }
+pub fn resources(ast: &Ast) -> bool { return ast.resources; }
+pub fn resource_start(ast: &Ast) -> usize { return ast.resource_start; }
+pub fn concept_count(ast: &Ast) -> usize { return vec_len(&ast.concepts); }
+pub fn concept_info(ast: &Ast, at: usize) -> Concept { return vec_get_copy(&ast.concepts, at); }
+pub fn external_count(ast: &Ast) -> usize { return vec_len(&ast.externals); }
+pub fn external(ast: &Ast, at: usize) -> External { return vec_get_copy(&ast.externals, at); }
+pub fn capability_count(ast: &Ast) -> usize { return vec_len(&ast.capabilities); }
+pub fn capability(ast: &Ast, at: usize) -> Capability { return vec_get_copy(&ast.capabilities, at); }
+pub fn type_use_count(ast: &Ast) -> usize { return vec_len(&ast.type_uses); }
+pub fn type_use(ast: &Ast, at: usize) -> TypeUse { return vec_get_copy(&ast.type_uses, at); }
+pub fn ownership_count(ast: &Ast) -> usize { return vec_len(&ast.ownership); }
+pub fn ownership_info(ast: &Ast, at: usize) -> Ownership { return vec_get_copy(&ast.ownership, at); }
+pub fn ownership_clause_count(ast: &Ast) -> usize { return vec_len(&ast.ownership_clauses); }
+pub fn ownership_clause(ast: &Ast, at: usize) -> OwnershipClause { return vec_get_copy(&ast.ownership_clauses, at); }
+pub fn ownership_path_count(ast: &Ast) -> usize { return vec_len(&ast.ownership_paths); }
+pub fn ownership_path_info(ast: &Ast, at: usize) -> OwnershipPath { return vec_get_copy(&ast.ownership_paths, at); }
+pub fn ownership_step_count(ast: &Ast) -> usize { return vec_len(&ast.ownership_steps); }
+pub fn ownership_step(ast: &Ast, at: usize) -> lex::Token { return vec_get_copy(&ast.ownership_steps, at); }
+pub fn ownership_capability_count(ast: &Ast) -> usize { return vec_len(&ast.ownership_capabilities); }
+pub fn ownership_capability(ast: &Ast, at: usize) -> Capability { return vec_get_copy(&ast.ownership_capabilities, at); }
 pub fn function(ast: &Ast, at: usize) -> Function { return vec_get_copy(&ast.functions, at); }
 pub fn parameter(ast: &Ast, at: usize) -> Parameter { return vec_get_copy(&ast.parameters, at); }
 pub fn block(ast: &Ast, at: usize) -> Range { return vec_get_copy(&ast.blocks, at); }

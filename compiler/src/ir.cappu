@@ -1,4 +1,6 @@
 import root::moves as moves;
+import root::evaluation_input as input;
+import root::evaluation_plan as plan;
 import root::typed as typed;
 import root::bind as bind;
 import root::parser as parser;
@@ -6,304 +8,28 @@ import root::types as types;
 import root::source as text;
 import std::result as result;
 
-// Scalar opcodes 1..10 retain their meaning. 11 reads a Copy projection;
-// 12 stores a field. Both use Step.label as a Place identity, not a CFG label.
-// Place roots: parameter=1 (global parameter ID), local=2, owned temporary=3.
-// parent is a preceding Place ID + 1, or zero; path belongs to the same owner.
+// Compatibility view of the shared plan. Copy records cannot create Program.
 pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, type_id: usize }
-class Data { steps: Vec<typed::Step>, places: Vec<Place>, labels: usize }
-pub class Program { priv checked: moves::Program, priv data: Data }
-struct Failure { code: u8, at: usize }
-struct Work { kind: u8, index: usize, label: usize, at: usize }
-class Context {
-    data: Data, work: Vec<Work>, local_map: Vec<usize>, target_map: Vec<usize>,
-    place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: Failure
-}
-fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
-    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, }
-}
-fn fail(c: &mut Context, code: u8, at: usize) -> bool { c.error = Failure { code: code, at: at }; return false; }
-fn work(c: &mut Context, kind: u8, index: usize, label: usize, at: usize) -> bool {
-    return push(&mut c.work, Work { kind: kind, index: index, label: label, at: at }) || fail(c, 7, at);
-}
-fn step(c: &mut Context, op: u8, node: usize, function: usize, label: usize, at: usize) -> bool {
-    return push(&mut c.data.steps, typed::Step { op: op, node: node, function: function, label: label, byte_offset: at }) || fail(c, 7, at);
-}
-fn prepare(c: &mut Context, p: &moves::Program) -> bool {
-    let mut i = 0usize;
-    while i < moves::statement_count(p) {
-        if !push(&mut c.local_map, 0) || !push(&mut c.target_map, 0) { return fail(c, 7, 0); } i = i + 1;
-    }
-    i = 0;
-    while i < moves::local_count(p) { vec_set_copy(&mut c.local_map, moves::local(p, i).statement, i + 1); i = i + 1; }
-    i = 0;
-    while i < moves::target_count(p) {
-        let target = moves::target(p, i); let local = vec_get_copy(&c.local_map, target.index);
-        if target.kind != 4 || local == 0 { return fail(c, 9, 0); }
-        vec_set_copy(&mut c.target_map, target.statement, local); i = i + 1;
-    }
-    i = 0;
-    while i < moves::node_count(p) {
-        let n = moves::node(p, i); let mut truth = 0u8;
-        if n.kind == 5 { truth = 1; if n.index == 1 { truth = 2; } }
-        else if n.kind == 10 && n.operator == 2 {
-            let child = vec_get_copy(&c.truths, n.left);
-            if child == 1 { truth = 2; } else if child == 2 { truth = 1; }
-        } else if n.kind == 3 && n.operator >= 12 {
-            let left = vec_get_copy(&c.truths, n.left);
-            if (n.operator == 12 && left == 1) || (n.operator == 13 && left == 2) { truth = left; }
-            else if left != 0 { truth = vec_get_copy(&c.truths, n.right); }
-        }
-        if !push(&mut c.truths, truth) || !push(&mut c.place_map, 0) { return fail(c, 7, n.start); }
-        if n.kind == 9 {
-            let projection = moves::projection(p, n.index); let base = moves::node(p, n.left);
-            let mut place = Place { kind: 3, root: n.left, parent: 0, path: projection.path, type_id: n.type_id };
-            if base.kind == 9 {
-                let parent = vec_get_copy(&c.place_map, n.left);
-                if parent == 0 { return fail(c, 9, n.start); }
-                let previous = vec_get_copy(&c.data.places, parent - 1);
-                place.kind = previous.kind; place.root = previous.root; place.parent = parent;
-            } else if base.kind == 2 {
-                place.kind = 1; place.root = moves::function(p, base.scope).parameters.start + base.index;
-            } else if base.kind == 7 { place.kind = 2; place.root = base.index; }
-            if !push(&mut c.data.places, place) { return fail(c, 7, n.start); }
-            let identity = vec_len(&c.data.places); vec_set_copy(&mut c.place_map, i, identity);
-        }
-        i = i + 1;
-    }
-    i = 0;
-    while i < moves::block_count(p) { if !push(&mut c.falls, true) { return fail(c, 7, 0); } i = i + 1; }
-    return true;
-}
-
-fn expression_work(c: &mut Context, p: &moves::Program, index: usize) -> bool {
-    let n = moves::node(p, index);
-    if n.kind == 3 {
-        if n.operator >= 12 {
-            let label = c.data.labels; c.data.labels = label + 1;
-            let mut guard = 5u8; if n.operator == 13 { guard = 6; }
-            if !work(&mut *c, 7, index, label, n.start) { return false; }
-            let known = vec_get_copy(&c.truths, n.left);
-            let short = (n.operator == 12 && known == 1) || (n.operator == 13 && known == 2);
-            if !short && (!work(&mut *c, 4, index, 0, n.start) || !work(&mut *c, 3, n.right, 0, 0)) { return false; }
-            return work(&mut *c, guard, index, label, n.start) && work(c, 3, n.left, 0, 0);
-        }
-        return work(&mut *c, 4, index, 0, n.start) && work(&mut *c, 3, n.right, 0, 0) && work(c, 3, n.left, 0, 0);
-    }
-    if n.kind == 4 || n.kind == 8 {
-        if !work(&mut *c, 4, index, 0, n.start) { return false; }
-        let mut remaining = n.arguments.count;
-        while remaining != 0 {
-            remaining = remaining - 1; let mut argument = 0usize;
-            if n.kind == 4 { argument = moves::link(p, n.arguments.start + remaining); }
-            else { argument = moves::initializer(p, n.arguments.start + remaining).value; }
-            if !work(&mut *c, 3, argument, 0, 0) { return false; }
-        }
-        return true;
-    }
-    if n.kind == 9 {
-        let identity = vec_get_copy(&c.place_map, index);
-        if identity == 0 { return fail(c, 9, n.start); }
-        let place = vec_get_copy(&c.data.places, identity - 1);
-        if !work(&mut *c, 14, index, identity - 1, n.start) { return false; }
-        if place.kind == 3 { return work(c, 3, place.root, 0, 0); }
-        return true;
-    }
-    if n.kind == 10 { return work(&mut *c, 4, index, 0, n.start) && work(c, 3, n.left, 0, 0); }
-    if n.kind == 13 { return fail(c, 9, n.start); }
-    return work(c, 4, index, 0, n.start);
-}
-fn flow(c: &mut Context, p: &moves::Program) -> bool {
-    let mut f = 0usize;
-    while f < moves::function_count(p) {
-        if !work(&mut *c, 20, moves::function(p, f).body, 0, 0) { return false; }
-        while vec_len(&c.work) != 0 {
-            match vec_pop(&mut c.work) {
-                Some(item) => {
-                    let block = moves::block(p, item.index);
-                    if item.kind == 20 {
-                        if !work(&mut *c, 21, item.index, 0, 0) { return false; }
-                        let mut i = 0usize;
-                        while i < block.count {
-                            let s = moves::statement(p, moves::link(p, block.start + i));
-                            if s.kind == 3 { match s.item { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, } }
-                            if s.kind == 7 || s.kind == 8 {
-                                match s.then_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, }
-                                match s.else_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, }
-                            }
-                            i = i + 1;
-                        }
-                    } else {
-                        let mut normal = true; let mut i = 0usize;
-                        while i < block.count && normal { normal = statement_normal(&*c, p, moves::link(p, block.start + i)); i = i + 1; }
-                        vec_set_copy(&mut c.falls, item.index, normal);
-                    }
-                }, None => {},
-            }
-        }
-        f = f + 1;
-    }
-    return true;
-}
-fn statement_normal(c: &Context, program: &moves::Program, index: usize) -> bool {
-    let s = moves::statement(program, index);
-    if s.kind == 1 { return false; }
-    if s.kind == 3 { match s.item { Some(child) => { return vec_get_copy(&c.falls, child); }, None => {}, } }
-    if s.kind == 7 || s.kind == 8 {
-        let mut known = 0u8;
-        match s.item { Some(value) => { known = vec_get_copy(&c.truths, value); }, None => {}, }
-        if s.kind == 8 { return known != 2; }
-        let mut yes = true; let mut no = true;
-        match s.then_block { Some(child) => { yes = vec_get_copy(&c.falls, child); }, None => {}, }
-        match s.else_block { Some(child) => { no = vec_get_copy(&c.falls, child); }, None => {}, }
-        if known == 1 { return no; } if known == 2 { return yes; } return yes || no;
-    }
-    return true;
-}
-
-fn plan_block(c: &mut Context, program: &moves::Program, index: usize) -> bool {
-    let block = moves::block(program, index); let mut count = 0usize; let mut normal = true;
-    while count < block.count && normal {
-        normal = statement_normal(&*c, program, moves::link(program, block.start + count)); count = count + 1;
-    }
-    while count != 0 {
-        count = count - 1;
-        if !work(&mut *c, 2, moves::link(program, block.start + count), 0, 0) { return false; }
-    }
-    return true;
-}
-
-fn next_label(c: &mut Context) -> usize { let value = c.data.labels; c.data.labels = value + 1; return value; }
-
-fn plan_if(c: &mut Context, s: parser::Statement, value: usize) -> bool {
-    let known = vec_get_copy(&c.truths, value);
-    if known != 0 {
-        let mut selected = s.then_block; if known == 1 { selected = s.else_block; }
-        match selected { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
-        return work(&mut *c, 10, value, 0, s.byte_offset) && work(c, 3, value, 0, 0);
-    }
-    let otherwise = next_label(&mut *c); let mut yes = 0usize;
-    match s.then_block { Some(child) => { yes = child; }, None => { return fail(c, 9, s.byte_offset); }, }
-    match s.else_block {
-        Some(no) => {
-            if vec_get_copy(&c.falls, yes) {
-                let end = next_label(&mut *c);
-                if !work(&mut *c, 7, value, end, s.byte_offset) || !work(&mut *c, 1, no, 0, 0)
-                    || !work(&mut *c, 7, value, otherwise, s.byte_offset) || !work(&mut *c, 13, 0, end, s.byte_offset) { return false; }
-            } else {
-                if !work(&mut *c, 1, no, 0, 0) || !work(&mut *c, 7, value, otherwise, s.byte_offset) { return false; }
+pub class Program { priv checked: moves::Program, priv data: plan::Plan }
+pub fn lower(p: moves::Program) -> result::Result<Program, typed::Diagnostic> {
+    match input::from_moves(&p) {
+        Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 4, code: e.code, position: moves::position(&p, e.at) }); },
+        Ok(normalized) => {
+            match plan::build(&normalized) {
+                Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 4, code: e.code, position: moves::position(&p, e.at) }); },
+                Ok(data) => { return result::ok::<Program, typed::Diagnostic>(Program { checked: p, data: data }); },
             }
         },
-        None => { if !work(&mut *c, 7, value, otherwise, s.byte_offset) { return false; } },
-    }
-    return work(&mut *c, 1, yes, 0, 0) && work(&mut *c, 12, value, otherwise, s.byte_offset) && work(c, 3, value, 0, 0);
-}
-
-fn plan_while(c: &mut Context, s: parser::Statement, value: usize) -> bool {
-    let known = vec_get_copy(&c.truths, value);
-    if known == 1 { return work(&mut *c, 10, value, 0, s.byte_offset) && work(c, 3, value, 0, 0); }
-    let head = next_label(&mut *c); let mut body = 0usize; let mut end = 0usize;
-    match s.then_block { Some(child) => { body = child; }, None => { return fail(c, 9, s.byte_offset); }, }
-    if known == 0 {
-        end = next_label(&mut *c);
-        if !work(&mut *c, 7, value, end, s.byte_offset) { return false; }
-    }
-    if vec_get_copy(&c.falls, body) { if !work(&mut *c, 13, 0, head, s.byte_offset) { return false; } }
-    if !work(&mut *c, 1, body, 0, 0) { return false; }
-    if known == 0 { if !work(&mut *c, 12, value, end, s.byte_offset) { return false; } }
-    else { if !work(&mut *c, 10, value, 0, s.byte_offset) { return false; } }
-    return work(&mut *c, 3, value, 0, 0) && work(c, 7, value, head, s.byte_offset);
-}
-
-fn plan_statement(c: &mut Context, program: &moves::Program, index: usize) -> bool {
-    let s = moves::statement(program, index);
-    match s.item {
-        Some(value) => {
-            if s.kind == 3 { return work(c, 1, value, 0, 0); }
-            if s.kind == 7 { return plan_if(c, s, value); }
-            if s.kind == 8 { return plan_while(c, s, value); }
-            if s.kind == 9 {
-                match s.then_block {
-                    Some(target) => {
-                        let n = moves::node(program, target);
-                        if n.kind == 7 {
-                            let identity = vec_get_copy(&c.target_map, index);
-                            if identity == 0 { return fail(c, 9, s.byte_offset); }
-                            return work(&mut *c, 11, value, identity - 1, s.byte_offset) && work(c, 3, value, 0, 0);
-                        }
-                        let place = vec_get_copy(&c.place_map, target);
-                        if place == 0 { return fail(c, 9, s.byte_offset); }
-                        return work(&mut *c, 15, value, place - 1, s.byte_offset) && work(c, 3, value, 0, 0);
-                    }, None => { return fail(c, 9, s.byte_offset); },
-                }
-            }
-            if s.kind >= 4 && s.kind <= 6 {
-                let mut identity = vec_get_copy(&c.local_map, index);
-                if s.kind == 6 { identity = vec_get_copy(&c.target_map, index); }
-                if identity == 0 {
-                    if s.kind == 6 { return fail(c, 9, s.byte_offset); }
-                    return work(&mut *c, 10, value, 0, s.byte_offset) && work(c, 3, value, 0, 0);
-                }
-                return work(&mut *c, 11, value, identity - 1, s.byte_offset) && work(c, 3, value, 0, 0);
-            }
-            let mut after = 10u8;
-            if s.kind == 1 { after = 8; if moves::node(program, value).type_id == 0 { after = 9; } }
-            return work(&mut *c, after, value, 0, s.byte_offset) && work(c, 3, value, 0, 0);
-        }, None => { if s.kind == 1 { return work(c, 9, 0, 0, s.byte_offset); } },
-    }
-    return true;
-}
-
-fn plan(c: &mut Context, program: &moves::Program, function: usize) -> bool {
-    let f = moves::function(program, function);
-    if !work(&mut *c, 1, f.body, 0, 0) { return false; }
-    while vec_len(&c.work) != 0 {
-        match vec_pop(&mut c.work) {
-            Some(item) => {
-                if item.kind == 1 { if !plan_block(&mut *c, program, item.index) { return false; } }
-                else if item.kind == 2 { if !plan_statement(&mut *c, program, item.index) { return false; } }
-                else if item.kind == 3 { if !expression_work(&mut *c, program, item.index) { return false; } }
-                else {
-                    let mut op = 1u8;
-                    if item.kind == 5 { op = 2; } if item.kind == 6 { op = 3; }
-                    if item.kind == 7 { op = 4; } if item.kind == 8 { op = 5; }
-                    if item.kind == 9 { op = 6; } if item.kind == 10 { op = 7; }
-                    if item.kind == 11 { op = 8; } if item.kind == 12 { op = 9; } if item.kind == 13 { op = 10; }
-                    if item.kind == 14 { op = 11; } if item.kind == 15 { op = 12; }
-                    if !step(&mut *c, op, item.index, function, item.label, item.at) { return false; }
-                }
-            }, None => {},
-        }
-    }
-    if vec_get_copy(&c.falls, f.body) { return step(c, 6, 0, function, 0, f.name.start); }
-    return true;
-}
-
-fn plan_data(p: &moves::Program) -> result::Result<Data, Failure> {
-    let mut c = Context { data: Data { steps: vec_new::<typed::Step>(), places: vec_new::<Place>(), labels: 0 },
-        work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(),
-        place_map: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(), error: Failure { code: 0, at: 0 } };
-    if !prepare(&mut c, p) || !flow(&mut c, p) { return result::err::<Data, Failure>(c.error); }
-    let mut i = 0usize;
-    while i < moves::function_count(p) {
-        if !plan(&mut c, p, i) { return result::err::<Data, Failure>(c.error); } i = i + 1;
-    }
-    return result::ok::<Data, Failure>(c.data);
-}
-pub fn lower(p: moves::Program) -> result::Result<Program, typed::Diagnostic> {
-    match plan_data(&p) {
-        Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 4, code: e.code, position: moves::position(&p, e.at) }); },
-        Ok(data) => { return result::ok::<Program, typed::Diagnostic>(Program { checked: p, data: data }); },
     }
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, typed::Diagnostic> {
     match moves::analyze(source, bits) { Err(e) => { return result::err::<Program, typed::Diagnostic>(e); }, Ok(p) => { return lower(p); }, }
 }
-pub fn step_count(p: &Program) -> usize { return vec_len(&p.data.steps); }
-pub fn instruction(p: &Program, at: usize) -> typed::Step { return vec_get_copy(&p.data.steps, at); }
-pub fn label_count(p: &Program) -> usize { return p.data.labels; }
-pub fn place_count(p: &Program) -> usize { return vec_len(&p.data.places); }
-pub fn place(p: &Program, at: usize) -> Place { return vec_get_copy(&p.data.places, at); }
+pub fn step_count(p: &Program) -> usize { return plan::step_count(&p.data); }
+pub fn instruction(p: &Program, at: usize) -> typed::Step { return plan::instruction(&p.data, at); }
+pub fn label_count(p: &Program) -> usize { return plan::label_count(&p.data); }
+pub fn place_count(p: &Program) -> usize { return plan::place_count(&p.data); }
+pub fn place(p: &Program, at: usize) -> Place { return plan::place(&p.data, at); }
 pub fn node_count(p: &Program) -> usize { return moves::node_count(&p.checked); }
 pub fn local_count(p: &Program) -> usize { return moves::local_count(&p.checked); }
 pub fn function_count(p: &Program) -> usize { return moves::function_count(&p.checked); }
@@ -321,12 +47,13 @@ pub fn parameter(p: &Program, at: usize) -> bind::Parameter { return moves::para
 pub fn dependency(p: &Program, at: usize) -> usize { return moves::dependency(&p.checked, at); }
 pub fn constructor(p: &Program, at: usize) -> bind::Constructor { return moves::constructor(&p.checked, at); }
 pub fn initializer(p: &Program, at: usize) -> bind::Initializer { return moves::initializer(&p.checked, at); }
-pub fn path_step(p: &Program, at: usize) -> usize { return moves::path_step(&p.checked, at); }
+pub fn path_step(p: &Program, at: usize) -> usize { return plan::path_step(&p.data, at); }
 pub fn type_info(p: &Program, at: usize) -> types::Type { return moves::type_info(&p.checked, at); }
 pub fn field(p: &Program, at: usize) -> types::Field { return moves::field(&p.checked, at); }
 pub fn source_byte(p: &Program, at: usize) -> u8 { return moves::source_byte(&p.checked, at); }
+pub fn byte_literal(p: &Program, at: usize) -> u8 { return moves::byte_literal(&p.checked, at); }
 pub fn origin(p: &Program, at: usize) -> usize { return moves::origin(&p.checked, at); }
 pub fn position(p: &Program, at: usize) -> text::Position { return moves::position(&p.checked, at); }
 pub fn argument(p: &Program, at: usize) -> usize { return moves::link(&p.checked, at); }
 pub fn field_count(p: &Program) -> usize { return moves::field_count(&p.checked); }
-pub fn path_count(p: &Program) -> usize { return moves::path_count(&p.checked); }
+pub fn path_count(p: &Program) -> usize { return plan::path_count(&p.data); }
