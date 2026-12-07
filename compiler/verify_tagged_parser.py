@@ -153,7 +153,7 @@ def accept(recorder,compiler,cc,result):
             outputs.append(target.read_bytes())
         aggregate.require(outputs[0]==outputs[1],'VM/native legacy AST differs')
         result['legacy_probes'].append(dict(id=case['id'],status='passed',source_sha256=digest(source),output_sha256=digest(folder/'native.json')))
-    guard_folder=root/'guard';guard_folder.mkdir();(guard_folder/'main.cappu').write_text(union.guard_driver(),encoding='utf8')
+    guard_folder=root/'guard-source';guard_folder.mkdir();(guard_folder/'main.cappu').write_text(union.guard_driver(),encoding='utf8')
     manifest=guard_folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
     guard=build('guard',manifest)
     for case in fixtures()[:19]:
