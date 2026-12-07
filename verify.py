@@ -512,6 +512,8 @@ GATES = (
         name="f0-aggregate-c11", run=_run_aggregate_c11,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Move-checked aggregate C11 generation and actual optimized standalone user execution",
+    ),
+    Gate(
         name="f0-module-graph",
         run=_run_module_graph,
         dependencies=("release",),
