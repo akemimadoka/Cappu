@@ -45,8 +45,11 @@
 | [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、拥有签名、逐路径移动及原身份 / 能力流检查；清理 IR 与用户程序执行待接通 |
 | [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤及有序 Boundary 事件；清理执行待接通 |
 | [A4c 变体静态前端与验收](compiler/f0-variants.md) | union 布局 / 完整类型、局部带票 Checked、新建条件输出、标签声明 AST 与签名映射；匹配语义待接通 |
+| [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
+| [C 互操作与 LLVM C API](compiler/c-interop-llvm.md) | 已确认的后续顺序、接口闭包、资源包装、实际目标程序验收与分工 |
 | [模块依赖图（A5.1）](compiler/module-graph.md) | F0 纯 Cappu 清单解析、稳定规范身份与 Stage 0 差分验收（C1000–C1049） |
+| [接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | F0 纯 Cappu SHA-256、J1 v1 `.cappui` / `.cappui.check` 读写与独立核对（C1050–C1099） |
 | [J1 / J2 模块接口与构建契约](compiler/interfaces.md) | `.cappui` 接口产物职责、身份稳定性、叶路径边界与 J2 调度契约（草案） |
 
 ## 形式化（[formal/](../formal/)）

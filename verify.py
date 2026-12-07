@@ -114,6 +114,9 @@ class Recorder:
         return {key: options[key] for key in ("expected", "kind", "cwd", "env") if key in options}
 
     def _allocate(self, command, expected, cwd, separate_stderr):
+        allowed = (expected,) if type(expected) is int else expected
+        if not isinstance(allowed, tuple) or not allowed or any(type(code) is not int for code in allowed):
+            raise ValueError("expected must be an exit code or a nonempty tuple of exit codes")
         command = [str(arg) for arg in command]
         with self._lock:
             log = self.directory / f"command-{len(self.commands):03d}.log"
@@ -149,7 +152,8 @@ class Recorder:
             stderr_log.write_bytes(result.stderr)
         record["exit"] = result.returncode
         output = result.stdout.decode("utf-8", errors="replace")
-        if result.returncode != expected:
+        allowed = (expected,) if type(expected) is int else expected
+        if result.returncode not in allowed:
             combined = output + (result.stderr.decode("utf-8", errors="replace") if stderr_log is not None else "")
             markers = re.findall(r"verification\[([a-z_]+)\]", combined)
             category = markers[-1] if markers else kind
@@ -418,6 +422,12 @@ def _run_resource_checks(ctx):
     result.update(status="passed", source_frontend_verified=True)
 
 
+def _run_interface(ctx):
+    module = importlib.import_module("compiler.verify_interface")
+    ctx.report["f0_interface_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_interface"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -563,6 +573,21 @@ GATES = (
         name="f0-resource-checks", run=_run_resource_checks,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="All implemented resource frontend suites with actual VM/native queries and private-owner controls",
+    ),
+    Gate(
+        name="f0-interface",
+        run=_run_interface,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.2 J1 v1 interface artifact reader, emitter, and provenance verification",
+    ),
+    _f0_gate(
+        "f0-diff",
+        "tools.f0_diff",
+        "f0_diff",
+        lanes=("a", "c"),
+        description="Stage 0 vs native F0 B02 differential verdict check",
     ),
     _command_gate(
         "coq-projection",
