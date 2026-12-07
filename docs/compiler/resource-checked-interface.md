@@ -93,6 +93,12 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 
 [evaluation_input](../../compiler/src/evaluation_input.cappu)仅由 `from_moves(&moves::Program)` 或 `from_checked(&Checked)` 创建私有字段的不可变输入，保留节点、函数、局部、字段、链接及 Boundary 的原身份。它复制计划所需的记录，不重新解析 Source，不把普通 Copy 记录当成检查见证。`resource_plan::lower` 消费 Checked，在模块内从这个 owner 构造计划并私有持有两者；没有外部传入 `(Checked, Plan)` 的拼接入口。`pub read checked` 仅允许共享借用，消费者不能移动、替换或独占借用该字段。
 
+`from_checked` 还复制匹配输入：`match_info` 的 expression / operand / storage / tag 及 B10 / B13 保留原 ID；arms 范围指向本输入单独的 `match_link` 表，元素仍为原 Arm ID；cases 范围保留原 MatchCase ID。`match_arm` 保留所属匹配、真实 scope、所选 member / binding、B11 / B12 和原 pattern / arrow 字节位置；`match_case` 保留 case ID、首个覆盖臂、真实字段、标签值的绝对值 / 符号及路径见证的汇总可达性。`reachable` / `normal` 分别来自 B10 / B13 的可达状态，不把一个存在的 join 锚点当作正常后继证明。边界表的物理顺序不是执行顺序，循环体匹配尤其不能靠表序安排动作。
+
+`source_place_count/source_place` 按原 Place ID 发布 kind / root / parent / 完整类型。其 `SourcePlace.path` 是从根开始的**完整真实字段路径**，只索引独立 `source_path_count/source_path`，不索引投影、Slot 或 union 的路径 arena，也不再次连接 parent 路径。parent 仅保留原位置身份。原 Value / Local 的 Place ID 及 match 判别 / 标签 / 绑定 / 所选成员均可引用此表；类型仍按原 Checked 查询，不变成字节偏移。旧 `from_moves` 没有这组 Checked 位置及匹配数据，相关计数为零，原投影 / Core Step 流保持。
+
+这些记录为 B 的后续共用匹配 Actions 提供输入，不能单独升级为 Checked 或资源 Program。当前 `resource_plan::lower` 对含匹配的 Checked 仍以 phase10/code10 关闭；直接调用旧共用计划器也不能产生匹配计划。[C3300–C3319](../../compiler/fixtures/variants/match-evaluation-input.json)与[独立消费者](../../compiler/verify_match_evaluation_input.py)核对同 owner 的所有位置完整路径、类型 / ID、匹配 / 臂 / case / 边界接线，并分别验证 VM 与空 PATH 实际本机观察；另有负标签与反序臂、共用通配臂、70 个函数 / 匹配、旧 from_moves、无 match、私有字段 / 错误阶段及错误资源 owner 控制。不将输入归一化或拒绝边界当作 Action / 用户执行完成。
+
 | 查询 / 记录 | 约定 |
 |---|---|
 | `target_bits` | 从同 owner 的 BodyTypes 逐层转发；Checked 和资源计划均可查询 |
