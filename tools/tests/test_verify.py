@@ -222,7 +222,7 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("c",))],
-            ["verifier-core", "docs-check", "verifier-tests", "release", "f0-module-graph", "coq-projection", "coq-aggregate", "coq-core"],
+            ["verifier-core", "docs-check", "verifier-tests", "release", "f0-module-graph", "f0-interface", "coq-projection", "coq-aggregate", "coq-core"],
         )
         with self.assertRaises(ValueError):
             verify.resolve_gates(lanes=("z",))

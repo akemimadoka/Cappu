@@ -418,6 +418,12 @@ def _run_resource_checks(ctx):
     result.update(status="passed", source_frontend_verified=True)
 
 
+def _run_interface(ctx):
+    module = importlib.import_module("compiler.verify_interface")
+    ctx.report["f0_interface_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_interface"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -563,6 +569,14 @@ GATES = (
         name="f0-resource-checks", run=_run_resource_checks,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="All implemented resource frontend suites with actual VM/native queries and private-owner controls",
+    ),
+    Gate(
+        name="f0-interface",
+        run=_run_interface,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.2 J1 v1 interface artifact reader, emitter, and provenance verification",
     ),
     _command_gate(
         "coq-projection",

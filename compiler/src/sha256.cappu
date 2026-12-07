@@ -1,0 +1,277 @@
+// Pure Cappu FIPS 180-4 SHA-256 using checked u32 arithmetic (no bitwise operators required).
+
+fn push_u8(v: &mut Vec<u8>, b: u8) -> bool {
+    match vec_try_push(v, b) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn push_u32(v: &mut Vec<u32>, x: u32) -> bool {
+    match vec_try_push(v, x) {
+        Some(_) => { return false; },
+        None => { return true; },
+    }
+}
+
+fn add32(a: u32, b: u32) -> u32 {
+    let rem = 4294967295u32 - a;
+    if b > rem {
+        return b - rem - 1u32;
+    }
+    return a + b;
+}
+
+fn rotr32(x: u32, p: u32, q: u32) -> u32 {
+    return (x / p) + (x % p) * q;
+}
+
+fn build_xor4(out: &mut Vec<u8>) -> bool {
+    let mut a = 0usize;
+    while a < 16 {
+        let mut b = 0usize;
+        while b < 16 {
+            let mut r = 0usize;
+            let mut bit = 1usize;
+            let mut x = a;
+            let mut y = b;
+            let mut k = 0usize;
+            while k < 4 {
+                if (x % 2) != (y % 2) {
+                    r = r + bit;
+                }
+                x = x / 2;
+                y = y / 2;
+                bit = bit * 2;
+                k = k + 1;
+            }
+            if !push_u8(out, r as u8) { return false; }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    return true;
+}
+
+fn build_and4(out: &mut Vec<u8>) -> bool {
+    let mut a = 0usize;
+    while a < 16 {
+        let mut b = 0usize;
+        while b < 16 {
+            let mut r = 0usize;
+            let mut bit = 1usize;
+            let mut x = a;
+            let mut y = b;
+            let mut k = 0usize;
+            while k < 4 {
+                if (x % 2) == 1 && (y % 2) == 1 {
+                    r = r + bit;
+                }
+                x = x / 2;
+                y = y / 2;
+                bit = bit * 2;
+                k = k + 1;
+            }
+            if !push_u8(out, r as u8) { return false; }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    return true;
+}
+
+fn op32(tbl: &Vec<u8>, a: u32, b: u32) -> u32 {
+    let mut x = a;
+    let mut y = b;
+    let mut res = 0u32;
+    let mut mult = 1u32;
+    let mut i = 0usize;
+    while i < 8 {
+        let na = (x % 16u32) as usize;
+        let nb = (y % 16u32) as usize;
+        let d = vec_get_copy(tbl, na * 16 + nb) as u32;
+        res = res + d * mult;
+        x = x / 16u32;
+        y = y / 16u32;
+        if i < 7 {
+            mult = mult * 16u32;
+        }
+        i = i + 1;
+    }
+    return res;
+}
+
+fn xor3(xor4: &Vec<u8>, a: u32, b: u32, c: u32) -> u32 {
+    return op32(xor4, op32(xor4, a, b), c);
+}
+
+fn ch32(and4: &Vec<u8>, e: u32, f: u32, g: u32) -> u32 {
+    return op32(and4, e, f) + op32(and4, 4294967295u32 - e, g);
+}
+
+fn maj32(xor4: &Vec<u8>, and4: &Vec<u8>, a: u32, b: u32, c: u32) -> u32 {
+    return op32(and4, a, b) + op32(and4, op32(xor4, a, b), c);
+}
+
+fn init_k(k: &mut Vec<u32>) -> bool {
+    if !push_u32(k, 1116352408u32) || !push_u32(k, 1899447441u32) || !push_u32(k, 3049323471u32) || !push_u32(k, 3921009573u32) { return false; }
+    if !push_u32(k, 961987163u32) || !push_u32(k, 1508970993u32) || !push_u32(k, 2453635748u32) || !push_u32(k, 2870763221u32) { return false; }
+    if !push_u32(k, 3624381080u32) || !push_u32(k, 310598401u32) || !push_u32(k, 607225278u32) || !push_u32(k, 1426881987u32) { return false; }
+    if !push_u32(k, 1925078388u32) || !push_u32(k, 2162078206u32) || !push_u32(k, 2614888103u32) || !push_u32(k, 3248222580u32) { return false; }
+    if !push_u32(k, 3835390401u32) || !push_u32(k, 4022224774u32) || !push_u32(k, 264347078u32) || !push_u32(k, 604807628u32) { return false; }
+    if !push_u32(k, 770255983u32) || !push_u32(k, 1249150122u32) || !push_u32(k, 1555081692u32) || !push_u32(k, 1996064986u32) { return false; }
+    if !push_u32(k, 2554220882u32) || !push_u32(k, 2821834349u32) || !push_u32(k, 2952996808u32) || !push_u32(k, 3210313671u32) { return false; }
+    if !push_u32(k, 3336571891u32) || !push_u32(k, 3584528711u32) || !push_u32(k, 113926993u32) || !push_u32(k, 338241895u32) { return false; }
+    if !push_u32(k, 666307205u32) || !push_u32(k, 773529912u32) || !push_u32(k, 1294757372u32) || !push_u32(k, 1396182291u32) { return false; }
+    if !push_u32(k, 1695183700u32) || !push_u32(k, 1986661051u32) || !push_u32(k, 2177026350u32) || !push_u32(k, 2456956037u32) { return false; }
+    if !push_u32(k, 2730485921u32) || !push_u32(k, 2820302411u32) || !push_u32(k, 3259730800u32) || !push_u32(k, 3345764771u32) { return false; }
+    if !push_u32(k, 3516065817u32) || !push_u32(k, 3600352804u32) || !push_u32(k, 4094571909u32) || !push_u32(k, 275423344u32) { return false; }
+    if !push_u32(k, 430227734u32) || !push_u32(k, 506948616u32) || !push_u32(k, 659060556u32) || !push_u32(k, 883997877u32) { return false; }
+    if !push_u32(k, 958139571u32) || !push_u32(k, 1322822218u32) || !push_u32(k, 1537002063u32) || !push_u32(k, 1747873779u32) { return false; }
+    if !push_u32(k, 1955562222u32) || !push_u32(k, 2024104815u32) || !push_u32(k, 2227730452u32) || !push_u32(k, 2361852424u32) { return false; }
+    if !push_u32(k, 2428436474u32) || !push_u32(k, 2756734187u32) || !push_u32(k, 3204031479u32) || !push_u32(k, 3329325298u32) { return false; }
+    return true;
+}
+
+fn hex_nibble(n: u32) -> u8 {
+    if n < 10u32 {
+        return (48u32 + n) as u8;
+    }
+    return (87u32 + n) as u8;
+}
+
+fn append_hex_u32(out: &mut Vec<u8>, v: u32) -> bool {
+    let b0 = v / 16777216u32;
+    let b1 = (v / 65536u32) % 256u32;
+    let b2 = (v / 256u32) % 256u32;
+    let b3 = v % 256u32;
+    return push_u8(out, hex_nibble(b0 / 16u32)) && push_u8(out, hex_nibble(b0 % 16u32))
+        && push_u8(out, hex_nibble(b1 / 16u32)) && push_u8(out, hex_nibble(b1 % 16u32))
+        && push_u8(out, hex_nibble(b2 / 16u32)) && push_u8(out, hex_nibble(b2 % 16u32))
+        && push_u8(out, hex_nibble(b3 / 16u32)) && push_u8(out, hex_nibble(b3 % 16u32));
+}
+
+fn read_be32(buf: &Vec<u8>, off: usize) -> u32 {
+    let b0 = vec_get_copy(buf, off) as u32;
+    let b1 = vec_get_copy(buf, off + 1) as u32;
+    let b2 = vec_get_copy(buf, off + 2) as u32;
+    let b3 = vec_get_copy(buf, off + 3) as u32;
+    return b0 * 16777216u32 + b1 * 65536u32 + b2 * 256u32 + b3;
+}
+
+fn push_be32(buf: &mut Vec<u8>, v: u32) -> bool {
+    return push_u8(buf, (v / 16777216u32) as u8)
+        && push_u8(buf, ((v / 65536u32) % 256u32) as u8)
+        && push_u8(buf, ((v / 256u32) % 256u32) as u8)
+        && push_u8(buf, (v % 256u32) as u8);
+}
+
+// Compute lowercase 64-byte ASCII hex SHA-256 of data[start..end] and append to out_hex.
+pub fn sha256_hex(data: &Vec<u8>, start: usize, end: usize, out_hex: &mut Vec<u8>) -> bool {
+    let mut xor4 = vec_new::<u8>();
+    let mut and4 = vec_new::<u8>();
+    let mut k_tbl = vec_new::<u32>();
+    if !build_xor4(&mut xor4) || !build_and4(&mut and4) || !init_k(&mut k_tbl) {
+        return false;
+    }
+
+    let msg_len = end - start;
+    let mut padded = vec_new::<u8>();
+    let mut i = start;
+    while i < end {
+        if !push_u8(&mut padded, vec_get_copy(data, i)) { return false; }
+        i = i + 1;
+    }
+    if !push_u8(&mut padded, 128u8) { return false; }
+    while (vec_len(&padded) % 64) != 56 {
+        if !push_u8(&mut padded, 0u8) { return false; }
+    }
+    let bit_hi = (msg_len / 536870912) as u32;
+    let bit_lo = ((msg_len % 536870912) as u32) * 8u32;
+    if !push_be32(&mut padded, bit_hi) || !push_be32(&mut padded, bit_lo) {
+        return false;
+    }
+
+    let mut h0 = 1779033703u32;
+    let mut h1 = 3144134277u32;
+    let mut h2 = 1013904242u32;
+    let mut h3 = 2773480762u32;
+    let mut h4 = 1359893119u32;
+    let mut h5 = 2600822924u32;
+    let mut h6 = 528734635u32;
+    let mut h7 = 1541459225u32;
+
+    let mut w = vec_new::<u32>();
+    let mut wi = 0usize;
+    while wi < 64 {
+        if !push_u32(&mut w, 0u32) { return false; }
+        wi = wi + 1;
+    }
+
+    let total = vec_len(&padded);
+    let mut off = 0usize;
+    while off < total {
+        let mut t = 0usize;
+        while t < 16 {
+            vec_set_copy(&mut w, t, read_be32(&padded, off + t * 4));
+            t = t + 1;
+        }
+        while t < 64 {
+            let wm15 = vec_get_copy(&w, t - 15);
+            let s0 = xor3(&xor4, rotr32(wm15, 128u32, 33554432u32), rotr32(wm15, 262144u32, 16384u32), wm15 / 8u32);
+            let wm2 = vec_get_copy(&w, t - 2);
+            let s1 = xor3(&xor4, rotr32(wm2, 131072u32, 32768u32), rotr32(wm2, 524288u32, 8192u32), wm2 / 1024u32);
+            let wm16 = vec_get_copy(&w, t - 16);
+            let wm7 = vec_get_copy(&w, t - 7);
+            let val = add32(add32(add32(wm16, s0), wm7), s1);
+            vec_set_copy(&mut w, t, val);
+            t = t + 1;
+        }
+
+        let mut a = h0;
+        let mut b = h1;
+        let mut c = h2;
+        let mut d = h3;
+        let mut e = h4;
+        let mut f = h5;
+        let mut g = h6;
+        let mut h = h7;
+
+        t = 0;
+        while t < 64 {
+            let big_s1 = xor3(&xor4, rotr32(e, 64u32, 67108864u32), rotr32(e, 2048u32, 2097152u32), rotr32(e, 33554432u32, 128u32));
+            let ch = ch32(&and4, e, f, g);
+            let kt = vec_get_copy(&k_tbl, t);
+            let wt = vec_get_copy(&w, t);
+            let t1 = add32(add32(add32(add32(h, big_s1), ch), kt), wt);
+            let big_s0 = xor3(&xor4, rotr32(a, 4u32, 1073741824u32), rotr32(a, 8192u32, 524288u32), rotr32(a, 4194304u32, 1024u32));
+            let maj = maj32(&xor4, &and4, a, b, c);
+            let t2 = add32(big_s0, maj);
+
+            h = g;
+            g = f;
+            f = e;
+            e = add32(d, t1);
+            d = c;
+            c = b;
+            b = a;
+            a = add32(t1, t2);
+            t = t + 1;
+        }
+
+        h0 = add32(h0, a);
+        h1 = add32(h1, b);
+        h2 = add32(h2, c);
+        h3 = add32(h3, d);
+        h4 = add32(h4, e);
+        h5 = add32(h5, f);
+        h6 = add32(h6, g);
+        h7 = add32(h7, h);
+        off = off + 64;
+    }
+
+    return append_hex_u32(out_hex, h0) && append_hex_u32(out_hex, h1)
+        && append_hex_u32(out_hex, h2) && append_hex_u32(out_hex, h3)
+        && append_hex_u32(out_hex, h4) && append_hex_u32(out_hex, h5)
+        && append_hex_u32(out_hex, h6) && append_hex_u32(out_hex, h7);
+}
