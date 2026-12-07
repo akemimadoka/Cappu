@@ -10,6 +10,11 @@ pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, ty
 // boundary=3 (original Checked Boundary ID). Reserve executes before return
 // cleanup. Core return then consumes the reserved result. Evaluated registers
 // survive boundary cleanup; owned storage flags and registers are distinct.
+// Match (resource plans only): operand, B10, Core op 13 per reachable case
+// (node = evaluation_input case ID, label = arm label; jump when the stored
+// tag selects that case), Core op 14 (node = match Node; no case matched is
+// an invariant trap), then per reachable arm: label, B11, B12, body, jump to
+// the end label when the body falls through; finally the end label and B13.
 pub struct Action { kind: u8, index: usize, function: usize, byte_offset: usize }
 pub class Plan {
     priv steps: Vec<typed::Step>, priv places: Vec<Place>, priv labels: usize,
@@ -44,7 +49,11 @@ fn site_key(p: &input::Input, kind: u8, index: usize) -> usize {
 fn site(c: &mut Context, p: &input::Input, index: usize, kind: u8, function: usize) -> bool {
     let id = vec_get_copy(&c.sites, site_key(p, kind, index));
     if id == 0 { return true; }
-    let boundary = id - 1; let anchor = input::anchor(p, boundary);
+    return placed(c, p, id - 1, function);
+}
+// Match boundaries (10-13) have no statement site; their records name them.
+fn placed(c: &mut Context, p: &input::Input, boundary: usize, function: usize) -> bool {
+    let anchor = input::anchor(p, boundary);
     if anchor.function != function { return fail(c, 9, anchor.at); }
     match vec_get_copy(&c.data.boundary_actions, boundary) {
         Some(_) => { return fail(c, 9, anchor.at); }, None => {},
@@ -62,10 +71,12 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
     i = 0;
     while i < input::boundary_count(p) {
         let anchor = input::anchor(p, i); let mut index = anchor.scope;
-        if anchor.kind != 2 { match anchor.statement { Some(s) => { index = s; }, None => { return fail(c, 9, anchor.at); }, } }
-        let key = site_key(p, anchor.kind, index);
-        if vec_get_copy(&c.sites, key) != 0 { return fail(c, 9, anchor.at); }
-        vec_set_copy(&mut c.sites, key, i + 1);
+        if anchor.kind < 10 || anchor.kind > 13 {
+            if anchor.kind != 2 { match anchor.statement { Some(s) => { index = s; }, None => { return fail(c, 9, anchor.at); }, } }
+            let key = site_key(p, anchor.kind, index);
+            if vec_get_copy(&c.sites, key) != 0 { return fail(c, 9, anchor.at); }
+            vec_set_copy(&mut c.sites, key, i + 1);
+        }
         if !push(&mut c.data.boundary_actions, None) { return fail(c, 7, anchor.at); } i = i + 1;
     }
     i = 0;
@@ -153,6 +164,7 @@ fn expression_work(c: &mut Context, p: &input::Input, index: usize) -> bool {
     }
     if n.kind == 10 { return work(&mut *c, 4, index, 0, n.start) && work(c, 3, n.left, 0, 0); }
     if n.kind == 13 { return fail(c, 9, n.start); }
+    if n.kind == 14 { return plan_match(c, p, index); }
     return work(c, 4, index, 0, n.start);
 }
 fn flow(c: &mut Context, p: &input::Input) -> bool {
@@ -174,6 +186,15 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
                                 match s.then_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, }
                                 match s.else_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, }
                             }
+                            match statement_match(p, s) {
+                                Some(m) => {
+                                    let mut a = 0usize;
+                                    while a < m.arms.count {
+                                        let arm = input::match_arm(p, input::match_link(p, m.arms.start + a));
+                                        if !work(&mut *c, 20, arm.scope, 0, 0) { return false; } a = a + 1;
+                                    }
+                                }, None => {},
+                            }
                             i = i + 1;
                         }
                     } else {
@@ -188,9 +209,30 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
     }
     return true;
 }
+// A standalone match is an expression statement whose value is a match node.
+fn statement_match(p: &input::Input, s: parser::Statement) -> Option<input::MatchInput> {
+    if s.kind != 2 { return None; }
+    match s.item {
+        Some(value) => {
+            let n = input::node(p, value);
+            if n.kind == 14 && n.index < input::match_count(p) { return Some(input::match_info(p, n.index)); }
+        }, None => {},
+    }
+    return None;
+}
+// Normal iff some arm reachable on entry falls through its body.
+fn arms_fall(c: &Context, p: &input::Input, m: input::MatchInput) -> bool {
+    let mut a = 0usize;
+    while a < m.arms.count {
+        let arm = input::match_arm(p, input::match_link(p, m.arms.start + a));
+        if arm.entry_reachable && vec_get_copy(&c.falls, arm.scope) { return true; } a = a + 1;
+    }
+    return false;
+}
 fn statement_normal(c: &Context, program: &input::Input, index: usize) -> bool {
     let s = input::statement(program, index);
     if s.kind == 1 { return false; }
+    match statement_match(program, s) { Some(m) => { return arms_fall(c, program, m); }, None => {}, }
     if s.kind == 3 { match s.item { Some(child) => { return vec_get_copy(&c.falls, child); }, None => {}, } }
     if s.kind == 7 || s.kind == 8 {
         let mut known = 0u8;
@@ -204,6 +246,50 @@ fn statement_normal(c: &Context, program: &input::Input, index: usize) -> bool {
     return true;
 }
 
+fn arm_position(p: &input::Input, m: input::MatchInput, arm: usize) -> usize {
+    let mut k = 0usize;
+    while k < m.arms.count { if input::match_link(p, m.arms.start + k) == arm { return k; } k = k + 1; }
+    return k;
+}
+fn plan_match(c: &mut Context, p: &input::Input, index: usize) -> bool {
+    let n = input::node(p, index);
+    if n.index >= input::match_count(p) { return fail(c, 9, n.start); }
+    let m = input::match_info(p, n.index);
+    if m.expression != index { return fail(c, 9, n.start); }
+    let base = c.data.labels; c.data.labels = base + m.arms.count + 1; let end = base + m.arms.count;
+    let normal = arms_fall(&*c, p, m);
+    if normal != m.normal { return fail(c, 9, m.at); }
+    // Work is a stack: push in reverse execution order.
+    if normal {
+        match m.join { Some(b) => { if !work(&mut *c, 22, b, 0, m.at) { return false; } }, None => { return fail(c, 9, m.at); }, }
+        if !work(&mut *c, 7, index, end, m.at) { return false; }
+    }
+    let mut k = m.arms.count;
+    while k != 0 {
+        k = k - 1; let a = input::match_arm(p, input::match_link(p, m.arms.start + k));
+        if a.owner != n.index { return fail(c, 9, a.pattern); }
+        if a.entry_reachable {
+            if vec_get_copy(&c.falls, a.scope) && !work(&mut *c, 13, 0, end, a.arrow) { return false; }
+            if !work(&mut *c, 1, a.scope, 0, 0) { return false; }
+            match a.residual { Some(b) => { if !work(&mut *c, 22, b, 0, a.arrow) { return false; } }, None => { return fail(c, 9, a.arrow); }, }
+            match a.entry { Some(b) => { if !work(&mut *c, 22, b, 0, a.pattern) { return false; } }, None => { return fail(c, 9, a.pattern); }, }
+            if !work(&mut *c, 7, index, base + k, a.pattern) { return false; }
+        }
+    }
+    if !work(&mut *c, 19, index, 0, m.at) { return false; }
+    k = m.cases.count;
+    while k != 0 {
+        k = k - 1; let id = m.cases.start + k; let x = input::match_case(p, id);
+        if x.owner != n.index { return fail(c, 9, m.at); }
+        if x.reachable {
+            let position = arm_position(p, m, x.arm);
+            if position == m.arms.count || !input::match_arm(p, x.arm).entry_reachable { return fail(c, 9, m.at); }
+            if !work(&mut *c, 18, id, base + position, m.at) { return false; }
+        }
+    }
+    match m.transfer { Some(b) => { if !work(&mut *c, 22, b, 0, m.at) { return false; } }, None => { return fail(c, 9, m.at); }, }
+    return work(c, 3, m.operand, 0, 0);
+}
 fn plan_block(c: &mut Context, program: &input::Input, index: usize) -> bool {
     let block = input::block(program, index); let mut count = 0usize; let mut normal = true;
     while count < block.count && normal {
@@ -329,6 +415,7 @@ fn plan(c: &mut Context, program: &input::Input, function: usize) -> bool {
                 else if item.kind == 3 { if !expression_work(&mut *c, program, item.index) { return false; } }
                 else if item.kind == 16 { if !site(&mut *c, program, item.index, item.label as u8, function) { return false; } }
                 else if item.kind == 17 { if !append_action(&mut *c, 2, item.index, function, item.at) { return false; } }
+                else if item.kind == 22 { if !placed(&mut *c, program, item.index, function) { return false; } }
                 else {
                     let mut op = 1u8;
                     if item.kind == 5 { op = 2; } if item.kind == 6 { op = 3; }
@@ -336,6 +423,7 @@ fn plan(c: &mut Context, program: &input::Input, function: usize) -> bool {
                     if item.kind == 9 { op = 6; } if item.kind == 10 { op = 7; }
                     if item.kind == 11 { op = 8; } if item.kind == 12 { op = 9; } if item.kind == 13 { op = 10; }
                     if item.kind == 14 { op = 11; } if item.kind == 15 { op = 12; }
+                    if item.kind == 18 { op = 13; } if item.kind == 19 { op = 14; }
                     if !step(&mut *c, op, item.index, function, item.label, item.at) { return false; }
                 }
             }, None => {},

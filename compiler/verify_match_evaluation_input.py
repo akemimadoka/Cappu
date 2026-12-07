@@ -79,13 +79,10 @@ fn serialize(p:r::Checked)->r::Diagnostic{
                 while j<t.capabilities.count{comma(&mut w,j);number(&mut w,r::capability(&p,t.capabilities.start+j));j=j+1;}}}
             put(&mut w,93);put(&mut w,44);boolean(&mut w,a.entry_reachable);put(&mut w,44);boolean(&mut w,a.residual_reachable);put(&mut w,93);i=i+1;}
         put(&mut w,93);put(&mut w,93);if w.failed{return failure(252);}
-        let matched=e::match_count(&q)!=0;let mut at=0usize;if matched{at=e::match_info(&q,0).at;}
-        // The legacy planner walks the physical anchor table, which is not
-        // Source/control-flow order (notably for a match in a while body).
-        let mut blocked=false;let mut blocked_at=0usize;i=0;
-        while i<e::boundary_count(&q){let b=e::anchor(&q,i);if !blocked&&b.kind>=10{blocked=true;blocked_at=b.at;}i=i+1;}
-        match common::build(&q){Ok(_)=>{if matched{return failure(250);}},Err(err)=>{if !matched||!blocked||err.code!=9||err.at!=blocked_at{return failure(250);}}}
-        match plan::lower(p){Ok(_)=>{if matched{return failure(250);}},Err(err)=>{if !matched||err.phase!=10||err.code!=10||err.position.byte_offset!=at{return failure(250);}}}
+        // The shared planner places match boundaries (10-13) from these
+        // records; both the bare input and the Checked owner must plan.
+        match common::build(&q){Ok(_)=>{},Err(_)=>{return failure(250);}}
+        match plan::lower(p){Ok(_)=>{},Err(_)=>{return failure(250);}}
         let status=io_write_output(&w.bytes);if status!=0{return failure(status);}
         return r::Diagnostic{phase:0,code:0,position:text::Position{byte_offset:0,line:1,column:1}};
     }}
