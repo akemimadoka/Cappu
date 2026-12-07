@@ -117,7 +117,8 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='variant-flo
             source_sha256=digest(source), output_sha256=digest(folder / 'native.json')))
     from compiler import verify_union_cleanup_witness
     result['union_cleanup_witness'] = {}
-    verify_union_cleanup_witness.accept(recorder, compiler, cc, result['union_cleanup_witness'])
+    verify_union_cleanup_witness.accept(recorder, compiler, cc, result['union_cleanup_witness'],
+                                       directory=Path(directory) / 'union-cleanup-witness')
     result.update(status='passed', checked_union_flow_verified=True)
 
 
