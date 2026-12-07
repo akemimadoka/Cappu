@@ -19,11 +19,11 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, posit
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/parser.json'
 
 
-def read_tree(raw, source):
+def read_tree(raw, source, *, expression_roots=None):
     require = aggregate.require
     version, old, declarations, fields, initializers, concepts, externals, uses, caps = aggregate.row(raw, 9)
     require(type(version) is int and version == 3, 'wrong resource AST version')
-    base = aggregate.read_tree([2, old, declarations, fields, initializers], source)
+    base = aggregate.read_tree([2, old, declarations, fields, initializers], source, expression_roots=expression_roots)
 
     def token(t, kind=1):
         k, start, end = aggregate.row(t, 3)
@@ -184,6 +184,11 @@ def accept(recorder, compiler, cc, result):
                 verify_c11.check_driver(case['id'], actual, 3, 74, position(source.read_bytes(), at))
                 aggregate.require(not target.exists(), 'resource syntax produced unchecked C')
             result['semantic_guards'].append(name + '-' + case['id'])
+    # Finite declaration syntax has its own roots and cannot disappear into a
+    # declaration owner whose tag relation has not yet been checked.
+    from compiler import verify_tagged_parser
+    result['tagged_parser'] = {}
+    verify_tagged_parser.accept(recorder, compiler, cc, result['tagged_parser'])
     result['status'] = 'passed'
 
 

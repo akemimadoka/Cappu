@@ -1,0 +1,1414 @@
+{
+  "schema": 1,
+  "component": "variant-resource-model",
+  "range": "C1750-C1799",
+  "reference_sha256": "b86a8f32bf088d35614a2480c58b5057d8ccbc82e387b023e53c121d43d27715",
+  "cases": [
+    {
+      "id": "C1750",
+      "name": "primitive-sentinel-kind-does-not-trigger-union-boundary",
+      "reference": "C724",
+      "source": "fn main(a:i32,b:u8)->i32{return a;}",
+      "changes": [],
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1751",
+      "name": "union-aliases-keep-identical-complete-capabilities",
+      "reference": "C729",
+      "source": "linear concept Live{}class Ticket{}union  P{t:Ticket +Live}union  Q{t:Ticket +Live}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            9,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 42,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1752",
+      "name": "union-shape-includes-exact-member-capability-set",
+      "reference": "C730",
+      "source": "linear concept A{}linear concept B{}class Ticket{}union  P{t:Ticket +A}union  Q{t:Ticket +B}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            9,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "types",
+            11,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 57,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1753",
+      "name": "union-member-order-remains-part-of-shape",
+      "reference": "C731",
+      "source": "union  P{x:i32,y:u8}union  Q{y:u8,x:i32}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            7,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1754",
+      "name": "forward-union-declarations-keep-complete-identity",
+      "reference": "C734",
+      "source": "union  Outer{inner:Inner}union  Inner{x:i32}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            7,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1755",
+      "name": "affine-class-member-prevents-union-copy",
+      "reference": "C735",
+      "source": "class Cell{pub n:i32}union  Wrap{cell:Cell}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 28,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1756",
+      "name": "linear-member-prevents-type-level-union-discard",
+      "reference": "C736",
+      "source": "linear concept Live{}class Ticket{}union  Pair{left:Ticket +Live,right:Ticket +Live,tag:i32}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            9,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 42,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1757",
+      "name": "nested-union-member-does-not-promote-fields",
+      "reference": "C738",
+      "source": "union  Inner{x:i32}union  Outer{inner:Inner}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            7,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1758",
+      "name": "parallel-union-type-edges-resolve-once",
+      "reference": "C741",
+      "source": "union  Outer{a:Inner,b:Inner}union  Inner{x:i32}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            7,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1759",
+      "name": "zero-storage-union-member-remains-a-distinct-shape",
+      "reference": "C742",
+      "source": "union  WithUnit{x:void,y:i32}union  Plain{y:i32}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            7,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1760",
+      "name": "direct-union-owned-cycle",
+      "reference": "C744",
+      "source": "union  A{next:A}fn main(){}",
+      "changes": [],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 4,
+        "code": 3,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C1761",
+      "name": "mutual-union-owned-cycle",
+      "reference": "C745",
+      "source": "union  A{b:B}union  B{a:A}fn main(){}",
+      "changes": [],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 4,
+        "code": 3,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C1762",
+      "name": "nominal-subobject-inside-union-remains-unsupported",
+      "reference": "C747",
+      "source": "class Base{pub x:i32}union  Outer{..Base}fn main(){}",
+      "changes": [],
+      "union_name_offset": 28,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 4,
+        "code": 10,
+        "byte_offset": 36
+      }
+    },
+    {
+      "id": "C1763",
+      "name": "promoted-scalar-inside-union-is-explicit-boundary",
+      "reference": "C748",
+      "source": "union  S{..i32}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "error",
+            "code"
+          ],
+          "value": 10
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 4,
+        "code": 10,
+        "byte_offset": 11
+      }
+    },
+    {
+      "id": "C1764",
+      "name": "capability-on-union-remains-unsupported",
+      "reference": "C750",
+      "source": "linear concept Live{}union  S{x:i32}fn f(x:S +Live){}fn main(){}",
+      "changes": [],
+      "union_name_offset": 28,
+      "signature_error": {
+        "phase": 2,
+        "code": 10,
+        "byte_offset": 45
+      },
+      "checked_error": {
+        "phase": 2,
+        "code": 10,
+        "byte_offset": 45
+      }
+    },
+    {
+      "id": "C1765",
+      "name": "union-cannot-be-a-nonoverlapping-embedded-row",
+      "reference": "C737",
+      "source": "union  Base{x:i32}struct Outer{..Base,tag:u8}fn main(){}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 4,
+              "code": 10,
+              "byte_offset": 33
+            }
+          }
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 4,
+        "code": 10,
+        "byte_offset": 33
+      }
+    },
+    {
+      "id": "C1766",
+      "name": "struct-row-promotion-inside-union-remains-unsupported",
+      "reference": "C737",
+      "source": "struct Base{x:i32}union  Outer{..Base,tag:u8}fn main(){}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 4,
+              "code": 10,
+              "byte_offset": 33
+            }
+          }
+        }
+      ],
+      "union_name_offset": 25,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 4,
+        "code": 10,
+        "byte_offset": 33
+      }
+    },
+    {
+      "id": "C1767",
+      "name": "same-fields-union-and-struct-have-separate-canonical-pools",
+      "reference": "C731",
+      "source": "union  P{x:i32,y:u8}struct Q{x:i32,y:u8}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            7,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            2,
+            "type_id"
+          ],
+          "value": 1
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "name",
+            "start"
+          ],
+          "value": 35
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "name",
+            "end"
+          ],
+          "value": 36
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "type_id"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "uses",
+            2
+          ],
+          "value": 1
+        },
+        {
+          "path": [
+            "data",
+            "uses",
+            3
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "projections",
+            3,
+            "name",
+            "start"
+          ],
+          "value": 35
+        },
+        {
+          "path": [
+            "data",
+            "projections",
+            3,
+            "name",
+            "end"
+          ],
+          "value": 36
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1768",
+      "name": "equal-unions-share-a-canonical-type",
+      "reference": "C731",
+      "source": "union  P{x:i32,y:u8}union  Q{x:i32,y:u8}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types"
+          ],
+          "value": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 2
+              },
+              "projections": {
+                "start": 0,
+                "count": 2
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            }
+          ]
+        },
+        {
+          "path": [
+            "data",
+            "declarations",
+            1
+          ],
+          "value": 7
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            2,
+            "type_id"
+          ],
+          "value": 1
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "name",
+            "start"
+          ],
+          "value": 35
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "name",
+            "end"
+          ],
+          "value": 36
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "type_id"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "uses",
+            2
+          ],
+          "value": 1
+        },
+        {
+          "path": [
+            "data",
+            "uses",
+            3
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "projections"
+          ],
+          "value": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 9,
+                "end": 10
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 15,
+                "end": 16
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ]
+        },
+        {
+          "path": [
+            "data",
+            "paths"
+          ],
+          "value": [
+            0,
+            1
+          ]
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1769",
+      "name": "same-layout-does-not-erase-complete-member-type",
+      "reference": "C731",
+      "source": "union  P{x:i32,y:u8}union  Q{x:u32,y:u8}fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            7,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            2,
+            "type_id"
+          ],
+          "value": 4
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "name",
+            "start"
+          ],
+          "value": 35
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "name",
+            "end"
+          ],
+          "value": 36
+        },
+        {
+          "path": [
+            "data",
+            "fields",
+            3,
+            "type_id"
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "uses",
+            2
+          ],
+          "value": 4
+        },
+        {
+          "path": [
+            "data",
+            "uses",
+            3
+          ],
+          "value": 3
+        },
+        {
+          "path": [
+            "data",
+            "projections",
+            3,
+            "name",
+            "start"
+          ],
+          "value": 35
+        },
+        {
+          "path": [
+            "data",
+            "projections",
+            3,
+            "name",
+            "end"
+          ],
+          "value": 36
+        }
+      ],
+      "union_name_offset": 7,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1770",
+      "name": "single-member-union-constructor-binds-the-selected-member",
+      "reference": "C735",
+      "source": "class Cell{pub n:i32}union  Wrap{cell:Cell}fn main(){let w=Wrap{cell:Cell{n:1}};}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types",
+            8,
+            "kind"
+          ],
+          "value": 3
+        }
+      ],
+      "union_name_offset": 28,
+      "signature_error": null,
+      "checked_error": null
+    },
+    {
+      "id": "C1771",
+      "name": "multiple-union-constructor-members",
+      "reference": "C724",
+      "source": "union U{x:i32,y:u8}fn main(){let _=U{x:1,y:2};}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 3,
+              "code": 13,
+              "byte_offset": 35
+            }
+          }
+        }
+      ],
+      "union_name_offset": 6,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 3,
+        "code": 13,
+        "byte_offset": 35
+      }
+    },
+    {
+      "id": "C1772",
+      "name": "empty-union-constructor",
+      "reference": "C724",
+      "source": "union U{x:i32,y:u8}fn main(){let _=U{};}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 3,
+              "code": 13,
+              "byte_offset": 35
+            }
+          }
+        }
+      ],
+      "union_name_offset": 6,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 3,
+        "code": 13,
+        "byte_offset": 35
+      }
+    },
+    {
+      "id": "C1773",
+      "name": "unknown-union-constructor-member",
+      "reference": "C724",
+      "source": "union U{x:i32,y:u8}fn main(){let _=U{bad:1};}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 3,
+              "code": 13,
+              "byte_offset": 37
+            }
+          }
+        }
+      ],
+      "union_name_offset": 6,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 3,
+        "code": 13,
+        "byte_offset": 37
+      }
+    },
+    {
+      "id": "C1774",
+      "name": "duplicate-union-member-is-signature-error",
+      "reference": "C724",
+      "source": "union U{x:i32,x:u8}fn main(){}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 1,
+              "code": 1,
+              "byte_offset": 14
+            }
+          }
+        }
+      ],
+      "union_name_offset": 6,
+      "signature_error": {
+        "phase": 1,
+        "code": 1,
+        "byte_offset": 14
+      },
+      "checked_error": {
+        "phase": 1,
+        "code": 1,
+        "byte_offset": 14
+      }
+    },
+    {
+      "id": "C1775",
+      "name": "unknown-union-member-type-is-signature-error",
+      "reference": "C724",
+      "source": "union U{x:Missing}fn main(){}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 2,
+              "code": 2,
+              "byte_offset": 10
+            }
+          }
+        }
+      ],
+      "union_name_offset": 6,
+      "signature_error": {
+        "phase": 2,
+        "code": 2,
+        "byte_offset": 10
+      },
+      "checked_error": {
+        "phase": 2,
+        "code": 2,
+        "byte_offset": 10
+      }
+    },
+    {
+      "id": "C1776",
+      "name": "empty-union-has-no-admitted-resource-model",
+      "reference": "C724",
+      "source": "union U{}fn main(){}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 2,
+              "code": 10,
+              "byte_offset": 6
+            }
+          }
+        }
+      ],
+      "union_name_offset": 6,
+      "signature_error": {
+        "phase": 2,
+        "code": 10,
+        "byte_offset": 6
+      },
+      "checked_error": {
+        "phase": 2,
+        "code": 10,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C1777",
+      "name": "union-cannot-acquire-a-capability-through-a-field-use",
+      "reference": "C724",
+      "source": "linear concept Live{}union U{x:i32}struct Box{value:U +Live}fn main(){}",
+      "changes": [
+        {
+          "path": [],
+          "value": {
+            "error": {
+              "phase": 2,
+              "code": 10,
+              "byte_offset": 54
+            }
+          }
+        }
+      ],
+      "union_name_offset": 27,
+      "signature_error": {
+        "phase": 2,
+        "code": 10,
+        "byte_offset": 54
+      },
+      "checked_error": {
+        "phase": 2,
+        "code": 10,
+        "byte_offset": 54
+      }
+    },
+    {
+      "id": "C1778",
+      "name": "union-member-preserves-seventy-complete-capabilities",
+      "reference": "C740",
+      "source": "class Ticket{}linear concept C69{}linear concept C68{}linear concept C67{}linear concept C66{}linear concept C65{}linear concept C64{}linear concept C63{}linear concept C62{}linear concept C61{}linear concept C60{}linear concept C59{}linear concept C58{}linear concept C57{}linear concept C56{}linear concept C55{}linear concept C54{}linear concept C53{}linear concept C52{}linear concept C51{}linear concept C50{}linear concept C49{}linear concept C48{}linear concept C47{}linear concept C46{}linear concept C45{}linear concept C44{}linear concept C43{}linear concept C42{}linear concept C41{}linear concept C40{}linear concept C39{}linear concept C38{}linear concept C37{}linear concept C36{}linear concept C35{}linear concept C34{}linear concept C33{}linear concept C32{}linear concept C31{}linear concept C30{}linear concept C29{}linear concept C28{}linear concept C27{}linear concept C26{}linear concept C25{}linear concept C24{}linear concept C23{}linear concept C22{}linear concept C21{}linear concept C20{}linear concept C19{}linear concept C18{}linear concept C17{}linear concept C16{}linear concept C15{}linear concept C14{}linear concept C13{}linear concept C12{}linear concept C11{}linear concept C10{}linear concept C09{}linear concept C08{}linear concept C07{}linear concept C06{}linear concept C05{}linear concept C04{}linear concept C03{}linear concept C02{}linear concept C01{}linear concept C00{}union U{t:Ticket +C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69,n:i32}extern fn step(t:Ticket ~C00 +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69)->Ticket +C01 +C02 +C03 +C04 +C05 +C06 +C07 +C08 +C09 +C10 +C11 +C12 +C13 +C14 +C15 +C16 +C17 +C18 +C19 +C20 +C21 +C22 +C23 +C24 +C25 +C26 +C27 +C28 +C29 +C30 +C31 +C32 +C33 +C34 +C35 +C36 +C37 +C38 +C39 +C40 +C41 +C42 +C43 +C44 +C45 +C46 +C47 +C48 +C49 +C50 +C51 +C52 +C53 +C54 +C55 +C56 +C57 +C58 +C59 +C60 +C61 +C62 +C63 +C64 +C65 +C66 +C67 +C68 +C69;fn main(){}",
+      "changes": [
+        {
+          "path": [
+            "data",
+            "types"
+          ],
+          "value": [
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 0,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 1,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 2,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 3,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 0,
+              "declaration": 2,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            {
+              "kind": 3,
+              "declaration": 2,
+              "base": 6,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": true
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 70
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            {
+              "kind": 3,
+              "declaration": 1,
+              "base": 9,
+              "fields": {
+                "start": 0,
+                "count": 2
+              },
+              "projections": {
+                "start": 0,
+                "count": 2
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": false
+            },
+            {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 70,
+                "count": 69
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            }
+          ]
+        },
+        {
+          "path": [
+            "data",
+            "declarations"
+          ],
+          "value": [
+            7,
+            9
+          ]
+        },
+        {
+          "path": [
+            "data",
+            "fields"
+          ],
+          "value": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 1422,
+                "end": 1423
+              },
+              "type_id": 8,
+              "embedded": false,
+              "visibility": 1
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 1781,
+                "end": 1782
+              },
+              "type_id": 1,
+              "embedded": false,
+              "visibility": 1
+            }
+          ]
+        },
+        {
+          "path": [
+            "data",
+            "uses"
+          ],
+          "value": [
+            8,
+            1,
+            8,
+            10
+          ]
+        },
+        {
+          "path": [
+            "data",
+            "projections"
+          ],
+          "value": [
+            {
+              "name": {
+                "kind": 1,
+                "start": 1422,
+                "end": 1423
+              },
+              "path": {
+                "start": 0,
+                "count": 1
+              }
+            },
+            {
+              "name": {
+                "kind": 1,
+                "start": 1781,
+                "end": 1782
+              },
+              "path": {
+                "start": 1,
+                "count": 1
+              }
+            }
+          ]
+        },
+        {
+          "path": [
+            "data",
+            "paths"
+          ],
+          "value": [
+            0,
+            1
+          ]
+        }
+      ],
+      "union_name_offset": 1420,
+      "signature_error": null,
+      "checked_error": {
+        "phase": 9,
+        "code": 5,
+        "byte_offset": 1797
+      }
+    },
+    {
+      "id": "C1779",
+      "name": "nominal-control-still-checks-with-primitive-sentinel",
+      "reference": "C732",
+      "source": "class A{x:i32}class B{x:i32}fn main(){}",
+      "changes": [],
+      "signature_error": null,
+      "checked_error": null
+    }
+  ]
+}

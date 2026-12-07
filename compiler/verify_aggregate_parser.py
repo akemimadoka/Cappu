@@ -29,7 +29,7 @@ def row(value, width):
     return value
 
 
-def read_tree(value, source):
+def read_tree(value, source, *, expression_roots=None):
     def numbers(item):
         if type(item) is list:
             for child in item:
@@ -144,8 +144,8 @@ def read_tree(value, source):
     result = {"aggregates": [], "functions": []}
     for raw in declarations:
         kind, name, members = row(raw, 3)
-        require(kind in {1, 2}, "unknown aggregate declaration")
-        declaration = {"kind": "struct" if kind == 1 else "class", "name": spelling(name), "fields": []}
+        require(kind in {1, 2, 3}, "unknown aggregate declaration")
+        declaration = {"kind": {1: "struct", 2: "class", 3: "union"}[kind], "name": spelling(name), "fields": []}
         for raw in span("fields", members):
             field_name, ty, embedded, visibility = row(raw, 4)
             require(embedded in {0, 1} and visibility in {0, 1, 2}, "invalid field flags")
@@ -161,6 +161,8 @@ def read_tree(value, source):
         result["functions"].append({"name": spelling(name), "params": params,
                                      "result": spelling(result_type) if result_type is not None else None,
                                      "body": block(body)})
+    if expression_roots is not None:
+        result['extra_expressions'] = [expression(i) for i in expression_roots]
     require(not any(tables.values()), "unreferenced AST records")
     return result
 

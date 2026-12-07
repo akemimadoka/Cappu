@@ -623,6 +623,7 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
     }
     return result::ok::<Data, Failure>(c.data);
 }
+// Ordinary types only; member/initialization facts are checked separately.
 pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
     match check_data(&model, bits) {
         Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },
@@ -643,6 +644,10 @@ pub fn projection_count(p: &BodyTypes) -> usize { return vec_len(&p.data.project
 pub fn projection(p: &BodyTypes, i: usize) -> Projection { return vec_get_copy(&p.data.projections, i); }
 pub fn type_count(p: &BodyTypes) -> usize { return bind::type_count(&p.model); }
 pub fn type_info(p: &BodyTypes, i: usize) -> bind::Type { return bind::type_info(&p.model, i); }
+pub fn tagged_count(p: &BodyTypes) -> usize { return bind::tagged_count(&p.model); }
+pub fn tagged(p: &BodyTypes, i: usize) -> bind::Tagged { return bind::tagged(&p.model, i); }
+pub fn tag_case_count(p: &BodyTypes) -> usize { return bind::tag_case_count(&p.model); }
+pub fn tag_case(p: &BodyTypes, i: usize) -> bind::TagCase { return bind::tag_case(&p.model, i); }
 pub fn constructor_count(p: &BodyTypes) -> usize { return bind::constructor_count(&p.model); }
 pub fn constructor(p: &BodyTypes, i: usize) -> common::Constructor { return bind::constructor(&p.model, i); }
 pub fn initializer_count(p: &BodyTypes) -> usize { return bind::initializer_count(&p.model); }

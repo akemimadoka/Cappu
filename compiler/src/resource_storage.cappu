@@ -159,6 +159,24 @@ fn expression(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
 fn add_boundary(b: &mut Builder, kind: u8, f: usize, scope: usize, s: Option<usize>, value: Option<usize>, p: Option<usize>, at: usize) -> bool {
     return push(&mut b.data.boundaries, Boundary { kind: kind, function: f, scope: scope, statement: s, value: value, place: p, at: at }) || fail(b, 7, at);
 }
+fn closed_store(b: &mut Builder, body: &typed::BodyTypes, target: usize, at: usize) -> bool {
+    if typed::tagged_count(body) == 0 { return true; }
+    let mut ancestor = target; let mut more = true;
+    while more { match vec_get_copy(&b.data.places, ancestor).parent {
+        Some(parent) => { ancestor = parent; }, None => { more = false; },
+    } }
+    let mut ty = vec_get_copy(&b.data.places, ancestor).type_id; let mut i = 0usize;
+    while i < depth(&b.data, target) {
+        let field = real_step(&b.data, body, target, i); let mut j = 0usize;
+        while j < typed::tagged_count(body) {
+            let t = typed::tagged(body, j);
+            if ty == t.type_id && (field == t.tag || field == t.payload) { return fail(b, 10, at); }
+            j = j + 1;
+        }
+        ty = typed::field(body, field).type_id; i = i + 1;
+    }
+    return true;
+}
 fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
     if vec_get_copy(&b.data.scopes, t.index).function != typed::function_count(body) { return fail(b, 9, t.at); }
     let statements = typed::block(body, t.index); let start = vec_len(&b.data.members); let mut i = 0usize;
@@ -187,6 +205,7 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
             }
         }
         if s.kind == 6 || s.kind == 9 {
+            match destination { Some(target) => { if !closed_store(b, body, target, s.byte_offset) { return false; } }, None => { return fail(b, 9, s.byte_offset); }, }
             if !add_boundary(b, 4, t.function, t.index, Some(id), s.item, destination, s.byte_offset) { return false; }
         }
         match destination {
@@ -278,6 +297,10 @@ pub fn local_count(p: &Prepared) -> usize { return typed::local_count(&p.body); 
 pub fn local(p: &Prepared, i: usize) -> typed::Local { return typed::local(&p.body, i); }
 pub fn type_count(p: &Prepared) -> usize { return typed::type_count(&p.body); }
 pub fn type_info(p: &Prepared, i: usize) -> model::Type { return typed::type_info(&p.body, i); }
+pub fn tagged_count(p: &Prepared) -> usize { return typed::tagged_count(&p.body); }
+pub fn tagged(p: &Prepared, i: usize) -> model::Tagged { return typed::tagged(&p.body, i); }
+pub fn tag_case_count(p: &Prepared) -> usize { return typed::tag_case_count(&p.body); }
+pub fn tag_case(p: &Prepared, i: usize) -> model::TagCase { return typed::tag_case(&p.body, i); }
 pub fn field_count(p: &Prepared) -> usize { return typed::field_count(&p.body); }
 pub fn field(p: &Prepared, i: usize) -> model::Field { return typed::field(&p.body, i); }
 pub fn statement(p: &Prepared, i: usize) -> parser::Statement { return typed::statement(&p.body, i); }
