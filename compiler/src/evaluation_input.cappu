@@ -8,6 +8,20 @@ import std::result as result;
 
 // Only validated owners can create this immutable planner input. Copy records
 // preserve source node/local/function/field IDs; they are not checked witnesses.
+// SourcePlace.path is a FULL real-field path in source_paths, unlike the
+// relative projection paths above. parent retains the source identity only.
+pub struct SourcePlace { kind:u8, root:usize, parent:Option<usize>, type_id:usize, path:parser::Range }
+pub struct MatchInput {
+    expression:usize, operand:usize, storage:usize, tag:usize, at:usize,
+    transfer:Option<usize>, join:Option<usize>, arms:parser::Range, cases:parser::Range,
+    reachable:bool, normal:bool
+}
+pub struct ArmInput {
+    owner:usize, scope:usize, member:Option<usize>, binding:Option<usize>,
+    entry:Option<usize>, residual:Option<usize>, pattern:usize, arrow:usize,
+    entry_reachable:bool, residual_reachable:bool
+}
+pub struct CaseInput { owner:usize, case_id:usize, arm:usize, member:usize, value:usize, negative:bool, reachable:bool }
 pub class Input {
     priv nodes: Vec<typed::Node>, priv locals: Vec<typed::Local>,
     priv functions: Vec<bind::Signature>, priv externs: Vec<bool>,
@@ -15,7 +29,9 @@ pub class Input {
     priv links: Vec<usize>, priv targets: Vec<bind::Target>,
     priv initializers: Vec<bind::Initializer>, priv projections: Vec<typed::Projection>,
     priv paths: Vec<usize>, priv values: Vec<Option<usize>>,
-    priv local_places: Vec<Option<usize>>, priv anchors: Vec<storage::Boundary>
+    priv local_places: Vec<Option<usize>>, priv anchors: Vec<storage::Boundary>,
+    priv source_places:Vec<SourcePlace>, priv source_paths:Vec<usize>,
+    priv matches:Vec<MatchInput>, priv arms:Vec<ArmInput>, priv cases:Vec<CaseInput>, priv arm_links:Vec<usize>
 }
 pub struct Failure { code: u8, at: usize }
 fn empty() -> Input {
@@ -25,7 +41,9 @@ fn empty() -> Input {
         links: vec_new::<usize>(), targets: vec_new::<bind::Target>(),
         initializers: vec_new::<bind::Initializer>(), projections: vec_new::<typed::Projection>(),
         paths: vec_new::<usize>(), values: vec_new::<Option<usize>>(),
-        local_places: vec_new::<Option<usize>>(), anchors: vec_new::<storage::Boundary>() };
+        local_places: vec_new::<Option<usize>>(), anchors: vec_new::<storage::Boundary>(),
+        source_places:vec_new::<SourcePlace>(),source_paths:vec_new::<usize>(),
+        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>() };
 }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
     match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, }
@@ -33,6 +51,26 @@ fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
 fn allocation() -> result::Result<Input, Failure> { return result::err::<Input, Failure>(Failure { code: 7, at: 0 }); }
 fn blank() -> typed::Projection {
     return typed::Projection { node: 0, base: 0, type_id: 0, path: parser::Range { start: 0, count: 0 } };
+}
+fn boundary_reachable(p:&checked::Checked,boundary:Option<usize>) -> bool {
+    match boundary{Some(i)=>{return checked::boundary(p,i).reachable;},None=>{return false;}}
+}
+fn copy_matches(data:&mut Input,p:&checked::Checked) -> bool {
+    let mut i=0usize;
+    while i<checked::match_count(p){let m=checked::match_info(p,i);let s=checked::match_syntax(p,i);
+        let first=vec_len(&data.arm_links);let mut j=0usize;
+        while j<s.arms.count{if !push(&mut data.arm_links,checked::match_link(p,s.arms.start+j)){return false;}j=j+1;}
+        if !push(&mut data.matches,MatchInput{expression:m.expression,operand:m.operand,storage:m.storage,tag:m.tag,at:s.keyword.start,
+            transfer:m.transfer,join:m.join,arms:parser::Range{start:first,count:s.arms.count},cases:checked::match_cases(p,i),
+            reachable:boundary_reachable(p,m.transfer),normal:boundary_reachable(p,m.join)}){return false;}i=i+1;
+    }
+    i=0;while i<checked::match_arm_count(p){let a=checked::match_arm(p,i);let s=checked::match_arm_syntax(p,i);
+        if !push(&mut data.arms,ArmInput{owner:a.owner,scope:a.scope,member:a.member,binding:a.binding,entry:a.entry,residual:a.residual,
+            pattern:s.pattern.start,arrow:s.arrow.start,entry_reachable:boundary_reachable(p,a.entry),residual_reachable:boundary_reachable(p,a.residual)}){return false;}i=i+1;
+    }
+    i=0;while i<checked::match_case_count(p){let c=checked::match_case(p,i);let t=checked::tag_case(p,c.case_id);
+        if !push(&mut data.cases,CaseInput{owner:c.owner,case_id:c.case_id,arm:c.arm,member:t.member,value:t.value,negative:t.negative,reachable:c.reachable}){return false;}i=i+1;
+    }return true;
 }
 pub fn from_moves(p: &old::Program) -> result::Result<Input, Failure> {
     let mut data = empty(); let mut i = 0usize;
@@ -101,6 +139,11 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
         let place = checked::place_info(p, i);
         if place.kind == 2 { match place.parent { None => { vec_set_copy(&mut data.local_places, place.root, Some(i)); }, Some(_) => {}, } } i = i + 1;
     }
+    i=0;while i<checked::place_count(p){let place=checked::place_info(p,i);let depth=checked::place_depth(p,i);let start=vec_len(&data.source_paths);let mut j=0usize;
+        while j<depth{match checked::place_step(p,i,j){Some(field)=>{if !push(&mut data.source_paths,field){return allocation();}},
+            None=>{return result::err::<Input,Failure>(Failure{code:9,at:0});}}j=j+1;}
+        if !push(&mut data.source_places,SourcePlace{kind:place.kind,root:place.root,parent:place.parent,type_id:place.type_id,path:parser::Range{start:start,count:depth}}){return allocation();}i=i+1;
+    }
     i = 0;
     while i < checked::function_count(p) {
         if !push(&mut data.functions, checked::signature(p, i)) || !push(&mut data.externs, checked::external(p, i)) { return allocation(); } i = i + 1;
@@ -117,6 +160,7 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     while i < checked::initializer_count(p) { if !push(&mut data.initializers, checked::initializer(p, i)) { return allocation(); } i = i + 1; }
     i = 0;
     while i < checked::boundary_count(p) { if !push(&mut data.anchors, checked::anchor(p, i)) { return allocation(); } i = i + 1; }
+    if !copy_matches(&mut data,p){return allocation();}
     return result::ok::<Input, Failure>(data);
 }
 pub fn node_count(p: &Input) -> usize { return vec_len(&p.nodes); }
@@ -141,3 +185,14 @@ pub fn value_place(p: &Input, i: usize) -> Option<usize> { return vec_get_copy(&
 pub fn local_place(p: &Input, i: usize) -> Option<usize> { return vec_get_copy(&p.local_places, i); }
 pub fn boundary_count(p: &Input) -> usize { return vec_len(&p.anchors); }
 pub fn anchor(p: &Input, i: usize) -> storage::Boundary { return vec_get_copy(&p.anchors, i); }
+pub fn source_place_count(p:&Input) -> usize{return vec_len(&p.source_places);}
+pub fn source_place(p:&Input,i:usize) -> SourcePlace{return vec_get_copy(&p.source_places,i);}
+pub fn source_path_count(p:&Input) -> usize{return vec_len(&p.source_paths);}
+pub fn source_path(p:&Input,i:usize) -> usize{return vec_get_copy(&p.source_paths,i);}
+pub fn match_count(p:&Input) -> usize{return vec_len(&p.matches);}
+pub fn match_info(p:&Input,i:usize) -> MatchInput{return vec_get_copy(&p.matches,i);}
+pub fn match_arm_count(p:&Input) -> usize{return vec_len(&p.arms);}
+pub fn match_arm(p:&Input,i:usize) -> ArmInput{return vec_get_copy(&p.arms,i);}
+pub fn match_link(p:&Input,i:usize) -> usize{return vec_get_copy(&p.arm_links,i);}
+pub fn match_case_count(p:&Input) -> usize{return vec_len(&p.cases);}
+pub fn match_case(p:&Input,i:usize) -> CaseInput{return vec_get_copy(&p.cases,i);}

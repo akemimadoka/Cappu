@@ -160,6 +160,9 @@ def accept(recorder, compiler, cc, result):
             seen.append((protocol.decode(text),raw))
         require(protocol.exact(seen[0],seen[1]),c['id']+' VM/native capability decisions differ')
         result['cases'].append(dict(id=c['id'],source_sha256=digest(source),input_sha256=digest(payload),output_sha256=digest(folder/'native.json') if raw else None))
+    from compiler import verify_match_evaluation_input
+    result['evaluation_input']={}
+    verify_match_evaluation_input.accept(recorder,compiler,cc,result['evaluation_input'])
     result.update(status='passed',match_capability_flow_verified=True)
 
 
