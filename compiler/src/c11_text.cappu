@@ -1367,3 +1367,10 @@ pub fn main_end(w: &mut out::Buffer) {
     out::word(&mut *w, 807431794u32, 4);
     out::word(&mut *w, 175966779u32, 4);
 }
+
+pub fn jump_name(w: &mut out::Buffer) {
+    out::word(&mut *w, 1869901671u32, 4);
+    out::word(&mut *w, 1885430560u32, 4);
+    out::word(&mut *w, 1650551903u32, 4);
+    out::word(&mut *w, 6253669u32, 3);
+}

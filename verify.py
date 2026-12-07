@@ -287,6 +287,14 @@ def _run_cappu_c11(ctx):
     module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_c11"])
 
 
+def _run_control_flow(ctx):
+    module = importlib.import_module("compiler.verify_control")
+    ctx.report["f0_control_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_control_diagnostics_sha256"] = digest(module.DIAGNOSTICS)
+    ctx.report["f0_control"] = {}
+    module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_control"])
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -409,6 +417,11 @@ GATES = (
         name="f0-c11", run=_run_cappu_c11,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Actual Cappu C11 generation, C compilation and standalone execution against fixed scalar cases",
+    ),
+    Gate(
+        name="f0-control", run=_run_control_flow,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Control-flow IR dataflow and replay, actual Cappu C11 generation and standalone execution",
     ),
     _command_gate(
         "coq-projection",
