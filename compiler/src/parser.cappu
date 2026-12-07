@@ -133,6 +133,9 @@ fn atom(p: &mut Parser, source: &text::Source, token: lex::Token) -> Option<Expr
     if identifier(source, token) {
         return Some(Expr { tag: 2, payload: ExprPayload { name: token }, origin: token });
     }
+    // A byte literal is an integer expression whose token keeps the
+    // original spelling; its value comes from lex::byte_value.
+    if token.kind == 4 { return Some(Expr { tag: 1, payload: ExprPayload { integer: token }, origin: token }); }
     if token.kind != 2 { let _ = fail(p, 1, token.start); return None; }
     let mut at = token.start;
     while at < token.end {

@@ -1,10 +1,13 @@
 import root::source as text;
 import std::result as result;
 
-// Kinds 1, 2, and 3 distinguish identifiers, integer lexemes, and symbols.
+// Kinds 1, 2, 3, and 4 distinguish identifiers, integer lexemes, symbols,
+// and byte literals `b'c'` (spec 4.1, L92).
 pub struct Token { kind: u8, start: usize, end: usize }
 // Codes 1, 2, and 3 are unterminated block comment, unexpected byte,
-// and token storage allocation failure.
+// and token storage allocation failure. Code 5 is a malformed byte literal;
+// code 6 is a reserved literal form (`'c'`, `"..."`, `b"..."`). Both are
+// reported at the literal's first byte.
 pub struct Diagnostic { code: u8, position: text::Position }
 pub class Tokens { priv items: Vec<Token>, priv eof: text::Position }
 
@@ -14,6 +17,48 @@ fn letter(byte: u8) -> bool {
 
 fn digit(byte: u8) -> bool {
     return byte >= 48 && byte <= 57;
+}
+
+fn hex(byte: u8) -> bool {
+    return digit(byte) || (byte >= 65 && byte <= 70) || (byte >= 97 && byte <= 102);
+}
+
+fn hex_value(byte: u8) -> u8 {
+    if byte <= 57 { return byte - 48; }
+    if byte <= 70 { return byte - 55; }
+    return byte - 87;
+}
+
+// The end of `b'c'` starting at `at`, or None when it is malformed: one
+// printable ASCII byte other than ' and \, or one of \n \r \t \0 \\ \' \"
+// and \xHH, then a closing ' with no identifier character after it.
+fn byte_literal_end(source: &text::Source, at: usize, limit: usize) -> Option<usize> {
+    let mut next = at + 2;
+    if next >= limit { return None; }
+    let byte = text::byte_at(source, next);
+    if byte == 92 {
+        if next + 1 >= limit { return None; }
+        let escape = text::byte_at(source, next + 1);
+        next = next + 2;
+        if escape == 120 {
+            if limit - next < 2 || !hex(text::byte_at(source, next))
+                || !hex(text::byte_at(source, next + 1)) { return None; }
+            next = next + 2;
+        } else if escape != 110 && escape != 114 && escape != 116 && escape != 48
+            && escape != 92 && escape != 39 && escape != 34 {
+            return None;
+        }
+    } else if byte == 39 || byte < 32 || byte > 126 {
+        return None;
+    } else {
+        next = next + 1;
+    }
+    if next >= limit || text::byte_at(source, next) != 39 { return None; }
+    next = next + 1;
+    if next < limit && (letter(text::byte_at(source, next)) || digit(text::byte_at(source, next))) {
+        return None;
+    }
+    return Some(next);
 }
 
 fn starts_with(source: &text::Source, at: usize, limit: usize, first: u8, second: u8) -> bool {
@@ -100,6 +145,16 @@ fn single_symbol(byte: u8) -> bool {
 
 fn scan(source: &text::Source, at: usize, limit: usize) -> result::Result<Token, Diagnostic> {
     let first = text::byte_at(source, at);
+    if first == 98 && limit - at >= 2 && text::byte_at(source, at + 1) == 39 {
+        match byte_literal_end(source, at, limit) {
+            Some(end) => { return result::ok::<Token, Diagnostic>(Token { kind: 4, start: at, end: end }); },
+            None => { return result::err::<Token, Diagnostic>(error(source, 5, at)); },
+        }
+    }
+    if first == 39 || first == 34
+        || (first == 98 && limit - at >= 2 && text::byte_at(source, at + 1) == 34) {
+        return result::err::<Token, Diagnostic>(error(source, 6, at));
+    }
     if letter(first) || digit(first) {
         let mut kind = 1u8;
         if digit(first) { kind = 2; }
@@ -139,6 +194,24 @@ pub fn tokenize(source: &text::Source) -> result::Result<Tokens, Diagnostic> {
         }
     }
     return result::ok::<Tokens, Diagnostic>(Tokens { items: tokens, eof: text::position(source, limit) });
+}
+
+/// The value of a byte literal token (kind 4).
+pub fn byte_value(source: &text::Source, token: Token) -> u8 { return byte_value_at(source, token.start); }
+// Decodes an already-lexed byte literal starting at `start` (its `b`).
+pub fn byte_value_at(source: &text::Source, start: usize) -> u8 {
+    let first = text::byte_at(source, start + 2);
+    if first != 92 { return first; }
+    let escape = text::byte_at(source, start + 3);
+    if escape == 110 { return 10; }
+    if escape == 114 { return 13; }
+    if escape == 116 { return 9; }
+    if escape == 48 { return 0; }
+    if escape == 120 {
+        return hex_value(text::byte_at(source, start + 4)) * 16
+            + hex_value(text::byte_at(source, start + 5));
+    }
+    return escape;
 }
 
 pub fn count(tokens: &Tokens) -> usize {

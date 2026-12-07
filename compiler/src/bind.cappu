@@ -612,6 +612,7 @@ pub fn link(program: &Program, at: usize) -> usize { return types::link(&program
 
 pub fn source_length(program: &Program) -> usize { return types::source_length(&program.syntax); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return types::source_byte(&program.syntax, at); }
+pub fn byte_literal(program: &Program, at: usize) -> u8 { return types::byte_literal(&program.syntax, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return types::position(&program.syntax, at); }
 
 pub fn statement_type(program: &Program, at: usize) -> Option<usize> {

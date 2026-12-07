@@ -147,6 +147,10 @@ fn optional_index(w: &mut Writer, value: Option<usize>) {
 fn literal(w: &mut Writer, source: &text::Source, token: Option<lex::Token>) {
     match token {
         Some(span) => {
+            if span.kind == 4 {
+                number(&mut *w, lex::byte_value(source, span) as usize);
+                return;
+            }
             let mut at = span.start;
             while at + 1 < span.end && text::byte_at(source, at) == 48 { at = at + 1; }
             while at < span.end && !w.failed {

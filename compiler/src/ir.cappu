@@ -325,6 +325,7 @@ pub fn path_step(p: &Program, at: usize) -> usize { return moves::path_step(&p.c
 pub fn type_info(p: &Program, at: usize) -> types::Type { return moves::type_info(&p.checked, at); }
 pub fn field(p: &Program, at: usize) -> types::Field { return moves::field(&p.checked, at); }
 pub fn source_byte(p: &Program, at: usize) -> u8 { return moves::source_byte(&p.checked, at); }
+pub fn byte_literal(p: &Program, at: usize) -> u8 { return moves::byte_literal(&p.checked, at); }
 pub fn origin(p: &Program, at: usize) -> usize { return moves::origin(&p.checked, at); }
 pub fn position(p: &Program, at: usize) -> text::Position { return moves::position(&p.checked, at); }
 pub fn argument(p: &Program, at: usize) -> usize { return moves::link(&p.checked, at); }

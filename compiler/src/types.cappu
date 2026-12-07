@@ -378,6 +378,7 @@ pub fn path_count(program: &Program) -> usize { return vec_len(&program.data.pat
 pub fn path_step(program: &Program, at: usize) -> usize { return vec_get_copy(&program.data.paths, at); }
 pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
+pub fn byte_literal(program: &Program, at: usize) -> u8 { return lex::byte_value_at(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
 pub fn resolve_type(program: &Program, token: lex::Token) -> Option<usize> {
     match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, }
