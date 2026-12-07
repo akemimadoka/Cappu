@@ -1,0 +1,777 @@
+{
+  "schema": 1,
+  "component": "shared-evaluation-plan",
+  "cases": [
+    {
+      "id": "plan-00",
+      "name": "implicit-void",
+      "source": "fn main(){}",
+      "grants": [],
+      "functions": [
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-01",
+      "name": "reserve-before-return-cleanup",
+      "source": "fn main()->i32{return 7;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:7",
+          "T:7",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-02",
+      "name": "explicit-void",
+      "source": "fn main(){return;}",
+      "grants": [],
+      "functions": [
+        [
+          "B3",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-03",
+      "name": "initialize-before-expression-end",
+      "source": "fn main(){let x=1;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "S0",
+          "B5",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-04",
+      "name": "discard-before-expression-end",
+      "source": "fn main(){1;let _=2;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "D",
+          "B1",
+          "E1:2",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-05",
+      "name": "rhs-before-overwrite-before-store",
+      "source": "fn main()->i32{let mut x=1;x=2;return x;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "S0",
+          "B5",
+          "B1",
+          "E1:2",
+          "B4",
+          "S0",
+          "B5",
+          "B1",
+          "E7:x",
+          "T:x",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-06",
+      "name": "field-store-and-source-initializer-order",
+      "source": "struct P{a:i32,b:i32}fn main()->i32{let mut p=P{b:2,a:1};p.a=3;return p.b;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:2",
+          "E1:1",
+          "E8:P",
+          "S0",
+          "B5",
+          "B1",
+          "E1:3",
+          "B4",
+          "W",
+          "B5",
+          "B1",
+          "P:b",
+          "T:b",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            0
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "plan-07",
+      "name": "callee-and-argument-source-order",
+      "source": "fn a()->i32{return 1;}fn b()->i32{return 2;}fn add(x:i32,y:i32)->i32{return x+y;}fn main()->i32{return add(a(),b());}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "T:1",
+          "B3",
+          "R"
+        ],
+        [
+          "E1:2",
+          "T:2",
+          "B3",
+          "R"
+        ],
+        [
+          "E2:x",
+          "E2:y",
+          "E3:+",
+          "T:+",
+          "B3",
+          "R"
+        ],
+        [
+          "E4:a",
+          "E4:b",
+          "E4:add",
+          "T:add",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-08",
+      "name": "constant-short-circuit-keeps-trapping-definition",
+      "source": "fn fault()->i32{return 1/0;}fn main(){false && fault()==0;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "E1:0",
+          "E3:/",
+          "T:/",
+          "B3",
+          "R"
+        ],
+        [
+          "E5:false",
+          "A0",
+          "L0",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-09",
+      "name": "unknown-if-return-join-is-unreachable",
+      "source": "fn f(b:bool)->i32{if b{return 1;}else{return 2;}}fn main()->i32{return f(true);}",
+      "grants": [],
+      "functions": [
+        [
+          "E2:b",
+          "B1",
+          "F0",
+          "E1:1",
+          "T:1",
+          "B3",
+          "R",
+          "L0",
+          "E1:2",
+          "T:2",
+          "B3",
+          "R",
+          "B6"
+        ],
+        [
+          "E5:true",
+          "E4:f",
+          "T:f",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-10",
+      "name": "unknown-if-normal-branches",
+      "source": "fn f(b:bool){if b{1;}else{2;}}fn main(){f(true);}",
+      "grants": [],
+      "functions": [
+        [
+          "E2:b",
+          "B1",
+          "F0",
+          "E1:1",
+          "D",
+          "B1",
+          "B2",
+          "J1",
+          "L0",
+          "E1:2",
+          "D",
+          "B1",
+          "B2",
+          "L1",
+          "B6",
+          "B2",
+          "V"
+        ],
+        [
+          "E5:true",
+          "E4:f",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-11",
+      "name": "constant-if-prunes-other-arm",
+      "source": "fn main(){if true{1;}else{2;}}",
+      "grants": [],
+      "functions": [
+        [
+          "E5:true",
+          "D",
+          "B1",
+          "E1:1",
+          "D",
+          "B1",
+          "B2",
+          "B6",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-12",
+      "name": "nested-return-prunes-normal-exits",
+      "source": "fn main()->i32{{return 4;}5;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:4",
+          "T:4",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-13",
+      "name": "false-loop-header-condition-exit",
+      "source": "fn main(){while false{1;}}",
+      "grants": [],
+      "functions": [
+        [
+          "B7",
+          "E5:false",
+          "D",
+          "B1",
+          "B9",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-14",
+      "name": "true-loop-return-has-no-backedge-or-exit",
+      "source": "fn main()->i32{while true{return 3;}}",
+      "grants": [],
+      "functions": [
+        [
+          "L0",
+          "B7",
+          "E5:true",
+          "D",
+          "B1",
+          "E1:3",
+          "T:3",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-15",
+      "name": "unknown-loop-backedge-and-false-exit",
+      "source": "fn f(b:bool){while b{1;}}fn main(){f(false);}",
+      "grants": [],
+      "functions": [
+        [
+          "L0",
+          "B7",
+          "E2:b",
+          "B1",
+          "F1",
+          "E1:1",
+          "D",
+          "B1",
+          "B2",
+          "B8",
+          "J0",
+          "L1",
+          "B9",
+          "B2",
+          "V"
+        ],
+        [
+          "E5:false",
+          "E4:f",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-16",
+      "name": "void-call-return-keeps-evaluation",
+      "source": "fn done(){}fn main(){return done();}",
+      "grants": [],
+      "functions": [
+        [
+          "B2",
+          "V"
+        ],
+        [
+          "E4:done",
+          "B3",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-17",
+      "name": "reserve-owned-result-before-residual-local-cleanup",
+      "source": "class T{x:i32}fn main()->T{let other=T{x:1};let chosen=T{x:2};return chosen;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "E8:T",
+          "S0",
+          "B5",
+          "B1",
+          "E1:2",
+          "E8:T",
+          "S1",
+          "B5",
+          "B1",
+          "E7:chosen",
+          "T:chosen",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-18",
+      "name": "noncopy-field-return-preserves-real-place",
+      "source": "class T{x:i32}struct Pair{left:T,right:T}fn main()->T{let p=Pair{left:T{x:1},right:T{x:2}};return p.left;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "E8:T",
+          "E1:2",
+          "E8:T",
+          "E8:Pair",
+          "S0",
+          "B5",
+          "B1",
+          "P:left",
+          "T:left",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "plan-19",
+      "name": "shadowed-local-identities-and-scope-exits",
+      "source": "fn main(){let x=1;{let x=2;x;}x;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "S0",
+          "B5",
+          "B1",
+          "E1:2",
+          "S1",
+          "B5",
+          "B1",
+          "E7:x",
+          "D",
+          "B1",
+          "B2",
+          "E7:x",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-20",
+      "name": "utf8-crlf-return-position",
+      "source": "// 中文\r\nfn main()->i32{\r\n return 7;\r\n}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:7",
+          "T:7",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-21",
+      "name": "trap-before-transfer-and-cleanup",
+      "source": "fn main()->i32{return -(1/0);}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:1",
+          "E1:0",
+          "E3:/",
+          "E10:-",
+          "T:-",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-22",
+      "name": "extern-identities-have-empty-ranges",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);fn main(){clear(issue());}",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "functions": [
+        [],
+        [],
+        [
+          "E4:issue",
+          "E4:clear",
+          "D",
+          "B1",
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-23",
+      "name": "unknown-and-or-labels",
+      "source": "fn f(b:bool,c:bool)->bool{return (b && c)||b;}fn main()->bool{return f(true,false);}",
+      "grants": [],
+      "functions": [
+        [
+          "E2:b",
+          "A1",
+          "E2:c",
+          "E3:&&",
+          "L1",
+          "O0",
+          "E2:b",
+          "E3:||",
+          "L0",
+          "T:||",
+          "B3",
+          "R"
+        ],
+        [
+          "E5:true",
+          "E5:false",
+          "E4:f",
+          "T:f",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-24",
+      "name": "parameter-projection-root",
+      "source": "struct P{x:i32}fn read(p:P)->i32{return p.x;}fn main()->i32{return read(P{x:4});}",
+      "grants": [],
+      "functions": [
+        [
+          "P:x",
+          "T:x",
+          "B3",
+          "R"
+        ],
+        [
+          "E1:4",
+          "E8:P",
+          "E4:read",
+          "T:read",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": [
+        [
+          1,
+          0,
+          [
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "plan-25",
+      "name": "owned-temporary-projection-root",
+      "source": "struct P{x:i32,y:i32}fn make()->P{return P{x:4,y:5};}fn main()->i32{return make().y;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:4",
+          "E1:5",
+          "E8:P",
+          "T:P",
+          "B3",
+          "R"
+        ],
+        [
+          "E4:make",
+          "P:y",
+          "T:y",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": [
+        [
+          3,
+          4,
+          [
+            1
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "plan-26",
+      "name": "nested-relative-projection-paths",
+      "source": "struct I{x:i32}struct O{i:I}fn main()->i32{let o=O{i:I{x:6}};return o.i.x;}",
+      "grants": [],
+      "functions": [
+        [
+          "E1:6",
+          "E8:I",
+          "E8:O",
+          "S0",
+          "B5",
+          "B1",
+          "P:x",
+          "T:x",
+          "B3",
+          "R"
+        ]
+      ],
+      "places": [
+        [
+          2,
+          0,
+          [
+            1
+          ]
+        ],
+        [
+          2,
+          0,
+          [
+            1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "plan-27",
+      "name": "promoted-and-explicit-path-alias",
+      "source": "struct P{x:i32}struct W{..P}fn read(w:W)->i32{return w.x+w.P.x;}fn main(){}",
+      "grants": [],
+      "functions": [
+        [
+          "P:x",
+          "P:x",
+          "E3:+",
+          "T:+",
+          "B3",
+          "R"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": [
+        [
+          1,
+          0,
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          1,
+          0,
+          [
+            1
+          ]
+        ],
+        [
+          1,
+          0,
+          [
+            1,
+            0
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "plan-28",
+      "name": "true-loop-normal-body-has-backedge",
+      "source": "fn spin(){while true{1;}}fn main(){}",
+      "grants": [],
+      "functions": [
+        [
+          "L0",
+          "B7",
+          "E5:true",
+          "D",
+          "B1",
+          "E1:1",
+          "D",
+          "B1",
+          "B2",
+          "B8",
+          "J0"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    },
+    {
+      "id": "plan-29",
+      "name": "unknown-if-without-else",
+      "source": "fn f(b:bool){if b{1;}}fn main(){}",
+      "grants": [],
+      "functions": [
+        [
+          "E2:b",
+          "B1",
+          "F0",
+          "E1:1",
+          "D",
+          "B1",
+          "B2",
+          "L0",
+          "B6",
+          "B2",
+          "V"
+        ],
+        [
+          "B2",
+          "V"
+        ]
+      ],
+      "places": []
+    }
+  ]
+}

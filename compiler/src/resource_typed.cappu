@@ -1,0 +1,673 @@
+import root::resource_model as bind;
+import root::bind as common;
+import root::type_domain as domain;
+import root::parser as parser;
+import root::source as text;
+import std::result as result;
+
+// Nodes: integer=1, parameter=2, binary=3, call=4, bool=5,
+// call target=6, local read=7. Type-resolution-only additions: constructor=8,
+// projection=9, unary=10, unit=11, negative constant=12, magnitude token=13.
+// Binary operators: + - * / % == != < <= > >= && || are 1..13.
+pub struct Node {
+    kind: u8, type_id: usize, operator: u8, index: usize, scope: usize,
+    left: usize, right: usize, arguments: parser::Range, start: usize, end: usize
+}
+// Locals are distinct declaration identities; shadowing never aliases storage.
+pub struct Local { statement: usize, function: usize, type_id: usize }
+pub struct Projection { node: usize, base: usize, type_id: usize, path: parser::Range }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+struct Failure { code: u8, at: usize }
+struct Anchor { node: usize, candidates: domain::Domain, code: u8, at: usize }
+struct Edge { left: usize, right: usize, at: usize }
+struct Work { kind: u8, index: usize, label: usize, at: usize }
+struct LocalUse { node: usize, next: usize, at: usize }
+struct PendingProjection { node: usize, base: usize, member: usize, end: usize, next: usize }
+class Data { nodes: Vec<Node>, locals: Vec<Local>, projections: Vec<Projection> }
+class Context {
+    data: Data, domains: Vec<domain::Domain>, parents: Vec<usize>, ranks: Vec<u8>,
+    names: Vec<usize>, targets: Vec<bool>, constructors: Vec<usize>,
+    anchors: Vec<Anchor>, edges: Vec<Edge>, work: Vec<Work>,
+    local_map: Vec<usize>, target_map: Vec<usize>, heads: Vec<usize>, uses: Vec<LocalUse>, local_order: Vec<usize>,
+    truths: Vec<u8>, falls: Vec<bool>,
+    pending_projections: Vec<PendingProjection>, projection_heads: Vec<usize>,
+    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, error: Failure
+}
+// Ordinary body types only: moves, obligations, layout and cleanup are pending.
+pub class BodyTypes { priv model: bind::Types, priv data: Data, priv bits: u8 }
+
+fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, }
+}
+fn fail(c: &mut Context, code: u8, at: usize) -> bool {
+    c.error = Failure { code: code, at: at }; return false;
+}
+fn index_names(c: &mut Context, program: &bind::Types) -> bool {
+    let missing = bind::binding_count(program);
+    let constructors = bind::constructor_count(program);
+    let mut i = 0usize;
+    while i < bind::expression_count(program) {
+        if !push(&mut c.names, missing) || !push(&mut c.targets, false) { return fail(c, 7, 0); }
+        if constructors != 0 && !push(&mut c.constructors, 0) { return fail(c, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < missing {
+        let item = bind::binding(program, i);
+        vec_set_copy(&mut c.names, item.expression, i);
+        i = i + 1;
+    }
+    i = 0;
+    while i < bind::expression_count(program) {
+        let item = bind::expression_at(program, i);
+        if item.kind == 4 { vec_set_copy(&mut c.targets, item.left, true); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < constructors {
+        let item = bind::constructor(program, i);
+        vec_set_copy(&mut c.constructors, item.expression, i + 1);
+        i = i + 1;
+    }
+    return true;
+}
+fn name(c: &Context, program: &bind::Types, expression: usize) -> Option<common::Binding> {
+    let index = vec_get_copy(&c.names, expression);
+    if index == bind::binding_count(program) { return None; }
+    return Some(bind::binding(program, index));
+}
+fn operator(program: &bind::Types, start: usize, end: usize) -> u8 {
+    let byte = bind::source_byte(program, start);
+    if end - start == 2 {
+        if byte == 61 { return 6; } if byte == 33 { return 7; }
+        if byte == 60 { return 9; } if byte == 62 { return 11; }
+        if byte == 38 { return 12; } if byte == 124 { return 13; }
+    } else {
+        if byte == 43 { return 1; } if byte == 45 { return 2; }
+        if byte == 42 { return 3; } if byte == 47 { return 4; }
+        if byte == 37 { return 5; } if byte == 60 { return 8; }
+        if byte == 62 { return 10; }
+    }
+    return 0;
+}
+fn anchor(c: &mut Context, node: usize, candidates: domain::Domain, code: u8, at: usize) -> bool {
+    if !push(&mut c.anchors, Anchor { node: node, candidates: candidates, code: code, at: at }) { return fail(c, 7, at); }
+    return true;
+}
+fn edge(c: &mut Context, left: usize, right: usize, at: usize) -> bool {
+    if !push(&mut c.edges, Edge { left: left, right: right, at: at }) { return fail(c, 7, at); }
+    return true;
+}
+fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
+    let raw = bind::expression_at(program, index);
+    let mut start = 0usize; let mut end = 0usize;
+    match raw.token { Some(token) => { start = token.start; end = token.end; }, None => { return fail(c, 9, 0); }, }
+    let mut node = Node {
+        kind: raw.kind, type_id: 0, operator: 0, index: 0, scope: 0,
+        left: raw.left, right: raw.right, arguments: raw.arguments, start: start, end: end
+    };
+    let mut candidates = domain::scalars(58);
+    if raw.kind == 2 {
+        match name(&*c, program, index) {
+            Some(binding) => {
+                node.index = binding.index; node.scope = binding.function;
+                if binding.kind == 1 {
+                    let f = bind::function(program, binding.function);
+                    let parameter = bind::parameter(program, f.parameters.start + binding.index);
+                    candidates = domain::exact(parameter.type_id);
+                } else if binding.kind == 2 {
+                    if !vec_get_copy(&c.targets, index) { return fail(c, 6, start); }
+                    node.kind = 6; candidates = domain::exact(6);
+                } else if binding.kind == 4 {
+                    let local = vec_get_copy(&c.local_map, binding.index);
+                    if local == 0 { return fail(c, 9, start); }
+                    node.kind = 7; node.index = local - 1; candidates = domain::any();
+                    if !local_use(&mut *c, node.index, index, start) { return false; }
+                } else { node.kind = 5; candidates = domain::exact(2); }
+            },
+            None => { return fail(c, 9, start); },
+        }
+    } else if raw.kind == 3 {
+        node.operator = operator(program, start, end);
+        if node.operator == 0 { return fail(c, 9, start); }
+        if node.operator <= 5 {
+            if !edge(&mut *c, index, raw.left, start) || !edge(&mut *c, index, raw.right, start) { return false; }
+        } else if node.operator <= 11 {
+            candidates = domain::exact(2);
+            let mut allowed = 58u8;
+            if node.operator == 6 || node.operator == 7 { allowed = 62; }
+            if !anchor(&mut *c, raw.left, domain::scalars(allowed), 1, start)
+                || !anchor(&mut *c, raw.right, domain::scalars(allowed), 1, start)
+                || !edge(&mut *c, raw.left, raw.right, start) { return false; }
+        } else {
+            candidates = domain::exact(2);
+            if !anchor(&mut *c, raw.left, domain::exact(2), 1, start) || !anchor(&mut *c, raw.right, domain::exact(2), 1, start) { return false; }
+        }
+    } else if raw.kind == 4 {
+        match name(&*c, program, raw.left) {
+            Some(binding) => {
+                node.index = binding.index;
+                let f = bind::function(program, binding.index);
+                candidates = domain::exact(f.result_type);
+                if raw.arguments.count != f.parameters.count { return fail(c, 2, start); }
+                let mut i = 0usize;
+                while i < f.parameters.count {
+                    let parameter = bind::parameter(program, f.parameters.start + i);
+                    let argument = bind::link(program, raw.arguments.start + i);
+                    let item = bind::expression_at(program, argument);
+                    let mut at = start;
+                    match item.token { Some(token) => { at = token.start; }, None => {}, }
+                    if !anchor(&mut *c, argument, domain::exact(parameter.type_id), 8, at) { return false; }
+                    i = i + 1;
+                }
+            },
+            None => { return fail(c, 9, start); },
+        }
+    } else if raw.kind == 5 {
+        if vec_len(&c.constructors) == 0 { return fail(c, 9, start); }
+        let identity = vec_get_copy(&c.constructors, index);
+        if identity == 0 { return fail(c, 9, start); }
+        let constructor = bind::constructor(program, identity - 1);
+        node.kind = 8; node.index = identity - 1; node.arguments = constructor.initializers;
+        candidates = domain::exact(constructor.type_id);
+        let mut i = 0usize;
+        while i < constructor.initializers.count {
+            let init = bind::initializer(program, constructor.initializers.start + i);
+            let field = bind::field(program, init.field); let syntax = bind::initializer_syntax(program, init.syntax);
+            if !anchor(&mut *c, init.value, domain::exact(field.type_id), 14, syntax.name.start) { return false; }
+            i = i + 1;
+        }
+    } else if raw.kind == 6 {
+        node.kind = 9; candidates = domain::any();
+        if !push(&mut c.pending_projections, PendingProjection { node: index, base: raw.left, member: start, end: end, next: 0 }) {
+            return fail(c, 7, start);
+        }
+    } else if raw.kind == 7 {
+        node.kind = 10; candidates = domain::exact(1); node.operator = 1;
+        if bind::source_byte(program, start) == 33 { candidates = domain::exact(2); node.operator = 2; }
+        let child = vec_get_copy(&c.data.nodes, raw.left);
+        if node.operator == 1 && child.kind == 1 {
+            node.kind = 12;
+            let mut magnitude = child; magnitude.kind = 13;
+            vec_set_copy(&mut c.data.nodes, raw.left, magnitude);
+            let mut zero = true; let mut at = child.start;
+            while at < child.end { if bind::source_byte(program, at) != 48 { zero = false; } at = at + 1; }
+            if zero { candidates = domain::scalars(58); }
+            if !edge(&mut *c, index, raw.left, start) { return false; }
+        }
+        if !anchor(&mut *c, raw.left, candidates, 1, start) { return false; }
+    } else if raw.kind == 8 {
+        node.kind = 11; candidates = domain::exact(0);
+    } else if raw.kind != 1 {
+        return fail(c, 9, start);
+    }
+    if !push(&mut c.data.nodes, node) || !push(&mut c.domains, candidates)
+        || !push(&mut c.parents, index) || !push(&mut c.ranks, 0) { return fail(c, 7, start); }
+    return true;
+}
+fn work(c: &mut Context, kind: u8, index: usize, label: usize, at: usize) -> bool {
+    if !push(&mut c.work, Work { kind: kind, index: index, label: label, at: at }) { return fail(c, 7, at); }
+    return true;
+}
+fn block_work(c: &mut Context, program: &bind::Types, index: usize) -> bool {
+    let block = bind::block(program, index); let mut remaining = block.count;
+    while remaining != 0 {
+        remaining = remaining - 1;
+        if !work(&mut *c, 2, bind::link(program, block.start + remaining), 0, 0) { return false; }
+    }
+    return true;
+}
+// All local uses are indexed once. Initializer types are fixed in lexical
+// definition order; later uses never infer backwards through a let binding.
+fn prepare_locals(c: &mut Context, program: &bind::Types) -> bool {
+    let mut i = 0usize;
+    while i < bind::statement_count(program) {
+        let s = bind::statement(program, i); let mut identity = 0usize;
+        if (s.kind == 4 || s.kind == 5) && !bind::statement_discards(program, i) {
+            identity = vec_len(&c.data.locals) + 1;
+            if !push(&mut c.data.locals, Local { statement: i, function: bind::function_count(program), type_id: 0 })
+                || !push(&mut c.heads, 0) { return fail(c, 7, s.byte_offset); }
+        }
+        if !push(&mut c.target_map, 0) || !push(&mut c.local_map, identity) { return fail(c, 7, s.byte_offset); }
+        i = i + 1;
+    }
+    return true;
+}
+fn local_use(c: &mut Context, local: usize, node: usize, at: usize) -> bool {
+    let next = vec_get_copy(&c.heads, local);
+    if !push(&mut c.uses, LocalUse { node: node, next: next, at: at }) { return fail(c, 7, at); }
+    vec_set_copy(&mut c.heads, local, vec_len(&c.uses)); return true;
+}
+fn constraints(c: &mut Context, program: &bind::Types, function: usize) -> bool {
+    let f = bind::function(program, function);
+    if !work(&mut *c, 1, f.body, 0, 0) { return false; }
+    while vec_len(&c.work) != 0 {
+        match vec_pop(&mut c.work) {
+            Some(item) => {
+                if item.kind == 1 {
+                    if !block_work(&mut *c, program, item.index) { return false; }
+                } else {
+                    let s = bind::statement(program, item.index);
+                    if s.kind == 3 {
+                        match s.item { Some(block) => { if !work(&mut *c, 1, block, 0, 0) { return false; } }, None => {}, }
+                    } else if s.kind == 1 {
+                        match s.item {
+                            Some(value) => { if !anchor(&mut *c, value, domain::exact(f.result_type), 4, s.byte_offset) { return false; } },
+                            None => { if f.result_type != 0 { return fail(c, 4, s.byte_offset); } },
+                        }
+                    } else if s.kind == 4 || s.kind == 5 {
+                        let identity = vec_get_copy(&c.local_map, item.index);
+                        if identity != 0 {
+                            let local = identity - 1;
+                            let mut data = vec_get_copy(&c.data.locals, local); data.function = function;
+                            vec_set_copy(&mut c.data.locals, local, data);
+                            if !push(&mut c.local_order, local) { return fail(c, 7, s.byte_offset); }
+                        }
+                        match s.item {
+                            Some(value) => { match bind::statement_type(program, item.index) {
+                                Some(ty) => {
+                                    let mut at = s.byte_offset;
+                                    match s.type_name { Some(token) => { at = token.start; }, None => {}, }
+                                    if !anchor(&mut *c, value, domain::exact(ty), 11, at) { return false; }
+                                }, None => {},
+                            } }, None => { return fail(c, 9, s.byte_offset); },
+                        }
+                    } else if s.kind == 7 || s.kind == 8 {
+                        match s.item {
+                            Some(value) => { if !anchor(&mut *c, value, domain::exact(2), 12, bind::expression_at(program, value).origin.start) { return false; } },
+                            None => { return fail(c, 9, s.byte_offset); },
+                        }
+                        match s.else_block { Some(block) => { if !work(&mut *c, 1, block, 0, 0) { return false; } }, None => {}, }
+                        match s.then_block { Some(block) => { if !work(&mut *c, 1, block, 0, 0) { return false; } }, None => {}, }
+                    }
+                }
+            }, None => {},
+        }
+    }
+    return true;
+}
+fn assignment_uses(c: &mut Context, program: &bind::Types) -> bool {
+    let mut i = 0usize;
+    while i < bind::target_count(program) {
+        let t = bind::target(program, i); let s = bind::statement(program, t.statement);
+        let local = vec_get_copy(&c.local_map, t.index);
+        if t.kind != 4 || local == 0 { return fail(c, 9, s.byte_offset); }
+        vec_set_copy(&mut c.target_map, t.statement, local);
+        match s.item {
+            Some(value) => {
+                if s.kind == 9 {
+                    match s.then_block {
+                        Some(target) => { if !edge(&mut *c, target, value, s.byte_offset) { return false; } },
+                        None => { return fail(c, 9, s.byte_offset); },
+                    }
+                } else if !local_use(&mut *c, local - 1, value, s.byte_offset) { return false; }
+            },
+            None => { return fail(c, 9, s.byte_offset); },
+        }
+        i = i + 1;
+    }
+    return true;
+}
+// The same syntax-only boolean knowledge as stage 0's known_bool. No mutable
+// storage or numeric comparison is guessed to be a persistent constant.
+// Postorder block analysis covers all syntax, including dead branches.
+// Only planning prunes instructions after a path has no normal successor.
+fn flow(c: &mut Context, program: &bind::Types) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(&c.data.nodes) {
+        let n = vec_get_copy(&c.data.nodes, i); let mut value = 0u8;
+        if n.kind == 5 { value = 1; if n.index == 1 { value = 2; } }
+        else if n.kind == 10 && n.operator == 2 {
+            let operand = vec_get_copy(&c.truths, n.left);
+            if operand == 1 { value = 2; } else if operand == 2 { value = 1; }
+        }
+        else if n.kind == 3 && n.operator >= 12 {
+            let left = vec_get_copy(&c.truths, n.left);
+            if (n.operator == 12 && left == 1) || (n.operator == 13 && left == 2) { value = left; }
+            else if left != 0 { value = vec_get_copy(&c.truths, n.right); }
+        }
+        if !push(&mut c.truths, value) { return fail(c, 7, n.start); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bind::block_count(program) {
+        if !push(&mut c.falls, true) { return fail(c, 7, 0); } i = i + 1;
+    }
+    let mut function = 0usize;
+    while function < bind::function_count(program) {
+        if !bind::external(program, function) {
+        let f = bind::function(program, function);
+        if !work(&mut *c, 1, f.body, 0, 0) { return false; }
+        while vec_len(&c.work) != 0 {
+            match vec_pop(&mut c.work) {
+                Some(item) => {
+                    let block = bind::block(program, item.index);
+                    if item.kind == 1 {
+                        if !work(&mut *c, 2, item.index, 0, 0) { return false; }
+                        let mut j = 0usize;
+                        while j < block.count {
+                            let s = bind::statement(program, bind::link(program, block.start + j));
+                            if s.kind == 3 { match s.item { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, } }
+                            if s.kind == 7 || s.kind == 8 {
+                                match s.then_block { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
+                                match s.else_block { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
+                            }
+                            j = j + 1;
+                        }
+                    } else {
+                        let mut normal = true; let mut j = 0usize;
+                        while j < block.count && normal {
+                            let s = bind::statement(program, bind::link(program, block.start + j));
+                            if s.kind == 1 { normal = false; }
+                            else if s.kind == 3 { match s.item { Some(child) => { normal = vec_get_copy(&c.falls, child); }, None => {}, } }
+                            else if s.kind == 7 || s.kind == 8 {
+                                let mut known = 0u8;
+                                match s.item { Some(value) => { known = vec_get_copy(&c.truths, value); }, None => {}, }
+                                if s.kind == 8 { normal = known != 2; }
+                                else {
+                                    let mut yes = true; let mut no = true;
+                                    match s.then_block { Some(child) => { yes = vec_get_copy(&c.falls, child); }, None => {}, }
+                                    match s.else_block { Some(child) => { no = vec_get_copy(&c.falls, child); }, None => {}, }
+                                    normal = yes || no; if known == 1 { normal = no; } else if known == 2 { normal = yes; }
+                                }
+                            }
+                            j = j + 1;
+                        }
+                        vec_set_copy(&mut c.falls, item.index, normal);
+                    }
+                }, None => {},
+            }
+        }
+        if f.result_type != 0 && vec_get_copy(&c.falls, f.body) { return fail(c, 3, f.name.start); }
+        }
+        function = function + 1;
+    }
+    return true;
+}
+// Union by rank and full path compression. Only representatives carry domains.
+fn representative(c: &mut Context, index: usize) -> usize {
+    let mut root = index;
+    while vec_get_copy(&c.parents, root) != root { root = vec_get_copy(&c.parents, root); }
+    let mut at = index;
+    while at != root {
+        let next = vec_get_copy(&c.parents, at);
+        vec_set_copy(&mut c.parents, at, root);
+        at = next;
+    }
+    return root;
+}
+fn merge(c: &mut Context, item: Edge) -> bool {
+    let mut left = representative(&mut *c, item.left);
+    let mut right = representative(&mut *c, item.right);
+    if left == right { return true; }
+    let candidates = domain::intersect(vec_get_copy(&c.domains, left), vec_get_copy(&c.domains, right));
+    if domain::empty(candidates) { return fail(c, 1, item.at); }
+    let left_rank = vec_get_copy(&c.ranks, left); let right_rank = vec_get_copy(&c.ranks, right);
+    if left_rank < right_rank { let old = left; left = right; right = old; }
+    vec_set_copy(&mut c.parents, right, left);
+    vec_set_copy(&mut c.domains, left, candidates);
+    if left_rank == right_rank { vec_set_copy(&mut c.ranks, left, left_rank + 1); }
+    return true;
+}
+fn queue_root(c: &mut Context, root: usize) -> bool {
+    if vec_len(&c.pending_projections) == 0 { return true; }
+    if vec_get_copy(&c.queued_roots, root) || !domain::singleton(vec_get_copy(&c.domains, root)) { return true; }
+    if !push(&mut c.ready_roots, root) { return fail(c, 7, 0); }
+    vec_set_copy(&mut c.queued_roots, root, true);
+    return true;
+}
+fn projection_waiters(c: &mut Context) -> bool {
+    if vec_len(&c.pending_projections) == 0 { return true; }
+    let mut i = 0usize;
+    while i < vec_len(&c.domains) {
+        if !push(&mut c.projection_heads, 0) || !push(&mut c.queued_roots, false) { return fail(c, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&c.pending_projections) {
+        let mut item = vec_get_copy(&c.pending_projections, i);
+        let root = representative(&mut *c, item.base);
+        item.next = vec_get_copy(&c.projection_heads, root);
+        vec_set_copy(&mut c.pending_projections, i, item);
+        vec_set_copy(&mut c.projection_heads, root, i + 1);
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&c.domains) {
+        if vec_get_copy(&c.parents, i) == i && !queue_root(&mut *c, i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn member_name(program: &bind::Types, at: usize, end: usize, token_start: usize, token_end: usize) -> bool {
+    if end - at != token_end - token_start { return false; }
+    let mut i = 0usize;
+    while at + i < end {
+        if bind::source_byte(program, at + i) != bind::source_byte(program, token_start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
+    while c.ready_at < vec_len(&c.ready_roots) {
+        let root = vec_get_copy(&c.ready_roots, c.ready_at); c.ready_at = c.ready_at + 1;
+        let mut receiver = 0usize;
+        match domain::resolved(vec_get_copy(&c.domains, root)) {
+            Some(id) => { receiver = id; }, None => { return fail(c, 9, 0); },
+        }
+        let mut next = vec_get_copy(&c.projection_heads, root);
+        while next != 0 {
+            let item = vec_get_copy(&c.pending_projections, next - 1);
+            if receiver < 7 || receiver >= bind::type_count(program) { return fail(c, 13, item.member); }
+            let ty = bind::type_info(program, receiver); let end = ty.projections.start + ty.projections.count;
+            let mut found = ty.projections.start; let mut matched = false;
+            while found < end && !matched {
+                let token = bind::projection(program, found).name;
+                if member_name(program, item.member, item.end, token.start, token.end) { matched = true; }
+                else { found = found + 1; }
+            }
+            if found == end { return fail(c, 13, item.member); }
+            let projection = bind::projection(program, found); let mut result_type = receiver;
+            let mut step = 0usize;
+            while step < projection.path.count {
+                result_type = bind::field(program, bind::path_step(program, projection.path.start + step)).type_id;
+                step = step + 1;
+            }
+            let target = representative(&mut *c, item.node);
+            let candidates = domain::intersect(vec_get_copy(&c.domains, target), domain::exact(result_type));
+            if domain::empty(candidates) { return fail(c, 13, item.member); }
+            vec_set_copy(&mut c.domains, target, candidates);
+            let identity = vec_len(&c.data.projections);
+            if !push(&mut c.data.projections, Projection {
+                node: item.node, base: item.base, type_id: result_type, path: projection.path
+            }) { return fail(c, 7, item.member); }
+            let mut node = vec_get_copy(&c.data.nodes, item.node); node.index = identity;
+            vec_set_copy(&mut c.data.nodes, item.node, node);
+            if !queue_root(&mut *c, target) { return false; }
+            next = item.next;
+        }
+    }
+    return true;
+}
+fn solve(c: &mut Context, program: &bind::Types) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(&c.anchors) {
+        let item = vec_get_copy(&c.anchors, i);
+        let candidates = domain::intersect(vec_get_copy(&c.domains, item.node), item.candidates);
+        if domain::empty(candidates) { return fail(c, item.code, item.at); }
+        vec_set_copy(&mut c.domains, item.node, candidates);
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&c.edges) {
+        let item = vec_get_copy(&c.edges, i);
+        if !merge(&mut *c, item) { return false; }
+        i = i + 1;
+    }
+    // Representatives are stable from here: local fixing only intersects domains.
+    if !projection_waiters(&mut *c) || !drain_projections(&mut *c, program) { return false; }
+    i = 0;
+    while i < vec_len(&c.local_order) {
+        let identity = vec_get_copy(&c.local_order, i); let mut local = vec_get_copy(&c.data.locals, identity);
+        let s = bind::statement(program, local.statement); let mut value = 0usize;
+        match s.item { Some(index) => { value = index; }, None => { return fail(c, 9, s.byte_offset); }, }
+        let root = representative(&mut *c, value); let mut candidates = vec_get_copy(&c.domains, root);
+        if !domain::singleton(candidates) { if domain::empty(domain::intersect(candidates, domain::exact(1))) { return fail(c, 9, s.byte_offset); } candidates = domain::exact(1); vec_set_copy(&mut c.domains, root, candidates); }
+        match domain::resolved(candidates) { Some(id) => { local.type_id = id; }, None => { return fail(c, 9, s.byte_offset); }, }
+        vec_set_copy(&mut c.data.locals, identity, local);
+        let mut at = vec_get_copy(&c.heads, identity);
+        while at != 0 {
+            let item = vec_get_copy(&c.uses, at - 1); let use_root = representative(&mut *c, item.node);
+            let constrained = domain::intersect(vec_get_copy(&c.domains, use_root), candidates);
+            if domain::empty(constrained) { return fail(c, 11, item.at); }
+            vec_set_copy(&mut c.domains, use_root, constrained); at = item.next;
+            if !queue_root(&mut *c, use_root) { return false; }
+        }
+        if !drain_projections(&mut *c, program) { return false; }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&c.domains) {
+        let root = representative(&mut *c, i);
+        let mut candidates = vec_get_copy(&c.domains, root);
+        if !domain::singleton(candidates) {
+            if !domain::empty(domain::intersect(candidates, domain::exact(1))) { candidates = domain::exact(1); } else { return fail(c, 9, 0); }
+            vec_set_copy(&mut c.domains, root, candidates);
+        }
+        if !queue_root(&mut *c, root) { return false; }
+        i = i + 1;
+    }
+    if !drain_projections(&mut *c, program) { return false; }
+    if vec_len(&c.data.projections) != vec_len(&c.pending_projections) { return fail(c, 9, 0); }
+    return true;
+}
+
+// Exact decimal maxima. No host-width accumulation or floating conversion.
+fn limit_type(id: usize, bits: u8) -> usize { if id == 5 && bits == 32 { return 4; } return id; }
+fn limit_length(id: usize) -> usize { if id == 3 { return 3; } if id == 5 { return 20; } return 10; }
+fn limit_digit(id: usize, at: usize) -> u8 {
+    if id == 3 { if at == 0 { return 2; } return 5; }
+    if id == 1 {
+        if at == 0 { return 2; } if at == 1 { return 1; } if at == 2 { return 4; }
+        if at == 3 { return 7; } if at == 4 { return 4; } if at == 5 { return 8; }
+        if at == 6 { return 3; } if at == 7 { return 6; } if at == 8 { return 4; } return 7;
+    }
+    if id == 4 {
+        if at == 0 { return 4; } if at == 1 { return 2; } if at == 2 { return 9; }
+        if at == 3 { return 4; } if at == 4 { return 9; } if at == 5 { return 6; }
+        if at == 6 { return 7; } if at == 7 { return 2; } if at == 8 { return 9; } return 5;
+    }
+    if at == 0 { return 1; } if at == 1 { return 8; } if at == 2 { return 4; }
+    if at == 3 { return 4; } if at == 4 { return 6; } if at == 5 { return 7; }
+    if at == 6 { return 4; } if at == 7 { return 4; } if at == 8 { return 0; }
+    if at == 9 { return 7; } if at == 10 { return 3; } if at == 11 { return 7; }
+    if at == 12 { return 0; } if at == 13 { return 9; } if at == 14 { return 5; }
+    if at == 15 { return 5; } if at == 16 { return 1; } if at == 17 { return 6; }
+    if at == 18 { return 1; } return 5;
+}
+fn in_range(program: &bind::Types, node: Node, bits: u8) -> bool {
+    let id = limit_type(node.type_id, bits); let mut start = node.start;
+    while start + 1 < node.end && bind::source_byte(program, start) == 48 { start = start + 1; }
+    let length = node.end - start; let maximum = limit_length(id);
+    if length < maximum { return true; } if length > maximum { return false; }
+    let mut i = 0usize;
+    while i < length {
+        let digit = bind::source_byte(program, start + i) - 48;
+        let mut limit = limit_digit(id, i);
+        if node.kind == 13 && id == 1 && i == 9 { limit = 8; }
+        if digit < limit { return true; } if digit > limit { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(&c.data.nodes) {
+        let mut node = vec_get_copy(&c.data.nodes, i);
+        let root = representative(&mut *c, i);
+        match domain::resolved(vec_get_copy(&c.domains, root)) {
+            Some(id) => { node.type_id = id; }, None => { return fail(c, 9, node.start); },
+        }
+        if (node.kind == 1 || node.kind == 13) && !in_range(program, node, bits) { return fail(c, 5, node.start); }
+        vec_set_copy(&mut c.data.nodes, i, node);
+        i = i + 1;
+    }
+    return true;
+}
+fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> {
+    let mut c = Context {
+        data: Data { nodes: vec_new::<Node>(), locals: vec_new::<Local>(), projections: vec_new::<Projection>() },
+        domains: vec_new::<domain::Domain>(), parents: vec_new::<usize>(), ranks: vec_new::<u8>(),
+        names: vec_new::<usize>(), targets: vec_new::<bool>(), constructors: vec_new::<usize>(),
+        anchors: vec_new::<Anchor>(), edges: vec_new::<Edge>(),
+        work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), heads: vec_new::<usize>(),
+        uses: vec_new::<LocalUse>(), local_order: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(),
+        pending_projections: vec_new::<PendingProjection>(), projection_heads: vec_new::<usize>(),
+        ready_roots: vec_new::<usize>(), queued_roots: vec_new::<bool>(), ready_at: 0,
+        error: Failure { code: 0, at: 0 }
+    };
+    if bits != 64 { return result::err::<Data, Failure>(Failure { code: 9, at: 0 }); }
+    if !prepare_locals(&mut c, program) || !index_names(&mut c, program) { return result::err::<Data, Failure>(c.error); }
+    let mut i = 0usize;
+    while i < bind::expression_count(program) {
+        if !initial_node(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bind::function_count(program) {
+        if !bind::external(program, i) && !constraints(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        i = i + 1;
+    }
+    if !assignment_uses(&mut c, program) || !flow(&mut c, program) || !solve(&mut c, program) || !finish(&mut c, program, bits) {
+        return result::err::<Data, Failure>(c.error);
+    }
+    return result::ok::<Data, Failure>(c.data);
+}
+pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
+    match check_data(&model, bits) {
+        Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },
+        Ok(data) => { return result::ok::<BodyTypes, Diagnostic>(BodyTypes { model: model, data: data, bits: bits }); },
+    }
+}
+pub fn analyze(source: text::Source, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
+    match bind::analyze(source) {
+        Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(model) => { return check(model, bits); },
+    }
+}
+pub fn node_count(p: &BodyTypes) -> usize { return vec_len(&p.data.nodes); }
+pub fn node(p: &BodyTypes, i: usize) -> Node { return vec_get_copy(&p.data.nodes, i); }
+pub fn local_count(p: &BodyTypes) -> usize { return vec_len(&p.data.locals); }
+pub fn local(p: &BodyTypes, i: usize) -> Local { return vec_get_copy(&p.data.locals, i); }
+pub fn projection_count(p: &BodyTypes) -> usize { return vec_len(&p.data.projections); }
+pub fn projection(p: &BodyTypes, i: usize) -> Projection { return vec_get_copy(&p.data.projections, i); }
+pub fn type_count(p: &BodyTypes) -> usize { return bind::type_count(&p.model); }
+pub fn type_info(p: &BodyTypes, i: usize) -> bind::Type { return bind::type_info(&p.model, i); }
+pub fn constructor_count(p: &BodyTypes) -> usize { return bind::constructor_count(&p.model); }
+pub fn constructor(p: &BodyTypes, i: usize) -> common::Constructor { return bind::constructor(&p.model, i); }
+pub fn initializer_count(p: &BodyTypes) -> usize { return bind::initializer_count(&p.model); }
+pub fn initializer(p: &BodyTypes, i: usize) -> common::Initializer { return bind::initializer(&p.model, i); }
+pub fn path_count(p: &BodyTypes) -> usize { return bind::path_count(&p.model); }
+pub fn path_step(p: &BodyTypes, i: usize) -> usize { return bind::path_step(&p.model, i); }
+pub fn origin(p: &BodyTypes, i: usize) -> usize { return bind::expression_at(&p.model, i).origin.start; }
+pub fn target_bits(p: &BodyTypes) -> u8 { return p.bits; }
+// Read-only views for storage / control-flow preparation. They do not promote
+// this types-only owner to a resource-checked or executable program.
+pub fn function_count(p: &BodyTypes) -> usize { return bind::function_count(&p.model); }
+pub fn function(p: &BodyTypes, i: usize) -> common::Signature { return bind::function(&p.model, i); }
+pub fn external(p: &BodyTypes, i: usize) -> bool { return bind::external(&p.model, i); }
+pub fn parameter_count(p: &BodyTypes) -> usize { return bind::parameter_count(&p.model); }
+pub fn parameter(p: &BodyTypes, i: usize) -> common::Parameter { return bind::parameter(&p.model, i); }
+pub fn block_count(p: &BodyTypes) -> usize { return bind::block_count(&p.model); }
+pub fn block(p: &BodyTypes, i: usize) -> parser::Range { return bind::block(&p.model, i); }
+pub fn statement_count(p: &BodyTypes) -> usize { return bind::statement_count(&p.model); }
+pub fn statement(p: &BodyTypes, i: usize) -> parser::Statement { return bind::statement(&p.model, i); }
+pub fn link(p: &BodyTypes, i: usize) -> usize { return bind::link(&p.model, i); }
+pub fn link_count(p: &BodyTypes) -> usize { return bind::link_count(&p.model); }
+pub fn target_count(p: &BodyTypes) -> usize { return bind::target_count(&p.model); }
+pub fn target(p: &BodyTypes, i: usize) -> common::Target { return bind::target(&p.model, i); }
+pub fn field_count(p: &BodyTypes) -> usize { return bind::field_count(&p.model); }
+pub fn field(p: &BodyTypes, i: usize) -> bind::Field { return bind::field(&p.model, i); }
+pub fn position(p: &BodyTypes, at: usize) -> text::Position { return bind::position(&p.model, at); }
+pub fn capability(p: &BodyTypes, i: usize) -> usize { return bind::capability(&p.model, i); }
+pub fn source_byte(p: &BodyTypes, i: usize) -> u8 { return bind::source_byte(&p.model, i); }
