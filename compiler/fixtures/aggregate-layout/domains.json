@@ -1,0 +1,497 @@
+{
+  "schema": 1,
+  "component": "aggregate-type-domains",
+  "cases": [
+    {
+      "id": "C438",
+      "name": "unconstrained",
+      "expression": {
+        "any": true
+      },
+      "expected": {
+        "domain": {
+          "kind": 0,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": false,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C439",
+      "name": "empty",
+      "expression": {
+        "scalars": 0
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C440",
+      "name": "void-id-zero",
+      "expression": {
+        "exact": 0
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 1,
+          "identity": 0
+        },
+        "resolved": {
+          "Some": 0
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C441",
+      "name": "call-target-marker",
+      "expression": {
+        "exact": 6
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 64,
+          "identity": 0
+        },
+        "resolved": {
+          "Some": 6
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C442",
+      "name": "integer-candidates",
+      "expression": {
+        "scalars": 58
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 58,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": false,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C443",
+      "name": "scalar-intersection",
+      "expression": {
+        "intersect": [
+          {
+            "scalars": 58
+          },
+          {
+            "scalars": 62
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 58,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": false,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C444",
+      "name": "integer-vs-bool",
+      "expression": {
+        "intersect": [
+          {
+            "scalars": 58
+          },
+          {
+            "exact": 2
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C445",
+      "name": "context-selects-u32",
+      "expression": {
+        "intersect": [
+          {
+            "scalars": 58
+          },
+          {
+            "exact": 4
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 16,
+          "identity": 0
+        },
+        "resolved": {
+          "Some": 4
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C446",
+      "name": "any-accepts-aggregate",
+      "expression": {
+        "intersect": [
+          {
+            "any": true
+          },
+          {
+            "exact": 7
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 2,
+          "mask": 0,
+          "identity": 7
+        },
+        "resolved": {
+          "Some": 7
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C447",
+      "name": "same-aggregate",
+      "expression": {
+        "intersect": [
+          {
+            "exact": 7
+          },
+          {
+            "exact": 7
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 2,
+          "mask": 0,
+          "identity": 7
+        },
+        "resolved": {
+          "Some": 7
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C448",
+      "name": "distinct-aggregates",
+      "expression": {
+        "intersect": [
+          {
+            "exact": 7
+          },
+          {
+            "exact": 8
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C449",
+      "name": "scalar-vs-aggregate",
+      "expression": {
+        "intersect": [
+          {
+            "scalars": 127
+          },
+          {
+            "exact": 7
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C450",
+      "name": "last-byte-identity",
+      "expression": {
+        "intersect": [
+          {
+            "exact": 255
+          },
+          {
+            "any": true
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 2,
+          "mask": 0,
+          "identity": 255
+        },
+        "resolved": {
+          "Some": 255
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C451",
+      "name": "beyond-byte-identity",
+      "expression": {
+        "intersect": [
+          {
+            "exact": 256
+          },
+          {
+            "exact": 256
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 2,
+          "mask": 0,
+          "identity": 256
+        },
+        "resolved": {
+          "Some": 256
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C452",
+      "name": "high-identity-does-not-wrap-to-void",
+      "expression": {
+        "intersect": [
+          {
+            "exact": 256
+          },
+          {
+            "exact": 0
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C453",
+      "name": "maximum-usize-identity",
+      "expression": {
+        "exact": 18446744073709551615
+      },
+      "expected": {
+        "domain": {
+          "kind": 2,
+          "mask": 0,
+          "identity": 18446744073709551615
+        },
+        "resolved": {
+          "Some": 18446744073709551615
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C454",
+      "name": "maximum-identity-intersection",
+      "expression": {
+        "intersect": [
+          {
+            "exact": 18446744073709551615
+          },
+          {
+            "exact": 18446744073709551615
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 2,
+          "mask": 0,
+          "identity": 18446744073709551615
+        },
+        "resolved": {
+          "Some": 18446744073709551615
+        },
+        "empty": false,
+        "singleton": true
+      }
+    },
+    {
+      "id": "C455",
+      "name": "empty-with-any",
+      "expression": {
+        "intersect": [
+          {
+            "scalars": 0
+          },
+          {
+            "any": true
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C456",
+      "name": "empty-with-aggregate",
+      "expression": {
+        "intersect": [
+          {
+            "scalars": 0
+          },
+          {
+            "exact": 17
+          }
+        ]
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    },
+    {
+      "id": "C457",
+      "name": "invalid-scalar-high-bit",
+      "expression": {
+        "scalars": 128
+      },
+      "expected": {
+        "domain": {
+          "kind": 1,
+          "mask": 0,
+          "identity": 0
+        },
+        "resolved": {
+          "None": true
+        },
+        "empty": true,
+        "singleton": false
+      }
+    }
+  ],
+  "universe": {
+    "id": "C458",
+    "classes": 260,
+    "expected": {
+      "types": 268,
+      "declarations": 262,
+      "first": 7,
+      "last": 266,
+      "alias_left": 267,
+      "alias_right": 267,
+      "same": {
+        "Some": 267
+      },
+      "different_is_empty": true,
+      "parameter_id": 266,
+      "result_id": 267,
+      "node_id": 267,
+      "local_id": 266
+    }
+  }
+}
