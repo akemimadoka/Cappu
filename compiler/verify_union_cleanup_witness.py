@@ -128,12 +128,12 @@ def reference_entry(folder):
     return entry
 
 
-def accept(recorder, compiler, cc, result):
+def accept(recorder, compiler, cc, result, *, directory='union-cleanup-witness'):
     data = fixtures()
     result.update(status='incomplete', static_witness_verified=False,
                   stage0_cleanup_reference_verified=False, f0_cleanup_verified=False,
                   f0_user_codegen_verified=False, cases=[], reference_cleanup=[], controls=[])
-    root = recorder.directory / 'union-cleanup-witness'
+    root = recorder.directory / directory
     root.mkdir()
     project = root / 'consumer'
     project.mkdir()
