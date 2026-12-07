@@ -147,7 +147,7 @@ def accept(recorder, compiler, cc, result):
                 verify_c11.check_driver(case['id'], out, 3, 74, position(source.read_bytes(), min(offsets)))
                 require(not target.exists(), 'unchecked summary emitted user C')
             result['semantic_guards'].append(name + '-' + case['id'])
-    folder = root / 'guard'; folder.mkdir()
+    folder = root / 'guard-source'; folder.mkdir()
     (folder / 'main.cappu').write_text(GUARD, encoding='utf8'); manifest = folder / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf8')
     guard = build('guard', manifest)

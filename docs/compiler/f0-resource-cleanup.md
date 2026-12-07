@@ -384,3 +384,13 @@ python tools/quick_check.py --gate f0-resource-checks
 | a4b-main9af-handoff | 20 项 Checked 消费、三类 owner 拒绝及目标位宽双入口查询 / 负控通过，99 命令 / 488 项输入 | f3841e87947624a479dae0353885700ae13008f3bf2603b49bc0485d0165ad7f |
 
 两报告的输入、日志及预期退出码已核对，只有随后追加本文证据。专项复用 #61 增量复审工作树实际构建的 B10 Stage 0；两树 bootstrap tree 同为 `085c2c51599060c936cfd0b5448fd0acaa203c51`，工具 SHA-256 `cd309ea7d6cb7ed95b6335ac334dc973aa64e4af38e48a63030254f7432475fd`，未借用不同 Rust 源码的工具。未将消费查询写成用户资源执行；新头 Full 和非作者基线确认另在 PR 记录。
+
+## Linux 全量中的 ownership 观察器路径修复
+
+托管 Full `47812872014`（头 `cdb4307`，测试合并提交 `841060b`，基线 main `9af977b`）终态 failed：24 个门槛中 23 个通过，`f0-resource-checks` 在 ownership-parser 构建语义 guard 时退出 4 / E5001。源码项目占用了 `ownership-parser/guard/`，Linux 的无后缀二进制也要求发布到同一路径，实际错误为目标已是目录；Windows 的 `guard.exe` 没有暴露这个冲突。报告 SHA-256 `383cf84f8cc5b257a741fb61a52b6874a03554f1258e6d15aca863c9c682ef54`，488 项输入已与原头 Git blob 核对，失败报告与日志保留。
+
+修复仅把 guard 源码目录改为 `guard-source/`；二进制名、全部冻结 Source / 预期和语义 guard 检查保持。独立本机复现先向已有目录发布，确认退出 4 / E5001，再构建无扩展名的独立目标并以空 PATH 实际执行，语义 guard 通过。这是 Windows 上刻意使用无扩展名的发布对照，不冒称 Linux CI 已通过。
+
+`a4b-unix-guard-parser` 专项通过：24 项语法、30 项普通类型 / 双后端 / 资源语义 guard、四个实际C/二进制观察器，116 命令 / 488 输入，报告 SHA-256 `7c4498372b3113afc848d539b3161978225ce9484668a31cd380f021b185a52c`。`a4b-unix-guard-core` 六核心通过。本文随后只追加失败与修复证据；需要新头 Linux Full 才能关闭托管失败，不以核心或该专项代替。
+
+修复随后重基到 main `6569ff4`，纳入已合入的字节字面量和 A5.1 模块图；注册表冲突保留 `f0-module-graph` 与 `f0-resource-checks` 两项，11 份资源 / 求值模块与重基前逐字节相同。`a4b-main6569-guard-core` 六核心通过（498 输入 / 10 命令，SHA-256 `15b64998f2143fd6b792f46554715dd0bf68469010b7299498ffa02a8b18d0bd`），`a4b-main6569-guard-parser` 的 24 项语法 / 30 项 guard 和四个实际观察器通过（116 命令，SHA-256 `98afc832dde070e5f9b84d053c79016da314e63d1eb8ef8c74b68dae1e0fa7a3`）。该新快照的 Linux Full 将重新请求，不沿用前一轮失败结果。
