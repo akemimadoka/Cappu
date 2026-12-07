@@ -17,9 +17,11 @@ from compiler.verify_lexer import digest, position
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/cases.json'
 FLOW_FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/flow.json'
+EXECUTION_FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/execution.json'
 SUITES = {
     'seed': (FIXTURES, list(range(572, 596)), {'returned': 12, 'rejected': 10, 'trapped': 2}),
     'flow': (FLOW_FIXTURES, list(range(708, 724)), {'returned': 8, 'rejected': 8, 'trapped': 0}),
+    'execution': (EXECUTION_FIXTURES, list(range(900, 916)), {'returned': 11, 'rejected': 3, 'trapped': 2}),
 }
 HOST_BINDINGS = dict(issue='issue', issue_b='issue', strip='consume', release='consume',
                      clear='consume', shell='consume', observe='observe')
