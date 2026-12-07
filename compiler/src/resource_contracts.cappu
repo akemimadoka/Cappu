@@ -482,6 +482,11 @@ pub fn match_syntax(p: &Contracts,i:usize) -> parser::MatchExpression { return s
 pub fn match_arm_count(p: &Contracts) -> usize { return storage::match_arm_count(&p.prepared); }
 pub fn match_arm(p: &Contracts,i:usize) -> storage::MatchArm { return storage::match_arm(&p.prepared,i); }
 pub fn match_arm_syntax(p: &Contracts,i:usize) -> parser::MatchArm { return storage::match_arm_syntax(&p.prepared,i); }
+pub fn match_relation(p:&Contracts,i:usize) -> model::Tagged{return storage::match_relation(&p.prepared,i);}
+pub fn match_link(p:&Contracts,i:usize) -> usize{return storage::match_link(&p.prepared,i);}
+pub fn payload_count(p:&Contracts) -> usize{return storage::payload_count(&p.prepared);}
+pub fn payload(p:&Contracts,i:usize) -> typed::Payload{return storage::payload(&p.prepared,i);}
+pub fn payload_place(p:&Contracts,i:usize) -> usize{return storage::payload_place(&p.prepared,i);}
 // A leaf beneath a multi-member union is a potential output, not a promise
 // that this resource exists. A sole member remains unconditional.
 pub fn conditional_output(p:&Contracts,i:usize) -> bool {
@@ -512,6 +517,26 @@ pub fn control_edge(p:&Contracts,i:usize) -> states::Edge {
 }
 pub fn control_union(p:&Contracts,i:usize) -> states::Union {
     match &p.paths{Ok(data)=>{return states::union_info(data,i);},Err(_)=>{return states::Union{root:0,type_id:0,path:parser::Range{start:0,count:0},members:parser::Range{start:0,count:0}};},}
+}
+// These are metadata from this owner's cached Prepared analysis, not a
+// current-execution capability ledger. Callers keep their own branch facts.
+pub fn control_root_count(p:&Contracts) -> usize {
+    match &p.paths{Ok(data)=>{return states::root_count(data);},Err(_)=>{return 0;},}
+}
+pub fn control_root(p:&Contracts,i:usize) -> states::Root {
+    match &p.paths{Ok(data)=>{return states::root_info(data,i);},Err(_)=>{return states::Root{kind:0,index:0,type_id:0,unions:parser::Range{start:0,count:0}};},}
+}
+pub fn control_union_count(p:&Contracts) -> usize {
+    match &p.paths{Ok(data)=>{return states::union_count(data);},Err(_)=>{return 0;},}
+}
+pub fn control_match_case_count(p:&Contracts) -> usize {
+    match &p.paths{Ok(data)=>{return states::match_case_count(data);},Err(_)=>{return 0;},}
+}
+pub fn control_match_case(p:&Contracts,i:usize) -> states::MatchCase {
+    match &p.paths{Ok(data)=>{return states::match_case(data,i);},Err(_)=>{return states::MatchCase{owner:0,case_id:0,arm:0,reachable:false};},}
+}
+pub fn control_match_cases(p:&Contracts,i:usize) -> parser::Range {
+    match &p.paths{Ok(data)=>{return states::match_cases(data,i);},Err(_)=>{return parser::Range{start:0,count:0};},}
 }
 pub fn control_path(p:&Contracts,i:usize) -> usize {
     match &p.paths{Ok(data)=>{return states::path_at(data,i);},Err(_)=>{return 0;},}

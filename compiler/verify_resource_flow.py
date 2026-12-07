@@ -207,6 +207,9 @@ def accept(recorder,compiler,cc,result):
     from compiler import verify_variant_plan
     result['variant_plan'] = {}
     verify_variant_plan.accept(recorder,compiler,cc,result['variant_plan'])
+    from compiler import verify_named_match_capabilities
+    result['named_match_capabilities'] = {}
+    verify_named_match_capabilities.accept(recorder,compiler,cc,result['named_match_capabilities'])
     result.update(status='passed',body_ownership_verified=True,capability_flow_verified=True,initialization_and_moves_verified=True,single_file_host_bindings_verified=True)
 
 def main(argv=None):
