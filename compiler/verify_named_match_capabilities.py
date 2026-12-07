@@ -30,7 +30,7 @@ def fixtures():
             and data.get('component') == 'named-match-capabilities'
             and data.get('scope') == 'origin-capability-obligations-not-cleanup-execution', 'wrong capability manifest')
     rows = data['cases']
-    require([c['id'] for c in rows] == [f'C{i}' for i in range(3200, 3229)], 'missing match capability case')
+    require([c['id'] for c in rows] == [f'C{i}' for i in range(3200, 3234)], 'missing match capability case')
     for c in rows:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'changed frozen capability Source')
         require(len(c['grants']) <= 16 and all(type(f) is int and 0 <= f < 256 and type(op) is int and 0 <= op < 256
