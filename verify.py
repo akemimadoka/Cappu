@@ -14,6 +14,7 @@ kind "unaffected". Such a run is never complete acceptance: it sets
 changed files.
 """
 import argparse
+import concurrent.futures
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -25,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from typing import Callable
 import uuid
@@ -57,27 +59,79 @@ def digest(path):
 
 
 class Recorder:
-    def __init__(self, directory, timeout):
+    def __init__(self, directory, timeout, jobs=None):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=False)
         self.timeout = timeout
+        self.jobs = max(1, jobs if jobs is not None else default_jobs())
         self.commands = []
+        self._lock = threading.Lock()
 
     def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
             separate_stderr=False):
+        record = self._allocate(command, expected, cwd, separate_stderr)
+        return self._execute(record, expected=expected, kind=kind, cwd=cwd, env=env)
+
+    def run_many(self, specs):
+        """Run independent commands concurrently.
+
+        Each spec is ``(command, options)`` with the keyword options of ``run``.
+        Records and log names are allocated up front in spec order, so the
+        report is identical to a sequential run apart from timings. If any
+        command fails, commands that have not started are recorded as
+        ``not_run`` and the failure of the earliest spec is raised.
+        """
+        specs = [(command, dict(options)) for command, options in specs]
+        records = [self._allocate(command, options.get("expected", 0), options.get("cwd", ROOT),
+                                  options.get("separate_stderr", False))
+                   for command, options in specs]
+        if self.jobs == 1 or len(specs) <= 1:
+            return [self._execute(record, **self._execute_options(options))
+                    for record, (_, options) in zip(records, specs)]
+        outputs = [None] * len(specs)
+        failures = {}
+        stop = threading.Event()
+
+        def work(index):
+            if stop.is_set():
+                records[index].update(status="not_run")
+                return
+            try:
+                outputs[index] = self._execute(records[index], **self._execute_options(specs[index][1]))
+            except Failure as error:
+                failures[index] = error
+                stop.set()
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=self.jobs) as pool:
+            list(pool.map(work, range(len(specs))))
+        if failures:
+            raise failures[min(failures)]
+        return outputs
+
+    @staticmethod
+    def _execute_options(options):
+        return {key: options[key] for key in ("expected", "kind", "cwd", "env") if key in options}
+
+    def _allocate(self, command, expected, cwd, separate_stderr):
         command = [str(arg) for arg in command]
-        log = self.directory / f"command-{len(self.commands):03d}.log"
-        record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
-                  "log": log.name}
-        self.commands.append(record)
-        stderr_log = log.with_suffix(".stderr.log") if separate_stderr else None
-        if stderr_log is not None:
-            record["stderr_log"] = stderr_log.name
+        with self._lock:
+            log = self.directory / f"command-{len(self.commands):03d}.log"
+            record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
+                      "log": log.name}
+            self.commands.append(record)
+        if separate_stderr:
+            record["stderr_log"] = log.with_suffix(".stderr.log").name
+        return record
+
+    def _execute(self, record, *, expected=0, kind="gate_failure", cwd=ROOT, env=None):
+        command = record["command"]
+        log = self.directory / record["log"]
+        stderr_log = self.directory / record["stderr_log"] if "stderr_log" in record else None
         started = time.monotonic()
         try:
             result = subprocess.run(command, cwd=cwd, env=env, timeout=self.timeout,
                                     stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT)
+                                    stderr=subprocess.PIPE if stderr_log is not None else subprocess.STDOUT)
         except FileNotFoundError as error:
             record.update(status="incomplete", kind="tool_missing", error=str(error))
             raise Failure("tool_missing", str(error), incomplete=True) from error
@@ -95,13 +149,24 @@ class Recorder:
         record["exit"] = result.returncode
         output = result.stdout.decode("utf-8", errors="replace")
         if result.returncode != expected:
-            combined = output + (result.stderr.decode("utf-8", errors="replace") if separate_stderr else "")
+            combined = output + (result.stderr.decode("utf-8", errors="replace") if stderr_log is not None else "")
             markers = re.findall(r"verification\[([a-z_]+)\]", combined)
             category = markers[-1] if markers else kind
             record.update(status="failed", kind=category)
             raise Failure(category, f"expected exit {expected}, got {result.returncode}; see {log}")
         record["status"] = "passed"
         return output
+
+
+def default_jobs():
+    """Worker count for independent native builds (``CAPPU_VERIFY_JOBS`` overrides)."""
+    value = os.environ.get("CAPPU_VERIFY_JOBS")
+    if value:
+        try:
+            return max(1, int(value))
+        except ValueError:
+            raise SystemExit(f"CAPPU_VERIFY_JOBS must be a positive integer, got {value!r}")
+    return os.cpu_count() or 1
 
 
 def native_acceptance(recorder, binary, cc):
@@ -592,7 +657,7 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
     report = {"schema": 1, "started_utc": datetime.now(timezone.utc).isoformat(),
               "status": "incomplete", "manifest_sha256": digest(MANIFEST),
               "m1_manifest_sha256": digest(M1_MANIFEST),
-              "stages": [], "commands": recorder.commands,
+              "stages": [], "commands": recorder.commands, "jobs": recorder.jobs,
               "profile": profile or ("full" if complete_acceptance else "scoped"),
               "complete_acceptance": False}
     if scope is not None:

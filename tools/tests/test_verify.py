@@ -79,6 +79,48 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue(raised.exception.incomplete)
             self.assertEqual(recorder.commands[0]["kind"], "timeout")
 
+    def test_parallel_runs_keep_sequential_records_and_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=4)
+            # Later specs finish first; records and logs must still follow spec order.
+            specs = [([sys.executable, "-c", f"import time; time.sleep({0.3 - i * 0.1}); print({i})"], {})
+                     for i in range(3)]
+            outputs = recorder.run_many(specs)
+            self.assertEqual([out.strip() for out in outputs], ["0", "1", "2"])
+            self.assertEqual([c["log"] for c in recorder.commands],
+                             ["command-000.log", "command-001.log", "command-002.log"])
+            for i, command in enumerate(recorder.commands):
+                self.assertEqual(command["status"], "passed")
+                self.assertEqual(command["command"], [str(arg) for arg in specs[i][0]])
+                self.assertEqual((Path(tmp) / "new" / command["log"]).read_text().strip(), str(i))
+
+    def test_parallel_failure_reports_earliest_spec_and_never_passes_unrun_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=2)
+            specs = [([sys.executable, "-c", "import time; time.sleep(0.5); raise SystemExit(3)"],
+                      {"kind": "native_build_failure"}),
+                     ([sys.executable, "-c", "print('verification[decision_mismatch]: x'); raise SystemExit(1)"], {})]
+            specs += [([sys.executable, "-c", "import time; time.sleep(0.2)"], {}) for _ in range(6)]
+            with self.assertRaises(verify.Failure) as raised:
+                recorder.run_many(specs)
+            # Both early specs fail; the earliest one in spec order is reported.
+            self.assertEqual(raised.exception.kind, "native_build_failure")
+            statuses = [c.get("status") for c in recorder.commands]
+            self.assertEqual(statuses[:2], ["failed", "failed"])
+            self.assertIn("not_run", statuses)
+            self.assertTrue(all(status in {"failed", "passed", "not_run"} for status in statuses))
+
+    def test_single_job_runs_sequentially_and_rejects_bad_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=1)
+            outputs = recorder.run_many([([sys.executable, "-c", f"print({i})"], {}) for i in range(2)])
+            self.assertEqual([out.strip() for out in outputs], ["0", "1"])
+        with patch.dict("os.environ", {"CAPPU_VERIFY_JOBS": "3"}):
+            self.assertEqual(verify.default_jobs(), 3)
+        with patch.dict("os.environ", {"CAPPU_VERIFY_JOBS": "many"}):
+            with self.assertRaises(SystemExit):
+                verify.default_jobs()
+
     def test_old_evidence_directory_cannot_be_reused(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(FileExistsError):
