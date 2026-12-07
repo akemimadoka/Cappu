@@ -35,6 +35,7 @@ python verify.py --profile full  # 等价写法
 | `f0-c11` | [Cappu 标量 C11 后端](compiler/f0-codegen.md) | VM / 本机 Cappu 生成器输出相同 C，实际编译并独立运行用户程序，对照固定 N01–N03 及种子解释器；前端失败不写文件，I/O、燃料和字节缓冲失败另核对 |
 | `f0-control` | [控制流 IR 与 C11](compiler/f0-control-flow.md) | 固定局部类型、分支 / 回边 / 返回路径，独立 IR 数据流与重放；双端 Cappu 生成相同 C，实际用户二进制、种子裁决及静态 / 整数 / 资源分类对照 |
 | `f0-aggregate-c11` | [普通聚合 C11 后端](compiler/f0-aggregate-layout.md#检查后聚合-ir-到-c11) | 158 项固定聚合、标量与控制流场景；另含 33 项独立种子裁决与移动观察。双端 Cappu 生成相同 C，真实 O2 编译及空 PATH 用户程序执行；明确区分静态拒绝、E4010 与 E4004；B9 后 C554 / C561 均按当前种子接受结果对照；入口 / I/O / 对象上限及 owner 负控制 |
+| `f0-module-graph` | [F0 模块依赖图（A5.1）](compiler/module-graph.md) | 27 项多模块 / 多包夹具（C1000–C1026）三方对照 Stage 0 `cappu check`、F0 解释器与隔离本机二进制；核对硬链接、越界、Unicode 空白、环检测、规范包身份及加载顺序置换不变性。 |
 | `coq-projection` | [Coq 源码投影对照](bootstrap/coq-projection.md) | 旧 P1 固定正反例 / 目标定理；新增 [直接拥有函数层](bootstrap/call-proofs.md)的源码裁决、履约 / 执行存在性、逐能力 P1 模拟及目标类型化定理；分别保留范围边界并执行 coqchk |
 | `coq-aggregate` | [聚合调用签名](formal/aggregate-signatures.md) | 独立固定的前端 / 范围 / 签名结构与布尔预期；实际生成 Coq 的有效 / 拒绝命题及 coqchk 闭合审计；不构成函数体模拟 |
 | `coq-core` | [完整 Coq 核心](formal/coq-model.md) | 全部模块、正反例及 coqchk -o 的无假设 / 无不安全检查标记审计 |

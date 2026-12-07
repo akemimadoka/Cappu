@@ -1,0 +1,8 @@
+[package]
+name = "cappu-module-graph-driver"
+
+[modules]
+main = "src/main.cappu"
+
+[dependencies]
+compiler = "../cappu.toml"
