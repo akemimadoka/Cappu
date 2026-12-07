@@ -253,10 +253,20 @@ def accept(recorder, binary, cc):
                             check_output)
 
 
+def build_all(recorder, specs):
+    """Run independent native builds, concurrently when the recorder supports it."""
+    run_many = getattr(recorder, "run_many", None)
+    if run_many is not None:
+        return run_many(specs)
+    return [recorder.run(command, **options) for command, options in specs]
+
+
 def accept_component(recorder, binary, cc, component, make_driver, check, *, required=None):
     cases = fixtures(component, required=required)
     recorder.run([binary, "check", COMPILER_MANIFEST], kind="decision_mismatch")
-    records = []
+    # Prepare every case first, build the independent native consumers in
+    # parallel, then run and compare each case in manifest order.
+    prepared = []
     for case in cases:
         directory = recorder.directory / (f"f0-{component}-" + case["id"])
         directory.mkdir()
@@ -283,8 +293,12 @@ def accept_component(recorder, binary, cc, component, make_driver, check, *, req
         )
         binary_name = f"{component}-fixture" + (".exe" if os.name == "nt" else "")
         artifact = directory / binary_name
-        recorder.run([binary, "build", manifest, "-o", artifact, "--cc", cc],
-                     kind="native_build_failure")
+        prepared.append((case, directory, source, manifest, binary_name, artifact))
+    build_all(recorder, [([binary, "build", manifest, "-o", artifact, "--cc", cc],
+                          {"kind": "native_build_failure"})
+                         for _, _, _, manifest, _, artifact in prepared])
+    records = []
+    for case, directory, source, manifest, binary_name, artifact in prepared:
         if not artifact.is_file() or not artifact.with_suffix(".c").is_file():
             raise LexerFailure("artifact_failure", f"{case['id']}: missing {component} native artifacts")
         isolated = directory / "standalone"

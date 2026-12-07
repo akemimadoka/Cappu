@@ -1137,6 +1137,35 @@ impl Emitter<'_> {
     }
 }
 
+/// Function IDs named by `cp_fn_<id>(` calls in generated C text.
+fn function_references(text: &str) -> impl Iterator<Item = usize> + '_ {
+    text.match_indices("cp_fn_").filter_map(|(at, _)| {
+        let digits = &text[at + "cp_fn_".len()..];
+        let end = digits
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(digits.len());
+        if end == 0 || !digits[end..].starts_with('(') {
+            return None;
+        }
+        digits[..end].parse().ok()
+    })
+}
+
+/// Functions reachable from `roots` through the calls in their emitted bodies,
+/// in ascending ID order. Every function that the kept text names is kept, so
+/// pruning only drops definitions the translation unit never refers to.
+fn reachable_functions(roots: Vec<usize>, bodies: &[String]) -> Vec<usize> {
+    let mut seen = vec![false; bodies.len()];
+    let mut pending = roots;
+    while let Some(id) = pending.pop() {
+        if std::mem::replace(&mut seen[id], true) {
+            continue;
+        }
+        pending.extend(function_references(&bodies[id]).filter(|next| !seen[*next]));
+    }
+    (0..bodies.len()).filter(|&id| seen[id]).collect()
+}
+
 impl CheckedProgram {
     /// Emit one standalone C11 translation unit. Bindings and entry are fixed at build time.
     pub fn emit_c11(
@@ -1190,12 +1219,14 @@ impl CheckedProgram {
                 .into_iter()
                 .collect(),
         };
-        for id in 0..self.program.functions.len() {
-            let signature = emitter.signature(id);
-            emitter.line(format!("{signature};"));
-        }
-        let cleanup_prototypes = emitter.out.len();
+        // Each function is emitted into its own buffer so that functions the
+        // entry cannot reach are left out of the translation unit.
+        let prototypes = (0..self.program.functions.len())
+            .map(|id| emitter.signature(id))
+            .collect::<Vec<_>>();
+        let mut bodies = Vec::with_capacity(self.program.functions.len());
         for (id, function) in self.program.functions.iter().enumerate() {
+            let start = emitter.out.len();
             emitter.function = id;
             emitter.cleanup.slots.clear();
             emitter.line(format!("\n/* Cappu function {} */", function.name));
@@ -1229,8 +1260,30 @@ impl CheckedProgram {
             emitter.line(
                 "cp_fail(ctx, line, column, \"E4003\", \"checked function did not return\");\n}",
             );
+            bodies.push(emitter.out.split_off(start));
         }
-        emitter.emit_cleanup_helpers(cleanup_prototypes)?;
+        // Cleanup helpers and capability checks may call destructors, so every
+        // function they name is a root alongside the entry.
+        let helpers_start = emitter.out.len();
+        emitter.emit_cleanup_helpers(helpers_start)?;
+        let helpers = emitter.out.split_off(helpers_start);
+        let roots = std::iter::once(entry_id)
+            .chain(function_references(&helpers))
+            .chain(
+                emitter
+                    .cap_checks
+                    .iter()
+                    .flat_map(|(_, body)| function_references(body)),
+            )
+            .collect::<Vec<_>>();
+        let reachable = reachable_functions(roots, &bodies);
+        for &id in &reachable {
+            emitter.line(format!("{};", prototypes[id]));
+        }
+        emitter.out.push_str(&helpers);
+        for &id in &reachable {
+            emitter.out.push_str(&bodies[id]);
+        }
         emitter.line("\nint main(int argc, char **argv) {");
         emitter.line(format!("cp_context storage = {{.source = {}, .choices = \"\", .fuel = 100000}};\ncp_context *ctx = &storage;\ncp_arguments(ctx, argc, argv);", quoted(source_name)));
         let call = format!(
