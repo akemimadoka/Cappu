@@ -85,9 +85,6 @@ class Recorder:
         records = [self._allocate(command, options.get("expected", 0), options.get("cwd", ROOT),
                                   options.get("separate_stderr", False))
                    for command, options in specs]
-        if self.jobs == 1 or len(specs) <= 1:
-            return [self._execute(record, **self._execute_options(options))
-                    for record, (_, options) in zip(records, specs)]
         outputs = [None] * len(specs)
         failures = {}
         stop = threading.Event()
@@ -102,8 +99,12 @@ class Recorder:
                 failures[index] = error
                 stop.set()
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=self.jobs) as pool:
-            list(pool.map(work, range(len(specs))))
+        if self.jobs == 1 or len(specs) <= 1:
+            for index in range(len(specs)):
+                work(index)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=self.jobs) as pool:
+                list(pool.map(work, range(len(specs))))
         if failures:
             raise failures[min(failures)]
         return outputs
@@ -158,14 +159,17 @@ class Recorder:
         return output
 
 
-def default_jobs():
+def default_jobs(environ=None):
     """Worker count for independent native builds (``CAPPU_VERIFY_JOBS`` overrides)."""
-    value = os.environ.get("CAPPU_VERIFY_JOBS")
+    value = (os.environ if environ is None else environ).get("CAPPU_VERIFY_JOBS")
     if value:
         try:
-            return max(1, int(value))
+            jobs = int(value)
         except ValueError:
+            jobs = 0
+        if jobs < 1:
             raise SystemExit(f"CAPPU_VERIFY_JOBS must be a positive integer, got {value!r}")
+        return jobs
     return os.cpu_count() or 1
 
 

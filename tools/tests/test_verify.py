@@ -115,11 +115,23 @@ class EvidenceTests(unittest.TestCase):
             recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=1)
             outputs = recorder.run_many([([sys.executable, "-c", f"print({i})"], {}) for i in range(2)])
             self.assertEqual([out.strip() for out in outputs], ["0", "1"])
-        with patch.dict("os.environ", {"CAPPU_VERIFY_JOBS": "3"}):
-            self.assertEqual(verify.default_jobs(), 3)
-        with patch.dict("os.environ", {"CAPPU_VERIFY_JOBS": "many"}):
+        # Pass a mapping instead of patching os.environ: restoring the process
+        # environment drops empty variables (for example GIT_CONFIG_VALUE_0)
+        # from later native subprocesses on Windows.
+        self.assertEqual(verify.default_jobs({"CAPPU_VERIFY_JOBS": "3"}), 3)
+        for value in ["many", "0", "-2"]:
             with self.assertRaises(SystemExit):
-                verify.default_jobs()
+                verify.default_jobs({"CAPPU_VERIFY_JOBS": value})
+
+    def test_single_job_failure_marks_later_commands_not_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=1)
+            specs = [([sys.executable, "-c", "raise SystemExit(3)"], {"kind": "native_build_failure"}),
+                     ([sys.executable, "-c", "print(1)"], {})]
+            with self.assertRaises(verify.Failure) as raised:
+                recorder.run_many(specs)
+            self.assertEqual(raised.exception.kind, "native_build_failure")
+            self.assertEqual([c.get("status") for c in recorder.commands], ["failed", "not_run"])
 
     def test_old_evidence_directory_cannot_be_reused(self):
         with tempfile.TemporaryDirectory() as tmp:
