@@ -12,9 +12,9 @@
 
 1. 将分支 rebase 到最新 main，完成核心及本次改动的专项检查，提交并开 draft PR。无需先跑全量。
 2. 准备合入时将 PR 从 draft 转为 **Ready for review**，请求全量验收。已为 ready 的 PR 先转回 draft，再转 ready 即可请求新运行；网页按钮或 `gh pr ready <PR> --undo` / `gh pr ready <PR>` 均可。
-3. 当前提交的核心与全量检查均通过后合入。推入新提交不会自动重跑全量，但旧提交的通过结果不能用于新提交；重新切换 draft → ready 请求全量即可。main 前进后须更新分支并重新验证。
+3. 当前提交的核心与全量检查均通过后合入。推入新提交不会自动重跑全量，但旧提交的通过结果不能用于新提交；重新切换 draft → ready 请求全量即可。main 前进后，只要没有冲突，就不必为合入而更新分支或重跑全量。
 
-main 的分支保护要求以上两个 GitHub Actions 检查、分支与 main 保持最新，并对管理员同样生效。核心检查通过仅表示核心通过。工作流以 PR 事件验证测试合并提交；手动核心运行只用于排查，不用于替代 PR 合入检查。
+main 的分支保护要求以上两个 GitHub Actions 检查通过，并对管理员同样生效；不要求分支与 main 保持最新（2026-12-07 起关闭 strict，以免每次合入都迫使其余 PR 串行更新并重跑全量）。同一提交上被取消的运行会使检查汇总为失败并阻止合入，此时重跑该次运行即可。核心检查通过仅表示核心通过。工作流以 PR 事件验证测试合并提交；手动核心运行只用于排查，不用于替代 PR 合入检查。
 
 全量在 PR 上只监听 `ready_for_review` 事件，任务名称固定且没有 job 级条件跳过。PR 的普通提交与标签事件均不会启动全量 workflow，也不会在必需检查名下产生跳过成功。
 
@@ -27,7 +27,7 @@ PR 的全量运行以事件中的 PR base 为基线，按 [触发范围](verific
 
 summary 步骤以同一 base 调用 `ci_report.py --base`。它按报告记录的改动文件重新判定每一项跳过，并要求 base 一致，`complete_acceptance` 为 false、`affected_acceptance` 为 true。跳过受影响的门槛、缺 base 或 base 不符的报告都不能通过。summary 表格同时列出各门槛耗时。
 
-各 PR 单独通过不保证合在一起仍能通过，所以 main 的每次 push 都运行一次不跳过的全量作为兜底。main 上的运行按提交分组、互不取消。它不是合入门槛；失败时由相关车道尽快修复，并在 PR 中引用该运行。新提交没有全量结果时保持不可合入；重新 ready 后对当前提交验证。若 PR 有冲突，先解决冲突再请求全量。[GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)说明了条件跳过与当前提交检查的限制。
+各 PR 单独通过不保证合在一起仍能通过，所以 main 的每次 push 都运行一次不跳过的全量作为兜底。main 上的运行按提交分组、互不取消。它不是合入门槛，但由于 PR 不再要求与最新 main 同步，它是发现 PR 之间语义冲突的主要手段：失败时由相关车道优先修复，并在 PR 中引用该运行；无法尽快修复时 revert 引入问题的 PR；失败处理完之前暂停其他合入。新提交没有全量结果时保持不可合入；重新 ready 后对当前提交验证。若 PR 有冲突，先解决冲突再请求全量。[GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)说明了条件跳过与当前提交检查的限制。
 
 曾实测按标签触发、动态命名过滤任务的方案：完整任务通过后，后续过滤运行仍使保护规则将全量判为 expected（API 合入被拒绝），因此当前方案直接在 workflow 事件层隔离请求，保留固定检查名。完整验收报告不替代 GitHub 合入门槛的实际验证。
 
