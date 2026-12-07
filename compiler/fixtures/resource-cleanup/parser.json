@@ -1,0 +1,768 @@
+{
+  "schema": 1,
+  "component": "resource-parser",
+  "cases": [
+    {
+      "id": "C596",
+      "name": "empty-linear-concept",
+      "source": "linear concept Live{}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Live",
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
+          }
+        ],
+        "externals": [],
+        "type_uses": []
+      }
+    },
+    {
+      "id": "C597",
+      "name": "external-void-signature",
+      "source": "extern fn ping();fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [],
+          "functions": [
+            {
+              "name": "ping",
+              "params": [],
+              "result": null,
+              "body": []
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "concepts": [],
+        "externals": [
+          {
+            "name": "ping",
+            "function": 0,
+            "byte_offset": 0,
+            "name_byte_offset": 10
+          }
+        ],
+        "type_uses": []
+      }
+    },
+    {
+      "id": "C598",
+      "name": "issue-and-consume-syntax",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){release(issue());}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "name": "Ticket",
+              "kind": "class",
+              "fields": []
+            }
+          ],
+          "functions": [
+            {
+              "name": "issue",
+              "params": [],
+              "result": "Ticket",
+              "body": []
+            },
+            {
+              "name": "release",
+              "params": [
+                {
+                  "name": "t",
+                  "type": "Ticket"
+                }
+              ],
+              "result": null,
+              "body": []
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": [
+                {
+                  "expression": {
+                    "call": "release",
+                    "args": [
+                      {
+                        "call": "issue",
+                        "args": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Live",
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
+          }
+        ],
+        "externals": [
+          {
+            "name": "issue",
+            "function": 0,
+            "byte_offset": 35,
+            "name_byte_offset": 45
+          },
+          {
+            "name": "release",
+            "function": 1,
+            "byte_offset": 67,
+            "name_byte_offset": 77
+          }
+        ],
+        "type_uses": [
+          {
+            "type": "Ticket",
+            "byte_offset": 54,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 61,
+                "name_byte_offset": 62
+              }
+            ]
+          },
+          {
+            "type": "Ticket",
+            "byte_offset": 87,
+            "capabilities": [
+              {
+                "operator": "~",
+                "name": "Live",
+                "byte_offset": 94,
+                "name_byte_offset": 95
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C599",
+      "name": "multiple-capabilities-preserve-order",
+      "source": "linear concept Live{}linear concept Mapped{}class Ticket{}fn relay(t:Ticket +Live +Mapped)->Ticket +Live +Mapped{return t;}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "name": "Ticket",
+              "kind": "class",
+              "fields": []
+            }
+          ],
+          "functions": [
+            {
+              "name": "relay",
+              "params": [
+                {
+                  "name": "t",
+                  "type": "Ticket"
+                }
+              ],
+              "result": "Ticket",
+              "body": [
+                {
+                  "return": {
+                    "name": "t"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Live",
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
+          },
+          {
+            "name": "Mapped",
+            "byte_offset": 21,
+            "keyword_byte_offset": 28,
+            "name_byte_offset": 36
+          }
+        ],
+        "externals": [],
+        "type_uses": [
+          {
+            "type": "Ticket",
+            "byte_offset": 69,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 76,
+                "name_byte_offset": 77
+              },
+              {
+                "operator": "+",
+                "name": "Mapped",
+                "byte_offset": 82,
+                "name_byte_offset": 83
+              }
+            ]
+          },
+          {
+            "type": "Ticket",
+            "byte_offset": 92,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 99,
+                "name_byte_offset": 100
+              },
+              {
+                "operator": "+",
+                "name": "Mapped",
+                "byte_offset": 105,
+                "name_byte_offset": 106
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C600",
+      "name": "field-and-local-type-occurrences",
+      "source": "linear concept Live{}class Ticket{}struct Holder{value:Ticket +Live}fn main(){let h:Ticket +Live=make();}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "name": "Ticket",
+              "kind": "class",
+              "fields": []
+            },
+            {
+              "name": "Holder",
+              "kind": "struct",
+              "fields": [
+                {
+                  "name": "value",
+                  "type": "Ticket",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": [
+                {
+                  "let": "h",
+                  "mut": false,
+                  "type": "Ticket",
+                  "value": {
+                    "call": "make",
+                    "args": []
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Live",
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
+          }
+        ],
+        "externals": [],
+        "type_uses": [
+          {
+            "type": "Ticket",
+            "byte_offset": 55,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 62,
+                "name_byte_offset": 63
+              }
+            ]
+          },
+          {
+            "type": "Ticket",
+            "byte_offset": 84,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 91,
+                "name_byte_offset": 92
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C601",
+      "name": "consumed-and-preserved-capabilities",
+      "source": "linear concept Live{}linear concept Mapped{}class Ticket{}fn phase(t:Ticket ~Live +Mapped){}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "name": "Ticket",
+              "kind": "class",
+              "fields": []
+            }
+          ],
+          "functions": [
+            {
+              "name": "phase",
+              "params": [
+                {
+                  "name": "t",
+                  "type": "Ticket"
+                }
+              ],
+              "result": null,
+              "body": []
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Live",
+            "byte_offset": 0,
+            "keyword_byte_offset": 7,
+            "name_byte_offset": 15
+          },
+          {
+            "name": "Mapped",
+            "byte_offset": 21,
+            "keyword_byte_offset": 28,
+            "name_byte_offset": 36
+          }
+        ],
+        "externals": [],
+        "type_uses": [
+          {
+            "type": "Ticket",
+            "byte_offset": 69,
+            "capabilities": [
+              {
+                "operator": "~",
+                "name": "Live",
+                "byte_offset": 76,
+                "name_byte_offset": 77
+              },
+              {
+                "operator": "+",
+                "name": "Mapped",
+                "byte_offset": 82,
+                "name_byte_offset": 83
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C602",
+      "name": "parameter-modifier-without-declaration",
+      "source": "fn f(x:i32 +Live){}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [],
+          "functions": [
+            {
+              "name": "f",
+              "params": [
+                {
+                  "name": "x",
+                  "type": "i32"
+                }
+              ],
+              "result": null,
+              "body": []
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "concepts": [],
+        "externals": [],
+        "type_uses": [
+          {
+            "type": "i32",
+            "byte_offset": 7,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 11,
+                "name_byte_offset": 12
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C603",
+      "name": "local-modifier-without-declaration",
+      "source": "fn main(){let value:Ticket +Live=make();}",
+      "expected": {
+        "base": {
+          "aggregates": [],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": [
+                {
+                  "let": "value",
+                  "mut": false,
+                  "type": "Ticket",
+                  "value": {
+                    "call": "make",
+                    "args": []
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "concepts": [],
+        "externals": [],
+        "type_uses": [
+          {
+            "type": "Ticket",
+            "byte_offset": 20,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 27,
+                "name_byte_offset": 28
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C604",
+      "name": "return-modifier-without-declaration",
+      "source": "fn f()->Ticket +Live{return make();}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [],
+          "functions": [
+            {
+              "name": "f",
+              "params": [],
+              "result": "Ticket",
+              "body": [
+                {
+                  "return": {
+                    "call": "make",
+                    "args": []
+                  }
+                }
+              ]
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "concepts": [],
+        "externals": [],
+        "type_uses": [
+          {
+            "type": "Ticket",
+            "byte_offset": 8,
+            "capabilities": [
+              {
+                "operator": "+",
+                "name": "Live",
+                "byte_offset": 15,
+                "name_byte_offset": 16
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C605",
+      "name": "external-explicit-void",
+      "source": "extern fn ping()->void;fn main(){ping();}",
+      "expected": {
+        "base": {
+          "aggregates": [],
+          "functions": [
+            {
+              "name": "ping",
+              "params": [],
+              "result": "void",
+              "body": []
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": [
+                {
+                  "expression": {
+                    "call": "ping",
+                    "args": []
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "concepts": [],
+        "externals": [
+          {
+            "name": "ping",
+            "function": 0,
+            "byte_offset": 0,
+            "name_byte_offset": 10
+          }
+        ],
+        "type_uses": []
+      }
+    },
+    {
+      "id": "C606",
+      "name": "external-index-after-source-function",
+      "source": "fn before(){}extern fn native(x:i32);fn main(){native(1);}",
+      "expected": {
+        "base": {
+          "aggregates": [],
+          "functions": [
+            {
+              "name": "before",
+              "params": [],
+              "result": null,
+              "body": []
+            },
+            {
+              "name": "native",
+              "params": [
+                {
+                  "name": "x",
+                  "type": "i32"
+                }
+              ],
+              "result": null,
+              "body": []
+            },
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": [
+                {
+                  "expression": {
+                    "call": "native",
+                    "args": [
+                      {
+                        "integer": 1
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "concepts": [],
+        "externals": [
+          {
+            "name": "native",
+            "function": 1,
+            "byte_offset": 13,
+            "name_byte_offset": 23
+          }
+        ],
+        "type_uses": []
+      }
+    },
+    {
+      "id": "C607",
+      "name": "linear-requires-concept",
+      "source": "linear Live{}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C608",
+      "name": "concept-requires-name",
+      "source": "linear concept {}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C609",
+      "name": "concept-requires-closing-brace",
+      "source": "linear concept Live{",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 20
+        }
+      }
+    },
+    {
+      "id": "C610",
+      "name": "external-cannot-have-body",
+      "source": "extern fn f(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 13
+        }
+      }
+    },
+    {
+      "id": "C611",
+      "name": "plus-requires-capability-name",
+      "source": "fn f(t:Ticket +){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C612",
+      "name": "consume-requires-capability-name",
+      "source": "fn f(t:Ticket ~){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C613",
+      "name": "return-modifier-requires-name",
+      "source": "fn f()->Ticket +{}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 16
+        }
+      }
+    },
+    {
+      "id": "C614",
+      "name": "local-modifier-requires-name",
+      "source": "fn main(){let t:Ticket +=make();}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 24
+        }
+      }
+    },
+    {
+      "id": "C615",
+      "name": "field-modifier-requires-name",
+      "source": "struct S{x:Ticket +}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 19
+        }
+      }
+    },
+    {
+      "id": "C616",
+      "name": "modifier-cannot-replace-name",
+      "source": "fn f(t:Ticket +~Live){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
+      "id": "C617",
+      "name": "external-requires-fn",
+      "source": "extern f();",
+      "expected": {
+        "diagnostic": {
+          "code": 2,
+          "byte_offset": 7
+        }
+      }
+    }
+  ]
+}
