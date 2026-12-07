@@ -94,6 +94,10 @@ fn word_part(source: &text::Source, token: lex::Token, begin: usize, end: usize)
     return value;
 }
 
+fn discard_name(source: &text::Source, token: lex::Token) -> bool {
+    return token.end - token.start == 1 && text::byte_at(source, token.start) == 95;
+}
+
 fn reserved(source: &text::Source, token: lex::Token) -> bool {
     let length = token.end - token.start;
     if length > 7 { return false; }
@@ -284,7 +288,7 @@ fn declare_local(b: &mut Binder, source: &text::Source, index: usize) -> bool {
     let entry = parser::statement(&b.program.ast, index);
     match entry.name {
         Some(name) => {
-            if reserved(source, name) { return fail(b, 8, name.start); }
+            if !discard_name(source, name) && reserved(source, name) { return fail(b, 8, name.start); }
             match entry.type_name {
                 Some(annotation) => {
                     match type_id(source, annotation) {
@@ -294,6 +298,7 @@ fn declare_local(b: &mut Binder, source: &text::Source, index: usize) -> bool {
                 },
                 None => {},
             }
+            if discard_name(source, name) { return true; }
             if !push(&mut b.locals, Local { name: name, statement: index, mutable: entry.kind == 5 }) {
                 return fail(b, 7, name.start);
             }
@@ -540,3 +545,18 @@ pub fn source_length(program: &Program) -> usize { return text::length(&program.
 pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
 pub fn byte_literal(program: &Program, at: usize) -> u8 { return lex::byte_value_at(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
+
+pub fn statement_type(program: &Program, at: usize) -> Option<u8> {
+    match parser::statement(&program.data.ast, at).type_name {
+        Some(token) => { return type_id(&program.source, token); }, None => { return None; },
+    }
+}
+
+// A discard checks and evaluates its initializer, but introduces no name.
+pub fn statement_discards(program: &Program, at: usize) -> bool {
+    let entry = parser::statement(&program.data.ast, at);
+    if entry.kind != 4 && entry.kind != 5 { return false; }
+    match entry.name {
+        Some(name) => { return discard_name(&program.source, name); }, None => { return false; },
+    }
+}

@@ -8,7 +8,7 @@ import std::result as result;
 // 4 inconsistent checked IR, 5 unsupported target width.
 pub struct Diagnostic { code: u8, position: text::Position }
 class Plan {
-    node_slot: Vec<usize>, parameter_slot: Vec<usize>,
+    node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
     first: Vec<usize>, end: Vec<usize>, slots: Vec<usize>, arguments: Vec<usize>
 }
 fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
@@ -16,7 +16,7 @@ fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
 }
 fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
     let mut plan = Plan {
-        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(),
+        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(),
         first: vec_new::<usize>(), end: vec_new::<usize>(), slots: vec_new::<usize>(), arguments: vec_new::<usize>()
     };
     let mut i = 0usize;
@@ -73,6 +73,17 @@ fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
         }
         i = i + 1;
     }
+    i = 0;
+    while i < typed::local_count(p) {
+        let local = typed::local(p, i); let mut slot = 0usize;
+        if local.function >= typed::function_count(p) { return result::err::<Plan, u8>(4); }
+        if local.type_id != 0 {
+            slot = vec_get_copy(&plan.slots, local.function) + 1;
+            vec_set_copy(&mut plan.slots, local.function, slot);
+        }
+        if !push(&mut plan.local_slot, slot) { return result::err::<Plan, u8>(3); }
+        i = i + 1;
+    }
     return result::ok::<Plan, u8>(plan);
 }
 fn c_type(w: &mut out::Buffer, ty: u8) -> bool {
@@ -93,6 +104,13 @@ fn function_name(w: &mut out::Buffer, index: usize) { c::function_name(&mut *w);
 fn variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: u8) -> bool {
     if index >= vec_len(&plan.node_slot) { return false; }
     let slot = vec_get_copy(&plan.node_slot, index);
+    if slot == 0 { return false; }
+    c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
+    return member(w, ty);
+}
+fn local_variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: u8) -> bool {
+    if index >= vec_len(&plan.local_slot) { return false; }
+    let slot = vec_get_copy(&plan.local_slot, index);
     if slot == 0 { return false; }
     c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
     return member(w, ty);
@@ -171,7 +189,7 @@ fn call(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usize, i
 fn evaluate(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usize, index: usize) -> bool {
     let node = typed::node(p, index);
     if node.kind == 4 { return call(w, p, plan, function, index, node); }
-    if node.kind == 2 && node.type_id == 0 { c::unit_statement(w); return true; }
+    if (node.kind == 2 || node.kind == 7) && node.type_id == 0 { c::unit_statement(w); return true; }
     if !variable(&mut *w, plan, index, node.type_id) { return false; }
     out::byte(&mut *w, 61);
     if node.kind == 1 {
@@ -181,6 +199,8 @@ fn evaluate(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usiz
         let at = signature.parameters.start + node.index;
         c::parameter_begin(&mut *w); out::number(&mut *w, vec_get_copy(&plan.parameter_slot, at)); out::byte(&mut *w, 93);
         if !member(&mut *w, node.type_id) { return false; }
+    } else if node.kind == 7 {
+        if node.scope != function || !local_variable(&mut *w, plan, node.index, node.type_id) { return false; }
     } else if node.kind == 3 {
         if !binary(&mut *w, p, plan, index, node) { return false; }
     } else if node.kind == 5 {
@@ -207,6 +227,23 @@ fn instruction(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, s: typed::S
         if !variable(&mut *w, plan, node.left, 2) { return false; }
         c::guard_jump(&mut *w); out::number(&mut *w, s.label); end_statement(w); return true;
     }
+    if s.op == 8 {
+        if s.label >= typed::local_count(p) { return false; }
+        let local = typed::local(p, s.label); let ty = local.type_id;
+        if local.function != s.function || typed::node(p, s.node).type_id != ty { return false; }
+        if ty == 0 { c::unit_statement(w); return true; }
+        if !local_variable(&mut *w, plan, s.label, ty) { return false; }
+        out::byte(&mut *w, 61);
+        if !variable(&mut *w, plan, s.node, ty) { return false; }
+        end_statement(w); return true;
+    }
+    if s.op == 9 {
+        if typed::node(p, s.node).type_id != 2 { return false; }
+        c::guard_false(&mut *w);
+        if !variable(&mut *w, plan, s.node, 2) { return false; }
+        c::guard_jump(&mut *w); out::number(&mut *w, s.label); end_statement(w); return true;
+    }
+    if s.op == 10 { c::jump_name(&mut *w); out::number(&mut *w, s.label); end_statement(w); return true; }
     if s.op == 5 {
         let ty = typed::node(p, s.node).type_id;
         if ty == 0 { return false; }
