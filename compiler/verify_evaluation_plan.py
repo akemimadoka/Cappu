@@ -21,6 +21,7 @@ from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/evaluation-plan.json'
+MATCH_FIXTURES = ROOT / 'compiler/fixtures/variants/match-plan.json'
 TABLES = [('actions', 'a', 192), ('boundaries', 'b', 96), ('places', 'p', 32),
           ('functions', 'f', 16), ('locals', 'l', 32)]
 KEYS = 'abcdefghij'
@@ -38,6 +39,16 @@ def fixtures():
     rows = data['cases']
     require([c['id'] for c in rows] == [f'plan-{i:02}' for i in range(30)], 'missing plan cases')
     require(len({c['name'] for c in rows}) == len(rows), 'duplicate plan case')
+    return rows
+
+
+def match_fixtures():
+    data = protocol.decode(MATCH_FIXTURES.read_text(encoding='utf-8'))
+    require(type(data.get('schema')) is int and data['schema'] == 1 and data.get('component') == 'shared-match-plan'
+            and data.get('scope') == 'resource-plan-match-actions', 'wrong match plan scope')
+    rows = data['cases']
+    require([c['id'] for c in rows] == [f'C{i}' for i in range(3600, 3609)], 'missing match plan cases')
+    require(len({c['name'] for c in rows}) == len(rows), 'duplicate match plan case')
     return rows
 
 
@@ -82,7 +93,7 @@ fn q_a(p:&plan::Program,i:usize)->Row{
  if a.kind==3{let b=r::anchor(&p.checked,a.index);return row(3,b.kind as usize,a.index,a.function,b.scope,a.byte_offset,id(b.statement),id(b.value),id(b.place),flag(r::boundary(&p.checked,a.index).reachable));}
  if a.kind==2{let n=r::node(&p.checked,a.index);return row(2,0,a.index,a.function,0,a.byte_offset,n.kind as usize,n.start,n.end,id(r::value(&p.checked,a.index).place));}
  let s=plan::instruction(p,a.index);let mut value=row(1,s.op as usize,s.node,s.function,s.label,s.byte_offset,0,0,0,a.index);
- if s.op!=4 && s.op!=6 && s.op!=10{let n=r::node(&p.checked,s.node);value.g=n.kind as usize;value.h=n.start;value.i=n.end;}
+ if s.op!=4 && s.op!=6 && s.op!=10 && s.op!=13{let n=r::node(&p.checked,s.node);value.g=n.kind as usize;value.h=n.start;value.i=n.end;}
  return value;
 }
 fn q_b(p:&plan::Program,i:usize)->Row{
@@ -166,13 +177,15 @@ def validate(case, value):
         previous = None
         for offset, a in enumerate(group):
             require(a['d'] == f and a['f'] <= len(source), 'action owner or Source position changed')
-            if a['a'] in {1, 2}:
+            # Match case tests (op 13) carry an evaluation_input case ID, not a Node.
+            noded = a['a'] == 2 or (a['a'] == 1 and a['b'] != 13)
+            if noded:
                 require(a['h'] <= a['i'] <= len(source), 'node Source range escaped owner')
-            text = source[a['h']:a['i']].decode('utf-8') if a['a'] in {1, 2} else ''
+            text = source[a['h']:a['i']].decode('utf-8') if noded else ''
             # A call node is anchored at its opening parenthesis, rather than
             # at the separately bound callee identifier. Keep that byte range
             # intact and render the preceding identifier for the fixed oracle.
-            if a['a'] in {1,2} and a['g'] == 4:
+            if noded and a['g'] == 4:
                 require(text == '(', 'call lost its opening-parenthesis anchor')
                 callee = re.search(rb'[A-Za-z_][A-Za-z_0-9]*$', source[:a['h']].rstrip())
                 require(callee is not None, 'call has no source callee')
@@ -184,15 +197,15 @@ def validate(case, value):
                 if op == 1:
                     token = f"E{a['g']}:{text}"
                     require(a['f'] == a['h'], 'evaluation lost original byte position')
-                elif op in {2, 3, 4, 8, 9, 10}:
-                    token = {2:'A',3:'O',4:'L',8:'S',9:'F',10:'J'}[op] + str(a['e'])
-                    if op in {2,3,9,10}:
+                elif op in {2, 3, 4, 8, 9, 10, 13}:
+                    token = {2:'A',3:'O',4:'L',8:'S',9:'F',10:'J',13:'C'}[op] + str(a['e'])
+                    if op in {2,3,9,10,13}:
                         require(a['e'] in labels, 'branch targets absent Core label')
                     if op == 8:
                         require(a['e'] < sizes['locals'] and tables['locals'][a['e']]['c'] == f, 'store targets foreign local')
                 else:
-                    require(op in {5,6,7,11,12}, 'unknown Core opcode')
-                    token = {5:'R',6:'V',7:'D',11:'P:'+text,12:'W'}[op]
+                    require(op in {5,6,7,11,12,14}, 'unknown Core opcode')
+                    token = {5:'R',6:'V',7:'D',11:'P:'+text,12:'W',14:'X'}[op]
                     if op in {11,12}:
                         require(a['e'] < sizes['places'], 'projection targets absent Place')
                     if op == 5:
@@ -282,7 +295,7 @@ def owner_controls(recorder, compiler, cc, root, manifest):
 def accept(recorder, compiler, cc, result):
     result.update(status='incomplete',plan_consumer_verified=False,cleanup_verified=False,
                   user_resource_codegen_verified=False,compiler_sha256=digest(compiler),
-                  manifest_sha256=digest(FIXTURES),cases=[],controls=[],rejections=[],scale=[])
+                  manifest_sha256=digest(FIXTURES),match_manifest_sha256=digest(MATCH_FIXTURES),cases=[],controls=[],rejections=[],scale=[])
     root=recorder.directory/'evaluation-plan';root.mkdir();project=root/'consumer';project.mkdir()
     (project/'main.cappu').write_text(driver(),encoding='utf-8',newline='\n')
     manifest=project/'cappu.toml'
@@ -290,7 +303,7 @@ def accept(recorder, compiler, cc, result):
     target=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/target.name;shutil.copy2(target,copied)
     result['consumer']=dict(binary_sha256=digest(copied),c_sha256=digest(target.with_suffix('.c')))
-    for case in fixtures():
+    for case in [*fixtures(),*match_fixtures()]:
         folder=root/case['id'];folder.mkdir();path=folder/'input.bin';path.write_bytes(encode(case));outputs=[]
         source=folder/'source.cappu';source.write_bytes(case['source'].encode('utf-8'))
         recorder.run([compiler,'check',source],kind='decision_mismatch')
@@ -301,7 +314,10 @@ def accept(recorder, compiler, cc, result):
         require(protocol.exact(*outputs),'VM/native plan differs')
         value=outputs[1]['value']
         # Each control must be rejected by the same semantic checker used above.
-        for mutation in ('drop-action','swap-first-two','bad-position','bad-boundary-map','bool-counter'):
+        tests=[i for i in range(value['counts']['a']) if value[f'a{i}']['a']==1 and value[f'a{i}']['b']==13]
+        mutations=['drop-action','swap-first-two','bad-position','bad-boundary-map','bool-counter']
+        if tests:mutations.append('retarget-case')
+        for mutation in mutations:
             bad=copy.deepcopy(value)
             if mutation=='drop-action':bad['counts']['a']-=1
             elif mutation=='swap-first-two':
@@ -310,6 +326,10 @@ def accept(recorder, compiler, cc, result):
             elif mutation=='bad-boundary-map':
                 mapped=next(i for i in range(value['counts']['c']) if value[f'b{i}']['a'])
                 bad[f'b{mapped}']['a']=0
+            elif mutation=='retarget-case':
+                # Send the first case test to a label that is not its arm.
+                row=bad[f'a{tests[0]}'];labels=sorted({value[f'a{i}']['e'] for i in range(value['counts']['a'])
+                    if value[f'a{i}']['a']==1 and value[f'a{i}']['b']==4} - {row['e']});row['e']=labels[0]
             else:bad['counts']['a']=True
             try:validate(case,bad)
             except (ValueError,IndexError,KeyError):result['controls'].append(case['id']+'-'+mutation)

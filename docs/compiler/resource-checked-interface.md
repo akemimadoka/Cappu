@@ -97,7 +97,7 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 
 `source_place_count/source_place` 按原 Place ID 发布 kind / root / parent / 完整类型。其 `SourcePlace.path` 是从根开始的**完整真实字段路径**，只索引独立 `source_path_count/source_path`，不索引投影、Slot 或 union 的路径 arena，也不再次连接 parent 路径。parent 仅保留原位置身份。原 Value / Local 的 Place ID 及 match 判别 / 标签 / 绑定 / 所选成员均可引用此表；类型仍按原 Checked 查询，不变成字节偏移。旧 `from_moves` 没有这组 Checked 位置及匹配数据，相关计数为零，原投影 / Core Step 流保持。
 
-这些记录为 B 的后续共用匹配 Actions 提供输入，不能单独升级为 Checked 或资源 Program。当前 `resource_plan::lower` 对含匹配的 Checked 仍以 phase10/code10 关闭；直接调用旧共用计划器也不能产生匹配计划。[C3300–C3319](../../compiler/fixtures/variants/match-evaluation-input.json)与[独立消费者](../../compiler/verify_match_evaluation_input.py)核对同 owner 的所有位置完整路径、类型 / ID、匹配 / 臂 / case / 边界接线，并分别验证 VM 与空 PATH 实际本机观察；另有负标签与反序臂、共用通配臂、70 个函数 / 匹配、旧 from_moves、无 match、私有字段 / 错误阶段及错误资源 owner 控制。不将输入归一化或拒绝边界当作 Action / 用户执行完成。
+这些记录是共用匹配 Actions 的输入（见下文[匹配 Actions](#匹配-actions)），不能单独升级为 Checked 或资源 Program。[C3300–C3319](../../compiler/fixtures/variants/match-evaluation-input.json)与[独立消费者](../../compiler/verify_match_evaluation_input.py)核对同 owner 的所有位置完整路径、类型 / ID、匹配 / 臂 / case / 边界接线，并分别验证 VM 与空 PATH 实际本机观察；另有负标签与反序臂、共用通配臂、70 个函数 / 匹配、旧 from_moves、无 match、私有字段 / 错误阶段及错误资源 owner 控制。不将输入归一化或拒绝边界当作 Action / 用户执行完成。
 
 | 查询 / 记录 | 约定 |
 |---|---|
@@ -121,6 +121,20 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 计划内部的分配失败为 phase 10 / code 7，一致性失败为 phase 10 / code 9；此前各阶段的源程序诊断保持原 phase / code / Source 位置。Prepared、Contracts、Moves 不能直接进入资源计划。公开的 Step、Action 和 Place 记录不能构造计划 owner，旧 C11 emit 也不能接收它。
 
 [专项](../../compiler/verify_evaluation_plan.py)编译独立消费者，在 VM 与空 PATH 原生环境中核对 [30 份手写动作序列](../../compiler/fixtures/resource-cleanup/evaluation-plan.json)、真实路径和函数范围；同时执行 owner 负例、观察变异及原有的 22 份上游拒绝诊断。规模沿用此前冻结的 1 / 120 / 300 函数 Source，分别要求每函数 24 Actions、14 Core Steps、10 候选 Boundary、4 局部、13 Cells 和 130 状态；summary 消费者仍先完成真实规划，再核对函数范围完整覆盖步骤与事件。该专项由原资源流门槛调用，不增加核心检查依赖。旧端另运行原 IR 语义重放及 C11 用户程序验收；冻结的旧查询输出仅作兼容对照，不反推新预期。
+
+### 匹配 Actions
+
+`resource_plan::lower` 现在接受含具名按值无尾值匹配的 Checked。B10–B13 没有语句位置，计划器不经语句站点表，而是按 `match_info` / `match_arm` 记录中的 Boundary ID 直接放置；每个可达候选仍恰有一个 Action，不可达臂的 B11 / B12 可以没有位置。一次匹配的执行顺序如下：
+
+1. 求值操作数，然后 B10：消费者把操作数结果转入 `MatchInput.storage`。
+2. 每个可达 case 一条 Core op 13：`node` 是 `evaluation_input` 的 case ID（**不是** Node ID），`label` 是其首个覆盖臂的标签；存储对象自身的显式标签等于该 case 的值时跳转。通配臂可收到多条 op 13。
+3. Core op 14（`node` 为 match Node）：没有 case 命中，属于不变式违例，消费者应 Trap。
+4. 每个入口可达的臂：label，B11（有绑定时把所选成员载荷转入绑定 Place），B12（清理残余 owner 并退役存储），臂体（含其块末 B2）；臂体可正常落出时跳到结束标签。
+5. 至少一臂可落出时：结束标签，然后 B13。这一点与 Checked 的 `normal` 交叉核对，不一致报 phase 10 / code 9。
+
+每个匹配预留 `臂数 + 1` 个标签，不可达臂的标签不使用。循环体内的匹配仍是一段静态序列，可随回边多次执行。嵌套于臂体内的匹配目前在上游被拒绝（2 / 10），本单元不改变该范围。op 13 / 14 只出现在资源计划中；旧 `from_moves` 输入没有匹配记录，旧 IR / 聚合端的 Step 流不变。
+
+[C3600–C3608](../../compiler/fixtures/variants/match-plan.json)以手写动作序列覆盖：已知标签只规划可达臂、未知标签逐 case 测试、全部返回无汇合、单臂返回保留汇合、相邻匹配的标签互不重叠、臂内分支、循环体内匹配，以及通配臂接收多个 case。它们由共用计划专项与原 30 份序列同一消费者核对（VM / 空 PATH 原生），并对每个匹配用例增加“改写 case 跳转目标”变异控制。`verify_match_evaluation_input` 与 `verify_named_match_capabilities` 原先断言的 10 / 10 关闭改为要求计划成功。运行期执行（标签读取、绑定转移、残余清理）仍由 B 的清理消费者实现，本单元不宣称用户资源程序已生成或执行。
 
 ```powershell
 python compiler/verify_evaluation_plan.py --cappu <stage0-cappu.exe>
