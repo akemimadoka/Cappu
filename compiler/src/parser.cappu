@@ -854,7 +854,15 @@ fn match_syntax(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens,id:usize)
 }
 fn prepare_matches(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> bool {
     let mut i=0usize;while i<lex::count(tokens){let t=peek(tokens,i);let mut is_match=spelled(source,t,109,97,116,99,104,5);
-        if i!=0 && spelled(source,peek(tokens,i-1),112,117,98,0,0,3){is_match=false;}
+        // Declaration/member names remain names for the existing semantic
+        // diagnostics. Preparing them as expressions would invent a resource
+        // marker (fn match) or pre-parse an initializer as a scrutinee.
+        if is_match && symbol(source,peek(tokens,i+1),58){is_match=false;}
+        if is_match && i!=0{let previous=peek(tokens,i-1);
+            if word_fn(source,previous) || keyword(source,previous)==3 || aggregate_kind(source,previous)!=0
+                || spelled(source,previous,112,117,98,0,0,3) || symbol(source,previous,46){is_match=false;}
+            if keyword(source,previous)==4 && i>1 && keyword(source,peek(tokens,i-2))==3{is_match=false;}
+        }
         let mut encoded=0usize;if is_match{resource_syntax(p,t.start);encoded=vec_len(&p.ast.matches)+1;
             if !push(&mut p.ast.matches,MatchExpression{expression:0,keyword:t,borrow:None,mutable:None,value:0,arms:Range{start:0,count:0}})
                 || !push(&mut p.match_sites,MatchSite{token:i,end:0,ready:false,used:false}){return fail(p,5,t.start);}
