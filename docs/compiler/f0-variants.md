@@ -4,7 +4,7 @@
 
 本段从 [#66](https://github.com/akemimadoka/Cappu/pull/66) 提取匹配解析之前的 20 个完整提交，截止旧头 `9efee3d`。重基到 main `832d43e` 无冲突，20 个提交的 range-diff 全为 `=`；没有重做算法或更改夹具预期。后续 match 从旧 `312b108` 起保留，未采纳的产值匹配提案不作为已实现规则。历史报告继续只证明其原快照范围；本段当前头的门槛单独验证。提取后的 `a4c-union-front-core` 核心检查及 `a4c-union-front-conditional-inputs` 专项通过；当前头 Full 在 PR 中另行请求，不沿用后续实现的通过记录。
 
-工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。沿用 [workplan](../workplan.md)：Codex 负责静态前端，Claude 负责活跃成员执行与清理；本段不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。
+工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。沿用 [workplan](../workplan.md)：Codex 负责静态前端，Claude 负责活跃成员执行与清理；本段不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。有限标签验收器的源码目录使用 `guard-source`，与无扩展名输出 `guard` 分开；这修复了 #66 托管 Linux 验收的路径冲突，不改变源码裁决。`a4c-union-front-guard-extensionless` 已在本机实际构建和执行无扩展名观察器，核心检查通过；新的托管 Linux Full 仍需独立通过。
 
 ## 已有规则与实现顺序
 
