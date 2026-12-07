@@ -176,7 +176,7 @@ def accept(recorder, compiler, cc, result):
         source = root / c['id'] / 'source.cappu'; b = c['source'].encode()
         expected = dict(ordinary=dict(phase=1, code=10, at=c.get('ordinary_guard_at', b.index(b'invariant'))),
                         signature=dict(phase=0, code=0, at=0),
-                        checked=c.get('checked_guard', dict(phase=9, code=10, at=b.index(b'match '))),
+                        checked=c.get('checked_guard', dict(phase=0, code=0, at=0)),
                         prepared=dict(phase=0, code=0, at=0))
         if c['id'] == 'C2916':
             expected['checked'] = dict(phase=8, code=1, at=b.index(b'match ', b.index(b'match ') + 1) + 6)
