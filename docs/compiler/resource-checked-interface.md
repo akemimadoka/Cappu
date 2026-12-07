@@ -134,7 +134,7 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 
 每个匹配预留 `臂数 + 1` 个标签，不可达臂的标签不使用。循环体内的匹配仍是一段静态序列，可随回边多次执行。嵌套于臂体内的匹配目前在上游被拒绝（2 / 10），本单元不改变该范围。op 13 / 14 只出现在资源计划中；旧 `from_moves` 输入没有匹配记录，旧 IR / 聚合端的 Step 流不变。
 
-[C3600–C3608](../../compiler/fixtures/variants/match-plan.json)以手写动作序列覆盖：已知标签只规划可达臂、未知标签逐 case 测试、全部返回无汇合、单臂返回保留汇合、相邻匹配的标签互不重叠、臂内分支、循环体内匹配，以及通配臂接收多个 case。它们由共用计划专项与原 30 份序列同一消费者核对（VM / 空 PATH 原生），并对每个匹配用例增加“改写 case 跳转目标”变异控制。`verify_match_evaluation_input` 与 `verify_named_match_capabilities` 原先断言的 10 / 10 关闭改为要求计划成功。运行期执行（标签读取、绑定转移、残余清理）仍由 B 的清理消费者实现，本单元不宣称用户资源程序已生成或执行。
+[C3600–C3608](../../compiler/fixtures/variants/match-plan.json)以手写动作序列覆盖：已知标签只规划可达臂、未知标签逐 case 测试、全部返回无汇合、单臂返回保留汇合、相邻匹配的标签互不重叠、臂内分支、循环体内匹配，以及通配臂接收多个 case。它们由共用计划专项与原 30 份序列同一消费者核对（VM / 空 PATH 原生）。消费者另导出 Checked 的 case / 臂 / 匹配表：每条 op 13 记为 `C<标签>=<标签值>`，标签值取自它所指的 case 条目，由夹具手写；还要求该 case 属于其后 op 14 所在的匹配、跳转标签开启的正是该 case 所属臂（其 B11），且每个可达 case 恰测试一次。每个匹配用例另有三项变异控制：改写跳转目标、换成另一个合法 case ID、越界 case ID，均须被拒绝。`verify_match_evaluation_input` 与 `verify_named_match_capabilities` 原先断言的 10 / 10 关闭改为要求计划成功。运行期执行（标签读取、绑定转移、残余清理）仍由 B 的清理消费者实现，本单元不宣称用户资源程序已生成或执行。
 
 ```powershell
 python compiler/verify_evaluation_plan.py --cappu <stage0-cappu.exe>

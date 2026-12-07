@@ -23,7 +23,8 @@ from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/evaluation-plan.json'
 MATCH_FIXTURES = ROOT / 'compiler/fixtures/variants/match-plan.json'
 TABLES = [('actions', 'a', 192), ('boundaries', 'b', 96), ('places', 'p', 32),
-          ('functions', 'f', 16), ('locals', 'l', 32)]
+          ('functions', 'f', 16), ('locals', 'l', 32),
+          ('cases', 'c', 16), ('arms', 'm', 16), ('matches', 'x', 8)]
 KEYS = 'abcdefghij'
 
 
@@ -62,12 +63,13 @@ def encode(case):
 
 def driver():
     fields = ['error:Option<typed::Diagnostic>', 'counts:Row']
-    values = ['error:None', 'counts:row(plan::action_count(&p),plan::step_count(&p),r::boundary_count(&p.checked),plan::place_count(&p),r::function_count(&p.checked),r::local_count(&p.checked),plan::path_count(&p),0,0,0)']
+    values = ['error:None', 'counts:row(plan::action_count(&p),plan::step_count(&p),r::boundary_count(&p.checked),plan::place_count(&p),r::function_count(&p.checked),r::local_count(&p.checked),plan::path_count(&p),r::match_case_count(&p.checked),r::match_arm_count(&p.checked),r::match_count(&p.checked))']
     empty = ['error:Some(e)', 'counts:zero()']
     limits = []
     counters = {'actions': 'plan::action_count(&p)', 'boundaries': 'r::boundary_count(&p.checked)',
                 'places': 'plan::place_count(&p)', 'functions': 'r::function_count(&p.checked)',
-                'locals': 'r::local_count(&p.checked)'}
+                'locals': 'r::local_count(&p.checked)', 'cases': 'r::match_case_count(&p.checked)',
+                'arms': 'r::match_arm_count(&p.checked)', 'matches': 'r::match_count(&p.checked)'}
     for name, prefix, cap in TABLES:
         limits.append(counters[name] + '>' + str(cap))
         for i in range(cap):
@@ -112,6 +114,18 @@ fn q_l(p:&plan::Program,i:usize)->Row{
  if i>=r::local_count(&p.checked){return zero();}let x=r::local(&p.checked,i);let mut value=row(id(plan::local_place(p,i)),x.statement,x.function,x.type_id,0,0,0,0,0,0);
  match plan::local_place(p,i){Some(s)=>{let real=r::place_info(&p.checked,s);value.e=real.kind as usize;value.f=real.root;value.g=id(real.parent);},None=>{},}return value;
 }
+fn q_c(p:&plan::Program,i:usize)->Row{
+ if i>=r::match_case_count(&p.checked){return zero();}let x=r::match_case(&p.checked,i);let t=r::tag_case(&p.checked,x.case_id);
+ return row(x.owner,x.case_id,x.arm,t.value,flag(t.negative),flag(x.reachable),t.member,0,0,0);
+}
+fn q_m(p:&plan::Program,i:usize)->Row{
+ if i>=r::match_arm_count(&p.checked){return zero();}let a=r::match_arm(&p.checked,i);
+ return row(a.owner,a.scope,id(a.entry),id(a.residual),id(a.binding),id(a.member),0,0,0,0);
+}
+fn q_x(p:&plan::Program,i:usize)->Row{
+ if i>=r::match_count(&p.checked){return zero();}let m=r::match_info(&p.checked,i);
+ return row(m.expression,m.operand,m.storage,m.tag,id(m.transfer),id(m.join),0,0,0,0);
+}
 fn q_z(p:&plan::Program,i:usize)->usize{if i<plan::path_count(p){return plan::path_step(p,i);}return 0;}
 fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)+(vec_get_copy(raw,at+1) as usize)*256+(vec_get_copy(raw,at+2) as usize)*65536+(vec_get_copy(raw,at+3) as usize)*16777216;}
 fn failed(e:typed::Diagnostic)->Output{return Output{''' + ','.join(empty) + '''};}
@@ -140,7 +154,8 @@ def validate(case, value):
     counts = value['counts']
     require(set(counts) == set(KEYS) and all(type(x) is int and x >= 0 for x in counts.values()), 'invalid plan counters')
     require(counts['e'] == len(case['functions']), 'function identities changed')
-    sizes = dict(actions=counts['a'], boundaries=counts['c'], places=counts['d'], functions=counts['e'], locals=counts['f'])
+    sizes = dict(actions=counts['a'], boundaries=counts['c'], places=counts['d'], functions=counts['e'], locals=counts['f'],
+                 cases=counts['h'], arms=counts['i'], matches=counts['j'])
     tables = {}
     zero = dict.fromkeys(KEYS, 0)
     expected_keys = {'error', 'counts'}
@@ -174,6 +189,7 @@ def validate(case, value):
         group = tables['actions'][action_start:action_start + function['d']]
         require(len(group) == function['d'], 'action range escapes owner')
         labels = {a['e'] for a in group if a['a'] == 1 and a['b'] == 4}
+        case_tests = []
         previous = None
         for offset, a in enumerate(group):
             require(a['d'] == f and a['f'] <= len(source), 'action owner or Source position changed')
@@ -199,6 +215,13 @@ def validate(case, value):
                     require(a['f'] == a['h'], 'evaluation lost original byte position')
                 elif op in {2, 3, 4, 8, 9, 10, 13}:
                     token = {2:'A',3:'O',4:'L',8:'S',9:'F',10:'J',13:'C'}[op] + str(a['e'])
+                    if op == 13:
+                        # node is an Input.cases entry (= Checked match_case index).
+                        require(a['c'] < sizes['cases'], 'case test names an absent case entry')
+                        tested = tables['cases'][a['c']]
+                        require(tested['f'] == 1, 'case test names an unreachable case')
+                        token += '=' + ('-' if tested['e'] else '') + str(tested['d'])
+                        case_tests.append((offset, a['c'], a['e']))
                     if op in {2,3,9,10,13}:
                         require(a['e'] in labels, 'branch targets absent Core label')
                     if op == 8:
@@ -226,6 +249,7 @@ def validate(case, value):
                 require(actual == expected, 'Boundary action detached from Checked owner')
                 events[f].append('B' + str(a['b']))
             previous = a
+        check_cases(group, case_tests, tables)
         require(sum(a['a'] == 1 for a in group) == function['b'], 'wrong function step count')
         step_start += function['b']; action_start += function['d']
     require(step_start == counts['b'] and action_start == counts['a'], 'unowned plan tail')
@@ -247,6 +271,33 @@ def validate(case, value):
     for i, local in enumerate(tables['locals']):
         require(local['a'] > 0 and (local['e'],local['f'],local['g']) == (2,i,0), 'local lost Checked root')
     return tables
+
+
+def check_cases(group, case_tests, tables):
+    # Each case test belongs to the match whose op 14 follows it, jumps to the
+    # label whose arm entry (B11) is that case's arm, and the tests of one match
+    # cover exactly its reachable cases, each once.
+    label_at = {a['e']: i for i, a in enumerate(group) if a['a'] == 1 and a['b'] == 4}
+    seen = {}
+    for offset, entry, label in case_tests:
+        case = tables['cases'][entry]
+        trap = next((i for i in range(offset + 1, len(group)) if group[i]['a'] == 1 and group[i]['b'] == 14), None)
+        require(trap is not None and all(group[i]['a'] == 1 and group[i]['b'] == 13 for i in range(offset + 1, trap)),
+                'case test is not followed by its match trap')
+        require(case['a'] < len(tables['matches']) and tables['matches'][case['a']]['a'] == group[trap]['c'],
+                'case test belongs to another match')
+        require(case['c'] < len(tables['arms']) and tables['arms'][case['c']]['a'] == case['a'], 'case arm belongs to another match')
+        start = label_at.get(label)
+        require(start is not None and start + 1 < len(group), 'case jumps to an absent arm label')
+        entry_action = group[start + 1]
+        require(entry_action['a'] == 3 and entry_action['b'] == 11 and entry_action['c'] + 1 == tables['arms'][case['c']]['c'],
+                'case jumps to another arm')
+        require(entry not in seen, 'case tested twice')
+        seen[entry] = case['a']
+    for i, case in enumerate(tables['cases']):
+        if case['f'] and tables['matches'][case['a']]['e'] and any(
+                a['a'] == 3 and a['c'] + 1 == tables['matches'][case['a']]['e'] for a in group):
+            require(i in seen, 'reachable case has no test')
 
 
 def check(case, raw):
@@ -316,7 +367,7 @@ def accept(recorder, compiler, cc, result):
         # Each control must be rejected by the same semantic checker used above.
         tests=[i for i in range(value['counts']['a']) if value[f'a{i}']['a']==1 and value[f'a{i}']['b']==13]
         mutations=['drop-action','swap-first-two','bad-position','bad-boundary-map','bool-counter']
-        if tests:mutations.append('retarget-case')
+        if tests:mutations+=['retarget-case','other-case','case-out-of-range']
         for mutation in mutations:
             bad=copy.deepcopy(value)
             if mutation=='drop-action':bad['counts']['a']-=1
@@ -330,6 +381,9 @@ def accept(recorder, compiler, cc, result):
                 # Send the first case test to a label that is not its arm.
                 row=bad[f'a{tests[0]}'];labels=sorted({value[f'a{i}']['e'] for i in range(value['counts']['a'])
                     if value[f'a{i}']['a']==1 and value[f'a{i}']['b']==4} - {row['e']});row['e']=labels[0]
+            elif mutation=='other-case':
+                row=bad[f'a{tests[0]}'];row['c']=next(i for i in range(value['counts']['h']) if i!=row['c'])
+            elif mutation=='case-out-of-range':bad[f'a{tests[0]}']['c']=999999
             else:bad['counts']['a']=True
             try:validate(case,bad)
             except (ValueError,IndexError,KeyError):result['controls'].append(case['id']+'-'+mutation)
