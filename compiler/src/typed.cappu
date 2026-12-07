@@ -834,6 +834,7 @@ pub fn resolved_field(program: &ResolvedTypes, at: usize) -> types::Field { retu
 pub fn resolved_step_count(program: &ResolvedTypes) -> usize { return vec_len(&program.data.steps); }
 pub fn resolved_source_length(program: &ResolvedTypes) -> usize { return bind::source_length(&program.bound); }
 pub fn resolved_source_byte(program: &ResolvedTypes, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
+pub fn resolved_byte_literal(program: &ResolvedTypes, at: usize) -> u8 { return bind::byte_literal(&program.bound, at); }
 pub fn resolved_function(program: &ResolvedTypes, at: usize) -> bind::Signature { return bind::function(&program.bound, at); }
 pub fn resolved_parameter_count(program: &ResolvedTypes) -> usize { return bind::parameter_count(&program.bound); }
 pub fn resolved_parameter(program: &ResolvedTypes, at: usize) -> bind::Parameter { return bind::parameter(&program.bound, at); }

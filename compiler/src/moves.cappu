@@ -297,6 +297,7 @@ pub fn type_info(p: &Program, at: usize) -> types::Type { return typed::resolved
 pub fn field(p: &Program, at: usize) -> types::Field { return typed::resolved_field(&p.resolved, at); }
 pub fn source_length(p: &Program) -> usize { return typed::resolved_source_length(&p.resolved); }
 pub fn source_byte(p: &Program, at: usize) -> u8 { return typed::resolved_source_byte(&p.resolved, at); }
+pub fn byte_literal(p: &Program, at: usize) -> u8 { return typed::resolved_byte_literal(&p.resolved, at); }
 pub fn origin(p: &Program, at: usize) -> usize { return typed::resolved_origin(&p.resolved, at); }
 pub fn position(p: &Program, at: usize) -> text::Position { return typed::resolved_position(&p.resolved, at); }
 pub fn target_bits(p: &Program) -> u8 { return typed::resolved_target_bits(&p.resolved); }
