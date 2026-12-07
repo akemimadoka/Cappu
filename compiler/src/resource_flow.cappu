@@ -1030,6 +1030,7 @@ pub fn function_extra_width(p:&Checked,f:usize) -> usize{return moves::function_
 
 pub fn boundary_state(p:&Checked,boundary:usize,cell:usize) -> Option<u8>{return moves::boundary_state(&p.moved,boundary,cell);}
 pub fn source_byte(p:&Checked,i:usize) -> u8{return moves::source_byte(&p.moved,i);}
+pub fn byte_literal(p:&Checked,i:usize) -> u8{return moves::byte_literal(&p.moved,i);}
 pub fn position(p:&Checked,at:usize) -> text::Position{return moves::position(&p.moved,at);}
 // Read-only consumer views; no conversion from Prepared / Moves to Checked.
 pub fn external(p:&Checked,i:usize) -> bool{return moves::external(&p.moved,i);}

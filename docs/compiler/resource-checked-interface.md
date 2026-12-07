@@ -20,6 +20,7 @@
 | union 成员状态 | `member_root_count/member_root`、`union_count/union_info`、`union_path_count/union_path_at`；`presence_at/selection_at/member_possible` 读取同一 Boundary 的存在性和候选成员 |
 | 拥有摘要 | `contract/leaf`、`leaf_count`、`contract_path_count/contract_path`、`discharged_count/discharged`；`conditional_input/conditional_output(leaf)` 区分条件入口 / 输出；`exclusive_inputs` 核对入口互斥路径，`route_count/route_info` 保留完整归宿表；`leaf_routes/leaf_route_id` 按输入叶查询及逐能力许可 |
 | 来源 | `source_byte/position`、Value.origin 与原始 Node / Statement 位置；不是从生成代码位置反推 |
+| 字节字面量 | `byte_literal(&Checked, start)` 解码已验证的 `b'…'` token，`start` 必须来自同一 owner 的原 Node；Node 仍为 kind 1，类型固定为 u8（ID 3），跨度保留整个原始拼写。普通整数字面量不调用此接口 |
 
 记录和计数入口只读且不改变阶段裁决；表索引遵循各自计数 / Range，不承诺任意越界访问安全。唯一有界逐步入口 `place_step(place, step)` 在 step 超出真实路径长度时返回 None，前提是 Place ID 本身有效。
 
