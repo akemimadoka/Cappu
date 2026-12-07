@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 import verify
 from compiler import verify_binding, verify_driver, verify_lexer, verify_parser, verify_typed
-from tools import quick_check
+from tools import f0_diff, quick_check
 
 
 class EvidenceTests(unittest.TestCase):
@@ -79,6 +79,60 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue(raised.exception.incomplete)
             self.assertEqual(recorder.commands[0]["kind"], "timeout")
 
+    def test_parallel_runs_keep_sequential_records_and_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=4)
+            # Later specs finish first; records and logs must still follow spec order.
+            specs = [([sys.executable, "-c", f"import time; time.sleep({0.3 - i * 0.1}); print({i})"], {})
+                     for i in range(3)]
+            outputs = recorder.run_many(specs)
+            self.assertEqual([out.strip() for out in outputs], ["0", "1", "2"])
+            self.assertEqual([c["log"] for c in recorder.commands],
+                             ["command-000.log", "command-001.log", "command-002.log"])
+            for i, command in enumerate(recorder.commands):
+                self.assertEqual(command["status"], "passed")
+                self.assertEqual(command["command"], [str(arg) for arg in specs[i][0]])
+                self.assertEqual((Path(tmp) / "new" / command["log"]).read_text().strip(), str(i))
+
+    def test_parallel_failure_reports_earliest_spec_and_never_passes_unrun_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=2)
+            specs = [([sys.executable, "-c", "import time; time.sleep(0.5); raise SystemExit(3)"],
+                      {"kind": "native_build_failure"}),
+                     ([sys.executable, "-c", "print('verification[decision_mismatch]: x'); raise SystemExit(1)"], {})]
+            specs += [([sys.executable, "-c", "import time; time.sleep(0.2)"], {}) for _ in range(6)]
+            with self.assertRaises(verify.Failure) as raised:
+                recorder.run_many(specs)
+            # Both early specs fail; the earliest one in spec order is reported.
+            self.assertEqual(raised.exception.kind, "native_build_failure")
+            statuses = [c.get("status") for c in recorder.commands]
+            self.assertEqual(statuses[:2], ["failed", "failed"])
+            self.assertIn("not_run", statuses)
+            self.assertTrue(all(status in {"failed", "passed", "not_run"} for status in statuses))
+
+    def test_single_job_runs_sequentially_and_rejects_bad_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=1)
+            outputs = recorder.run_many([([sys.executable, "-c", f"print({i})"], {}) for i in range(2)])
+            self.assertEqual([out.strip() for out in outputs], ["0", "1"])
+        # Pass a mapping instead of patching os.environ: restoring the process
+        # environment drops empty variables (for example GIT_CONFIG_VALUE_0)
+        # from later native subprocesses on Windows.
+        self.assertEqual(verify.default_jobs({"CAPPU_VERIFY_JOBS": "3"}), 3)
+        for value in ["many", "0", "-2"]:
+            with self.assertRaises(SystemExit):
+                verify.default_jobs({"CAPPU_VERIFY_JOBS": value})
+
+    def test_single_job_failure_marks_later_commands_not_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=1)
+            specs = [([sys.executable, "-c", "raise SystemExit(3)"], {"kind": "native_build_failure"}),
+                     ([sys.executable, "-c", "print(1)"], {})]
+            with self.assertRaises(verify.Failure) as raised:
+                recorder.run_many(specs)
+            self.assertEqual(raised.exception.kind, "native_build_failure")
+            self.assertEqual([c.get("status") for c in recorder.commands], ["failed", "not_run"])
+
     def test_old_evidence_directory_cannot_be_reused(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(FileExistsError):
@@ -136,7 +190,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_f0_split_manifests_load_all_components_without_duplicates(self):
         counts = {comp: len(verify_lexer.fixtures(comp)) for comp in ("lexer", "parser", "binding", "typed")}
-        self.assertEqual(counts, {"lexer": 11, "parser": 51, "binding": 71, "typed": 51})
+        self.assertEqual(counts, {"lexer": 23, "parser": 53, "binding": 71, "typed": 57})
 
     def test_gate_registry_validation_rejects_invalid_definitions(self):
         noop = lambda ctx: None
@@ -160,7 +214,7 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("a",))],
-            ["compiler-tests", "release", "f0-lexer", "f0-parser", "f0-binding", "f0-typed", "f0-analysis-scale", "f0-driver", "f0-origins", "f0-c11", "f0-control"],
+            ["compiler-tests", "release", "f0-lexer", "f0-parser", "f0-binding", "f0-typed", "f0-analysis-scale", "f0-driver", "f0-origins", "f0-c11", "f0-control", "f0-aggregate-c11", "f0-resource-checks", "f0-diff"],
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("b",))],
@@ -168,7 +222,7 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("c",))],
-            ["verifier-core", "docs-check", "verifier-tests", "release", "coq-projection", "coq-aggregate", "coq-core"],
+            ["verifier-core", "docs-check", "verifier-tests", "release", "f0-module-graph", "f0-interface", "f0-diff", "coq-projection", "coq-aggregate", "coq-core"],
         )
         with self.assertRaises(ValueError):
             verify.resolve_gates(lanes=("z",))
@@ -215,13 +269,36 @@ class EvidenceTests(unittest.TestCase):
             quick_check.main([])
         self.assertEqual(exited.exception.code, 2)
 
+    def test_f0_diff_generator_is_deterministic_and_verdicts_catch_mismatches(self):
+        c1 = f0_diff.ProgramGenerator(42).corpus(10)
+        c2 = f0_diff.ProgramGenerator(42).corpus(10)
+        self.assertEqual(c1, c2)
+        self.assertEqual(len(c1), len(f0_diff.CURATED_EDGE_CASES) + 10)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [("ok", "fn main() {}"), ("bad", "fn main() -> i32 { return true; }")]
+            verdict = lambda p: "accepted" if p.stem == "ok" else "rejected"
+            summary = f0_diff.run_verdicts(cases, verdict, verdict, root / "pass")
+            self.assertEqual({key: summary[key] for key in ("total", "accepted", "rejected")},
+                             {"total": 2, "accepted": 1, "rejected": 1})
+            self.assertEqual([case["status"] for case in summary["cases"]], ["passed", "passed"])
+            with self.assertRaises(f0_diff.DiffFailure) as mismatch:
+                f0_diff.run_verdicts(cases, verdict, lambda _: "accepted", root / "mismatch")
+            self.assertEqual(mismatch.exception.kind, "differential_mismatch")
+            with self.assertRaises(f0_diff.DiffFailure) as degenerate:
+                f0_diff.run_verdicts([("ok", "fn main() {}")], lambda _: "accepted", lambda _: "accepted", root / "deg")
+            self.assertEqual(degenerate.exception.kind, "degenerate_corpus")
+            with self.assertRaises(f0_diff.DiffFailure) as unsupported:
+                f0_diff.run_verdicts([("u", "fn main() {}")], lambda _: "unsupported", lambda _: "accepted", root / "unsup")
+            self.assertEqual(unsupported.exception.kind, "unsupported_in_diff_corpus")
+
     def test_f0_lexer_checks_observed_byte_spans_and_unicode_columns(self):
         case = {"id": "C03", "expected": {
             "tokens": ["x"], "eof_byte_offset": 8,
             "positions": [{"text": "x", "byte_offset": 7, "line": 1, "column": 6}],
         }}
         token = {"token": {"kind": 1, "start": 7, "end": 8},
-                 "position": {"byte_offset": 7, "line": 1, "column": 6}}
+                 "position": {"byte_offset": 7, "line": 1, "column": 6}, "byte": 0}
         output = {"status": "returned", "value": {
             "failure": {"None": True}, "observed": {"Some": {
                 "count": 1, "eof": {"byte_offset": 8, "line": 1, "column": 7}, "t0": token,
@@ -233,6 +310,20 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(verify_lexer.LexerFailure) as raised:
             verify_lexer.check_output(case, data, output)
         self.assertEqual(raised.exception.kind, "outcome_mismatch")
+        # A byte literal must report its decoded value (L92).
+        token["position"]["column"] = 6
+        # It must be a real integer, not a bool or float equal to it.
+        for wrong in (1, False, 0.0, None):
+            token["byte"] = wrong
+            with self.assertRaises(verify_lexer.LexerFailure) as raised:
+                verify_lexer.check_output(case, data, output)
+            self.assertEqual(raised.exception.kind, "outcome_mismatch")
+        del token["byte"]
+        with self.assertRaises(verify_lexer.LexerFailure) as raised:
+            verify_lexer.check_output(case, data, output)
+        self.assertEqual(raised.exception.kind, "outcome_mismatch")
+        token["byte"] = 0
+        verify_lexer.check_output(case, data, output)
 
     def test_f0_parser_rejects_unreferenced_ast_records(self):
         case = {"id": "C17", "expected": {"functions": []}}

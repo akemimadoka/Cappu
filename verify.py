@@ -14,6 +14,7 @@ kind "unaffected". Such a run is never complete acceptance: it sets
 changed files.
 """
 import argparse
+import concurrent.futures
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -25,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from typing import Callable
 import uuid
@@ -57,27 +59,83 @@ def digest(path):
 
 
 class Recorder:
-    def __init__(self, directory, timeout):
+    def __init__(self, directory, timeout, jobs=None):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=False)
         self.timeout = timeout
+        self.jobs = max(1, jobs if jobs is not None else default_jobs())
         self.commands = []
+        self._lock = threading.Lock()
 
     def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
             separate_stderr=False):
+        record = self._allocate(command, expected, cwd, separate_stderr)
+        return self._execute(record, expected=expected, kind=kind, cwd=cwd, env=env)
+
+    def run_many(self, specs):
+        """Run independent commands concurrently.
+
+        Each spec is ``(command, options)`` with the keyword options of ``run``.
+        Records and log names are allocated up front in spec order, so the
+        report is identical to a sequential run apart from timings. If any
+        command fails, commands that have not started are recorded as
+        ``not_run`` and the failure of the earliest spec is raised.
+        """
+        specs = [(command, dict(options)) for command, options in specs]
+        records = [self._allocate(command, options.get("expected", 0), options.get("cwd", ROOT),
+                                  options.get("separate_stderr", False))
+                   for command, options in specs]
+        outputs = [None] * len(specs)
+        failures = {}
+        stop = threading.Event()
+
+        def work(index):
+            if stop.is_set():
+                records[index].update(status="not_run")
+                return
+            try:
+                outputs[index] = self._execute(records[index], **self._execute_options(specs[index][1]))
+            except Failure as error:
+                failures[index] = error
+                stop.set()
+
+        if self.jobs == 1 or len(specs) <= 1:
+            for index in range(len(specs)):
+                work(index)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=self.jobs) as pool:
+                list(pool.map(work, range(len(specs))))
+        if failures:
+            raise failures[min(failures)]
+        return outputs
+
+    @staticmethod
+    def _execute_options(options):
+        return {key: options[key] for key in ("expected", "kind", "cwd", "env") if key in options}
+
+    def _allocate(self, command, expected, cwd, separate_stderr):
+        allowed = (expected,) if type(expected) is int else expected
+        if not isinstance(allowed, tuple) or not allowed or any(type(code) is not int for code in allowed):
+            raise ValueError("expected must be an exit code or a nonempty tuple of exit codes")
         command = [str(arg) for arg in command]
-        log = self.directory / f"command-{len(self.commands):03d}.log"
-        record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
-                  "log": log.name}
-        self.commands.append(record)
-        stderr_log = log.with_suffix(".stderr.log") if separate_stderr else None
-        if stderr_log is not None:
-            record["stderr_log"] = stderr_log.name
+        with self._lock:
+            log = self.directory / f"command-{len(self.commands):03d}.log"
+            record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
+                      "log": log.name}
+            self.commands.append(record)
+        if separate_stderr:
+            record["stderr_log"] = log.with_suffix(".stderr.log").name
+        return record
+
+    def _execute(self, record, *, expected=0, kind="gate_failure", cwd=ROOT, env=None):
+        command = record["command"]
+        log = self.directory / record["log"]
+        stderr_log = self.directory / record["stderr_log"] if "stderr_log" in record else None
         started = time.monotonic()
         try:
             result = subprocess.run(command, cwd=cwd, env=env, timeout=self.timeout,
                                     stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT)
+                                    stderr=subprocess.PIPE if stderr_log is not None else subprocess.STDOUT)
         except FileNotFoundError as error:
             record.update(status="incomplete", kind="tool_missing", error=str(error))
             raise Failure("tool_missing", str(error), incomplete=True) from error
@@ -94,14 +152,29 @@ class Recorder:
             stderr_log.write_bytes(result.stderr)
         record["exit"] = result.returncode
         output = result.stdout.decode("utf-8", errors="replace")
-        if result.returncode != expected:
-            combined = output + (result.stderr.decode("utf-8", errors="replace") if separate_stderr else "")
+        allowed = (expected,) if type(expected) is int else expected
+        if result.returncode not in allowed:
+            combined = output + (result.stderr.decode("utf-8", errors="replace") if stderr_log is not None else "")
             markers = re.findall(r"verification\[([a-z_]+)\]", combined)
             category = markers[-1] if markers else kind
             record.update(status="failed", kind=category)
             raise Failure(category, f"expected exit {expected}, got {result.returncode}; see {log}")
         record["status"] = "passed"
         return output
+
+
+def default_jobs(environ=None):
+    """Worker count for independent native builds (``CAPPU_VERIFY_JOBS`` overrides)."""
+    value = (os.environ if environ is None else environ).get("CAPPU_VERIFY_JOBS")
+    if value:
+        try:
+            jobs = int(value)
+        except ValueError:
+            jobs = 0
+        if jobs < 1:
+            raise SystemExit(f"CAPPU_VERIFY_JOBS must be a positive integer, got {value!r}")
+        return jobs
+    return os.cpu_count() or 1
 
 
 def native_acceptance(recorder, binary, cc):
@@ -295,6 +368,66 @@ def _run_control_flow(ctx):
     module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_control"])
 
 
+def _run_aggregate_c11(ctx):
+    module = importlib.import_module("compiler.verify_aggregate_c11")
+    manifests = (module.FIXTURES, module.verify_ir.FIXTURES, module.verify_moves.FIXTURES,
+                 ctx.root / "compiler/fixtures/aggregate-layout/cases.json",
+                 module.scalar.FIXTURES, module.reference.FIXTURES)
+    ctx.report["f0_aggregate_c11_manifests"] = {
+        path.relative_to(ctx.root).as_posix(): digest(path) for path in manifests
+    }
+    ctx.report["f0_aggregate_c11"] = {}
+    module.accept(ctx.recorder, ctx.binary, ctx.cc, ctx.report["f0_aggregate_c11"])
+def _run_module_graph(ctx):
+    module = importlib.import_module("compiler.verify_module_graph")
+    ctx.report["f0_module_graph_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_module_graph"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
+RESOURCE_CHECK_SUITES = (
+    ("parser", "compiler.verify_resource_parser"),
+    ("ownership-parser", "compiler.verify_ownership_parser"),
+    ("signatures", "compiler.verify_resource_signatures"),
+    ("binding", "compiler.verify_resource_binding"),
+    ("model", "compiler.verify_resource_model"),
+    ("typing", "compiler.verify_resource_typing"),
+    ("storage", "compiler.verify_resource_storage"),
+    ("contracts", "compiler.verify_resource_contracts"),
+    ("moves", "compiler.verify_resource_moves"),
+    ("flow", "compiler.verify_resource_flow"),
+)
+
+
+def _run_resource_checks(ctx):
+    result = {
+        "status": "incomplete",
+        "scope": "single-file resource frontend with explicit host bindings",
+        "source_frontend_verified": False,
+        "user_resource_codegen_verified": False,
+        "manifests": {},
+        "suites": {},
+    }
+    ctx.report["f0_resource_checks"] = result
+    for name, module_name in RESOURCE_CHECK_SUITES:
+        print(f"  Resource checks: {name}", flush=True)
+        module = importlib.import_module(module_name)
+        result["manifests"][name] = {"fixtures_sha256": digest(module.FIXTURES)}
+        if hasattr(module, "OVERLAP"):
+            result["manifests"][name]["overlap_sha256"] = digest(module.OVERLAP)
+        observed = {}
+        result["suites"][name] = observed
+        module.accept(ctx.recorder, ctx.binary, ctx.cc, observed)
+        if observed.get("status") != "passed":
+            raise Failure("incomplete_evidence", f"resource suite {name} did not finish", incomplete=True)
+    result.update(status="passed", source_frontend_verified=True)
+
+
+def _run_interface(ctx):
+    module = importlib.import_module("compiler.verify_interface")
+    ctx.report["f0_interface_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_interface"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -422,6 +555,39 @@ GATES = (
         name="f0-control", run=_run_control_flow,
         dependencies=("release",), lanes=("a",), tools=("cc",),
         description="Control-flow IR dataflow and replay, actual Cappu C11 generation and standalone execution",
+    ),
+    Gate(
+        name="f0-aggregate-c11", run=_run_aggregate_c11,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Move-checked aggregate C11 generation and actual optimized standalone user execution",
+    ),
+    Gate(
+        name="f0-module-graph",
+        run=_run_module_graph,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.1 manifest and module dependency graph differential acceptance",
+    ),
+    Gate(
+        name="f0-resource-checks", run=_run_resource_checks,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="All implemented resource frontend suites with actual VM/native queries and private-owner controls",
+    ),
+    Gate(
+        name="f0-interface",
+        run=_run_interface,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.2 J1 v1 interface artifact reader, emitter, and provenance verification",
+    ),
+    _f0_gate(
+        "f0-diff",
+        "tools.f0_diff",
+        "f0_diff",
+        lanes=("a", "c"),
+        description="Stage 0 vs native F0 B02 differential verdict check",
     ),
     _command_gate(
         "coq-projection",
@@ -592,7 +758,7 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
     report = {"schema": 1, "started_utc": datetime.now(timezone.utc).isoformat(),
               "status": "incomplete", "manifest_sha256": digest(MANIFEST),
               "m1_manifest_sha256": digest(M1_MANIFEST),
-              "stages": [], "commands": recorder.commands,
+              "stages": [], "commands": recorder.commands, "jobs": recorder.jobs,
               "profile": profile or ("full" if complete_acceptance else "scoped"),
               "complete_acceptance": False}
     if scope is not None:

@@ -1,6 +1,6 @@
 """Execute the F0 parser and reconstruct its public flat AST for verification."""
 
-from compiler.verify_lexer import LexerFailure, accept_component
+from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value
 
 
 ARENAS = {
@@ -136,9 +136,13 @@ class AstReader:
         if kind == 1:
             token = value["token"]["Some"]
             spelling = self.spelling(token)
-            if token["kind"] != 2 or not spelling.isdecimal():
-                raise ValueError("integer token is not decimal digits")
-            number = int(spelling)
+            byte = byte_literal_value(spelling)
+            if token["kind"] == 4 and byte is not None:
+                number = byte
+            elif token["kind"] != 2 or not spelling.isdecimal():
+                raise ValueError("integer token is not decimal digits or a byte literal")
+            else:
+                number = int(spelling)
             if "integer" in value and (type(value["integer"]) is not int or value["integer"] != number):
                 raise ValueError("serialized integer does not match its original token")
             return {"integer": number}

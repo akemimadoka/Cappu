@@ -1,0 +1,67 @@
+import compiler::module_graph as graph;
+
+struct DriverOutcome {
+    stage: u8,
+    ok: bool,
+    code: u32,
+    reason: u8,
+    line: usize,
+    column: usize,
+    packages: usize,
+    modules: usize,
+    imports: usize,
+}
+
+fn main() -> DriverOutcome {
+    let mut raw = vec_new::<u8>();
+    let read_status = io_read_input(&mut raw);
+    if read_status != 0 {
+        io_set_exit(11);
+        return DriverOutcome {
+            stage: 1,
+            ok: false,
+            code: read_status as u32,
+            reason: 0,
+            line: 0,
+            column: 0,
+            packages: 0,
+            modules: 0,
+            imports: 0,
+        };
+    }
+    let mut output = vec_new::<u8>();
+    let res = graph::run_bundle(raw, &mut output);
+    let write_status = io_write_output(&output);
+    if write_status != 0 {
+        io_set_exit(14);
+        return DriverOutcome {
+            stage: 4,
+            ok: false,
+            code: write_status as u32,
+            reason: 0,
+            line: 0,
+            column: 0,
+            packages: 0,
+            modules: 0,
+            imports: 0,
+        };
+    }
+    if !res.ok {
+        if res.code == 2 {
+            io_set_exit(2);
+        } else {
+            io_set_exit(1);
+        }
+    }
+    return DriverOutcome {
+        stage: 0,
+        ok: res.ok,
+        code: res.code,
+        reason: res.reason,
+        line: res.line,
+        column: res.column,
+        packages: res.packages,
+        modules: res.modules,
+        imports: res.imports,
+    };
+}

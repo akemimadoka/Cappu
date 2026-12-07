@@ -43,7 +43,15 @@
 | [分析算法与规模回归](compiler/analysis-algorithms.md) | A0 的并查集、稳定拓扑排序、固定 fuel 场景及当前依赖 |
 | [标量 C11 后端](compiler/f0-codegen.md) | A1 的生成规则、独立入口、来源与执行边界、固定 N01–N03 验收 |
 | [控制流 IR 与验收](compiler/f0-control-flow.md) | A3 的局部、分支、回边与返回分析，独立数据流核对及实际 C 执行 |
+| [聚合与布局实现及验收](compiler/f0-aggregate-layout.md) | A4a 的检查后聚合 C11、大聚合返回修复与其 Full 证据；待更新基线合入 |
+| [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、拥有签名、逐路径移动及原身份 / 能力流检查；清理 IR 与用户程序执行待接通 |
+| [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤及有序 Boundary 事件；清理执行待接通 |
+| [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
+| [C 互操作与 LLVM C API](compiler/c-interop-llvm.md) | 已确认的后续顺序、接口闭包、资源包装、实际目标程序验收与分工 |
+| [模块依赖图（A5.1）](compiler/module-graph.md) | F0 纯 Cappu 清单解析、稳定规范身份与 Stage 0 差分验收（C1000–C1049） |
+| [接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | F0 纯 Cappu SHA-256、J1 v1 `.cappui` / `.cappui.check` 读写与独立核对（C1050–C1099） |
+| [J1 / J2 模块接口与构建契约](compiler/interfaces.md) | `.cappui` 接口产物职责、身份稳定性、叶路径边界与 J2 调度契约（草案） |
 
 ## 形式化（[formal/](../formal/)）
 

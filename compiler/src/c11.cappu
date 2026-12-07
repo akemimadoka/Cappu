@@ -86,14 +86,14 @@ fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
     }
     return result::ok::<Plan, u8>(plan);
 }
-fn c_type(w: &mut out::Buffer, ty: u8) -> bool {
+fn c_type(w: &mut out::Buffer, ty: usize) -> bool {
     if ty == 0 { c::type_void(w); } else if ty == 1 { c::type_i32(w); }
     else if ty == 2 { c::type_bool(w); } else if ty == 3 { c::type_u8(w); }
     else if ty == 4 { c::type_u32(w); } else if ty == 5 { c::type_usize(w); }
     else { return false; }
     return true;
 }
-fn member(w: &mut out::Buffer, ty: u8) -> bool {
+fn member(w: &mut out::Buffer, ty: usize) -> bool {
     if ty == 1 { c::member_i32(w); } else if ty == 2 { c::member_bool(w); }
     else if ty == 3 { c::member_u8(w); } else if ty == 4 { c::member_u32(w); }
     else if ty == 5 { c::member_usize(w); } else { return false; }
@@ -101,14 +101,14 @@ fn member(w: &mut out::Buffer, ty: u8) -> bool {
 }
 fn end_statement(w: &mut out::Buffer) { out::byte(&mut *w, 59); out::byte(w, 10); }
 fn function_name(w: &mut out::Buffer, index: usize) { c::function_name(&mut *w); out::number(w, index); }
-fn variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: u8) -> bool {
+fn variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: usize) -> bool {
     if index >= vec_len(&plan.node_slot) { return false; }
     let slot = vec_get_copy(&plan.node_slot, index);
     if slot == 0 { return false; }
     c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
     return member(w, ty);
 }
-fn local_variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: u8) -> bool {
+fn local_variable(w: &mut out::Buffer, plan: &Plan, index: usize, ty: usize) -> bool {
     if index >= vec_len(&plan.local_slot) { return false; }
     let slot = vec_get_copy(&plan.local_slot, index);
     if slot == 0 { return false; }
@@ -121,6 +121,11 @@ fn literal(w: &mut out::Buffer, p: &typed::Program, node: typed::Node) -> bool {
     else { return false; }
     let mut i = node.start;
     if i >= node.end { return false; }
+    // A byte literal `b'c'` is already fixed to u8; emit its decoded value.
+    if typed::source_byte(p, i) == 98 {
+        if node.type_id != 3 { return false; }
+        out::number(&mut *w, typed::byte_literal(p, i) as usize); out::byte(w, 41); return true;
+    }
     while i + 1 < node.end && typed::source_byte(p, i) == 48 { i = i + 1; }
     while i < node.end {
         let byte = typed::source_byte(p, i);

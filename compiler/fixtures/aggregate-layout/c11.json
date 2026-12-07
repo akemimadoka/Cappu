@@ -1,0 +1,514 @@
+{
+  "schema": 1,
+  "component": "aggregate-c11",
+  "cases": [
+    {
+      "id": "C563",
+      "name": "unsigned-variable-zero-stays-invalid",
+      "source": "fn neg(x:u32)->u32{return -x;}fn main()->u32{return neg(0);}",
+      "expected": {
+        "status": "rejected",
+        "code": "E2005"
+      },
+      "diagnostic": {
+        "phase": 2,
+        "code": 1,
+        "byte_offset": 26
+      }
+    },
+    {
+      "id": "C564",
+      "name": "unsigned-variable-nonzero-stays-invalid",
+      "source": "fn neg(x:u32)->u32{return -x;}fn main()->u32{return neg(1);}",
+      "expected": {
+        "status": "rejected",
+        "code": "E2005"
+      },
+      "diagnostic": {
+        "phase": 2,
+        "code": 1,
+        "byte_offset": 26
+      }
+    },
+    {
+      "id": "C565",
+      "name": "usize-variable-negation-stays-invalid",
+      "source": "fn neg(x:usize)->usize{return -x;}fn main()->usize{return neg(4294967296);}",
+      "expected": {
+        "status": "rejected",
+        "code": "E2005"
+      },
+      "diagnostic": {
+        "phase": 2,
+        "code": 1,
+        "byte_offset": 30
+      }
+    },
+    {
+      "id": "C566",
+      "name": "nominal-result-and-zero-fields",
+      "source": "struct E{unit:void}class C{tag:u8,e:E,flag:bool}fn main()->C{return C{flag:true,e:E{unit:()},tag:7};}",
+      "expected": {
+        "status": "returned",
+        "value": {
+          "tag": 7,
+          "e": {
+            "unit": null
+          },
+          "flag": true
+        }
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C567",
+      "name": "constructor-unselected-field-traps",
+      "source": "struct P{x:i32,y:i32}fn bad()->i32{return 1/0;}fn main()->i32{return P{x:7,y:bad()}.x;}",
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 42
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C568",
+      "name": "projection-reads-current-root",
+      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};let old=p.x;p=P{x:5};return p.x*10+old;}",
+      "expected": {
+        "status": "returned",
+        "value": 51
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C569",
+      "name": "zero-storage-parameter-and-return",
+      "source": "struct E{unit:void}struct O{e:E}fn pass(v:O)->O{return v;}fn main()->O{return pass(O{e:E{unit:()}});}",
+      "expected": {
+        "status": "returned",
+        "value": {
+          "e": {
+            "unit": null
+          }
+        }
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C570",
+      "name": "zero-field-store-keeps-rhs",
+      "source": "struct P{x:void}fn bad(){let _=1/0;}fn main(){let mut p=P{x:()};p.x=bad();}",
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 31
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C571",
+      "name": "one-mib-return-does-not-use-native-value-stack",
+      "source": "struct T0{x:u8}fn f0()->T0{return T0{x:7};}struct T1{a:T0,b:T0}fn f1()->T1{let v=f0();return T1{a:v,b:v};}struct T2{a:T1,b:T1}fn f2()->T2{let v=f1();return T2{a:v,b:v};}struct T3{a:T2,b:T2}fn f3()->T3{let v=f2();return T3{a:v,b:v};}struct T4{a:T3,b:T3}fn f4()->T4{let v=f3();return T4{a:v,b:v};}struct T5{a:T4,b:T4}fn f5()->T5{let v=f4();return T5{a:v,b:v};}struct T6{a:T5,b:T5}fn f6()->T6{let v=f5();return T6{a:v,b:v};}struct T7{a:T6,b:T6}fn f7()->T7{let v=f6();return T7{a:v,b:v};}struct T8{a:T7,b:T7}fn f8()->T8{let v=f7();return T8{a:v,b:v};}struct T9{a:T8,b:T8}fn f9()->T9{let v=f8();return T9{a:v,b:v};}struct T10{a:T9,b:T9}fn f10()->T10{let v=f9();return T10{a:v,b:v};}struct T11{a:T10,b:T10}fn f11()->T11{let v=f10();return T11{a:v,b:v};}struct T12{a:T11,b:T11}fn f12()->T12{let v=f11();return T12{a:v,b:v};}struct T13{a:T12,b:T12}fn f13()->T13{let v=f12();return T13{a:v,b:v};}struct T14{a:T13,b:T13}fn f14()->T14{let v=f13();return T14{a:v,b:v};}struct T15{a:T14,b:T14}fn f15()->T15{let v=f14();return T15{a:v,b:v};}struct T16{a:T15,b:T15}fn f16()->T16{let v=f15();return T16{a:v,b:v};}struct T17{a:T16,b:T16}fn f17()->T17{let v=f16();return T17{a:v,b:v};}struct T18{a:T17,b:T17}fn f18()->T18{let v=f17();return T18{a:v,b:v};}struct T19{a:T18,b:T18}fn f19()->T19{let v=f18();return T19{a:v,b:v};}struct T20{a:T19,b:T19}fn f20()->T20{let v=f19();return T20{a:v,b:v};}fn main()->u8{return f20().a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.x;}",
+      "expected": {
+        "status": "returned",
+        "value": 7
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C618",
+      "name": "reserved-type-name-struct-char",
+      "source": "struct char{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C619",
+      "name": "reserved-type-name-class-char",
+      "source": "class char{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C620",
+      "name": "reserved-type-name-struct-str",
+      "source": "struct str{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C621",
+      "name": "reserved-type-name-class-str",
+      "source": "class str{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C622",
+      "name": "reserved-type-name-struct-u16",
+      "source": "struct u16{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C623",
+      "name": "reserved-type-name-class-u16",
+      "source": "class u16{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C624",
+      "name": "reserved-type-name-struct-u64",
+      "source": "struct u64{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C625",
+      "name": "reserved-type-name-class-u64",
+      "source": "class u64{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C626",
+      "name": "reserved-type-name-struct-u128",
+      "source": "struct u128{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C627",
+      "name": "reserved-type-name-class-u128",
+      "source": "class u128{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C628",
+      "name": "reserved-type-name-struct-i8",
+      "source": "struct i8{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C629",
+      "name": "reserved-type-name-class-i8",
+      "source": "class i8{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C630",
+      "name": "reserved-type-name-struct-i16",
+      "source": "struct i16{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C631",
+      "name": "reserved-type-name-class-i16",
+      "source": "class i16{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C632",
+      "name": "reserved-type-name-struct-i64",
+      "source": "struct i64{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C633",
+      "name": "reserved-type-name-class-i64",
+      "source": "class i64{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C634",
+      "name": "reserved-type-name-struct-i128",
+      "source": "struct i128{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C635",
+      "name": "reserved-type-name-class-i128",
+      "source": "class i128{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C636",
+      "name": "reserved-type-name-struct-isize",
+      "source": "struct isize{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C637",
+      "name": "reserved-type-name-class-isize",
+      "source": "class isize{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C638",
+      "name": "reserved-type-name-struct-f32",
+      "source": "struct f32{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C639",
+      "name": "reserved-type-name-class-f32",
+      "source": "class f32{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C640",
+      "name": "reserved-type-name-struct-f64",
+      "source": "struct f64{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C641",
+      "name": "reserved-type-name-class-f64",
+      "source": "class f64{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C642",
+      "name": "reserved-type-name-struct-HeapSlot",
+      "source": "struct HeapSlot{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 7
+      }
+    },
+    {
+      "id": "C643",
+      "name": "reserved-type-name-class-HeapSlot",
+      "source": "class HeapSlot{x:i32}fn main(){}",
+      "expected": {
+        "status": "rejected",
+        "code": "E1001"
+      },
+      "diagnostic": {
+        "phase": 1,
+        "code": 65,
+        "byte_offset": 6
+      }
+    },
+    {
+      "id": "C644",
+      "name": "nearby-name-remains-valid",
+      "source": "class i640{x:i32}fn main()->i32{return i640{x:7}.x;}",
+      "expected": {
+        "status": "returned",
+        "value": 7
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C645",
+      "name": "nearby-slot-name-remains-valid",
+      "source": "struct HeapSlots{x:i32}fn main()->i32{return HeapSlots{x:9}.x;}",
+      "expected": {
+        "status": "returned",
+        "value": 9
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C646",
+      "name": "field-name-is-not-type-declaration",
+      "source": "struct S{i64:i32}fn main()->i32{return S{i64:4}.i64;}",
+      "expected": {
+        "status": "returned",
+        "value": 4
+      },
+      "diagnostic": null
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+import root::moves as moves;
+import root::evaluation_input as input;
+import root::evaluation_plan as plan;
+import root::typed as typed;
+import root::bind as bind;
+import root::parser as parser;
+import root::types as types;
+import root::source as text;
+import std::result as result;
+
+// Compatibility view of the shared plan. Copy records cannot create Program.
+pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, type_id: usize }
+pub class Program { priv checked: moves::Program, priv data: plan::Plan }
+pub fn lower(p: moves::Program) -> result::Result<Program, typed::Diagnostic> {
+    match input::from_moves(&p) {
+        Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 4, code: e.code, position: moves::position(&p, e.at) }); },
+        Ok(normalized) => {
+            match plan::build(&normalized) {
+                Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 4, code: e.code, position: moves::position(&p, e.at) }); },
+                Ok(data) => { return result::ok::<Program, typed::Diagnostic>(Program { checked: p, data: data }); },
+            }
+        },
+    }
+}
+pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, typed::Diagnostic> {
+    match moves::analyze(source, bits) { Err(e) => { return result::err::<Program, typed::Diagnostic>(e); }, Ok(p) => { return lower(p); }, }
+}
+pub fn step_count(p: &Program) -> usize { return plan::step_count(&p.data); }
+pub fn instruction(p: &Program, at: usize) -> typed::Step { return plan::instruction(&p.data, at); }
+pub fn label_count(p: &Program) -> usize { return plan::label_count(&p.data); }
+pub fn place_count(p: &Program) -> usize { return plan::place_count(&p.data); }
+pub fn place(p: &Program, at: usize) -> Place { return plan::place(&p.data, at); }
+pub fn node_count(p: &Program) -> usize { return moves::node_count(&p.checked); }
+pub fn local_count(p: &Program) -> usize { return moves::local_count(&p.checked); }
+pub fn function_count(p: &Program) -> usize { return moves::function_count(&p.checked); }
+pub fn parameter_count(p: &Program) -> usize { return moves::parameter_count(&p.checked); }
+pub fn link_count(p: &Program) -> usize { return moves::link_count(&p.checked); }
+pub fn constructor_count(p: &Program) -> usize { return moves::constructor_count(&p.checked); }
+pub fn initializer_count(p: &Program) -> usize { return moves::initializer_count(&p.checked); }
+pub fn type_count(p: &Program) -> usize { return moves::type_count(&p.checked); }
+pub fn source_length(p: &Program) -> usize { return moves::source_length(&p.checked); }
+pub fn target_bits(p: &Program) -> u8 { return moves::target_bits(&p.checked); }
+pub fn node(p: &Program, at: usize) -> typed::Node { return moves::node(&p.checked, at); }
+pub fn local(p: &Program, at: usize) -> typed::Local { return moves::local(&p.checked, at); }
+pub fn function(p: &Program, at: usize) -> bind::Signature { return moves::function(&p.checked, at); }
+pub fn parameter(p: &Program, at: usize) -> bind::Parameter { return moves::parameter(&p.checked, at); }
+pub fn dependency(p: &Program, at: usize) -> usize { return moves::dependency(&p.checked, at); }
+pub fn constructor(p: &Program, at: usize) -> bind::Constructor { return moves::constructor(&p.checked, at); }
+pub fn initializer(p: &Program, at: usize) -> bind::Initializer { return moves::initializer(&p.checked, at); }
+pub fn path_step(p: &Program, at: usize) -> usize { return plan::path_step(&p.data, at); }
+pub fn type_info(p: &Program, at: usize) -> types::Type { return moves::type_info(&p.checked, at); }
+pub fn field(p: &Program, at: usize) -> types::Field { return moves::field(&p.checked, at); }
+pub fn source_byte(p: &Program, at: usize) -> u8 { return moves::source_byte(&p.checked, at); }
+pub fn byte_literal(p: &Program, at: usize) -> u8 { return moves::byte_literal(&p.checked, at); }
+pub fn origin(p: &Program, at: usize) -> usize { return moves::origin(&p.checked, at); }
+pub fn position(p: &Program, at: usize) -> text::Position { return moves::position(&p.checked, at); }
+pub fn argument(p: &Program, at: usize) -> usize { return moves::link(&p.checked, at); }
+pub fn field_count(p: &Program) -> usize { return moves::field_count(&p.checked); }
+pub fn path_count(p: &Program) -> usize { return plan::path_count(&p.data); }

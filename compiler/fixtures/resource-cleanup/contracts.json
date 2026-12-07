@@ -1,0 +1,2424 @@
+{
+  "schema": 1,
+  "component": "resource-contracts",
+  "scope": "signature-contracts-and-body-types",
+  "cases": [
+    {
+      "id": "C829",
+      "name": "empty-program-has-empty-contract",
+      "source": "fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "parameters": 0,
+          "values": 0,
+          "places": 0,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 3
+            }
+          ],
+          "leaves": [],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C830",
+      "name": "unique-direct-route-is-inferred",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)->Ticket +Live;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 1
+              },
+              "explicit": false,
+              "at": 45
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 80
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 1
+              },
+              "at": 47
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 45
+            }
+          ],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C831",
+      "name": "all-consumed-shorthand-needs-no-route",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket ~Live);fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 45
+            },
+            {
+              "inputs": {
+                "start": 1,
+                "count": 0
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 66
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 1
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 47
+            }
+          ],
+          "paths": [],
+          "consumed": [
+            {
+              "concept_id": 0,
+              "at": 56
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C832",
+      "name": "partial-shorthand-keeps-remaining-identity",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn f(t:Ticket ~A +B)->Ticket +B;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 1
+              },
+              "explicit": false,
+              "at": 60
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 92
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 1
+              },
+              "destination": {
+                "Some": 1
+              },
+              "at": 62
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 9,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 60
+            }
+          ],
+          "paths": [],
+          "consumed": [
+            {
+              "concept_id": 0,
+              "at": 71
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C833",
+      "name": "route-before-consumption-is-order-independent",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn f(t:Ticket +A +B)->Ticket +B ensures ownership{return <- t;consume t ~A;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 1
+              },
+              "explicit": true,
+              "at": 60
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 137
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 1
+              },
+              "destination": {
+                "Some": 1
+              },
+              "at": 62
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 9,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 60
+            }
+          ],
+          "paths": [],
+          "consumed": [
+            {
+              "concept_id": 0,
+              "at": 129
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C834",
+      "name": "explicit-consume-matches-shorthand",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)ensures ownership{consume t ~Live;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": true,
+              "at": 45
+            },
+            {
+              "inputs": {
+                "start": 1,
+                "count": 0
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 101
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 1
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 47
+            }
+          ],
+          "paths": [],
+          "consumed": [
+            {
+              "concept_id": 0,
+              "at": 90
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C835",
+      "name": "empty-scalar-contract-still-checks-ordinary-body",
+      "source": "fn f(x:i32)->i32 ensures ownership{}{return x;}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "parameters": 1,
+          "values": 1,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 0
+              },
+              "explicit": true,
+              "at": 3
+            },
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 50
+            }
+          ],
+          "leaves": [],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C836",
+      "name": "explicit-distinct-input-routes",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live}extern fn f(a:Ticket +Live,b:Ticket +Live)->Pair ensures ownership{return.left <- a;return.right <- b;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "parameters": 2,
+          "values": 0,
+          "places": 2,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 2
+              },
+              "outputs": {
+                "start": 2,
+                "count": 2
+              },
+              "explicit": true,
+              "at": 94
+            },
+            {
+              "inputs": {
+                "start": 4,
+                "count": 0
+              },
+              "outputs": {
+                "start": 4,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 191
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 2
+              },
+              "at": 96
+            },
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 3
+              },
+              "at": 111
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 2,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 94
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 2,
+              "type_id": 8,
+              "path": {
+                "start": 1,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 94
+            }
+          ],
+          "paths": [
+            0,
+            1
+          ],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C837",
+      "name": "explicit-pair-reassembly-can-swap-positions",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live}extern fn f(p:Pair)->Pair ensures ownership{return.right <- p.left;return.left <- p.right;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 2
+              },
+              "outputs": {
+                "start": 2,
+                "count": 2
+              },
+              "explicit": true,
+              "at": 94
+            },
+            {
+              "inputs": {
+                "start": 4,
+                "count": 0
+              },
+              "outputs": {
+                "start": 4,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 179
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 3
+              },
+              "at": 96
+            },
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 1,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 2
+              },
+              "at": 96
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 2,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 94
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 3,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 94
+            }
+          ],
+          "paths": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C838",
+      "name": "promoted-path-and-explicit-path-are-canonical",
+      "source": "linear concept Live{}class Ticket{}struct Base{t:Ticket +Live}struct Outer{..Base}extern fn f(x:Outer)->Outer ensures ownership{return.t <- x.Base.t;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 11,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 1
+              },
+              "explicit": true,
+              "at": 92
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 154
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 2
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 1
+              },
+              "at": 94
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 2,
+                "count": 2
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 92
+            }
+          ],
+          "paths": [
+            1,
+            0,
+            1,
+            0
+          ],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C839",
+      "name": "copy-aggregate-does-not-create-linear-leaves",
+      "source": "struct Data{x:i32}extern fn f(v:Data)->Data ensures ownership{};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 8,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 0
+              },
+              "explicit": true,
+              "at": 28
+            },
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 67
+            }
+          ],
+          "leaves": [],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C840",
+      "name": "extra-output-needs-body-authority-not-input-route",
+      "source": "linear concept Live{}class Ticket{}extern fn f()->Ticket +Live;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 0,
+          "values": 0,
+          "places": 0,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 1
+              },
+              "explicit": false,
+              "at": 45
+            },
+            {
+              "inputs": {
+                "start": 1,
+                "count": 0
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 66
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 45
+            }
+          ],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C841",
+      "name": "consumed-input-may-have-unrelated-new-output",
+      "source": "linear concept Live{}class A{}class B{}extern fn f(t:A ~Live)->B +Live;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 11,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 1
+              },
+              "explicit": false,
+              "at": 49
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 74
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 9,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 1
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 51
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 10,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 49
+            }
+          ],
+          "paths": [],
+          "consumed": [
+            {
+              "concept_id": 0,
+              "at": 55
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C842",
+      "name": "seventy-consumed-capabilities-have-exact-identities",
+      "source": "linear concept C0{}linear concept C1{}linear concept C2{}linear concept C3{}linear concept C4{}linear concept C5{}linear concept C6{}linear concept C7{}linear concept C8{}linear concept C9{}linear concept C10{}linear concept C11{}linear concept C12{}linear concept C13{}linear concept C14{}linear concept C15{}linear concept C16{}linear concept C17{}linear concept C18{}linear concept C19{}linear concept C20{}linear concept C21{}linear concept C22{}linear concept C23{}linear concept C24{}linear concept C25{}linear concept C26{}linear concept C27{}linear concept C28{}linear concept C29{}linear concept C30{}linear concept C31{}linear concept C32{}linear concept C33{}linear concept C34{}linear concept C35{}linear concept C36{}linear concept C37{}linear concept C38{}linear concept C39{}linear concept C40{}linear concept C41{}linear concept C42{}linear concept C43{}linear concept C44{}linear concept C45{}linear concept C46{}linear concept C47{}linear concept C48{}linear concept C49{}linear concept C50{}linear concept C51{}linear concept C52{}linear concept C53{}linear concept C54{}linear concept C55{}linear concept C56{}linear concept C57{}linear concept C58{}linear concept C59{}linear concept C60{}linear concept C61{}linear concept C62{}linear concept C63{}linear concept C64{}linear concept C65{}linear concept C66{}linear concept C67{}linear concept C68{}linear concept C69{}class Ticket{}extern fn f(t:Ticket ~C0 ~C1 ~C2 ~C3 ~C4 ~C5 ~C6 ~C7 ~C8 ~C9 ~C10 ~C11 ~C12 ~C13 ~C14 ~C15 ~C16 ~C17 ~C18 ~C19 ~C20 ~C21 ~C22 ~C23 ~C24 ~C25 ~C26 ~C27 ~C28 ~C29 ~C30 ~C31 ~C32 ~C33 ~C34 ~C35 ~C36 ~C37 ~C38 ~C39 ~C40 ~C41 ~C42 ~C43 ~C44 ~C45 ~C46 ~C47 ~C48 ~C49 ~C50 ~C51 ~C52 ~C53 ~C54 ~C55 ~C56 ~C57 ~C58 ~C59 ~C60 ~C61 ~C62 ~C63 ~C64 ~C65 ~C66 ~C67 ~C68 ~C69 );fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 1414
+            },
+            {
+              "inputs": {
+                "start": 1,
+                "count": 0
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 1770
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 70
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 1416
+            }
+          ],
+          "paths": [],
+          "consumed": [
+            {
+              "concept_id": 0,
+              "at": 1425
+            },
+            {
+              "concept_id": 1,
+              "at": 1429
+            },
+            {
+              "concept_id": 2,
+              "at": 1433
+            },
+            {
+              "concept_id": 3,
+              "at": 1437
+            },
+            {
+              "concept_id": 4,
+              "at": 1441
+            },
+            {
+              "concept_id": 5,
+              "at": 1445
+            },
+            {
+              "concept_id": 6,
+              "at": 1449
+            },
+            {
+              "concept_id": 7,
+              "at": 1453
+            },
+            {
+              "concept_id": 8,
+              "at": 1457
+            },
+            {
+              "concept_id": 9,
+              "at": 1461
+            },
+            {
+              "concept_id": 10,
+              "at": 1465
+            },
+            {
+              "concept_id": 11,
+              "at": 1470
+            },
+            {
+              "concept_id": 12,
+              "at": 1475
+            },
+            {
+              "concept_id": 13,
+              "at": 1480
+            },
+            {
+              "concept_id": 14,
+              "at": 1485
+            },
+            {
+              "concept_id": 15,
+              "at": 1490
+            },
+            {
+              "concept_id": 16,
+              "at": 1495
+            },
+            {
+              "concept_id": 17,
+              "at": 1500
+            },
+            {
+              "concept_id": 18,
+              "at": 1505
+            },
+            {
+              "concept_id": 19,
+              "at": 1510
+            },
+            {
+              "concept_id": 20,
+              "at": 1515
+            },
+            {
+              "concept_id": 21,
+              "at": 1520
+            },
+            {
+              "concept_id": 22,
+              "at": 1525
+            },
+            {
+              "concept_id": 23,
+              "at": 1530
+            },
+            {
+              "concept_id": 24,
+              "at": 1535
+            },
+            {
+              "concept_id": 25,
+              "at": 1540
+            },
+            {
+              "concept_id": 26,
+              "at": 1545
+            },
+            {
+              "concept_id": 27,
+              "at": 1550
+            },
+            {
+              "concept_id": 28,
+              "at": 1555
+            },
+            {
+              "concept_id": 29,
+              "at": 1560
+            },
+            {
+              "concept_id": 30,
+              "at": 1565
+            },
+            {
+              "concept_id": 31,
+              "at": 1570
+            },
+            {
+              "concept_id": 32,
+              "at": 1575
+            },
+            {
+              "concept_id": 33,
+              "at": 1580
+            },
+            {
+              "concept_id": 34,
+              "at": 1585
+            },
+            {
+              "concept_id": 35,
+              "at": 1590
+            },
+            {
+              "concept_id": 36,
+              "at": 1595
+            },
+            {
+              "concept_id": 37,
+              "at": 1600
+            },
+            {
+              "concept_id": 38,
+              "at": 1605
+            },
+            {
+              "concept_id": 39,
+              "at": 1610
+            },
+            {
+              "concept_id": 40,
+              "at": 1615
+            },
+            {
+              "concept_id": 41,
+              "at": 1620
+            },
+            {
+              "concept_id": 42,
+              "at": 1625
+            },
+            {
+              "concept_id": 43,
+              "at": 1630
+            },
+            {
+              "concept_id": 44,
+              "at": 1635
+            },
+            {
+              "concept_id": 45,
+              "at": 1640
+            },
+            {
+              "concept_id": 46,
+              "at": 1645
+            },
+            {
+              "concept_id": 47,
+              "at": 1650
+            },
+            {
+              "concept_id": 48,
+              "at": 1655
+            },
+            {
+              "concept_id": 49,
+              "at": 1660
+            },
+            {
+              "concept_id": 50,
+              "at": 1665
+            },
+            {
+              "concept_id": 51,
+              "at": 1670
+            },
+            {
+              "concept_id": 52,
+              "at": 1675
+            },
+            {
+              "concept_id": 53,
+              "at": 1680
+            },
+            {
+              "concept_id": 54,
+              "at": 1685
+            },
+            {
+              "concept_id": 55,
+              "at": 1690
+            },
+            {
+              "concept_id": 56,
+              "at": 1695
+            },
+            {
+              "concept_id": 57,
+              "at": 1700
+            },
+            {
+              "concept_id": 58,
+              "at": 1705
+            },
+            {
+              "concept_id": 59,
+              "at": 1710
+            },
+            {
+              "concept_id": 60,
+              "at": 1715
+            },
+            {
+              "concept_id": 61,
+              "at": 1720
+            },
+            {
+              "concept_id": 62,
+              "at": 1725
+            },
+            {
+              "concept_id": 63,
+              "at": 1730
+            },
+            {
+              "concept_id": 64,
+              "at": 1735
+            },
+            {
+              "concept_id": 65,
+              "at": 1740
+            },
+            {
+              "concept_id": 66,
+              "at": 1745
+            },
+            {
+              "concept_id": 67,
+              "at": 1750
+            },
+            {
+              "concept_id": 68,
+              "at": 1755
+            },
+            {
+              "concept_id": 69,
+              "at": 1760
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C843",
+      "name": "different-nominal-inputs-have-unique-inferred-leaves",
+      "source": "linear concept Live{}class A{}class B{}struct Pair{a:A +Live,b:B +Live}extern fn f(a:A +Live,b:B +Live)->Pair;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 12,
+          "parameters": 2,
+          "values": 0,
+          "places": 2,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 2
+              },
+              "outputs": {
+                "start": 2,
+                "count": 2
+              },
+              "explicit": false,
+              "at": 81
+            },
+            {
+              "inputs": {
+                "start": 4,
+                "count": 0
+              },
+              "outputs": {
+                "start": 4,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 113
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 9,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 2
+              },
+              "at": 83
+            },
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 1,
+              "type_id": 10,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 3
+              },
+              "at": 93
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 2,
+              "type_id": 9,
+              "path": {
+                "start": 0,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 81
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 2,
+              "type_id": 10,
+              "path": {
+                "start": 1,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 81
+            }
+          ],
+          "paths": [
+            0,
+            1
+          ],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C844",
+      "name": "explicit-contract-retains-ordinary-parameter-value",
+      "source": "linear concept Live{}class Ticket{}fn f(t:Ticket +Live)->Ticket +Live ensures ownership{return <- t;}{return t;}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 1,
+          "values": 1,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 1
+              },
+              "explicit": true,
+              "at": 38
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 115
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 1
+              },
+              "at": 40
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 38
+            }
+          ],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C845",
+      "name": "void-return-has-no-invented-linear-leaf",
+      "source": "fn f()ensures ownership{}{return;}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 7,
+          "parameters": 0,
+          "values": 0,
+          "places": 0,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 0
+              },
+              "explicit": true,
+              "at": 3
+            },
+            {
+              "inputs": {
+                "start": 0,
+                "count": 0
+              },
+              "outputs": {
+                "start": 0,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 37
+            }
+          ],
+          "leaves": [],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C846",
+      "name": "body-and-contract-data-stay-in-one-owner",
+      "source": "linear concept Live{}class Ticket{}extern fn release(t:Ticket ~Live);fn f(t:Ticket +Live)ensures ownership{consume t ~Live;}{release(t);}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 2,
+          "values": 3,
+          "places": 3,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 45
+            },
+            {
+              "inputs": {
+                "start": 1,
+                "count": 1
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": true,
+              "at": 72
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 140
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 1
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 53
+            },
+            {
+              "function": 1,
+              "kind": 1,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 1,
+                "count": 1
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 74
+            }
+          ],
+          "paths": [],
+          "consumed": [
+            {
+              "concept_id": 0,
+              "at": 62
+            },
+            {
+              "concept_id": 0,
+              "at": 117
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C847",
+      "name": "modifier-order-does-not-change-the-canonical-set",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn f(t:Ticket +B +A)->Ticket +A +B;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 1
+              },
+              "outputs": {
+                "start": 1,
+                "count": 1
+              },
+              "explicit": false,
+              "at": 60
+            },
+            {
+              "inputs": {
+                "start": 2,
+                "count": 0
+              },
+              "outputs": {
+                "start": 2,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 95
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 1
+              },
+              "at": 62
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 0
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 60
+            }
+          ],
+          "paths": [],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C848",
+      "name": "transparent-alias-uses-canonical-field-identities",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live}struct Alias{left:Ticket +Live,right:Ticket +Live}extern fn f(p:Pair)->Alias ensures ownership{return.left <- p.left;return.right <- p.right;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": [
+            {
+              "inputs": {
+                "start": 0,
+                "count": 2
+              },
+              "outputs": {
+                "start": 2,
+                "count": 2
+              },
+              "explicit": true,
+              "at": 144
+            },
+            {
+              "inputs": {
+                "start": 4,
+                "count": 0
+              },
+              "outputs": {
+                "start": 4,
+                "count": 0
+              },
+              "explicit": false,
+              "at": 230
+            }
+          ],
+          "leaves": [
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 0,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 2
+              },
+              "at": 146
+            },
+            {
+              "function": 0,
+              "kind": 1,
+              "parameter": 0,
+              "type_id": 8,
+              "path": {
+                "start": 1,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "Some": 3
+              },
+              "at": 146
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 2,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 144
+            },
+            {
+              "function": 0,
+              "kind": 2,
+              "parameter": 1,
+              "type_id": 8,
+              "path": {
+                "start": 3,
+                "count": 1
+              },
+              "consumed": {
+                "start": 0,
+                "count": 0
+              },
+              "destination": {
+                "None": true
+              },
+              "at": 144
+            }
+          ],
+          "paths": [
+            2,
+            3,
+            2,
+            3
+          ],
+          "consumed": []
+        }
+      }
+    },
+    {
+      "id": "C849",
+      "name": "missing-implicit-output",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live);fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 45
+        }
+      }
+    },
+    {
+      "id": "C850",
+      "name": "ambiguous-implicit-output",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live}extern fn f(t:Ticket +Live)->Pair;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 94
+        }
+      }
+    },
+    {
+      "id": "C851",
+      "name": "two-implicit-inputs-cannot-share-output",
+      "source": "linear concept Live{}class Ticket{}extern fn f(a:Ticket +Live,b:Ticket +Live)->Ticket +Live;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 5,
+          "byte_offset": 45
+        }
+      }
+    },
+    {
+      "id": "C852",
+      "name": "explicit-empty-does-not-enable-inference",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)->Ticket +Live ensures ownership{};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 45
+        }
+      }
+    },
+    {
+      "id": "C853",
+      "name": "duplicate-route-from-one-input",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live}extern fn f(t:Ticket +Live)->Pair ensures ownership{return.left <- t;return.right <- t;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 5,
+          "byte_offset": 153
+        }
+      }
+    },
+    {
+      "id": "C854",
+      "name": "two-explicit-inputs-cannot-share-output",
+      "source": "linear concept Live{}class Ticket{}extern fn f(a:Ticket +Live,b:Ticket +Live)->Ticket +Live ensures ownership{return <- a;return <- b;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 5,
+          "byte_offset": 122
+        }
+      }
+    },
+    {
+      "id": "C855",
+      "name": "shorthand-and-explicit-consumption-duplicate",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket ~Live)ensures ownership{consume t ~Live;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 6,
+          "byte_offset": 90
+        }
+      }
+    },
+    {
+      "id": "C856",
+      "name": "duplicate-consumption-in-one-clause",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)ensures ownership{consume t ~Live ~Live;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 6,
+          "byte_offset": 96
+        }
+      }
+    },
+    {
+      "id": "C857",
+      "name": "unknown-consumed-capability",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)ensures ownership{consume t ~Missing;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 6,
+          "byte_offset": 91
+        }
+      }
+    },
+    {
+      "id": "C858",
+      "name": "known-but-not-held-capability",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn f(t:Ticket +A)ensures ownership{consume t ~B;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 6,
+          "byte_offset": 103
+        }
+      }
+    },
+    {
+      "id": "C859",
+      "name": "unknown-input-root",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)->Ticket +Live ensures ownership{return <- missing;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 2,
+          "byte_offset": 105
+        }
+      }
+    },
+    {
+      "id": "C860",
+      "name": "unknown-input-member",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)->Ticket +Live ensures ownership{return <- t.bad;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 3,
+          "byte_offset": 107
+        }
+      }
+    },
+    {
+      "id": "C861",
+      "name": "scalar-is-not-a-resource-leaf",
+      "source": "extern fn f(x:i32)->i32 ensures ownership{return <- x;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 4,
+          "byte_offset": 52
+        }
+      }
+    },
+    {
+      "id": "C862",
+      "name": "scalar-result-is-not-a-resource-leaf",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)->i32 ensures ownership{return <- t;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 4,
+          "byte_offset": 86
+        }
+      }
+    },
+    {
+      "id": "C863",
+      "name": "owned-input-is-not-borrowed-output-storage",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)ensures ownership{t <- t;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 2,
+          "byte_offset": 80
+        }
+      }
+    },
+    {
+      "id": "C864",
+      "name": "explicit-contract-must-route-every-live-input",
+      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live}extern fn f(p:Pair)->Pair ensures ownership{return.left <- p.left;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 94
+        }
+      }
+    },
+    {
+      "id": "C865",
+      "name": "output-must-have-exact-remaining-capabilities",
+      "source": "linear concept A{}linear concept B{}class Ticket{}extern fn f(t:Ticket +A +B)->Ticket +A +B ensures ownership{return <- t;consume t ~A;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 60
+        }
+      }
+    },
+    {
+      "id": "C866",
+      "name": "nominal-base-cannot-change-through-routing",
+      "source": "linear concept Live{}class A{}class B{}extern fn f(t:A +Live)->B +Live ensures ownership{return <- t;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 49
+        }
+      }
+    },
+    {
+      "id": "C867",
+      "name": "fully-consumed-input-cannot-also-route",
+      "source": "linear concept Live{}class Ticket{}extern fn f(t:Ticket +Live)->Ticket +Live ensures ownership{return <- t;consume t ~Live;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 45
+        }
+      }
+    },
+    {
+      "id": "C868",
+      "name": "ordinary-body-error-is-still-rejected",
+      "source": "fn main()->i32 ensures ownership{}{return true;}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 35
+        }
+      }
+    }
+  ],
+  "probes": [
+    {
+      "id": "leaves-256",
+      "name": "leaf-budget-256",
+      "source": "linear concept Live{}class Ticket{}struct Bundle{v0:Ticket +Live,v1:Ticket +Live,v2:Ticket +Live,v3:Ticket +Live,v4:Ticket +Live,v5:Ticket +Live,v6:Ticket +Live,v7:Ticket +Live,v8:Ticket +Live,v9:Ticket +Live,v10:Ticket +Live,v11:Ticket +Live,v12:Ticket +Live,v13:Ticket +Live,v14:Ticket +Live,v15:Ticket +Live,v16:Ticket +Live,v17:Ticket +Live,v18:Ticket +Live,v19:Ticket +Live,v20:Ticket +Live,v21:Ticket +Live,v22:Ticket +Live,v23:Ticket +Live,v24:Ticket +Live,v25:Ticket +Live,v26:Ticket +Live,v27:Ticket +Live,v28:Ticket +Live,v29:Ticket +Live,v30:Ticket +Live,v31:Ticket +Live,v32:Ticket +Live,v33:Ticket +Live,v34:Ticket +Live,v35:Ticket +Live,v36:Ticket +Live,v37:Ticket +Live,v38:Ticket +Live,v39:Ticket +Live,v40:Ticket +Live,v41:Ticket +Live,v42:Ticket +Live,v43:Ticket +Live,v44:Ticket +Live,v45:Ticket +Live,v46:Ticket +Live,v47:Ticket +Live,v48:Ticket +Live,v49:Ticket +Live,v50:Ticket +Live,v51:Ticket +Live,v52:Ticket +Live,v53:Ticket +Live,v54:Ticket +Live,v55:Ticket +Live,v56:Ticket +Live,v57:Ticket +Live,v58:Ticket +Live,v59:Ticket +Live,v60:Ticket +Live,v61:Ticket +Live,v62:Ticket +Live,v63:Ticket +Live,v64:Ticket +Live,v65:Ticket +Live,v66:Ticket +Live,v67:Ticket +Live,v68:Ticket +Live,v69:Ticket +Live,v70:Ticket +Live,v71:Ticket +Live,v72:Ticket +Live,v73:Ticket +Live,v74:Ticket +Live,v75:Ticket +Live,v76:Ticket +Live,v77:Ticket +Live,v78:Ticket +Live,v79:Ticket +Live,v80:Ticket +Live,v81:Ticket +Live,v82:Ticket +Live,v83:Ticket +Live,v84:Ticket +Live,v85:Ticket +Live,v86:Ticket +Live,v87:Ticket +Live,v88:Ticket +Live,v89:Ticket +Live,v90:Ticket +Live,v91:Ticket +Live,v92:Ticket +Live,v93:Ticket +Live,v94:Ticket +Live,v95:Ticket +Live,v96:Ticket +Live,v97:Ticket +Live,v98:Ticket +Live,v99:Ticket +Live,v100:Ticket +Live,v101:Ticket +Live,v102:Ticket +Live,v103:Ticket +Live,v104:Ticket +Live,v105:Ticket +Live,v106:Ticket +Live,v107:Ticket +Live,v108:Ticket +Live,v109:Ticket +Live,v110:Ticket +Live,v111:Ticket +Live,v112:Ticket +Live,v113:Ticket +Live,v114:Ticket +Live,v115:Ticket +Live,v116:Ticket +Live,v117:Ticket +Live,v118:Ticket +Live,v119:Ticket +Live,v120:Ticket +Live,v121:Ticket +Live,v122:Ticket +Live,v123:Ticket +Live,v124:Ticket +Live,v125:Ticket +Live,v126:Ticket +Live,v127:Ticket +Live,v128:Ticket +Live,v129:Ticket +Live,v130:Ticket +Live,v131:Ticket +Live,v132:Ticket +Live,v133:Ticket +Live,v134:Ticket +Live,v135:Ticket +Live,v136:Ticket +Live,v137:Ticket +Live,v138:Ticket +Live,v139:Ticket +Live,v140:Ticket +Live,v141:Ticket +Live,v142:Ticket +Live,v143:Ticket +Live,v144:Ticket +Live,v145:Ticket +Live,v146:Ticket +Live,v147:Ticket +Live,v148:Ticket +Live,v149:Ticket +Live,v150:Ticket +Live,v151:Ticket +Live,v152:Ticket +Live,v153:Ticket +Live,v154:Ticket +Live,v155:Ticket +Live,v156:Ticket +Live,v157:Ticket +Live,v158:Ticket +Live,v159:Ticket +Live,v160:Ticket +Live,v161:Ticket +Live,v162:Ticket +Live,v163:Ticket +Live,v164:Ticket +Live,v165:Ticket +Live,v166:Ticket +Live,v167:Ticket +Live,v168:Ticket +Live,v169:Ticket +Live,v170:Ticket +Live,v171:Ticket +Live,v172:Ticket +Live,v173:Ticket +Live,v174:Ticket +Live,v175:Ticket +Live,v176:Ticket +Live,v177:Ticket +Live,v178:Ticket +Live,v179:Ticket +Live,v180:Ticket +Live,v181:Ticket +Live,v182:Ticket +Live,v183:Ticket +Live,v184:Ticket +Live,v185:Ticket +Live,v186:Ticket +Live,v187:Ticket +Live,v188:Ticket +Live,v189:Ticket +Live,v190:Ticket +Live,v191:Ticket +Live,v192:Ticket +Live,v193:Ticket +Live,v194:Ticket +Live,v195:Ticket +Live,v196:Ticket +Live,v197:Ticket +Live,v198:Ticket +Live,v199:Ticket +Live,v200:Ticket +Live,v201:Ticket +Live,v202:Ticket +Live,v203:Ticket +Live,v204:Ticket +Live,v205:Ticket +Live,v206:Ticket +Live,v207:Ticket +Live,v208:Ticket +Live,v209:Ticket +Live,v210:Ticket +Live,v211:Ticket +Live,v212:Ticket +Live,v213:Ticket +Live,v214:Ticket +Live,v215:Ticket +Live,v216:Ticket +Live,v217:Ticket +Live,v218:Ticket +Live,v219:Ticket +Live,v220:Ticket +Live,v221:Ticket +Live,v222:Ticket +Live,v223:Ticket +Live,v224:Ticket +Live,v225:Ticket +Live,v226:Ticket +Live,v227:Ticket +Live,v228:Ticket +Live,v229:Ticket +Live,v230:Ticket +Live,v231:Ticket +Live,v232:Ticket +Live,v233:Ticket +Live,v234:Ticket +Live,v235:Ticket +Live,v236:Ticket +Live,v237:Ticket +Live,v238:Ticket +Live,v239:Ticket +Live,v240:Ticket +Live,v241:Ticket +Live,v242:Ticket +Live,v243:Ticket +Live,v244:Ticket +Live,v245:Ticket +Live,v246:Ticket +Live,v247:Ticket +Live,v248:Ticket +Live,v249:Ticket +Live,v250:Ticket +Live,v251:Ticket +Live,v252:Ticket +Live,v253:Ticket +Live,v254:Ticket +Live,v255:Ticket +Live}extern fn f(p:Bundle)ensures ownership{consume p.v0 ~Live;consume p.v1 ~Live;consume p.v2 ~Live;consume p.v3 ~Live;consume p.v4 ~Live;consume p.v5 ~Live;consume p.v6 ~Live;consume p.v7 ~Live;consume p.v8 ~Live;consume p.v9 ~Live;consume p.v10 ~Live;consume p.v11 ~Live;consume p.v12 ~Live;consume p.v13 ~Live;consume p.v14 ~Live;consume p.v15 ~Live;consume p.v16 ~Live;consume p.v17 ~Live;consume p.v18 ~Live;consume p.v19 ~Live;consume p.v20 ~Live;consume p.v21 ~Live;consume p.v22 ~Live;consume p.v23 ~Live;consume p.v24 ~Live;consume p.v25 ~Live;consume p.v26 ~Live;consume p.v27 ~Live;consume p.v28 ~Live;consume p.v29 ~Live;consume p.v30 ~Live;consume p.v31 ~Live;consume p.v32 ~Live;consume p.v33 ~Live;consume p.v34 ~Live;consume p.v35 ~Live;consume p.v36 ~Live;consume p.v37 ~Live;consume p.v38 ~Live;consume p.v39 ~Live;consume p.v40 ~Live;consume p.v41 ~Live;consume p.v42 ~Live;consume p.v43 ~Live;consume p.v44 ~Live;consume p.v45 ~Live;consume p.v46 ~Live;consume p.v47 ~Live;consume p.v48 ~Live;consume p.v49 ~Live;consume p.v50 ~Live;consume p.v51 ~Live;consume p.v52 ~Live;consume p.v53 ~Live;consume p.v54 ~Live;consume p.v55 ~Live;consume p.v56 ~Live;consume p.v57 ~Live;consume p.v58 ~Live;consume p.v59 ~Live;consume p.v60 ~Live;consume p.v61 ~Live;consume p.v62 ~Live;consume p.v63 ~Live;consume p.v64 ~Live;consume p.v65 ~Live;consume p.v66 ~Live;consume p.v67 ~Live;consume p.v68 ~Live;consume p.v69 ~Live;consume p.v70 ~Live;consume p.v71 ~Live;consume p.v72 ~Live;consume p.v73 ~Live;consume p.v74 ~Live;consume p.v75 ~Live;consume p.v76 ~Live;consume p.v77 ~Live;consume p.v78 ~Live;consume p.v79 ~Live;consume p.v80 ~Live;consume p.v81 ~Live;consume p.v82 ~Live;consume p.v83 ~Live;consume p.v84 ~Live;consume p.v85 ~Live;consume p.v86 ~Live;consume p.v87 ~Live;consume p.v88 ~Live;consume p.v89 ~Live;consume p.v90 ~Live;consume p.v91 ~Live;consume p.v92 ~Live;consume p.v93 ~Live;consume p.v94 ~Live;consume p.v95 ~Live;consume p.v96 ~Live;consume p.v97 ~Live;consume p.v98 ~Live;consume p.v99 ~Live;consume p.v100 ~Live;consume p.v101 ~Live;consume p.v102 ~Live;consume p.v103 ~Live;consume p.v104 ~Live;consume p.v105 ~Live;consume p.v106 ~Live;consume p.v107 ~Live;consume p.v108 ~Live;consume p.v109 ~Live;consume p.v110 ~Live;consume p.v111 ~Live;consume p.v112 ~Live;consume p.v113 ~Live;consume p.v114 ~Live;consume p.v115 ~Live;consume p.v116 ~Live;consume p.v117 ~Live;consume p.v118 ~Live;consume p.v119 ~Live;consume p.v120 ~Live;consume p.v121 ~Live;consume p.v122 ~Live;consume p.v123 ~Live;consume p.v124 ~Live;consume p.v125 ~Live;consume p.v126 ~Live;consume p.v127 ~Live;consume p.v128 ~Live;consume p.v129 ~Live;consume p.v130 ~Live;consume p.v131 ~Live;consume p.v132 ~Live;consume p.v133 ~Live;consume p.v134 ~Live;consume p.v135 ~Live;consume p.v136 ~Live;consume p.v137 ~Live;consume p.v138 ~Live;consume p.v139 ~Live;consume p.v140 ~Live;consume p.v141 ~Live;consume p.v142 ~Live;consume p.v143 ~Live;consume p.v144 ~Live;consume p.v145 ~Live;consume p.v146 ~Live;consume p.v147 ~Live;consume p.v148 ~Live;consume p.v149 ~Live;consume p.v150 ~Live;consume p.v151 ~Live;consume p.v152 ~Live;consume p.v153 ~Live;consume p.v154 ~Live;consume p.v155 ~Live;consume p.v156 ~Live;consume p.v157 ~Live;consume p.v158 ~Live;consume p.v159 ~Live;consume p.v160 ~Live;consume p.v161 ~Live;consume p.v162 ~Live;consume p.v163 ~Live;consume p.v164 ~Live;consume p.v165 ~Live;consume p.v166 ~Live;consume p.v167 ~Live;consume p.v168 ~Live;consume p.v169 ~Live;consume p.v170 ~Live;consume p.v171 ~Live;consume p.v172 ~Live;consume p.v173 ~Live;consume p.v174 ~Live;consume p.v175 ~Live;consume p.v176 ~Live;consume p.v177 ~Live;consume p.v178 ~Live;consume p.v179 ~Live;consume p.v180 ~Live;consume p.v181 ~Live;consume p.v182 ~Live;consume p.v183 ~Live;consume p.v184 ~Live;consume p.v185 ~Live;consume p.v186 ~Live;consume p.v187 ~Live;consume p.v188 ~Live;consume p.v189 ~Live;consume p.v190 ~Live;consume p.v191 ~Live;consume p.v192 ~Live;consume p.v193 ~Live;consume p.v194 ~Live;consume p.v195 ~Live;consume p.v196 ~Live;consume p.v197 ~Live;consume p.v198 ~Live;consume p.v199 ~Live;consume p.v200 ~Live;consume p.v201 ~Live;consume p.v202 ~Live;consume p.v203 ~Live;consume p.v204 ~Live;consume p.v205 ~Live;consume p.v206 ~Live;consume p.v207 ~Live;consume p.v208 ~Live;consume p.v209 ~Live;consume p.v210 ~Live;consume p.v211 ~Live;consume p.v212 ~Live;consume p.v213 ~Live;consume p.v214 ~Live;consume p.v215 ~Live;consume p.v216 ~Live;consume p.v217 ~Live;consume p.v218 ~Live;consume p.v219 ~Live;consume p.v220 ~Live;consume p.v221 ~Live;consume p.v222 ~Live;consume p.v223 ~Live;consume p.v224 ~Live;consume p.v225 ~Live;consume p.v226 ~Live;consume p.v227 ~Live;consume p.v228 ~Live;consume p.v229 ~Live;consume p.v230 ~Live;consume p.v231 ~Live;consume p.v232 ~Live;consume p.v233 ~Live;consume p.v234 ~Live;consume p.v235 ~Live;consume p.v236 ~Live;consume p.v237 ~Live;consume p.v238 ~Live;consume p.v239 ~Live;consume p.v240 ~Live;consume p.v241 ~Live;consume p.v242 ~Live;consume p.v243 ~Live;consume p.v244 ~Live;consume p.v245 ~Live;consume p.v246 ~Live;consume p.v247 ~Live;consume p.v248 ~Live;consume p.v249 ~Live;consume p.v250 ~Live;consume p.v251 ~Live;consume p.v252 ~Live;consume p.v253 ~Live;consume p.v254 ~Live;consume p.v255 ~Live;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 10,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": 2,
+          "leaves": 256,
+          "paths": 256,
+          "consumed": 256,
+          "first": {
+            "function": 0,
+            "kind": 1,
+            "parameter": 0,
+            "type_id": 8,
+            "path": {
+              "start": 0,
+              "count": 1
+            },
+            "consumed": {
+              "start": 0,
+              "count": 1
+            },
+            "destination": {
+              "None": true
+            },
+            "at": 4559
+          },
+          "last": {
+            "function": 0,
+            "kind": 1,
+            "parameter": 0,
+            "type_id": 8,
+            "path": {
+              "start": 255,
+              "count": 1
+            },
+            "consumed": {
+              "start": 255,
+              "count": 1
+            },
+            "destination": {
+              "None": true
+            },
+            "at": 4559
+          },
+          "path_first": 0,
+          "path_last": 255,
+          "consume_first": {
+            "concept_id": 0,
+            "at": 4599
+          },
+          "consume_last": {
+            "concept_id": 0,
+            "at": 9846
+          }
+        }
+      }
+    },
+    {
+      "id": "leaves-257",
+      "name": "leaf-budget-257",
+      "source": "linear concept Live{}class Ticket{}struct Bundle{v0:Ticket +Live,v1:Ticket +Live,v2:Ticket +Live,v3:Ticket +Live,v4:Ticket +Live,v5:Ticket +Live,v6:Ticket +Live,v7:Ticket +Live,v8:Ticket +Live,v9:Ticket +Live,v10:Ticket +Live,v11:Ticket +Live,v12:Ticket +Live,v13:Ticket +Live,v14:Ticket +Live,v15:Ticket +Live,v16:Ticket +Live,v17:Ticket +Live,v18:Ticket +Live,v19:Ticket +Live,v20:Ticket +Live,v21:Ticket +Live,v22:Ticket +Live,v23:Ticket +Live,v24:Ticket +Live,v25:Ticket +Live,v26:Ticket +Live,v27:Ticket +Live,v28:Ticket +Live,v29:Ticket +Live,v30:Ticket +Live,v31:Ticket +Live,v32:Ticket +Live,v33:Ticket +Live,v34:Ticket +Live,v35:Ticket +Live,v36:Ticket +Live,v37:Ticket +Live,v38:Ticket +Live,v39:Ticket +Live,v40:Ticket +Live,v41:Ticket +Live,v42:Ticket +Live,v43:Ticket +Live,v44:Ticket +Live,v45:Ticket +Live,v46:Ticket +Live,v47:Ticket +Live,v48:Ticket +Live,v49:Ticket +Live,v50:Ticket +Live,v51:Ticket +Live,v52:Ticket +Live,v53:Ticket +Live,v54:Ticket +Live,v55:Ticket +Live,v56:Ticket +Live,v57:Ticket +Live,v58:Ticket +Live,v59:Ticket +Live,v60:Ticket +Live,v61:Ticket +Live,v62:Ticket +Live,v63:Ticket +Live,v64:Ticket +Live,v65:Ticket +Live,v66:Ticket +Live,v67:Ticket +Live,v68:Ticket +Live,v69:Ticket +Live,v70:Ticket +Live,v71:Ticket +Live,v72:Ticket +Live,v73:Ticket +Live,v74:Ticket +Live,v75:Ticket +Live,v76:Ticket +Live,v77:Ticket +Live,v78:Ticket +Live,v79:Ticket +Live,v80:Ticket +Live,v81:Ticket +Live,v82:Ticket +Live,v83:Ticket +Live,v84:Ticket +Live,v85:Ticket +Live,v86:Ticket +Live,v87:Ticket +Live,v88:Ticket +Live,v89:Ticket +Live,v90:Ticket +Live,v91:Ticket +Live,v92:Ticket +Live,v93:Ticket +Live,v94:Ticket +Live,v95:Ticket +Live,v96:Ticket +Live,v97:Ticket +Live,v98:Ticket +Live,v99:Ticket +Live,v100:Ticket +Live,v101:Ticket +Live,v102:Ticket +Live,v103:Ticket +Live,v104:Ticket +Live,v105:Ticket +Live,v106:Ticket +Live,v107:Ticket +Live,v108:Ticket +Live,v109:Ticket +Live,v110:Ticket +Live,v111:Ticket +Live,v112:Ticket +Live,v113:Ticket +Live,v114:Ticket +Live,v115:Ticket +Live,v116:Ticket +Live,v117:Ticket +Live,v118:Ticket +Live,v119:Ticket +Live,v120:Ticket +Live,v121:Ticket +Live,v122:Ticket +Live,v123:Ticket +Live,v124:Ticket +Live,v125:Ticket +Live,v126:Ticket +Live,v127:Ticket +Live,v128:Ticket +Live,v129:Ticket +Live,v130:Ticket +Live,v131:Ticket +Live,v132:Ticket +Live,v133:Ticket +Live,v134:Ticket +Live,v135:Ticket +Live,v136:Ticket +Live,v137:Ticket +Live,v138:Ticket +Live,v139:Ticket +Live,v140:Ticket +Live,v141:Ticket +Live,v142:Ticket +Live,v143:Ticket +Live,v144:Ticket +Live,v145:Ticket +Live,v146:Ticket +Live,v147:Ticket +Live,v148:Ticket +Live,v149:Ticket +Live,v150:Ticket +Live,v151:Ticket +Live,v152:Ticket +Live,v153:Ticket +Live,v154:Ticket +Live,v155:Ticket +Live,v156:Ticket +Live,v157:Ticket +Live,v158:Ticket +Live,v159:Ticket +Live,v160:Ticket +Live,v161:Ticket +Live,v162:Ticket +Live,v163:Ticket +Live,v164:Ticket +Live,v165:Ticket +Live,v166:Ticket +Live,v167:Ticket +Live,v168:Ticket +Live,v169:Ticket +Live,v170:Ticket +Live,v171:Ticket +Live,v172:Ticket +Live,v173:Ticket +Live,v174:Ticket +Live,v175:Ticket +Live,v176:Ticket +Live,v177:Ticket +Live,v178:Ticket +Live,v179:Ticket +Live,v180:Ticket +Live,v181:Ticket +Live,v182:Ticket +Live,v183:Ticket +Live,v184:Ticket +Live,v185:Ticket +Live,v186:Ticket +Live,v187:Ticket +Live,v188:Ticket +Live,v189:Ticket +Live,v190:Ticket +Live,v191:Ticket +Live,v192:Ticket +Live,v193:Ticket +Live,v194:Ticket +Live,v195:Ticket +Live,v196:Ticket +Live,v197:Ticket +Live,v198:Ticket +Live,v199:Ticket +Live,v200:Ticket +Live,v201:Ticket +Live,v202:Ticket +Live,v203:Ticket +Live,v204:Ticket +Live,v205:Ticket +Live,v206:Ticket +Live,v207:Ticket +Live,v208:Ticket +Live,v209:Ticket +Live,v210:Ticket +Live,v211:Ticket +Live,v212:Ticket +Live,v213:Ticket +Live,v214:Ticket +Live,v215:Ticket +Live,v216:Ticket +Live,v217:Ticket +Live,v218:Ticket +Live,v219:Ticket +Live,v220:Ticket +Live,v221:Ticket +Live,v222:Ticket +Live,v223:Ticket +Live,v224:Ticket +Live,v225:Ticket +Live,v226:Ticket +Live,v227:Ticket +Live,v228:Ticket +Live,v229:Ticket +Live,v230:Ticket +Live,v231:Ticket +Live,v232:Ticket +Live,v233:Ticket +Live,v234:Ticket +Live,v235:Ticket +Live,v236:Ticket +Live,v237:Ticket +Live,v238:Ticket +Live,v239:Ticket +Live,v240:Ticket +Live,v241:Ticket +Live,v242:Ticket +Live,v243:Ticket +Live,v244:Ticket +Live,v245:Ticket +Live,v246:Ticket +Live,v247:Ticket +Live,v248:Ticket +Live,v249:Ticket +Live,v250:Ticket +Live,v251:Ticket +Live,v252:Ticket +Live,v253:Ticket +Live,v254:Ticket +Live,v255:Ticket +Live,v256:Ticket +Live}extern fn f(p:Bundle)ensures ownership{consume p.v0 ~Live;consume p.v1 ~Live;consume p.v2 ~Live;consume p.v3 ~Live;consume p.v4 ~Live;consume p.v5 ~Live;consume p.v6 ~Live;consume p.v7 ~Live;consume p.v8 ~Live;consume p.v9 ~Live;consume p.v10 ~Live;consume p.v11 ~Live;consume p.v12 ~Live;consume p.v13 ~Live;consume p.v14 ~Live;consume p.v15 ~Live;consume p.v16 ~Live;consume p.v17 ~Live;consume p.v18 ~Live;consume p.v19 ~Live;consume p.v20 ~Live;consume p.v21 ~Live;consume p.v22 ~Live;consume p.v23 ~Live;consume p.v24 ~Live;consume p.v25 ~Live;consume p.v26 ~Live;consume p.v27 ~Live;consume p.v28 ~Live;consume p.v29 ~Live;consume p.v30 ~Live;consume p.v31 ~Live;consume p.v32 ~Live;consume p.v33 ~Live;consume p.v34 ~Live;consume p.v35 ~Live;consume p.v36 ~Live;consume p.v37 ~Live;consume p.v38 ~Live;consume p.v39 ~Live;consume p.v40 ~Live;consume p.v41 ~Live;consume p.v42 ~Live;consume p.v43 ~Live;consume p.v44 ~Live;consume p.v45 ~Live;consume p.v46 ~Live;consume p.v47 ~Live;consume p.v48 ~Live;consume p.v49 ~Live;consume p.v50 ~Live;consume p.v51 ~Live;consume p.v52 ~Live;consume p.v53 ~Live;consume p.v54 ~Live;consume p.v55 ~Live;consume p.v56 ~Live;consume p.v57 ~Live;consume p.v58 ~Live;consume p.v59 ~Live;consume p.v60 ~Live;consume p.v61 ~Live;consume p.v62 ~Live;consume p.v63 ~Live;consume p.v64 ~Live;consume p.v65 ~Live;consume p.v66 ~Live;consume p.v67 ~Live;consume p.v68 ~Live;consume p.v69 ~Live;consume p.v70 ~Live;consume p.v71 ~Live;consume p.v72 ~Live;consume p.v73 ~Live;consume p.v74 ~Live;consume p.v75 ~Live;consume p.v76 ~Live;consume p.v77 ~Live;consume p.v78 ~Live;consume p.v79 ~Live;consume p.v80 ~Live;consume p.v81 ~Live;consume p.v82 ~Live;consume p.v83 ~Live;consume p.v84 ~Live;consume p.v85 ~Live;consume p.v86 ~Live;consume p.v87 ~Live;consume p.v88 ~Live;consume p.v89 ~Live;consume p.v90 ~Live;consume p.v91 ~Live;consume p.v92 ~Live;consume p.v93 ~Live;consume p.v94 ~Live;consume p.v95 ~Live;consume p.v96 ~Live;consume p.v97 ~Live;consume p.v98 ~Live;consume p.v99 ~Live;consume p.v100 ~Live;consume p.v101 ~Live;consume p.v102 ~Live;consume p.v103 ~Live;consume p.v104 ~Live;consume p.v105 ~Live;consume p.v106 ~Live;consume p.v107 ~Live;consume p.v108 ~Live;consume p.v109 ~Live;consume p.v110 ~Live;consume p.v111 ~Live;consume p.v112 ~Live;consume p.v113 ~Live;consume p.v114 ~Live;consume p.v115 ~Live;consume p.v116 ~Live;consume p.v117 ~Live;consume p.v118 ~Live;consume p.v119 ~Live;consume p.v120 ~Live;consume p.v121 ~Live;consume p.v122 ~Live;consume p.v123 ~Live;consume p.v124 ~Live;consume p.v125 ~Live;consume p.v126 ~Live;consume p.v127 ~Live;consume p.v128 ~Live;consume p.v129 ~Live;consume p.v130 ~Live;consume p.v131 ~Live;consume p.v132 ~Live;consume p.v133 ~Live;consume p.v134 ~Live;consume p.v135 ~Live;consume p.v136 ~Live;consume p.v137 ~Live;consume p.v138 ~Live;consume p.v139 ~Live;consume p.v140 ~Live;consume p.v141 ~Live;consume p.v142 ~Live;consume p.v143 ~Live;consume p.v144 ~Live;consume p.v145 ~Live;consume p.v146 ~Live;consume p.v147 ~Live;consume p.v148 ~Live;consume p.v149 ~Live;consume p.v150 ~Live;consume p.v151 ~Live;consume p.v152 ~Live;consume p.v153 ~Live;consume p.v154 ~Live;consume p.v155 ~Live;consume p.v156 ~Live;consume p.v157 ~Live;consume p.v158 ~Live;consume p.v159 ~Live;consume p.v160 ~Live;consume p.v161 ~Live;consume p.v162 ~Live;consume p.v163 ~Live;consume p.v164 ~Live;consume p.v165 ~Live;consume p.v166 ~Live;consume p.v167 ~Live;consume p.v168 ~Live;consume p.v169 ~Live;consume p.v170 ~Live;consume p.v171 ~Live;consume p.v172 ~Live;consume p.v173 ~Live;consume p.v174 ~Live;consume p.v175 ~Live;consume p.v176 ~Live;consume p.v177 ~Live;consume p.v178 ~Live;consume p.v179 ~Live;consume p.v180 ~Live;consume p.v181 ~Live;consume p.v182 ~Live;consume p.v183 ~Live;consume p.v184 ~Live;consume p.v185 ~Live;consume p.v186 ~Live;consume p.v187 ~Live;consume p.v188 ~Live;consume p.v189 ~Live;consume p.v190 ~Live;consume p.v191 ~Live;consume p.v192 ~Live;consume p.v193 ~Live;consume p.v194 ~Live;consume p.v195 ~Live;consume p.v196 ~Live;consume p.v197 ~Live;consume p.v198 ~Live;consume p.v199 ~Live;consume p.v200 ~Live;consume p.v201 ~Live;consume p.v202 ~Live;consume p.v203 ~Live;consume p.v204 ~Live;consume p.v205 ~Live;consume p.v206 ~Live;consume p.v207 ~Live;consume p.v208 ~Live;consume p.v209 ~Live;consume p.v210 ~Live;consume p.v211 ~Live;consume p.v212 ~Live;consume p.v213 ~Live;consume p.v214 ~Live;consume p.v215 ~Live;consume p.v216 ~Live;consume p.v217 ~Live;consume p.v218 ~Live;consume p.v219 ~Live;consume p.v220 ~Live;consume p.v221 ~Live;consume p.v222 ~Live;consume p.v223 ~Live;consume p.v224 ~Live;consume p.v225 ~Live;consume p.v226 ~Live;consume p.v227 ~Live;consume p.v228 ~Live;consume p.v229 ~Live;consume p.v230 ~Live;consume p.v231 ~Live;consume p.v232 ~Live;consume p.v233 ~Live;consume p.v234 ~Live;consume p.v235 ~Live;consume p.v236 ~Live;consume p.v237 ~Live;consume p.v238 ~Live;consume p.v239 ~Live;consume p.v240 ~Live;consume p.v241 ~Live;consume p.v242 ~Live;consume p.v243 ~Live;consume p.v244 ~Live;consume p.v245 ~Live;consume p.v246 ~Live;consume p.v247 ~Live;consume p.v248 ~Live;consume p.v249 ~Live;consume p.v250 ~Live;consume p.v251 ~Live;consume p.v252 ~Live;consume p.v253 ~Live;consume p.v254 ~Live;consume p.v255 ~Live;consume p.v256 ~Live;};fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 4577
+        }
+      }
+    },
+    {
+      "id": "path-128",
+      "name": "path-budget-128",
+      "source": "linear concept Live{}class Ticket{}struct S0{ticket:Ticket +Live}struct S1{next:S0}struct S2{next:S1}struct S3{next:S2}struct S4{next:S3}struct S5{next:S4}struct S6{next:S5}struct S7{next:S6}struct S8{next:S7}struct S9{next:S8}struct S10{next:S9}struct S11{next:S10}struct S12{next:S11}struct S13{next:S12}struct S14{next:S13}struct S15{next:S14}struct S16{next:S15}struct S17{next:S16}struct S18{next:S17}struct S19{next:S18}struct S20{next:S19}struct S21{next:S20}struct S22{next:S21}struct S23{next:S22}struct S24{next:S23}struct S25{next:S24}struct S26{next:S25}struct S27{next:S26}struct S28{next:S27}struct S29{next:S28}struct S30{next:S29}struct S31{next:S30}struct S32{next:S31}struct S33{next:S32}struct S34{next:S33}struct S35{next:S34}struct S36{next:S35}struct S37{next:S36}struct S38{next:S37}struct S39{next:S38}struct S40{next:S39}struct S41{next:S40}struct S42{next:S41}struct S43{next:S42}struct S44{next:S43}struct S45{next:S44}struct S46{next:S45}struct S47{next:S46}struct S48{next:S47}struct S49{next:S48}struct S50{next:S49}struct S51{next:S50}struct S52{next:S51}struct S53{next:S52}struct S54{next:S53}struct S55{next:S54}struct S56{next:S55}struct S57{next:S56}struct S58{next:S57}struct S59{next:S58}struct S60{next:S59}struct S61{next:S60}struct S62{next:S61}struct S63{next:S62}struct S64{next:S63}struct S65{next:S64}struct S66{next:S65}struct S67{next:S66}struct S68{next:S67}struct S69{next:S68}struct S70{next:S69}struct S71{next:S70}struct S72{next:S71}struct S73{next:S72}struct S74{next:S73}struct S75{next:S74}struct S76{next:S75}struct S77{next:S76}struct S78{next:S77}struct S79{next:S78}struct S80{next:S79}struct S81{next:S80}struct S82{next:S81}struct S83{next:S82}struct S84{next:S83}struct S85{next:S84}struct S86{next:S85}struct S87{next:S86}struct S88{next:S87}struct S89{next:S88}struct S90{next:S89}struct S91{next:S90}struct S92{next:S91}struct S93{next:S92}struct S94{next:S93}struct S95{next:S94}struct S96{next:S95}struct S97{next:S96}struct S98{next:S97}struct S99{next:S98}struct S100{next:S99}struct S101{next:S100}struct S102{next:S101}struct S103{next:S102}struct S104{next:S103}struct S105{next:S104}struct S106{next:S105}struct S107{next:S106}struct S108{next:S107}struct S109{next:S108}struct S110{next:S109}struct S111{next:S110}struct S112{next:S111}struct S113{next:S112}struct S114{next:S113}struct S115{next:S114}struct S116{next:S115}struct S117{next:S116}struct S118{next:S117}struct S119{next:S118}struct S120{next:S119}struct S121{next:S120}struct S122{next:S121}struct S123{next:S122}struct S124{next:S123}struct S125{next:S124}struct S126{next:S125}struct S127{next:S126}extern fn f(p:S127)->S127;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 137,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": 2,
+          "leaves": 2,
+          "paths": 256,
+          "consumed": 0,
+          "first": {
+            "function": 0,
+            "kind": 1,
+            "parameter": 0,
+            "type_id": 8,
+            "path": {
+              "start": 0,
+              "count": 128
+            },
+            "consumed": {
+              "start": 0,
+              "count": 0
+            },
+            "destination": {
+              "Some": 1
+            },
+            "at": 2653
+          },
+          "last": {
+            "function": 0,
+            "kind": 2,
+            "parameter": 1,
+            "type_id": 8,
+            "path": {
+              "start": 128,
+              "count": 128
+            },
+            "consumed": {
+              "start": 0,
+              "count": 0
+            },
+            "destination": {
+              "None": true
+            },
+            "at": 2651
+          },
+          "path_first": 127,
+          "path_last": 0,
+          "consume_first": {
+            "concept_id": 0,
+            "at": 0
+          },
+          "consume_last": {
+            "concept_id": 0,
+            "at": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "path-129",
+      "name": "path-budget-129",
+      "source": "linear concept Live{}class Ticket{}struct S0{ticket:Ticket +Live}struct S1{next:S0}struct S2{next:S1}struct S3{next:S2}struct S4{next:S3}struct S5{next:S4}struct S6{next:S5}struct S7{next:S6}struct S8{next:S7}struct S9{next:S8}struct S10{next:S9}struct S11{next:S10}struct S12{next:S11}struct S13{next:S12}struct S14{next:S13}struct S15{next:S14}struct S16{next:S15}struct S17{next:S16}struct S18{next:S17}struct S19{next:S18}struct S20{next:S19}struct S21{next:S20}struct S22{next:S21}struct S23{next:S22}struct S24{next:S23}struct S25{next:S24}struct S26{next:S25}struct S27{next:S26}struct S28{next:S27}struct S29{next:S28}struct S30{next:S29}struct S31{next:S30}struct S32{next:S31}struct S33{next:S32}struct S34{next:S33}struct S35{next:S34}struct S36{next:S35}struct S37{next:S36}struct S38{next:S37}struct S39{next:S38}struct S40{next:S39}struct S41{next:S40}struct S42{next:S41}struct S43{next:S42}struct S44{next:S43}struct S45{next:S44}struct S46{next:S45}struct S47{next:S46}struct S48{next:S47}struct S49{next:S48}struct S50{next:S49}struct S51{next:S50}struct S52{next:S51}struct S53{next:S52}struct S54{next:S53}struct S55{next:S54}struct S56{next:S55}struct S57{next:S56}struct S58{next:S57}struct S59{next:S58}struct S60{next:S59}struct S61{next:S60}struct S62{next:S61}struct S63{next:S62}struct S64{next:S63}struct S65{next:S64}struct S66{next:S65}struct S67{next:S66}struct S68{next:S67}struct S69{next:S68}struct S70{next:S69}struct S71{next:S70}struct S72{next:S71}struct S73{next:S72}struct S74{next:S73}struct S75{next:S74}struct S76{next:S75}struct S77{next:S76}struct S78{next:S77}struct S79{next:S78}struct S80{next:S79}struct S81{next:S80}struct S82{next:S81}struct S83{next:S82}struct S84{next:S83}struct S85{next:S84}struct S86{next:S85}struct S87{next:S86}struct S88{next:S87}struct S89{next:S88}struct S90{next:S89}struct S91{next:S90}struct S92{next:S91}struct S93{next:S92}struct S94{next:S93}struct S95{next:S94}struct S96{next:S95}struct S97{next:S96}struct S98{next:S97}struct S99{next:S98}struct S100{next:S99}struct S101{next:S100}struct S102{next:S101}struct S103{next:S102}struct S104{next:S103}struct S105{next:S104}struct S106{next:S105}struct S107{next:S106}struct S108{next:S107}struct S109{next:S108}struct S110{next:S109}struct S111{next:S110}struct S112{next:S111}struct S113{next:S112}struct S114{next:S113}struct S115{next:S114}struct S116{next:S115}struct S117{next:S116}struct S118{next:S117}struct S119{next:S118}struct S120{next:S119}struct S121{next:S120}struct S122{next:S121}struct S123{next:S122}struct S124{next:S123}struct S125{next:S124}struct S126{next:S125}struct S127{next:S126}struct S128{next:S127}extern fn f(p:S128)->S128;fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 2675
+        }
+      }
+    },
+    {
+      "id": "copy-dag-100",
+      "name": "nonlinear-dag-is-pruned-before-leaf-enumeration",
+      "source": "struct Z{x:i32}struct D0{left:Z,right:Z}struct D1{left:D0,right:D0}struct D2{left:D1,right:D1}struct D3{left:D2,right:D2}struct D4{left:D3,right:D3}struct D5{left:D4,right:D4}struct D6{left:D5,right:D5}struct D7{left:D6,right:D6}struct D8{left:D7,right:D7}struct D9{left:D8,right:D8}struct D10{left:D9,right:D9}struct D11{left:D10,right:D10}struct D12{left:D11,right:D11}struct D13{left:D12,right:D12}struct D14{left:D13,right:D13}struct D15{left:D14,right:D14}struct D16{left:D15,right:D15}struct D17{left:D16,right:D16}struct D18{left:D17,right:D17}struct D19{left:D18,right:D18}struct D20{left:D19,right:D19}struct D21{left:D20,right:D20}struct D22{left:D21,right:D21}struct D23{left:D22,right:D22}struct D24{left:D23,right:D23}struct D25{left:D24,right:D24}struct D26{left:D25,right:D25}struct D27{left:D26,right:D26}struct D28{left:D27,right:D27}struct D29{left:D28,right:D28}struct D30{left:D29,right:D29}struct D31{left:D30,right:D30}struct D32{left:D31,right:D31}struct D33{left:D32,right:D32}struct D34{left:D33,right:D33}struct D35{left:D34,right:D34}struct D36{left:D35,right:D35}struct D37{left:D36,right:D36}struct D38{left:D37,right:D37}struct D39{left:D38,right:D38}struct D40{left:D39,right:D39}struct D41{left:D40,right:D40}struct D42{left:D41,right:D41}struct D43{left:D42,right:D42}struct D44{left:D43,right:D43}struct D45{left:D44,right:D44}struct D46{left:D45,right:D45}struct D47{left:D46,right:D46}struct D48{left:D47,right:D47}struct D49{left:D48,right:D48}struct D50{left:D49,right:D49}struct D51{left:D50,right:D50}struct D52{left:D51,right:D51}struct D53{left:D52,right:D52}struct D54{left:D53,right:D53}struct D55{left:D54,right:D54}struct D56{left:D55,right:D55}struct D57{left:D56,right:D56}struct D58{left:D57,right:D57}struct D59{left:D58,right:D58}struct D60{left:D59,right:D59}struct D61{left:D60,right:D60}struct D62{left:D61,right:D61}struct D63{left:D62,right:D62}struct D64{left:D63,right:D63}struct D65{left:D64,right:D64}struct D66{left:D65,right:D65}struct D67{left:D66,right:D66}struct D68{left:D67,right:D67}struct D69{left:D68,right:D68}struct D70{left:D69,right:D69}struct D71{left:D70,right:D70}struct D72{left:D71,right:D71}struct D73{left:D72,right:D72}struct D74{left:D73,right:D73}struct D75{left:D74,right:D74}struct D76{left:D75,right:D75}struct D77{left:D76,right:D76}struct D78{left:D77,right:D77}struct D79{left:D78,right:D78}struct D80{left:D79,right:D79}struct D81{left:D80,right:D80}struct D82{left:D81,right:D81}struct D83{left:D82,right:D82}struct D84{left:D83,right:D83}struct D85{left:D84,right:D84}struct D86{left:D85,right:D85}struct D87{left:D86,right:D86}struct D88{left:D87,right:D87}struct D89{left:D88,right:D88}struct D90{left:D89,right:D89}struct D91{left:D90,right:D90}struct D92{left:D91,right:D91}struct D93{left:D92,right:D92}struct D94{left:D93,right:D93}struct D95{left:D94,right:D94}struct D96{left:D95,right:D95}struct D97{left:D96,right:D96}struct D98{left:D97,right:D97}struct D99{left:D98,right:D98}extern fn f(x:D99);fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 108,
+          "parameters": 1,
+          "values": 0,
+          "places": 1,
+          "functions": 2,
+          "leaves": 0,
+          "paths": 0,
+          "consumed": 0,
+          "first": {
+            "function": 0,
+            "kind": 0,
+            "parameter": 0,
+            "type_id": 0,
+            "path": {
+              "start": 0,
+              "count": 0
+            },
+            "consumed": {
+              "start": 0,
+              "count": 0
+            },
+            "destination": {
+              "None": true
+            },
+            "at": 0
+          },
+          "last": {
+            "function": 0,
+            "kind": 0,
+            "parameter": 0,
+            "type_id": 0,
+            "path": {
+              "start": 0,
+              "count": 0
+            },
+            "consumed": {
+              "start": 0,
+              "count": 0
+            },
+            "destination": {
+              "None": true
+            },
+            "at": 0
+          },
+          "path_first": 0,
+          "path_last": 0,
+          "consume_first": {
+            "concept_id": 0,
+            "at": 0
+          },
+          "consume_last": {
+            "concept_id": 0,
+            "at": 0
+          }
+        }
+      }
+    },
+    {
+      "id": "unsupported-target",
+      "name": "32-bit-remains-explicitly-unsupported",
+      "source": "fn main(){}",
+      "bits": 32,
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 9,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "wrong-body-identity",
+      "name": "valid-signature-does-not-prove-original-body-return",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;fn f(t:Ticket +Live)->Ticket +Live ensures ownership{return <- t;}{return issue();}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "data": {
+          "types": 9,
+          "parameters": 1,
+          "values": 2,
+          "places": 2,
+          "functions": 3,
+          "leaves": 3,
+          "paths": 0,
+          "consumed": 0,
+          "first": {
+            "function": 0,
+            "kind": 2,
+            "parameter": 1,
+            "type_id": 8,
+            "path": {
+              "start": 0,
+              "count": 0
+            },
+            "consumed": {
+              "start": 0,
+              "count": 0
+            },
+            "destination": {
+              "None": true
+            },
+            "at": 45
+          },
+          "last": {
+            "function": 1,
+            "kind": 2,
+            "parameter": 1,
+            "type_id": 8,
+            "path": {
+              "start": 0,
+              "count": 0
+            },
+            "consumed": {
+              "start": 0,
+              "count": 0
+            },
+            "destination": {
+              "None": true
+            },
+            "at": 70
+          },
+          "path_first": 0,
+          "path_last": 0,
+          "consume_first": {
+            "concept_id": 0,
+            "at": 0
+          },
+          "consume_last": {
+            "concept_id": 0,
+            "at": 0
+          }
+        }
+      }
+    }
+  ]
+}

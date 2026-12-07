@@ -1,0 +1,1827 @@
+{
+  "schema": 1,
+  "component": "resource-binding",
+  "cases": [
+    {
+      "id": "C678",
+      "name": "trusted-extern-names-are-ordinary-bindings",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){release(issue());}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 111,
+              "function_byte": 104,
+              "kind": 2,
+              "declared_at": 77,
+              "value": 0
+            },
+            {
+              "byte_offset": 119,
+              "function_byte": 104,
+              "kind": 2,
+              "declared_at": 45,
+              "value": 0
+            }
+          ],
+          "order": [
+            45,
+            77,
+            104
+          ],
+          "targets": [],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 45,
+              "external": true,
+              "body": 0,
+              "name_end": 50,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 0
+            },
+            {
+              "byte_offset": 77,
+              "external": true,
+              "body": 1,
+              "name_end": 84,
+              "parameters": {
+                "start": 0,
+                "count": 1
+              },
+              "result_use": null
+            },
+            {
+              "byte_offset": 104,
+              "external": false,
+              "body": 2,
+              "name_end": 108,
+              "parameters": {
+                "start": 1,
+                "count": 0
+              },
+              "result_use": null
+            }
+          ],
+          "parameters": [
+            [
+              1,
+              85,
+              86,
+              1
+            ]
+          ],
+          "expressions": [
+            [
+              2,
+              1,
+              111,
+              118,
+              0,
+              0,
+              0,
+              0,
+              1,
+              111,
+              118
+            ],
+            [
+              2,
+              1,
+              119,
+              124,
+              0,
+              0,
+              0,
+              0,
+              1,
+              119,
+              124
+            ],
+            [
+              4,
+              3,
+              124,
+              125,
+              1,
+              0,
+              0,
+              0,
+              1,
+              119,
+              124
+            ],
+            [
+              4,
+              3,
+              118,
+              119,
+              0,
+              0,
+              0,
+              1,
+              1,
+              111,
+              118
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C679",
+      "name": "owned-parameter-and-nested-calls",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn relay(t:Ticket +Live)->Ticket +Live{return t;}fn main(){release(relay(issue()));}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 147,
+              "function_byte": 104,
+              "kind": 1,
+              "declared_at": 110,
+              "value": 0
+            },
+            {
+              "byte_offset": 160,
+              "function_byte": 153,
+              "kind": 2,
+              "declared_at": 77,
+              "value": 0
+            },
+            {
+              "byte_offset": 168,
+              "function_byte": 153,
+              "kind": 2,
+              "declared_at": 104,
+              "value": 0
+            },
+            {
+              "byte_offset": 174,
+              "function_byte": 153,
+              "kind": 2,
+              "declared_at": 45,
+              "value": 0
+            }
+          ],
+          "order": [
+            45,
+            77,
+            104,
+            153
+          ],
+          "targets": [],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 45,
+              "external": true,
+              "body": 0,
+              "name_end": 50,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 0
+            },
+            {
+              "byte_offset": 77,
+              "external": true,
+              "body": 1,
+              "name_end": 84,
+              "parameters": {
+                "start": 0,
+                "count": 1
+              },
+              "result_use": null
+            },
+            {
+              "byte_offset": 104,
+              "external": false,
+              "body": 2,
+              "name_end": 109,
+              "parameters": {
+                "start": 1,
+                "count": 1
+              },
+              "result_use": 3
+            },
+            {
+              "byte_offset": 153,
+              "external": false,
+              "body": 3,
+              "name_end": 157,
+              "parameters": {
+                "start": 2,
+                "count": 0
+              },
+              "result_use": null
+            }
+          ],
+          "parameters": [
+            [
+              1,
+              85,
+              86,
+              1
+            ],
+            [
+              1,
+              110,
+              111,
+              2
+            ]
+          ],
+          "expressions": [
+            [
+              2,
+              1,
+              147,
+              148,
+              0,
+              0,
+              0,
+              0,
+              1,
+              147,
+              148
+            ],
+            [
+              2,
+              1,
+              160,
+              167,
+              0,
+              0,
+              0,
+              0,
+              1,
+              160,
+              167
+            ],
+            [
+              2,
+              1,
+              168,
+              173,
+              0,
+              0,
+              0,
+              0,
+              1,
+              168,
+              173
+            ],
+            [
+              2,
+              1,
+              174,
+              179,
+              0,
+              0,
+              0,
+              0,
+              1,
+              174,
+              179
+            ],
+            [
+              4,
+              3,
+              179,
+              180,
+              3,
+              0,
+              1,
+              0,
+              1,
+              174,
+              179
+            ],
+            [
+              4,
+              3,
+              173,
+              174,
+              2,
+              0,
+              1,
+              1,
+              1,
+              168,
+              173
+            ],
+            [
+              4,
+              3,
+              167,
+              168,
+              1,
+              0,
+              2,
+              1,
+              1,
+              160,
+              167
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C680",
+      "name": "forward-call-order",
+      "source": "fn main()->i32{return helper();}fn helper()->i32{return 7;}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 22,
+              "function_byte": 3,
+              "kind": 2,
+              "declared_at": 35,
+              "value": 0
+            }
+          ],
+          "order": [
+            35,
+            3
+          ],
+          "targets": [],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 3,
+              "external": false,
+              "body": 0,
+              "name_end": 7,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 0
+            },
+            {
+              "byte_offset": 35,
+              "external": false,
+              "body": 1,
+              "name_end": 41,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 1
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              2,
+              1,
+              22,
+              28,
+              0,
+              0,
+              0,
+              0,
+              1,
+              22,
+              28
+            ],
+            [
+              4,
+              3,
+              28,
+              29,
+              0,
+              0,
+              0,
+              0,
+              1,
+              22,
+              28
+            ],
+            [
+              1,
+              2,
+              56,
+              57,
+              0,
+              0,
+              0,
+              0,
+              2,
+              56,
+              57
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C681",
+      "name": "local-shadows-external-function",
+      "source": "linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let issue=1;issue();}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 5,
+          "byte_offset": 123
+        }
+      }
+    },
+    {
+      "id": "C682",
+      "name": "initializer-before-shadow-and-scope-restore",
+      "source": "fn main()->i32{let x=1;{let x=x;x;}return x;}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 30,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 19,
+              "value": 0
+            },
+            {
+              "byte_offset": 32,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 28,
+              "value": 0
+            },
+            {
+              "byte_offset": 42,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 19,
+              "value": 0
+            }
+          ],
+          "order": [
+            3
+          ],
+          "targets": [],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 3,
+              "external": false,
+              "body": 1,
+              "name_end": 7,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 0
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              1,
+              2,
+              21,
+              22,
+              0,
+              0,
+              0,
+              0,
+              2,
+              21,
+              22
+            ],
+            [
+              2,
+              1,
+              30,
+              31,
+              0,
+              0,
+              0,
+              0,
+              1,
+              30,
+              31
+            ],
+            [
+              2,
+              1,
+              32,
+              33,
+              0,
+              0,
+              0,
+              0,
+              1,
+              32,
+              33
+            ],
+            [
+              2,
+              1,
+              42,
+              43,
+              0,
+              0,
+              0,
+              0,
+              1,
+              42,
+              43
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C683",
+      "name": "local-shadows-parameter-after-initializer",
+      "source": "fn f(x:i32)->i32{let x=x;return x;}fn main()->i32{return f(7);}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 23,
+              "function_byte": 3,
+              "kind": 1,
+              "declared_at": 5,
+              "value": 0
+            },
+            {
+              "byte_offset": 32,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 21,
+              "value": 0
+            },
+            {
+              "byte_offset": 57,
+              "function_byte": 38,
+              "kind": 2,
+              "declared_at": 3,
+              "value": 0
+            }
+          ],
+          "order": [
+            3,
+            38
+          ],
+          "targets": [],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 3,
+              "external": false,
+              "body": 0,
+              "name_end": 4,
+              "parameters": {
+                "start": 0,
+                "count": 1
+              },
+              "result_use": 1
+            },
+            {
+              "byte_offset": 38,
+              "external": false,
+              "body": 1,
+              "name_end": 42,
+              "parameters": {
+                "start": 1,
+                "count": 0
+              },
+              "result_use": 2
+            }
+          ],
+          "parameters": [
+            [
+              1,
+              5,
+              6,
+              0
+            ]
+          ],
+          "expressions": [
+            [
+              2,
+              1,
+              23,
+              24,
+              0,
+              0,
+              0,
+              0,
+              1,
+              23,
+              24
+            ],
+            [
+              2,
+              1,
+              32,
+              33,
+              0,
+              0,
+              0,
+              0,
+              1,
+              32,
+              33
+            ],
+            [
+              2,
+              1,
+              57,
+              58,
+              0,
+              0,
+              0,
+              0,
+              1,
+              57,
+              58
+            ],
+            [
+              1,
+              2,
+              59,
+              60,
+              0,
+              0,
+              0,
+              0,
+              2,
+              59,
+              60
+            ],
+            [
+              4,
+              3,
+              58,
+              59,
+              2,
+              0,
+              2,
+              1,
+              1,
+              57,
+              58
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C684",
+      "name": "local-does-not-escape-block",
+      "source": "fn main(){{let x=1;}x;}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 4,
+          "byte_offset": 20
+        }
+      }
+    },
+    {
+      "id": "C685",
+      "name": "initializer-cannot-see-new-local",
+      "source": "fn main(){let x=x;}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 4,
+          "byte_offset": 16
+        }
+      }
+    },
+    {
+      "id": "C686",
+      "name": "mutable-assignment-owner",
+      "source": "fn main()->i32{let mut x=1;x=2;return x;}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 38,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 23,
+              "value": 0
+            }
+          ],
+          "order": [
+            3
+          ],
+          "targets": [
+            {
+              "byte_offset": 27,
+              "declared_at": 23
+            }
+          ],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 3,
+              "external": false,
+              "body": 0,
+              "name_end": 7,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 0
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              1,
+              2,
+              25,
+              26,
+              0,
+              0,
+              0,
+              0,
+              2,
+              25,
+              26
+            ],
+            [
+              1,
+              2,
+              29,
+              30,
+              0,
+              0,
+              0,
+              0,
+              2,
+              29,
+              30
+            ],
+            [
+              2,
+              1,
+              38,
+              39,
+              0,
+              0,
+              0,
+              0,
+              1,
+              38,
+              39
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C687",
+      "name": "immutable-assignment-rejected",
+      "source": "fn main(){let x=1;x=2;}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 9,
+          "byte_offset": 18
+        }
+      }
+    },
+    {
+      "id": "C688",
+      "name": "parameter-assignment-rejected",
+      "source": "fn f(x:i32){x=2;}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 9,
+          "byte_offset": 12
+        }
+      }
+    },
+    {
+      "id": "C689",
+      "name": "unknown-function",
+      "source": "fn main(){missing();}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 4,
+          "byte_offset": 10
+        }
+      }
+    },
+    {
+      "id": "C690",
+      "name": "uncalled-body-is-bound",
+      "source": "fn unused(){missing;}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 4,
+          "byte_offset": 12
+        }
+      }
+    },
+    {
+      "id": "C691",
+      "name": "direct-cycle-stays-unsupported",
+      "source": "fn f(){f();}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 6,
+          "byte_offset": 3
+        }
+      }
+    },
+    {
+      "id": "C692",
+      "name": "mutual-call-cycle",
+      "source": "fn f(){g();}fn g(){f();}fn main(){}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 6,
+          "byte_offset": 3
+        }
+      }
+    },
+    {
+      "id": "C693",
+      "name": "external-leaf",
+      "source": "extern fn ping();fn main(){ping();}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 27,
+              "function_byte": 20,
+              "kind": 2,
+              "declared_at": 10,
+              "value": 0
+            }
+          ],
+          "order": [
+            10,
+            20
+          ],
+          "targets": [],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 10,
+              "external": true,
+              "body": 0,
+              "name_end": 14,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": null
+            },
+            {
+              "byte_offset": 20,
+              "external": false,
+              "body": 1,
+              "name_end": 24,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": null
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              2,
+              1,
+              27,
+              31,
+              0,
+              0,
+              0,
+              0,
+              1,
+              27,
+              31
+            ],
+            [
+              4,
+              3,
+              31,
+              32,
+              0,
+              0,
+              0,
+              0,
+              1,
+              27,
+              31
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C694",
+      "name": "empty-ticket-construction-is-not-signing",
+      "source": "class Ticket{}fn main(){Ticket{};}",
+      "expected": {
+        "data": {
+          "bindings": [],
+          "order": [
+            17
+          ],
+          "targets": [],
+          "constructors": [
+            {
+              "byte_offset": 24,
+              "declaration_byte": 6,
+              "initializers": []
+            }
+          ],
+          "functions": [
+            {
+              "byte_offset": 17,
+              "external": false,
+              "body": 0,
+              "name_end": 21,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": null
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              5,
+              1,
+              24,
+              30,
+              0,
+              0,
+              0,
+              0,
+              1,
+              24,
+              30
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C695",
+      "name": "constructor-source-order-and-field-owner",
+      "source": "class Ticket{}struct Pair{left:Ticket,right:Ticket}fn main(){Pair{right:Ticket{},left:Ticket{}};}",
+      "expected": {
+        "data": {
+          "bindings": [],
+          "order": [
+            54
+          ],
+          "targets": [],
+          "constructors": [
+            {
+              "byte_offset": 61,
+              "declaration_byte": 21,
+              "initializers": [
+                {
+                  "name_byte": 66,
+                  "field_byte": 38,
+                  "value_byte": 72
+                },
+                {
+                  "name_byte": 81,
+                  "field_byte": 26,
+                  "value_byte": 86
+                }
+              ]
+            },
+            {
+              "byte_offset": 72,
+              "declaration_byte": 6,
+              "initializers": []
+            },
+            {
+              "byte_offset": 86,
+              "declaration_byte": 6,
+              "initializers": []
+            }
+          ],
+          "functions": [
+            {
+              "byte_offset": 54,
+              "external": false,
+              "body": 0,
+              "name_end": 58,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": null
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              5,
+              1,
+              72,
+              78,
+              0,
+              0,
+              0,
+              0,
+              1,
+              72,
+              78
+            ],
+            [
+              5,
+              1,
+              86,
+              92,
+              0,
+              0,
+              0,
+              0,
+              1,
+              86,
+              92
+            ],
+            [
+              5,
+              1,
+              61,
+              65,
+              0,
+              0,
+              0,
+              2,
+              1,
+              61,
+              65
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C696",
+      "name": "unknown-constructor-field",
+      "source": "struct P{x:i32}fn main(){P{y:1};}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 13,
+          "byte_offset": 27
+        }
+      }
+    },
+    {
+      "id": "C697",
+      "name": "missing-constructor-field",
+      "source": "struct P{x:i32,y:i32}fn main(){P{x:1};}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 13,
+          "byte_offset": 31
+        }
+      }
+    },
+    {
+      "id": "C698",
+      "name": "duplicate-constructor-field",
+      "source": "struct P{x:i32,y:i32}fn main(){P{x:1,x:2};}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 13,
+          "byte_offset": 37
+        }
+      }
+    },
+    {
+      "id": "C699",
+      "name": "projection-keeps-root-local",
+      "source": "struct P{x:i32}fn main()->i32{let p=P{x:7};return p.x;}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 50,
+              "function_byte": 18,
+              "kind": 4,
+              "declared_at": 34,
+              "value": 0
+            }
+          ],
+          "order": [
+            18
+          ],
+          "targets": [],
+          "constructors": [
+            {
+              "byte_offset": 36,
+              "declaration_byte": 7,
+              "initializers": [
+                {
+                  "name_byte": 38,
+                  "field_byte": 9,
+                  "value_byte": 40
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "byte_offset": 18,
+              "external": false,
+              "body": 0,
+              "name_end": 22,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 1
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              1,
+              2,
+              40,
+              41,
+              0,
+              0,
+              0,
+              0,
+              2,
+              40,
+              41
+            ],
+            [
+              5,
+              1,
+              36,
+              37,
+              0,
+              0,
+              0,
+              1,
+              1,
+              36,
+              37
+            ],
+            [
+              2,
+              1,
+              50,
+              51,
+              0,
+              0,
+              0,
+              0,
+              1,
+              50,
+              51
+            ],
+            [
+              6,
+              1,
+              52,
+              53,
+              2,
+              0,
+              0,
+              0,
+              1,
+              50,
+              51
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C700",
+      "name": "dead-branch-names-still-checked",
+      "source": "fn main(){if false{missing();}}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 4,
+          "byte_offset": 19
+        }
+      }
+    },
+    {
+      "id": "C701",
+      "name": "short-circuit-right-names-still-checked",
+      "source": "fn main(){false&&missing();}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 4,
+          "byte_offset": 17
+        }
+      }
+    },
+    {
+      "id": "C702",
+      "name": "loop-scope-and-static-use-once",
+      "source": "fn main()->i32{let mut n=0;while n<2{let x=n;n=n+1;}return n;}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 33,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 23,
+              "value": 0
+            },
+            {
+              "byte_offset": 43,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 23,
+              "value": 0
+            },
+            {
+              "byte_offset": 47,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 23,
+              "value": 0
+            },
+            {
+              "byte_offset": 59,
+              "function_byte": 3,
+              "kind": 4,
+              "declared_at": 23,
+              "value": 0
+            }
+          ],
+          "order": [
+            3
+          ],
+          "targets": [
+            {
+              "byte_offset": 45,
+              "declared_at": 23
+            }
+          ],
+          "constructors": [],
+          "functions": [
+            {
+              "byte_offset": 3,
+              "external": false,
+              "body": 1,
+              "name_end": 7,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 0
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              1,
+              2,
+              25,
+              26,
+              0,
+              0,
+              0,
+              0,
+              2,
+              25,
+              26
+            ],
+            [
+              2,
+              1,
+              33,
+              34,
+              0,
+              0,
+              0,
+              0,
+              1,
+              33,
+              34
+            ],
+            [
+              1,
+              2,
+              35,
+              36,
+              0,
+              0,
+              0,
+              0,
+              2,
+              35,
+              36
+            ],
+            [
+              3,
+              3,
+              34,
+              35,
+              1,
+              2,
+              0,
+              0,
+              1,
+              33,
+              34
+            ],
+            [
+              2,
+              1,
+              43,
+              44,
+              0,
+              0,
+              0,
+              0,
+              1,
+              43,
+              44
+            ],
+            [
+              2,
+              1,
+              47,
+              48,
+              0,
+              0,
+              0,
+              0,
+              1,
+              47,
+              48
+            ],
+            [
+              1,
+              2,
+              49,
+              50,
+              0,
+              0,
+              0,
+              0,
+              2,
+              49,
+              50
+            ],
+            [
+              3,
+              3,
+              48,
+              49,
+              5,
+              6,
+              0,
+              0,
+              1,
+              47,
+              48
+            ],
+            [
+              2,
+              1,
+              59,
+              60,
+              0,
+              0,
+              0,
+              0,
+              1,
+              59,
+              60
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C703",
+      "name": "field-store-requires-mutable-root",
+      "source": "struct P{x:i32}fn main(){let mut p=P{x:1};p.x=2;}",
+      "expected": {
+        "data": {
+          "bindings": [
+            {
+              "byte_offset": 42,
+              "function_byte": 18,
+              "kind": 4,
+              "declared_at": 33,
+              "value": 0
+            }
+          ],
+          "order": [
+            18
+          ],
+          "targets": [
+            {
+              "byte_offset": 42,
+              "declared_at": 33
+            }
+          ],
+          "constructors": [
+            {
+              "byte_offset": 35,
+              "declaration_byte": 7,
+              "initializers": [
+                {
+                  "name_byte": 37,
+                  "field_byte": 9,
+                  "value_byte": 39
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "byte_offset": 18,
+              "external": false,
+              "body": 0,
+              "name_end": 22,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": null
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              1,
+              2,
+              39,
+              40,
+              0,
+              0,
+              0,
+              0,
+              2,
+              39,
+              40
+            ],
+            [
+              5,
+              1,
+              35,
+              36,
+              0,
+              0,
+              0,
+              1,
+              1,
+              35,
+              36
+            ],
+            [
+              2,
+              1,
+              42,
+              43,
+              0,
+              0,
+              0,
+              0,
+              1,
+              42,
+              43
+            ],
+            [
+              6,
+              1,
+              44,
+              45,
+              2,
+              0,
+              0,
+              0,
+              1,
+              42,
+              43
+            ],
+            [
+              1,
+              2,
+              46,
+              47,
+              0,
+              0,
+              0,
+              0,
+              2,
+              46,
+              47
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C704",
+      "name": "immutable-field-store-root",
+      "source": "struct P{x:i32}fn main(){let p=P{x:1};p.x=2;}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 9,
+          "byte_offset": 38
+        }
+      }
+    },
+    {
+      "id": "C705",
+      "name": "capability-name-cannot-be-constructed",
+      "source": "linear concept Live{}fn main(){Live{};}",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 3,
+          "byte_offset": 31
+        }
+      }
+    },
+    {
+      "id": "C706",
+      "name": "repeated-call-edges-are-counted-consistently",
+      "source": "fn main()->i32{return helper()+helper();}fn helper()->i32{return 7;}",
+      "expected": {
+        "data": {
+          "functions": [
+            {
+              "byte_offset": 3,
+              "external": false,
+              "body": 0,
+              "name_end": 7,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 0
+            },
+            {
+              "byte_offset": 44,
+              "external": false,
+              "body": 1,
+              "name_end": 50,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 1
+            }
+          ],
+          "bindings": [
+            {
+              "byte_offset": 22,
+              "function_byte": 3,
+              "kind": 2,
+              "declared_at": 44,
+              "value": 0
+            },
+            {
+              "byte_offset": 31,
+              "function_byte": 3,
+              "kind": 2,
+              "declared_at": 44,
+              "value": 0
+            }
+          ],
+          "order": [
+            44,
+            3
+          ],
+          "targets": [],
+          "constructors": [],
+          "parameters": [],
+          "expressions": [
+            [
+              2,
+              1,
+              22,
+              28,
+              0,
+              0,
+              0,
+              0,
+              1,
+              22,
+              28
+            ],
+            [
+              4,
+              3,
+              28,
+              29,
+              0,
+              0,
+              0,
+              0,
+              1,
+              22,
+              28
+            ],
+            [
+              2,
+              1,
+              31,
+              37,
+              0,
+              0,
+              0,
+              0,
+              1,
+              31,
+              37
+            ],
+            [
+              4,
+              3,
+              37,
+              38,
+              2,
+              0,
+              0,
+              0,
+              1,
+              31,
+              37
+            ],
+            [
+              3,
+              3,
+              30,
+              31,
+              1,
+              3,
+              0,
+              0,
+              1,
+              22,
+              28
+            ],
+            [
+              1,
+              2,
+              65,
+              66,
+              0,
+              0,
+              0,
+              0,
+              2,
+              65,
+              66
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "C707",
+      "name": "embedded-constructor-has-real-field-owner",
+      "source": "struct Base{x:i32}struct Outer{..Base}fn main()->i32{return Outer{Base:Base{x:7}}.Base.x;}",
+      "expected": {
+        "data": {
+          "functions": [
+            {
+              "byte_offset": 41,
+              "external": false,
+              "body": 0,
+              "name_end": 45,
+              "parameters": {
+                "start": 0,
+                "count": 0
+              },
+              "result_use": 2
+            }
+          ],
+          "bindings": [],
+          "order": [
+            41
+          ],
+          "targets": [],
+          "constructors": [
+            {
+              "byte_offset": 60,
+              "declaration_byte": 25,
+              "initializers": [
+                {
+                  "name_byte": 66,
+                  "field_byte": 33,
+                  "value_byte": 71
+                }
+              ]
+            },
+            {
+              "byte_offset": 71,
+              "declaration_byte": 7,
+              "initializers": [
+                {
+                  "name_byte": 76,
+                  "field_byte": 12,
+                  "value_byte": 78
+                }
+              ]
+            }
+          ],
+          "parameters": [],
+          "expressions": [
+            [
+              1,
+              2,
+              78,
+              79,
+              0,
+              0,
+              0,
+              0,
+              2,
+              78,
+              79
+            ],
+            [
+              5,
+              1,
+              71,
+              75,
+              0,
+              0,
+              0,
+              1,
+              1,
+              71,
+              75
+            ],
+            [
+              5,
+              1,
+              60,
+              65,
+              0,
+              0,
+              1,
+              1,
+              1,
+              60,
+              65
+            ],
+            [
+              6,
+              1,
+              82,
+              86,
+              2,
+              0,
+              0,
+              0,
+              1,
+              60,
+              65
+            ],
+            [
+              6,
+              1,
+              87,
+              88,
+              3,
+              0,
+              0,
+              0,
+              1,
+              60,
+              65
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

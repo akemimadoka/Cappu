@@ -19,11 +19,17 @@ REQUIRED["parser"].update(f"C{i}" for i in [*range(134, 144), 254, 255, 256])
 REQUIRED["parser"].update(f"C{i}" for i in range(379, 399))
 REQUIRED["binding"].update(f"C{i}" for i in [*range(144, 155), 257, 258, 259])
 REQUIRED["typed"].update(f"C{i}" for i in range(155, 159))
+# B7 / L92 byte literals (registered range C1100-C1149).
+REQUIRED["lexer"].update(f"C{i}" for i in range(1100, 1112))
+REQUIRED["parser"].update({"C1112", "C1113"})
+REQUIRED["typed"].update(f"C{i}" for i in range(1114, 1120))
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
     2: "unexpected_byte",
     3: "token_storage_exhausted",
     4: "invalid_utf8",
+    5: "malformed_byte_literal",
+    6: "reserved_literal",
     255: "fixture_input_allocation_failed",
 }
 
@@ -109,7 +115,7 @@ def driver(source, token_count):
 import compiler::lexer as lexer;
 
 struct Position {{ byte_offset: usize, line: usize, column: usize }}
-struct Observation {{ token: lexer::Token, position: Position }}
+struct Observation {{ token: lexer::Token, position: Position, byte: u8 }}
 struct Observed {{
     count: usize,
     eof: Position,
@@ -120,7 +126,9 @@ struct Output {{ observed: Option<Observed>, failure: Option<Failure> }}
 
 fn inspect(input: &text::Source, tokens: &lexer::Tokens, index: usize) -> Observation {{
     let token = lexer::get(tokens, index);
-    return Observation {{ token: token, position: text::position(input, token.start) }};
+    let mut byte = 0u8;
+    if token.kind == 4 {{ byte = lexer::byte_value(input, token); }}
+    return Observation {{ token: token, position: text::position(input, token.start), byte: byte }};
 }}
 fn failure(code: u8, at: Position) -> Output {{
     return Output {{ observed: None, failure: Some(Failure {{code:code, position:at}}) }};
@@ -159,6 +167,24 @@ fn main() -> Output {{
     }}
 }}
 """
+
+
+BYTE_ESCAPES = {"n": 10, "r": 13, "t": 9, "0": 0, "\\": 92, "'": 39, '"': 34}
+
+
+def byte_literal_value(spelling):
+    """The value of a well-formed `b'c'` spelling (spec 4.1, L92), else None."""
+    if not (spelling.startswith("b'") and spelling.endswith("'") and len(spelling) >= 4):
+        return None
+    body = spelling[2:-1]
+    if len(body) == 1 and body not in "'\\" and 0x20 <= ord(body) <= 0x7E:
+        return ord(body)
+    if len(body) == 2 and body[0] == "\\" and body[1] in BYTE_ESCAPES:
+        return BYTE_ESCAPES[body[1]]
+    if (len(body) == 4 and body.startswith("\\x")
+            and all(c in "0123456789abcdefABCDEF" for c in body[2:])):
+        return int(body[2:], 16)
+    return None
 
 
 def position(source, offset):
@@ -203,11 +229,17 @@ def check_output(case, data, output):
         require(data[start:end] == spelling.encode("utf-8"), "wrong token spelling")
         first = spelling[0]
         kind = 3
-        if first.isascii() and (first.isalpha() or first == "_"):
+        value = byte_literal_value(spelling)
+        if value is not None:
+            kind = 4
+        elif first.isascii() and (first.isalpha() or first == "_"):
             kind = 1
         elif first.isascii() and first.isdigit():
             kind = 2
         require(token["kind"] == kind, "wrong token kind")
+        observed_byte = entry.get("byte")
+        require(type(observed_byte) is int, "byte literal value is not an integer")
+        require(observed_byte == (value if value is not None else 0), "wrong byte literal value")
         require(entry["position"] == position(data, start), "wrong token position")
         positions.append({"text": spelling, **entry["position"]})
         previous_end = end
@@ -221,10 +253,20 @@ def accept(recorder, binary, cc):
                             check_output)
 
 
+def build_all(recorder, specs):
+    """Run independent native builds, concurrently when the recorder supports it."""
+    run_many = getattr(recorder, "run_many", None)
+    if run_many is not None:
+        return run_many(specs)
+    return [recorder.run(command, **options) for command, options in specs]
+
+
 def accept_component(recorder, binary, cc, component, make_driver, check, *, required=None):
     cases = fixtures(component, required=required)
     recorder.run([binary, "check", COMPILER_MANIFEST], kind="decision_mismatch")
-    records = []
+    # Prepare every case first, build the independent native consumers in
+    # parallel, then run and compare each case in manifest order.
+    prepared = []
     for case in cases:
         directory = recorder.directory / (f"f0-{component}-" + case["id"])
         directory.mkdir()
@@ -251,8 +293,12 @@ def accept_component(recorder, binary, cc, component, make_driver, check, *, req
         )
         binary_name = f"{component}-fixture" + (".exe" if os.name == "nt" else "")
         artifact = directory / binary_name
-        recorder.run([binary, "build", manifest, "-o", artifact, "--cc", cc],
-                     kind="native_build_failure")
+        prepared.append((case, directory, source, manifest, binary_name, artifact))
+    build_all(recorder, [([binary, "build", manifest, "-o", artifact, "--cc", cc],
+                          {"kind": "native_build_failure"})
+                         for _, _, _, manifest, _, artifact in prepared])
+    records = []
+    for case, directory, source, manifest, binary_name, artifact in prepared:
         if not artifact.is_file() or not artifact.with_suffix(".c").is_file():
             raise LexerFailure("artifact_failure", f"{case['id']}: missing {component} native artifacts")
         isolated = directory / "standalone"

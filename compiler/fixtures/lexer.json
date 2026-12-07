@@ -204,6 +204,213 @@
         ],
         "eof_byte_offset": 11
       }
+    },
+    {
+      "id": "C1100",
+      "component": "lexer",
+      "source": "fn f ( c : u8 ) -> bool { return c == b'A' || b'\\n' < b'\\x7f' && b'\\\\' != b'\\'' && b'\"' > b' ' && b'~' > b'\\0' && b'\\xFF' > b'\\t' && b'\\r' < b'\\\"' ; }",
+      "bootstrap_decision": "accepted",
+      "expected": {
+        "tokens": [
+          "fn",
+          "f",
+          "(",
+          "c",
+          ":",
+          "u8",
+          ")",
+          "->",
+          "bool",
+          "{",
+          "return",
+          "c",
+          "==",
+          "b'A'",
+          "||",
+          "b'\\n'",
+          "<",
+          "b'\\x7f'",
+          "&&",
+          "b'\\\\'",
+          "!=",
+          "b'\\''",
+          "&&",
+          "b'\"'",
+          ">",
+          "b' '",
+          "&&",
+          "b'~'",
+          ">",
+          "b'\\0'",
+          "&&",
+          "b'\\xFF'",
+          ">",
+          "b'\\t'",
+          "&&",
+          "b'\\r'",
+          "<",
+          "b'\\\"'",
+          ";",
+          "}"
+        ],
+        "eof_byte_offset": 150
+      },
+      "fuel": 50000000
+    },
+    {
+      "id": "C1101",
+      "component": "lexer",
+      "source": "fn main()->u8{let b=b'A';return b;}",
+      "bootstrap_decision": "accepted",
+      "expected": {
+        "tokens": [
+          "fn",
+          "main",
+          "(",
+          ")",
+          "->",
+          "u8",
+          "{",
+          "let",
+          "b",
+          "=",
+          "b'A'",
+          ";",
+          "return",
+          "b",
+          ";",
+          "}"
+        ],
+        "eof_byte_offset": 35,
+        "positions": [
+          {
+            "text": "b'A'",
+            "byte_offset": 20,
+            "line": 1,
+            "column": 21
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1102",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=b'';}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1103",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=b'ab';}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1104",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=b'\\q';}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1105",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=b'\\x4';}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1106",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=b'A'u8;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1107",
+      "component": "lexer",
+      "source": "fn main(){\nlet x:u8=b'夏';}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_literal",
+        "byte_offset": 20,
+        "line": 2,
+        "column": 10
+      }
+    },
+    {
+      "id": "C1108",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=b'A",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1109",
+      "component": "lexer",
+      "source": "fn main(){let x:u8='A';}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": "reserved_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1110",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=b\"AB\";}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": "reserved_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
+    },
+    {
+      "id": "C1111",
+      "component": "lexer",
+      "source": "fn main(){let x:u8=\"AB\";}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": "reserved_literal",
+        "byte_offset": 19,
+        "line": 1,
+        "column": 20
+      }
     }
   ]
 }
