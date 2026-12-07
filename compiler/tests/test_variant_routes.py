@@ -32,8 +32,9 @@ class VariantRouteTests(unittest.TestCase):
             self.assertEqual((cases[i]['expected']['error']['phase'], cases[i]['expected']['error']['code']), (7, 5))
             at = cases[i]['expected']['error']['byte_offset']
             self.assertEqual(cases[i]['source'].encode()[at:at+7], b'return.')
-        for i in (10, 21, 22, 42):
+        for i in (10, 21, 42):
             self.assertEqual(cases[i]['expected']['error']['code'], 10)
+        self.assertEqual(cases[22]['expected'], {'queries': []})
         self.assertEqual(cases[37]['expected']['error']['code'], 8)
 
     def test_high_route_is_not_truncated_or_conflated_with_boolean(self):
