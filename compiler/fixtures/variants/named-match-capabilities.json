@@ -1,0 +1,1617 @@
+{
+  "schema": 1,
+  "component": "named-match-capabilities",
+  "scope": "origin-capability-obligations-not-cleanup-execution",
+  "cases": [
+    {
+      "id": "C3200",
+      "name": "fresh-both-capabilities-consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{clear(x);},Empty=>{}}}",
+      "source_sha256": "3e8e8defb90a0b76f86d97ee85d4f351b74b5126a78c29e9735b03f0c9a625d4",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          1
+        ],
+        "bindings": [
+          [
+            419,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            401,
+            true
+          ],
+          [
+            431,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3201",
+      "name": "fresh-A-consumed-B-transferred-then-consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{let y=strip(x);release(y);},Empty=>{}}}",
+      "source_sha256": "24dc7fd2d58f0670c7c1a3244689ff75ab455dbcfd9677f43035c30ccca699e3",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          1
+        ],
+        "bindings": [
+          [
+            419,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            401,
+            true
+          ],
+          [
+            437,
+            true
+          ],
+          [
+            446,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3202",
+      "name": "known-empty-skips-unused-ticket",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()}};match v{Ticket(x)=>{},Empty=>{}}}",
+      "source_sha256": "74985cf4374a27ca721f994a9d12b8ffcfd72efa176aedaac0264c448a04f43d",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          0
+        ],
+        "bindings": [
+          [
+            413,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": []
+      }
+    },
+    {
+      "id": "C3203",
+      "name": "conditional-assignment-preserves-presence",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);},Empty=>{}}}fn main(){}",
+      "source_sha256": "1e58c31e9644f1ff07160fc8d6ea24a0372d2fb0624b6647d91f7d180adbfa10",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          1
+        ],
+        "bindings": [
+          [
+            463,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            444,
+            true
+          ],
+          [
+            475,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3204",
+      "name": "rigid-two-members-return-original-full-capabilities",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn main(){}",
+      "source_sha256": "2331a5eb9d48392dd1477d15ba5d68e2a889aa4326d1482e2b0b71c4b121ec39",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          2,
+          0
+        ],
+        "bindings": [
+          [
+            458,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            479,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": []
+      }
+    },
+    {
+      "id": "C3205",
+      "name": "rigid-A-discharge-B-preserves-original-identity",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +B ensures ownership{consume v.payload.left ~A;consume v.payload.right ~A;return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return strip(x);},Right(y)=>{return strip(y);}}}fn main(){}",
+      "source_sha256": "b8386edc59479f5d8275642fae698fa75536cd6ec5566ae54a047c6e5fc99df7",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          2,
+          0
+        ],
+        "bindings": [
+          [
+            508,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            536,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            525,
+            true
+          ],
+          [
+            554,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3206",
+      "name": "rigid-two-members-discharged-only-with-contract",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn finish(v:V) ensures ownership{consume v.payload.left ~A ~B;consume v.payload.right ~A ~B;}{match v{Left(x)=>{clear(x);},Right(y)=>{clear(y);}}}fn main(){}",
+      "source_sha256": "f2f8767674dbeae60ccc142a183f3d5aff93ee77bbcf350cd18f3cdf02beacc9",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          2,
+          0
+        ],
+        "bindings": [
+          [
+            457,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            478,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            467,
+            true
+          ],
+          [
+            489,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3207",
+      "name": "rigid-optional-payload-present-or-absent",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn finish(v:V) ensures ownership{consume v.payload.ticket ~A ~B;}{match v{Ticket(x)=>{clear(x);},Empty=>{}}}fn main(){}",
+      "source_sha256": "c0597d0ace6febd7884d1edc178ae8ec35491dab5c66b050ec56fc179f201bf4",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          1,
+          0
+        ],
+        "bindings": [
+          [
+            434,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            446,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3208",
+      "name": "payload-relative-field-paths-both-consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);struct Pair{a:T +A +B,b:T +A +B}union U{empty:void,ticket:Pair}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:Pair{a:issue(),b:issue()}}};match v{Ticket(p)=>{clear(p.a);clear(p.b);},Empty=>{}}}",
+      "source_sha256": "5b6901530b5a89052c8346a8fd55a19012c08f1950daa0d0e7498127fa8cc95f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          2
+        ],
+        "bindings": [
+          [
+            466,
+            [
+              [
+                [
+                  170
+                ],
+                [
+                  0,
+                  1
+                ]
+              ],
+              [
+                [
+                  180
+                ],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            437,
+            true
+          ],
+          [
+            447,
+            true
+          ],
+          [
+            478,
+            true
+          ],
+          [
+            489,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3209",
+      "name": "payload-retains-exact-B-only-shape",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:strip(issue())}};match v{Ticket(x)=>{release(x);},Empty=>{}}}",
+      "source_sha256": "e4401574ce0212b479ebff800830178f72fe91f779f2a633e7d41f6c5d7b0498",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          1
+        ],
+        "bindings": [
+          [
+            423,
+            [
+              [
+                [],
+                [
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            398,
+            true
+          ],
+          [
+            404,
+            true
+          ],
+          [
+            435,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3210",
+      "name": "loop-empty-then-fresh-presence-and-final-discharge",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let mut v=V{tag:0,payload:U{empty:()}};while b{match v{Ticket(x)=>{clear(x);},Empty=>{}}v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(y)=>{clear(y);},Empty=>{}}}fn main(){}",
+      "source_sha256": "be38c9edb073c6a9fe3ea2bb39f94702ef44e89ee48fcee3413a61970f9fed2f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 2,
+        "origins": [
+          0,
+          1
+        ],
+        "bindings": [
+          [
+            428,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            507,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            440,
+            true
+          ],
+          [
+            488,
+            true
+          ],
+          [
+            519,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3211",
+      "name": "dead-match-does-not-create-obligations",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){if false{let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{},Empty=>{}}}}",
+      "source_sha256": "512383d0faf84b8546259c09ee8b21e910c54155df71217249dd6a61bbfda716",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          1
+        ],
+        "bindings": [
+          [
+            428,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            410,
+            false
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3212",
+      "name": "public-route-caller-retains-same-fresh-origin",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn pack(t:T +A +B,b:bool)->V ensures ownership{return.payload.left <- t;return.payload.right <- t;}{if b{return V{tag:0,payload:U{left:t}};}return V{tag:1,payload:U{right:t}};}fn f(b:bool){let v=pack(issue(),b);match v{Left(x)=>{clear(x);},Right(y)=>{clear(y);}}}fn main(){}",
+      "source_sha256": "6ad3bd44284d5a9eda15865d8666d58d04c9c4b0f0273fc13463bf736df8dc00",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          1,
+          1
+        ],
+        "bindings": [
+          [
+            574,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            595,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": [
+          [
+            550,
+            true
+          ],
+          [
+            555,
+            true
+          ],
+          [
+            584,
+            true
+          ],
+          [
+            606,
+            true
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C3213",
+      "name": "capability-free-control",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn main(){let v=V{tag:0,payload:U{left:3}};match v{Left(x)=>{let y=x+1;},Right(z)=>{let y=z+2;}}}",
+      "source_sha256": "76f1494eba05bb33bdf0397f0188af0ba0e9e3dae9589af73d233ce86ee56c8d",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "matches": 1,
+        "origins": [
+          0,
+          0
+        ],
+        "bindings": [
+          [
+            398,
+            []
+          ],
+          [
+            420,
+            []
+          ]
+        ],
+        "calls": []
+      }
+    },
+    {
+      "id": "C3214",
+      "name": "twelve-functions-keep-rigid-origins-and-roots-distinct",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f0(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f1(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f2(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f3(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f4(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f5(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f6(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f7(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f8(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f9(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f10(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn f11(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn main(){}",
+      "source_sha256": "7ea774983fe180cf237e32d8ab9931c69d736e20dd533094444dcd0bde3db14c",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 200000000,
+      "expected": {
+        "matches": 12,
+        "origins": [
+          24,
+          0
+        ],
+        "bindings": [
+          [
+            454,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            475,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            597,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            618,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            740,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            761,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            883,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            904,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1026,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1047,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1169,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1190,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1312,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1333,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1455,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1476,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1598,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1619,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1741,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1762,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1885,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            1906,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            2029,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ],
+          [
+            2050,
+            [
+              [
+                [],
+                [
+                  0,
+                  1
+                ]
+              ]
+            ]
+          ]
+        ],
+        "calls": []
+      }
+    },
+    {
+      "id": "C3215",
+      "name": "explicit-discard-cannot-drop-two-capabilities",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(_)=>{},Empty=>{}}}",
+      "source_sha256": "8f58ba90539419ff3315af89ea2dd7aabd6803ce0323950c3b1d7f8cc5c0af9c",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "at": 428
+        }
+      }
+    },
+    {
+      "id": "C3216",
+      "name": "wildcard-cannot-drop-active-linear-payload",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{_=>{}}}",
+      "source_sha256": "eac1df7d95778823394ccaff4ba72d8a652706c20cd32b21b4a86b1dead21d59",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "at": 420
+        }
+      }
+    },
+    {
+      "id": "C3217",
+      "name": "binding-unused-at-scope-exit",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{},Empty=>{}}}",
+      "source_sha256": "5b41f3c74482021a98b930fccc2c85e064171ea47d444027b9795ed0776bdd84",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "at": 419
+        }
+      }
+    },
+    {
+      "id": "C3218",
+      "name": "partial-payload-leaves-second-field-obligation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);struct Pair{a:T +A +B,b:T +A +B}union U{empty:void,ticket:Pair}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:Pair{a:issue(),b:issue()}}};match v{Ticket(p)=>{clear(p.a);},Empty=>{}}}",
+      "source_sha256": "601a444424b978185f99842baea0b0192065377e68239bc966b3ec7c79661fba",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "at": 466
+        }
+      }
+    },
+    {
+      "id": "C3219",
+      "name": "return-cannot-forget-bound-payload",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{return;},Empty=>{}}}",
+      "source_sha256": "399c8c7da12169c524c38479de5cdc483e4bc0ae8f1c584113409abdd6bbc6c7",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "at": 431
+        }
+      }
+    },
+    {
+      "id": "C3220",
+      "name": "extra-owner-obligation-rejected-before-arm",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,priv extra:T +A +B,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()},extra:issue()};match v{Empty=>{},Ticket(x)=>{clear(x);}}}",
+      "source_sha256": "6c030786250491fa0b8c7032897f838b60865375bb6bfa7641321f2ad6063a59",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "at": 451
+        }
+      }
+    },
+    {
+      "id": "C3221",
+      "name": "callee-private-empty-body-does-not-prove-caller-member",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn make()->V{return V{tag:0,payload:U{empty:()}};}fn main(){match make(){Empty=>{},Ticket(_)=>{}}}",
+      "source_sha256": "801a0af4cfdc5ae3bade1d9827db173867a4ae636e55debaf90a0ec4bc7c69c9",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "at": 452
+        }
+      }
+    },
+    {
+      "id": "C3222",
+      "name": "same-type-wrong-rigid-origin-is-not-result",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V,w:T ~A ~B)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return w;},Right(y)=>{return w;}}}fn main(){}",
+      "source_sha256": "d17182baab4092a5e95b88f1d4f77a9fff4d462fb04f233f662bc082f31ce80c",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "at": 478
+        }
+      }
+    },
+    {
+      "id": "C3223",
+      "name": "binding-does-not-grant-input-consumption",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{clear(x);return issue();},Right(y)=>{return y;}}}fn main(){}",
+      "source_sha256": "7328da0df91fef122090f30cb6f073a6eecf1bbc81945795c6eb0dc65b063333",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 3,
+          "at": 468
+        }
+      }
+    },
+    {
+      "id": "C3224",
+      "name": "remaining-B-still-belongs-to-rigid-origin",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +B ensures ownership{consume v.payload.left ~A;consume v.payload.right ~A;return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{let z=strip(x);release(z);return strip(issue());},Right(y)=>{return strip(y);}}}fn main(){}",
+      "source_sha256": "5a38f33e1b7f09fa942e0504945a5a27bacc4d1805b8c5d2edc07b58895d76e1",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 3,
+          "at": 533
+        }
+      }
+    },
+    {
+      "id": "C3225",
+      "name": "binding-may-not-be-read-twice",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{clear(x);clear(x);},Empty=>{}}}",
+      "source_sha256": "46909666fb8eeb5998081501701c216908b420a621779510d611df563a968285",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "at": 446
+        }
+      }
+    },
+    {
+      "id": "C3226",
+      "name": "loop-must-replenish-moved-input",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};while b{match v{Ticket(x)=>{clear(x);},Empty=>{}}}}fn main(){}",
+      "source_sha256": "5afa953d702bd880ee3dd4648000af412d7f5801fea96fbda36980d6c8612594",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "at": 428
+        }
+      }
+    },
+    {
+      "id": "C3227",
+      "name": "unused-extern-still-needs-explicit-grant",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()}};match v{Empty=>{},Ticket(x)=>{clear(x);}}}",
+      "source_sha256": "65372b4716e451734eb3b2c4ef5ac09c18f5670fc12676f269ea7325cae80a86",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "at": 142
+        }
+      }
+    },
+    {
+      "id": "C3228",
+      "name": "host-grant-operation-is-not-inferred-from-name",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()}};match v{Empty=>{},Ticket(x)=>{clear(x);}}}",
+      "source_sha256": "65372b4716e451734eb3b2c4ef5ac09c18f5670fc12676f269ea7325cae80a86",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "at": 82
+        }
+      }
+    }
+  ]
+}
