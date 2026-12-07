@@ -886,8 +886,15 @@ fn next_match_case(c:&mut Context,p:&input::Prepared,index:usize,mode:u8,mark:us
             match child_cell(&*c,union_cell,field){Some(cell)=>{payload=cell;},None=>{return fail(c,9,0);},}
             if !require_access(c,p,payload,input::match_arm_syntax(p,chosen.arm).pattern.start){return false;}
             if vec_get_copy(&c.live,payload)!=2{return fail(c,1,input::match_arm_syntax(p,chosen.arm).pattern.start);}
-            match arm.binding{Some(place)=>{let target=cell_of_place(&*c,place);if !transfer_facts(c,p,payload,target)||!fill_complete(c,p,target){return false;}},None=>{},}
-            take_cell(c,p,payload);
+            match arm.binding{Some(place)=>{
+                let target=cell_of_place(&*c,place);
+                if !transfer_facts(c,p,payload,target)||!fill_complete(c,p,target){return false;}
+                take_cell(c,p,payload);
+            },None=>{
+                // Unbound members belong to the residual owner. B11 does not
+                // discard them: B12 must still expose their initialized paths
+                // and current member so cleanup can follow declaration order.
+            },}
             if !emit_match(c,p,arm.entry)||!emit_match(c,p,arm.residual){return false;}
             take_cell(c,p,snapshot);
             return work(c,26,index,mode,mark,i+1)&&work(c,10,arm.scope,0,0,0);

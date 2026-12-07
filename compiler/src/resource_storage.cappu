@@ -17,7 +17,11 @@ pub struct Scope { function: usize, parent: Option<usize>, members: parser::Rang
 // expression end=1, normal scope exit=2, return transfer/exit=3,
 // overwrite old target=4, initialize/store=5, if join=6,
 // loop header=7, loop backedge=8, loop exit=9; match input transfer=10,
-// selected payload binding/discard=11, pre-arm residual cleanup=12, match join=13.
+// selected payload binding=11, pre-arm residual cleanup=12, match join=13.
+// B11 is after an optional binding transfer; it performs no implicit discard.
+// Unbound payloads (including Name(_) and wildcard arms) remain in B12's
+// residual owner, cleaned with other fields in reverse declaration order.
+// B12 is the pre-cleanup snapshot; the owner is retired before the arm body.
 // Return anchor transfers the result first, then retires residual temporaries,
 // exited scopes and parameters. Trap never follows a normal cleanup anchor.
 pub struct Boundary {
