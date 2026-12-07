@@ -34,6 +34,7 @@ pub fn cell_count(p:&Moves) -> usize {return states::cell_count(&p.data);}
 pub fn match_count(p:&Moves) -> usize{return input::match_count(&p.contracts);}
 pub fn match_info(p:&Moves,i:usize) -> storage::Match{return input::match_info(&p.contracts,i);}
 pub fn match_syntax(p:&Moves,i:usize) -> parser::MatchExpression{return input::match_syntax(&p.contracts,i);}
+pub fn match_link(p:&Moves,i:usize) -> usize{return input::match_link(&p.contracts,i);}
 pub fn match_arm_count(p:&Moves) -> usize{return input::match_arm_count(&p.contracts);}
 pub fn match_arm(p:&Moves,i:usize) -> storage::MatchArm{return input::match_arm(&p.contracts,i);}
 pub fn match_arm_syntax(p:&Moves,i:usize) -> parser::MatchArm{return input::match_arm_syntax(&p.contracts,i);}

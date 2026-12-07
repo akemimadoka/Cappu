@@ -878,6 +878,7 @@ pub fn exit_info(p:&Checked,i:usize) -> Exit{return vec_get_copy(&p.data.exits,i
 pub fn match_count(p:&Checked) -> usize{return moves::match_count(&p.moved);}
 pub fn match_info(p:&Checked,i:usize) -> storage::Match{return moves::match_info(&p.moved,i);}
 pub fn match_syntax(p:&Checked,i:usize) -> parser::MatchExpression{return moves::match_syntax(&p.moved,i);}
+pub fn match_link(p:&Checked,i:usize) -> usize{return moves::match_link(&p.moved,i);}
 pub fn match_arm_count(p:&Checked) -> usize{return moves::match_arm_count(&p.moved);}
 pub fn match_arm(p:&Checked,i:usize) -> storage::MatchArm{return moves::match_arm(&p.moved,i);}
 pub fn match_arm_syntax(p:&Checked,i:usize) -> parser::MatchArm{return moves::match_arm_syntax(&p.moved,i);}
