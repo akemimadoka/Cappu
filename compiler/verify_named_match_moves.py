@@ -155,6 +155,9 @@ def accept(recorder, compiler, cc, result):
             seen.append((protocol.decode(out), raw))
         require(protocol.exact(seen[0], seen[1]), 'VM/native move decisions differ')
         result['cases'].append(dict(id=c['id'], source_sha256=digest(source), output_sha256=digest(folder / 'native.json') if raw else None))
+    from compiler import verify_named_match_cleanup_views
+    result['cleanup_views'] = {}
+    verify_named_match_cleanup_views.accept(recorder, compiler, cc, result['cleanup_views'])
     result.update(status='passed', match_initialization_and_moves_verified=True)
 
 
