@@ -95,6 +95,8 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 Checked 仍不是执行计划。`resource_plan.lower` 对含 match 的 Checked 在原 match token 以 phase10/code10 明确拒绝；专项实际检查该消费边界。匹配 Actions、用户 C11、可观察析构 / Trap 顺序、借用匹配和完整产值规则仍待各自实现与验收。
 
+后续[共用计划输入](resource-checked-interface.md#共用求值计划)接收同一 Checked 的匹配、首覆盖 case / arm、独立判别与载荷存储及 B10–13 元数据。完整 SourcePlace 路径使用自己的 arena，原字段 / 类型 / 存储身份保持；旧 from_moves 不带这组数据。输入已经可以交给计划侧查询，但旧规划器及资源 Program 的匹配入口继续关闭；它不执行匹配或清理。[C3300–C3319](../../compiler/fixtures/variants/match-evaluation-input.json)及[专项](../../compiler/verify_match_evaluation_input.py)经匹配能力流强制接线，验收结果另记证据段。
+
 ## match 清理消费接口
 
 Claude 对 `f360d9d` 的[消费侧复审](https://github.com/akemimadoka/Cappu/pull/66#issuecomment-7463025696)指出两处需在匹配进入最终 Checked 前写定的接口。当前采用以下约定，沿用 §2.3.1 / §2.6 的清理顺序，不新增语言规则。
@@ -880,3 +882,26 @@ C3180–C3193 的 14 项先验在首次执行前冻结，清单 SHA-256 为 `234
 两次失败保留而未计通过：首轮新观察器将 Call 的 Node.start（左括号）误作函数名位置，改用同 owner 的 Value.origin；C3200 的 Source 和先验未变。首次综合运行完成 644 条命令后，第二个变体专项重复创建顶层 union-cleanup-witness 目录而触发 WinError 183，没有完成后续验收。随后只修正见证消费者的目录参数及所属专项下的命名空间，以新目录从头重跑得到表中综合终态。新直接专项后仅改接线、原工厂预期、这两处验收目录和本页说明；Cappu 生产源码未再修改。各报告保留实际输入快照，没有将不同快照称为完全相同。
 
 专项后仅更新本页状态和证据，再运行最终核心。Stage 0 release 仍为 `14e400991d0b511acab8e087d30e9c6f3afa1d2a49556526ba85584092bb386b`，bootstrap tree 未变；本单元未修改 Rust、Coq、语言规范或用户执行后端，未运行当前头 Full。最终 Checked 已不再统一关闭匹配能力流；匹配 Actions、可观察析构 / Trap、用户 match C11、借用匹配及未采纳的产值规则仍分别待实现与验收。
+
+
+## 匹配共用计划输入的验收证据
+
+2026-12-07，父提交 `a65d458` 加本单元快照接通 `evaluation_input::from_checked` 的匹配归一化。C3300–C3319 共 20 项：前 15 份 Source 逐字节复用能力专项成功输入，另复用嵌套 C2917 与 70 函数 C3128，新增无 match、负标签 / 反序臂及通配共用 / 遮蔽臂对照。先验分别在各自首次观察前固定；最初 17 项的全部 Source 和预期从首次运行起保持，仅在末尾追加三项。扩展清单首次运行 SHA-256 `a3efee5a955b052f2e12bae538516e5140fecd49631e0186c40dea5ed3ee8feb`，原 17 项 SHA `bc7b32c4eb0f9077c3170fad7622ae11cead0b5eb6cc67ed0949bba68b2addcd` 留存用于逐项比对。
+
+| 报告编号 | 命令数 | SHA-256 |
+| --- | --- | --- |
+| a4c-match-evaluation-input-extended-integrated | 112 | 1474af94e419512601fb87bfa1d2be80a9b98db79bf832c2e1a6f6db9f15e7e5 |
+| a4c-match-evaluation-input-plan-regression | 165 | 6de62ea60d1f0ab886d6242e9bc6409108cab1342539473abb1de143b220e917 |
+| a4c-match-evaluation-input-lf | 53 | 1cefdcb25792fa6ee13089d5ecdebb3ba77f8b1963c94c5df57c1169cd25df71 |
+
+三报告各记录 554 项输入，330 条命令日志 / 退出码逐项核对。集成入口同时完成原 29 项能力判定 / 12 项变异、新 20 项输入观察 / 13 项变异及四组实际 check / build owner 拒绝控制。新增消费者的 C / 复制二进制及 20 份 Source / 授权输入 / 输出两次共 124 项哈希复核；所有成功观察的 VM 与空 PATH 本机文件逐字节相同。输入记录保留原 Expression、Value、Match、Arm、Case、Scope、Place 和 Boundary 身份；每个完整 SourcePlace 路径逐步对照同 owner 的原 `place_step`，不连接已经完整的 parent 前缀，也不混读投影 / 能力 / union 路径。
+
+先验核对真实 tag 字段、载荷完整能力、成员到首个覆盖臂的映射、实际可达性和正常后继；负标签保留绝对值 7 / negative=true，42 标签及源码反序臂保持其原映射。通配的两个 case 指向同一臂，后面的具名臂仍保留普通元数据但不可达。70 函数使用原 Source 与两亿 fuel，逐项查询所有匹配、臂、成员、位置及边界，没有用小观察表截断高编号。每次实际查询还检查旧 from_moves 的新增计数为零且原计划成功，以及无 match 的 Checked 仍可进入原资源计划。
+
+旧计划回归完成 30 份手写序列、150 项输出变异、22 项原拒绝、十项 owner 控制及 1 / 120 / 300 函数的固定 fuel 对照；300 函数仍为 7,200 Actions、4,200 Core Steps、3,000 Boundary、39,000 状态。它在追加三份新输入前运行；此后只改清单和对应观察器，不改 Cappu 生产者、旧计划器或旧回归。最终集成报告与该回归的输入快照仅有这两个文件不同，没有把它们称作同一快照。旧完整能力专项清单 SHA `7fe1e943bdecb6a93ad68aaab6d8c9177af6fbb507d90856eae9370442145656` 也保持。
+
+首轮失败保留：观察器要求旧共用计划器在源码第一个 match 处拒绝；C3310 对应的两个 match 在字节 420 / 499，而物理边界表先遇到 499，故实际 code9 的位置是 499。经独立原结果查询确认后，观察器按旧算法实际遍历的首个新边界核对 code9；20 份 Source 和已有语义先验没有为此改写。资源 Program 的明确 phase10/code10 关闭仍独立要求源码第一个 match 的位置。修正后的 17 项先通过，再补旧 from_moves 和三项覆盖，最终按表中扩展集成终态计为通过。
+
+本单元仅扩展不可变计划输入和只读转发，没有修改 `evaluation_plan`、`resource_plan` 的关闭分支、Stage 0、Rust、Coq 或规范。匹配共用 Actions、可观察清理 / Trap 及用户 match C11 未实现；计划输入不能升级为 Checked 或资源 Program。专项结束后仅补本文及消费接口说明，再运行最终核心；未运行当前头 Full。
+
+提交准备时 Git 的 LF 规范化提示暴露出清单原为 CRLF。最终统一为 LF，SHA-256 `851dbd2544fe9abb25a94b7d1e02d208fadb9c9534698bc67f626133526effb1`；逐项确认 JSON 值、全部 Source、授权、fuel 及语义预期完全不变。随后用最终 LF 清单重新运行 20 项 / 13 变异 / 四组 owner，表中的 `a4c-match-evaluation-input-lf` 通过；20 份观察输出与扩展前一轮逐字节相同。此后仅补本证据说明，再跑最终核心并核对提交 Git blob。旧报告的清单哈希仍保留原字节范围，不替换成新哈希。
