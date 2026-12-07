@@ -6,6 +6,10 @@
 
 工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。沿用 [workplan](../workplan.md)：Codex 负责静态前端，Claude 负责活跃成员执行与清理；本段不新增语言裁决，不把 Stage 0 参考执行作为 F0 完成证据。有限标签验收器的源码目录使用 `guard-source`，与无扩展名输出 `guard` 分开；这修复了 #66 托管 Linux 验收的路径冲突，不改变源码裁决。`a4c-union-front-guard-extensionless` 已在本机实际构建和执行无扩展名观察器，核心检查通过；新的托管 Linux Full 仍需独立通过。
 
+`1116c58` 的托管 Full `47840368823` 未通过：前面的解析 / 绑定 / 类型 / 原生聚合门槛已通过，资源 signatures 子项在命令 3629 构建有限标签声明观察器时，源码目录 `consumer` 与 Linux 无扩展名程序同名，报 E5001。失败报告已保留；后续资源子项未执行，不计通过。声明、运行时分区、构造、精化和能力五个验收器的项目目录现统一加 `-source`，与程序输出分开；生产源码、固定输入、预期和预算不变。
+
+修复后的核心 `a4c-union-front-consumer-path-core` 通过；`a4c-union-front-declarations-extensionless`（声明 / 运行时分区）与 `a4c-union-front-payload-extensionless-stable`（构造 / 精化 / 能力）五个门槛均通过。专项在 Windows 上实际构建无扩展名 PE，复制后以空 PATH 执行，并与 VM / 固定预期比较；这不是 Linux Full。首次 payload 报告因运行中更新本文而标为 `inputs_changed/incomplete`，已保留且不计通过，稳定输入重跑另记上述报告。新提交的托管 Full 仍须独立通过。
+
 ## 已有规则与实现顺序
 
 共享路径状态模块跟进 A4b `4c8cc69` 的函数内 Cell / Boundary 范围，额外存在性、union 选择和候选成员也按函数分组。全局 Root / Union / 成员与 Source 路径身份保留，通过私有索引访问紧凑状态；接口和上限见[检查后消费约定](resource-checked-interface.md)。普通移动观察、union 观察、标签 / 能力分支和规模回归须分别验证，不能仅以无 union 的规模输入证明额外状态已经改为局部范围。

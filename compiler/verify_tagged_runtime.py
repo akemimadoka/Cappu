@@ -143,7 +143,7 @@ def accept(recorder, compiler, cc, result):
     result['manifest_sha256'] = digest(FIXTURES)
     root = recorder.directory / 'tagged-runtime'; root.mkdir(); isolated = root / 'standalone'; isolated.mkdir()
     def project(name, source):
-        folder = root / name; folder.mkdir(); (folder/'main.cappu').write_text(source, encoding='utf8', newline='\n')
+        folder = root / (name + "-source"); folder.mkdir(); (folder/'main.cappu').write_text(source, encoding='utf8', newline='\n')
         manifest = folder/'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8')
         return manifest

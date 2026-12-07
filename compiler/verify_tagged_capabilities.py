@@ -96,7 +96,7 @@ def accept(recorder, compiler, cc, result):
                   protocol_controls=[], owner_controls=[], manifest_sha256=digest(FIXTURES))
     root = recorder.directory/'tagged-capabilities';root.mkdir();isolated=root/'standalone';isolated.mkdir()
     def project(name, source):
-        folder=root/name;folder.mkdir();(folder/'main.cappu').write_text(source, encoding='utf8', newline='\n')
+        folder= root / (name + "-source");folder.mkdir();(folder/'main.cappu').write_text(source, encoding='utf8', newline='\n')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8');return manifest
     manifest=project('consumer',driver());target=root/('consumer.exe' if os.name=='nt' else 'consumer')
     recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);native=isolated/target.name;shutil.copy2(target,native)
