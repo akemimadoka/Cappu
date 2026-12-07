@@ -310,6 +310,7 @@ pub fn projection(p: &Types, i: usize) -> Projection { return vec_get_copy(&p.da
 pub fn path_count(p: &Types) -> usize { return vec_len(&p.data.paths); }
 pub fn path_step(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.paths, i); }
 pub fn source_byte(p: &Types, i: usize) -> u8 { return bound::source_byte(&p.bound, i); }
+pub fn byte_literal(p: &Types, i: usize) -> u8 { return bound::byte_literal(&p.bound, i); }
 // Public ownership clauses remain attached to the same syntax/source owner.
 pub fn ownership_count(p: &Types) -> usize { return bound::ownership_count(&p.bound); }
 pub fn ownership(p: &Types, i: usize) -> parser::Ownership { return bound::ownership(&p.bound, i); }

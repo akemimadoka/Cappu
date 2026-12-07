@@ -205,6 +205,10 @@ fn number(p: &input::Prepared, value: usize) -> Option<Number> {
     if n.kind == 12 { negative = true; n = input::node(p, n.left); }
     else if n.kind != 1 { return None; }
     if n.kind != 1 && n.kind != 13 { return None; }
+    if input::source_byte(p, n.start) == 98 {
+        if negative || n.type_id != 3 { return None; }
+        return Some(Number { magnitude: input::byte_literal(p, n.start) as usize, negative: false });
+    }
     let mut magnitude = 0usize; let mut at = n.start;
     while at < n.end {
         let byte = input::source_byte(p, at); if byte < 48 || byte > 57 { return None; }
@@ -334,18 +338,13 @@ fn closed_constructor(c: &mut Context, p: &input::Prepared, value: usize, cell: 
                 if init.field == t.tag { tag_value = init.value; } j = j + 1;
             }
             if tag_value == input::value_count(p) { return fail(c, 9, n.start); }
-            let mut literal = input::node(p, tag_value); let mut negative = false;
-            if literal.kind == 12 { negative = true; literal = input::node(p, literal.left); }
-            else if literal.kind != 1 { return fail(c, 10, n.start); }
-            if literal.kind != 1 && literal.kind != 13 { return fail(c, 9, n.start); }
-            let mut magnitude = 0usize; let mut at = literal.start;
-            while at < literal.end {
-                let byte = input::source_byte(p, at); if byte < 48 || byte > 57 { return fail(c, 9, n.start); }
-                let digit = (byte - 48) as usize;
-                if magnitude > (18446744073709551615usize - digit) / 10 { return fail(c, 9, n.start); }
-                magnitude = magnitude * 10 + digit; at = at + 1;
+            let literal = input::node(p, tag_value);
+            if literal.kind != 1 && literal.kind != 12 { return fail(c, 10, n.start); }
+            let mut magnitude = 0usize; let mut negative = false;
+            match number(p, tag_value) {
+                Some(value) => { magnitude = value.magnitude; negative = value.negative; },
+                None => { return fail(c, 9, n.start); },
             }
-            if magnitude == 0 { negative = false; }
             let mut selected = input::field_count(p); j = 0;
             while j < t.cases.count {
                 let candidate = input::tag_case(p, t.cases.start + j);
