@@ -214,7 +214,7 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("a",))],
-            ["compiler-tests", "release", "f0-lexer", "f0-parser", "f0-binding", "f0-typed", "f0-analysis-scale", "f0-driver", "f0-origins", "f0-c11", "f0-control"],
+            ["compiler-tests", "release", "f0-lexer", "f0-parser", "f0-binding", "f0-typed", "f0-analysis-scale", "f0-driver", "f0-origins", "f0-c11", "f0-control", "f0-aggregate-c11"],
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("b",))],
