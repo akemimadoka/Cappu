@@ -282,6 +282,7 @@ fn protected_tag_field(source:&text::Source,ast:&parser::Ast,declaration:usize,n
     }return None;
 }
 fn tag_literal(source:&text::Source,t:lex::Token,limit:usize) -> Option<usize> {
+    if t.kind==4{let value=lex::byte_value(source,t) as usize;if value>limit{return None;}return Some(value);}
     let mut value=0usize;let mut i=t.start;
     while i<t.end{let byte=text::byte_at(source,i);if byte<48 || byte>57{return None;}let digit=(byte-48)as usize;
         if value>limit/10 || (value==limit/10 && digit>limit%10){return None;}value=value*10+digit;i=i+1;
@@ -307,6 +308,7 @@ fn check_invariant(b:&mut Builder,source:&text::Source,ast:&parser::Ast,info:par
         || payload_type.kind!=3 || payload_type.capabilities.count!=0{return fail(b,2,11,at);}
     let payload_decl=parser::aggregate(ast,payload_type.index);let start=vec_len(&b.data.tag_cases);i=0;
     while i<vec_len(&clauses){let clause=vec_get_copy(&clauses,i);let mut limit=18446744073709551615usize;
+        if clause.literal.kind==4 && (tag_type.index!=3 || clause.negative){return fail(b,2,11,at);}
         if tag_type.index==1{limit=2147483647;if clause.negative{limit=2147483648;}}
         else if tag_type.index==3{limit=255;}else if tag_type.index==4{limit=4294967295;}
         let mut value=0usize;match tag_literal(source,clause.literal,limit){Some(n)=>{value=n;},None=>{return fail(b,2,11,at);},}
@@ -573,6 +575,8 @@ pub fn destructor_count(p: &Signatures) -> usize { return parser::destructor_cou
 pub fn destructor(p: &Signatures, i: usize) -> parser::Destructor { return parser::destructor(&p.ast, i); }
 pub fn destructor_entry(p: &Signatures, function: usize) -> bool { return is_destructor(&p.ast, function); }
 pub fn source_byte(p: &Signatures, i: usize) -> u8 { return text::byte_at(&p.source, i); }
+// `i` is the start of an already-lexed byte literal, as in the ordinary frontend.
+pub fn byte_literal(p: &Signatures, i: usize) -> u8 { return lex::byte_value_at(&p.source, i); }
 pub fn position(p: &Signatures, i: usize) -> text::Position { return text::position(&p.source, i); }
 
 // These body queries use the compact runtime arena, with syntax provenance

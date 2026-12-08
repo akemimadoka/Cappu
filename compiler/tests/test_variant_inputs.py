@@ -62,8 +62,9 @@ class VariantInputTests(unittest.TestCase):
 
     def test_scope_boundaries_remain_explicit(self):
         cases, _ = inputs.fixtures()
-        for i in (21,25,26,27,39):
+        for i in (21,25,27,39):
             self.assertEqual((cases[i]['expected']['error']['phase'],cases[i]['expected']['error']['code']), (7,10))
+        self.assertEqual(cases[26]['expected'], {'queries': []})
         self.assertEqual(cases[27]['seed_exit'], 0)
         self.assertEqual(cases[41]['expected']['error']['code'], 8)
         self.assertEqual(cases[42]['expected']['queries'][0]['b'], 0)
