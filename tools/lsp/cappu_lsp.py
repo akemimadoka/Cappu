@@ -264,6 +264,47 @@ class CheckResult:
     error: str | None = None
 
 
+VALID_CATEGORY_EXITS = {
+    "ok": 0,
+    "invalid_program": 1,
+    "unsupported": 2,
+    "runtime": 3,
+    "build": 4,
+    "io": 4,
+}
+
+
+def _is_valid_diagnostic(item: Any) -> bool:
+    if not isinstance(item, dict):
+        return False
+    code = item.get("code")
+    message = item.get("message")
+    file_path = item.get("file")
+    if not (isinstance(code, str) and code and isinstance(message, str) and isinstance(file_path, str) and file_path):
+        return False
+    span = item.get("span")
+    if span is None:
+        return True
+    if not isinstance(span, dict):
+        return False
+    byte_start = span.get("byte_start")
+    byte_end = span.get("byte_end")
+    if type(byte_start) is not int or byte_start < 0:
+        return False
+    if byte_end is not None and (type(byte_end) is not int or byte_end < byte_start):
+        return False
+    return True
+
+
+def _buffer_matches_disk(path: Path | None, text: str) -> bool:
+    if path is None:
+        return False
+    try:
+        return path.read_bytes() == text.encode("utf-8")
+    except OSError:
+        return False
+
+
 def run_compiler_check(
     compiler_cmd: list[str],
     target: Path,
@@ -297,7 +338,9 @@ def run_compiler_check(
         return CheckResult(ok=False, error=f"invalid JSON from cappu check: {exc}")
     exit_code = payload.get("exit_code") if isinstance(payload, dict) else None
     status = payload.get("status") if isinstance(payload, dict) else None
+    category = payload.get("category") if isinstance(payload, dict) else None
     diagnostics = payload.get("diagnostics") if isinstance(payload, dict) else None
+    expected_cat_exit = VALID_CATEGORY_EXITS.get(category) if isinstance(category, str) else None
     if (
         not isinstance(payload, dict)
         or payload.get("schema_version") != 1
@@ -305,8 +348,11 @@ def run_compiler_check(
         or not isinstance(diagnostics, list)
         or type(exit_code) is not int
         or exit_code != completed.returncode
+        or expected_cat_exit != exit_code
         or (status == "ok") != (completed.returncode == 0)
         or (status == "ok" and diagnostics != [])
+        or (status == "error" and not diagnostics)
+        or not all(_is_valid_diagnostic(item) for item in diagnostics)
     ):
         return CheckResult(
             ok=False,
@@ -559,13 +605,15 @@ class CappuLspServer:
             path = uri_to_path(uri)
             version = td.get("version")
             text = td.get("text", "")
+            is_dirty = not _buffer_matches_disk(path, text)
             with self._lock:
                 gen = self._next_generation(uri)
                 self.documents[uri] = DocumentState(
-                    uri=uri, path=path, version=version, text=text, generation=gen, dirty=False
+                    uri=uri, path=path, version=version, text=text, generation=gen, dirty=is_dirty
                 )
                 snapshots = {u: (d.generation, d.version, d.dirty) for u, d in self.documents.items()}
-            self._schedule_check(uri, path, version, gen, snapshots)
+            if not is_dirty:
+                self._schedule_check(uri, path, version, gen, snapshots)
             return
 
         if method == "textDocument/didChange":
@@ -597,24 +645,30 @@ class CappuLspServer:
                 if doc is not None:
                     if isinstance(params.get("text"), str):
                         doc.text = params["text"]
+                        is_dirty = not _buffer_matches_disk(path, doc.text)
                     elif path is not None and path.is_file():
                         try:
                             doc.text = path.read_bytes().decode("utf-8", errors="replace")
+                            is_dirty = False
                         except OSError:
-                            pass
+                            is_dirty = True
+                    else:
+                        is_dirty = True
                     version = doc.version
                     gen = self._next_generation(uri)
                     doc.generation = gen
-                    doc.dirty = False
+                    doc.dirty = is_dirty
                 else:
                     text = params.get("text", "")
+                    is_dirty = not _buffer_matches_disk(path, text)
                     version = None
                     gen = self._next_generation(uri)
                     self.documents[uri] = DocumentState(
-                        uri=uri, path=path, version=version, text=text, generation=gen, dirty=False
+                        uri=uri, path=path, version=version, text=text, generation=gen, dirty=is_dirty
                     )
                 snapshots = {u: (d.generation, d.version, d.dirty) for u, d in self.documents.items()}
-            self._schedule_check(uri, path, version, gen, snapshots)
+            if not is_dirty:
+                self._schedule_check(uri, path, version, gen, snapshots)
             return
 
         if method == "textDocument/didClose":

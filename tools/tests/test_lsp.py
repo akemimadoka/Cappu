@@ -105,7 +105,7 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
     def test_stale_async_check_never_overwrites_newer_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             doc_path = Path(tmp) / "main.cappu"
-            doc_path.write_text("fn main() -> u32 { return true; }\n", encoding="utf-8")
+            doc_path.write_bytes(b"fn main() -> u32 { return true; }\n")
             uri = cappu_lsp.path_to_uri(doc_path)
 
             sent: list[dict] = []
@@ -172,6 +172,7 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
                     "contentChanges": [{"text": "fn main() -> u32 { return 1u32; }\n"}],
                 },
             })
+            doc_path.write_bytes(b"fn main() -> u32 { return 1u32; }\n")
             server.handle_message({
                 "jsonrpc": "2.0",
                 "method": "textDocument/didSave",
@@ -192,7 +193,7 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
     def test_compiler_failure_reports_error_and_does_not_fake_clean(self):
         with tempfile.TemporaryDirectory() as tmp:
             doc_path = Path(tmp) / "main.cappu"
-            doc_path.write_text("fn main() {}\n", encoding="utf-8")
+            doc_path.write_bytes(b"fn main() {}\n")
             uri = cappu_lsp.path_to_uri(doc_path)
 
             sent: list[dict] = []
@@ -244,9 +245,9 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             a_path = Path(tmp) / "a.cappu"
             b_path = Path(tmp) / "b.cappu"
-            a_path.write_text("fn main() {}\n", encoding="utf-8")
+            a_path.write_bytes(b"fn main() {}\n")
             b_disk = "pub fn value() -> u32 { return false; }\n"
-            b_path.write_text(b_disk, encoding="utf-8")
+            b_path.write_bytes(b_disk.encode("utf-8"))
             a_uri = cappu_lsp.path_to_uri(a_path)
             b_uri = cappu_lsp.path_to_uri(b_path)
 
@@ -311,6 +312,86 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
                 if m.get("method") == "textDocument/publishDiagnostics" and m["params"]["uri"] == b_uri
             ]
             self.assertEqual(pub_b, [], "dirty open document must not receive mismatched disk diagnostics")
+
+    def test_didopen_disk_mismatch_and_malformed_diagnostic_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. didOpen mismatch in BOTH directions: disk error vs clean buffer, disk clean vs error buffer.
+            f1 = Path(tmp) / "m1.cappu"
+            f1.write_bytes(b"fn main() -> u32 { return true; }\n")
+            u1 = cappu_lsp.path_to_uri(f1)
+
+            f2 = Path(tmp) / "m2.cappu"
+            f2.write_bytes(b"fn main() -> u32 { return 7u32; }\n")
+            u2 = cappu_lsp.path_to_uri(f2)
+
+            called = []
+            sent: list[dict] = []
+
+            def spy_runner(_cmd: list[str], target: Path) -> cappu_lsp.CheckResult:
+                called.append(target)
+                return cappu_lsp.CheckResult(
+                    ok=True,
+                    report={"schema_version": 1, "status": "ok", "category": "ok", "exit_code": 0, "diagnostics": []},
+                )
+
+            server = cappu_lsp.CappuLspServer(["fake"], sent.append, check_runner=spy_runner, async_checks=False)
+            server.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            # Disk has error, didOpen buffer is valid -> must NOT publish disk error to version 1.
+            server.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": u1, "version": 1, "text": "fn main() -> u32 { return 7u32; }\n"}},
+            })
+            # Disk is valid, didOpen buffer has error -> must NOT publish empty [] to version 1.
+            server.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": u2, "version": 1, "text": "fn main() -> u32 { return true; }\n"}},
+            })
+            pub = [m for m in sent if m.get("method") == "textDocument/publishDiagnostics"]
+            self.assertEqual(pub, [])
+            self.assertEqual(called, [])
+
+            # 2. Real subprocess returning null diagnostic entry or malformed span must be rejected without crashing.
+            for tag, payload in [
+                (
+                    "null_entry",
+                    {"schema_version": 1, "status": "error", "category": "invalid_program", "exit_code": 1, "diagnostics": [None]},
+                ),
+                (
+                    "bad_span",
+                    {
+                        "schema_version": 1,
+                        "status": "error",
+                        "category": "invalid_program",
+                        "exit_code": 1,
+                        "diagnostics": [{
+                            "code": "E2001",
+                            "message": "bad",
+                            "file": str(f1),
+                            "span": {"byte_start": True, "byte_end": None},
+                        }],
+                    },
+                ),
+            ]:
+                with self.subTest(tag=tag):
+                    script = Path(tmp) / f"bad_{tag}.py"
+                    script.write_text(f"import json, sys\nprint(json.dumps({payload!r}))\nsys.exit(1)\n", encoding="utf-8")
+                    res = cappu_lsp.run_compiler_check([sys.executable, str(script)], f1)
+                    self.assertFalse(res.ok)
+                    sent_err: list[dict] = []
+                    srv = cappu_lsp.CappuLspServer([sys.executable, str(script)], sent_err.append, async_checks=False)
+                    srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+                    srv.handle_message({
+                        "jsonrpc": "2.0",
+                        "method": "textDocument/didOpen",
+                        "params": {"textDocument": {"uri": u1, "version": 1, "text": f1.read_bytes().decode("utf-8")}},
+                    })
+                    self.assertEqual(
+                        [m for m in sent_err if m.get("method") == "textDocument/publishDiagnostics"],
+                        [],
+                    )
+                    self.assertTrue(any(m.get("method") == "window/showMessage" for m in sent_err))
 
     def test_stdio_subprocess_with_real_stage0_binary_if_available(self):
         exe = "cappu.exe" if os.name == "nt" else "cappu"
