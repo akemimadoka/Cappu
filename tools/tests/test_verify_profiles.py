@@ -17,7 +17,8 @@ class ProfileTests(unittest.TestCase):
     def test_core_needs_only_rust_and_excludes_native_and_coq(self):
         selected = verify.profile_gates("core")
         self.assertEqual([g.name for g in selected], [
-            "verifier-core", "docs-check", "compiler-tests", "rust-format", "rust-clippy", "rust-core-tests",
+            "verifier-core", "docs-check", "tools-tests", "compiler-tests",
+            "rust-format", "rust-clippy", "rust-core-tests",
         ])
         self.assertEqual(verify.required_tools(selected, "missing-cc"), ["cargo", "rustc"])
         self.assertTrue(set(g.name for g in selected) < set(g.name for g in verify.profile_gates("full")))
@@ -159,7 +160,7 @@ class ScopedFullTests(unittest.TestCase):
             with self.subTest(pure_docs=pure_docs):
                 self.assertTrue(verify.docs_only(pure_docs))
                 to_run, skipped = verify.plan(verify.GATES, pure_docs)
-                self.assertEqual([g.name for g in to_run], ["verifier-core", "docs-check", "compiler-tests"])
+                self.assertEqual([g.name for g in to_run], ["verifier-core", "docs-check", "tools-tests", "compiler-tests"])
                 self.assertEqual(verify.required_tools(to_run, "gcc"), [])
                 self.assertTrue(all(g.tools for g in skipped))
         for non_docs in [
@@ -237,7 +238,7 @@ class ScopedFullTests(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             self.assertEqual(verify.main(["--full", "--changed-since", "main", "--plan"]), 0)
         plan = json.loads(out.getvalue())
-        self.assertEqual(plan["run"], ["verifier-core", "docs-check", "compiler-tests"])
+        self.assertEqual(plan["run"], ["verifier-core", "docs-check", "tools-tests", "compiler-tests"])
         self.assertEqual(plan["tools"], [])
         out = io.StringIO()
         with patch("verify.changed_since", return_value=(["compiler/src/parser.cappu"], None)), \
@@ -463,6 +464,166 @@ class PrMergeParentScopeTests(unittest.TestCase):
                 "--base", "",
                 "--pr-head", "pr-head-sha",
                 "--event-base", "stale-event-base-sha",
+            ])
+            self.assertEqual(rc_missing, 1)
+
+
+class ShardingAndToolingScopeTests(unittest.TestCase):
+    """Sharded Full runners and tools-only path scoping stay fail-closed."""
+
+    def _make_shard_reports(self, *, revision="tested-sha", base=None, changed=None):
+        reports = []
+        for shard_name, owned in verify.FULL_SHARDS.items():
+            gates = verify.shard_gates(shard_name)
+            if changed is not None:
+                to_run, skipped = verify.plan(gates, changed)
+                skipped_names = [g.name for g in skipped]
+            else:
+                skipped_names = []
+            stages = [
+                {"name": g.name, "status": "skipped", "kind": "unaffected"}
+                if g.name in skipped_names else {"name": g.name, "status": "passed", "seconds": 1.0}
+                for g in gates
+            ]
+            report = {
+                "schema": 1,
+                "started_utc": "2026-12-08T00:00:00+00:00",
+                "finished_utc": "2026-12-08T00:01:00+00:00",
+                "status": "passed",
+                "profile": "full",
+                "revision": revision,
+                "worktree": [],
+                "complete_acceptance": False,
+                "shard": {"name": shard_name, "owned_gates": list(owned)},
+                "stages": stages,
+            }
+            if base is not None:
+                report["scope"] = {"base": base, "changed": list(changed), "skipped": skipped_names}
+            reports.append(report)
+        return reports
+
+    def test_tooling_only_scope_skips_tool_gates_while_machinery_runs_all(self):
+        for pure_tooling in [
+            ["tools/lsp/cappu_lsp.py"],
+            ["tools/lsp/cappu_lsp.py", "tools/tests/test_lsp.py", "docs/tools/minimal-lsp.md", "docs/README.md"],
+            ["tools/editor/vscode/package.json", "tools/tests/test_vscode_editor.py"],
+        ]:
+            with self.subTest(pure_tooling=pure_tooling):
+                self.assertTrue(verify.docs_or_tooling_only(pure_tooling))
+                to_run, skipped = verify.plan(verify.GATES, pure_tooling)
+                self.assertEqual([g.name for g in to_run],
+                                 ["verifier-core", "docs-check", "tools-tests", "compiler-tests"])
+                self.assertEqual(verify.required_tools(to_run, "gcc"), [])
+                self.assertTrue(all(g.tools for g in skipped))
+        for machinery in [
+            ["tools/ci_report.py"],
+            ["tools/ci_scope.py"],
+            ["tools/f0_diff.py"],
+            ["tools/README.md"],
+            ["tools/tests/test_verify_profiles.py"],
+            ["tools/lsp/cappu_lsp.py", "bootstrap/src/diagnostics_json.rs"],
+        ]:
+            with self.subTest(machinery=machinery):
+                self.assertFalse(verify.docs_or_tooling_only(machinery))
+                to_run, _ = verify.plan(verify.GATES, machinery)
+                self.assertIn("rust-tests", [g.name for g in to_run])
+                self.assertIn("f0-lexer", [g.name for g in to_run])
+
+    def test_full_shards_partition_registry_and_reject_gaps_or_duplicates(self):
+        verify.validate_shards()
+        # Only core-rust-coq requires Coq tools.
+        for shard_name in verify.FULL_SHARDS:
+            tools = verify.required_tools(verify.shard_gates(shard_name), "gcc")
+            if shard_name == "core-rust-coq":
+                self.assertIn("coqc", tools)
+            else:
+                self.assertNotIn("coqc", tools)
+                self.assertIn("release", [g.name for g in verify.shard_gates(shard_name)])
+        # Reject missing gate, duplicate gate, unknown gate, empty shard.
+        bad_missing = {k: v for k, v in verify.FULL_SHARDS.items()}
+        bad_missing["f0-codegen"] = bad_missing["f0-codegen"][:-1]
+        with self.assertRaises(verify.Failure):
+            verify.validate_shards(bad_missing)
+        bad_dup = {k: v for k, v in verify.FULL_SHARDS.items()}
+        bad_dup["f0-codegen"] = (*bad_dup["f0-codegen"], "f0-lexer")
+        with self.assertRaises(verify.Failure):
+            verify.validate_shards(bad_dup)
+        bad_empty = {**verify.FULL_SHARDS, "empty": ()}
+        with self.assertRaises(verify.Failure):
+            verify.validate_shards(bad_empty)
+
+    def test_merge_shard_reports_accepts_complete_and_scoped_and_rejects_tampering(self):
+        # 1. Unscoped (main push) merge -> complete_acceptance=True.
+        unscoped = verify.merge_shard_reports(self._make_shard_reports(), expected_revision="tested-sha")
+        self.assertTrue(unscoped["complete_acceptance"])
+        self.assertTrue(ci_report.validate(unscoped, "full", "tested-sha"))
+
+        # 2. Scoped (tools-only PR) merge -> complete_acceptance=False, affected_acceptance=True.
+        tools_changed = ["tools/lsp/cappu_lsp.py", "docs/tools/minimal-lsp.md"]
+        scoped_reports = self._make_shard_reports(base="base-sha", changed=tools_changed)
+        merged_tools = verify.merge_shard_reports(scoped_reports, expected_revision="tested-sha",
+                                                  expected_base="base-sha")
+        self.assertFalse(merged_tools["complete_acceptance"])
+        self.assertTrue(merged_tools["affected_acceptance"])
+        self.assertTrue(ci_report.validate(merged_tools, "full", "tested-sha", "base-sha"))
+
+        # 3. Tampering / missing shard / failed shard / mismatched revision or base must fail.
+        with self.assertRaises(verify.Failure):
+            verify.merge_shard_reports(self._make_shard_reports()[:-1], expected_revision="tested-sha")
+        bad_rev = self._make_shard_reports()
+        bad_rev[1]["revision"] = "other-sha"
+        with self.assertRaises(verify.Failure):
+            verify.merge_shard_reports(bad_rev, expected_revision="tested-sha")
+        bad_status = self._make_shard_reports()
+        bad_status[2]["status"] = "failed"
+        with self.assertRaises(verify.Failure):
+            verify.merge_shard_reports(bad_status, expected_revision="tested-sha")
+        bad_dirty = self._make_shard_reports()
+        bad_dirty[0]["worktree"] = [" M verify.py"]
+        with self.assertRaises(verify.Failure):
+            verify.merge_shard_reports(bad_dirty, expected_revision="tested-sha")
+        bad_prereq = self._make_shard_reports()
+        bad_prereq[1]["stages"][0]["status"] = "failed"
+        with self.assertRaises(verify.Failure):
+            verify.merge_shard_reports(bad_prereq, expected_revision="tested-sha")
+
+    def test_ci_report_merge_dir_cli_end_to_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shards_dir = root / "shards"
+            out_report = root / "merged" / "report.json"
+            summary = root / "summary.md"
+            for report in self._make_shard_reports(base="base-sha", changed=["compiler/src/parser.cappu"]):
+                sname = report["shard"]["name"]
+                p = shards_dir / f"full-verification-1-1-{sname}" / f"ci-1-1-{sname}" / "report.json"
+                p.parent.mkdir(parents=True)
+                p.write_text(json.dumps(report), encoding="utf-8")
+
+            rc = ci_report.main([
+                "--profile", "full",
+                "--revision", "tested-sha",
+                "--base", "base-sha",
+                "--pr-head", "pr-head-sha",
+                "--event-base", "event-base-sha",
+                "--merge-dir", str(shards_dir),
+                "--report", str(out_report),
+                "--summary", str(summary),
+            ])
+            self.assertEqual(rc, 0)
+            self.assertTrue(out_report.is_file())
+            summary_text = summary.read_text(encoding="utf-8")
+            self.assertIn("| Gate | Shard | Result | Seconds |", summary_text)
+            self.assertIn("Exact profile and revision check: **passed**.", summary_text)
+
+            # Dropping one shard must fail closed.
+            next(shards_dir.rglob("report.json")).unlink()
+            rc_missing = ci_report.main([
+                "--profile", "full",
+                "--revision", "tested-sha",
+                "--base", "base-sha",
+                "--merge-dir", str(shards_dir),
+                "--report", str(out_report),
+                "--summary", str(summary),
             ])
             self.assertEqual(rc_missing, 1)
 

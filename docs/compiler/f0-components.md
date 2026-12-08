@@ -2,6 +2,8 @@
 
 本文记录用 Cappu 编写的 F0 编译器组件：接口、固定输入、观察格式及验收证据。概览见[编译器说明](../../compiler/README.md)，后续阶段见 [F0 后端交付链路](f0-backend.md)，需求盘点见 [F0 组件需求](f0-requirements.md)。
 
+parser、binding 与 typed 门槛各只构建一个共用查询驱动。每个用例的原始字节通过 `--input` 传入；typed 另携带目标位宽。VM 与复制后空 PATH 的本机查询消费同一 payload，仍由原 AST、绑定与 IR / 执行比较器核对固定先验；分配失败、fuel 及 Stage 0 裁决对照保持。查询的固定返回记录覆盖本门槛夹具规模，超出容量显式失败，不裁剪实际表；未使用的记录须符合确切零填充结构。[共用驱动与传输](../../compiler/verify_shared_queries.py)只改变验收调度和观察方式，不改变编译器裁决，也不替代 Full 合入门槛。
+
 ## F0 词法组件
 
 [项目清单](../../compiler/cappu.toml)提供 [Source](../../compiler/src/source.cappu) 和 [词法器](../../compiler/src/lexer.cappu)。Source 接收拥有的字节向量，验证 UTF-8 并从原字节计算行列。词法器借用 Source，返回拥有的 token 序列或结构化诊断。token 保存种类和原字节的半开区间，词素可由 Source 对应范围取得。行与列从一开始，按 Unicode 标量计列。CRLF 的 LF 开启下一行。词法子集支持 ASCII 标识符、整数词素、最长双字符运算符、行注释及嵌套块注释。
