@@ -53,10 +53,10 @@ F0 前端尚不解析 `drop(&mut self) { ... }`，也没有引用类型；C900�
 - 同类第二个析构报 1/1；struct / union 上的析构在解析期报 0/3。带参数、返回值或 `where` 的形式同样在解析期拒绝。
 - 拥有字段不全是 allow drop 报 4/11。带不变量的类（含公开按值匹配）属范围不支持，报 4/12。
 - 接收者只能作为投影链的根，并且整条链的读取须为 Copy，否则报 5/19。判定按节点身份，因此遮蔽 self 的局部是普通拥有者。字段写入在绑定期已拒绝（3/9）。借用匹配暂未开放，按整体使用拒绝。
-- 析构类的非 Copy 字段部分移出报 8/13，整体移动和 Copy 投影不受影响。
+- 析构类的非 Copy 字段部分移出报 8/13；该静态限制覆盖未选分支、死循环体、return 后及短路右项，不随可达状态检查跳过。投影链中间节点及字段写入目标只指称存储，最终 Copy 读取和整体移动不受影响；同一路径在赋值右侧的独立按值读取仍须检查。
 - 旧标量 / 聚合前端以析构为资源语法，在最早的资源语法处报 1/10。`evaluation_input::from_checked` 与 `resource_plan::lower` 遇到析构时 fail closed，报 11 和 10/11，不忽略本体生成程序。
 - F0 尚无 exit / suspend 原语，传递调用边界暂无可检查的调用。
 
-先验在 [D001–D030](../../compiler/fixtures/resource-cleanup/destructor-frontend.json)（12 接受 / 11 拒绝）。期望值与字节位置按设计和源码标记预先写定，不从编译器输出反推。`compiler/verify_resource_destructors.py` 在 VM 与复制后空 PATH 的本机查询程序中逐项核对，并对每个观察字段做变异对照；该检查作为 `f0-resource-checks` 的 `destructors` 子套件运行。清理 IR 中，接收者是借用视图，不作为参数在 B3 清理。
+先验在 [D001–D037](../../compiler/fixtures/resource-cleanup/destructor-frontend.json)（14 接受 / 18 拒绝）。期望值与字节位置按设计和源码标记预先写定，不从编译器输出反推。`compiler/verify_resource_destructors.py` 在 VM 与复制后空 PATH 的本机查询程序中逐项核对，并对每个观察字段做变异对照；该检查作为 `f0-resource-checks` 的 `destructors` 子套件运行。清理 IR 中，接收者是借用视图，不作为参数在 B3 清理。
 
 已确认的接口：`Scope.members` 是本块直接绑定的声明次序，因 F0 的 let 必有初始化式，当前版本可按逆序使用，以后支持延迟初始化时需另给初始化次序；移出 / 复制以本次读取的完整类型（投影后的类型）的 `copyable` 判定，可达查询用 `boundary_state`，不按全局 cell ID 偏移函数快照。

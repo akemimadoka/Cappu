@@ -268,6 +268,50 @@
    }
   },
   {
+   "id": "D013",
+   "name": "copy-leaf-through-destructor-field",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let h=Holder{n:note(1),k:2};let _=h.n.tag;}",
+   "note": "intermediate non-Copy projections only name storage; the final read is Copy",
+   "expected": {
+    "status": "checked",
+    "destructors": 2,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D014",
+   "name": "replace-destructor-owned-field",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let mut h=Holder{n:note(1),k:2};h.n=note(3);}",
+   "note": "a field store target does not move its previous value out",
+   "expected": {
+    "status": "checked",
+    "destructors": 2,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
    "id": "D020",
    "name": "second-destructor",
    "source": "extern fn observe(tag:usize);class A{drop(&mut self){},drop(&mut self){}}fn main(){}",
@@ -397,6 +441,90 @@
     "phase": 4,
     "code": 12,
     "at": 205
+   }
+  },
+  {
+   "id": "D031",
+   "name": "partial-move-in-false-if",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let h=Holder{n:note(1),k:2};if false{sink(h.n);}}",
+   "note": "custom-destructor field moves are a static restriction, independent of reachability or store-target spelling",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 276
+   }
+  },
+  {
+   "id": "D032",
+   "name": "partial-move-in-false-while",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let h=Holder{n:note(1),k:2};while false{sink(h.n);}}",
+   "note": "custom-destructor field moves are a static restriction, independent of reachability or store-target spelling",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 279
+   }
+  },
+  {
+   "id": "D033",
+   "name": "partial-move-after-return",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let h=Holder{n:note(1),k:2};return;sink(h.n);}",
+   "note": "custom-destructor field moves are a static restriction, independent of reachability or store-target spelling",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 274
+   }
+  },
+  {
+   "id": "D034",
+   "name": "partial-move-in-unselected-else",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let h=Holder{n:note(1),k:2};if true{}else{sink(h.n);}}",
+   "note": "custom-destructor field moves are a static restriction, independent of reachability or store-target spelling",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 281
+   }
+  },
+  {
+   "id": "D035",
+   "name": "partial-move-in-short-circuited-operand",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn test(n:Note)->bool{return true;}fn main(){let h=Holder{n:note(1),k:2};let _=false&&test(h.n);}",
+   "note": "custom-destructor field moves are a static restriction, independent of reachability or store-target spelling",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 315
+   }
+  },
+  {
+   "id": "D036",
+   "name": "dead-field-store-rhs-still-moves",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let mut h=Holder{n:note(1),k:2};if false{h.n=h.n;}}",
+   "note": "custom-destructor field moves are a static restriction, independent of reachability or store-target spelling",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 279
+   }
+  },
+  {
+   "id": "D037",
+   "name": "temporary-destructor-owner-in-dead-branch",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){if false{sink(Holder{n:note(3),k:4}.n);}}",
+   "note": "custom-destructor field moves are a static restriction, independent of reachability or store-target spelling",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 248
    }
   }
  ]

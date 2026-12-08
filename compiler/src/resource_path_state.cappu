@@ -837,6 +837,29 @@ fn custom_owner(c:&Context,p:&input::Prepared,cell:usize) -> bool {
         match input::destructor_of(p,x.type_id){Some(_)=>{return true;},None=>{},}cursor=x.parent;},None=>{return false;},}}
     return false;
 }
+// This is a static access restriction, including dead branches and short
+// circuit operands. A projection base and a store target only name storage;
+// only the completed by-value read may move a non-Copy field. Node identities
+// keep a store target distinct from a separate read of the same real path.
+fn destructor_reads(c:&mut Context,p:&input::Prepared) -> bool {
+    if input::destructor_count(p)==0{return true;}
+    let mut addresses=vec_new::<bool>();let mut i=0usize;
+    while i<input::value_count(p){if !push(&mut addresses,false){return fail(c,7,0);}i=i+1;}
+    i=0;while i<input::value_count(p){let n=input::node(p,i);
+        if n.kind==9{vec_set_copy(&mut addresses,n.left,true);}i=i+1;
+    }
+    i=0;while i<input::statement_count(p){let s=input::statement(p,i);
+        if s.kind==9{match s.then_block{Some(target)=>{vec_set_copy(&mut addresses,target,true);},None=>{},}}i=i+1;
+    }
+    i=0;while i<input::value_count(p){let n=input::node(p,i);
+        if n.kind==9 && !vec_get_copy(&addresses,i) && !input::type_info(p,n.type_id).copyable {
+            match value_cell(&*c,p,i){None=>{return fail(c,9,n.start);},Some(cell)=>{
+                if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,i).origin);}
+            },}
+        }i=i+1;
+    }
+    return true;
+}
 fn condition(c:&mut Context,p:&input::Prepared,index:usize) -> bool {
     match input::statement(p,index).item {Some(value)=>{return work(c,2,value,0,0,0);},None=>{return fail(c,9,0);},}
 }
@@ -1018,7 +1041,7 @@ fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
         live:vec_new::<u8>(),saved:vec_new::<u8>(),work:vec_new::<Work>(),truths:vec_new::<u8>(),
         targets:vec_new::<usize>(),anchors:vec_new::<usize>(),active:blank(),active_extra:blank(),active_saves:blank(),
         parameters:vec_new::<usize>(),function_saves:vec_new::<parser::Range>(),contains:vec_new::<bool>(),presence:vec_new::<u8>(),selection:vec_new::<u8>(),members:vec_new::<bool>(),cached:vec_new::<bool>(),saved_extra:vec_new::<u8>(),chains:vec_new::<Chain>(),fact_work:vec_new::<FactWork>(),refines:vec_new::<bool>(),conditions:vec_new::<BoolStates>(),save_ids:vec_new::<usize>(),falls:true,error:Failure{code:0,at:0}};
-    if !prepare(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
+    if !prepare(&mut c,p)||!destructor_reads(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
     while f<input::function_count(p) {
         if !input::external(p,f) {
             c.active=vec_get_copy(&c.data.functions,f);c.active_extra=vec_get_copy(&c.data.function_extras,f);
