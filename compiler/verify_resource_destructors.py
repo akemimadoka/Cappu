@@ -24,7 +24,7 @@ KEYS = {'phase', 'code', 'at', 'destructors', 'entry', 'owner_declaration', 'pla
 
 # When a source starts with `extern`, function 0 is `extern fn observe(tag:usize)`,
 # granted as operation 4; other sources have no host functions.
-DRIVER = '''import compiler::resource_flow as c;import compiler::resource_plan as plan;import compiler::types as old;import compiler::source as text;
+DRIVER = '''import compiler::resource_flow as c;import compiler::resource_plan as plan;import compiler::resource_cleanup as clean;import compiler::types as old;import compiler::source as text;
 struct Out{phase:u8,code:u8,at:usize,destructors:usize,entry:bool,owner_declaration:usize,plan_phase:u8,plan_code:u8,plan_at:usize,old_phase:u8,old_code:u8,old_at:usize}
 fn blank(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,destructors:0,entry:false,owner_declaration:0,plan_phase:0,plan_code:0,plan_at:0,old_phase:0,old_code:0,old_at:0};}
 fn main()->Out{let mut b=vec_new::<u8>();if io_read_input(&mut b)!=0{return blank(255,0,0);}
@@ -36,7 +36,8 @@ fn main()->Out{let mut b=vec_new::<u8>();if io_read_input(&mut b)!=0{return blan
   match c::analyze(s,64,&g){Err(e)=>{let mut o=blank(e.phase,e.code,e.position.byte_offset);o.old_phase=op;o.old_code=oc;o.old_at=oa;return o;},
    Ok(p)=>{let n=c::destructor_count(&p);let mut o=blank(0,0,0);o.destructors=n;o.old_phase=op;o.old_code=oc;o.old_at=oa;
     if n!=0{let d=c::destructor(&p,0);o.entry=c::destructor_entry(&p,d.function);o.owner_declaration=c::type_info(&p,d.type_id).declaration;}
-    match plan::lower(p){Err(e)=>{o.plan_phase=e.phase;o.plan_code=e.code;o.plan_at=e.position.byte_offset;},Ok(_)=>{},}
+    match plan::lower(p){Err(e)=>{o.plan_phase=e.phase;o.plan_code=e.code;o.plan_at=e.position.byte_offset;},
+     Ok(q)=>{match clean::lower(q){Err(e)=>{o.plan_phase=e.phase;o.plan_code=e.code;o.plan_at=e.position.byte_offset;},Ok(_)=>{},}},}
     return o;},}
  },}}
 '''
@@ -64,8 +65,9 @@ def expected_output(case):
         out.update(old_phase=None)  # the old frontend result is not a prior for rejected cases
     else:
         require(e['status'] == 'checked', 'unknown destructor case status')
+        plan = e['plan'] or {'phase': 0, 'code': 0, 'at': 0}  # null: plan and cleanup lowering succeed
         out.update(destructors=e['destructors'], entry=e['entry'], owner_declaration=e['owner_declaration'],
-                   plan_phase=e['plan']['phase'], plan_code=e['plan']['code'], plan_at=e['plan']['at'],
+                   plan_phase=plan['phase'], plan_code=plan['code'], plan_at=plan['at'],
                    old_phase=e['old_frontend']['phase'], old_code=e['old_frontend']['code'], old_at=e['old_frontend']['at'])
     return out
 

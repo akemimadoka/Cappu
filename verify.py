@@ -442,6 +442,7 @@ RESOURCE_CHECK_SUITES = (
     ("moves", "compiler.verify_resource_moves"),
     ("flow", "compiler.verify_resource_flow"),
     ("destructors", "compiler.verify_resource_destructors"),
+    ("cleanup-ir", "compiler.verify_cleanup_ir"),
 )
 
 
