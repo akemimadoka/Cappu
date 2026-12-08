@@ -7,7 +7,7 @@
       "id": "C3200",
       "name": "fresh-both-capabilities-consumed",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{clear(x);},Empty=>{}};}",
-      "source_sha256": "3e8e8defb90a0b76f86d97ee85d4f351b74b5126a78c29e9735b03f0c9a625d4",
+      "source_sha256": "dec48fc5a480007b0ff6ab9788f027edd44f59856b00b8b92f3c230b50f92378",
       "grants": [
         [
           0,
@@ -63,7 +63,7 @@
       "id": "C3201",
       "name": "fresh-A-consumed-B-transferred-then-consumed",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{let y=strip(x);release(y);},Empty=>{}};}",
-      "source_sha256": "24dc7fd2d58f0670c7c1a3244689ff75ab455dbcfd9677f43035c30ccca699e3",
+      "source_sha256": "cea343111b1e849d5229f0d54e6eba554c543819d3a661f45d80567a1388dee3",
       "grants": [
         [
           0,
@@ -123,7 +123,7 @@
       "id": "C3202",
       "name": "known-empty-skips-unused-ticket",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()}};match v{Ticket(x)=>{},Empty=>{}};}",
-      "source_sha256": "74985cf4374a27ca721f994a9d12b8ffcfd72efa176aedaac0264c448a04f43d",
+      "source_sha256": "c22c667053d5ea8aed6d49f03678e376b5ac5d0f383c4159b39a5cfc7aee3451",
       "grants": [
         [
           0,
@@ -170,7 +170,7 @@
       "id": "C3203",
       "name": "conditional-assignment-preserves-presence",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
-      "source_sha256": "1e58c31e9644f1ff07160fc8d6ea24a0372d2fb0624b6647d91f7d180adbfa10",
+      "source_sha256": "d0b498baf6306387a1e3309d0fb0e64ea6cd9829a86400ea2e59ae22abbf92c8",
       "grants": [
         [
           0,
@@ -226,7 +226,7 @@
       "id": "C3204",
       "name": "rigid-two-members-return-original-full-capabilities",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn main(){}",
-      "source_sha256": "2331a5eb9d48392dd1477d15ba5d68e2a889aa4326d1482e2b0b71c4b121ec39",
+      "source_sha256": "cb0dc74c9f5aa8f5bab0c71eea94a970790ba27ee0fea0000076d3ca5bddf748",
       "grants": [
         [
           0,
@@ -285,7 +285,7 @@
       "id": "C3205",
       "name": "rigid-A-discharge-B-preserves-original-identity",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +B ensures ownership{consume v.payload.left ~A;consume v.payload.right ~A;return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return strip(x);},Right(y)=>{return strip(y);}};}fn main(){}",
-      "source_sha256": "b8386edc59479f5d8275642fae698fa75536cd6ec5566ae54a047c6e5fc99df7",
+      "source_sha256": "0479af3ddb35238073589916bc8a5875db1d546008849329a51fe7280c58e6c1",
       "grants": [
         [
           0,
@@ -353,7 +353,7 @@
       "id": "C3206",
       "name": "rigid-two-members-discharged-only-with-contract",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn finish(v:V) ensures ownership{consume v.payload.left ~A ~B;consume v.payload.right ~A ~B;}{match v{Left(x)=>{clear(x);},Right(y)=>{clear(y);}};}fn main(){}",
-      "source_sha256": "f2f8767674dbeae60ccc142a183f3d5aff93ee77bbcf350cd18f3cdf02beacc9",
+      "source_sha256": "bcec708b0c24adcbd35c243f3ce1bcc0c74f673b2dea9ef9e84693e4f8c53dec",
       "grants": [
         [
           0,
@@ -421,7 +421,7 @@
       "id": "C3207",
       "name": "rigid-optional-payload-present-or-absent",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn finish(v:V) ensures ownership{consume v.payload.ticket ~A ~B;}{match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
-      "source_sha256": "c0597d0ace6febd7884d1edc178ae8ec35491dab5c66b050ec56fc179f201bf4",
+      "source_sha256": "767fef66762ff4281365eff9d65b24f4d457ec0d5a58be7d32d051634e42fa51",
       "grants": [
         [
           0,
@@ -473,7 +473,7 @@
       "id": "C3208",
       "name": "payload-relative-field-paths-both-consumed",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);struct Pair{a:T +A +B,b:T +A +B}union U{empty:void,ticket:Pair}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:Pair{a:issue(),b:issue()}}};match v{Ticket(p)=>{clear(p.a);clear(p.b);},Empty=>{}};}",
-      "source_sha256": "5b6901530b5a89052c8346a8fd55a19012c08f1950daa0d0e7498127fa8cc95f",
+      "source_sha256": "4d7eb3e227e9ee0883cd0165d6f1b8dd638fe08b0e81950d22f53330b43f1800",
       "grants": [
         [
           0,
@@ -548,7 +548,7 @@
       "id": "C3209",
       "name": "payload-retains-exact-B-only-shape",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:strip(issue())}};match v{Ticket(x)=>{release(x);},Empty=>{}};}",
-      "source_sha256": "e4401574ce0212b479ebff800830178f72fe91f779f2a633e7d41f6c5d7b0498",
+      "source_sha256": "352f76edfd284c0974193f9f50d760f9cab055a94e515c33ea853179ab74acaa",
       "grants": [
         [
           0,
@@ -607,7 +607,7 @@
       "id": "C3210",
       "name": "loop-empty-then-fresh-presence-and-final-discharge",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let mut v=V{tag:0,payload:U{empty:()}};while b{match v{Ticket(x)=>{clear(x);},Empty=>{}};v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(y)=>{clear(y);},Empty=>{}};}fn main(){}",
-      "source_sha256": "be38c9edb073c6a9fe3ea2bb39f94702ef44e89ee48fcee3413a61970f9fed2f",
+      "source_sha256": "a8507b097aa1abbc0dfac34b7f48fb24b9b8c2943ebbd191be25ba3f65586be1",
       "grants": [
         [
           0,
@@ -679,7 +679,7 @@
       "id": "C3211",
       "name": "dead-match-does-not-create-obligations",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){if false{let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{},Empty=>{}};}}",
-      "source_sha256": "512383d0faf84b8546259c09ee8b21e910c54155df71217249dd6a61bbfda716",
+      "source_sha256": "974c520c66e1e8fe9a713754d909637f22da72cf0b27f8feb1cc9f6236f30042",
       "grants": [
         [
           0,
@@ -731,7 +731,7 @@
       "id": "C3212",
       "name": "public-route-caller-retains-same-fresh-origin",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn pack(t:T +A +B,b:bool)->V ensures ownership{return.payload.left <- t;return.payload.right <- t;}{if b{return V{tag:0,payload:U{left:t}};}return V{tag:1,payload:U{right:t}};}fn f(b:bool){let v=pack(issue(),b);match v{Left(x)=>{clear(x);},Right(y)=>{clear(y);}};}fn main(){}",
-      "source_sha256": "6ad3bd44284d5a9eda15865d8666d58d04c9c4b0f0273fc13463bf736df8dc00",
+      "source_sha256": "1fab9d80a23d80800e296728d191d6ed506f360eed643158b61448b77dd092a4",
       "grants": [
         [
           0,
@@ -807,7 +807,7 @@
       "id": "C3213",
       "name": "capability-free-control",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn main(){let v=V{tag:0,payload:U{left:3}};match v{Left(x)=>{let y=x+1;},Right(z)=>{let y=z+2;}};}",
-      "source_sha256": "76f1494eba05bb33bdf0397f0188af0ba0e9e3dae9589af73d233ce86ee56c8d",
+      "source_sha256": "75f91576a882da52dedc1cd8db14dcfa70d73e1fac824582a00b32424aac1e9d",
       "grants": [
         [
           0,
@@ -850,7 +850,7 @@
       "id": "C3214",
       "name": "twelve-functions-keep-rigid-origins-and-roots-distinct",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f0(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f1(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f2(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f3(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f4(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f5(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f6(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f7(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f8(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f9(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f10(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn f11(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn main(){}",
-      "source_sha256": "7ea774983fe180cf237e32d8ab9931c69d736e20dd533094444dcd0bde3db14c",
+      "source_sha256": "da4c258a9336c48204c8d6d999381cb23a052ed4733efc51bb0182e71a392fa6",
       "grants": [
         [
           0,
@@ -1173,7 +1173,7 @@
       "id": "C3215",
       "name": "explicit-discard-cannot-drop-two-capabilities",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(_)=>{},Empty=>{}};}",
-      "source_sha256": "8f58ba90539419ff3315af89ea2dd7aabd6803ce0323950c3b1d7f8cc5c0af9c",
+      "source_sha256": "f946fb6e16d4856bc2bfd2afab7c8d8e505b84bf4d5f9eca2bb5b4d30bc1aaa6",
       "grants": [
         [
           0,
@@ -1205,7 +1205,7 @@
       "id": "C3216",
       "name": "wildcard-cannot-drop-active-linear-payload",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{_=>{}};}",
-      "source_sha256": "eac1df7d95778823394ccaff4ba72d8a652706c20cd32b21b4a86b1dead21d59",
+      "source_sha256": "1d57babe613c898c0666ea7c7734024f4cbb7e47d31305fe2d7cc6402a38f358",
       "grants": [
         [
           0,
@@ -1237,7 +1237,7 @@
       "id": "C3217",
       "name": "binding-unused-at-scope-exit",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{},Empty=>{}};}",
-      "source_sha256": "5b41f3c74482021a98b930fccc2c85e064171ea47d444027b9795ed0776bdd84",
+      "source_sha256": "d3e2cca7e643767cb859384fefdb38c479446f37c2258a5d56277cd0a136bba1",
       "grants": [
         [
           0,
@@ -1269,7 +1269,7 @@
       "id": "C3218",
       "name": "partial-payload-leaves-second-field-obligation",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);struct Pair{a:T +A +B,b:T +A +B}union U{empty:void,ticket:Pair}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:Pair{a:issue(),b:issue()}}};match v{Ticket(p)=>{clear(p.a);},Empty=>{}};}",
-      "source_sha256": "601a444424b978185f99842baea0b0192065377e68239bc966b3ec7c79661fba",
+      "source_sha256": "ca0359906557e121b179713ba7554e9fd4f66b96b03960ed50c35fd75479a5d8",
       "grants": [
         [
           0,
@@ -1301,7 +1301,7 @@
       "id": "C3219",
       "name": "return-cannot-forget-bound-payload",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{return;},Empty=>{}};}",
-      "source_sha256": "399c8c7da12169c524c38479de5cdc483e4bc0ae8f1c584113409abdd6bbc6c7",
+      "source_sha256": "39c2d0e08b8d73c628794d9d33d9695f7233987cb4d7ccb529c192d41365b53b",
       "grants": [
         [
           0,
@@ -1333,7 +1333,7 @@
       "id": "C3220",
       "name": "extra-owner-obligation-rejected-before-arm",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,priv extra:T +A +B,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()},extra:issue()};match v{Empty=>{},Ticket(x)=>{clear(x);}};}",
-      "source_sha256": "6c030786250491fa0b8c7032897f838b60865375bb6bfa7641321f2ad6063a59",
+      "source_sha256": "6d48456f8d22adb01763bd6bb199f546d648c165343037697140cfa101c92340",
       "grants": [
         [
           0,
@@ -1365,7 +1365,7 @@
       "id": "C3221",
       "name": "callee-private-empty-body-does-not-prove-caller-member",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn make()->V{return V{tag:0,payload:U{empty:()}};}fn main(){match make(){Empty=>{},Ticket(_)=>{}};}",
-      "source_sha256": "801a0af4cfdc5ae3bade1d9827db173867a4ae636e55debaf90a0ec4bc7c69c9",
+      "source_sha256": "11dfab6807d5fcd9d2430dbdce0091732f82321ee861c9393f87ed9bd3e9aa4a",
       "grants": [
         [
           0,
@@ -1397,7 +1397,7 @@
       "id": "C3222",
       "name": "same-type-wrong-rigid-origin-is-not-result",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V,w:T ~A ~B)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return w;},Right(y)=>{return w;}};}fn main(){}",
-      "source_sha256": "d17182baab4092a5e95b88f1d4f77a9fff4d462fb04f233f662bc082f31ce80c",
+      "source_sha256": "fde876942511b0382996d4c0e8ed9a921b2274f0c60a31ff0f5f556b666e5e72",
       "grants": [
         [
           0,
@@ -1429,7 +1429,7 @@
       "id": "C3223",
       "name": "binding-does-not-grant-input-consumption",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{clear(x);return issue();},Right(y)=>{return y;}};}fn main(){}",
-      "source_sha256": "7328da0df91fef122090f30cb6f073a6eecf1bbc81945795c6eb0dc65b063333",
+      "source_sha256": "09b9147fb0d2443188d01fefbca32eb702cd60c4897ddc517596a030fe520652",
       "grants": [
         [
           0,
@@ -1461,7 +1461,7 @@
       "id": "C3224",
       "name": "remaining-B-still-belongs-to-rigid-origin",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +B ensures ownership{consume v.payload.left ~A;consume v.payload.right ~A;return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{let z=strip(x);release(z);return strip(issue());},Right(y)=>{return strip(y);}};}fn main(){}",
-      "source_sha256": "5a38f33e1b7f09fa942e0504945a5a27bacc4d1805b8c5d2edc07b58895d76e1",
+      "source_sha256": "74c978957b48b1579d258af034918ab7ddbbfd8849d8ea9999eaec6ff187bd19",
       "grants": [
         [
           0,
@@ -1493,7 +1493,7 @@
       "id": "C3225",
       "name": "binding-may-not-be-read-twice",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{clear(x);clear(x);},Empty=>{}};}",
-      "source_sha256": "46909666fb8eeb5998081501701c216908b420a621779510d611df563a968285",
+      "source_sha256": "eee382aaf8e64d8641a4cce59faa1b926e18036e0e2abfadd5b5f5ad777f62b1",
       "grants": [
         [
           0,
@@ -1525,7 +1525,7 @@
       "id": "C3226",
       "name": "loop-must-replenish-moved-input",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let v=V{tag:1,payload:U{ticket:issue()}};while b{match v{Ticket(x)=>{clear(x);},Empty=>{}};}}fn main(){}",
-      "source_sha256": "5afa953d702bd880ee3dd4648000af412d7f5801fea96fbda36980d6c8612594",
+      "source_sha256": "24358210aac0a0245f017a2f806a7570928c960735031f6d222053238db76730",
       "grants": [
         [
           0,
@@ -1557,7 +1557,7 @@
       "id": "C3227",
       "name": "unused-extern-still-needs-explicit-grant",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()}};match v{Empty=>{},Ticket(x)=>{clear(x);}};}",
-      "source_sha256": "65372b4716e451734eb3b2c4ef5ac09c18f5670fc12676f269ea7325cae80a86",
+      "source_sha256": "a9203584c55fa01628b974380e52b0a63e244682b3c5994b52a657a67013dae2",
       "grants": [
         [
           0,
@@ -1585,7 +1585,7 @@
       "id": "C3228",
       "name": "host-grant-operation-is-not-inferred-from-name",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:0,payload:U{empty:()}};match v{Empty=>{},Ticket(x)=>{clear(x);}};}",
-      "source_sha256": "65372b4716e451734eb3b2c4ef5ac09c18f5670fc12676f269ea7325cae80a86",
+      "source_sha256": "a9203584c55fa01628b974380e52b0a63e244682b3c5994b52a657a67013dae2",
       "grants": [
         [
           0,
@@ -1617,7 +1617,7 @@
       "id": "C3229",
       "name": "outer-ticket-one-normal-arm-leaves-obligation",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let t=issue();let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);clear(t);},Empty=>{}};}fn main(){}",
-      "source_sha256": "e5c6d048cde6ef0e959f493f701f440799197da9d4ecb69d7595ecbc1db4597e",
+      "source_sha256": "b20ff8e9089c5098a98367539c6981e191a9aa7e0463d32848d21c87c862da42",
       "grants": [
         [
           0,
@@ -1649,7 +1649,7 @@
       "id": "C3230",
       "name": "outer-ticket-both-normal-arms-consume",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let t=issue();let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);clear(t);},Empty=>{clear(t);}};}fn main(){}",
-      "source_sha256": "7937cd92d5a64b1d13ff5ba07fe283df8bce6ae5ec8c89f0c3f35e430af34f66",
+      "source_sha256": "ac69a691d271f78f174b3812e8a2c15a99c6a7a772f78c646a70139b210cb12f",
       "grants": [
         [
           0,
@@ -1717,7 +1717,7 @@
       "id": "C3231",
       "name": "outer-ticket-read-after-partial-consumption",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let t=issue();let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);clear(t);},Empty=>{}};clear(t);}fn main(){}",
-      "source_sha256": "1648da82cb84e6b28600488929c4a55d4bbdc9ff6b0fe4f50b0d303caf906eb4",
+      "source_sha256": "18c5905c7198ae776454a815b128342f02039591a1450d91b8707d537696812f",
       "grants": [
         [
           0,
@@ -1749,7 +1749,7 @@
       "id": "C3232",
       "name": "outer-ticket-return-leaves-obligation",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let t=issue();let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);return;},Empty=>{clear(t);}};}fn main(){}",
-      "source_sha256": "efb3ae595aa34e56426e861d1b3d1228868c8d209f1b844be36fa18ed0ab6dec",
+      "source_sha256": "bc662a3a8b6951f1f8c6e7c44de72e10db48235568d3f8ebc609094868e9ee16",
       "grants": [
         [
           0,
@@ -1781,7 +1781,7 @@
       "id": "C3233",
       "name": "outer-ticket-return-after-consumption",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let t=issue();let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);clear(t);return;},Empty=>{clear(t);}};}fn main(){}",
-      "source_sha256": "962af7218c97a5d9f9143dcf2ad4f38f30bb329ef50b88dd0bcb2ac6f3f7ef71",
+      "source_sha256": "b4b5546f2535f1f7fb9a7f5c06879539cc0f5da2180c495d7a72636b08732cec",
       "grants": [
         [
           0,

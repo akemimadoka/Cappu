@@ -6,6 +6,7 @@ negatives are untouched. Old two-statement forms such as `match x {} -1;`
 stay two statements because the `;` goes right after the match's `}`.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -272,6 +273,10 @@ def migrate_json(cappu, write, report_path):
             log = []
             rest = shift({k: v for k, v in case.items() if k != 'source'}, ends, log, [])
             rest['source'] = insert(case['source'], ends)
+            # A frozen digest of the old source follows the rewritten source.
+            if rest.get('source_sha256') == hashlib.sha256(case['source'].encode()).hexdigest():
+                rest['source_sha256'] = hashlib.sha256(rest['source'].encode()).hexdigest()
+                log.append(dict(path='source_sha256', old=case['source_sha256'], new=rest['source_sha256']))
             cases[index] = {k: rest[k] for k in case}
             insertions.append(dict(file=name, case=cid, ends=ends, shifted=log)); changed = True
         if changed and write:
