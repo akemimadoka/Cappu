@@ -37,6 +37,21 @@ class MatchBoundaryTests(unittest.TestCase):
         self.assertEqual(actual['data']['arms'],[[13,2,0,True]])
         self.assertEqual(len(logs),3)
 
+    def test_dictionary_shift_leaves_packed_rows_to_schema(self):
+        # The audit shifts named position keys first and packed columns by
+        # schema second; the first pass must not touch bare list integers.
+        from tools.migrate_match_semicolons import shift
+        old='a'*20
+        e={'error':{'at':15,'code':3},'data':{'matches':[[10,11,999,2,3]],'arms':[[12,2,0,True]],
+           'payloads':[],'reads':[],'locals':[],'projections':[]}}
+        logs=[]
+        first=shift(copy.deepcopy(e),[10],logs,[])
+        self.assertEqual(first['error'],{'at':16,'code':3})
+        self.assertEqual(first['data'],e['data'])
+        actual=shift_packed('named-match-types',first,[10],old,old[:10]+';'+old[10:],[],'sample','sample.json')
+        self.assertEqual(actual['data']['matches'],[[11,12,999,2,3]])
+        self.assertEqual(actual['data']['arms'],[[13,2,0,True]])
+
     def test_same_spelling_at_another_occurrence_is_rejected(self):
         expected=[[9,1,10,15],[9,1,30,35],[3,3,45,46]]
         expressions=[[i,k,0,[t,a,b],0,0,[0,0]] for i,(k,t,a,b) in enumerate(expected)]
