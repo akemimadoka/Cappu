@@ -15,7 +15,7 @@ import os
 import re
 import shutil
 
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, fixtures
+from compiler.verify_lexer import COMPILER_MANIFEST, QUERY_BUILD, LexerFailure, digest, fixtures
 from compiler import verify_protocol as protocol
 
 TOKEN='lex::Token{kind:0,start:0,end:0}'
@@ -185,7 +185,7 @@ def accept_queries(recorder,binary,cc,component,check):
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8',newline='\n')
     recorder.run([binary,'check',COMPILER_MANIFEST],kind='decision_mismatch')
     artifact=root/(component+'-query'+('.exe' if os.name=='nt' else ''))
-    recorder.run([binary,'build',manifest,'-o',artifact,'--cc',cc],kind='native_build_failure')
+    recorder.run([binary,'build',manifest,'-o',artifact,'--cc',cc,*QUERY_BUILD],kind='native_build_failure')
     require(artifact.is_file() and artifact.with_suffix('.c').is_file(),'missing query build artifacts')
     isolated=root/'standalone';isolated.mkdir();copied=isolated/artifact.name;shutil.copy2(artifact,copied)
     binary_sha=digest(copied);c_sha=digest(artifact.with_suffix('.c'))
