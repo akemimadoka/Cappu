@@ -64,9 +64,9 @@ def sizes(expected):
     return counts
 
 
-def driver(case, source):
+def driver(case, source, *, observation_sizes=None):
     fields, values, checks = [], [], []
-    for arena, size in sizes(case["expected"]).items():
+    for arena, size in (observation_sizes or sizes(case["expected"])).items():
         prefix, ty, accessor = ARENAS[arena]
         fields.append(f"{arena}:usize")
         values.append(f"{arena}:parser::{arena[:-1]}_count(&ast)")
@@ -231,4 +231,5 @@ def check_output(case, source, output):
 
 
 def accept(recorder, binary, cc):
-    return accept_component(recorder, binary, cc, "parser", driver, check_output)
+    from compiler.verify_shared_queries import accept_queries
+    return accept_queries(recorder, binary, cc, "parser", check_output)
