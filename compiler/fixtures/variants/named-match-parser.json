@@ -6,8 +6,8 @@
     {
       "id": "C2800",
       "name": "named-payload-and-void-arm",
-      "source": "fn f(v:Choice){match v{Ok(x)=>{return x;},None=>{return;},}}",
-      "source_sha256": "9496dd86c068d2b6e9ec9b80f75e6dac4128765d076eaf14e3c806aeaa33baca",
+      "source": "fn f(v:Choice){match v{Ok(x)=>{return x;},None=>{return;},};}",
+      "source_sha256": "127ae0d500480b127dbfa6c635d12e431a1bea96eae1537596fa7dd04373ac37",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -78,8 +78,8 @@
     {
       "id": "C2801",
       "name": "discard-payload-and-wildcard",
-      "source": "fn f(v:Choice){match v{Ok(_)=>{},_=>{},}}",
-      "source_sha256": "a6da965f041828641d037152bf3e67d409114face92f36a335cdacc3ca2ca0cb",
+      "source": "fn f(v:Choice){match v{Ok(_)=>{},_=>{},};}",
+      "source_sha256": "371b16c559cbf33a0d280428e0fa5312d16223c85fef3b5c6f3f269848c56d95",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -140,8 +140,8 @@
     {
       "id": "C2802",
       "name": "shared-borrow-mode",
-      "source": "fn f(v:Choice){match &v{Ok(x)=>{let z=x;},None=>{}}}",
-      "source_sha256": "b6419b78f0653a50abecd6904ba1cccf596749897360baf07e6a522c83e02ff2",
+      "source": "fn f(v:Choice){match &v{Ok(x)=>{let z=x;},None=>{}};}",
+      "source_sha256": "4f54aa01d3946c7637ba10d88e94034121d14bcc8508f7244dbdbaf60fc398af",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -206,8 +206,8 @@
     {
       "id": "C2803",
       "name": "mutable-borrow-and-place-assignment",
-      "source": "fn f(v:Choice){match &mut v{Ok(x)=>{x.n=7;},None=>{},}}",
-      "source_sha256": "1ad3aca7113a133ebea8d287ce8a2f8e424f45621996c7f9cd241dede34c8646",
+      "source": "fn f(v:Choice){match &mut v{Ok(x)=>{x.n=7;},None=>{},};}",
+      "source_sha256": "94e24152e84c21f830a7d48f99810060de0532aafab80d9c99ec8f45bc6e198f",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -275,8 +275,8 @@
     {
       "id": "C2804",
       "name": "qualified-logical-option-names",
-      "source": "fn f(v:Choice){match v{Option.Some(x)=>{return x;},Option.None=>{return;}}}",
-      "source_sha256": "fc6048b5fdaa8082fd52056f7488a199bad087fb82cdbb0dac1369b9d49e9f7f",
+      "source": "fn f(v:Choice){match v{Option.Some(x)=>{return x;},Option.None=>{return;}};}",
+      "source_sha256": "e8a9407107b0a38298863d81933116f3e1b5f3699648c8604232b9765f5606cc",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -347,8 +347,8 @@
     {
       "id": "C2805",
       "name": "one-call-scrutinee",
-      "source": "fn f(v:Choice){match choose(v){Ok(x)=>{let z=x;},None=>{},}}",
-      "source_sha256": "a1609d77fd5b291a92ed146900051df0c1a0ec3b8e8257bffbf4683eb098b788",
+      "source": "fn f(v:Choice){match choose(v){Ok(x)=>{let z=x;},None=>{},};}",
+      "source_sha256": "6996f723ce5069e8da84e28f69525488af35915751d2e8a05fdf6d4e781c8dcc",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -423,8 +423,8 @@
     {
       "id": "C2806",
       "name": "nested-matches-retain-arm-ownership",
-      "source": "fn f(v:Choice){match v{Ok(x)=>{match x{Left(y)=>{return y;},Right(_)=>{},}},None=>{},}}",
-      "source_sha256": "af79b931a0c3dec02a8e05190a46ff643c33c875a36c00e9868c22f400b56d99",
+      "source": "fn f(v:Choice){match v{Ok(x)=>{match x{Left(y)=>{return y;},Right(_)=>{},}},None=>{},};}",
+      "source_sha256": "9f0e8d72ee34b128d80c6557439d884f3583aea2d3bd5b626ebc7be34572756e",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -521,8 +521,8 @@
     {
       "id": "C2807",
       "name": "match-in-else-if-and-loop",
-      "source": "fn f(v:Choice){if true{}else if false{while true{match v{_=>{return;}}}}}",
-      "source_sha256": "5463149ccb9dbb8aa1cf5256b0ac9d17e20e3210be9841250905982c75782d0a",
+      "source": "fn f(v:Choice){if true{}else if false{while true{match v{_=>{return;}};}}}",
+      "source_sha256": "8e7d0ab66729c54c33f45b3caae96c63964713451374e64c6d83f45b9b1ac159",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -599,8 +599,8 @@
     {
       "id": "C2808",
       "name": "arm-local-shadowing-keeps-distinct-blocks",
-      "source": "fn f(v:Choice){let x=1;match v{Ok(x)=>{let y=x;},Err(x)=>{let y=x;},}return x;}",
-      "source_sha256": "e4de0e3b985e5c039f19a3603bc66cd5117124a3c83ffbb0f4381dcfcffad760",
+      "source": "fn f(v:Choice){let x=1;match v{Ok(x)=>{let y=x;},Err(x)=>{let y=x;},};return x;}",
+      "source_sha256": "bdbeb66f7e8704426571777b15b73101b235f898357b0ed320a37de366993375",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -692,8 +692,8 @@
     {
       "id": "C2809",
       "name": "parenthesized-constructor-scrutinee",
-      "source": "fn f(v:Choice){match (Choice{tag:0}){_=>{},}}",
-      "source_sha256": "d0b5194ad8ed665da16660501aa13f861e1a6a112bc64c9a03ca36466a3e74ff",
+      "source": "fn f(v:Choice){match (Choice{tag:0}){_=>{},};}",
+      "source_sha256": "34c2179398d8d0b8e7167a7ee4262c181ea85acae0a9c86e273dfb8e0e147bbb",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -751,8 +751,8 @@
     {
       "id": "C2810",
       "name": "empty-match-is-syntax-without-exhaustiveness",
-      "source": "fn f(v:Choice){match v{}}",
-      "source_sha256": "3b42980297877ad94091daa3a3e2155653f66c22c94ced80e94e9010763795d2",
+      "source": "fn f(v:Choice){match v{};}",
+      "source_sha256": "4d6d40736ea4a520da18567d92afec4cf2925eec8d1a0fda5f9051d8e67a0337",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -790,8 +790,8 @@
     {
       "id": "C2811",
       "name": "duplicate-arm-names-are-semantic-input",
-      "source": "fn f(v:Choice){match v{Ok(x)=>{},Ok(y)=>{},}}",
-      "source_sha256": "c22fe549fc019517c5a318e2c954a762b055045216788603df77a80c85e562ad",
+      "source": "fn f(v:Choice){match v{Ok(x)=>{},Ok(y)=>{},};}",
+      "source_sha256": "e025d59aa25b550aa025550fc26263456613459420aaa4ef85e3c01d48cc13b5",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -852,8 +852,8 @@
     {
       "id": "C2812",
       "name": "utf8-crlf-and-arm-comments",
-      "source": "// 雪😀\r\nfn f(v:Choice){match /*a*/ & /*b*/ v {Ok(x) /*c*/ => {return x;},_=>{},}}",
-      "source_sha256": "4ea5f9c3d062973a7c4aca6af03bdd5322e136bd2a8b20579171a54127a9ce02",
+      "source": "// 雪😀\r\nfn f(v:Choice){match /*a*/ & /*b*/ v {Ok(x) /*c*/ => {return x;},_=>{},};}",
+      "source_sha256": "76907f0c51d475dfcf43472ad46cbcad2ac50f6d370554dcadfd477cf13dc45b",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -915,8 +915,8 @@
     {
       "id": "C2813",
       "name": "matches-in-multiple-functions",
-      "source": "fn a(v:Choice){match v{_=>{}}}fn f(v:Choice){match v{None=>{}}}",
-      "source_sha256": "f4f4be5aae82866b306c0c79baa059496e3871f795739995cc16493c8cc10875",
+      "source": "fn a(v:Choice){match v{_=>{}};}fn f(v:Choice){match v{None=>{}};}",
+      "source_sha256": "982ea0bab51d3e27878420d595b72c5274aa6c0c95e677f54463612f2b29b2bc",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -976,14 +976,14 @@
                       "case": "None",
                       "qualifier": null,
                       "binding": null,
-                      "pattern_byte_offset": 53,
+                      "pattern_byte_offset": 54,
                       "qualifier_byte_offset": null,
                       "binding_byte_offset": null,
-                      "arrow_byte_offset": 57,
+                      "arrow_byte_offset": 58,
                       "result": null
                     }
                   ],
-                  "keyword_byte_offset": 45
+                  "keyword_byte_offset": 46
                 }
               }
             ]
@@ -5154,6 +5154,1724 @@
       },
       "guard_at": 22,
       "fuel": 100000000
+    },
+    {
+      "id": "C2840",
+      "name": "match-followed-by-subtraction",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}-1;}",
+      "source_sha256": "3533e7c4f90884c8ca2d0dc9708bedeb4d5d88084a0f8013ee6db1fe6780cb97",
+      "me": "ME30",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "binary": "-",
+                  "left": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 27,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 35,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 39
+                      }
+                    ]
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          3,
+          3,
+          43,
+          44
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ],
+      "root_syntax": {
+        "statement": 2,
+        "kind": 3,
+        "token": [
+          43,
+          44
+        ],
+        "origin": [
+          27,
+          32
+        ]
+      }
+    },
+    {
+      "id": "C2841",
+      "name": "match-followed-by-call",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}(y);}",
+      "source_sha256": "c8f4560e8bbeefd821b3c7fbe9e070c48a2b4dac8cbdfa6e05cb94e35f185763",
+      "me": "ME31",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "call": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 27,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 35,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 39
+                      }
+                    ]
+                  },
+                  "args": [
+                    {
+                      "name": "y"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          4,
+          3,
+          43,
+          44
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ],
+      "root_syntax": {
+        "statement": 2,
+        "kind": 4,
+        "token": [
+          43,
+          44
+        ],
+        "origin": [
+          27,
+          32
+        ]
+      }
+    },
+    {
+      "id": "C2842",
+      "name": "match-followed-by-projection",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}.field;}",
+      "source_sha256": "3727efbc21cbf0a121fe3b6fcbfaf80db335ccfbd87bac7c1850328f9e95e411",
+      "me": "ME32",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "field": "field",
+                  "base": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 27,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 35,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 39
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          6,
+          1,
+          44,
+          49
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ],
+      "root_syntax": {
+        "statement": 2,
+        "kind": 6,
+        "token": [
+          44,
+          49
+        ],
+        "origin": [
+          27,
+          32
+        ]
+      }
+    },
+    {
+      "id": "C2843",
+      "name": "grouped-match-3",
+      "source": "fn f(v:Choice,y:i32,p:i32){(match v{None=>0})-1;}",
+      "source_sha256": "0abfa3424f2dd04d59868074955c34b5c2c65fa09391e4ea053c20513495fccd",
+      "me": "ME33",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "binary": "-",
+                  "left": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 28,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 36,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 40
+                      }
+                    ]
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          3,
+          3,
+          45,
+          46
+        ],
+        [
+          9,
+          1,
+          28,
+          33
+        ]
+      ],
+      "root_syntax": {
+        "statement": 2,
+        "kind": 3,
+        "token": [
+          45,
+          46
+        ],
+        "origin": [
+          27,
+          28
+        ]
+      }
+    },
+    {
+      "id": "C2844",
+      "name": "grouped-match-4",
+      "source": "fn f(v:Choice,y:i32,p:i32){(match v{None=>0})(y);}",
+      "source_sha256": "94c5f94148cd69e5c10656b46de60d5176b1a68d4abd078568272b3b8b93b8ae",
+      "me": "ME33",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "call": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 28,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 36,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 40
+                      }
+                    ]
+                  },
+                  "args": [
+                    {
+                      "name": "y"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          4,
+          3,
+          45,
+          46
+        ],
+        [
+          9,
+          1,
+          28,
+          33
+        ]
+      ],
+      "root_syntax": {
+        "statement": 2,
+        "kind": 4,
+        "token": [
+          45,
+          46
+        ],
+        "origin": [
+          27,
+          28
+        ]
+      }
+    },
+    {
+      "id": "C2845",
+      "name": "grouped-match-6",
+      "source": "fn f(v:Choice,y:i32,p:i32){(match v{None=>0}).field;}",
+      "source_sha256": "266987c3b51fce2d00ca182a2d89f1f8039b7bd573d16a9b2ee6cc44e4da6e45",
+      "me": "ME33",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "field": "field",
+                  "base": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 28,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 36,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 40
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          6,
+          1,
+          46,
+          51
+        ],
+        [
+          9,
+          1,
+          28,
+          33
+        ]
+      ],
+      "root_syntax": {
+        "statement": 2,
+        "kind": 6,
+        "token": [
+          46,
+          51
+        ],
+        "origin": [
+          27,
+          28
+        ]
+      }
+    },
+    {
+      "id": "C2846",
+      "name": "unparenthesized-match-in-let",
+      "source": "fn f(v:Choice,y:i32,p:i32){let x=match v{None=>0}-1;}",
+      "source_sha256": "f777d12fcfe6179037b4f4643e169cd8627badf4af8da61ff9be48c0ca0fe5b4",
+      "me": "ME33",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "let": "x",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "binary": "-",
+                  "left": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 33,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 41,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 45
+                      }
+                    ]
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          3,
+          3,
+          49,
+          50
+        ],
+        [
+          9,
+          1,
+          33,
+          38
+        ]
+      ]
+    },
+    {
+      "id": "C2847",
+      "name": "unparenthesized-match-in-argument",
+      "source": "fn f(v:Choice,y:i32,p:i32){sink(match v{None=>0},y);}",
+      "source_sha256": "e769d7e5434a4028e8f2a39a484c61017249e99c603eff4778c75921f1f0f0a7",
+      "me": "ME33",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "call": "sink",
+                  "args": [
+                    {
+                      "match": {
+                        "name": "v"
+                      },
+                      "mode": "value",
+                      "keyword_byte_offset": 32,
+                      "arms": [
+                        {
+                          "body": [],
+                          "result": {
+                            "integer": 0
+                          },
+                          "case": "None",
+                          "qualifier": null,
+                          "binding": null,
+                          "pattern_byte_offset": 40,
+                          "qualifier_byte_offset": null,
+                          "binding_byte_offset": null,
+                          "arrow_byte_offset": 44
+                        }
+                      ]
+                    },
+                    {
+                      "name": "y"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          4,
+          3,
+          31,
+          32
+        ],
+        [
+          9,
+          1,
+          32,
+          37
+        ]
+      ]
+    },
+    {
+      "id": "C2848",
+      "name": "no-function-tail",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}}",
+      "source_sha256": "3bd2a18f4ff3232d7fd29692cedef59604b76fd80a324da6e85de0d2dca5dcd2",
+      "me": "ME35",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 43
+        }
+      }
+    },
+    {
+      "id": "C2849",
+      "name": "no-if-tail",
+      "source": "fn f(v:Choice,y:i32,p:i32){if true{match v{None=>0}}}",
+      "source_sha256": "d502e7ff4bc98af04deac816d745b826310dc9ccae25c062f38e6803814a7e8b",
+      "me": "ME35",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 51
+        }
+      }
+    },
+    {
+      "id": "C2850",
+      "name": "no-while-tail",
+      "source": "fn f(v:Choice,y:i32,p:i32){while true{match v{None=>0}}}",
+      "source_sha256": "028d7d38ab65755c41ee448b1430aaa63f068d48a8d5b4e6bcb39686f74dbe86",
+      "me": "ME35",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 54
+        }
+      }
+    },
+    {
+      "id": "C2851",
+      "name": "no-ordinary-block-tail",
+      "source": "fn f(v:Choice,y:i32,p:i32){{match v{None=>0}}}",
+      "source_sha256": "aecf04bcf32522b01672ae7dc6b58dec5bf2e1a07492562175b2c1a551ae7903",
+      "me": "ME35",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C2852",
+      "name": "nested-match-is-arm-tail",
+      "source": "fn f(v:Choice,y:i32,p:i32){let z=match v{None=>{match v{None=>0}}};}",
+      "source_sha256": "a149aee717ce29c2c036fda5a90d345cb469d51ee193c12e798aa299e0cd6a63",
+      "me": "ME35",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "let": "z",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 33,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "match": {
+                          "name": "v"
+                        },
+                        "mode": "value",
+                        "keyword_byte_offset": 48,
+                        "arms": [
+                          {
+                            "body": [],
+                            "result": {
+                              "integer": 0
+                            },
+                            "case": "None",
+                            "qualifier": null,
+                            "binding": null,
+                            "pattern_byte_offset": 56,
+                            "qualifier_byte_offset": null,
+                            "binding_byte_offset": null,
+                            "arrow_byte_offset": 60
+                          }
+                        ]
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 41,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 45
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          9,
+          1,
+          33,
+          38
+        ],
+        [
+          9,
+          1,
+          48,
+          53
+        ]
+      ]
+    },
+    {
+      "id": "C2853",
+      "name": "missing-separator-before-let-2853",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}let x=1;}",
+      "source_sha256": "207c43f5a21c0b37454524be2f33e45f8a015f274ef31f1e81fb333982fe73a6",
+      "me": "ME36",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 43
+        }
+      }
+    },
+    {
+      "id": "C2854",
+      "name": "missing-separator-before-let-2854",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}\nlet x=1;}",
+      "source_sha256": "c9a24dd762287304fd95238c516a36c43cc36fa16fc87b1c66da88f3a8212df2",
+      "me": "ME36",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 44
+        }
+      }
+    },
+    {
+      "id": "C2855",
+      "name": "explicit-separator-before-let-2855",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0};let x=1;}",
+      "source_sha256": "7abed579085870d4cbcfa419868e27646a6697a5761f4276248fe056df2dc5c8",
+      "me": "ME36",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 27,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "integer": 0
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 35,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 39
+                    }
+                  ]
+                }
+              },
+              {
+                "let": "x",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "integer": 1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2856",
+      "name": "explicit-separator-before-let-2856",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0};\nlet x=1;}",
+      "source_sha256": "f4d76dedc43950c52ed9a4f7fe1c0c73ab150fe63c936c8ad57cc632f602cc5b",
+      "me": "ME36",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 27,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "integer": 0
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 35,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 39
+                    }
+                  ]
+                }
+              },
+              {
+                "let": "x",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "integer": 1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2857",
+      "name": "separated-post-match-2857",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0};-1;}",
+      "source_sha256": "f4b251e22e0492bee7b8f553496b28097dbadac427f80dab15e92db705007595",
+      "me": "ME37",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 27,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "integer": 0
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 35,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 39
+                    }
+                  ]
+                }
+              },
+              {
+                "expression": {
+                  "unary": "-",
+                  "value": {
+                    "integer": 1
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          7,
+          3,
+          44,
+          45
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2858",
+      "name": "separated-post-match-2858",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0};(y);}",
+      "source_sha256": "497a7d090e0fc5f9caa9b795b97ddf3c3cc466c5455ca29de1fc23a77b595121",
+      "me": "ME37",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 27,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "integer": 0
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 35,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 39
+                    }
+                  ]
+                }
+              },
+              {
+                "expression": {
+                  "name": "y"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2859",
+      "name": "separated-post-match-2859",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0};*p;}",
+      "source_sha256": "a738b91269729d5b107bd3e4348ce66b10649766279833ba4f352b558af3a062",
+      "me": "ME37",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 27,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "integer": 0
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 35,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 39
+                    }
+                  ]
+                }
+              },
+              {
+                "expression": {
+                  "unary": "*",
+                  "value": {
+                    "name": "p"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          7,
+          3,
+          44,
+          45
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2860",
+      "name": "separated-post-match-2860",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0};&p;}",
+      "source_sha256": "04fe927fc531bba04f8025c1e973a9dd36e39077273318512f34dca4a71de228",
+      "me": "ME37",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 27,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "integer": 0
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 35,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 39
+                    }
+                  ]
+                }
+              },
+              {
+                "expression": {
+                  "unary": "&",
+                  "value": {
+                    "name": "p"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          7,
+          3,
+          44,
+          45
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2861",
+      "name": "unseparated-multiplication",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}*p;}",
+      "source_sha256": "65d341a90c3d78ad3304b2b24a2108d41b1458c5d42e423981a5728c7f2a07fc",
+      "me": "ME37",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "binary": "*",
+                  "left": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 27,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 35,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 39
+                      }
+                    ]
+                  },
+                  "right": {
+                    "name": "p"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          3,
+          3,
+          43,
+          44
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ],
+      "root_syntax": {
+        "statement": 2,
+        "kind": 3,
+        "token": [
+          43,
+          44
+        ],
+        "origin": [
+          27,
+          32
+        ]
+      }
+    },
+    {
+      "id": "C2862",
+      "name": "newline-does-not-separate-subtraction",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0}\n-1;}",
+      "source_sha256": "0a92dced7f23d176c90288b8c8c45ddd460247813f539e1cad1e13241310e096",
+      "me": "ME30",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "binary": "-",
+                  "left": {
+                    "match": {
+                      "name": "v"
+                    },
+                    "mode": "value",
+                    "keyword_byte_offset": 27,
+                    "arms": [
+                      {
+                        "body": [],
+                        "result": {
+                          "integer": 0
+                        },
+                        "case": "None",
+                        "qualifier": null,
+                        "binding": null,
+                        "pattern_byte_offset": 35,
+                        "qualifier_byte_offset": null,
+                        "binding_byte_offset": null,
+                        "arrow_byte_offset": 39
+                      }
+                    ]
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          3,
+          3,
+          44,
+          45
+        ],
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2863",
+      "name": "return-match-still-needs-semicolon",
+      "source": "fn f(v:Choice,y:i32,p:i32){return match v{None=>0}}",
+      "source_sha256": "96931b74155eb387c8c6d513ed1a08a2c2ced86bdd9f0e10aa7c110aab5b96b5",
+      "me": "ME35",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 50
+        }
+      }
+    },
+    {
+      "id": "C2864",
+      "name": "terminated-nonvalue-block-2864",
+      "source": "fn f(v:Choice,y:i32,p:i32){match v{None=>0};}",
+      "source_sha256": "128a0eee222831a311b645317585f9556f8a94fdea00d682e59d1099a3bc36a9",
+      "me": "ME35",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "expression": {
+                  "match": {
+                    "name": "v"
+                  },
+                  "mode": "value",
+                  "keyword_byte_offset": 27,
+                  "arms": [
+                    {
+                      "body": [],
+                      "result": {
+                        "integer": 0
+                      },
+                      "case": "None",
+                      "qualifier": null,
+                      "binding": null,
+                      "pattern_byte_offset": 35,
+                      "qualifier_byte_offset": null,
+                      "binding_byte_offset": null,
+                      "arrow_byte_offset": 39
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          9,
+          1,
+          27,
+          32
+        ]
+      ]
+    },
+    {
+      "id": "C2865",
+      "name": "terminated-nonvalue-block-2865",
+      "source": "fn f(v:Choice,y:i32,p:i32){if true{match v{None=>0};}}",
+      "source_sha256": "08c000c6ee255dbe96afd65d7bd8b9760c517b4b1cf587122b2257154ac30bbb",
+      "me": "ME35",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "if": {
+                  "name": "true"
+                },
+                "then": [
+                  {
+                    "expression": {
+                      "match": {
+                        "name": "v"
+                      },
+                      "mode": "value",
+                      "keyword_byte_offset": 35,
+                      "arms": [
+                        {
+                          "body": [],
+                          "result": {
+                            "integer": 0
+                          },
+                          "case": "None",
+                          "qualifier": null,
+                          "binding": null,
+                          "pattern_byte_offset": 43,
+                          "qualifier_byte_offset": null,
+                          "binding_byte_offset": null,
+                          "arrow_byte_offset": 47
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "else": null
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          9,
+          1,
+          35,
+          40
+        ]
+      ]
+    },
+    {
+      "id": "C2866",
+      "name": "terminated-nonvalue-block-2866",
+      "source": "fn f(v:Choice,y:i32,p:i32){while true{match v{None=>0};}}",
+      "source_sha256": "f9c659dfb622c4244680d762ceac3d6215bbe04eff46c63af07849a3e9c6c2f3",
+      "me": "ME35",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "v",
+                "type": "Choice"
+              },
+              {
+                "name": "y",
+                "type": "i32"
+              },
+              {
+                "name": "p",
+                "type": "i32"
+              }
+            ],
+            "result": null,
+            "body": [
+              {
+                "while": {
+                  "name": "true"
+                },
+                "body": [
+                  {
+                    "expression": {
+                      "match": {
+                        "name": "v"
+                      },
+                      "mode": "value",
+                      "keyword_byte_offset": 38,
+                      "arms": [
+                        {
+                          "body": [],
+                          "result": {
+                            "integer": 0
+                          },
+                          "case": "None",
+                          "qualifier": null,
+                          "binding": null,
+                          "pattern_byte_offset": 46,
+                          "qualifier_byte_offset": null,
+                          "binding_byte_offset": null,
+                          "arrow_byte_offset": 50
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "syntax_tokens": [
+        [
+          9,
+          1,
+          38,
+          43
+        ]
+      ]
+    }
+  ],
+  "prefix_guards": [
+    {
+      "id": "C2870",
+      "source": "fn f(p:i32){*p;}",
+      "source_sha256": "2cc61d66da01039a6ff1471e3ec938c9a0f0fc4a0c19c730ab52ec5698fe6e3f",
+      "expected": {
+        "ordinary": {
+          "phase": 2,
+          "code": 10,
+          "at": 12
+        },
+        "resource": {
+          "phase": 5,
+          "code": 10,
+          "at": 12
+        }
+      }
+    },
+    {
+      "id": "C2871",
+      "source": "fn f(p:i32){&p;}",
+      "source_sha256": "8ba223f7db770eaa0a46d1d27992f832b0873df41a8fb10abc13dcd1a67f49c2",
+      "expected": {
+        "ordinary": {
+          "phase": 2,
+          "code": 10,
+          "at": 12
+        },
+        "resource": {
+          "phase": 5,
+          "code": 10,
+          "at": 12
+        }
+      }
     }
   ]
 }

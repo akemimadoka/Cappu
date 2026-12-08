@@ -11,7 +11,7 @@ fn main() -> u32 {
                 return 100 + original + (vec_len(&values) as u32);
             },
             None => {},
-        }
+        };
         next = next + 1;
     }
     let mut index = 0usize;
@@ -24,5 +24,5 @@ fn main() -> u32 {
     match vec_pop(&mut values) {
         Some(popped) => { return last + popped + (length as u32) + 17; },
         None => { return 0; },
-    }
+    };
 }

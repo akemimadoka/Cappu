@@ -3,4 +3,4 @@ class Ticket {}
 extern fn release(t: Ticket ~Live);
 fn bad(p:Option<Ticket +Live>)->Ticket +Live
  ensures ownership { return <- p.Some; }
-{ match p { Some(t)=>{return t;}, } }
+{ match p { Some(t)=>{return t;}, }; }

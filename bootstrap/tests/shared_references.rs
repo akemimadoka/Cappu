@@ -108,7 +108,7 @@ fn borrowed_reads_of_copy_structures_and_options_preserve_values() {
     let result = parity(
         "struct Pair { a: i32, b: i32 }
 fn copy(p: &Pair) -> Pair { return *p; }
-fn maybe(p: &Option<i32>) -> i32 { match *p { Some(x) => { return x; }, None => { return 0; }, } }
+fn maybe(p: &Option<i32>) -> i32 { match *p { Some(x) => { return x; }, None => { return 0; }, }; }
 fn main() -> i32 {
     let pair = Pair { a: 2, b: 3 };
     let copied = copy(&pair);

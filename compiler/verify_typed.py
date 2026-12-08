@@ -39,7 +39,7 @@ fn failed(phase:u8,code:u8,position:text::Position)->Output{{
  return Output{{data:None,error:Some(typed::Diagnostic{{phase:phase,code:code,position:position}})}};
 }}
 fn append(bytes:&mut Vec<u8>,byte:u8)->bool{{
- match vec_try_push(bytes,byte){{None=>{{return true;}},Some(_)=>{{return false;}},}}
+ match vec_try_push(bytes,byte){{None=>{{return true;}},Some(_)=>{{return false;}},}};
 }}
 fn main()->Output{{
  let zero=text::Position{{byte_offset:0,line:1,column:1}};
@@ -51,8 +51,8 @@ fn main()->Output{{
    Ok(p)=>{{if {' || '.join(checks)}{{return failed(3,253,zero);}}
     return Output{{data:Some(Data{{{','.join(values)}}}),error:None}};
    }},
-  }}}},
- }}
+  }};}},
+ }};
 }}"""
 
 

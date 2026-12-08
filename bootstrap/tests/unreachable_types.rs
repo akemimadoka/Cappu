@@ -95,7 +95,7 @@ fn shared_noncopy_reads_are_static_errors_even_on_unreachable_paths() {
         "while false { release(*p); }",
         "return; release(*p);",
         "false && consume(*p);",
-        "let absent: Option<bool> = None; match absent { Some(flag) => { release(*p); }, None => {}, }",
+        "let absent: Option<bool> = None; match absent { Some(flag) => { release(*p); }, None => {}, };",
     ] {
         rejects(&format!("{PRELUDE} fn take(p: &Ticket +Live) {{ {body} }}"), "E3005");
     }
@@ -120,9 +120,9 @@ fn take(p:&Holder) {{if false {{release({value});}}}}"
 #[test]
 fn impossible_and_shadowed_match_arms_validate_payload_and_return_types() {
     for source in [
-        "fn main() -> i32 { let none: Option<i32> = None; match none { Some(value) => { let bad: bool = value; }, None => {}, } return 0; }",
-        "fn main() -> i32 { match Some(()) { Some(u) => {}, None => { return true; }, } return 0; }",
-        "fn main() -> i32 { match Some(()) { _ => {}, Some(u) => { return true; }, } return 0; }",
+        "fn main() -> i32 { let none: Option<i32> = None; match none { Some(value) => { let bad: bool = value; }, None => {}, }; return 0; }",
+        "fn main() -> i32 { match Some(()) { Some(u) => {}, None => { return true; }, }; return 0; }",
+        "fn main() -> i32 { match Some(()) { _ => {}, Some(u) => { return true; }, }; return 0; }",
     ] { rejects(source, "E2001"); }
     rejects(
         "struct Point { x: i32 } fn main() { if false { let p = Point { x: 1 }; p.missing; } }",

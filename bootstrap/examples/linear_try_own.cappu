@@ -29,7 +29,7 @@ fn try_own<T>(value: T) -> Allocation<T>
         None => {
             return Allocation::<T> {tag: 1, payload: OwnedOutcome::<T> {err: value}};
         },
-    }
+    };
 }
 
 fn into_inner<T>(result: Allocation<T>) -> T
@@ -41,7 +41,7 @@ fn into_inner<T>(result: Allocation<T>) -> T
     match result {
         Ok(owner) => { return owned_into_inner(owner); },
         Err(original) => { return original; },
-    }
+    };
 }
 
 fn roundtrip<T>(value: T) -> T {
