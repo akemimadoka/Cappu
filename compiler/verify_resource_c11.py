@@ -44,6 +44,11 @@ TRAP_PROBES = {
     'trap-callee-local': 'fn f(x:usize)->usize{let k=Note{tag:x};return x*18446744073709551615;}fn main(){let n=Note{tag:1};observe(f(2));}',
     'trap-negate': 'fn main(){let n=Note{tag:1};let a:i32=-2147483647;let b=a-1;observe(5);let c=-b;}',
 }
+# A large Copy type that is declared but never used must not grow the
+# cleanup stack: the receiver copy lives in a heap cell, not a cap_value local.
+SCALE_PROBE = ('scale-receiver', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
+               'struct Big0{a:u32}' + ''.join(f'struct Big{i}{{a:Big{i-1},b:Big{i-1}}}' for i in range(1, 21))
+               + 'fn main(){let n=Note{tag:7};}')
 OWNER_CONTROL = ('import compiler::c11_resource as c;import compiler::resource_plan as plan;'
                  'fn bad(p:plan::Program){let _=c::emit(&p);}fn main(){}')
 
@@ -157,6 +162,15 @@ def accept(recorder, compiler, cc, result):
         folder, outcome, _ = emit(case['id'], case['source'])
         require(outcome['stage'] in (3, 4), f"{case['id']}: must be rejected by the frontend: {outcome}")
         result['cases'].append(dict(id=case['id'], status='rejected', input_sha256=digest(folder / 'input.bin')))
+    name, source = SCALE_PROBE
+    folder, outcome, target = emit(name, source)
+    require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
+    _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
+    oracle = dict(id=name, source=source, events=[7], expected=dict(status='returned', value=None, **EMPTY_LEDGER))
+    for stdout, stderr, code in (generated, ref):
+        require(code == 0, f'{name}: exit {code}')
+        reference.check(oracle, stdout, stderr)
+    result['controls'].append(name)
     for name, body in TRAP_PROBES.items():
         source = PRELUDE + body
         folder, outcome, target = emit(name, source)
