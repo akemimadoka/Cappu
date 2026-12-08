@@ -28,17 +28,17 @@ DRIVER = '''import compiler::resource_flow as c;import compiler::resource_plan a
 struct Out{phase:u8,code:u8,at:usize,destructors:usize,entry:bool,owner_declaration:usize,plan_phase:u8,plan_code:u8,plan_at:usize,old_phase:u8,old_code:u8,old_at:usize}
 fn blank(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,destructors:0,entry:false,owner_declaration:0,plan_phase:0,plan_code:0,plan_at:0,old_phase:0,old_code:0,old_at:0};}
 fn main()->Out{let mut b=vec_new::<u8>();if io_read_input(&mut b)!=0{return blank(255,0,0);}
- let mut copy=vec_new::<u8>();let mut i=0usize;while i<vec_len(&b){match vec_try_push(&mut copy,vec_get_copy(&b,i)){None=>{},Some(_)=>{return blank(253,0,0);},}i=i+1;}
+ let mut copy=vec_new::<u8>();let mut i=0usize;while i<vec_len(&b){match vec_try_push(&mut copy,vec_get_copy(&b,i)){None=>{},Some(_)=>{return blank(253,0,0);},};i=i+1;}
  let granted=vec_len(&b)!=0&&vec_get_copy(&b,0)==101;let mut op=0u8;let mut oc=0u8;let mut oa=0usize;
- match text::from_bytes(copy){Err(_)=>{return blank(254,0,0);},Ok(s)=>{match old::analyze(s,64){Err(e)=>{op=e.phase;oc=e.code;oa=e.position.byte_offset;},Ok(_)=>{},}},}
+ match text::from_bytes(copy){Err(_)=>{return blank(254,0,0);},Ok(s)=>{match old::analyze(s,64){Err(e)=>{op=e.phase;oc=e.code;oa=e.position.byte_offset;},Ok(_)=>{},}},};
  match text::from_bytes(b){Err(_)=>{return blank(254,0,0);},Ok(s)=>{
-  let mut g=vec_new::<c::Grant>();if granted{match vec_try_push(&mut g,c::Grant{function:0,operation:4}){None=>{},Some(_)=>{return blank(253,0,0);},}}
+  let mut g=vec_new::<c::Grant>();if granted{match vec_try_push(&mut g,c::Grant{function:0,operation:4}){None=>{},Some(_)=>{return blank(253,0,0);},};}
   match c::analyze(s,64,&g){Err(e)=>{let mut o=blank(e.phase,e.code,e.position.byte_offset);o.old_phase=op;o.old_code=oc;o.old_at=oa;return o;},
    Ok(p)=>{let n=c::destructor_count(&p);let mut o=blank(0,0,0);o.destructors=n;o.old_phase=op;o.old_code=oc;o.old_at=oa;
     if n!=0{let d=c::destructor(&p,0);o.entry=c::destructor_entry(&p,d.function);o.owner_declaration=c::type_info(&p,d.type_id).declaration;}
-    match plan::lower(p){Err(e)=>{o.plan_phase=e.phase;o.plan_code=e.code;o.plan_at=e.position.byte_offset;},Ok(_)=>{},}
+    match plan::lower(p){Err(e)=>{o.plan_phase=e.phase;o.plan_code=e.code;o.plan_at=e.position.byte_offset;},Ok(_)=>{},};
     return o;},}
- },}}
+ },};}
 '''
 
 

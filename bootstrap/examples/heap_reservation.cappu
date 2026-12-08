@@ -11,7 +11,7 @@ fn attempt(ticket: Ticket ~A ~B) -> usize {
     match reserved {
         Some(slot) => { release(ticket); return 1; },
         None => { release(ticket); return 0; },
-    }
+    };
 }
 
 fn main() -> usize { return attempt(issue()); }

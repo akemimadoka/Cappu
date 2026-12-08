@@ -135,7 +135,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let v:Option<i32>=Some(7);match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);match v{Some(x)=>{return x;},None=>{return 0;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -153,7 +153,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let v:Option<i32>=None;match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "source": "fn main()->i32{let v:Option<i32>=None;match v{Some(x)=>{return x;},None=>{return 0;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -171,7 +171,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn bad(v:Option<i32>)->i32{match v{Some(x)=>{return x;}}} fn main(){}",
+      "source": "fn bad(v:Option<i32>)->i32{match v{Some(x)=>{return x;}};} fn main(){}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -185,7 +185,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let v:Option<i32>=Some(7);let a=v;let b=v;let mut n=0;match a{Some(x)=>{n=n+x;},None=>{}}match b{Some(x)=>{n=n+x;},None=>{}}return n;}",
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);let a=v;let b=v;let mut n=0;match a{Some(x)=>{n=n+x;},None=>{}};match b{Some(x)=>{n=n+x;},None=>{}};return n;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -217,7 +217,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::option as option;fn main()->i32{let v:option::Option<i32>=option::some::<i32>(7);let mut n=0;match &v{Some(x)=>{n=*x;},None=>{}}match v{Some(x)=>{return n+x;},None=>{return n;}}}",
+      "source": "import std::option as option;fn main()->i32{let v:option::Option<i32>=option::some::<i32>(7);let mut n=0;match &v{Some(x)=>{n=*x;},None=>{}};match v{Some(x)=>{return n+x;},None=>{return n;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -235,7 +235,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::option as option;fn main()->i32{let mut v:option::Option<i32>=option::some::<i32>(7);match &mut v{Some(x)=>{*x=9;},None=>{}}match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "source": "import std::option as option;fn main()->i32{let mut v:option::Option<i32>=option::some::<i32>(7);match &mut v{Some(x)=>{*x=9;},None=>{}};match v{Some(x)=>{return x;},None=>{return 0;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -253,7 +253,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::option as option;fn main()->i32{let mut v:option::Option<i32>=option::some::<i32>(7);match &mut v{Some(x)=>{v=option::none::<i32>();return *x;},None=>{return 0;}}}",
+      "source": "import std::option as option;fn main()->i32{let mut v:option::Option<i32>=option::some::<i32>(7);match &mut v{Some(x)=>{v=option::none::<i32>();return *x;},None=>{return 0;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -415,7 +415,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};match v{Missing(x)=>{return x;},Ok(x)=>{return x;},Err(x)=>{return x;}}}",
+      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};match v{Missing(x)=>{return x;},Ok(x)=>{return x;},Err(x)=>{return x;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -466,7 +466,7 @@
       "group": "linear-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); fn main(){let v:Option<Ticket +Live>=Some(issue());match v{Some(t)=>{release(t);},None=>{}}}",
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); fn main(){let v:Option<Ticket +Live>=Some(issue());match v{Some(t)=>{release(t);},None=>{}};}",
       "bindings": {
         "issue": "issue",
         "release": "consume"
@@ -533,7 +533,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::option as option;fn number(v:option::Option<i32>)->i32{match v{Some(x)=>{return x;},None=>{return 0;}}} fn main()->i32{return number(option::some::<i32>(7));}",
+      "source": "import std::option as option;fn number(v:option::Option<i32>)->i32{match v{Some(x)=>{return x;},None=>{return 0;}};} fn main()->i32{return number(option::some::<i32>(7));}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -551,7 +551,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::option as option;fn number(v:option::Option<i32>)->i32{match v{Some(x)=>{return x;},None=>{return 0;}}} fn main()->i32{let v=option::some::<i32>(7);let a=v;let b=v;return number(a)+number(b);}",
+      "source": "import std::option as option;fn number(v:option::Option<i32>)->i32{match v{Some(x)=>{return x;},None=>{return 0;}};} fn main()->i32{let v=option::some::<i32>(7);let a=v;let b=v;return number(a)+number(b);}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -583,7 +583,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::either as either;fn number(v:either::Either<i32,u8>)->i32{match v{Left(x)=>{return x;},Right(x)=>{return x as i32;}}} fn main()->i32{let v=either::left::<i32,u8>(7);let a=v;let b=v;return number(a)+number(b);}",
+      "source": "import std::either as either;fn number(v:either::Either<i32,u8>)->i32{match v{Left(x)=>{return x;},Right(x)=>{return x as i32;}};} fn main()->i32{let v=either::left::<i32,u8>(7);let a=v;let b=v;return number(a)+number(b);}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -601,7 +601,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::result as result;fn number(v:result::Result<i32,u8>)->i32{match v{Ok(x)=>{return x;},Err(x)=>{return x as i32;}}} fn main()->i32{let v=result::ok::<i32,u8>(7);let a=v;let b=v;return number(a)+number(b);}",
+      "source": "import std::result as result;fn number(v:result::Result<i32,u8>)->i32{match v{Ok(x)=>{return x;},Err(x)=>{return x as i32;}};} fn main()->i32{let v=result::ok::<i32,u8>(7);let a=v;let b=v;return number(a)+number(b);}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -619,7 +619,7 @@
       "group": "stdlib",
       "target_bits": 64,
       "stdlib": true,
-      "source": "import std::result as result;class E{x:i32} fn main()->i32{match result::err::<u32,E>(E{x:42}){Ok(x)=>{return x as i32;},Err(e)=>{return e.x;}}}",
+      "source": "import std::result as result;class E{x:i32} fn main()->i32{match result::err::<u32,E>(E{x:42}){Ok(x)=>{return x as i32;},Err(e)=>{return e.x;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -665,7 +665,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let v:Option<i32>=Some(7);match v{Some(x)=>{return x;},None=>{return false;}}}",
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);match v{Some(x)=>{return x;},None=>{return false;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -679,7 +679,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "// variant trap\r\nextern fn observe(v:usize);fn main()->i32{let v:Option<i32>=Some(7);/*雪😀*/match v{Some(x)=>{observe(1);return x / 0;},None=>{observe(2);return 0;}}}",
+      "source": "// variant trap\r\nextern fn observe(v:usize);fn main()->i32{let v:Option<i32>=Some(7);/*雪😀*/match v{Some(x)=>{observe(1);return x / 0;},None=>{observe(2);return 0;}};}",
       "bindings": {
         "observe": "observe"
       },
@@ -698,7 +698,7 @@
       "group": "flow",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let mut v:Option<Vec<u8>>=None;let mut i=0;while i<3{let mut b=vec_new::<u8>();match vec_try_push(&mut b,i as u8){Some(_)=>{return -1;},None=>{}}let _=replace(&mut v,Some(b));i=i+1;}match v{Some(b)=>{return vec_len(&b) as i32;},None=>{return 0;}}}",
+      "source": "fn main()->i32{let mut v:Option<Vec<u8>>=None;let mut i=0;while i<3{let mut b=vec_new::<u8>();match vec_try_push(&mut b,i as u8){Some(_)=>{return -1;},None=>{}};let _=replace(&mut v,Some(b));i=i+1;}match v{Some(b)=>{return vec_len(&b) as i32;},None=>{return 0;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -716,7 +716,7 @@
       "group": "flow",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn choose(flag:bool)->i32{let mut v:Option<Vec<u8>>=None;if flag{v=Some(vec_new::<u8>());}match v{Some(b)=>{return vec_len(&b) as i32;},None=>{return 2;}}} fn main()->i32{return choose(false)+choose(true);}",
+      "source": "fn choose(flag:bool)->i32{let mut v:Option<Vec<u8>>=None;if flag{v=Some(vec_new::<u8>());}match v{Some(b)=>{return vec_len(&b) as i32;},None=>{return 2;}};} fn main()->i32{return choose(false)+choose(true);}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -812,7 +812,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "extern fn observe(v:usize);fn unit(){observe(1);}fn main()->i32{let v:Option<void>=Some(unit());match v{Some(_)=>{observe(2);},None=>{}}return 0;}",
+      "source": "extern fn observe(v:usize);fn unit(){observe(1);}fn main()->i32{let v:Option<void>=Some(unit());match v{Some(_)=>{observe(2);},None=>{}};return 0;}",
       "bindings": {
         "observe": "observe"
       },
@@ -863,7 +863,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let v:Option<i32>=Some(7);let mut n=0;match &v{Some(x)=>{n=*x;},None=>{}}match v{Some(x)=>{return n+x;},None=>{return n;}}}",
+      "source": "fn main()->i32{let v:Option<i32>=Some(7);let mut n=0;match &v{Some(x)=>{n=*x;},None=>{}};match v{Some(x)=>{return n+x;},None=>{return n;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -877,7 +877,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let mut v:Option<i32>=Some(7);match &mut v{Some(x)=>{*x=9;},None=>{}}match v{Some(x)=>{return x;},None=>{return 0;}}}",
+      "source": "fn main()->i32{let mut v:Option<i32>=Some(7);match &mut v{Some(x)=>{*x=9;},None=>{}};match v{Some(x)=>{return x;},None=>{return 0;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -891,7 +891,7 @@
       "group": "logical-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "fn main()->i32{let mut v:Option<i32>=Some(7);match &mut v{Some(x)=>{v=None;return *x;},None=>{return 0;}}}",
+      "source": "fn main()->i32{let mut v:Option<i32>=Some(7);match &mut v{Some(x)=>{v=None;return *x;},None=>{return 0;}};}",
       "bindings": {},
       "events": [],
       "expected": {

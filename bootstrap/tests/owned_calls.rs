@@ -69,7 +69,7 @@ fn relay(ticket: Ticket +Live) -> Ticket +Live {{ let moved = ticket; return mov
 fn wrap(ticket: Ticket +Live) -> Option<Option<Ticket +Live>> {{ return Some(Some(relay(ticket))); }}
 fn main() -> Ticket +Live {{
     let nested = wrap(issue());
-    match nested {{ Some(inner) => {{ match inner {{ Some(ticket) => {{ return ticket; }} }} }} }}
+    match nested {{ Some(inner) => {{ match inner {{ Some(ticket) => {{ return ticket; }} }}; }} }};
 }}");
     let result = parity(&source);
     assert_eq!(result.value, Value::Resource(0));
@@ -177,7 +177,7 @@ fn optional_input_can_be_refilled_only_on_the_absent_path() {
         let source = format!(
             "{PRELUDE}
 fn fill(pending: Option<Ticket +Live>) -> Ticket +Live {{
-    match pending {{ Some(ticket) => {{ return ticket; }}, None => {{ return issue(); }}, }}
+    match pending {{ Some(ticket) => {{ return ticket; }}, None => {{ return issue(); }}, }};
 }}
 fn main() -> Ticket +Live {{ return fill({expression}); }}"
         );
@@ -194,7 +194,7 @@ fn a_known_present_optional_input_proves_the_preserved_return_is_present() {
 fn relay_optional(pending: Option<Ticket +Live>) -> Option<Ticket +Live> {{ return pending; }}
 fn main() -> Ticket +Live {{
     let pending = relay_optional(Some(issue()));
-    match pending {{ Some(ticket) => {{ return ticket; }} }}
+    match pending {{ Some(ticket) => {{ return ticket; }} }};
 }}"
     );
     assert_eq!(parity(&source).value, Value::Resource(0));
@@ -207,7 +207,7 @@ fn nested_optional_inputs_do_not_invent_an_inner_resource() {
     let prelude = format!(
         "{PRELUDE}
 fn flatten(pending: Option<Option<Ticket +Live>>) -> Option<Ticket +Live> {{
-    match pending {{ Some(inner) => {{ return inner; }}, None => {{ return None; }}, }}
+    match pending {{ Some(inner) => {{ return inner; }}, None => {{ return None; }}, }};
 }}"
     );
     for expression in ["None", "Some(None)", "Some(Some(issue()))"] {
@@ -223,7 +223,7 @@ fn flatten(pending: Option<Option<Ticket +Live>>) -> Option<Ticket +Live> {{
     let bad = format!(
         "{prelude} fn main() {{
         let pending = flatten(Some(None));
-        match pending {{ None => {{}} }}
+        match pending {{ None => {{}} }};
     }}"
     );
     assert_eq!(
@@ -241,7 +241,7 @@ fn wrong(pending: Option<Ticket +Live>) -> Option<Ticket +Live> {{
     match pending {{
         Some(ticket) => {{ release(ticket); return Some(issue()); }},
         None => {{ return None; }},
-    }}
+    }};
 }}
 fn main() {{}}"
     );

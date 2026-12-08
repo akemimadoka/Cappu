@@ -10,5 +10,5 @@ fn main() {
             match other { Some(u) => { release(u); }, None => {}, }
         },
         None => {},
-    }
+    };
 }
