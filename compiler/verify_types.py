@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/types.json"
 REFERENCES = FIXTURES.with_name("cases.json")
@@ -322,7 +322,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory="types"):
         manifest = folder / "cappu.toml"
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8")
         binary = folder / ("query.exe" if os.name == "nt" else "query")
-        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
         copied = isolated / (str(bits) + binary.name)
         shutil.copy2(binary, copied)
         queries[bits] = manifest, copied

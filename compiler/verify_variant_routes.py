@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_flow as union
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/original-routes.json'
 
@@ -68,7 +68,7 @@ def accept(recorder, compiler, cc, result):
     ):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text(body,encoding='utf8',newline='\n')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8',newline='\n');target=folder/'forbidden.exe'
-        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             raw=recorder.run(command,expected=1);flow.require('error['+code+']' in raw and not target.exists() and not target.with_suffix('.c').exists(),'route records forged checked owner')
         result['owner_controls'].append(name)
     from compiler import verify_leaf_routes

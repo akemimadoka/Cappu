@@ -11,7 +11,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 from compiler.verify_resource_signatures import TOKEN, RANGE
 from compiler.verify_aggregate_binding import EXPR, BINDING, TARGET, SYNTAX_INIT
 
@@ -217,7 +217,7 @@ def accept(recorder,compiler,cc,result):
     result.update(status='incomplete',body_names_bound=False,capability_flow_verified=False,cases=[])
     root=recorder.directory/'resource-binding';root.mkdir();standalone=root/'standalone';standalone.mkdir()
     (root/'main.cappu').write_bytes(driver().encode());manifest=root/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    binary=root/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc]);copied=standalone/binary.name;shutil.copy2(binary,copied)
+    binary=root/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD]);copied=standalone/binary.name;shutil.copy2(binary,copied)
     result.update(binary_sha256=digest(copied),c_sha256=digest(binary.with_suffix('.c')))
     for case in fixtures():
         folder=root/case['id'];folder.mkdir();source=folder/'input.cappu';source.write_bytes(case['source'].encode());outputs=[]
@@ -242,7 +242,7 @@ def accept(recorder,compiler,cc,result):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_bind as r;'+imports+bad+'fn main(){}',encoding='utf-8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
         target=folder/('forbidden.exe' if os.name=='nt' else 'forbidden')
-        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(command,expected=1);require('E2001' in out and ('Bound' in out or 'Program' in out),'wrong bound owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(),'bound owner produced unchecked output')
         result['owner_controls'].append(name)
@@ -253,7 +253,7 @@ def accept(recorder,compiler,cc,result):
     compact=('import compiler::resource_bind as r;import compiler::source as text;struct Data{functions:usize,bindings:usize,order_ok:bool}'
              'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(p)=>{let mut i=0usize;let mut ok=true;while i<r::function_count(&p){let mut want=100usize;if i<100{want=99-i;}if r::dependency(&p,i)!=want{ok=false;}i=i+1;}return Data{functions:r::function_count(&p),bindings:r::binding_count(&p),order_ok:ok};},};},};}')
     (folder/'main.cappu').write_bytes(compact.encode());manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    target=folder/('scale.exe' if os.name=='nt' else 'scale');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);copied_scale=standalone/target.name;shutil.copy2(target,copied_scale)
+    target=folder/('scale.exe' if os.name=='nt' else 'scale');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);copied_scale=standalone/target.name;shutil.copy2(target,copied_scale)
     expected=protocol.returned(dict(functions=101,bindings=100,order_ok=True))
     for command in ([compiler,'run',manifest],[copied_scale]):
         out=recorder.run([*command,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if command==[copied_scale] else None)

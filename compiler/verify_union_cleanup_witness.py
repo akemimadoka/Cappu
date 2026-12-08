@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_resource_reference as reference
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/union-cleanup-witness.json'
 NONE = {'None': True}
@@ -145,7 +145,7 @@ def accept(recorder, compiler, cc, result, *, directory='union-cleanup-witness')
     (project / 'main.cappu').write_text(driver(), encoding='utf-8', newline='\n')
     suffix = '.exe' if os.name == 'nt' else ''
     binary = project / ('consumer' + suffix)
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied = isolated / binary.name
     shutil.copy2(binary, copied)
     result['consumer'] = dict(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(copied))
@@ -210,13 +210,13 @@ def accept(recorder, compiler, cc, result, *, directory='union-cleanup-witness')
         row = dict(id=case['id'], source_sha256=digest(source), reference_manifest_sha256=digest(entry),
                    scope='Stage 0 single-module project only')
         if case['expected']['status'] == 'unsupported':
-            for command in ([compiler, 'check', entry], [compiler, 'build', entry, '-o', binary, '--cc', cc]):
+            for command in ([compiler, 'check', entry], [compiler, 'build', entry, '-o', binary, '--cc', cc, *QUERY_BUILD]):
                 reference.run_checked(recorder, case, command, expected=2)
             require(not binary.exists() and not binary.with_suffix('.c').exists(), 'unsupported bare union emitted an artifact')
         else:
             code = 3 if case['expected']['status'] == 'trapped' else 0
             reference.run_checked(recorder, case, [compiler, 'run', entry], expected=code)
-            recorder.run([compiler, 'build', entry, '-o', binary, '--cc', cc])
+            recorder.run([compiler, 'build', entry, '-o', binary, '--cc', cc, *QUERY_BUILD])
             copied = isolated / (case['id'] + suffix)
             shutil.copy2(binary, copied)
             reference.run_checked(recorder, case, [copied], expected=code, cwd=isolated,

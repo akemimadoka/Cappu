@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import digest, position, COMPILER_MANIFEST
+from compiler.verify_lexer import digest, position, COMPILER_MANIFEST, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/signatures.json'
 
@@ -199,7 +199,7 @@ def accept(recorder, compiler, cc, result):
     manifest = root / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     binary = root / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc], kind='native_build_failure')
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
     copied = standalone / binary.name; shutil.copy2(binary, copied)
     result.update(binary_sha256=digest(copied), c_sha256=digest(binary.with_suffix('.c')))
     for case in fixtures():
@@ -234,7 +234,7 @@ def accept(recorder, compiler, cc, result):
         manifest = folder / 'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf-8')
         target = folder / ('forbidden.exe' if os.name == 'nt' else 'forbidden')
-        for command in ([compiler, 'check', manifest], [compiler, 'build', manifest, '-o', target, '--cc', cc]):
+        for command in ([compiler, 'check', manifest], [compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]):
             out = recorder.run(command, expected=1)
             require('E2001' in out and ('Signatures' in out or 'Program' in out), 'wrong owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(), 'unchecked owner generated output')
@@ -252,7 +252,7 @@ def accept(recorder, compiler, cc, result):
     manifest = folder / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf-8')
     target = folder / ('wide.exe' if os.name == 'nt' else 'wide')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
     copied_wide = standalone / target.name; shutil.copy2(target, copied_wide)
     expected = protocol.returned(dict(concepts=70, uses=2, caps=139, first=0, last=69, consumed=1))
     for command in ([compiler, 'run', manifest], [copied_wide]):

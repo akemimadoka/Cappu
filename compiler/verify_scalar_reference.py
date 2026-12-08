@@ -169,7 +169,7 @@ def accept(recorder, compiler, cc):
                         + json.dumps(verify_lexer.COMPILER_MANIFEST.as_posix()) + "\n", encoding="utf-8")
     suffix = ".exe" if os.name == "nt" else ""
     binary = root / ("query" + suffix)
-    recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+    recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc, *verify_lexer.QUERY_BUILD], kind="native_build_failure")
     isolated = root / "standalone"
     isolated.mkdir()
     copied = isolated / binary.name

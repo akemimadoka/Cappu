@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_named_match_capabilities as capabilities
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST,digest
+from compiler.verify_lexer import COMPILER_MANIFEST,digest, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/variants/match-evaluation-input.json'
 
@@ -140,7 +140,7 @@ def accept(recorder,compiler,cc,result):
     root=recorder.directory/'match-evaluation-input';root.mkdir();project=root/'query';project.mkdir();isolated=root/'standalone';isolated.mkdir()
     (project/'main.cappu').write_text(driver(),encoding='utf-8',newline='\n');manifest=project/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    binary=project/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+    binary=project/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
     copied=isolated/binary.name;shutil.copy2(binary,copied);result.update(c_sha256=digest(binary.with_suffix('.c')),binary_sha256=digest(copied))
     for c in fixtures():
         folder=root/c['id'];folder.mkdir();source=folder/'source.cappu';source.write_bytes(c['source'].encode());payload=folder/'input.bin'
@@ -159,7 +159,7 @@ def accept(recorder,compiler,cc,result):
         ('not-resource-program','import compiler::resource_plan as r;fn bad(p:e::Input){let _=r::lower(p);}','E2001')]:
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::evaluation_input as e;'+body+'fn main(){}',encoding='utf-8')
         m=folder/'cappu.toml';m.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8');target=folder/'forbidden.exe'
-        for cmd in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
+        for cmd in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc, *QUERY_BUILD]):
             text=recorder.run(cmd,expected=1);require('error['+code+']' in text and not target.exists() and not target.with_suffix('.c').exists(),'match input owner boundary failed')
         result['owner_controls'].append(name)
     result.update(status='passed',normalized_match_input_verified=True,legacy_input_verified=True)
