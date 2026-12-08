@@ -2477,17 +2477,57 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                         let t0 = lex::get(&tokens, i);
                         let pos0 = text::position(&src, t0.start);
                         if t0.kind == 1 && tok_eq_6(&src, t0, 105, 109, 112, 111, 114, 116) {
-                            // import seg (:: seg)* [as alias];
+                            // import seg (:: seg)* [as alias] ;
+                            // import seg (:: seg)* :: { item [as local] (, item [as local])* [,] } ;
                             i = i + 1;
                             if i >= count || lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
                             i = i + 1;
-                            while i + 2 < count && tok_is_byte(&src, lex::get(&tokens, i), 58)
+                            let mut item_list = false;
+                            while !item_list && i + 2 < count && tok_is_byte(&src, lex::get(&tokens, i), 58)
                                 && tok_is_byte(&src, lex::get(&tokens, i + 1), 58) {
                                 i = i + 2;
-                                if lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
-                                i = i + 1;
+                                if tok_is_byte(&src, lex::get(&tokens, i), 123) {
+                                    item_list = true;
+                                    i = i + 1;
+                                } else {
+                                    if lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                    i = i + 1;
+                                }
                             }
-                            if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_2(&src, lex::get(&tokens, i), 97, 115) {
+                            if item_list {
+                                if i >= count || tok_is_byte(&src, lex::get(&tokens, i), 125) { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                let mut done_it = false;
+                                while i < count && !done_it {
+                                    let itok = lex::get(&tokens, i);
+                                    if itok.kind != 1 || is_reserved_tok(&src, itok) || tok_eq_4(&src, itok, 115, 101, 108, 102) {
+                                        return fail_fmt(st, 22, pos0.line, pos0.column);
+                                    }
+                                    i = i + 1;
+                                    if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_2(&src, lex::get(&tokens, i), 97, 115) {
+                                        i = i + 1;
+                                        if i >= count { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                        let ltok = lex::get(&tokens, i);
+                                        if ltok.kind != 1 || is_reserved_tok(&src, ltok) || tok_eq_4(&src, ltok, 115, 101, 108, 102) {
+                                            return fail_fmt(st, 22, pos0.line, pos0.column);
+                                        }
+                                        i = i + 1;
+                                    }
+                                    if i >= count { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                    if tok_is_byte(&src, lex::get(&tokens, i), 44) {
+                                        i = i + 1;
+                                        if i < count && tok_is_byte(&src, lex::get(&tokens, i), 125) {
+                                            i = i + 1;
+                                            done_it = true;
+                                        }
+                                    } else if tok_is_byte(&src, lex::get(&tokens, i), 125) {
+                                        i = i + 1;
+                                        done_it = true;
+                                    } else {
+                                        return fail_fmt(st, 22, pos0.line, pos0.column);
+                                    }
+                                }
+                                if !done_it { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                            } else if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_2(&src, lex::get(&tokens, i), 97, 115) {
                                 i = i + 1;
                                 if i >= count || lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
                                 i = i + 1;

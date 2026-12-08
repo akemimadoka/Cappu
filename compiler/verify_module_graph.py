@@ -388,7 +388,8 @@ def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
     payload = _parse_strict_json(f0_json_bytes, cid)
     val = _check_driver_outcome(f0_outcome, cid)
     if expected["status"] == "ok":
-        if tuple(payload.keys()) != OK_PAYLOAD_KEYS:
+        exp_keys = OK_PAYLOAD_KEYS + (("item_imports",) if "item_imports" in expected else ())
+        if tuple(payload.keys()) != exp_keys:
             raise LexerFailure("outcome_mismatch", f"{cid}: unexpected ok payload keys {list(payload.keys())}")
         if (
             not val["ok"]
@@ -398,7 +399,7 @@ def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
             or val["column"] != 0
             or val["packages"] != len(expected["packages"])
             or val["modules"] != len(expected["modules"])
-            or val["imports"] != len(expected["imports"])
+            or val["imports"] != len(expected["imports"]) + len(expected.get("item_imports", []))
             or payload != expected
         ):
             raise LexerFailure("outcome_mismatch", f"{cid}: expected {expected}, observed outcome={val} payload={payload}")

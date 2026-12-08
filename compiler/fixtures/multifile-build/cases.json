@@ -376,6 +376,117 @@
         "runtime_exit": 0,
         "runtime_value": 3
       }
+    },
+    {
+      "id": "C1372",
+      "name": "d053-omitted-as-and-flat-item-imports-end-to-end",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n\"calc::ops\" = \"ops.cappu\"\n",
+        "ops.cappu": "pub fn add(a: i32, b: i32) -> i32 { return a + b; }\npub fn mul(a: i32, b: i32) -> i32 { return a * b; }\n",
+        "main.cappu": "import root::calc::ops;\nimport root::calc::ops::{add, mul as times,};\nfn main() -> i32 { return ops::add(1, 2) + add(3, 4) + times(2, 5); }\n"
+      },
+      "expected_modules": [
+        "root::calc::ops",
+        "root::main"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 20
+      }
+    },
+    {
+      "id": "C1373",
+      "name": "d053-flat-item-import-only-tracks-dep-hash",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nhelper = \"helper.cappu\"\n",
+        "helper.cappu": "pub fn answer() -> i32 { return 42; }\n",
+        "main.cappu": "import root::helper::{answer};\nfn main() -> i32 { return answer(); }\n"
+      },
+      "expected_modules": [
+        "root::helper",
+        "root::main"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 42
+      }
+    },
+    {
+      "id": "C1374",
+      "name": "d053-flat-item-import-private-fn-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nhelper = \"helper.cappu\"\n",
+        "helper.cappu": "fn secret() -> i32 { return 1; }\n",
+        "main.cappu": "import root::helper::{secret};\nfn main() -> i32 { return secret(); }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1375",
+      "name": "d053-flat-item-import-local-fn-collision-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nhelper = \"helper.cappu\"\n",
+        "helper.cappu": "pub fn f() -> i32 { return 1; }\n",
+        "main.cappu": "import root::helper::{f};\nfn f() -> i32 { return 2; }\nfn main() -> i32 { return f(); }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1376",
+      "name": "d053-flat-item-import-builtin-op-name-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nhelper = \"helper.cappu\"\n",
+        "helper.cappu": "pub fn f() -> i32 { return 1; }\n",
+        "main.cappu": "import root::helper::{f as vec_new};\nfn main() -> i32 { return 0; }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1377",
+      "name": "d053-local-param-shadows-imported-item",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nhelper = \"helper.cappu\"\n",
+        "helper.cappu": "pub fn val() -> i32 { return 99; }\n",
+        "main.cappu": "import root::helper::{val};\nfn use_param(val: i32) -> i32 { return val + 1; }\nfn main() -> i32 { return use_param(10) + val(); }\n"
+      },
+      "expected_modules": [
+        "root::helper",
+        "root::main"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 110
+      }
     }
   ]
 }
