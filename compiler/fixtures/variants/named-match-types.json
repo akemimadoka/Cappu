@@ -241,8 +241,8 @@
     {
       "id": "C2904",
       "name": "qualified members use operand nominal type",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{V.Left(x)=>{return x;},V.Right(y)=>{return y;}}}",
-      "source_sha256": "3efabf15242e53b9522c60753a1e4ef50dc24a70d4c3470df95e335a39424cdc",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{V.Left(x)=>{return x;},V.Right(y)=>{return y;}};}",
+      "source_sha256": "3a63f6e009ae5ef1f0c81f3a95a03180703e367d873a8028d692fa85ba9ba489",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -3284,8 +3284,8 @@
     {
       "id": "C2926",
       "name": "qualifier is not operand nominal class",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Other.Left(_)=>{},_=>{}}}",
-      "source_sha256": "6061c6b8d0fc3ff34dc9d6fece709b68d6e77f51144bb931ba1e58e9b1382aa5",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Other.Left(_)=>{},_=>{}};}",
+      "source_sha256": "72df34ba245092746eb6f72aa6006bdaaca801ccebba22b6cd6fc3e154ae9a85",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3382,8 +3382,8 @@
     {
       "id": "C2933",
       "name": "reserved payload name",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(true)=>{},Right(_)=>{}}}",
-      "source_sha256": "83a1cbccdb81e45b471d3d9d54a61c044143f65ee9b2acd247fff407fe53a578",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(true)=>{},Right(_)=>{}};}",
+      "source_sha256": "773d9ffaba8979924b9e76fbf5210dc604615f7da8f4b2f6cb0753997eff2d0f",
       "fuel": 50000000,
       "expected": {
         "error": {
