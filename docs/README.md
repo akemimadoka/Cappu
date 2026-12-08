@@ -43,6 +43,7 @@
 | [控制流 IR 与验收](compiler/f0-control-flow.md) | A3 的局部、分支、回边与返回分析，独立数据流核对及实际 C 执行 |
 | [聚合与布局实现及验收](compiler/f0-aggregate-layout.md) | A4a 的检查后聚合 C11、大聚合返回修复与其 Full 证据；待更新基线合入 |
 | [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、拥有签名、逐路径移动及原身份 / 能力流检查；清理 IR 与用户程序执行待接通 |
+| [清理 IR](compiler/f0-cleanup-ir.md) | A4b 检查后清理 IR 的设计与验收计划：标记、清理项与次序（草案，待实现） |
 | [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤及有序 Boundary 事件；清理执行待接通 |
 | [A4c 变体静态前端与验收](compiler/f0-variants.md) | union 布局 / 完整类型、局部带票 Checked、新建条件输出、标签声明 AST 与签名映射；匹配语义待接通 |
 | [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
