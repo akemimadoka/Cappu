@@ -153,4 +153,5 @@ def check_output(case, source, output):
 
 
 def accept(recorder, binary, cc):
-    return accept_component(recorder, binary, cc, "binding", driver, check_output)
+    from compiler.verify_shared_queries import accept_queries
+    return accept_queries(recorder, binary, cc, "binding", check_output)
