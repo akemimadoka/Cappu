@@ -23,20 +23,20 @@ pub fn lower(p: checked::Checked) -> result::Result<Program, typed::Diagnostic> 
                             match plan::boundary_action(&data, i) {
                                 Some(_) => {},
                                 None => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 10, code: 9, position: checked::position(&p, checked::anchor(&p, i).at) }); },
-                            }
+                            };
                         } i = i + 1;
                     }
                     return result::ok::<Program, typed::Diagnostic>(Program { checked: p, data: data });
                 },
             }
         },
-    }
+    };
 }
 pub fn analyze(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> result::Result<Program, typed::Diagnostic> {
     match checked::analyze(source, bits, grants) {
         Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => { return lower(p); },
-    }
+    };
 }
 pub fn step_count(p: &Program) -> usize { return plan::step_count(&p.data); }
 pub fn target_bits(p: &Program) -> u8 { return checked::target_bits(&p.checked); }

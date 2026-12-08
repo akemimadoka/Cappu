@@ -148,40 +148,40 @@ class State {
 fn empty_sl() -> Slice { return Slice { start: 0, end: 0 }; }
 
 fn push_u8(v: &mut Vec<u8>, b: u8) -> bool {
-    match vec_try_push(v, b) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, b) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_usize(v: &mut Vec<usize>, x: usize) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_pkg(v: &mut Vec<PkgRec>, x: PkgRec) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_dep(v: &mut Vec<DepEdge>, x: DepEdge) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_mod(v: &mut Vec<ModRec>, x: ModRec) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_imp(v: &mut Vec<ImpEdge>, x: ImpEdge) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_fn(v: &mut Vec<FnRec>, x: FnRec) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_param(v: &mut Vec<ParamRec>, x: ParamRec) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_local(v: &mut Vec<LocalVar>, x: LocalVar) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_val(v: &mut Vec<ExprVal>, x: ExprVal) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_op(v: &mut Vec<OpEntry>, x: OpEntry) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_blk(v: &mut Vec<BlockFrame>, x: BlockFrame) -> bool {
-    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 
 fn fail(st: &mut State, code: u32, reason: u8, line: usize, col: usize) -> bool {
@@ -372,13 +372,13 @@ fn parse_build_bundle(st: &mut State) -> bool {
         } else if match_raw_4(&st.raw, at, f0_e, 83, 80, 69, 67) {
             if has_spec || f0_e >= l_trim { return fail(st, 1, 1, 0, 0); }
             let mut bl = 0usize;
-            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } }
+            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } };
             match read_block(&st.raw, l_end + 1, limit, bl) {
                 Some(blk) => {
                     match copy_raw_to_pool(&mut *st, blk.start, blk.end) { Some(sl) => { st.spec_s = sl; has_spec = true; at = blk.end + 1; }, None => { return false; } }
                 },
                 None => { return fail(st, 1, 1, 0, 0); },
-            }
+            };
         } else if match_raw_6(&st.raw, at, f0_e, 84, 65, 82, 71, 69, 84) {
             if has_target || f0_e >= l_trim { return fail(st, 1, 1, 0, 0); }
             let f1_s = f0_e + 1; let f1_e = field_end_in(&st.raw, f1_s, l_trim);
@@ -388,49 +388,49 @@ fn parse_build_bundle(st: &mut State) -> bool {
             let f3_s = f2_e + 1; let f3_e = field_end_in(&st.raw, f3_s, l_trim);
             if f3_e >= l_trim { return fail(st, 1, 1, 0, 0); }
             let mut l1 = 0usize; let mut l2 = 0usize; let mut l3 = 0usize; let mut pb = 0usize;
-            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { l1 = v; }, None => { return fail(st, 1, 1, 0, 0); } }
-            match parse_uint(&st.raw, f2_s, f2_e) { Some(v) => { l2 = v; }, None => { return fail(st, 1, 1, 0, 0); } }
-            match parse_uint(&st.raw, f3_s, f3_e) { Some(v) => { l3 = v; }, None => { return fail(st, 1, 1, 0, 0); } }
-            match parse_uint(&st.raw, f3_e + 1, l_trim) { Some(v) => { pb = v; }, None => { return fail(st, 1, 1, 0, 0); } }
+            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { l1 = v; }, None => { return fail(st, 1, 1, 0, 0); } };
+            match parse_uint(&st.raw, f2_s, f2_e) { Some(v) => { l2 = v; }, None => { return fail(st, 1, 1, 0, 0); } };
+            match parse_uint(&st.raw, f3_s, f3_e) { Some(v) => { l3 = v; }, None => { return fail(st, 1, 1, 0, 0); } };
+            match parse_uint(&st.raw, f3_e + 1, l_trim) { Some(v) => { pb = v; }, None => { return fail(st, 1, 1, 0, 0); } };
             let mut cur = l_end + 1;
             let mut b1 = empty_sl(); let mut b2 = empty_sl(); let mut b3 = empty_sl();
-            match read_block(&st.raw, cur, limit, l1) { Some(sl) => { b1 = sl; cur = sl.end + 1; }, None => { return fail(st, 1, 1, 0, 0); } }
-            match read_block(&st.raw, cur, limit, l2) { Some(sl) => { b2 = sl; cur = sl.end + 1; }, None => { return fail(st, 1, 1, 0, 0); } }
-            match read_block(&st.raw, cur, limit, l3) { Some(sl) => { b3 = sl; cur = sl.end + 1; }, None => { return fail(st, 1, 1, 0, 0); } }
-            match copy_raw_to_pool(&mut *st, b1.start, b1.end) { Some(sl) => { st.abi_s = sl; }, None => { return false; } }
-            match copy_raw_to_pool(&mut *st, b2.start, b2.end) { Some(sl) => { st.endian_s = sl; }, None => { return false; } }
-            match copy_raw_to_pool(&mut *st, b3.start, b3.end) { Some(sl) => { st.layout_s = sl; }, None => { return false; } }
+            match read_block(&st.raw, cur, limit, l1) { Some(sl) => { b1 = sl; cur = sl.end + 1; }, None => { return fail(st, 1, 1, 0, 0); } };
+            match read_block(&st.raw, cur, limit, l2) { Some(sl) => { b2 = sl; cur = sl.end + 1; }, None => { return fail(st, 1, 1, 0, 0); } };
+            match read_block(&st.raw, cur, limit, l3) { Some(sl) => { b3 = sl; cur = sl.end + 1; }, None => { return fail(st, 1, 1, 0, 0); } };
+            match copy_raw_to_pool(&mut *st, b1.start, b1.end) { Some(sl) => { st.abi_s = sl; }, None => { return false; } };
+            match copy_raw_to_pool(&mut *st, b2.start, b2.end) { Some(sl) => { st.endian_s = sl; }, None => { return false; } };
+            match copy_raw_to_pool(&mut *st, b3.start, b3.end) { Some(sl) => { st.layout_s = sl; }, None => { return false; } };
             st.ptr_bits = pb;
             has_target = true;
             at = cur;
         } else if match_raw_4(&st.raw, at, f0_e, 84, 79, 79, 76) {
             if has_tool || f0_e >= l_trim { return fail(st, 1, 1, 0, 0); }
             let mut bl = 0usize;
-            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } }
+            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } };
             match read_block(&st.raw, l_end + 1, limit, bl) {
                 Some(blk) => {
                     match copy_raw_to_pool(&mut *st, blk.start, blk.end) { Some(sl) => { st.tool_s = sl; has_tool = true; at = blk.end + 1; }, None => { return false; } }
                 },
                 None => { return fail(st, 1, 1, 0, 0); },
-            }
+            };
         } else if match_raw_5(&st.raw, at, f0_e, 84, 82, 85, 83, 84) {
             if has_trust || f0_e >= l_trim { return fail(st, 1, 1, 0, 0); }
             let mut bl = 0usize;
-            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } }
+            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } };
             match read_block(&st.raw, l_end + 1, limit, bl) {
                 Some(blk) => {
                     match copy_raw_to_pool(&mut *st, blk.start, blk.end) { Some(sl) => { st.trust_s = sl; has_trust = true; at = blk.end + 1; }, None => { return false; } }
                 },
                 None => { return fail(st, 1, 1, 0, 0); },
-            }
+            };
         } else if match_proj_bundle_tag(&st.raw, at, f0_e) {
             if has_proj || f0_e >= l_trim { return fail(st, 1, 1, 0, 0); }
             let mut bl = 0usize;
-            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } }
+            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { bl = v; }, None => { return fail(st, 1, 1, 0, 0); } };
             match read_block(&st.raw, l_end + 1, limit, bl) {
                 Some(blk) => { st.proj_raw = blk; has_proj = true; at = blk.end + 1; },
                 None => { return fail(st, 1, 1, 0, 0); },
-            }
+            };
         } else {
             return fail(st, 1, 1, 0, 0);
         }
@@ -476,15 +476,15 @@ fn load_verified_project_sources(st: &mut State) -> bool {
             done = true;
             at = l_end + 1;
         } else if match_raw_4(&st.raw, at, f0_e, 82, 79, 79, 84) {
-            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { root_slot = v; }, None => { return fail(st, 1, 2, 0, 0); } }
+            match parse_uint(&st.raw, f0_e + 1, l_trim) { Some(v) => { root_slot = v; }, None => { return fail(st, 1, 2, 0, 0); } };
             at = l_end + 1;
         } else if match_raw_3(&st.raw, at, f0_e, 80, 75, 71) {
             let f1_s = f0_e + 1; let f1_e = field_end_in(&st.raw, f1_s, l_trim);
             let f2_s = f1_e + 1; let f2_e = field_end_in(&st.raw, f2_s, l_trim);
             let f3_s = f2_e + 1; let f3_e = field_end_in(&st.raw, f3_s, l_trim);
             let mut slot = 0usize; let mut man_len = 0usize;
-            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { slot = v; }, None => { return fail(st, 1, 2, 0, 0); } }
-            match parse_uint(&st.raw, f3_e + 1, l_trim) { Some(v) => { man_len = v; }, None => { return fail(st, 1, 2, 0, 0); } }
+            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { slot = v; }, None => { return fail(st, 1, 2, 0, 0); } };
+            match parse_uint(&st.raw, f3_e + 1, l_trim) { Some(v) => { man_len = v; }, None => { return fail(st, 1, 2, 0, 0); } };
             let ms = l_end + 1; let me = ms + man_len;
             if !push_pkg(&mut st.pkgs, PkgRec { slot: slot, man_raw: Slice { start: ms, end: me }, canon_s: empty_sl(), has_canon: false }) {
                 return fail(st, 1, 99, 0, 0);
@@ -495,12 +495,12 @@ fn load_verified_project_sources(st: &mut State) -> bool {
             let f2_s = f1_e + 1; let f2_e = field_end_in(&st.raw, f2_s, l_trim);
             let f3_s = f2_e + 1; let f3_e = field_end_in(&st.raw, f3_s, l_trim);
             let mut ps = 0usize; let mut ts = 0usize; let mut alen = 0usize;
-            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { ps = v; }, None => { return fail(st, 1, 2, 0, 0); } }
-            match parse_uint(&st.raw, f2_s, f2_e) { Some(v) => { ts = v; }, None => { return fail(st, 1, 2, 0, 0); } }
-            match parse_uint(&st.raw, f3_e + 1, l_trim) { Some(v) => { alen = v; }, None => { return fail(st, 1, 2, 0, 0); } }
+            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { ps = v; }, None => { return fail(st, 1, 2, 0, 0); } };
+            match parse_uint(&st.raw, f2_s, f2_e) { Some(v) => { ts = v; }, None => { return fail(st, 1, 2, 0, 0); } };
+            match parse_uint(&st.raw, f3_e + 1, l_trim) { Some(v) => { alen = v; }, None => { return fail(st, 1, 2, 0, 0); } };
             let a_s = l_end + 1; let a_e = a_s + alen;
             let mut alias_sl = empty_sl();
-            match copy_raw_to_pool(&mut *st, a_s, a_e) { Some(sl) => { alias_sl = sl; }, None => { return false; } }
+            match copy_raw_to_pool(&mut *st, a_s, a_e) { Some(sl) => { alias_sl = sl; }, None => { return false; } };
             if !push_dep(&mut st.deps, DepEdge { pkg_idx: ps, target_idx: ts, alias_s: alias_sl }) { return fail(st, 1, 99, 0, 0); }
             at = a_e + 1;
         } else if match_raw_3(&st.raw, at, f0_e, 77, 79, 68) {
@@ -509,13 +509,13 @@ fn load_verified_project_sources(st: &mut State) -> bool {
             let f3_s = f2_e + 1; let f3_e = field_end_in(&st.raw, f3_s, l_trim);
             let f4_s = f3_e + 1; let f4_e = field_end_in(&st.raw, f4_s, l_trim);
             let mut ps = 0usize; let mut plen = 0usize; let mut slen = 0usize;
-            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { ps = v; }, None => { return fail(st, 1, 2, 0, 0); } }
-            match parse_uint(&st.raw, f4_s, f4_e) { Some(v) => { plen = v; }, None => { return fail(st, 1, 2, 0, 0); } }
-            match parse_uint(&st.raw, f4_e + 1, l_trim) { Some(v) => { slen = v; }, None => { return fail(st, 1, 2, 0, 0); } }
+            match parse_uint(&st.raw, f1_s, f1_e) { Some(v) => { ps = v; }, None => { return fail(st, 1, 2, 0, 0); } };
+            match parse_uint(&st.raw, f4_s, f4_e) { Some(v) => { plen = v; }, None => { return fail(st, 1, 2, 0, 0); } };
+            match parse_uint(&st.raw, f4_e + 1, l_trim) { Some(v) => { slen = v; }, None => { return fail(st, 1, 2, 0, 0); } };
             let p_s = l_end + 1; let p_e = p_s + plen;
             let s_s = p_e + 1; let s_e = s_s + slen;
             let mut path_sl = empty_sl();
-            match copy_raw_to_pool(&mut *st, p_s, p_e) { Some(sl) => { path_sl = sl; }, None => { return false; } }
+            match copy_raw_to_pool(&mut *st, p_s, p_e) { Some(sl) => { path_sl = sl; }, None => { return false; } };
             if !push_mod(&mut st.mods, ModRec {
                 pkg_idx: ps, path_s: path_sl, canon_s: empty_sl(), src_raw: Slice { start: s_s, end: s_e },
                 imp_start: 0, imp_count: 0, fn_start: 0, fn_count: 0,
@@ -527,19 +527,19 @@ fn load_verified_project_sources(st: &mut State) -> bool {
         }
     }
 
-    match find_pkg_slot(&st.pkgs, root_slot) { Some(idx) => { st.root_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } }
+    match find_pkg_slot(&st.pkgs, root_slot) { Some(idx) => { st.root_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } };
     let mut i = 0usize;
     while i < vec_len(&st.deps) {
         let mut d = vec_get_copy(&st.deps, i);
-        match find_pkg_slot(&st.pkgs, d.pkg_idx) { Some(idx) => { d.pkg_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } }
-        match find_pkg_slot(&st.pkgs, d.target_idx) { Some(idx) => { d.target_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } }
+        match find_pkg_slot(&st.pkgs, d.pkg_idx) { Some(idx) => { d.pkg_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } };
+        match find_pkg_slot(&st.pkgs, d.target_idx) { Some(idx) => { d.target_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } };
         vec_set_copy(&mut st.deps, i, d);
         i = i + 1;
     }
     i = 0;
     while i < vec_len(&st.mods) {
         let mut m = vec_get_copy(&st.mods, i);
-        match find_pkg_slot(&st.pkgs, m.pkg_idx) { Some(idx) => { m.pkg_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } }
+        match find_pkg_slot(&st.pkgs, m.pkg_idx) { Some(idx) => { m.pkg_idx = idx; }, None => { return fail(st, 1, 2, 0, 0); } };
         vec_set_copy(&mut st.mods, i, m);
         i = i + 1;
     }
@@ -687,16 +687,16 @@ fn parse_graph_order_and_imports(st: &mut State, gjson: &Vec<u8>) -> bool {
         return fail(st, 1, 99, 0, 0);
     }
     let mut at = 0usize;
-    match find_key_pos(gjson, &k_ord) { Some(p) => { at = p; }, None => { return fail(st, 1, 3, 0, 0); } }
+    match find_key_pos(gjson, &k_ord) { Some(p) => { at = p; }, None => { return fail(st, 1, 3, 0, 0); } };
     while at < limit && vec_get_copy(gjson, at) != 93 {
         if vec_get_copy(gjson, at) == 44 { at = at + 1; }
         let mut sl = empty_sl();
-        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { sl = s; }, None => { return fail(st, 1, 3, 0, 0); } }
+        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { sl = s; }, None => { return fail(st, 1, 3, 0, 0); } };
         at = at + (sl.end - sl.start) + 2;
         match find_mod_by_canon(st, sl) {
             Some(mid) => { if !push_usize(&mut st.order, mid) { return fail(st, 1, 99, 0, 0); } },
             None => { return fail(st, 1, 3, 0, 0); },
-        }
+        };
     }
 
     // Find "\"imports\":["
@@ -704,21 +704,21 @@ fn parse_graph_order_and_imports(st: &mut State, gjson: &Vec<u8>) -> bool {
     if !push_u8(&mut k_imp, 34) || !push_u8(&mut k_imp, 105) || !push_u8(&mut k_imp, 109) || !push_u8(&mut k_imp, 112) || !push_u8(&mut k_imp, 111) || !push_u8(&mut k_imp, 114) || !push_u8(&mut k_imp, 116) || !push_u8(&mut k_imp, 115) || !push_u8(&mut k_imp, 34) || !push_u8(&mut k_imp, 58) || !push_u8(&mut k_imp, 91) {
         return fail(st, 1, 99, 0, 0);
     }
-    match find_key_pos(gjson, &k_imp) { Some(p) => { at = p; }, None => { return fail(st, 1, 3, 0, 0); } }
+    match find_key_pos(gjson, &k_imp) { Some(p) => { at = p; }, None => { return fail(st, 1, 3, 0, 0); } };
     while at < limit && vec_get_copy(gjson, at) != 93 {
         if vec_get_copy(gjson, at) == 44 { at = at + 1; }
         if vec_get_copy(gjson, at) != 91 { return fail(st, 1, 3, 0, 0); }
         at = at + 1;
         let mut s_from = empty_sl(); let mut s_alias = empty_sl(); let mut s_to = empty_sl();
-        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_from = s; }, None => { return fail(st, 1, 3, 0, 0); } }
+        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_from = s; }, None => { return fail(st, 1, 3, 0, 0); } };
         at = at + (s_from.end - s_from.start) + 3; // closing " + ,
-        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_alias = s; }, None => { return fail(st, 1, 3, 0, 0); } }
+        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_alias = s; }, None => { return fail(st, 1, 3, 0, 0); } };
         at = at + (s_alias.end - s_alias.start) + 3;
-        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_to = s; }, None => { return fail(st, 1, 3, 0, 0); } }
+        match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_to = s; }, None => { return fail(st, 1, 3, 0, 0); } };
         at = at + (s_to.end - s_to.start) + 3; // closing " + ]
         let mut f_idx = 0usize; let mut t_idx = 0usize;
-        match find_mod_by_canon(st, s_from) { Some(id) => { f_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } }
-        match find_mod_by_canon(st, s_to) { Some(id) => { t_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } }
+        match find_mod_by_canon(st, s_from) { Some(id) => { f_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } };
+        match find_mod_by_canon(st, s_to) { Some(id) => { t_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } };
         if !push_imp(&mut st.imps, ImpEdge { mod_idx: f_idx, alias_s: s_alias, target_mod: t_idx }) { return fail(st, 1, 99, 0, 0); }
     }
     return true;
@@ -1025,7 +1025,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                             let tn = lex::get(&tokens, i);
                             if tn.kind != 1 || is_reserved_tok(&src, tn) { return fail(st, 1, 12, pk.line, pk.column); }
                             let mut name_s = empty_sl();
-                            match copy_tok(&mut *st, &src, tn) { Some(sl) => { name_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } }
+                            match copy_tok(&mut *st, &src, tn) { Some(sl) => { name_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
                             // Reject duplicate function name in same module
                             let mut fi = fn_start;
                             while fi < vec_len(&st.fns) {
@@ -1051,7 +1051,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                     let pn = lex::get(&tokens, i);
                                     if pn.kind != 1 || is_reserved_tok(&src, pn) { return fail(st, 1, 12, pk.line, pk.column); }
                                     let mut pn_s = empty_sl();
-                                    match copy_tok(&mut *st, &src, pn) { Some(sl) => { pn_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } }
+                                    match copy_tok(&mut *st, &src, pn) { Some(sl) => { pn_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
                                     let mut dpi = p_start;
                                     while dpi < vec_len(&st.params) {
                                         if pool_eq(&st.pool, vec_get_copy(&st.params, dpi).name_s, pn_s) {
@@ -1066,7 +1066,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                     let pt = lex::get(&tokens, i);
                                     if pt.kind != 1 { return fail(st, 2, 22, pk.line, pk.column); }
                                     let mut pt_s = empty_sl();
-                                    match copy_tok(&mut *st, &src, pt) { Some(sl) => { pt_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } }
+                                    match copy_tok(&mut *st, &src, pt) { Some(sl) => { pt_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
                                     let ty = scalar_tag(&st.pool, pt_s, false);
                                     if ty == 0 { return fail(st, 2, 22, pk.line, pk.column); }
                                     i = i + 1;
@@ -1093,7 +1093,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                 let rt = lex::get(&tokens, i);
                                 if rt.kind != 1 { return fail(st, 2, 22, pk.line, pk.column); }
                                 let mut rt_s = empty_sl();
-                                match copy_tok(&mut *st, &src, rt) { Some(sl) => { rt_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } }
+                                match copy_tok(&mut *st, &src, rt) { Some(sl) => { rt_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
                                 ret_ty = scalar_tag(&st.pool, rt_s, true);
                                 if ret_ty == 0 { return fail(st, 2, 22, pk.line, pk.column); }
                                 i = i + 1;
@@ -1105,7 +1105,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                             match skip_braces(&src, &tokens, i, count) {
                                 Some(nxt) => { body_end = nxt; i = nxt; },
                                 None => { return fail(st, 1, 12, pk.line, pk.column); },
-                            }
+                            };
                             if !push_fn(&mut st.fns, FnRec {
                                 mod_idx: mod_idx, is_pub: is_pub, name_s: name_s,
                                 param_start: p_start, param_count: p_count, ret_ty: ret_ty,
@@ -1116,7 +1116,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                 },
             }
         },
-    }
+    };
 
     let fn_count = vec_len(&st.fns) - fn_start;
 
@@ -1336,7 +1336,7 @@ fn apply_unop(st: &mut State, op: u8, v: ExprVal, line: usize, col: usize) -> Op
         if val.int_val == 0 {
             return Some(ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 });
         }
-        match materialize_expr_ty(&mut *st, val, 2) { Some(mv) => { val = mv; }, None => { fail(st, 2001, 30, line, col); return None; } }
+        match materialize_expr_ty(&mut *st, val, 2) { Some(mv) => { val = mv; }, None => { fail(st, 2001, 30, line, col); return None; } };
     }
     if val.ty != 2 { fail(st, 2001, 30, line, col); return None; }
     let cs = vec_len(&st.cpool);
@@ -1356,12 +1356,12 @@ fn apply_binop(st: &mut State, op: u8, lhs_in: ExprVal, rhs_in: ExprVal, hint_ty
     if lhs.ty == 0 && rhs.ty == 0 {
         let mut target = 2u8;
         if op >= 9 && hint_ty >= 2 && hint_ty <= 5 { target = hint_ty; }
-        match materialize_expr_ty(&mut *st, lhs, target) { Some(v) => { lhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } }
-        match materialize_expr_ty(&mut *st, rhs, target) { Some(v) => { rhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } }
+        match materialize_expr_ty(&mut *st, lhs, target) { Some(v) => { lhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } };
+        match materialize_expr_ty(&mut *st, rhs, target) { Some(v) => { rhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } };
     } else if lhs.ty == 0 {
-        match materialize_expr_ty(&mut *st, lhs, rhs.ty) { Some(v) => { lhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } }
+        match materialize_expr_ty(&mut *st, lhs, rhs.ty) { Some(v) => { lhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } };
     } else if rhs.ty == 0 {
-        match materialize_expr_ty(&mut *st, rhs, lhs.ty) { Some(v) => { rhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } }
+        match materialize_expr_ty(&mut *st, rhs, lhs.ty) { Some(v) => { rhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } };
     }
     if lhs.ty != rhs.ty || lhs.ty == 6 { fail(st, 2001, 31, line, col); return None; }
     let ty = lhs.ty;
@@ -1467,21 +1467,21 @@ fn reduce_top_op(st: &mut State, ops: &mut Vec<OpEntry>, vals: &mut Vec<ExprVal>
                             None => { return false; },
                         }
                     },
-                }
+                };
             }
             if op.kind == 1 {
                 let mut rhs = ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 };
                 let mut lhs = ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 };
-                match vec_pop(vals) { Some(v) => { rhs = v; }, None => { return fail(st, 1, 32, line, col); } }
-                match vec_pop(vals) { Some(v) => { lhs = v; }, None => { return fail(st, 1, 32, line, col); } }
+                match vec_pop(vals) { Some(v) => { rhs = v; }, None => { return fail(st, 1, 32, line, col); } };
+                match vec_pop(vals) { Some(v) => { lhs = v; }, None => { return fail(st, 1, 32, line, col); } };
                 match apply_binop(st, op.op, lhs, rhs, cur_hint, line, col) {
                     Some(res) => { return push_val(vals, res) || fail(st, 1, 99, 0, 0); },
                     None => { return false; },
-                }
+                };
             }
             return fail(st, 1, 32, line, col);
         },
-    }
+    };
 }
 
 struct ExprParseOut {
@@ -1524,7 +1524,7 @@ fn parse_expr_until(
                 match materialize_expr_ty(&mut *st, res, target) {
                     Some(mv) => { res = mv; },
                     None => { let _ = fail(st, 2001, 33, pos.line, pos.column); return fail_e; },
-                }
+                };
             }
             return ExprParseOut { ok: true, next: i, val: res };
         }
@@ -1555,13 +1555,13 @@ fn parse_expr_until(
                             match materialize_expr_ty(&mut *st, ExprVal { ty: 0, c_s: empty_sl(), int_val: v.int_val, const_bool: 0 }, v.ty) {
                                 Some(mv) => { v = mv; },
                                 None => { let _ = fail(st, 2001, 34, pos.line, pos.column); return fail_e; },
-                            }
+                            };
                         }
                         if !push_val(&mut vals, v) { let _ = fail(st, 1, 99, 0, 0); return fail_e; }
                         expect_atom = false;
                         i = i + 1;
                     },
-                }
+                };
             } else if t.kind == 1 && (tok_4(src, t, 116, 114, 117, 101) || tok_5(src, t, 102, 97, 108, 115, 101)) {
                 let cs = vec_len(&st.cpool);
                 let mut kb = 1u8;
@@ -1580,13 +1580,13 @@ fn parse_expr_until(
                     return fail_e;
                 }
                 let mut n1 = empty_sl();
-                match copy_tok(&mut *st, src, t) { Some(sl) => { n1 = sl; }, None => { return fail_e; } }
+                match copy_tok(&mut *st, src, t) { Some(sl) => { n1 = sl; }, None => { return fail_e; } };
                 // Qualified call: alias :: fn_name ( ... )
                 if i + 3 < limit && tok_byte(src, lex::get(tokens, i + 1), 58) && tok_byte(src, lex::get(tokens, i + 2), 58) {
                     let tn2 = lex::get(tokens, i + 3);
                     if tn2.kind != 1 || is_reserved_tok(src, tn2) { let _ = fail(st, 1, 35, pos.line, pos.column); return fail_e; }
                     let mut n2 = empty_sl();
-                    match copy_tok(&mut *st, src, tn2) { Some(sl) => { n2 = sl; }, None => { return fail_e; } }
+                    match copy_tok(&mut *st, src, tn2) { Some(sl) => { n2 = sl; }, None => { return fail_e; } };
                     if i + 4 >= limit || !tok_byte(src, lex::get(tokens, i + 4), 40) {
                         let _ = fail(st, 1, 35, pos.line, pos.column); return fail_e;
                     }
@@ -1594,7 +1594,7 @@ fn parse_expr_until(
                     match resolve_qualified_fn(st, mod_idx, n1, n2) {
                         Some(fid) => { callee = fid; },
                         None => { let _ = fail(st, 1011, 36, pos.line, pos.column); return fail_e; }, // private or unknown export!
-                    }
+                    };
                     let call_start = vec_len(&st.cpool);
                     let f_rec = vec_get_copy(&st.fns, callee);
                     if !put_c_fn_name(&mut st.cpool, f_rec.mod_idx, &st.pool, f_rec.name_s) || !push_u8(&mut st.cpool, 40) {
@@ -1616,13 +1616,13 @@ fn parse_expr_until(
                     match resolve_local_var(&st.pool, locals, n1) {
                         Some(_) => { let _ = fail(st, 2001, 36, pos.line, pos.column); return fail_e; },
                         None => {},
-                    }
+                    };
                     // Local call: fn_name ( ... )
                     let mut callee = 0usize;
                     match resolve_local_fn(st, mod_idx, n1) {
                         Some(fid) => { callee = fid; },
                         None => { let _ = fail(st, 1011, 36, pos.line, pos.column); return fail_e; },
-                    }
+                    };
                     let call_start = vec_len(&st.cpool);
                     let f_rec = vec_get_copy(&st.fns, callee);
                     if !put_c_fn_name(&mut st.cpool, f_rec.mod_idx, &st.pool, f_rec.name_s) || !push_u8(&mut st.cpool, 40) { return fail_e; }
@@ -1649,7 +1649,7 @@ fn parse_expr_until(
                             expect_atom = false;
                             i = i + 1;
                         },
-                    }
+                    };
                 }
             } else {
                 let _ = fail(st, 1, 39, pos.line, pos.column); return fail_e;
@@ -1674,11 +1674,11 @@ fn parse_expr_until(
                     if top.arg_count >= f_rec.param_count { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; }
                     let exp_ty = vec_get_copy(&st.params, f_rec.param_start + top.arg_count).ty;
                     let mut arg_v = ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 };
-                    match vec_pop(&mut vals) { Some(v) => { arg_v = v; }, None => { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; } }
+                    match vec_pop(&mut vals) { Some(v) => { arg_v = v; }, None => { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; } };
                     match materialize_expr_ty(&mut *st, arg_v, exp_ty) {
                         Some(mv) => { arg_v = mv; },
                         None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
-                    }
+                    };
                     let ns = vec_len(&st.cpool);
                     if !append_pool_slice(&mut st.cpool, top.args_s) { return fail_e; }
                     if top.arg_count > 0 && !push_u8(&mut st.cpool, 44) { return fail_e; }
@@ -1700,11 +1700,11 @@ fn parse_expr_until(
                         if top.arg_count >= f_rec.param_count { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; }
                         let exp_ty = vec_get_copy(&st.params, f_rec.param_start + top.arg_count).ty;
                         let mut arg_v = ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 };
-                        match vec_pop(&mut vals) { Some(v) => { arg_v = v; }, None => { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; } }
+                        match vec_pop(&mut vals) { Some(v) => { arg_v = v; }, None => { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; } };
                         match materialize_expr_ty(&mut *st, arg_v, exp_ty) {
                             Some(mv) => { arg_v = mv; },
                             None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
-                        }
+                        };
                         let ns = vec_len(&st.cpool);
                         if !append_pool_slice(&mut st.cpool, top.args_s) { return fail_e; }
                         if top.arg_count > 0 && !push_u8(&mut st.cpool, 44) { return fail_e; }
@@ -1797,7 +1797,7 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
         if tok_byte(src, t, 125) {
             // Closing '}'
             let mut popped = BlockFrame { kind: 1, saved_locals: 0, always_returns: false, then_returns: false, cond_known: 0 };
-            match vec_pop(&mut blocks) { Some(bf) => { popped = bf; }, None => { return fail(st, 1, 45, pos.line, pos.column); } }
+            match vec_pop(&mut blocks) { Some(bf) => { popped = bf; }, None => { return fail(st, 1, 45, pos.line, pos.column); } };
             while vec_len(&locals) > popped.saved_locals { let _ = vec_pop(&mut locals); }
             i = i + 1;
             if popped.kind == 2 && i < limit && lex::get(tokens, i).kind == 1 && tok_4(src, lex::get(tokens, i), 101, 108, 115, 101) {
@@ -1848,14 +1848,14 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             let is_discard = is_discard_tok(src, vt);
             if !is_discard && is_reserved_tok(src, vt) { return fail(st, 1, 46, pos.line, pos.column); }
             let mut vname = empty_sl();
-            match copy_tok(&mut *st, src, vt) { Some(sl) => { vname = sl; }, None => { return fail(st, 1, 99, 0, 0); } }
+            match copy_tok(&mut *st, src, vt) { Some(sl) => { vname = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
             i = i + 1;
             let mut ann_ty = 0u8;
             if i < limit && tok_byte(src, lex::get(tokens, i), 58) {
                 i = i + 1;
                 if i >= limit || lex::get(tokens, i).kind != 1 { return fail(st, 2, 22, pos.line, pos.column); }
                 let mut ty_s = empty_sl();
-                match copy_tok(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } }
+                match copy_tok(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
                 ann_ty = scalar_tag(&st.pool, ty_s, false);
                 if ann_ty == 0 { return fail(st, 2, 22, pos.line, pos.column); }
                 i = i + 1;
@@ -1940,12 +1940,12 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             // assignment: name = expr;
             if is_reserved_tok(src, t) { return fail(st, 1, 50, pos.line, pos.column); }
             let mut vname = empty_sl();
-            match copy_tok(&mut *st, src, t) { Some(sl) => { vname = sl; }, None => { return fail(st, 1, 99, 0, 0); } }
+            match copy_tok(&mut *st, src, t) { Some(sl) => { vname = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
             let mut lv = LocalVar { name_s: empty_sl(), ty: 0, is_mut: false, c_id: 0, depth: 0 };
             match resolve_local_var(&st.pool, &locals, vname) {
                 Some(li) => { lv = vec_get_copy(&locals, li); },
                 None => { return fail(st, 1001, 50, pos.line, pos.column); },
-            }
+            };
             if !lv.is_mut { return fail(st, 2001, 50, pos.line, pos.column); }
             let er = parse_expr_until(&mut *st, src, tokens, i + 2, limit, 59, f.mod_idx, &locals, lv.ty);
             if !er.ok { return false; }
@@ -2213,7 +2213,7 @@ fn emit_all_c_code(st: &mut State) -> bool {
                     },
                 }
             },
-        }
+        };
         oi = oi + 1;
     }
 
@@ -2235,7 +2235,7 @@ fn find_root_main(st: &mut State) -> bool {
     match find_mod_by_canon(st, rm_sl) {
         Some(id) => { mid = id; },
         None => { return fail(st, 1010, 60, 0, 0); },
-    }
+    };
     let mn_s = vec_len(&st.pool);
     if !push_u8(&mut st.pool, 109) || !push_u8(&mut st.pool, 97) || !push_u8(&mut st.pool, 105) || !push_u8(&mut st.pool, 110) { return fail(st, 1, 99, 0, 0); }
     let mn_sl = Slice { start: mn_s, end: vec_len(&st.pool) };
@@ -2248,7 +2248,7 @@ fn find_root_main(st: &mut State) -> bool {
             st.has_main = true;
             return true;
         },
-    }
+    };
 }
 
 fn put_code_str(out: &mut Vec<u8>, code: u32) -> bool {

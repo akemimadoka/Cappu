@@ -67,8 +67,8 @@ fn main()->Output {{
         Ok(source)=>{{ match typed::analyze(source,64) {{
             Err(error)=>{{ return Output{{data:None,error:Some(error)}}; }},
             Ok(p)=>{{ return Output{{data:Some(Data{{nodes:typed::node_count(&p),{values}}}),error:None}}; }},
-        }} }},
-    }}
+        }}; }},
+    }};
 }}
 """
 

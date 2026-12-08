@@ -93,7 +93,7 @@ def driver(aggregates):
             "fn failure(phase:u8,code:u8,position:text::Position)->Output{return Output{data:None,failure:Some(Failure{phase:phase,code:code,position:position}),blocked:false};}"
             "fn main()->Output{let zero=text::Position{byte_offset:0,line:1,column:1};let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(1,status,zero);}"
             "match text::from_bytes(bytes){Err(at)=>{return failure(1,254,at);},Ok(source)=>{match bind::" + entry + "(source){Err(e)=>{return failure(2,e.code,e.position);},Ok(program)=>{if " + "||".join(limits) + "{return failure(3,253,zero);}"
-            "let data=Data{" + ",".join(values) + "};let mut blocked=false;match typed::check(program,64){Ok(_)=>{},Err(e)=>{blocked=e.phase==1&&e.code==10&&e.position.byte_offset==0;},}return Output{data:Some(data),failure:None,blocked:blocked};},}},}}")
+            "let data=Data{" + ",".join(values) + "};let mut blocked=false;match typed::check(program,64){Ok(_)=>{},Err(e)=>{blocked=e.phase==1&&e.code==10&&e.position.byte_offset==0;},};return Output{data:Some(data),failure:None,blocked:blocked};},}},};}")
 
 
 def require(value, message):

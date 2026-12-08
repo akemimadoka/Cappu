@@ -34,5 +34,5 @@ fn main() -> usize {
             }
         },
         None => { return 0; },
-    }
+    };
 }

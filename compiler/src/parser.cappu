@@ -102,7 +102,7 @@ class ExpressionStack { values: Vec<Operand>, operators: Vec<Operator>, names: V
 fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) {
         None => { return true; }, Some(_) => { return false; },
-    }
+    };
 }
 
 // Codes 1 and 2 are expected_expression and expected_declaration.
@@ -246,7 +246,7 @@ fn reduce(p: &mut Parser, s: &mut ExpressionStack, operator: Operator) -> bool {
                 origin: operator.token
             }, operator.token.start); },
             None => { return fail(p, 1, operator.token.start); },
-        }
+        };
     }
     match vec_pop(&mut s.values) {
         Some(right) => {
@@ -260,7 +260,7 @@ fn reduce(p: &mut Parser, s: &mut ExpressionStack, operator: Operator) -> bool {
             }
         },
         None => {},
-    }
+    };
     return fail(p, 1, operator.token.start);
 }
 
@@ -329,7 +329,7 @@ fn grouped_origin(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token) ->
             return true;
         },
         None => { return fail(p, 4, token.start); },
-    }
+    };
 }
 
 fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_value: bool) -> bool {
@@ -362,7 +362,7 @@ fn close_frame(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token, want_
             }
         },
         None => { return fail(p, 3, token.start); },
-    }
+    };
 }
 
 fn record_field(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, tokens: &lex::Tokens) -> bool {
@@ -395,7 +395,7 @@ fn open_record(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, t
             }
         },
         None => { return fail(p, 1, brace.start); },
-    }
+    };
     p.at = p.at + 1;
     if !record_field(&mut *p, s, source, tokens) { return false; }
     p.at = p.at - 1;
@@ -424,7 +424,7 @@ fn close_record(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token) -> b
             }, token.start);
         },
         None => { return fail(p, 4, token.start); },
-    }
+    };
 }
 
 fn delimited(s: &ExpressionStack) -> bool {
@@ -446,7 +446,7 @@ fn project(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, token
             tag: 6, payload: ExprPayload { projection: Projection { base: base.index, member: member } }, origin: base.origin
         }, member.start); },
         None => { return fail(p, 1, member.start); },
-    }
+    };
 }
 
 fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, records: bool, closing: bool, comma_end:bool) -> Option<usize> {
@@ -485,7 +485,8 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                 if !append_operator(&mut *p, &mut s, Operator {
                     token: token, precedence: 0, frame: 1, base: base, callee: Operand { index: 0, origin: token }
                 }) { return None; }
-            } else if symbol(source, token, 45) || symbol(source, token, 33) {
+            } else if symbol(source, token, 45) || symbol(source, token, 33)
+                || symbol(source, token, 42) || symbol(source, token, 38) {
                 if !append_operator(&mut *p, &mut s, Operator {
                     token: token, precedence: 7, frame: 4, base: 0, callee: Operand { index: 0, origin: token }
                 }) { return None; }
@@ -495,7 +496,7 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                         if !emit(&mut *p, &mut s, node, token.start) { return None; }
                     },
                     None => { return None; },
-                }
+                };
                 want_value = false;
             }
         } else if symbol(source, token, 46) {
@@ -512,7 +513,7 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                     }) { return None; }
                 },
                 None => { let _ = fail(p, 1, token.start); return None; },
-            }
+            };
             want_value = true;
         } else if symbol(source, token, 44) {
             if comma_end && !delimited(&s){done=true;}
@@ -567,7 +568,7 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
     match vec_pop(&mut s.values) {
         Some(value) => { return Some(value.index); },
         None => { return None; },
-    }
+    };
 }
 
 fn parse_expression(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, records: bool) -> Option<usize> {
@@ -590,7 +591,7 @@ fn emit_statement(p: &mut Parser, ids: &mut Vec<usize>, entry: Statement) -> boo
     match vec_try_push(ids, index) {
         None => { return true; },
         Some(_) => { return fail(p, 5, offset); },
-    }
+    };
 }
 
 // Frame kinds: plain block=0, if-then=1, else=2, else-if=3, while body=4.
@@ -605,7 +606,7 @@ fn close_block(p: &mut Parser, ids: &mut Vec<usize>, base: usize, at: usize) -> 
             return Some(block);
         },
         None => { return None; },
-    }
+    };
 }
 
 fn conditional(frame: Frame, else_block: Option<usize>) -> Statement {
@@ -627,7 +628,7 @@ fn finish(p: &mut Parser, frames: &mut Vec<Frame>, ids: &mut Vec<usize>, entry: 
                 if !emit_statement(&mut *p, &mut *ids, conditional(top, Some(block))) { return false; }
             },
             None => { return false; },
-        }
+        };
     }
     return true;
 }
@@ -637,7 +638,7 @@ fn open(p: &mut Parser, frames: &mut Vec<Frame>, frame: Frame) -> bool {
     match vec_try_push(&mut *frames, frame) {
         None => { return true; },
         Some(_) => { return fail(p, 5, frame.offset); },
-    }
+    };
 }
 
 fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, result_block:bool) -> Option<usize> {
@@ -697,7 +698,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                     }
                 },
                 None => { let _ = fail(p, 3, token.start); return None; },
-            }
+            };
         } else if word == 5 || word == 7 {
             p.at = p.at + 1;
             match parse_expression(&mut *p, source, tokens, false) {
@@ -710,7 +711,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                     }) { return None; }
                 },
                 None => { return None; },
-            }
+            };
         } else if word == 3 {
             p.at = p.at + 1;
             let mut kind = 4u8;
@@ -737,7 +738,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                     if !finish(&mut *p, &mut frames, &mut ids, entry) { return None; }
                 },
                 None => { return None; },
-            }
+            };
         } else if word == 0 && identifier(source, token) && symbol(source, peek(tokens, p.at + 1), 61) {
             p.at = p.at + 2;
             match parse_expression(&mut *p, source, tokens, true) {
@@ -748,7 +749,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                     if !finish(&mut *p, &mut frames, &mut ids, entry) { return None; }
                 },
                 None => { return None; },
-            }
+            };
         } else {
             if token.kind == 0 || word != 0 { let _ = fail(p, 3, token.start); return None; }
             let returning = word_return(source, token);
@@ -768,7 +769,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                                     entry.then_block = Some(expr); p.ast.extended = true;
                                     if !finish(&mut *p, &mut frames, &mut ids, entry) { return None; }
                                 }, None => { return None; },
-                            }
+                            };
                         } else {
                             let end=peek(tokens,p.at);
                             if !returning && result_block && vec_len(&frames)==1 && symbol(source,end,125){
@@ -776,17 +777,16 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                                 match close_block(p,&mut ids,top.base,end.start){Some(block)=>{
                                     if !push(&mut p.ast.block_results,BlockResult{block:block,value:expr}){let _=fail(p,5,end.start);return None;}
                                     return Some(block);
-                                },None=>{return None;},}
+                                },None=>{return None;},};
                             }
-                            if symbol(source,end,59){p.at=p.at+1;}
-                            else if returning || !is_match_expression(&*p,expr){let _=fail(p,3,end.start);return None;}
+                            if !take_symbol(p,source,tokens,59){return None;}
                             let mut kind = 2u8;
                             if returning { kind = 1; }
                             if !finish(&mut *p, &mut frames, &mut ids, new_statement(kind, Some(expr), token.start)) { return None; }
                         }
                     },
                     None => { return None; },
-                }
+                };
             }
         }
     }
@@ -796,11 +796,6 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
 // Prepare inner matches before parsing their enclosing expression. The block
 // driver and expression driver never recursively call this preparation pass.
 // Private token-index entries point to original syntax records, not text edits.
-fn is_match_expression(p:&Parser,expression:usize) -> bool {
-    let mut i=0usize;while i<vec_len(&p.match_sites){
-        if vec_get_copy(&p.match_sites,i).used && vec_get_copy(&p.ast.matches,i).expression==expression{return true;}i=i+1;
-    }return false;
-}
 fn match_operand(p:&mut Parser,s:&mut ExpressionStack,token:lex::Token) -> bool {
     if p.at>=vec_len(&p.match_index){return fail(p,4,token.start);}let encoded=vec_get_copy(&p.match_index,p.at);
     if encoded==0{return fail(p,4,token.start);}let id=encoded-1;let mut site=vec_get_copy(&p.match_sites,id);
@@ -816,7 +811,7 @@ fn match_pattern(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> Opti
         if !identifier(source,pattern){let _=fail(p,3,pattern.start);return None;}p.at=p.at+1;
     }
     let wildcard=pattern.end-pattern.start==1 && text::byte_at(source,pattern.start)==95;
-    if wildcard{match qualifier{Some(_)=>{let _=fail(p,3,pattern.start);return None;},None=>{},}}
+    if wildcard{match qualifier{Some(_)=>{let _=fail(p,3,pattern.start);return None;},None=>{},};}
     let mut binding:Option<lex::Token>=None;
     if symbol(source,peek(tokens,p.at),40){let opening=peek(tokens,p.at);
         if wildcard{let _=fail(p,3,opening.start);return None;}p.at=p.at+1;
@@ -833,17 +828,17 @@ fn match_syntax(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens,id:usize)
     if symbol(source,peek(tokens,p.at),38){matched.borrow=Some(peek(tokens,p.at));p.at=p.at+1;
         if keyword(source,peek(tokens,p.at))==4{matched.mutable=Some(peek(tokens,p.at));p.at=p.at+1;}
     }
-    match parse_expression(p,source,tokens,false){Some(value)=>{matched.value=value;},None=>{return false;},}
+    match parse_expression(p,source,tokens,false){Some(value)=>{matched.value=value;},None=>{return false;},};
     if !take_symbol(p,source,tokens,123){return false;}
     let start=vec_len(&p.ast.match_links);
     while !symbol(source,peek(tokens,p.at),125){
         let mut arm=MatchArm{pattern:matched.keyword,qualifier:None,binding:None,body:0,arrow:matched.keyword};
-        match match_pattern(p,source,tokens){Some(parsed)=>{arm=parsed;},None=>{return false;},}
-        if symbol(source,peek(tokens,p.at),123){match parse_block(p,source,tokens,true){Some(block)=>{arm.body=block;},None=>{return false;},}}
+        match match_pattern(p,source,tokens){Some(parsed)=>{arm=parsed;},None=>{return false;},};
+        if symbol(source,peek(tokens,p.at),123){match parse_block(p,source,tokens,true){Some(block)=>{arm.body=block;},None=>{return false;},};}
         else{match expression_until(p,source,tokens,true,false,true){Some(value)=>{
             arm.body=vec_len(&p.ast.blocks);let empty=Range{start:vec_len(&p.ast.links),count:0};
             if !push(&mut p.ast.blocks,empty)||!push(&mut p.ast.block_results,BlockResult{block:arm.body,value:value}){return fail(p,5,arm.arrow.start);}
-        },None=>{return false;},}}
+        },None=>{return false;},};}
         let arm_id=vec_len(&p.ast.match_arms);
         if !push(&mut p.ast.match_arms,arm)||!push(&mut p.ast.match_links,arm_id){return fail(p,5,arm.pattern.start);}
         let next=peek(tokens,p.at);if symbol(source,next,44){p.at=p.at+1;}
@@ -960,7 +955,7 @@ fn ownership_summary(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens
         let mut input = 0usize; let cap_start = vec_len(&p.ast.ownership_capabilities);
         if ownership_word(source, token) == 3 {
             kind = 2; p.at = p.at + 1;
-            match ownership_path(&mut *p, source, tokens, false) { Some(path) => { input = path; }, None => { return false; }, }
+            match ownership_path(&mut *p, source, tokens, false) { Some(path) => { input = path; }, None => { return false; }, };
             while symbol(source, peek(tokens, p.at), 126) {
                 let operator = peek(tokens, p.at); p.at = p.at + 1;
                 let name = peek(tokens, p.at);
@@ -970,14 +965,14 @@ fn ownership_summary(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens
             }
             if cap_start == vec_len(&p.ast.ownership_capabilities) { let at = peek(tokens, p.at).start; return fail(p, 3, at); }
         } else {
-            match ownership_path(&mut *p, source, tokens, true) { Some(path) => { output = Some(path); }, None => { return false; }, }
+            match ownership_path(&mut *p, source, tokens, true) { Some(path) => { output = Some(path); }, None => { return false; }, };
             let operator = peek(tokens, p.at);
             if operator.kind != 3 || operator.end - operator.start != 2
                 || text::byte_at(source, operator.start) != 60 || text::byte_at(source, operator.start + 1) != 45 {
                 return fail(p, 3, operator.start);
             }
             arrow = Some(operator); p.at = p.at + 1;
-            match ownership_path(&mut *p, source, tokens, false) { Some(path) => { input = path; }, None => { return false; }, }
+            match ownership_path(&mut *p, source, tokens, false) { Some(path) => { input = path; }, None => { return false; }, };
         }
         if !take_symbol(&mut *p, source, tokens, 59) { return false; }
         if !push(&mut p.ast.ownership_clauses, OwnershipClause {
@@ -1015,7 +1010,7 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
             }
             if !ownership_summary(&mut *p, source, tokens) { return false; }
             let mut is_external = false;
-            match external { Some(_) => { is_external = true; }, None => {}, }
+            match external { Some(_) => { is_external = true; }, None => {}, };
             match function_body(&mut *p, source, tokens, is_external) {
                 Some(body) => {
                     let index = vec_len(&p.ast.functions);
@@ -1026,14 +1021,14 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
                         Some(token) => {
                             if !push(&mut p.ast.externals, External { keyword: token, function: index }) { return fail(p, 5, token.start); }
                         }, None => {},
-                    }
+                    };
                     return true;
                 },
                 None => { return false; },
             }
         },
         None => { return false; },
-    }
+    };
 }
 
 fn aggregate_kind(source: &text::Source, token: lex::Token) -> u8 {
@@ -1054,7 +1049,7 @@ fn parse_invariant(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> bo
     match expression_until(p,source,tokens,true,true,false){Some(predicate)=>{
         if !take_symbol(p,source,tokens,41){return false;}
         return push(&mut p.ast.invariants,Invariant{aggregate:vec_len(&p.ast.aggregates),keyword:keyword,predicate:predicate})||fail(p,5,keyword.start);
-    },None=>{return false;},}
+    },None=>{return false;},};
 }
 fn parse_match_table(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> bool {
     let visibility=peek(tokens,p.at);let keyword=peek(tokens,p.at+1);p.at=p.at+2;resource_syntax(p,visibility.start);
@@ -1186,7 +1181,7 @@ pub fn parse(source: &text::Source) -> result::Result<Ast, Diagnostic> {
         Err(error) => { return result::err::<Ast, Diagnostic>(Diagnostic {
             code: 16 + error.code, byte_offset: error.position.byte_offset
         }); },
-    }
+    };
 }
 
 pub fn function_count(ast: &Ast) -> usize { return vec_len(&ast.functions); }
@@ -1273,12 +1268,12 @@ fn observe(expression: Expr) -> Expression {
             kind: 8, token: Some(token), left: 0, right: 0, arguments: blank, origin: origin
         }; },
         MatchExpr(matched) => {return Expression{kind:9,token:Some(matched.keyword),left:matched.value,right:matched.index,arguments:blank,origin:origin};},
-    }
+    };
 }
 
 pub fn pop_expression(ast: &mut Ast) -> Option<Expression> {
     match vec_pop(&mut ast.expressions) {
         Some(expression) => { return Some(observe(expression)); },
         None => { return None; },
-    }
+    };
 }

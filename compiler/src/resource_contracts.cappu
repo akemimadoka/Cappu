@@ -40,7 +40,7 @@ class Builder { data: Data, work: Vec<Task>, chains: Vec<Chain>, claims: Vec<Cla
 
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 fn push<T: Copy>(v: &mut Vec<T>, value: T) -> bool {
-    match vec_try_push(v, value) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(v, value) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn fail(b: &mut Builder, code: u8, at: usize) -> bool { b.error = Failure { code: code, at: at }; return false; }
 fn same_token(p: &model::Types, a: lex::Token, c: lex::Token) -> bool {
@@ -71,7 +71,7 @@ fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usi
                     if ty.capabilities.count != 0 {
                         if vec_len(&b.data.leaves) - first >= 256 { return fail(b,10,at); }
                         let start = vec_len(&b.data.paths); let mut depth = 0usize;
-                        match t.path { Some(c) => { depth = vec_get_copy(&b.chains,c).depth; }, None => {}, }
+                        match t.path { Some(c) => { depth = vec_get_copy(&b.chains,c).depth; }, None => {}, };
                         let mut i = 0usize;
                         while i < depth { if !push(&mut b.data.paths,0) { return fail(b,7,at); } i = i + 1; }
                         let mut cursor = t.path;
@@ -80,7 +80,7 @@ fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usi
                             match cursor {
                                 Some(c) => { let chain = vec_get_copy(&b.chains,c); vec_set_copy(&mut b.data.paths,start+i,chain.field); cursor = chain.parent; },
                                 None => { return fail(b,9,at); },
-                            }
+                            };
                         }
                         if !push(&mut b.data.leaves,Leaf { function: f,kind:kind,parameter:parameter,type_id:t.type_id,
                             path:parser::Range { start:start,count:depth }, consumed:blank(), destination:None,at:at })
@@ -91,7 +91,7 @@ fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usi
                             i = i - 1; let field = ty.fields.start + i; let child = model::field(p,field);
                             if !model::type_info(p,child.type_id).discardable {
                                 let mut depth = 1usize;
-                                match t.path { Some(c) => { depth = vec_get_copy(&b.chains,c).depth + 1; }, None => {}, }
+                                match t.path { Some(c) => { depth = vec_get_copy(&b.chains,c).depth + 1; }, None => {}, };
                                 if depth > 128 { return fail(b,10,at); }
                                 let id = vec_len(&b.chains);
                                 let mut condition=t.condition;
@@ -105,7 +105,7 @@ fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usi
                     }
                 }
             },
-        }
+        };
     }
     return true;
 }
@@ -309,10 +309,10 @@ fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
                     // ordinary route; never infer an identity through a union.
                     if output_under_union(&*b,p,vec_get_copy(&b.data.leaves,output)){return fail(b,10,function.at);}
                     if matches_remaining(b,p,leaf,vec_get_copy(&b.data.leaves,output)) {
-                        match candidate { Some(_)=>{return fail(b,8,function.at);},None=>{candidate=Some(output);}, }
+                        match candidate { Some(_)=>{return fail(b,8,function.at);},None=>{candidate=Some(output);}, };
                     }j=j+1;
                 }
-                match candidate { Some(output)=>{if !route(b,p,f,id,output,function.at){return false;}},None=>{return fail(b,8,function.at);}, }
+                match candidate { Some(output)=>{if !route(b,p,f,id,output,function.at){return false;}},None=>{return fail(b,8,function.at);}, };
                 leaf=vec_get_copy(&b.data.leaves,id);
             }
             let mut found=false;j=0;
@@ -406,14 +406,14 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
                 let clauses=model::ownership(p,index).clauses;i=0;
                 while i<clauses.count {
                     let clause=model::ownership_clause(p,clauses.start+i);let mut input=0usize;
-                    match select_leaf(&mut b,p,f,clause.input,false) { Some(id)=>{input=id;},None=>{return result::err::<Data,Failure>(b.error);}, }
+                    match select_leaf(&mut b,p,f,clause.input,false) { Some(id)=>{input=id;},None=>{return result::err::<Data,Failure>(b.error);}, };
                     if clause.kind==1 {
                         match clause.output {
                             Some(path)=>{match select_leaf(&mut b,p,f,path,true) {
                                 Some(output)=>{if !route(&mut b,p,f,input,output,clause.token.start){return result::err::<Data,Failure>(b.error);}},
                                 None=>{return result::err::<Data,Failure>(b.error);},
                             }},None=>{return result::err::<Data,Failure>(Failure { code:9,at:clause.token.start });},
-                        }
+                        };
                     } else {
                         let mut j=0usize;
                         while j<clause.capabilities.count {
@@ -424,18 +424,18 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
                                     if !input_capability(p,vec_get_copy(&b.data.leaves,input),c){return result::err::<Data,Failure>(Failure { code:6,at:syntax.name.start });}
                                     if !claim(&mut b,input,c,syntax.operator.start){return result::err::<Data,Failure>(b.error);}
                                 },None=>{return result::err::<Data,Failure>(Failure { code:6,at:syntax.name.start });},
-                            }j=j+1;
+                            };j=j+1;
                         }
                     }i=i+1;
                 }
             },None=>{},
-        }
+        };
         if !finish_function(&mut b,p,f) { return result::err::<Data,Failure>(b.error); }
         f=f+1;
     }
     if !index_routes(&mut b){return result::err::<Data,Failure>(b.error);}
     f=0;while f<vec_len(&b.data.functions){let function=vec_get_copy(&b.data.functions,f);let mut i=0usize;
-        while i<function.outputs.count{let id=function.outputs.start+i;match may_fresh(&mut b,p,id){None=>{return result::err::<Data,Failure>(b.error);},Some(fresh)=>{vec_set_copy(&mut b.data.fresh_outputs,id,fresh);}}i=i+1;}f=f+1;
+        while i<function.outputs.count{let id=function.outputs.start+i;match may_fresh(&mut b,p,id){None=>{return result::err::<Data,Failure>(b.error);},Some(fresh)=>{vec_set_copy(&mut b.data.fresh_outputs,id,fresh);}};i=i+1;}f=f+1;
     }
     return result::ok::<Data,Failure>(b.data);
 }
@@ -449,7 +449,7 @@ pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic
                 Ok(prepared)=>{return result::ok::<Contracts,Diagnostic>(Contracts { prepared:prepared,data:data,paths:empty_paths(),paths_ready:false });},
             }},
         }},
-    }
+    };
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
     match signatures::parse_contract_source(source) {
@@ -461,7 +461,7 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Contracts,Diagn
                 Ok(p)=>{return resolve(p,bits);},
             }},
         }},
-    }
+    };
 }
 pub fn function_count(p: &Contracts) -> usize { return vec_len(&p.data.functions); }
 pub fn function(p: &Contracts,i:usize) -> Function { return vec_get_copy(&p.data.functions,i); }
@@ -561,48 +561,48 @@ fn empty_paths() -> result::Result<states::Data,states::Diagnostic> {
 }
 pub fn cache_paths(p:&mut Contracts) -> bool {
     if !p.paths_ready{p.paths=states::check(&p.prepared);p.paths_ready=true;}
-    match &p.paths{Ok(_)=>{return true;},Err(_)=>{return false;},}
+    match &p.paths{Ok(_)=>{return true;},Err(_)=>{return false;},};
 }
 pub fn control_ready(p:&Contracts) -> bool {
-    if !p.paths_ready{return false;}match &p.paths{Ok(_)=>{return true;},Err(_)=>{return false;},}
+    if !p.paths_ready{return false;}match &p.paths{Ok(_)=>{return true;},Err(_)=>{return false;},};
 }
 pub fn control_refines(p:&Contracts,i:usize) -> bool {
-    match &p.paths{Ok(data)=>{return p.paths_ready&&states::refines(data,i);},Err(_)=>{return false;},}
+    match &p.paths{Ok(data)=>{return p.paths_ready&&states::refines(data,i);},Err(_)=>{return false;},};
 }
 pub fn control_predicate(p:&Contracts,i:usize) -> Option<states::TagPredicate>{
-    match &p.paths{Ok(data)=>{return states::tag_predicate(data,i);},Err(_)=>{return None;}}
+    match &p.paths{Ok(data)=>{return states::tag_predicate(data,i);},Err(_)=>{return None;}};
 }
 pub fn control_edge(p:&Contracts,i:usize) -> states::Edge {
-    match &p.paths{Ok(data)=>{return states::edge(data,i);},Err(_)=>{return states::Edge{seen:false,yes:true,no:true,guarded:false,union_id:None,members:parser::Range{start:0,count:0}};},}
+    match &p.paths{Ok(data)=>{return states::edge(data,i);},Err(_)=>{return states::Edge{seen:false,yes:true,no:true,guarded:false,union_id:None,members:parser::Range{start:0,count:0}};},};
 }
 pub fn control_union(p:&Contracts,i:usize) -> states::Union {
-    match &p.paths{Ok(data)=>{return states::union_info(data,i);},Err(_)=>{return states::Union{root:0,type_id:0,path:parser::Range{start:0,count:0},members:parser::Range{start:0,count:0}};},}
+    match &p.paths{Ok(data)=>{return states::union_info(data,i);},Err(_)=>{return states::Union{root:0,type_id:0,path:parser::Range{start:0,count:0},members:parser::Range{start:0,count:0}};},};
 }
 // These are metadata from this owner's cached Prepared analysis, not a
 // current-execution capability ledger. Callers keep their own branch facts.
 pub fn control_root_count(p:&Contracts) -> usize {
-    match &p.paths{Ok(data)=>{return states::root_count(data);},Err(_)=>{return 0;},}
+    match &p.paths{Ok(data)=>{return states::root_count(data);},Err(_)=>{return 0;},};
 }
 pub fn control_root(p:&Contracts,i:usize) -> states::Root {
-    match &p.paths{Ok(data)=>{return states::root_info(data,i);},Err(_)=>{return states::Root{kind:0,index:0,type_id:0,unions:parser::Range{start:0,count:0}};},}
+    match &p.paths{Ok(data)=>{return states::root_info(data,i);},Err(_)=>{return states::Root{kind:0,index:0,type_id:0,unions:parser::Range{start:0,count:0}};},};
 }
 pub fn control_union_count(p:&Contracts) -> usize {
-    match &p.paths{Ok(data)=>{return states::union_count(data);},Err(_)=>{return 0;},}
+    match &p.paths{Ok(data)=>{return states::union_count(data);},Err(_)=>{return 0;},};
 }
 pub fn control_match_case_count(p:&Contracts) -> usize {
-    match &p.paths{Ok(data)=>{return states::match_case_count(data);},Err(_)=>{return 0;},}
+    match &p.paths{Ok(data)=>{return states::match_case_count(data);},Err(_)=>{return 0;},};
 }
 pub fn control_match_case(p:&Contracts,i:usize) -> states::MatchCase {
-    match &p.paths{Ok(data)=>{return states::match_case(data,i);},Err(_)=>{return states::MatchCase{owner:0,case_id:0,arm:0,reachable:false};},}
+    match &p.paths{Ok(data)=>{return states::match_case(data,i);},Err(_)=>{return states::MatchCase{owner:0,case_id:0,arm:0,reachable:false};},};
 }
 pub fn control_match_cases(p:&Contracts,i:usize) -> parser::Range {
-    match &p.paths{Ok(data)=>{return states::match_cases(data,i);},Err(_)=>{return parser::Range{start:0,count:0};},}
+    match &p.paths{Ok(data)=>{return states::match_cases(data,i);},Err(_)=>{return parser::Range{start:0,count:0};},};
 }
 pub fn control_path(p:&Contracts,i:usize) -> usize {
-    match &p.paths{Ok(data)=>{return states::path_at(data,i);},Err(_)=>{return 0;},}
+    match &p.paths{Ok(data)=>{return states::path_at(data,i);},Err(_)=>{return 0;},};
 }
 pub fn control_member(p:&Contracts,i:usize,yes:bool,member:usize) -> bool {
-    match &p.paths{Ok(data)=>{return states::edge_member(data,i,yes,member);},Err(_)=>{return true;},}
+    match &p.paths{Ok(data)=>{return states::edge_member(data,i,yes,member);},Err(_)=>{return true;},};
 }
 pub fn path_state(p:&mut Contracts) -> result::Result<states::Data,states::Diagnostic> {
     let _=cache_paths(p);p.paths_ready=false;return replace(&mut p.paths,empty_paths());

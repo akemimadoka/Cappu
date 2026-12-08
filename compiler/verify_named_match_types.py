@@ -44,12 +44,12 @@ def driver():
     return r'''import compiler::resource_typed as r;
 import compiler::source as text;
 class Writer{bytes:Vec<u8>,failed:bool}
-fn put(w:&mut Writer,b:u8){if !w.failed{match vec_try_push(&mut w.bytes,b){Some(_)=>{w.failed=true;},None=>{}}}}
+fn put(w:&mut Writer,b:u8){if !w.failed{match vec_try_push(&mut w.bytes,b){Some(_)=>{w.failed=true;},None=>{}};}}
 fn comma(w:&mut Writer,i:usize){if i!=0{put(w,44);}}
 fn number(w:&mut Writer,n:usize){let mut d=1usize;while n/d>=10{d=d*10;}while d!=0&&!w.failed{put(&mut *w,((n/d)%10) as u8+48);d=d/10;}}
 fn item(w:&mut Writer,n:usize){put(&mut *w,44);number(w,n);}
 fn truth(w:&mut Writer,b:bool){if b{put(&mut *w,116);put(&mut *w,114);put(&mut *w,117);put(w,101);}else{put(&mut *w,102);put(&mut *w,97);put(&mut *w,108);put(&mut *w,115);put(w,101);}}
-fn binding(p:&r::BodyTypes,i:usize)->usize{let a=r::payload(p,i).arm;match r::match_arm_syntax(p,a).binding{Some(t)=>{return t.start;},None=>{return 0;}}}
+fn binding(p:&r::BodyTypes,i:usize)->usize{let a=r::payload(p,i).arm;match r::match_arm_syntax(p,a).binding{Some(t)=>{return t.start;},None=>{return 0;}};}
 fn serialize(p:&r::BodyTypes)->u8{
     let mut w=Writer{bytes:vec_new::<u8>(),failed:false};put(&mut w,91);number(&mut w,1);put(&mut w,44);put(&mut w,91);
     let mut i=0usize;
@@ -60,8 +60,8 @@ fn serialize(p:&r::BodyTypes)->u8{
         item(&mut w,r::field(p,t.tag).name.start);item(&mut w,r::field(p,t.payload).name.start);put(&mut w,93);i=i+1;}
     put(&mut w,93);put(&mut w,44);put(&mut w,91);i=0;
     while i<r::match_arm_count(p){comma(&mut w,i);let a=r::match_arm(p,i);let s=r::match_arm_syntax(p,i);let mut member=0usize;let mut bound=0usize;
-        match a.case_id{Some(c)=>{member=r::field(p,r::tag_case(p,c).member).name.start;},None=>{}}
-        match a.payload{Some(b)=>{bound=binding(p,b);},None=>{}}
+        match a.case_id{Some(c)=>{member=r::field(p,r::tag_case(p,c).member).name.start;},None=>{}};
+        match a.payload{Some(b)=>{bound=binding(p,b);},None=>{}};
         put(&mut w,91);number(&mut w,s.pattern.start);item(&mut w,member);item(&mut w,bound);put(&mut w,44);truth(&mut w,a.reachable);put(&mut w,93);i=i+1;}
     put(&mut w,93);put(&mut w,44);put(&mut w,91);i=0;
     while i<r::payload_count(p){comma(&mut w,i);let b=r::payload(p,i);put(&mut w,91);number(&mut w,binding(p,i));
@@ -83,7 +83,7 @@ fn failure(code:u8)->r::Diagnostic{return r::Diagnostic{phase:255,code:code,posi
 fn main()->r::Diagnostic{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}
     match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64){Err(e)=>{return e;},Ok(p)=>{
         let written=serialize(&p);if written!=0{return failure(written);}return r::Diagnostic{phase:0,code:0,position:text::Position{byte_offset:0,line:1,column:1}};
-    }}}}}
+    }};}};}
 '''
 
 
@@ -170,7 +170,7 @@ def accept(recorder, compiler, cc, result):
     guard_code += '''fn prepared(bytes:&Vec<u8>)->Diagnostic{
         match source(bytes){Some(s)=>{match storage::analyze(s,64){
             Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},
-            Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}}},None=>{return Diagnostic{phase:255,code:255,at:0};}}}'''
+            Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};}'''
     guard_manifest, guard = build('guard', guard_code)
     for c in (c for c in rows if 'data' in c['expected']):
         source = root / c['id'] / 'source.cappu'; b = c['source'].encode()

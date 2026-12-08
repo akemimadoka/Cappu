@@ -29,7 +29,7 @@ struct Task { kind: u8, index: usize }
 class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, error: Failure }
 
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
-    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
 }
 
 fn fail(b: &mut Binder, code: u8, at: usize) -> bool {
@@ -143,7 +143,7 @@ fn declare(b: &mut Binder, source: &types::Program) -> bool {
                 }
             },
             None => {},
-        }
+        };
         let mut parameter = 0usize;
         while parameter < item.parameters.count {
             let entry = types::parameter(source, item.parameters.start + parameter);
@@ -161,7 +161,7 @@ fn declare(b: &mut Binder, source: &types::Program) -> bool {
                     }
                 },
                 None => { return fail(b, 3, entry.type_name.start); },
-            }
+            };
             parameter = parameter + 1;
         }
         if !push(&mut b.program.signatures, Signature {
@@ -230,7 +230,7 @@ fn name(b: &mut Binder, source: &types::Program, function: usize, index: usize, 
             return true;
         },
         None => { return fail(b, 4, token.start); },
-    }
+    };
 }
 
 fn expression(b: &mut Binder, source: &types::Program, function: usize, index: usize) -> bool {
@@ -239,7 +239,7 @@ fn expression(b: &mut Binder, source: &types::Program, function: usize, index: u
         match entry.token {
             Some(token) => { return name(b, source, function, index, token, false); },
             None => { return fail(b, 4, 0); },
-        }
+        };
     }
     if entry.kind == 3 {
         return task(&mut *b, 3, entry.right) && task(b, 3, entry.left);
@@ -252,7 +252,7 @@ fn expression(b: &mut Binder, source: &types::Program, function: usize, index: u
                 if !name(&mut *b, source, function, entry.left, token, true) { return false; }
             },
             None => { return fail(b, 5, 0); },
-        }
+        };
         let mut remaining = entry.arguments.count;
         while remaining != 0 {
             remaining = remaining - 1;
@@ -276,7 +276,7 @@ fn bind_constructor(b: &mut Binder, source: &types::Program, index: usize, entry
             at = token.start;
             match type_id(source, token) { Some(found) => { id = found; }, None => { return fail(b, 3, at); }, }
         }, None => { return fail(b, 12, at); },
-    }
+    };
     if id < 7 { return fail(b, 11, at); }
     let ty = types::type_info(source, id);
     if entry.arguments.count != ty.fields.count { return fail(b, 11, at); }
@@ -323,7 +323,7 @@ fn declare_local(b: &mut Binder, source: &types::Program, index: usize) -> bool 
                     }
                 },
                 None => {},
-            }
+            };
             if discard_name(source, name) { return true; }
             if !push(&mut b.locals, Local { name: name, statement: index, mutable: entry.kind == 5 }) {
                 return fail(b, 7, name.start);
@@ -331,7 +331,7 @@ fn declare_local(b: &mut Binder, source: &types::Program, index: usize) -> bool 
             return true;
         },
         None => { return fail(b, 4, entry.byte_offset); },
-    }
+    };
 }
 
 fn assignment_target(b: &mut Binder, source: &types::Program, function: usize, index: usize) -> bool {
@@ -356,12 +356,12 @@ fn assignment_target(b: &mut Binder, source: &types::Program, function: usize, i
             }
         },
         None => { return fail(b, 4, entry.byte_offset); },
-    }
+    };
 }
 
 fn place_target(b: &mut Binder, source: &types::Program, function: usize, index: usize) -> bool {
     let statement = types::statement(source, index); let mut root = 0usize;
-    match statement.then_block { Some(value) => { root = value; }, None => { return fail(b, 12, statement.byte_offset); }, }
+    match statement.then_block { Some(value) => { root = value; }, None => { return fail(b, 12, statement.byte_offset); }, };
     let mut entry = raw(&b.program, root);
     while entry.kind == 6 { root = entry.left; entry = raw(&b.program, root); }
     if entry.kind != 2 { return fail(b, 9, entry.origin.start); }
@@ -376,28 +376,28 @@ fn place_target(b: &mut Binder, source: &types::Program, function: usize, index:
                 }, None => { return fail(b, 4, token.start); },
             }
         }, None => { return fail(b, 12, entry.origin.start); },
-    }
+    };
 }
 
 fn statement_tasks(b: &mut Binder, source: &types::Program, index: usize) -> bool {
     let entry = types::statement(source, index);
     if entry.kind == 3 {
-        match entry.item { Some(block) => { return task(b, 1, block); }, None => { return true; }, }
+        match entry.item { Some(block) => { return task(b, 1, block); }, None => { return true; }, };
     }
     if entry.kind == 4 || entry.kind == 5 {
         if !task(&mut *b, 4, index) { return false; }
     } else if entry.kind == 6 {
         if !task(&mut *b, 6, index) { return false; }
     } else if entry.kind == 7 {
-        match entry.else_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
-        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
+        match entry.else_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, };
+        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, };
     } else if entry.kind == 8 {
-        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
+        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, };
     } else if entry.kind == 9 {
         if !task(&mut *b, 7, index) { return false; }
-        match entry.then_block { Some(value) => { if !task(&mut *b, 3, value) { return false; } }, None => {}, }
+        match entry.then_block { Some(value) => { if !task(&mut *b, 3, value) { return false; } }, None => {}, };
     }
-    match entry.item { Some(value) => { return task(b, 3, value); }, None => { return true; }, }
+    match entry.item { Some(value) => { return task(b, 3, value); }, None => { return true; }, };
 }
 
 fn body(b: &mut Binder, source: &types::Program, function: usize) -> bool {
@@ -431,7 +431,7 @@ fn body(b: &mut Binder, source: &types::Program, function: usize) -> bool {
                 }
             },
             None => { return false; },
-        }
+        };
     }
     return true;
 }
@@ -549,7 +549,7 @@ fn bind_types(source: &mut types::Program, aggregates: bool) -> result::Result<D
                 }
             },
             None => { return result::err::<Data, Failure>(Failure { code: 7, byte_offset: 0 }); },
-        }
+        };
     }
     if !declare(&mut b, &*source) { return result::err::<Data, Failure>(b.error); }
     let mut function = 0usize;
@@ -580,7 +580,7 @@ fn analyze(source: text::Source, aggregates: bool) -> result::Result<Program, Di
                 Ok(data) => { return result::ok::<Program, Diagnostic>(Program { syntax: syntax, data: data }); },
             }
         },
-    }
+    };
 }
 pub fn bind(source: text::Source) -> result::Result<Program, Diagnostic> { return analyze(source, false); }
 // Binding-only entry. Aggregate type/initialization checks and IR are separate.
@@ -625,7 +625,7 @@ pub fn position(program: &Program, at: usize) -> text::Position { return types::
 pub fn statement_type(program: &Program, at: usize) -> Option<usize> {
     match types::statement(&program.syntax, at).type_name {
         Some(token) => { return type_id(&program.syntax, token); }, None => { return None; },
-    }
+    };
 }
 
 // A discard checks and evaluates its initializer, but introduces no name.
@@ -634,5 +634,5 @@ pub fn statement_discards(program: &Program, at: usize) -> bool {
     if entry.kind != 4 && entry.kind != 5 { return false; }
     match entry.name {
         Some(name) => { return discard_name(&program.syntax, name); }, None => { return false; },
-    }
+    };
 }
