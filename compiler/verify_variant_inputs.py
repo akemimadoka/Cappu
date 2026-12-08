@@ -77,6 +77,10 @@ def accept(recorder,compiler,cc,result):
             raw=recorder.run(command,expected=1);flow.require('error['+code+']' in raw and not target.exists() and not target.with_suffix('.c').exists(),'input metadata forged checked owner')
         result['owner_controls'].append(name)
     result.update(conditional_input_routes_verified=True,optional_input_consumption_verified=True)
+    from compiler import verify_variant_transfers
+    result['two_tagged_endpoints'] = {}
+    verify_variant_transfers.accept(recorder, compiler, cc, result['two_tagged_endpoints'])
+    result['two_tagged_endpoints_verified'] = result['two_tagged_endpoints']['two_tagged_endpoints_verified']
 
 
 def main(argv=None):
@@ -95,7 +99,7 @@ def main(argv=None):
     finally:
         if previous is None:os.environ.pop('CC',None)
         else:os.environ['CC']=previous
-    print('Conditional variant inputs',report['status'],'(not partial coverage, two tagged endpoints or user codegen)')
+    print('Conditional variant inputs',report['status'],'(not partial ordinary-output coverage or user codegen)')
     return {'passed':0,'failed':1,'incomplete':2}[report['status']]
 
 

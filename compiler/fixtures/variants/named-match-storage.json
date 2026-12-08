@@ -4802,8 +4802,8 @@
       "id": "C3016",
       "reference_id": "C2917",
       "name": "nested explicit statement match",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}};},Other(z)=>{return z;}}}",
-      "source_sha256": "50544f0ed482e1ae9a53d8c9e481b2f07e11d095c610fb77938a930d6c2633a5",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}};},Other(z)=>{return z;}};}",
+      "source_sha256": "6d3844c7653ff853aea2c69f29c861342b11900091d5681861802fc1273261db",
       "fuel": 50000000,
       "expected": {
         "matches": [

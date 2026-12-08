@@ -21,6 +21,9 @@ pub struct Union { root:usize,type_id:usize,path:parser::Range,members:parser::R
 // Joined over every evaluation, including loop iterations. A guarded edge
 // may narrow only this physical union; an unclosed evaluation revokes it.
 pub struct Edge { seen:bool,yes:bool,no:bool,guarded:bool,union_id:Option<usize>,members:parser::Range }
+// A structural comparison of this object's tag, not a closed-union or
+// initialized-payload witness. member is a real Field ID (or the sentinel).
+pub struct TagPredicate { union_id:usize,member:usize,equal:bool }
 // One original finite-relation case and its first covering arm. Reachability
 // is joined over evaluations, including loop iterations; case IDs stay real.
 pub struct MatchCase { owner:usize,case_id:usize,arm:usize,reachable:bool }
@@ -29,7 +32,7 @@ pub class Data {
     boundary_functions:Vec<usize>,boundary_extras:Vec<parser::Range>,
     function_extras:Vec<parser::Range>,extra_ids:Vec<usize>,extra_offsets:Vec<usize>,extra_functions:Vec<usize>,
     roots:Vec<Root>,unions:Vec<Union>,paths:Vec<usize>,extra:Vec<u8>,member_count:usize,
-    edges:Vec<Edge>,edge_members:Vec<bool>,refines:Vec<bool>,match_cases:Vec<MatchCase>,match_ranges:Vec<parser::Range>
+    edges:Vec<Edge>,edge_members:Vec<bool>,refines:Vec<bool>,match_cases:Vec<MatchCase>,match_ranges:Vec<parser::Range>,predicates:Vec<Option<TagPredicate>>
 }
 class Grouping { ranges:Vec<parser::Range>,ids:Vec<usize>,offsets:Vec<usize> }
 struct Chain { parent:Option<usize>,field:usize,depth:usize }
@@ -202,6 +205,10 @@ fn number(p: &input::Prepared, value: usize) -> Option<Number> {
     if n.kind == 12 { negative = true; n = input::node(p, n.left); }
     else if n.kind != 1 { return None; }
     if n.kind != 1 && n.kind != 13 { return None; }
+    if input::source_byte(p, n.start) == 98 {
+        if negative || n.type_id != 3 { return None; }
+        return Some(Number { magnitude: input::byte_literal(p, n.start) as usize, negative: false });
+    }
     let mut magnitude = 0usize; let mut at = n.start;
     while at < n.end {
         let byte = input::source_byte(p, at); if byte < 48 || byte > 57 { return None; }
@@ -331,18 +338,13 @@ fn closed_constructor(c: &mut Context, p: &input::Prepared, value: usize, cell: 
                 if init.field == t.tag { tag_value = init.value; } j = j + 1;
             }
             if tag_value == input::value_count(p) { return fail(c, 9, n.start); }
-            let mut literal = input::node(p, tag_value); let mut negative = false;
-            if literal.kind == 12 { negative = true; literal = input::node(p, literal.left); }
-            else if literal.kind != 1 { return fail(c, 10, n.start); }
-            if literal.kind != 1 && literal.kind != 13 { return fail(c, 9, n.start); }
-            let mut magnitude = 0usize; let mut at = literal.start;
-            while at < literal.end {
-                let byte = input::source_byte(p, at); if byte < 48 || byte > 57 { return fail(c, 9, n.start); }
-                let digit = (byte - 48) as usize;
-                if magnitude > (18446744073709551615usize - digit) / 10 { return fail(c, 9, n.start); }
-                magnitude = magnitude * 10 + digit; at = at + 1;
-            }
-            if magnitude == 0 { negative = false; }
+            let literal = input::node(p, tag_value);
+            if literal.kind != 1 && literal.kind != 12 { return fail(c, 10, n.start); }
+            let mut magnitude = 0usize; let mut negative = false;
+            match number(p, tag_value) {
+                Some(value) => { magnitude = value.magnitude; negative = value.negative; },
+                None => { return fail(c, 9, n.start); },
+            };
             let mut selected = input::field_count(p); j = 0;
             while j < t.cases.count {
                 let candidate = input::tag_case(p, t.cases.start + j);
@@ -603,7 +605,10 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
         if n.kind == 10 && n.operator == 2 { refines = refines || vec_get_copy(&c.refines, n.left); }
         if !push(&mut c.refines, refines)||!push(&mut c.data.refines,refines) { return fail(c, 7, n.start); }
         let mut union_id:Option<usize>=None;let mut count=0usize;
-        match tag_test(&*c,p,i){None=>{},Some(t)=>{union_id=Some(t.union_id);count=vec_get_copy(&c.data.unions,t.union_id).members.count;},};
+        let mut predicate:Option<TagPredicate>=None;
+        match tag_test(&*c,p,i){None=>{},Some(t)=>{union_id=Some(t.union_id);count=vec_get_copy(&c.data.unions,t.union_id).members.count;
+            predicate=Some(TagPredicate{union_id:t.union_id,member:t.member,equal:t.equal});},};
+        if !push(&mut c.data.predicates,predicate){return fail(c,7,n.start);}
         let start=vec_len(&c.data.edge_members);if count>524288 || start>1048576-2*count{return fail(c,10,n.start);}
         let mut j=0usize;while j<2*count{if !push(&mut c.data.edge_members,false){return fail(c,7,n.start);}j=j+1;}
         if !push(&mut c.data.edges,Edge{seen:false,yes:false,no:false,guarded:true,union_id:union_id,members:parser::Range{start:start,count:count}}){return fail(c,7,n.start);}i=i+1;
@@ -1002,7 +1007,7 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
 fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
     let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),functions:vec_new::<parser::Range>(),
         boundary_functions:vec_new::<usize>(),boundary_extras:vec_new::<parser::Range>(),
-        function_extras:vec_new::<parser::Range>(),extra_ids:vec_new::<usize>(),extra_offsets:vec_new::<usize>(),extra_functions:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0,edges:vec_new::<Edge>(),edge_members:vec_new::<bool>(),refines:vec_new::<bool>(),match_cases:vec_new::<MatchCase>(),match_ranges:vec_new::<parser::Range>()},
+        function_extras:vec_new::<parser::Range>(),extra_ids:vec_new::<usize>(),extra_offsets:vec_new::<usize>(),extra_functions:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0,predicates:vec_new::<Option<TagPredicate>>(),edges:vec_new::<Edge>(),edge_members:vec_new::<bool>(),refines:vec_new::<bool>(),match_cases:vec_new::<MatchCase>(),match_ranges:vec_new::<parser::Range>()},
         live:vec_new::<u8>(),saved:vec_new::<u8>(),work:vec_new::<Work>(),truths:vec_new::<u8>(),
         targets:vec_new::<usize>(),anchors:vec_new::<usize>(),active:blank(),active_extra:blank(),active_saves:blank(),
         parameters:vec_new::<usize>(),function_saves:vec_new::<parser::Range>(),contains:vec_new::<bool>(),presence:vec_new::<u8>(),selection:vec_new::<u8>(),members:vec_new::<bool>(),cached:vec_new::<bool>(),saved_extra:vec_new::<u8>(),chains:vec_new::<Chain>(),fact_work:vec_new::<FactWork>(),refines:vec_new::<bool>(),conditions:vec_new::<BoolStates>(),save_ids:vec_new::<usize>(),falls:true,error:Failure{code:0,at:0}};
@@ -1076,6 +1081,7 @@ pub fn member_at(p:&Data,boundary:usize,union_id:usize,member:usize) -> bool {
     return extra_value(p,boundary,vec_len(&p.cells)+vec_len(&p.unions)+f.members.start+member)!=0;
 }
 pub fn refines(p:&Data,i:usize) -> bool{return vec_get_copy(&p.refines,i);}
+pub fn tag_predicate(p:&Data,i:usize) -> Option<TagPredicate>{return vec_get_copy(&p.predicates,i);}
 pub fn edge(p:&Data,i:usize) -> Edge{return vec_get_copy(&p.edges,i);}
 pub fn edge_member(p:&Data,i:usize,yes:bool,member:usize) -> bool {
     let e=vec_get_copy(&p.edges,i);let mut at=e.members.start+member;if !yes{at=at+e.members.count;}

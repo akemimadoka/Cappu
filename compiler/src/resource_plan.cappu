@@ -11,10 +11,6 @@ import std::result as result;
 // This is a cleanup input, not executable IR and not an ir::Program upgrade.
 pub class Program { pub read checked: checked::Checked, priv data: plan::Plan }
 pub fn lower(p: checked::Checked) -> result::Result<Program, typed::Diagnostic> {
-    if checked::match_count(&p)!=0 {
-        let at=checked::match_syntax(&p,0).keyword.start;
-        return result::err::<Program,typed::Diagnostic>(typed::Diagnostic{phase:10,code:10,position:checked::position(&p,at)});
-    }
     match input::from_checked(&p) {
         Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 10, code: e.code, position: checked::position(&p, e.at) }); },
         Ok(normalized) => {

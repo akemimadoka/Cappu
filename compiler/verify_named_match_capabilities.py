@@ -1,4 +1,4 @@
-"""Check real match origins/capabilities, with cleanup-plan execution still closed."""
+"""Check real match origins/capabilities; the shared cleanup plan must accept the match."""
 import argparse
 import copy
 import hashlib
@@ -74,9 +74,8 @@ fn serialize(p:r::Checked)->r::Diagnostic{
         }put(&mut w,93);put(&mut w,93);count=count+1;
     }i=i+1;}put(&mut w,93);put(&mut w,44);put(&mut w,91);i=0;
     while i<r::call_count(&p){let c=r::call(&p,i);comma(&mut w,i);put(&mut w,91);number(&mut w,r::value(&p,c.node).origin);put(&mut w,44);boolean(&mut w,c.reachable);put(&mut w,93);i=i+1;}put(&mut w,93);put(&mut w,44);
-    match plan::lower(p){Ok(_)=>{return failure(250);},Err(e)=>{
-        if e.phase!=10||e.code!=10||e.position.byte_offset!=at{return failure(250);}
-        put(&mut w,91);number(&mut w,e.phase as usize);item(&mut w,e.code as usize);item(&mut w,e.position.byte_offset);put(&mut w,93);
+    match plan::lower(p){Err(_)=>{return failure(250);},Ok(_)=>{
+        put(&mut w,91);number(&mut w,0);item(&mut w,0);item(&mut w,at);put(&mut w,93);
     }};
     put(&mut w,93);if w.failed{return failure(252);}let status=io_write_output(&w.bytes);if status!=0{return failure(status);}
     return r::Diagnostic{phase:0,code:0,position:text::Position{byte_offset:0,line:1,column:1}};
@@ -114,7 +113,7 @@ def normalize(raw):
 
 def expected(c):
     e=copy.deepcopy(c['expected'])
-    e['plan']=[10,10,c['source'].index('match ')]
+    e['plan']=[0,0,c['source'].index('match ')]
     return e
 
 

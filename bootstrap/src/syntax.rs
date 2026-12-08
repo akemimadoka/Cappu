@@ -1399,6 +1399,9 @@ impl Parser {
             }
             if self.strict_match {
                 self.finish_match_statement()?;
+            } else {
+                // The locator also reads partly migrated sources.
+                self.take(";");
             }
             StmtKind::Match { value, arms }
         } else if self.is("unsafe")

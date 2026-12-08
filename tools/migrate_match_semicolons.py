@@ -24,7 +24,9 @@ def locate(cappu, source):
         run = subprocess.run([str(cappu), '__match-statement-ends', str(path)], capture_output=True, text=True)
     if run.returncode != 0:
         return None
-    return [int(line) for line in run.stdout.split()]
+    # Already-terminated matches are skipped, so re-running after a merge is safe.
+    data = source.encode('utf-8')
+    return [end for end in map(int, run.stdout.split()) if data[end:end + 1] != b';']
 
 
 def insert(source, ends):
@@ -343,7 +345,7 @@ def main(argv=None):
         names = subprocess.run(['git', 'ls-files', pattern], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
         count = 0; touched = 0
         for name in names:
-            if name == 'tools/migrate_match_semicolons.py':
+            if name in ('tools/migrate_match_semicolons.py', 'bootstrap/tests/match_statements.rs'):
                 continue
             n = migrate_embedded(args.cappu.resolve(), ROOT / name, literals, args.write, report)
             count += n; touched += bool(n)

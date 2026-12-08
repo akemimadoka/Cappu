@@ -2020,7 +2020,7 @@
     },
     {
       "id": "C2626",
-      "name": "both-tagged-endpoints-remain-a-separate-unit",
+      "name": "both-tagged-endpoints-retain-original-value",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn unpack(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn main(){}",
       "bits": 64,
       "grants": [
@@ -2043,17 +2043,13 @@
       ],
       "queries": [],
       "expected": {
-        "error": {
-          "phase": 7,
-          "code": 10,
-          "byte_offset": 359
-        }
+        "queries": []
       },
       "seed_exit": 2,
       "seed_diagnostics": [
         "E0002"
       ],
-      "reference_scope": "same source decision"
+      "reference_scope": "reference E0002; F0 explicit two-tagged routes are now supported"
     },
     {
       "id": "C2627",

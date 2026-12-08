@@ -418,3 +418,4 @@ pub fn statement_count(p: &Prepared) -> usize { return typed::statement_count(&p
 pub fn position(p: &Prepared, at: usize) -> text::Position { return typed::position(&p.body, at); }
 pub fn capability(p: &Prepared, i: usize) -> usize { return typed::capability(&p.body, i); }
 pub fn source_byte(p: &Prepared, i: usize) -> u8 { return typed::source_byte(&p.body, i); }
+pub fn byte_literal(p: &Prepared, i: usize) -> u8 { return typed::byte_literal(&p.body, i); }

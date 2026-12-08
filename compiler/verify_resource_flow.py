@@ -128,7 +128,7 @@ def overlap_cases():
                      grants=original['grants'],queries=[],expected=dict(queries=[]),coverage='explicit-type-annotation-control'))
     return rows
 
-def accept(recorder,compiler,cc,result):
+def _accept_flow(recorder,compiler,cc,result):
     result.update(status='incomplete',body_ownership_verified=False,capability_flow_verified=False,
                   initialization_and_moves_verified=False,single_file_host_bindings_verified=False,
                   module_authority_verified=False,cleanup_verified=False,user_codegen_verified=False,complete_acceptance=False,
@@ -175,41 +175,40 @@ def accept(recorder,compiler,cc,result):
         for cmd in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
             out=recorder.run(cmd,expected=1);require('error['+code+']' in out and not target.exists() and not target.with_suffix('.c').exists(),'checked owner boundary failed')
         result['owner_controls'].append(name)
-    # The normal flow gate also exercises a separately compiled public consumer.
-    # It does not promote the frontend owner to executable cleanup IR.
-    from compiler import verify_resource_handoff
-    result['handoff'] = {}
-    verify_resource_handoff.accept(recorder,compiler,cc,result['handoff'])
-    from compiler import verify_evaluation_plan
-    result['evaluation_plan'] = {}
-    verify_evaluation_plan.accept(recorder,compiler,cc,result['evaluation_plan'])
-    from compiler import verify_variant_flow
-    result['variant_flow'] = {}
-    verify_variant_flow.accept(recorder,compiler,cc,result['variant_flow'])
-    from compiler import verify_variant_outputs
-    result['variant_outputs'] = {}
-    verify_variant_outputs.accept(recorder,compiler,cc,result['variant_outputs'])
-    from compiler import verify_tagged_constructors
-    result['tagged_constructors'] = {}
-    verify_tagged_constructors.accept(recorder,compiler,cc,result['tagged_constructors'])
-    from compiler import verify_tagged_refinements
-    result['tagged_refinements'] = {}
-    verify_tagged_refinements.accept(recorder,compiler,cc,result['tagged_refinements'])
-    from compiler import verify_tagged_capabilities
-    result['tagged_capabilities'] = {}
-    verify_tagged_capabilities.accept(recorder,compiler,cc,result['tagged_capabilities'])
-    from compiler import verify_variant_routes
-    result['variant_original_routes'] = {}
-    verify_variant_routes.accept(recorder,compiler,cc,result['variant_original_routes'])
-    from compiler import verify_variant_inputs
-    result['variant_conditional_inputs'] = {}
-    verify_variant_inputs.accept(recorder,compiler,cc,result['variant_conditional_inputs'])
-    from compiler import verify_variant_plan
-    result['variant_plan'] = {}
-    verify_variant_plan.accept(recorder,compiler,cc,result['variant_plan'])
-    from compiler import verify_named_match_capabilities
-    result['named_match_capabilities'] = {}
-    verify_named_match_capabilities.accept(recorder,compiler,cc,result['named_match_capabilities'])
+
+
+# Sub-suites of the normal flow gate: (task name, module, result key). The
+# gate also exercises a separately compiled public consumer; it does not
+# promote the frontend owner to executable cleanup IR. Each part uses its own
+# directory and result, so they run concurrently when the recorder supports it.
+SUB_SUITES = (
+    ('handoff', 'verify_resource_handoff', 'handoff'),
+    ('evaluation-plan', 'verify_evaluation_plan', 'evaluation_plan'),
+    ('variant-flow', 'verify_variant_flow', 'variant_flow'),
+    ('variant-outputs', 'verify_variant_outputs', 'variant_outputs'),
+    ('tagged-constructors', 'verify_tagged_constructors', 'tagged_constructors'),
+    ('tagged-refinements', 'verify_tagged_refinements', 'tagged_refinements'),
+    ('tagged-capabilities', 'verify_tagged_capabilities', 'tagged_capabilities'),
+    ('variant-routes', 'verify_variant_routes', 'variant_original_routes'),
+    ('variant-inputs', 'verify_variant_inputs', 'variant_conditional_inputs'),
+    ('variant-plan', 'verify_variant_plan', 'variant_plan'),
+    ('named-match-capabilities', 'verify_named_match_capabilities', 'named_match_capabilities'),
+)
+
+
+def accept(recorder,compiler,cc,result):
+    import importlib
+    tasks = [('flow', lambda r: _accept_flow(r,compiler,cc,result))]
+    for name, module_name, key in SUB_SUITES:
+        module = importlib.import_module('compiler.' + module_name)
+        result[key] = {}
+        tasks.append((name, lambda r, accept=module.accept, observed=result[key]: accept(r,compiler,cc,observed)))
+    parallel = getattr(recorder, 'parallel', None)
+    if parallel is not None:
+        parallel(tasks)
+    else:
+        for _, task in tasks:
+            task(recorder)
     result.update(status='passed',body_ownership_verified=True,capability_flow_verified=True,initialization_and_moves_verified=True,single_file_host_bindings_verified=True)
 
 def main(argv=None):

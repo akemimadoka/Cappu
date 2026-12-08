@@ -93,7 +93,7 @@ def main(argv=None):
     finally:
         if previous is None:os.environ.pop('CC',None)
         else:os.environ['CC']=previous
-    print('Original variant output routes',report['status'],'(not conditional inputs or user cleanup/codegen)')
+    print('Original variant output routes',report['status'],'(conditional input coverage checked separately; user cleanup/codegen pending)')
     return {'passed':0,'failed':1,'incomplete':2}[report['status']]
 
 
