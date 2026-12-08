@@ -1,8 +1,28 @@
 //! Versioned machine-readable JSON diagnostics for `cappu check --format json` (Issue #64 T1).
 
 use crate::{Category, Diagnostic, Span};
+use std::path::Path;
 
 pub const SCHEMA_VERSION: u32 = 1;
+
+/// Normalize a path string for machine-readable output by stripping Windows
+/// verbatim prefixes (`\\?\C:\...` -> `C:\...`, `\\?\UNC\server\share` -> `\\server\share`).
+pub fn display_path(path: &Path) -> String {
+    strip_windows_verbatim(&path.to_string_lossy())
+}
+
+pub fn strip_windows_verbatim(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = path.strip_prefix(r"\\?\") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return rest.to_owned();
+        }
+    }
+    path.to_owned()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckMode {
@@ -129,9 +149,9 @@ impl CheckReport {
         input: impl Into<String>,
         file: impl Into<String>,
         diagnostic: &Diagnostic,
-        has_span: bool,
     ) -> Self {
         let category = ReportCategory::from(diagnostic.category);
+        let has_span = diagnostic.category != Category::Build;
         Self {
             schema_version: SCHEMA_VERSION,
             mode,
@@ -251,4 +271,29 @@ fn quote_json(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_windows_verbatim;
+
+    #[test]
+    fn strips_windows_verbatim_prefixes() {
+        assert_eq!(
+            strip_windows_verbatim(r"\\?\G:\Projects\Cappu\cappu.toml"),
+            r"G:\Projects\Cappu\cappu.toml"
+        );
+        assert_eq!(
+            strip_windows_verbatim(r"\\?\UNC\server\share\main.cappu"),
+            r"\\server\share\main.cappu"
+        );
+        assert_eq!(
+            strip_windows_verbatim("/tmp/cappu/main.cappu"),
+            "/tmp/cappu/main.cappu"
+        );
+        assert_eq!(
+            strip_windows_verbatim(r"\\?\Volume{1234}\file.cappu"),
+            r"\\?\Volume{1234}\file.cappu"
+        );
+    }
 }

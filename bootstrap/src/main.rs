@@ -1,6 +1,6 @@
 use cappu_bootstrap::{
     compile,
-    diagnostics_json::{CheckMode, CheckReport},
+    diagnostics_json::{display_path, CheckMode, CheckReport},
     emit_agg_call_coq, emit_call_coq, emit_coq,
     native::BuildConfig,
     project::compile_project,
@@ -83,7 +83,7 @@ fn run() -> Result<ExitCode, String> {
     let mut entry = "main".to_owned();
     let mut native = BuildConfig::default();
     let mut output = None;
-    let mut check_format = CheckFormat::Text;
+    let mut check_format: Option<CheckFormat> = None;
     let mut at = 2;
     while at < args.len() {
         if ![
@@ -123,11 +123,14 @@ fn run() -> Result<ExitCode, String> {
         }
         match option.as_str() {
             "--format" => {
-                check_format = match value.as_str() {
+                if check_format.is_some() {
+                    return Err("duplicate '--format' option".into());
+                }
+                check_format = Some(match value.as_str() {
                     "text" => CheckFormat::Text,
                     "json" => CheckFormat::Json,
                     _ => return Err("--format accepts text or json".into()),
-                }
+                });
             }
             "--entry" => entry = value.clone(),
             "--input" => io.input = Some(PathBuf::from(value)),
@@ -203,7 +206,7 @@ fn run() -> Result<ExitCode, String> {
             },
         ));
     }
-    let json_check = command == "check" && check_format == CheckFormat::Json;
+    let json_check = command == "check" && check_format == Some(CheckFormat::Json);
     let check_mode = if project_input {
         CheckMode::Project
     } else {
@@ -217,9 +220,8 @@ fn run() -> Result<ExitCode, String> {
                     return Ok(emit_json_report(&CheckReport::from_diagnostic(
                         check_mode,
                         path,
-                        error.path.to_string_lossy(),
+                        display_path(&error.path),
                         &error.diagnostic,
-                        !error.text.is_empty(),
                     )));
                 }
                 return Ok(report(
@@ -241,7 +243,10 @@ fn run() -> Result<ExitCode, String> {
                 let message = format!("{path}: {error}");
                 if json_check {
                     return Ok(emit_json_report(&CheckReport::io_error(
-                        check_mode, path, path, message,
+                        check_mode,
+                        path,
+                        display_path(Path::new(path)),
+                        message,
                     )));
                 }
                 return Err(message);
@@ -270,8 +275,11 @@ fn run() -> Result<ExitCode, String> {
             Ok(program) => program,
             Err(error) => {
                 if json_check {
+                    let real_file = fs::canonicalize(path)
+                        .map(|canonical| display_path(&canonical))
+                        .unwrap_or_else(|_| display_path(Path::new(path)));
                     return Ok(emit_json_report(&CheckReport::from_diagnostic(
-                        check_mode, path, path, &error, true,
+                        check_mode, path, real_file, &error,
                     )));
                 }
                 return Ok(report(path, &source, &error));

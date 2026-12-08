@@ -8,7 +8,7 @@
 cappu check <file.cappu | cappu.toml> [--format text|json]
 ```
 
-- 省略 `--format` 或显式传 `--format text` 时，保持既有人类可读输出与退出码不变。
+- 省略 `--format` 或显式传 `--format text` 时，保持既有人类可读输出与退出码不变；选项须写在路径之后，重复传 `--format` 会被拒绝（退出码 `2`）。
 - `--format json` 时，无论检查通过还是遇到语言错误、不支持边界或文件读取失败，均向标准输出写入**单行 UTF-8 JSON 对象**（以 `\n` 结尾），不向标准错误混入诊断文本。
 - 参数语法本身非法（如未知选项或 `--format` 值不是 `text`/`json`）仍属 CLI 用法错误，向标准错误输出提示并以退出码 `2` 结束。
 
@@ -64,15 +64,17 @@ cappu check <file.cappu | cappu.toml> [--format text|json]
 | `invalid_program` | `1` | 语言静态错误（词法、语法、名称、类型、所有权或清单 `E1010`） |
 | `unsupported` | `2` | 超出当前编译器实现范围（`E0002`） |
 | `runtime` | `3` | 运行期错误（预留给共享分类） |
-| `build` | `4` | 项目加载 / 构建基础设施错误（`E5001`，如缺失清单文件） |
-| `io` | `4` | 单文件读取等 I/O 失败（`E5002`） |
+| `build` | `4` | 项目加载 / 构建基础设施错误（`E5001`，参见 [C11 后端](../bootstrap/native.md)，如缺失清单文件） |
+| `io` | `4` | 单文件读取等 I/O 失败（`E5002`，本协议新增） |
+
+> 注：默认 `text` 模式下，单文件读取失败仍沿用既有退出码 `2`（与 CLI 用法错误共用）；`--format json` 统一将该类 I/O 失败归入退出码 `4`，以便 LSP 与脚本将 I/O 失败与 `unsupported` / CLI 用法错误（`2`）区分开。
 
 ### 诊断条目与位置语义
 
 每条诊断包含 `severity`（当前为 `"error"`）、`category`、`code`、`message`、`file` 与 `span`：
 
-- **`file`**：错误实际所在文件的真实路径。项目检查中若错误发生在被导入模块或依赖包，指向该模块真实源码路径而非 `cappu.toml`；若错误在清单内，指向该清单路径。
-- **`span`**：存在源码位置时为 `{"byte_start", "byte_end", "line", "column"}`；无源码位置（如目标文件不存在）时为 `null`，不伪造 `1:1`。
+- **`file`**：错误实际所在文件的真实路径。当目标文件存在时，单文件模式与项目模式均输出**规范化绝对路径**，并剥离 Windows verbatim 前缀（`\\?\C:\...` 还原为 `C:\...`，`\\?\UNC\...` 还原为 `\\...`）以便编辑器与 LSP 匹配文档 URI；当目标文件不存在（如 `io` / 缺失清单错误）时回退为传入路径（同样剥离 verbatim 前缀）。项目检查中若错误发生在被导入模块或依赖包，指向该模块真实源码路径而非 `cappu.toml`。
+- **`span`**：存在源码位置时为 `{"byte_start", "byte_end", "line", "column"}`；对于 `io`（`E5002`）与 `build`（`E5001`）这类无源码位置的错误为 `null`，不伪造 `1:1`。
   - **`byte_start`**：从 `file` 开头起算的 **0-based UTF-8 字节偏移**，对多字节中文、非 BMP 字符（如 emoji）及 LF / CRLF 均精确对应原文件字节位置。LSP 等客户端应以 `byte_start` 为权威位置换算 UTF-16 / UTF-8 / UTF-32 坐标。
   - **`byte_end`**：半开区间结束字节偏移（`>= byte_start`），或 `null`。当前 Stage 0 仅记录起始字节位置，因此输出 `null` 而不猜测长度；后续编译器补充范围终点后直接填充整数，无需升级协议版本。
   - **`line` / `column`**：1-based 行列号，仅供人类展示参考。
