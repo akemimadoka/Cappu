@@ -8,6 +8,8 @@ const {
 } = require("./lsp_client");
 
 let activeClient = null;
+let startingClient = null;
+let lifecycleGen = 0;
 let diagnosticsCollection = null;
 let outputChannel = null;
 
@@ -90,7 +92,27 @@ function applyDiagnostics(uriString, lspDiagnostics, version) {
   diagnosticsCollection.set(uri, converted);
 }
 
-async function startClient(context) {
+async function stopTrackedClients() {
+  const myGen = ++lifecycleGen;
+  const toStop = [];
+  if (startingClient) {
+    toStop.push(startingClient);
+    startingClient = null;
+  }
+  if (activeClient) {
+    if (!toStop.includes(activeClient)) {
+      toStop.push(activeClient);
+    }
+    activeClient = null;
+  }
+  await Promise.all(
+    toStop.map((client) => Promise.resolve().then(() => client.stop()).catch(() => {}))
+  );
+  return myGen;
+}
+
+async function startClient(context, expectedGen) {
+  const myGen = expectedGen !== undefined ? expectedGen : ++lifecycleGen;
   const cfg = vscode.workspace.getConfiguration("cappu.lsp");
   if (!cfg.get("enabled", true)) {
     outputChannel.appendLine("Cappu LSP is disabled by configuration (cappu.lsp.enabled = false).");
@@ -109,8 +131,16 @@ async function startClient(context) {
     serverPath,
     cappuPath,
     cwd: workspaceFolder ? workspaceFolder.uri.fsPath : undefined,
-    onDiagnostics: applyDiagnostics,
+    onDiagnostics: (uri, diagnostics, version) => {
+      if (myGen !== lifecycleGen || activeClient !== client) {
+        return;
+      }
+      applyDiagnostics(uri, diagnostics, version);
+    },
     onMessage: (type, message) => {
+      if (myGen !== lifecycleGen || (activeClient !== client && startingClient !== client)) {
+        return;
+      }
       outputChannel.appendLine(`[server:${type}] ${message}`);
       if (type === 1) {
         vscode.window.showErrorMessage(`Cappu LSP: ${message}`);
@@ -118,14 +148,36 @@ async function startClient(context) {
         vscode.window.showWarningMessage(`Cappu LSP: ${message}`);
       }
     },
-    onLog: (message) => outputChannel.appendLine(message),
+    onLog: (message) => {
+      if (myGen !== lifecycleGen) {
+        return;
+      }
+      outputChannel.appendLine(message);
+    },
     onExit: (code, signal) => {
+      if (activeClient === client) {
+        activeClient = null;
+      }
+      if (startingClient === client) {
+        startingClient = null;
+      }
+      if (myGen !== lifecycleGen) {
+        return;
+      }
       outputChannel.appendLine(`Cappu LSP exited unexpectedly (code=${code}, signal=${signal}).`);
     },
   });
 
+  startingClient = client;
   try {
     await client.start(workspaceFolder ? workspaceFolder.uri.toString() : null);
+    if (startingClient === client) {
+      startingClient = null;
+    }
+    if (myGen !== lifecycleGen) {
+      await Promise.resolve().then(() => client.stop()).catch(() => {});
+      return;
+    }
     activeClient = client;
     outputChannel.appendLine(`Started Cappu LSP (${pythonPath} ${serverPath}).`);
     for (const doc of vscode.workspace.textDocuments) {
@@ -134,6 +186,13 @@ async function startClient(context) {
       }
     }
   } catch (err) {
+    if (startingClient === client) {
+      startingClient = null;
+    }
+    if (myGen !== lifecycleGen) {
+      await Promise.resolve().then(() => client.stop()).catch(() => {});
+      return;
+    }
     outputChannel.appendLine(`Could not start Cappu LSP: ${err.message}`);
     vscode.window.showWarningMessage(
       `Cappu LSP failed to start: ${err.message}. Check cappu.lsp.pythonPath / cappu.lsp.serverPath.`
@@ -142,15 +201,14 @@ async function startClient(context) {
 }
 
 async function restartClient(context) {
-  if (activeClient) {
-    const old = activeClient;
-    activeClient = null;
-    await old.stop();
+  const myGen = await stopTrackedClients();
+  if (myGen !== lifecycleGen) {
+    return;
   }
   if (diagnosticsCollection) {
     diagnosticsCollection.clear();
   }
-  await startClient(context);
+  await startClient(context, myGen);
 }
 
 function activate(context) {
@@ -213,11 +271,7 @@ function activate(context) {
 }
 
 async function deactivate() {
-  if (activeClient) {
-    const old = activeClient;
-    activeClient = null;
-    await old.stop();
-  }
+  await stopTrackedClients();
 }
 
 module.exports = {
