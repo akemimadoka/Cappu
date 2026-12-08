@@ -1940,4 +1940,40 @@ pub fn resource_struct_pad(w: &mut out::Buffer) {
     out::word(&mut *w, 10u32, 1);
 }
 
+pub fn resource_flag_declare(w: &mut out::Buffer) {
+    out::word(&mut *w, 1769172597u32, 4);
+    out::word(&mut *w, 1684368999u32, 4);
+    out::word(&mut *w, 1634231072u32, 4);
+    out::word(&mut *w, 1633886322u32, 4);
+    out::word(&mut *w, 1818648432u32, 4);
+    out::word(&mut *w, 26465u32, 2);
+}
+
+pub fn resource_flag_name(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1734437990u32, 4);
+}
+
+pub fn resource_flag_on(w: &mut out::Buffer) {
+    out::word(&mut *w, 171651389u32, 4);
+}
+
+pub fn resource_flag_off(w: &mut out::Buffer) {
+    out::word(&mut *w, 171651133u32, 4);
+}
+
+pub fn resource_guard_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1663592041u32, 4);
+    out::word(&mut *w, 1717530721u32, 4);
+    out::word(&mut *w, 6775148u32, 3);
+}
+
+pub fn resource_guard_open(w: &mut out::Buffer) {
+    out::word(&mut *w, 686889u32, 3);
+}
+
+pub fn resource_guard_close(w: &mut out::Buffer) {
+    out::word(&mut *w, 2685u32, 2);
+}
+
 pub fn includes(w: &mut out::Buffer) { headers(&mut *w); scalar_value(w); }
