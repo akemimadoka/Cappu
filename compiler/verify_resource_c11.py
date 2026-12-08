@@ -49,6 +49,10 @@ TRAP_PROBES = {
 SCALE_PROBE = ('scale-receiver', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
                'struct Big0{a:u32}' + ''.join(f'struct Big{i}{{a:Big{i-1},b:Big{i-1}}}' for i in range(1, 21))
                + 'fn main(){let n=Note{tag:7};}')
+# A void field has no C storage; the struct and its JSON printer must still
+# compile under -Werror, and the program must match Stage 0.
+VOID_PROBE = ('void-field', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
+              'struct Marker{a:void}fn unit(){}fn main(){let m=Marker{a:unit()};let n=Note{tag:7};}')
 OWNER_CONTROL = ('import compiler::c11_resource as c;import compiler::resource_plan as plan;'
                  'fn bad(p:plan::Program){let _=c::emit(&p);}fn main(){}')
 
@@ -162,15 +166,15 @@ def accept(recorder, compiler, cc, result):
         folder, outcome, _ = emit(case['id'], case['source'])
         require(outcome['stage'] in (3, 4), f"{case['id']}: must be rejected by the frontend: {outcome}")
         result['cases'].append(dict(id=case['id'], status='rejected', input_sha256=digest(folder / 'input.bin')))
-    name, source = SCALE_PROBE
-    folder, outcome, target = emit(name, source)
-    require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
-    _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
-    oracle = dict(id=name, source=source, events=[7], expected=dict(status='returned', value=None, **EMPTY_LEDGER))
-    for stdout, stderr, code in (generated, ref):
-        require(code == 0, f'{name}: exit {code}')
-        reference.check(oracle, stdout, stderr)
-    result['controls'].append(name)
+    for name, source in (SCALE_PROBE, VOID_PROBE):
+        folder, outcome, target = emit(name, source)
+        require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
+        _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
+        oracle = dict(id=name, source=source, events=[7], expected=dict(status='returned', value=None, **EMPTY_LEDGER))
+        for stdout, stderr, code in (generated, ref):
+            require(code == 0, f'{name}: exit {code}')
+            reference.check(oracle, stdout, stderr)
+        result['controls'].append(name)
     for name, body in TRAP_PROBES.items():
         source = PRELUDE + body
         folder, outcome, target = emit(name, source)
