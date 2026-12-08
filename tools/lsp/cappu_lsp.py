@@ -63,9 +63,8 @@ def path_to_uri(path: Path) -> str:
     return cleaned.as_uri()
 
 
-def utf8_byte_offset_to_position(text: str, byte_offset: int, encoding: str = "utf-16") -> dict[str, int]:
-    """Convert a 0-based UTF-8 byte offset in `text` into an LSP `{line, character}`."""
-    raw = text.encode("utf-8")
+def utf8_bytes_offset_to_position(raw: bytes, byte_offset: int, encoding: str = "utf-16") -> dict[str, int]:
+    """Convert a 0-based UTF-8 byte offset in raw bytes into an LSP `{line, character}`."""
     clamped = max(0, min(byte_offset, len(raw)))
     prefix = raw[:clamped]
     line = prefix.count(b"\n")
@@ -80,6 +79,11 @@ def utf8_byte_offset_to_position(text: str, byte_offset: int, encoding: str = "u
     else:
         character = len(line_text.encode("utf-16-le")) // 2
     return {"line": line, "character": character}
+
+
+def utf8_byte_offset_to_position(text: str, byte_offset: int, encoding: str = "utf-16") -> dict[str, int]:
+    """Convert a 0-based UTF-8 byte offset in `text` into an LSP `{line, character}`."""
+    return utf8_bytes_offset_to_position(text.encode("utf-8"), byte_offset, encoding)
 
 
 def _default_end_offset(raw: bytes, byte_start: int) -> int:
@@ -106,18 +110,21 @@ def _default_end_offset(raw: bytes, byte_start: int) -> int:
     return end
 
 
-def span_to_lsp_range(text: str, span: dict[str, Any] | None, encoding: str = "utf-16") -> dict[str, dict[str, int]]:
+def span_to_lsp_range_bytes(raw: bytes, span: dict[str, Any] | None, encoding: str = "utf-16") -> dict[str, dict[str, int]]:
     if not isinstance(span, dict) or not isinstance(span.get("byte_start"), int):
         zero = {"line": 0, "character": 0}
         return {"start": zero, "end": dict(zero)}
     byte_start = span["byte_start"]
-    raw = text.encode("utf-8")
     byte_end = span.get("byte_end")
     if not isinstance(byte_end, int) or byte_end < byte_start:
         byte_end = _default_end_offset(raw, max(0, min(byte_start, len(raw))))
-    start = utf8_byte_offset_to_position(text, byte_start, encoding)
-    end = utf8_byte_offset_to_position(text, byte_end, encoding)
+    start = utf8_bytes_offset_to_position(raw, byte_start, encoding)
+    end = utf8_bytes_offset_to_position(raw, byte_end, encoding)
     return {"start": start, "end": end}
+
+
+def span_to_lsp_range(text: str, span: dict[str, Any] | None, encoding: str = "utf-16") -> dict[str, dict[str, int]]:
+    return span_to_lsp_range_bytes(text.encode("utf-8"), span, encoding)
 
 
 def find_check_target(file_path: Path) -> Path:
@@ -262,10 +269,11 @@ def run_compiler_check(
     target: Path,
     timeout: float = 30.0,
 ) -> CheckResult:
-    """Invoke `cappu check <target> --format json` and validate schema v1."""
+    """Invoke `cappu check <target> --format json` and validate schema v1 and exit status."""
     try:
         completed = subprocess.run(
             [*compiler_cmd, "check", str(target), "--format", "json"],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=timeout,
@@ -287,13 +295,23 @@ def run_compiler_check(
         payload = json.loads(stdout)
     except json.JSONDecodeError as exc:
         return CheckResult(ok=False, error=f"invalid JSON from cappu check: {exc}")
+    exit_code = payload.get("exit_code") if isinstance(payload, dict) else None
+    status = payload.get("status") if isinstance(payload, dict) else None
+    diagnostics = payload.get("diagnostics") if isinstance(payload, dict) else None
     if (
         not isinstance(payload, dict)
         or payload.get("schema_version") != 1
-        or payload.get("status") not in ("ok", "error")
-        or not isinstance(payload.get("diagnostics"), list)
+        or status not in ("ok", "error")
+        or not isinstance(diagnostics, list)
+        or type(exit_code) is not int
+        or exit_code != completed.returncode
+        or (status == "ok") != (completed.returncode == 0)
+        or (status == "ok" and diagnostics != [])
     ):
-        return CheckResult(ok=False, error="unsupported or malformed cappu JSON diagnostic payload")
+        return CheckResult(
+            ok=False,
+            error=f"inconsistent or malformed cappu JSON diagnostic payload (process exit {completed.returncode})",
+        )
     return CheckResult(ok=True, report=payload)
 
 
@@ -304,6 +322,7 @@ class DocumentState:
     version: int | None
     text: str
     generation: int = 0
+    dirty: bool = False
     published_uris: set[str] = field(default_factory=set)
 
 
@@ -345,15 +364,11 @@ class CappuLspServer:
         self._generations[uri] = gen
         return gen
 
-    def _read_text_for_uri(self, uri: str, fallback_path: Path) -> str:
-        with self._lock:
-            doc = self.documents.get(uri)
-            if doc is not None:
-                return doc.text
+    def _read_disk_bytes(self, path: Path) -> bytes:
         try:
-            return fallback_path.read_bytes().decode("utf-8", errors="replace")
+            return path.read_bytes()
         except OSError:
-            return ""
+            return b""
 
     def _publish_diagnostics(self, uri: str, diagnostics: list[dict[str, Any]], version: int | None = None) -> None:
         params: dict[str, Any] = {"uri": uri, "diagnostics": diagnostics}
@@ -373,12 +388,19 @@ class CappuLspServer:
             "params": {"type": msg_type, "message": message},
         })
 
-    def _run_check_for_snapshot(self, uri: str, path: Path, version: int | None, generation: int) -> None:
+    def _run_check_for_snapshot(
+        self,
+        uri: str,
+        path: Path,
+        version: int | None,
+        generation: int,
+        open_snapshots: dict[str, tuple[int, int | None, bool]],
+    ) -> None:
         target = find_check_target(path)
         result = self._check_runner(self.compiler_cmd, target)
         with self._lock:
             doc = self.documents.get(uri)
-            if doc is None or self._generations.get(uri) != generation or doc.version != version:
+            if doc is None or self._generations.get(uri) != generation or doc.version != version or doc.dirty:
                 return
             encoding = self.position_encoding
             previous_uris = set(doc.published_uris)
@@ -393,8 +415,9 @@ class CappuLspServer:
             diag_file = item.get("file") or str(path)
             diag_path = Path(strip_windows_verbatim(str(diag_file)))
             diag_uri = path_to_uri(diag_path)
-            diag_text = self._read_text_for_uri(diag_uri, diag_path)
-            lsp_range = span_to_lsp_range(diag_text, item.get("span"), encoding)
+            # Convert byte offsets directly against the disk bytes checked by the compiler.
+            diag_bytes = self._read_disk_bytes(diag_path)
+            lsp_range = span_to_lsp_range_bytes(diag_bytes, item.get("span"), encoding)
             grouped.setdefault(diag_uri, []).append({
                 "range": lsp_range,
                 "severity": 1,
@@ -403,27 +426,61 @@ class CappuLspServer:
                 "message": item.get("message", ""),
             })
 
+        def _can_publish(target_uri: str) -> tuple[bool, int | None]:
+            open_doc = self.documents.get(target_uri)
+            if open_doc is None:
+                return True, None
+            if open_doc.dirty:
+                return False, None
+            snap = open_snapshots.get(target_uri)
+            if snap is not None:
+                snap_gen, snap_ver, snap_dirty = snap
+                if snap_dirty or open_doc.generation != snap_gen or open_doc.version != snap_ver:
+                    return False, None
+                return True, snap_ver
+            # Document was opened after this check started; do not overwrite its own check.
+            return False, None
+
+        to_publish: list[tuple[str, list[dict[str, Any]], int | None]] = []
         with self._lock:
             doc = self.documents.get(uri)
-            if doc is None or self._generations.get(uri) != generation or doc.version != version:
+            if doc is None or self._generations.get(uri) != generation or doc.version != version or doc.dirty:
                 return
             new_uris = set(grouped.keys())
             to_clear = (previous_uris | {uri}) - new_uris
-            doc.published_uris = new_uris
-            versions = {u: d.version for u, d in self.documents.items()}
+            retained_uris: set[str] = set()
+            for clear_uri in sorted(to_clear):
+                allowed, pub_ver = _can_publish(clear_uri)
+                if allowed:
+                    to_publish.append((clear_uri, [], pub_ver))
+                elif clear_uri in previous_uris:
+                    retained_uris.add(clear_uri)
+            for diag_uri in sorted(grouped.keys()):
+                allowed, pub_ver = _can_publish(diag_uri)
+                if allowed:
+                    to_publish.append((diag_uri, grouped[diag_uri], pub_ver))
+                    retained_uris.add(diag_uri)
+                elif diag_uri in previous_uris:
+                    retained_uris.add(diag_uri)
+            doc.published_uris = retained_uris
 
-        for clear_uri in sorted(to_clear):
-            self._publish_diagnostics(clear_uri, [], versions.get(clear_uri))
-        for diag_uri in sorted(grouped.keys()):
-            self._publish_diagnostics(diag_uri, grouped[diag_uri], versions.get(diag_uri))
+        for target_uri, diags, pub_ver in to_publish:
+            self._publish_diagnostics(target_uri, diags, pub_ver)
 
-    def _schedule_check(self, uri: str, path: Path | None, version: int | None, generation: int) -> None:
+    def _schedule_check(
+        self,
+        uri: str,
+        path: Path | None,
+        version: int | None,
+        generation: int,
+        open_snapshots: dict[str, tuple[int, int | None, bool]],
+    ) -> None:
         if path is None:
             return
         if self._async_checks:
             worker = threading.Thread(
                 target=self._run_check_for_snapshot,
-                args=(uri, path, version, generation),
+                args=(uri, path, version, generation, open_snapshots),
                 daemon=True,
             )
             with self._lock:
@@ -431,7 +488,7 @@ class CappuLspServer:
                 self._workers.append(worker)
             worker.start()
         else:
-            self._run_check_for_snapshot(uri, path, version, generation)
+            self._run_check_for_snapshot(uri, path, version, generation, open_snapshots)
 
     def wait_idle(self, timeout: float = 10.0) -> None:
         with self._lock:
@@ -482,6 +539,18 @@ class CappuLspServer:
             self.exit_code = 0 if self.shutdown_requested else 1
             return
 
+        if not self.initialized:
+            if msg_id is not None:
+                self._send({
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "error": {
+                        "code": -32002,
+                        "message": "ServerNotInitialized",
+                    },
+                })
+            return
+
         if method == "textDocument/didOpen":
             td = params.get("textDocument") or {}
             uri = td.get("uri")
@@ -493,9 +562,10 @@ class CappuLspServer:
             with self._lock:
                 gen = self._next_generation(uri)
                 self.documents[uri] = DocumentState(
-                    uri=uri, path=path, version=version, text=text, generation=gen
+                    uri=uri, path=path, version=version, text=text, generation=gen, dirty=False
                 )
-            self._schedule_check(uri, path, version, gen)
+                snapshots = {u: (d.generation, d.version, d.dirty) for u, d in self.documents.items()}
+            self._schedule_check(uri, path, version, gen, snapshots)
             return
 
         if method == "textDocument/didChange":
@@ -512,6 +582,7 @@ class CappuLspServer:
                     doc.text = changes[-1]["text"]
                 if "version" in td:
                     doc.version = td["version"]
+                doc.dirty = True
                 doc.generation = self._next_generation(uri)
             return
 
@@ -534,14 +605,16 @@ class CappuLspServer:
                     version = doc.version
                     gen = self._next_generation(uri)
                     doc.generation = gen
+                    doc.dirty = False
                 else:
                     text = params.get("text", "")
                     version = None
                     gen = self._next_generation(uri)
                     self.documents[uri] = DocumentState(
-                        uri=uri, path=path, version=version, text=text, generation=gen
+                        uri=uri, path=path, version=version, text=text, generation=gen, dirty=False
                     )
-            self._schedule_check(uri, path, version, gen)
+                snapshots = {u: (d.generation, d.version, d.dirty) for u, d in self.documents.items()}
+            self._schedule_check(uri, path, version, gen, snapshots)
             return
 
         if method == "textDocument/didClose":

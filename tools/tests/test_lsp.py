@@ -213,6 +213,105 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
             self.assertTrue(shown)
             self.assertEqual(shown[0]["params"]["type"], cappu_lsp.MSG_ERROR)
 
+    def test_nonzero_exit_with_ok_json_is_rejected_and_subprocess_uses_devnull_stdin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_compiler = Path(tmp) / "fake_cappu.py"
+            fake_compiler.write_text(
+                "import json, sys\n"
+                "print(json.dumps({'schema_version':1,'command':'check','mode':'file','input':'a','status':'ok','category':'ok','exit_code':0,'summary':{'functions':1,'modules':1},'diagnostics':[]}))\n"
+                "sys.exit(23)\n",
+                encoding="utf-8",
+            )
+            target = Path(tmp) / "a.cappu"
+            target.write_text("fn main() {}\n", encoding="utf-8")
+            result = cappu_lsp.run_compiler_check([sys.executable, str(fake_compiler)], target)
+            self.assertFalse(result.ok)
+            self.assertIn("23", result.error or "")
+
+            # Verify subprocess.run receives stdin=subprocess.DEVNULL.
+            from unittest.mock import patch
+            seen_kwargs = {}
+
+            def fake_run(*_args, **kwargs):
+                seen_kwargs.update(kwargs)
+                return subprocess.CompletedProcess([], 0, stdout=b"", stderr=b"")
+
+            with patch("tools.lsp.cappu_lsp.subprocess.run", side_effect=fake_run):
+                cappu_lsp.run_compiler_check(["cappu"], target)
+            self.assertEqual(seen_kwargs.get("stdin"), subprocess.DEVNULL)
+
+    def test_dirty_other_file_and_pre_initialize_requests_are_protected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a_path = Path(tmp) / "a.cappu"
+            b_path = Path(tmp) / "b.cappu"
+            a_path.write_text("fn main() {}\n", encoding="utf-8")
+            b_disk = "pub fn value() -> u32 { return false; }\n"
+            b_path.write_text(b_disk, encoding="utf-8")
+            a_uri = cappu_lsp.path_to_uri(a_path)
+            b_uri = cappu_lsp.path_to_uri(b_path)
+
+            sent: list[dict] = []
+
+            def fake_runner(_cmd: list[str], _target: Path) -> cappu_lsp.CheckResult:
+                return cappu_lsp.CheckResult(
+                    ok=True,
+                    report={
+                        "schema_version": 1,
+                        "status": "error",
+                        "category": "invalid_program",
+                        "exit_code": 1,
+                        "diagnostics": [{
+                            "severity": "error",
+                            "category": "invalid_program",
+                            "code": "E2001",
+                            "message": "expected u32, found bool",
+                            "file": str(b_path),
+                            "span": {"byte_start": b_disk.index("false"), "byte_end": None, "line": 1, "column": 32},
+                        }],
+                    },
+                )
+
+            server = cappu_lsp.CappuLspServer(
+                ["fake-cappu"], sent.append, check_runner=fake_runner, async_checks=False
+            )
+            # Request before initialize must return -32002 ServerNotInitialized.
+            server.handle_message({
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "textDocument/documentSymbol",
+                "params": {"textDocument": {"uri": a_uri}},
+            })
+            self.assertEqual(sent[-1]["error"]["code"], -32002)
+
+            server.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            # Open B and make an unsaved edit (dirty=True).
+            server.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": b_uri, "version": 1, "text": b_disk}},
+            })
+            server.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": {"uri": b_uri, "version": 2},
+                    "contentChanges": [{"text": "// unsaved header\n" + b_disk}],
+                },
+            })
+            sent.clear()
+            # Opening A triggers a check that reports an error in B; because B has unsaved edits,
+            # B's diagnostics must NOT be overwritten with disk offsets onto the dirty buffer.
+            server.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": a_uri, "version": 1, "text": "fn main() {}\n"}},
+            })
+            pub_b = [
+                m for m in sent
+                if m.get("method") == "textDocument/publishDiagnostics" and m["params"]["uri"] == b_uri
+            ]
+            self.assertEqual(pub_b, [], "dirty open document must not receive mismatched disk diagnostics")
+
     def test_stdio_subprocess_with_real_stage0_binary_if_available(self):
         exe = "cappu.exe" if os.name == "nt" else "cappu"
         binary = None
