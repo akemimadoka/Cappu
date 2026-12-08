@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_parser as union
+from compiler import verify_match_result_types as results
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/named-match-types.json'
@@ -175,9 +176,9 @@ def accept(recorder, compiler, cc, result):
     for c in (c for c in rows if 'data' in c['expected']):
         source = root / c['id'] / 'source.cappu'; b = c['source'].encode()
         expected = dict(ordinary=dict(phase=1, code=10, at=c.get('ordinary_guard_at', b.index(b'invariant'))),
-                        signature=dict(phase=0, code=0, at=0),
+                        signature=c.get('signature_guard', dict(phase=0, code=0, at=0)),
                         checked=c.get('checked_guard', dict(phase=0, code=0, at=0)),
-                        prepared=dict(phase=0, code=0, at=0))
+                        prepared=c.get('prepared_guard', dict(phase=0, code=0, at=0)))
         if c['id'] == 'C2916':
             expected['checked'] = dict(phase=8, code=1, at=b.index(b'match ', b.index(b'match ') + 1) + 6)
         # The first token after "pub match" is a brace, so this is the first
@@ -187,6 +188,8 @@ def accept(recorder, compiler, cc, result):
                               env={**os.environ, 'PATH': ''} if mode == 'native' else None)
             require(protocol.exact(protocol.decode(out), protocol.returned(expected)), c['id'] + ' escaped the ownership boundary')
         result['guards'].append(c['id'])
+    result['result_types'] = {}
+    results.accept(recorder, compiler, cc, result['result_types'])
     result.update(status='passed', ordinary_match_types_verified=True)
 
 

@@ -268,6 +268,9 @@ fn body(b: &mut Binder, source: &resource::Signatures, function: usize) -> bool 
                     let block = resource::block(source, work.index);
                     let outer = vec_len(&b.locals);
                     if !task(&mut *b, 5, outer) { return false; }
+                    match resource::block_tail(source, work.index) {
+                        Some(value) => { if !task(&mut *b, 3, value) { return false; } }, None => {},
+                    };
                     let mut remaining = block.count;
                     while remaining != 0 {
                         remaining = remaining - 1;
@@ -410,6 +413,7 @@ pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
     match build(&signatures){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok::<Bound,Diagnostic>(Bound{signatures:signatures,data:data});},};
 }
 pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
+pub fn analyze_results(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_source(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
 pub fn function_count(p:&Bound)->usize{return vec_len(&p.data.signatures);}
 pub fn tagged_count(p:&Bound)->usize{return resource::tagged_count(&p.signatures);}
 pub fn tagged(p:&Bound,i:usize)->resource::Tagged{return resource::tagged(&p.signatures,i);}
@@ -458,6 +462,8 @@ pub fn concept_count(p:&Bound)->usize{return resource::concept_count(&p.signatur
 pub fn concept_name(p:&Bound,i:usize)->lex::Token{return resource::concept_name(&p.signatures,i);}
 pub fn block_count(p:&Bound)->usize{return resource::block_count(&p.signatures);}
 pub fn block(p:&Bound,i:usize)->parser::Range{return resource::block(&p.signatures,i);}
+pub fn block_tail(p:&Bound,i:usize)->Option<usize>{return resource::block_tail(&p.signatures,i);}
+pub fn result_feature_at(p:&Bound)->Option<usize>{return resource::result_feature_at(&p.signatures);}
 pub fn link_count(p:&Bound)->usize{return resource::link_count(&p.signatures);}
 pub fn link(p:&Bound,i:usize)->usize{return resource::link(&p.signatures,i);}
 pub fn ownership_count(p:&Bound)->usize{return resource::ownership_count(&p.signatures);}

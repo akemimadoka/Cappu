@@ -352,6 +352,9 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     return result::ok::<Data, Failure>(b.data);
 }
 pub fn prepare(body: typed::BodyTypes) -> result::Result<Prepared, typed::Diagnostic> {
+    match typed::result_feature_at(&body) {
+        Some(at) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 10, position: typed::position(&body, at) }); }, None => {},
+    };
     match build(&body) {
         Err(e) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
         Ok(data) => { return result::ok::<Prepared, typed::Diagnostic>(Prepared { body: body, data: data }); },
