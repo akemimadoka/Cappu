@@ -316,7 +316,7 @@ fn number(result: Result<u32, u32>) -> u32 {
     match result {
         Ok(value) => { return value; },
         Err(code) => { return code; },
-    }
+    };
 }
 ```
 
@@ -603,7 +603,7 @@ fn clean(pending: Option<Ticket +Live>)
     match pending {
         Some(ticket) => { release(ticket); },
         None => {},
-    }
+    };
 }
 ```
 
@@ -818,7 +818,7 @@ fn parity_code(n: i32) -> u8 {
     match &n {
         Parity.Even => { return 0; },
         Parity.Odd  => { return 1; },
-    }
+    };
 }
 ```
 
@@ -847,7 +847,7 @@ fn positive_or_zero(n: i32) -> i32 {
             return v;
         },
         _ => { return 0; },
-    }
+    };
 }
 ```
 
@@ -864,14 +864,14 @@ partial pattern Present<@src, T>(
     match &*value {
         Some(item) => { return Some(item); },
         None       => { return None; },
-    }
+    };
 }
 
 fn present_or_zero(value: &Option<u32>) -> u32 {
     match value {
         Present(item) => { return *item; },
         _             => { return 0; },
-    }
+    };
 }
 ```
 
@@ -1050,7 +1050,7 @@ pub fn send_heartbeat<@r>(ring: &mut DmaRing<@r> +ActiveRing, msg: &[u8]) -> Res
             SubmitRes.LinkDown     => break 'tx.fatal,
             SubmitRes.Redirect(gw) => break 'tx.reroute(gw),
             SubmitRes.Busy         => continue,
-        }
+        };
     } else {
         pkt.abort(ring);
         return Err(SendErr.RetryExhausted);
@@ -1217,7 +1217,7 @@ L15 使用 §6.1 的 `Yield.yield_val`。其余票据操作取自 §8。L2–L4 
 ```rust
 // 拒绝：Sent 会改变槽位类型承诺的能力，不能通过这个借用调用。
 let q = &mut v[i];
-match q.try_submit(ring) { _ => {} }
+match q.try_submit(ring) { _ => {} };
 ```
 
 ```rust
@@ -1226,7 +1226,7 @@ let mut pkt = v.swap_remove(i);
 match pkt.try_submit(ring) {
     SubmitRes.Sent => {},
     _ => pkt.abort(ring),
-}
+};
 ```
 
 **L28 的两个出口。** 以下函数在成功预留后，将唯一的票据交给堆上的向量元素。
@@ -1262,7 +1262,7 @@ fn trace_p1_good<@r>(ring: &mut DmaRing<@r> +ActiveRing) {
     match ring.try_reserve() {
         Some(pkt) => pkt.abort(ring),
         None => {}
-    }
+    };
 }
 ```
 * **裁决步骤**：
