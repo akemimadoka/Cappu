@@ -4,6 +4,11 @@ The observation records retain the legacy ABI. Capacities cover the complete
 fixture set; counts above capacity explicitly fail before any row is read.
 Padding is checked, never treated as a substitute for missing actual rows.
 Source oracles and their AST/binding/IR comparison functions stay independent.
+
+The typed query deliberately shares verify_control_ir.driver(), CAPS, TABLES,
+and ZERO as its observation ABI. Changes there also affect f0-typed: keep this
+module's adaptation and padding checks in sync and rerun both typed and
+control-IR acceptance when that ABI changes.
 """
 import json
 import os
