@@ -62,13 +62,25 @@ def main(argv=None):
     parser.add_argument("--profile", choices=("core", "full"), required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--base", help="base revision a scoped full run was allowed to skip against")
+    parser.add_argument("--pr-head", default="", help="PR head revision when validating a PR test merge commit")
+    parser.add_argument("--event-base", default="", help="PR event base revision recorded by GitHub")
     args = parser.parse_args(argv)
     try:
         report = json.loads(args.report.read_text(encoding="utf-8"))
-        valid = validate(report, args.profile, args.revision, args.base or None)
+        base = args.base or None
+        valid = validate(report, args.profile, args.revision, base)
+        if args.profile == "full" and args.pr_head and base is None:
+            valid = False
         stages = report.get("stages", [])
         lines = [f"{args.profile} verification: **{report.get('status')}**", "",
-                 "| Gate | Result | Seconds |", "| --- | --- | --- |"]
+                 f"- Tested revision: `{args.revision}`"]
+        if args.pr_head:
+            lines.append(f"- PR head: `{args.pr_head}`")
+        if base:
+            lines.append(f"- Tested base: `{base}`")
+        if args.event_base:
+            lines.append(f"- Event base: `{args.event_base}`")
+        lines += ["", "| Gate | Result | Seconds |", "| --- | --- | --- |"]
         lines += [f"| {stage.get('name')} | {stage.get('status')} | {stage.get('seconds', '')} |"
                   for stage in stages]
         lines += ["", f"Exact profile and revision check: **{'passed' if valid else 'failed'}**.",

@@ -264,11 +264,11 @@ fn run() -> Result<ExitCode, String> {
             Err(error) => {
                 let message = format!("{path}: {error}");
                 if json_check {
+                    let real_file = fs::canonicalize(path)
+                        .map(|canonical| display_path(&canonical))
+                        .unwrap_or_else(|_| display_path(Path::new(path)));
                     return Ok(emit_json_report(&CheckReport::io_error(
-                        check_mode,
-                        path,
-                        display_path(Path::new(path)),
-                        message,
+                        check_mode, path, real_file, message,
                     )));
                 }
                 return Err(message);

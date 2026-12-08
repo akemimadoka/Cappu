@@ -32,6 +32,7 @@ manifest = "src/manifest.cappu"
 module_graph = "src/module_graph.cappu"
 sha256 = "src/sha256.cappu"
 interface = "src/interface.cappu"
+multifile_build = "src/multifile_build.cappu"
 
 [dependencies]
 std = "../stdlib/cappu.toml"
