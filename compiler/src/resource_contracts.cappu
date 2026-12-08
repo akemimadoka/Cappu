@@ -535,6 +535,9 @@ pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p
 pub fn byte_literal(p: &Contracts,i:usize) -> u8 { return storage::byte_literal(&p.prepared,i); }
 pub fn match_count(p: &Contracts) -> usize { return storage::match_count(&p.prepared); }
 pub fn match_info(p: &Contracts,i:usize) -> storage::Match { return storage::match_info(&p.prepared,i); }
+pub fn match_result(p: &Contracts,i:usize) -> storage::MatchResult { return storage::match_result(&p.prepared,i); }
+pub fn arm_result(p: &Contracts,i:usize) -> storage::ArmResult { return storage::arm_result(&p.prepared,i); }
+pub fn result_feature_at(p: &Contracts) -> Option<usize> { return storage::result_feature_at(&p.prepared); }
 pub fn match_syntax(p: &Contracts,i:usize) -> parser::MatchExpression { return storage::match_syntax(&p.prepared,i); }
 pub fn match_arm_count(p: &Contracts) -> usize { return storage::match_arm_count(&p.prepared); }
 pub fn match_arm(p: &Contracts,i:usize) -> storage::MatchArm { return storage::match_arm(&p.prepared,i); }

@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_named_match_storage as storage
 from compiler import verify_named_match_types as types
+from compiler import verify_match_result_moves as results
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/named-match-moves.json'
@@ -158,6 +159,8 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_named_match_cleanup_views
     result['cleanup_views'] = {}
     verify_named_match_cleanup_views.accept(recorder, compiler, cc, result['cleanup_views'])
+    result['result_moves'] = {}
+    results.accept(recorder, compiler, cc, result['result_moves'])
     result.update(status='passed', match_initialization_and_moves_verified=True)
 
 
