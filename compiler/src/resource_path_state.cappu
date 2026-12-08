@@ -27,8 +27,15 @@ pub struct TagPredicate { union_id:usize,member:usize,equal:bool }
 // One original finite-relation case and its first covering arm. Reachability
 // is joined over evaluations, including loop iterations; case IDs stay real.
 pub struct MatchCase { owner:usize,case_id:usize,arm:usize,reachable:bool }
+// Runtime ownership effects on a real sparse storage subtree: init=1 completes
+// the logical object (only active union members); move=2 transfers or retires it.
+// These are not boolean assignments to every descendant flag. Copy storage has
+// no owning cleanup effect. Static joins, restores and refinements emit nothing.
+pub struct Effect { cell:usize,kind:u8 }
+struct EffectLink { effect:Effect,next:Option<usize> }
 pub class Data {
     cells:Vec<Cell>,places:Vec<usize>,functions:Vec<parser::Range>,boundaries:Vec<Boundary>,states:Vec<u8>,
+    effects:Vec<Effect>,effect_ranges:Vec<parser::Range>,value_effect_base:usize,boundary_effect_base:usize,case_effect_base:usize,
     boundary_functions:Vec<usize>,boundary_extras:Vec<parser::Range>,
     function_extras:Vec<parser::Range>,extra_ids:Vec<usize>,extra_offsets:Vec<usize>,extra_functions:Vec<usize>,
     roots:Vec<Root>,unions:Vec<Union>,paths:Vec<usize>,extra:Vec<u8>,member_count:usize,
@@ -46,6 +53,7 @@ struct TagTest { owner: usize, tag: usize, payload: usize, union_id: usize, memb
 struct BoolStates { base: usize, yes: usize, no: usize, yes_falls: bool, no_falls: bool }
 class Context {
     data: Data, live: Vec<u8>, saved: Vec<u8>, work: Vec<Work>, truths: Vec<u8>,
+    effect_links:Vec<EffectLink>,effect_heads:Vec<Option<usize>>,effect_tails:Vec<Option<usize>>,effect_seen:Vec<bool>,effect_site:usize,effect_writing:bool,
     targets: Vec<usize>, anchors: Vec<usize>, falls: bool, error: Failure,
     active:parser::Range,active_extra:parser::Range,active_saves:parser::Range,
     parameters:Vec<usize>,function_saves:Vec<parser::Range>,
@@ -60,6 +68,62 @@ fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
 fn fail(c: &mut Context, code: u8, at: usize) -> bool { c.error=Failure{code:code,at:at};return false; }
 fn work(c: &mut Context, kind:u8,index:usize,mode:u8,mark:usize,aux:usize) -> bool {
     return push(&mut c.work,Work{kind:kind,index:index,mode:mode,mark:mark,aux:aux}) || fail(c,7,0);
+}
+// Each semantic publication site is recorded on its first reachable visit.
+// Later fixed-point visits reuse that group. No live-state mutation hooks are
+// used: fill_complete is also used for static active-member refinement.
+fn effects_prepare(c:&mut Context,p:&input::Prepared) -> bool {
+    c.data.value_effect_base=input::function_count(p);
+    c.data.boundary_effect_base=c.data.value_effect_base+input::value_count(p);
+    c.data.case_effect_base=c.data.boundary_effect_base+2*input::boundary_count(p);
+    let count=c.data.case_effect_base+2*vec_len(&c.data.match_cases);let mut i=0usize;
+    while i<count{if !push(&mut c.effect_heads,None)||!push(&mut c.effect_tails,None)||!push(&mut c.effect_seen,false){return fail(c,7,0);}i=i+1;}
+    return true;
+}
+fn effect_begin(c:&mut Context,site:usize) {
+    // Each original Value ID keeps its syntax role: projection bases use mode
+    // 1, by-value positions use 0. Loop/boolean revisits preserve that role;
+    // Prepared does not share a node between distinct expression positions.
+    c.effect_site=site;c.effect_writing=!vec_get_copy(&c.effect_seen,site);
+    vec_set_copy(&mut c.effect_seen,site,true);
+}
+fn note_effect(c:&mut Context,p:&input::Prepared,cell:usize,kind:u8) -> bool {
+    if !c.effect_writing||input::type_info(p,vec_get_copy(&c.data.cells,cell).type_id).copyable{return true;}
+    let next=vec_len(&c.effect_links);let row=EffectLink{effect:Effect{cell:cell,kind:kind},next:None};
+    if !push(&mut c.effect_links,row){return fail(c,7,0);}
+    match vec_get_copy(&c.effect_tails,c.effect_site){
+        None=>{vec_set_copy(&mut c.effect_heads,c.effect_site,Some(next));},
+        Some(last)=>{let mut link=vec_get_copy(&c.effect_links,last);link.next=Some(next);vec_set_copy(&mut c.effect_links,last,link);},
+    };
+    vec_set_copy(&mut c.effect_tails,c.effect_site,Some(next));return true;
+}
+fn effects_finish(c:&mut Context) -> bool {
+    let mut i=0usize;while i<vec_len(&c.effect_heads){
+        let start=vec_len(&c.data.effects);let mut next=vec_get_copy(&c.effect_heads,i);let mut more=true;
+        while more{match next{None=>{more=false;},Some(id)=>{let link=vec_get_copy(&c.effect_links,id);if !push(&mut c.data.effects,link.effect){return fail(c,7,0);}next=link.next;},};}
+        if !push(&mut c.data.effect_ranges,parser::Range{start:start,count:vec_len(&c.data.effects)-start}){return fail(c,7,0);}i=i+1;
+    }return true;
+}
+// Boundaries already carry the original store/scope identity. Effects describe
+// the actual handoff/retirement at that position, not a new state decision.
+fn boundary_effects_record(c:&mut Context,p:&input::Prepared,anchor:usize) -> bool {
+    let b=input::boundary(p,anchor);let base=c.data.boundary_effect_base+2*anchor;
+    effect_begin(c,base);
+    if b.kind==5||b.kind==10||b.kind==14{match b.place{Some(place)=>{let cell=cell_of_place(&*c,place);if !note_effect(c,p,cell,1){return false;}},None=>{if b.kind!=14{return fail(c,9,b.at);}},};}
+    effect_begin(c,base+1);
+    if b.kind==4{match b.place{Some(place)=>{let cell=cell_of_place(&*c,place);return note_effect(c,p,cell,2);},None=>{return fail(c,9,b.at);},};}
+    if b.kind==14{return temporary_effects(c,p,b.scope);}
+    if b.kind==2{let members=input::scope(p,b.scope).members;let mut i=0usize;
+        while i<members.count{let cell=cell_of_place(&*c,input::member(p,members.start+i));if !note_effect(c,p,cell,2){return false;}i=i+1;}
+    }else if b.kind==1||b.kind==3{
+        // Result arms have their own scopes. A nested arm statement must not
+        // retire an outer argument; a function return abandons all owned roots.
+        let mut i=c.active.start;while i<c.active.start+c.active.count{let x=vec_get_copy(&c.data.cells,i);
+            match x.parent{None=>{let place=input::place_info(p,x.place);
+                let owned=!(place.kind==1&&input::destructor_entry(p,b.function));
+                if owned&&(b.kind==3||temporary_at(p,x.place,b.scope)){if !note_effect(c,p,i,2){return false;}}
+            },Some(_)=>{},};i=i+1;}
+    }return true;
 }
 fn union_type(p:&input::Prepared,ty:usize) -> bool {return ty>=7 && input::type_info(p,ty).kind==3;}
 fn extra_width(c:&Context) -> usize {return c.active_extra.count;}
@@ -725,7 +789,7 @@ fn emit_anchor(c:&mut Context,p:&input::Prepared,anchor:usize) -> bool {
         if b.reachable{value=extra_join(&*c,id,value,vec_get_copy(&c.data.extra,at));}
         vec_set_copy(&mut c.data.extra,at,value);i=i+1;
     }
-    b.reachable=true;vec_set_copy(&mut c.data.boundaries,anchor,b);return true;
+    b.reachable=true;vec_set_copy(&mut c.data.boundaries,anchor,b);return boundary_effects_record(c,p,anchor);
 }
 fn emit_match(c:&mut Context,p:&input::Prepared,anchor:Option<usize>) -> bool {
     match anchor{Some(id)=>{return emit_anchor(c,p,id);},None=>{return fail(c,9,0);},};
@@ -802,11 +866,20 @@ fn merge_pairs(c: &mut Context, p: &input::Prepared, value: usize) -> bool {
     let end = left.base + 2 * c.active.count; trim(c, end);
     if !push(&mut c.conditions, left) { return fail(c, 7, 0); } return pair_complete(c, p, value, left);
 }
+fn temporary_at(p:&input::Prepared,place:usize,scope:usize) -> bool {
+    let x=input::place_info(p,place);
+    return x.kind==3&&(!result_enabled(p)||input::value(p,x.root).scope==scope);
+}
+fn temporary_effects(c:&mut Context,p:&input::Prepared,scope:usize) -> bool {
+    let mut i=c.active.start;while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
+        match cell.parent{None=>{if temporary_at(p,cell.place,scope)&&!note_effect(c,p,i,2){return false;}},Some(_)=>{},};i=i+1;
+    }return true;
+}
 fn temporaries(c:&mut Context,p:&input::Prepared,scope:usize) {
     let mut i=c.active.start;
     while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
-        match cell.parent {None=>{let place=input::place_info(p,cell.place);
-            if place.kind==3 && (!result_enabled(p)||input::value(p,place.root).scope==scope){clear_cell_facts(c,p,i);set(c,p,i,0);}
+        match cell.parent {None=>{
+            if temporary_at(p,cell.place,scope){clear_cell_facts(c,p,i);set(c,p,i,0);}
         },Some(_)=>{},};i=i+1;}
 }
 fn statement_temporaries(c:&mut Context,p:&input::Prepared,index:usize){
@@ -845,11 +918,11 @@ fn retire_operand(c:&mut Context,p:&input::Prepared,value:usize) -> bool {
     if !operand_child(c,value){return false;}
     while vec_len(&c.dispose)!=0{match vec_pop(&mut c.dispose){None=>{},Some(id)=>{
         let n=input::node(p,id);
-        if owns_value(n.kind){match value_cell(&*c,p,id){Some(cell)=>{clear_cell_facts(c,p,cell);set(c,p,cell,0);},None=>{},};}
+        if owns_value(n.kind){match value_cell(&*c,p,id){Some(cell)=>{clear_cell_facts(c,p,cell);set(c,p,cell,0);if !note_effect(c,p,cell,2){return false;}},None=>{},};}
         if n.kind==14{
             let mut i=c.active.start;while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
                 match cell.parent{None=>{let place=input::place_info(p,cell.place);
-                    if place.kind==3&&inside_match(&*c,p,input::value(p,place.root).scope,n.index){clear_cell_facts(c,p,i);set(c,p,i,0);}
+                    if place.kind==3&&inside_match(&*c,p,input::value(p,place.root).scope,n.index){clear_cell_facts(c,p,i);set(c,p,i,0);if !note_effect(c,p,i,2){return false;}}
                 },Some(_)=>{},};i=i+1;
             }
             if !operand_child(c,n.left){return false;}
@@ -895,12 +968,48 @@ fn complete_value(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool
     match value_cell(&*c,p,index){Some(id)=>{cell=id;},None=>{
         if n.kind==14&&n.type_id==0&&result_enabled(p){return true;}return fail(c,9,n.start);
     },};
-    if owns_value(n.kind) && (n.kind!=14||!result_enabled(p)) {if !fresh_value(c,p,index,cell){return false;}}
+    let effect_site=c.data.value_effect_base+index;effect_begin(c,effect_site);
+    if owns_value(n.kind) && (n.kind!=14||!result_enabled(p)) {if !fresh_value(c,p,index,cell)||!note_effect(c,p,cell,1){return false;}}
     if mode==0 {
         if !require_access(c,p,cell,input::value(p,index).origin){return false;}
         if vec_get_copy(&c.live,cell)!=2 {return fail(c,1,input::value(p,index).origin);}
         if !cache_value(c,p,index,cell){return false;}
-        if !input::type_info(p,n.type_id).copyable {take_cell(c,p,cell);}
+        if !input::type_info(p,n.type_id).copyable {
+            if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,index).origin);}
+            take_cell(c,p,cell);if !note_effect(c,p,cell,2){return false;}
+        }
+    }
+    return true;
+}
+// A non-Copy field cannot leave an owner with a custom destructor (13): the
+// owner must stay complete for its body. Whole moves and Copy reads remain.
+fn custom_owner(c:&Context,p:&input::Prepared,cell:usize) -> bool {
+    if input::destructor_count(p)==0{return false;}
+    let mut cursor=vec_get_copy(&c.data.cells,cell).parent;
+    while true{match cursor{Some(parent)=>{let x=vec_get_copy(&c.data.cells,parent);
+        match input::destructor_of(p,x.type_id){Some(_)=>{return true;},None=>{},};cursor=x.parent;},None=>{return false;},};}
+    return false;
+}
+// This is a static access restriction, including dead branches and short
+// circuit operands. A projection base and a store target only name storage;
+// only the completed by-value read may move a non-Copy field. Node identities
+// keep a store target distinct from a separate read of the same real path.
+fn destructor_reads(c:&mut Context,p:&input::Prepared) -> bool {
+    if input::destructor_count(p)==0{return true;}
+    let mut addresses=vec_new::<bool>();let mut i=0usize;
+    while i<input::value_count(p){if !push(&mut addresses,false){return fail(c,7,0);}i=i+1;}
+    i=0;while i<input::value_count(p){let n=input::node(p,i);
+        if n.kind==9{vec_set_copy(&mut addresses,n.left,true);}i=i+1;
+    }
+    i=0;while i<input::statement_count(p){let s=input::statement(p,i);
+        if s.kind==9{match s.then_block{Some(target)=>{vec_set_copy(&mut addresses,target,true);},None=>{},};}i=i+1;
+    }
+    i=0;while i<input::value_count(p){let n=input::node(p,i);
+        if n.kind==9 && !vec_get_copy(&addresses,i) && !input::type_info(p,n.type_id).copyable {
+            match value_cell(&*c,p,i){None=>{return fail(c,9,n.start);},Some(cell)=>{
+                if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,i).origin);}
+            },};
+        }i=i+1;
     }
     return true;
 }
@@ -965,17 +1074,20 @@ fn next_match_case(c:&mut Context,p:&input::Prepared,index:usize,mode:u8,mark:us
             match child_cell(&*c,union_cell,field){Some(cell)=>{payload=cell;},None=>{return fail(c,9,0);},};
             if !require_access(c,p,payload,input::match_arm_syntax(p,chosen.arm).pattern.start){return false;}
             if vec_get_copy(&c.live,payload)!=2{return fail(c,1,input::match_arm_syntax(p,chosen.arm).pattern.start);}
+            let effect_site=c.data.case_effect_base+2*id;effect_begin(c,effect_site);
             match arm.binding{Some(place)=>{
                 let target=cell_of_place(&*c,place);
                 if !transfer_facts(c,p,payload,target)||!fill_complete(c,p,target){return false;}
-                take_cell(c,p,payload);
+                if !note_effect(c,p,target,1){return false;}
+                take_cell(c,p,payload);if !note_effect(c,p,payload,2){return false;}
             },None=>{
                 // Unbound members belong to the residual owner. B11 does not
                 // discard them: B12 must still expose their initialized paths
                 // and current member so cleanup can follow declaration order.
             },};
             if !emit_match(c,p,arm.entry)||!emit_match(c,p,arm.residual){return false;}
-            take_cell(c,p,snapshot);
+            effect_begin(c,effect_site+1);
+            take_cell(c,p,snapshot);if !note_effect(c,p,snapshot,2){return false;}
             if result_enabled(p)&&!retire_operand(c,p,m.operand){return false;}
             return work(c,26,index,mode,mark,i+1)&&work(c,10,arm.scope,0,0,0);
         }i=i+1;
@@ -1086,26 +1198,30 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
 }
 fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
     let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),functions:vec_new::<parser::Range>(),
+        effects:vec_new::<Effect>(),effect_ranges:vec_new::<parser::Range>(),value_effect_base:0,boundary_effect_base:0,case_effect_base:0,
         boundary_functions:vec_new::<usize>(),boundary_extras:vec_new::<parser::Range>(),
         function_extras:vec_new::<parser::Range>(),extra_ids:vec_new::<usize>(),extra_offsets:vec_new::<usize>(),extra_functions:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0,predicates:vec_new::<Option<TagPredicate>>(),edges:vec_new::<Edge>(),edge_members:vec_new::<bool>(),refines:vec_new::<bool>(),match_cases:vec_new::<MatchCase>(),match_ranges:vec_new::<parser::Range>()},
+        effect_links:vec_new::<EffectLink>(),effect_heads:vec_new::<Option<usize>>(),effect_tails:vec_new::<Option<usize>>(),effect_seen:vec_new::<bool>(),effect_site:0,effect_writing:false,
         live:vec_new::<u8>(),saved:vec_new::<u8>(),work:vec_new::<Work>(),truths:vec_new::<u8>(),
         targets:vec_new::<usize>(),anchors:vec_new::<usize>(),active:blank(),active_extra:blank(),active_saves:blank(),
         parameters:vec_new::<usize>(),function_saves:vec_new::<parser::Range>(),contains:vec_new::<bool>(),presence:vec_new::<u8>(),selection:vec_new::<u8>(),members:vec_new::<bool>(),cached:vec_new::<bool>(),saved_extra:vec_new::<u8>(),chains:vec_new::<Chain>(),fact_work:vec_new::<FactWork>(),refines:vec_new::<bool>(),conditions:vec_new::<BoolStates>(),save_ids:vec_new::<usize>(),scope_arms:vec_new::<usize>(),dispose:vec_new::<usize>(),falls:true,error:Failure{code:0,at:0}};
-    if !prepare(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
+    if !prepare(&mut c,p)||!destructor_reads(&mut c,p)||!effects_prepare(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
     while f<input::function_count(p) {
         if !input::external(p,f) {
             c.active=vec_get_copy(&c.data.functions,f);c.active_extra=vec_get_copy(&c.data.function_extras,f);
             c.active_saves=vec_get_copy(&c.function_saves,f);
             let mut i=0usize;while i<c.active.count{vec_set_copy(&mut c.live,c.active.start+i,0);i=i+1;}
             i=0;while i<c.active_extra.count{let id=vec_get_copy(&c.data.extra_ids,c.active_extra.start+i);extra_set(&mut c,id,0);i=i+1;}
-            c.falls=true;let sig=input::function(p,f);i=0;
+            c.falls=true;let sig=input::function(p,f);i=0;effect_begin(&mut c,f);
             while i<sig.parameters.count {let place=sig.parameters.start+i;let cell=cell_of_place(&c,place);unknown_root(&mut c,place);
-                if !fill_complete(&mut c,p,cell){return result::err::<Data,Failure>(c.error);}i=i+1;}
+                if !fill_complete(&mut c,p,cell){return result::err::<Data,Failure>(c.error);}
+                if !input::destructor_entry(p,f)&&!note_effect(&mut c,p,cell,1){return result::err::<Data,Failure>(c.error);}i=i+1;}
             if !work(&mut c,10,sig.body,0,0,0){return result::err::<Data,Failure>(c.error);}
             while vec_len(&c.work)!=0 {match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err::<Data,Failure>(c.error);}},None=>{},};}
             if vec_len(&c.conditions)!=0 || vec_len(&c.saved)!=0 {return result::err::<Data,Failure>(Failure{code:9,at:sig.name.start});}
         }f=f+1;
     }
+    if !effects_finish(&mut c){return result::err::<Data,Failure>(c.error);}
     return result::ok::<Data,Failure>(c.data);
 }
 pub fn check(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
@@ -1167,3 +1283,12 @@ pub fn edge_member(p:&Data,i:usize,yes:bool,member:usize) -> bool {
     let e=vec_get_copy(&p.edges,i);let mut at=e.members.start+member;if !yes{at=at+e.members.count;}
     return vec_get_copy(&p.edge_members,at);
 }
+
+// Ranges reference the same immutable effect arena. Case IDs are original
+// MatchCase IDs. The first range executes before B11, the second after B12.
+pub fn effect_count(p:&Data) -> usize{return vec_len(&p.effects);}
+pub fn effect(p:&Data,i:usize) -> Effect{return vec_get_copy(&p.effects,i);}
+pub fn entry_effects(p:&Data,f:usize) -> parser::Range{return vec_get_copy(&p.effect_ranges,f);}
+pub fn value_effects(p:&Data,v:usize) -> parser::Range{return vec_get_copy(&p.effect_ranges,p.value_effect_base+v);}
+pub fn boundary_effects(p:&Data,b:usize,after:bool) -> parser::Range{let mut i=p.boundary_effect_base+2*b;if after{i=i+1;}return vec_get_copy(&p.effect_ranges,i);}
+pub fn case_effects(p:&Data,c:usize,after:bool) -> parser::Range{let mut i=p.case_effect_base+2*c;if after{i=i+1;}return vec_get_copy(&p.effect_ranges,i);}

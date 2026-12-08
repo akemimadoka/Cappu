@@ -9,6 +9,8 @@ import std::result as result;
 // The Checked owner and its plan cannot be replaced or paired externally.
 // Consumers may borrow checked read-only to inspect identities and snapshots.
 // This is a cleanup input, not executable IR and not an ir::Program upgrade.
+// Destructor bodies are planned like other entries; only resource_cleanup
+// schedules them, so code generation must consume Cleanup, not Program.
 pub class Program { pub read checked: checked::Checked, priv data: plan::Plan }
 pub fn lower(p: checked::Checked) -> result::Result<Program, typed::Diagnostic> {
     match input::from_checked(&p) {

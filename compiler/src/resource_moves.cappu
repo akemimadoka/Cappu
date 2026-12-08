@@ -67,6 +67,10 @@ pub fn contract_path(p:&Moves,i:usize) -> usize{return input::path_step(&p.contr
 pub fn consumed(p:&Moves,i:usize) -> input::Capability{return input::consumed(&p.contracts,i);}
 pub fn type_count(p:&Moves) -> usize{return input::type_count(&p.contracts);}
 pub fn type_info(p:&Moves,i:usize) -> model::Type{return input::type_info(&p.contracts,i);}
+pub fn destructor_count(p:&Moves) -> usize{return input::destructor_count(&p.contracts);}
+pub fn destructor(p:&Moves,i:usize) -> model::Destructor{return input::destructor(&p.contracts,i);}
+pub fn destructor_of(p:&Moves,type_id:usize) -> Option<usize>{return input::destructor_of(&p.contracts,type_id);}
+pub fn destructor_entry(p:&Moves,function:usize) -> bool{return input::destructor_entry(&p.contracts,function);}
 pub fn field(p:&Moves,i:usize) -> model::Field{return input::field(&p.contracts,i);}
 pub fn capability(p:&Moves,i:usize) -> usize{return input::capability(&p.contracts,i);}
 pub fn value_count(p:&Moves) -> usize{return input::value_count(&p.contracts);}
@@ -123,3 +127,11 @@ pub fn leaf_routes(p:&Moves,i:usize) -> Option<parser::Range>{return input::leaf
 pub fn leaf_route_id(p:&Moves,i:usize) -> Option<usize>{return input::leaf_route_id(&p.contracts,i);}
 pub fn conditional_input(p:&Moves,i:usize) -> bool{return input::conditional_input(&p.contracts,i);}
 pub fn exclusive_inputs(p:&Moves,a:usize,b:usize) -> bool{return input::exclusive_inputs(&p.contracts,a,b);}
+
+// Read-only storage-effect publication; the private checked owner is preserved.
+pub fn effect_count(p:&Moves) -> usize{return states::effect_count(&p.data);}
+pub fn effect(p:&Moves,i:usize) -> states::Effect{return states::effect(&p.data,i);}
+pub fn entry_effects(p:&Moves,f:usize) -> parser::Range{return states::entry_effects(&p.data,f);}
+pub fn value_effects(p:&Moves,v:usize) -> parser::Range{return states::value_effects(&p.data,v);}
+pub fn boundary_effects(p:&Moves,b:usize,after:bool) -> parser::Range{return states::boundary_effects(&p.data,b,after);}
+pub fn case_effects(p:&Moves,c:usize,after:bool) -> parser::Range{return states::case_effects(&p.data,c,after);}

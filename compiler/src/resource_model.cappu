@@ -21,10 +21,14 @@ pub struct Projection { name: lex::Token, path: parser::Range }
 pub struct Tagged { type_id: usize, tag: usize, payload: usize, payload_type: usize, cases: parser::Range, public_match: bool, at: usize }
 pub struct TagCase { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+// One compiler-dispatched destructor per class type. `function` is the bound
+// entry ID; its sole parameter is the receiver, a borrowed view, not an owner.
+pub struct Destructor { type_id: usize, function: usize, at: usize }
 struct Failure { code: u8, at: usize }
 class Data {
     types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, uses: Vec<usize>,
-    capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>
+    capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>,
+    destructors: Vec<Destructor>
 }
 pub class Types { priv bound: bound::Bound, priv data: Data }
 struct Edge { parent: usize, next: usize }
@@ -238,11 +242,32 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
     vec_set_copy(&mut b.data.declarations, index, id); return true;
 }
 
+// A custom destructor needs every owned field to be allow-drop on its own
+// (11); the body cannot discharge obligations. Invariant-bearing classes,
+// including public by-value matches, are outside this subset (12).
+fn destructors(b: &mut Builder, p: &bound::Bound) -> bool {
+    let mut i = 0usize;
+    while i < bound::destructor_count(p) {
+        let d = bound::destructor(p, i); let id = vec_get_copy(&b.data.declarations, d.aggregate);
+        if !vec_get_copy(&b.data.types, id).discardable { return fail(b, 11, d.keyword.start); }
+        let mut j = 0usize;
+        while j < bound::tagged_count(p) {
+            let t = bound::tagged(p, j);
+            if t.declaration == d.aggregate { return fail(b, 12, d.keyword.start); }
+            j = j + 1;
+        }
+        if !push(&mut b.data.destructors, Destructor { type_id: id, function: d.function, at: d.keyword.start }) { return fail(b, 7, d.keyword.start); }
+        i = i + 1;
+    }
+    return true;
+}
+
 fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data {
         types: vec_new::<Type>(), fields: vec_new::<Field>(), declarations: vec_new::<usize>(),
         uses: vec_new::<usize>(), capabilities: vec_new::<usize>(),
-        projections: vec_new::<Projection>(), paths: vec_new::<usize>()
+        projections: vec_new::<Projection>(), paths: vec_new::<usize>(),
+        destructors: vec_new::<Destructor>()
     }, pending: vec_new::<usize>(), heads: vec_new::<usize>(), edges: vec_new::<Edge>(), queue: vec_new::<usize>(),
        error: Failure { code: 0, at: 0 } };
     if !prepare(&mut b, p) { return result::err::<Data, Failure>(b.error); }
@@ -279,6 +304,7 @@ fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
         };
         i = i + 1;
     }
+    if !destructors(&mut b, p) { return result::err::<Data, Failure>(b.error); }
     return result::ok::<Data, Failure>(b.data);
 }
 
@@ -304,6 +330,13 @@ pub fn type_count(p: &Types) -> usize { return vec_len(&p.data.types); }
 pub fn type_info(p: &Types, i: usize) -> Type { return vec_get_copy(&p.data.types, i); }
 pub fn declaration_count(p: &Types) -> usize { return vec_len(&p.data.declarations); }
 pub fn declaration_type(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.declarations, i); }
+pub fn destructor_count(p: &Types) -> usize { return vec_len(&p.data.destructors); }
+pub fn destructor(p: &Types, i: usize) -> Destructor { return vec_get_copy(&p.data.destructors, i); }
+pub fn destructor_of(p: &Types, type_id: usize) -> Option<usize> { let mut i = 0usize;
+    while i < vec_len(&p.data.destructors) { if vec_get_copy(&p.data.destructors, i).type_id == type_id { return Some(i); } i = i + 1; }
+    return None;
+}
+pub fn destructor_entry(p: &Types, function: usize) -> bool { return bound::destructor_entry(&p.bound, function); }
 pub fn declaration_syntax(p: &Types, i: usize) -> parser::Aggregate { return bound::declaration(&p.bound, i); }
 pub fn field_count(p: &Types) -> usize { return vec_len(&p.data.fields); }
 pub fn field(p: &Types, i: usize) -> Field { return vec_get_copy(&p.data.fields, i); }

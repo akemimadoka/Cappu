@@ -106,10 +106,12 @@ fn check_names(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> boo
     i = 0;
     while i < parser::function_count(ast) {
         let f = parser::function(ast, i);
-        if types::reserved_identifier(source, f.name) { return fail(b, 1, 4, f.name.start); }
+        let entry = is_destructor(ast, i);
+        if !entry && types::reserved_identifier(source, f.name) { return fail(b, 1, 4, f.name.start); }
         let mut j = 0usize;
-        while j < i {
-            if same(source, f.name, parser::function(ast, j).name) { return fail(b, 1, 1, f.name.start); } j = j + 1;
+        // Destructor entries are compiler-dispatched and share no name space.
+        while j < i && !entry {
+            if !is_destructor(ast, j) && same(source, f.name, parser::function(ast, j).name) { return fail(b, 1, 1, f.name.start); } j = j + 1;
         }
         j = 0;
         while j < f.parameters.count {
@@ -123,7 +125,16 @@ fn check_names(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> boo
         }
         i = i + 1;
     }
+    i = 0;
+    while i < parser::destructor_count(ast) {
+        let d = parser::destructor(ast, i); let mut j = 0usize;
+        while j < i { if parser::destructor(ast, j).aggregate == d.aggregate { return fail(b, 1, 1, d.keyword.start); } j = j + 1; }
+        i = i + 1;
+    }
     return true;
+}
+fn is_destructor(ast: &parser::Ast, function: usize) -> bool {
+    match parser::destructor_of(ast, function) { Some(_) => { return true; }, None => { return false; }, };
 }
 
 fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token: lex::Token, parameter: bool) -> Option<usize> {
@@ -586,6 +597,9 @@ pub fn concept_count(p: &Signatures) -> usize { return parser::concept_count(&p.
 pub fn concept_name(p: &Signatures, i: usize) -> lex::Token { return parser::concept_info(&p.ast, i).name; }
 pub fn declaration_count(p: &Signatures) -> usize { return parser::aggregate_count(&p.ast); }
 pub fn declaration(p: &Signatures, i: usize) -> parser::Aggregate { return parser::aggregate(&p.ast, i); }
+pub fn destructor_count(p: &Signatures) -> usize { return parser::destructor_count(&p.ast); }
+pub fn destructor(p: &Signatures, i: usize) -> parser::Destructor { return parser::destructor(&p.ast, i); }
+pub fn destructor_entry(p: &Signatures, function: usize) -> bool { return is_destructor(&p.ast, function); }
 pub fn source_byte(p: &Signatures, i: usize) -> u8 { return text::byte_at(&p.source, i); }
 // `i` is the start of an already-lexed byte literal, as in the ordinary frontend.
 pub fn byte_literal(p: &Signatures, i: usize) -> u8 { return lex::byte_value_at(&p.source, i); }

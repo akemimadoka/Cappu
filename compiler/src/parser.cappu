@@ -8,6 +8,9 @@ pub struct Function { name: lex::Token, parameters: Range, result_type: Option<l
 // Declaration kinds: 1=struct, 2=class, 3=union. Parsing establishes no active-member facts.
 pub struct Aggregate { kind: u8, name: lex::Token, fields: Range }
 pub struct Field { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 }
+// A class-body `drop(&mut self) { ... }`. `function` indexes a compiler-only
+// entry whose sole parameter is the receiver; it is never a callable name.
+pub struct Destructor { aggregate: usize, function: usize, keyword: lex::Token, receiver: lex::Token }
 pub struct Initializer { name: lex::Token, value: usize }
 pub struct Concept { linear_keyword: lex::Token, keyword: lex::Token, name: lex::Token }
 pub struct External { keyword: lex::Token, function: usize }
@@ -90,6 +93,7 @@ pub class Ast {
     priv ownership_paths: Vec<OwnershipPath>, priv ownership_steps: Vec<lex::Token>, priv ownership_capabilities: Vec<Capability>,
     priv invariants: Vec<Invariant>, priv match_tables: Vec<MatchTable>, priv match_entries: Vec<MatchEntry>,
     priv matches: Vec<MatchExpression>, priv match_arms: Vec<MatchArm>, priv match_links: Vec<usize>, priv block_results: Vec<BlockResult>,
+    priv destructors: Vec<Destructor>,
     priv resources: bool, priv resource_start: usize
 }
 struct MatchSite { token: usize, end: usize, ready: bool, used: bool }
@@ -1066,6 +1070,23 @@ fn parse_match_table(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> 
         entries:Range{start:start,count:vec_len(&p.ast.match_entries)-start}})||fail(p,5,keyword.start);
 }
 
+fn parse_destructor(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens,class_name:lex::Token) -> bool {
+    let keyword=peek(tokens,p.at);p.at=p.at+1;resource_syntax(p,keyword.start);
+    if !take_symbol(p,source,tokens,40) || !take_symbol(p,source,tokens,38){return false;}
+    let word=peek(tokens,p.at);if !spelled(source,word,109,117,116,0,0,3){return fail(p,3,word.start);}p.at=p.at+1;
+    let receiver=peek(tokens,p.at);if !spelled(source,receiver,115,101,108,102,0,4){return fail(p,3,receiver.start);}p.at=p.at+1;
+    if !take_symbol(p,source,tokens,41){return false;}
+    match function_body(p,source,tokens,false){Some(body)=>{
+        let start=vec_len(&p.ast.parameters);let index=vec_len(&p.ast.functions);
+        if !push(&mut p.ast.parameters,Parameter{name:receiver,type_name:class_name})
+            || !push(&mut p.ast.functions,Function{name:keyword,parameters:Range{start:start,count:1},result_type:None,body:body})
+            || !push(&mut p.ast.destructors,Destructor{aggregate:vec_len(&p.ast.aggregates),function:index,keyword:keyword,receiver:receiver}){
+            return fail(p,5,keyword.start);
+        }
+        return true;
+    },None=>{return false;},};
+}
+
 fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, kind: u8) -> bool {
     p.at = p.at + 1;
     let name = peek(tokens, p.at);
@@ -1078,7 +1099,11 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
         let invariant=kind==2 && word_invariant(source,next);
         let table=kind==2 && spelled(source,next,112,117,98,0,0,3)
             && spelled(source,peek(tokens,p.at+1),109,97,116,99,104,5);
-        if invariant || table {
+        let destructor=kind==2 && spelled(source,next,100,114,111,112,0,4) && symbol(source,peek(tokens,p.at+1),40);
+        if destructor {
+            if !parse_destructor(p,source,tokens,name){return false;}
+            if symbol(source,peek(tokens,p.at),44){p.at=p.at+1;}
+        } else if invariant || table {
             if invariant {if !parse_invariant(p,source,tokens){return false;}}
             else {if !parse_match_table(p,source,tokens){return false;}}
             if symbol(source,peek(tokens,p.at),44){p.at=p.at+1;}
@@ -1154,6 +1179,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             ownership_steps: vec_new::<lex::Token>(), ownership_capabilities: vec_new::<Capability>(),
             invariants:vec_new::<Invariant>(),match_tables:vec_new::<MatchTable>(),match_entries:vec_new::<MatchEntry>(),
             matches:vec_new::<MatchExpression>(),match_arms:vec_new::<MatchArm>(),match_links:vec_new::<usize>(),block_results:vec_new::<BlockResult>(),
+            destructors:vec_new::<Destructor>(),
             resources: false, resource_start: 0
         }, match_sites:vec_new::<MatchSite>(),match_index:vec_new::<usize>()
     };
@@ -1213,6 +1239,11 @@ pub fn match_link_count(ast:&Ast) -> usize{return vec_len(&ast.match_links);}
 pub fn match_link(ast:&Ast,i:usize) -> usize{return vec_get_copy(&ast.match_links,i);}
 pub fn block_result_count(ast:&Ast) -> usize{return vec_len(&ast.block_results);}
 pub fn block_result(ast:&Ast,i:usize) -> BlockResult{return vec_get_copy(&ast.block_results,i);}
+pub fn destructor_count(ast:&Ast) -> usize{return vec_len(&ast.destructors);}
+pub fn destructor(ast:&Ast,i:usize) -> Destructor{return vec_get_copy(&ast.destructors,i);}
+pub fn destructor_of(ast:&Ast,function:usize) -> Option<usize>{let mut i=0usize;
+    while i<vec_len(&ast.destructors){if vec_get_copy(&ast.destructors,i).function==function{return Some(i);}i=i+1;}return None;
+}
 pub fn tagged_start(ast:&Ast) -> Option<usize>{
     if vec_len(&ast.invariants)!=0{let at=vec_get_copy(&ast.invariants,0).keyword.start;
         if vec_len(&ast.match_tables)!=0{let other=vec_get_copy(&ast.match_tables,0).visibility.start;if other<at{return Some(other);}}

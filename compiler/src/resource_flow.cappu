@@ -1004,6 +1004,11 @@ pub fn contract_path(p:&Checked,i:usize) -> usize{return moves::contract_path(&p
 pub fn discharged(p:&Checked,i:usize) -> input::Capability{return moves::consumed(&p.moved,i);}
 pub fn type_count(p:&Checked) -> usize{return moves::type_count(&p.moved);}
 pub fn type_info(p:&Checked,i:usize) -> model::Type{return moves::type_info(&p.moved,i);}
+// Destructor entries are compiler-dispatched: no source call edge reaches them.
+pub fn destructor_count(p:&Checked) -> usize{return moves::destructor_count(&p.moved);}
+pub fn destructor(p:&Checked,i:usize) -> model::Destructor{return moves::destructor(&p.moved,i);}
+pub fn destructor_of(p:&Checked,type_id:usize) -> Option<usize>{return moves::destructor_of(&p.moved,type_id);}
+pub fn destructor_entry(p:&Checked,function:usize) -> bool{return moves::destructor_entry(&p.moved,function);}
 pub fn field(p:&Checked,i:usize) -> model::Field{return moves::field(&p.moved,i);}
 pub fn capability(p:&Checked,i:usize) -> usize{return moves::capability(&p.moved,i);}
 pub fn value_count(p:&Checked) -> usize{return moves::value_count(&p.moved);}
@@ -1072,3 +1077,11 @@ pub fn leaf_routes(p:&Checked,i:usize) -> Option<parser::Range>{return moves::le
 pub fn leaf_route_id(p:&Checked,i:usize) -> Option<usize>{return moves::leaf_route_id(&p.moved,i);}
 pub fn conditional_input(p:&Checked,i:usize) -> bool{return moves::conditional_input(&p.moved,i);}
 pub fn exclusive_inputs(p:&Checked,a:usize,b:usize) -> bool{return moves::exclusive_inputs(&p.moved,a,b);}
+
+// Read-only storage-effect publication; the private checked owner is preserved.
+pub fn effect_count(p:&Checked) -> usize{return moves::effect_count(&p.moved);}
+pub fn effect(p:&Checked,i:usize) -> states::Effect{return moves::effect(&p.moved,i);}
+pub fn entry_effects(p:&Checked,f:usize) -> parser::Range{return moves::entry_effects(&p.moved,f);}
+pub fn value_effects(p:&Checked,v:usize) -> parser::Range{return moves::value_effects(&p.moved,v);}
+pub fn boundary_effects(p:&Checked,b:usize,after:bool) -> parser::Range{return moves::boundary_effects(&p.moved,b,after);}
+pub fn case_effects(p:&Checked,c:usize,after:bool) -> parser::Range{return moves::case_effects(&p.moved,c,after);}

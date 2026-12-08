@@ -146,6 +146,12 @@ def accept(recorder,compiler,cc,result):
     from compiler import verify_named_match_moves
     result['named_match_moves'] = {}
     verify_named_match_moves.accept(recorder, compiler, cc, result['named_match_moves'])
+    from compiler import verify_cell_effects
+    result['cell_effects'] = {}
+    verify_cell_effects.accept(recorder, compiler, cc, result['cell_effects'])
+    from compiler import verify_match_result_effects
+    result['match_result_effects'] = {}
+    verify_match_result_effects.accept(recorder, compiler, cc, result['match_result_effects'])
 
 def main(argv=None):
     import verify
