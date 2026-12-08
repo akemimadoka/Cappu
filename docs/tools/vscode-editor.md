@@ -9,7 +9,7 @@
   - 行注释 `// ...` 与**嵌套块注释** `/* ... /* ... */ ... */`；
   - `b'...'` 字节字面量及合法转义（`\n`、`\r`、`\t`、`\0`、`\'`、`\\`、`\xHH`），非法转义标红；
   - 十进制整数字面量及类型后缀（`u8`–`u64`、`usize`、`i8`–`i64`、`isize`）、布尔值与 `Some`/`None`；
-  - 现行 Stage 0 / F0 关键字（声明、控制流、修饰符、契约与所有权子句 `ensures` / `invariant` / `ownership` / `borrows` / `allow` / `drop`）、内建类型与运算符（含回绕运算 `+%`、`-%`、`*%` 及 `->`、`<-`、`=>`、`::`）。
+  - 现行 Stage 0 保留字与语句/声明关键字（含 `pure` / `for` / `loop` / `break` / `enum` / `state` / `ghost` / `proof` / `impl` / `dyn` / `exists` / `mixin` / `using` / `sealed` / `module` / `perform` 等），上下文词（`pub copy where`、`allow drop`、`ensures ownership/borrows`、`invariant(`）仅在上下文短语中着色，不把 `fn read` / `fn copy` / `fn consume` 等用户函数误标为关键字；内建类型与运算符（含回绕运算 `+%`、`-%`、`*%` 及 `->`、`<-`、`=>`、`::`）。
   - **不包含未采纳提案语法**：宏 RFC（`#63`）、结构 `Discard` / `deinit`（`#83`）等未冻结规则不写入当前语法。
 - **编辑配置**（[language-configuration.json](../../tools/editor/vscode/language-configuration.json)）：
   - `//` 行注释与 `/* ... */` 块注释切换；
@@ -35,7 +35,7 @@
 - **手工客户端验收清单**（在本地 VS Code 中执行，不作为 CI 门槛）：
   1. 用上述方式加载扩展，打开仓库内任意示例（如 [compiler/src/lexer.cappu](../../compiler/src/lexer.cappu) 或 [bootstrap/tests/m1/](../../bootstrap/tests/m1/) 下的 `.cappu` 文件），确认右下角语言模式自动识别为 `Cappu`。
   2. 验证嵌套 `/* a /* b */ c */` 注释、`b'\n'` / `b'\xff'` 字节字面量、整数后缀与契约关键字高亮正常。
-  3. 验证行/块注释快捷键（`Ctrl+/`、`Shift+Alt+A`）、括号配对、`fn` / `match { ... };` 块自动缩进与反缩进正常。
+  3. 验证行/块注释快捷键（`Ctrl+/`、`Shift+Alt+A`）、括号配对、严格分号规则下 `match x { ... };` 回车后缩进回到语句层，以及臂尾 `match` 后接 `}` 时正确减缩进（`#84`）。
 
 ## 后续范围
 

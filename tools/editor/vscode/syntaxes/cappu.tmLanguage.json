@@ -110,20 +110,56 @@
     "keywords": {
       "patterns": [
         {
-          "name": "keyword.control.cappu",
-          "match": "\\b(?:if|else|while|match|case|return|import|as|where)\\b"
+          "match": "\\b(pub)\\s+(copy)\\s+(where)\\b",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.cappu"
+            },
+            "2": {
+              "name": "storage.modifier.cappu"
+            },
+            "3": {
+              "name": "keyword.control.cappu"
+            }
+          }
         },
         {
-          "name": "keyword.declaration.cappu",
-          "match": "\\b(?:fn|class|struct|union|concept|let)\\b"
+          "match": "\\b(allow)\\s+(drop)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.contract.cappu"
+            },
+            "2": {
+              "name": "keyword.other.contract.cappu"
+            }
+          }
         },
         {
-          "name": "storage.modifier.cappu",
-          "match": "\\b(?:pub|priv|mut|const|linear|extern|unsafe|copy|read)\\b"
+          "match": "\\b(ensures)(?:\\s+(ownership|borrows))?\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.contract.cappu"
+            },
+            "2": {
+              "name": "keyword.other.contract.cappu"
+            }
+          }
         },
         {
           "name": "keyword.other.contract.cappu",
-          "match": "\\b(?:ensures|invariant|ownership|borrows|consume|allow|drop)\\b"
+          "match": "\\binvariant(?=\\s*\\()"
+        },
+        {
+          "name": "keyword.control.cappu",
+          "match": "\\b(?:if|else|while|for|loop|break|match|return|import|as|where|using|perform)\\b"
+        },
+        {
+          "name": "keyword.declaration.cappu",
+          "match": "\\b(?:fn|class|struct|union|enum|concept|impl|mixin|let|module|state|ghost|proof)\\b"
+        },
+        {
+          "name": "storage.modifier.cappu",
+          "match": "\\b(?:pub|priv|mut|const|linear|extern|unsafe|pure|dyn|exists|sealed)\\b"
         },
         {
           "name": "variable.language.self.cappu",

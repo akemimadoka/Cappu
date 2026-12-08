@@ -109,50 +109,41 @@ class VsCodeEditorTests(unittest.TestCase):
             with self.subTest(key=key, pattern=pattern):
                 re.compile(pattern)
 
-        # Verify core Cappu keywords, byte escapes, integer suffixes, and wrapping ops.
+        # Verify every Stage 0 reserved word in bootstrap/src/syntax.rs is covered.
+        syntax_rs = (ROOT / "bootstrap" / "src" / "syntax.rs").read_text(encoding="utf-8")
+        reserved_block = re.search(r"let reserved = \[(.*?)\];", syntax_rs, flags=re.S)
+        self.assertIsNotNone(reserved_block, "could not find reserved list in bootstrap/src/syntax.rs")
+        reserved_words = re.findall(r'"([^"]+)"', reserved_block.group(1))
+        self.assertTrue(reserved_words)
+
+        all_word_patterns = []
+        for section in ("keywords", "literals", "types"):
+            for entry in repo[section]["patterns"]:
+                if "match" in entry:
+                    all_word_patterns.append(re.compile(entry["match"]))
+        for word in reserved_words:
+            self.assertTrue(
+                any(pat.fullmatch(word) for pat in all_word_patterns),
+                f"Stage 0 reserved word {word!r} not covered by grammar",
+            )
+
+        # Contextual words and unadopted RFC keywords must NOT match as bare global keywords.
         keyword_patterns = [
             re.compile(p["match"])
             for p in repo["keywords"]["patterns"]
             if "match" in p
         ]
-        for word in (
-            "fn",
-            "class",
-            "struct",
-            "union",
-            "concept",
-            "linear",
-            "let",
-            "mut",
-            "pub",
-            "priv",
-            "import",
-            "as",
-            "where",
-            "if",
-            "else",
-            "while",
-            "match",
-            "case",
-            "return",
-            "ensures",
-            "invariant",
-            "ownership",
-            "borrows",
-            "allow",
-            "drop",
-            "self",
-        ):
-            self.assertTrue(
-                any(pat.fullmatch(word) for pat in keyword_patterns),
-                f"keyword {word!r} not matched",
+        for non_global in ("read", "copy", "consume", "allow", "drop", "ownership", "borrows", "case", "deinit", "Discard"):
+            self.assertFalse(
+                any(pat.fullmatch(non_global) for pat in keyword_patterns),
+                f"contextual/unadopted word {non_global!r} must not match as a bare global keyword",
             )
 
-        # Unadopted RFC keywords must not be prematurely frozen as language keywords.
-        for unadopted in ("deinit", "Discard"):
-            self.assertFalse(
-                any(pat.fullmatch(unadopted) for pat in keyword_patterns),
-                f"unadopted RFC keyword {unadopted!r} should not be in keywords",
+        # Contextual phrases still match in context.
+        for phrase in ("pub copy where", "allow drop", "ensures ownership", "ensures borrows"):
+            self.assertTrue(
+                any(pat.fullmatch(phrase) for pat in keyword_patterns),
+                f"contextual phrase {phrase!r} not matched",
             )
 
         byte_escape = re.compile(repo["literals"]["patterns"][0]["patterns"][0]["match"])
