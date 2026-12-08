@@ -643,17 +643,15 @@ class CappuLspServer:
                 doc = self.documents.get(uri)
                 path = doc.path if doc is not None else uri_to_path(uri)
                 if doc is not None:
-                    if isinstance(params.get("text"), str):
-                        doc.text = params["text"]
-                        is_dirty = not _buffer_matches_disk(path, doc.text)
-                    elif path is not None and path.is_file():
-                        try:
-                            doc.text = path.read_bytes().decode("utf-8", errors="replace")
-                            is_dirty = False
-                        except OSError:
-                            is_dirty = True
+                    saved_text = params.get("text")
+                    if isinstance(saved_text, str):
+                        # didSave.text is the saved snapshot and may lag behind a newer
+                        # didChange already applied to doc.text. Never overwrite doc.text;
+                        # mark clean only when saved_text, doc.text, and disk bytes all match.
+                        is_dirty = (saved_text != doc.text) or (not _buffer_matches_disk(path, doc.text))
                     else:
-                        is_dirty = True
+                        # Without didSave.text, mark clean only if the current buffer matches disk.
+                        is_dirty = not _buffer_matches_disk(path, doc.text)
                     version = doc.version
                     gen = self._next_generation(uri)
                     doc.generation = gen

@@ -495,6 +495,99 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
                     if stream is not None:
                         stream.close()
 
+    def test_stale_didsave_text_never_clobbers_newer_buffer_both_directions(self):
+        """A stale didSave.text after a newer didChange must keep doc.text/dirty and skip publishing."""
+        for label, disk_v1, edit_v2, status_str, exit_code, diag_list in [
+            (
+                "disk-invalid-buffer-valid",
+                "fn main() -> u32 {\n    return true;\n}\n",
+                "fn main() -> u32 {\n    return 7u32;\n}\n",
+                "error",
+                1,
+                [{
+                    "severity": "error",
+                    "category": "invalid_program",
+                    "code": "E2001",
+                    "message": "type mismatch",
+                    "span": {"byte_start": 23, "byte_end": 35, "line": 2, "column": 5},
+                }],
+            ),
+            (
+                "disk-valid-buffer-invalid",
+                "fn main() -> u32 {\n    return 7u32;\n}\n",
+                "fn main() -> u32 {\n    return true;\n}\n",
+                "ok",
+                0,
+                [],
+            ),
+        ]:
+            with self.subTest(direction=label), tempfile.TemporaryDirectory() as tmp:
+                main_path = Path(tmp) / "main.cappu"
+                main_path.write_bytes(disk_v1.encode("utf-8"))
+                uri = cappu_lsp.path_to_uri(main_path)
+                sent: list[dict] = []
+                diags = [{**d, "file": str(main_path)} for d in diag_list]
+                result_obj = cappu_lsp.CheckResult(
+                    ok=True,
+                    report={
+                        "schema_version": 1,
+                        "status": status_str,
+                        "category": "invalid_program" if exit_code == 1 else "ok",
+                        "exit_code": exit_code,
+                        "diagnostics": diags,
+                    },
+                )
+                srv = cappu_lsp.CappuLspServer(
+                    ["fake-cappu"],
+                    sent.append,
+                    check_runner=lambda _cmd, _target: result_obj,
+                    async_checks=False,
+                )
+                srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+                srv.handle_message({
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didOpen",
+                    "params": {"textDocument": {"uri": uri, "version": 1, "text": disk_v1}},
+                })
+                sent.clear()
+
+                # Receive newer didChange (version 2) -> buffer is now edit_v2, dirty=True.
+                srv.handle_message({
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didChange",
+                    "params": {
+                        "textDocument": {"uri": uri, "version": 2},
+                        "contentChanges": [{"text": edit_v2}],
+                    },
+                })
+                # Now receive stale didSave carrying old version 1 text (which matches disk!).
+                srv.handle_message({
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didSave",
+                    "params": {"textDocument": {"uri": uri}, "text": disk_v1},
+                })
+                doc = srv.documents[uri]
+                self.assertEqual(doc.text, edit_v2)
+                self.assertEqual(doc.version, 2)
+                self.assertTrue(doc.dirty)
+                self.assertEqual(
+                    [m for m in sent if m.get("method") == "textDocument/publishDiagnostics"],
+                    [],
+                )
+
+                # Also verify didSave without text while disk still holds v1 keeps buffer & dirty.
+                srv.handle_message({
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/didSave",
+                    "params": {"textDocument": {"uri": uri}},
+                })
+                self.assertEqual(srv.documents[uri].text, edit_v2)
+                self.assertTrue(srv.documents[uri].dirty)
+                self.assertEqual(
+                    [m for m in sent if m.get("method") == "textDocument/publishDiagnostics"],
+                    [],
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
