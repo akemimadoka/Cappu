@@ -190,6 +190,8 @@ fn initial_node(c: &mut Context, program: &bind::Program, index: usize) -> bool 
             return fail(c, 7, start);
         }
     } else if raw.kind == 7 {
+        // Reference expressions have syntax, but no checked storage semantics yet.
+        if bind::source_byte(program, start) != 45 && bind::source_byte(program, start) != 33 { return fail(c, 10, start); }
         node.kind = 10; candidates = domain::exact(1); node.operator = 1;
         if bind::source_byte(program, start) == 33 { candidates = domain::exact(2); node.operator = 2; }
         let child = vec_get_copy(&c.data.nodes, raw.left);

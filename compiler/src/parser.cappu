@@ -485,7 +485,8 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                 if !append_operator(&mut *p, &mut s, Operator {
                     token: token, precedence: 0, frame: 1, base: base, callee: Operand { index: 0, origin: token }
                 }) { return None; }
-            } else if symbol(source, token, 45) || symbol(source, token, 33) {
+            } else if symbol(source, token, 45) || symbol(source, token, 33)
+                || symbol(source, token, 42) || symbol(source, token, 38) {
                 if !append_operator(&mut *p, &mut s, Operator {
                     token: token, precedence: 7, frame: 4, base: 0, callee: Operand { index: 0, origin: token }
                 }) { return None; }
@@ -778,8 +779,7 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                                     return Some(block);
                                 },None=>{return None;},};
                             }
-                            if symbol(source,end,59){p.at=p.at+1;}
-                            else if returning || !is_match_expression(&*p,expr){let _=fail(p,3,end.start);return None;}
+                            if !take_symbol(p,source,tokens,59){return None;}
                             let mut kind = 2u8;
                             if returning { kind = 1; }
                             if !finish(&mut *p, &mut frames, &mut ids, new_statement(kind, Some(expr), token.start)) { return None; }
@@ -796,11 +796,6 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
 // Prepare inner matches before parsing their enclosing expression. The block
 // driver and expression driver never recursively call this preparation pass.
 // Private token-index entries point to original syntax records, not text edits.
-fn is_match_expression(p:&Parser,expression:usize) -> bool {
-    let mut i=0usize;while i<vec_len(&p.match_sites){
-        if vec_get_copy(&p.match_sites,i).used && vec_get_copy(&p.ast.matches,i).expression==expression{return true;}i=i+1;
-    }return false;
-}
 fn match_operand(p:&mut Parser,s:&mut ExpressionStack,token:lex::Token) -> bool {
     if p.at>=vec_len(&p.match_index){return fail(p,4,token.start);}let encoded=vec_get_copy(&p.match_index,p.at);
     if encoded==0{return fail(p,4,token.start);}let id=encoded-1;let mut site=vec_get_copy(&p.match_sites,id);
