@@ -26,7 +26,7 @@ struct Failure { code: u8, at: usize }
 struct InputCase { conditional:bool,union_type:usize,depth:usize,member:usize }
 class Data {
     functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability>,
-    routes:Vec<Route>,input_cases:Vec<InputCase>,leaf_routes:Vec<parser::Range>,route_ids:Vec<usize>
+    routes:Vec<Route>,input_cases:Vec<InputCase>,leaf_routes:Vec<parser::Range>,route_ids:Vec<usize>,fresh_outputs:Vec<bool>
 }
 // Valid signature contracts + ordinary body types + storage preparation.
 // This is NOT body ownership/initialization/capability checking or cleanup IR.
@@ -84,7 +84,7 @@ fn collect(b: &mut Builder, p: &model::Types, f: usize, kind: u8, parameter: usi
                         }
                         if !push(&mut b.data.leaves,Leaf { function: f,kind:kind,parameter:parameter,type_id:t.type_id,
                             path:parser::Range { start:start,count:depth }, consumed:blank(), destination:None,at:at })
-                            || !push(&mut b.data.input_cases,t.condition) { return fail(b,7,at); }
+                            || !push(&mut b.data.input_cases,t.condition) || !push(&mut b.data.fresh_outputs,false) { return fail(b,7,at); }
                     } else {
                         let mut i = ty.fields.count;
                         while i != 0 {
@@ -176,6 +176,13 @@ fn output_under_union(b:&Builder,p:&model::Types,leaf:Leaf) -> bool {
         ty=model::field(p,vec_get_copy(&b.data.paths,leaf.path.start+i)).type_id;i=i+1;
     }return false;
 }
+fn output_is_conditional(b:&Builder,p:&model::Types,leaf:Leaf) -> bool {
+    let mut ty=model::function(p,leaf.function).result_type;let mut i=0usize;
+    while i<leaf.path.count{let t=model::type_info(p,ty);
+        if ty>=7&&t.kind==3&&t.fields.count>1{return true;}
+        ty=model::field(p,vec_get_copy(&b.data.paths,leaf.path.start+i)).type_id;i=i+1;
+    }return false;
+}
 fn guarded_union(p:&model::Types,parent:usize,field:usize,ty:usize) -> bool {
     let mut i=0usize;while i<model::tagged_count(p){let t=model::tagged(p,i);
         if t.type_id==parent && t.payload==field && t.payload_type==ty{return true;}i=i+1;
@@ -207,9 +214,53 @@ fn exclusive_input_data(data:&Data,a:usize,c:usize) -> bool {
         if vec_get_copy(&data.paths,left.path.start+i)!=vec_get_copy(&data.paths,right.path.start+i){return false;}i=i+1;
     }return true;
 }
+fn same_input_choice(data:&Data,a:usize,c:usize) -> bool {
+    let left=vec_get_copy(&data.leaves,a);let right=vec_get_copy(&data.leaves,c);
+    let x=vec_get_copy(&data.input_cases,a);let y=vec_get_copy(&data.input_cases,c);
+    if left.parameter!=right.parameter||!x.conditional||!y.conditional||x.union_type!=y.union_type||x.depth!=y.depth{return false;}
+    let mut i=0usize;while i<x.depth{if vec_get_copy(&data.paths,left.path.start+i)!=vec_get_copy(&data.paths,right.path.start+i){return false;}i=i+1;}return true;
+}
+fn output_choice(b:&Builder,p:&model::Types,leaf:Leaf) -> InputCase {
+    let mut ty=model::function(p,leaf.function).result_type;let mut i=0usize;
+    while i<leaf.path.count{let t=model::type_info(p,ty);let field=vec_get_copy(&b.data.paths,leaf.path.start+i);
+        if ty>=7&&t.kind==3&&t.fields.count>1{return InputCase{conditional:true,union_type:ty,depth:i,member:field-t.fields.start};}
+        ty=model::field(p,field).type_id;i=i+1;
+    }return InputCase{conditional:false,union_type:0,depth:0,member:0};
+}
+fn same_output_choice(b:&Builder,a:Leaf,c:Leaf,x:InputCase,y:InputCase) -> bool {
+    if !x.conditional||!y.conditional||x.union_type!=y.union_type||x.depth!=y.depth{return false;}let mut i=0usize;
+    while i<x.depth{if vec_get_copy(&b.data.paths,a.path.start+i)!=vec_get_copy(&b.data.paths,c.path.start+i){return false;}i=i+1;}return true;
+}
+// A routed optional output may be freshly produced when its input is absent.
+// Exclude only input cases made impossible by the other remaining resources'
+// public routes into a different member of this same output union.
+fn may_fresh(b:&mut Builder,p:&model::Types,output:usize) -> Option<bool> {
+    let target=vec_get_copy(&b.data.leaves,output);let choice=output_choice(&*b,p,target);if !choice.conditional{return Some(false);}
+    let mut source=vec_len(&b.data.leaves);let mut j=0usize;
+    while j<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,j);if r.output==output{source=r.input;}j=j+1;}
+    if source==vec_len(&b.data.leaves){return Some(true);}let input=vec_get_copy(&b.data.input_cases,source);if !input.conditional{return Some(false);}
+    let f=vec_get_copy(&b.data.functions,target.function);let count=model::type_info(p,input.union_type).fields.count;
+    let mut possible=vec_new::<bool>();let mut supplied=vec_new::<bool>();let mut member=0usize;
+    while member<count{if !push(&mut possible,true)||!push(&mut supplied,false){let _=fail(b,7,target.at);return None;}member=member+1;}
+    // Group by the real input member once. Re-scanning every input for every
+    // member needlessly multiplies wide variants' declaration-checking work.
+    let mut i=0usize;while i<f.inputs.count{let id=f.inputs.start+i;let c=vec_get_copy(&b.data.input_cases,id);
+        if same_input_choice(&b.data,source,id){
+            if c.member>=count{let _=fail(b,9,target.at);return None;}
+            let mut any=false;let mut all=true;let mut selected=false;let mut sends=false;j=0;let routes=vec_get_copy(&b.data.leaf_routes,id);
+            while j<routes.count{let route=vec_get_copy(&b.data.route_ids,routes.start+j);let r=vec_get_copy(&b.data.routes,route);
+                sends=sends||r.output==output;any=true;let other=vec_get_copy(&b.data.leaves,r.output);let branch=output_choice(&*b,p,other);
+                if !same_output_choice(&*b,target,other,choice,branch){all=false;}else{selected=selected||branch.member==choice.member;}
+                j=j+1;
+            }
+            if sends{vec_set_copy(&mut supplied,c.member,true);}if any&&all&&!selected{vec_set_copy(&mut possible,c.member,false);}
+        }i=i+1;
+    }
+    member=0;while member<count{if vec_get_copy(&possible,member)&&!vec_get_copy(&supplied,member){return Some(true);}member=member+1;}return Some(false);
+}
+
 fn route(b: &mut Builder, p:&model::Types, f: usize, input: usize, output: usize, at: usize) -> bool {
     let target=vec_get_copy(&b.data.leaves,output);if !valid_output_route(b,p,target,at){return false;}
-    if vec_get_copy(&b.data.input_cases,input).conditional && output_under_union(&*b,p,target){return fail(b,10,at);}
     let mut count=0usize;let mut i=0usize;
     while i<vec_len(&b.data.routes){let old=vec_get_copy(&b.data.routes,i);
         if old.function==f{
@@ -277,7 +328,7 @@ fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
     // Partial coverage needs a later optional-origin/fresh-output contract.
     i=0;while i<function.outputs.count{let output=function.outputs.start+i;let mut j=0usize;
         while j<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,j);
-            if r.output==output{let condition=vec_get_copy(&b.data.input_cases,r.input);
+            if r.output==output && !output_is_conditional(&*b,p,vec_get_copy(&b.data.leaves,output)){let condition=vec_get_copy(&b.data.input_cases,r.input);
                 if condition.conditional{let mut member=0usize;let count=model::type_info(p,condition.union_type).fields.count;
                     while member<count{let mut found=false;let mut k=0usize;
                         while k<vec_len(&b.data.routes){let other=vec_get_copy(&b.data.routes,k);
@@ -321,7 +372,7 @@ fn index_routes(b:&mut Builder) -> bool {
     return true;
 }
 fn build(p: &model::Types) -> result::Result<Data,Failure> {
-    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>(),routes:vec_new::<Route>(),input_cases:vec_new::<InputCase>(),leaf_routes:vec_new::<parser::Range>(),route_ids:vec_new::<usize>() },
+    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>(),routes:vec_new::<Route>(),input_cases:vec_new::<InputCase>(),leaf_routes:vec_new::<parser::Range>(),route_ids:vec_new::<usize>(),fresh_outputs:vec_new::<bool>() },
         work:vec_new::<Task>(),chains:vec_new::<Chain>(),claims:vec_new::<Claim>(),error:Failure { code:0,at:0 } };
     let mut f=0usize;
     while f<model::function_count(p) {
@@ -379,9 +430,13 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
                 }
             },None=>{},
         }
-        if !finish_function(&mut b,p,f) { return result::err::<Data,Failure>(b.error); }f=f+1;
+        if !finish_function(&mut b,p,f) { return result::err::<Data,Failure>(b.error); }
+        f=f+1;
     }
     if !index_routes(&mut b){return result::err::<Data,Failure>(b.error);}
+    f=0;while f<vec_len(&b.data.functions){let function=vec_get_copy(&b.data.functions,f);let mut i=0usize;
+        while i<function.outputs.count{let id=function.outputs.start+i;match may_fresh(&mut b,p,id){None=>{return result::err::<Data,Failure>(b.error);},Some(fresh)=>{vec_set_copy(&mut b.data.fresh_outputs,id,fresh);}}i=i+1;}f=f+1;
+    }
     return result::ok::<Data,Failure>(b.data);
 }
 pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
@@ -431,6 +486,7 @@ pub fn leaf_route_id(p:&Contracts,i:usize) -> Option<usize>{
     if i>=vec_len(&p.data.route_ids){return None;}return Some(vec_get_copy(&p.data.route_ids,i));
 }
 pub fn conditional_input(p:&Contracts,i:usize) -> bool{return vec_get_copy(&p.data.input_cases,i).conditional;}
+pub fn output_may_be_fresh(p:&Contracts,i:usize) -> bool{return vec_get_copy(&p.data.fresh_outputs,i);}
 pub fn exclusive_inputs(p:&Contracts,a:usize,b:usize) -> bool{return exclusive_input_data(&p.data,a,b);}
 pub fn tagged_count(p:&Contracts) -> usize{return storage::tagged_count(&p.prepared);}
 pub fn tagged(p:&Contracts,i:usize) -> model::Tagged{return storage::tagged(&p.prepared,i);}
@@ -476,6 +532,7 @@ pub fn local(p: &Contracts,i:usize) -> typed::Local { return storage::local(&p.p
 pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::position(&p.prepared,at); }
 pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
 pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
+pub fn byte_literal(p: &Contracts,i:usize) -> u8 { return storage::byte_literal(&p.prepared,i); }
 pub fn match_count(p: &Contracts) -> usize { return storage::match_count(&p.prepared); }
 pub fn match_info(p: &Contracts,i:usize) -> storage::Match { return storage::match_info(&p.prepared,i); }
 pub fn match_syntax(p: &Contracts,i:usize) -> parser::MatchExpression { return storage::match_syntax(&p.prepared,i); }
@@ -511,6 +568,9 @@ pub fn control_ready(p:&Contracts) -> bool {
 }
 pub fn control_refines(p:&Contracts,i:usize) -> bool {
     match &p.paths{Ok(data)=>{return p.paths_ready&&states::refines(data,i);},Err(_)=>{return false;},}
+}
+pub fn control_predicate(p:&Contracts,i:usize) -> Option<states::TagPredicate>{
+    match &p.paths{Ok(data)=>{return states::tag_predicate(data,i);},Err(_)=>{return None;}}
 }
 pub fn control_edge(p:&Contracts,i:usize) -> states::Edge {
     match &p.paths{Ok(data)=>{return states::edge(data,i);},Err(_)=>{return states::Edge{seen:false,yes:true,no:true,guarded:false,union_id:None,members:parser::Range{start:0,count:0}};},}
