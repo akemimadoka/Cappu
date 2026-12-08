@@ -641,15 +641,20 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
                     j = j + 1;
                 }
                 if ready {
+                    // void fields have no C storage (as in the aggregate backend);
+                    // a struct left without members keeps one pad byte.
                     c::aggregate_struct_begin(&mut *w);
-                    if t.fields.count == 0 { c::resource_struct_pad(&mut *w); }
-                    j = 0;
+                    let mut members = 0usize; j = 0;
                     while j < t.fields.count {
                         let id = t.fields.start + j; let f = checked::field(p, id);
-                        if !c_type(&mut *w, f.type_id) { return false; }
-                        out::byte(&mut *w, 32); field_name(&mut *w, id); end_statement(&mut *w);
+                        if stored(f.type_id) {
+                            if !c_type(&mut *w, f.type_id) { return false; }
+                            out::byte(&mut *w, 32); field_name(&mut *w, id); end_statement(&mut *w);
+                            members = members + 1;
+                        }
                         j = j + 1;
                     }
+                    if members == 0 { c::resource_struct_pad(&mut *w); }
                     c::aggregate_struct_end(&mut *w); if !c_type(&mut *w, i) { return false; } end_statement(&mut *w);
                     vec_set_copy(&mut done, i, true); progress = true; left = left - 1;
                 }
@@ -683,7 +688,7 @@ fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
             else if i < 6 { c::aggregate_json_uint(&mut *w); }
             else {
                 c::aggregate_json_object_begin(&mut *w);
-                let t = checked::type_info(p, i); let mut j = 0usize;
+                let t = checked::type_info(p, i); let mut j = 0usize; let mut read = false;
                 while j < t.fields.count {
                     let id = t.fields.start + j; let f = checked::field(p, id);
                     if j != 0 { c::aggregate_json_comma(&mut *w); }
@@ -694,10 +699,11 @@ fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
                     json_name(&mut *w, f.type_id); out::byte(&mut *w, 40);
                     if stored(f.type_id) {
                         if f.type_id >= 7 { out::byte(&mut *w, 38); }
-                        c::aggregate_json_field_pointer(&mut *w); field_name(&mut *w, id);
+                        c::aggregate_json_field_pointer(&mut *w); field_name(&mut *w, id); read = true;
                     }
                     c::close_statement(&mut *w); j = j + 1;
                 }
+                if !read { c::resource_json_unused(&mut *w); }
                 c::aggregate_json_object_end(&mut *w);
             }
             out::byte(&mut *w, 125); out::byte(&mut *w, 10);

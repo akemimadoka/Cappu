@@ -1976,4 +1976,11 @@ pub fn resource_guard_close(w: &mut out::Buffer) {
     out::word(&mut *w, 2685u32, 2);
 }
 
+pub fn resource_json_unused(w: &mut out::Buffer) {
+    out::word(&mut *w, 1768912424u32, 4);
+    out::word(&mut *w, 1635133796u32, 4);
+    out::word(&mut *w, 996504940u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
 pub fn includes(w: &mut out::Buffer) { headers(&mut *w); scalar_value(w); }
