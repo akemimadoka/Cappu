@@ -947,6 +947,11 @@ fn build(p:&input::Contracts,grants:&Vec<Grant>) -> result::Result<Data,Failure>
 
 pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
     let mut p=source;
+    // Path initialization alone cannot establish result identity/capability
+    // destinations. Keep the final checked owner closed until that walk exists.
+    match input::result_feature_at(&p){
+        Some(at)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:10,position:input::position(&p,at)});},None=>{},
+    };
     // Ordinary-input diagnostics retain their existing capability-first
     // order. Conditional entrances require the successful path witness.
     let ready=input::cache_paths(&mut p);let mut conditional=false;let mut i=0usize;

@@ -32,6 +32,8 @@ pub fn analyze(source:text::Source,bits:u8) -> result::Result<Moves,Diagnostic> 
 }
 pub fn cell_count(p:&Moves) -> usize {return states::cell_count(&p.data);}
 pub fn match_count(p:&Moves) -> usize{return input::match_count(&p.contracts);}
+pub fn match_result(p:&Moves,i:usize) -> storage::MatchResult{return input::match_result(&p.contracts,i);}
+pub fn arm_result(p:&Moves,i:usize) -> storage::ArmResult{return input::arm_result(&p.contracts,i);}
 pub fn match_info(p:&Moves,i:usize) -> storage::Match{return input::match_info(&p.contracts,i);}
 pub fn match_syntax(p:&Moves,i:usize) -> parser::MatchExpression{return input::match_syntax(&p.contracts,i);}
 pub fn match_link(p:&Moves,i:usize) -> usize{return input::match_link(&p.contracts,i);}

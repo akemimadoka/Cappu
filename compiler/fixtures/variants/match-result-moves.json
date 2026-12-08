@@ -1,0 +1,1618 @@
+{
+  "schema": 1,
+  "component": "match-result-moves",
+  "implementation_status": "implemented-path-checker",
+  "scope": "path-initialization-and-moves-not-capability-flow-or-execution",
+  "cases": [
+    {
+      "id": "C4000",
+      "name": "normal scalar result has one outer temporary",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1,Right(_)=>2};return x;}",
+      "source_sha256": "1a43b01c8db2773f1ad4d6c1624c909190be187381060ed37bf8a4082867b307",
+      "expected": {
+        "matches": [
+          {
+            "at": 212,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 220,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 231,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3900"
+    },
+    {
+      "id": "C4001",
+      "name": "annotated all-return match has no result slot",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return x;}",
+      "source_sha256": "530e1409331a115d741c68dac45295c68685070340a643e03824ad6a75e9a4ae",
+      "expected": {
+        "matches": [
+          {
+            "at": 212,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 220,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 241,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3901"
+    },
+    {
+      "id": "C4002",
+      "name": "normal void differs from no normal result",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>(),Right(_)=>()};}",
+      "source_sha256": "79d827a362ffda51b633d49869c899319aa1b9ea52bcd8046232a59c0f52fcbe",
+      "expected": {
+        "matches": [
+          {
+            "at": 199,
+            "transfer": true,
+            "join": true,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 207,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 219,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3902"
+    },
+    {
+      "id": "C4003",
+      "name": "arm local is transferred to a distinct result root",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{let inner:u8=3;inner},Right(_)=>2};}",
+      "source_sha256": "e534d522ef379a666720a23e5764c0d7f136236289b11ded094337c6a0c3cddc",
+      "expected": {
+        "matches": [
+          {
+            "at": 210,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 218,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 250,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3903"
+    },
+    {
+      "id": "C4004",
+      "name": "nested result stays outside its own arm scopes",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>1,Right(b)=>2}},Right(_)=>3};}",
+      "source_sha256": "67efde890da57e3a8d0dc3fd0b96982b33d3027ffc49b82a78271da765e2aac4",
+      "expected": {
+        "matches": [
+          {
+            "at": 214,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          },
+          {
+            "at": 232,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 222,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 265,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 240,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 251,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3904"
+    },
+    {
+      "id": "C4005",
+      "name": "affine constructors do not alias the result root",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{pub x:u8}fn f(v:V)->N{return match v{Left(_)=>N{x:1},Right(_)=>N{x:2}};}",
+      "source_sha256": "f29dede9c7b96625d8b37deb33a3fc2b6069950b41b44292018bd2503fb4ed62",
+      "expected": {
+        "matches": [
+          {
+            "at": 226,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 234,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 250,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3905"
+    },
+    {
+      "id": "C4006",
+      "name": "payload storage does not become the result root",
+      "source": "class N{pub x:u8}union U{left:N,right:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->N{return match v{Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "5bbf325665f1f1662b16b7c0c8466d46a5710e1968ea010dd142669af18af38f",
+      "expected": {
+        "matches": [
+          {
+            "at": 222,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 230,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 241,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3906"
+    },
+    {
+      "id": "C4007",
+      "name": "projection resolves through the aggregate result root",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct R{x:u8}fn f(v:V)->u8{return (match v{Left(_)=>R{x:1},Right(_)=>R{x:2}}).x;}",
+      "source_sha256": "6e9667101c8974bd0f724a61349db7f188f6fb3eaabb38477c080d958c99f789",
+      "expected": {
+        "matches": [
+          {
+            "at": 225,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 233,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 249,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3907"
+    },
+    {
+      "id": "C4008",
+      "name": "result used as the operand is separate from discriminator storage",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,a:V,b:V)->i32{return match (match v{Left(_)=>a,Right(_)=>b}){Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "09eedc78792ab6b68c396e89f43bc2a4a86ea9005cdf3588ee48622ad74c8988",
+      "expected": {
+        "matches": [
+          {
+            "at": 219,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          },
+          {
+            "at": 226,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 259,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 270,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 234,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 245,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3908"
+    },
+    {
+      "id": "C4009",
+      "name": "abandoned constructor does not create a match result",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Pair{a:u8,b:u8}fn f(v:V)->u8{let p:Pair=Pair{a:match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},b:7};}",
+      "source_sha256": "fcdc7b0407b525f772170a12e54c36286d68cd537ab89616020bc16431de0788",
+      "expected": {
+        "matches": [
+          {
+            "at": 243,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 251,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 272,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3909"
+    },
+    {
+      "id": "C4010",
+      "name": "unreachable trailing wildcard cannot reserve a result",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>{return 1;},Right(b)=>{return 2;},_=>{}};true},Right(_)=>3};}",
+      "source_sha256": "732599ef9f8be4a13e44e06828c22c26413edb3bd6af4f4bde163aa662114128",
+      "expected": {
+        "matches": [
+          {
+            "at": 214,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          },
+          {
+            "at": 232,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 222,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": 0,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 296,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 240,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 261,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 283,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3910"
+    },
+    {
+      "id": "C4011",
+      "name": "duplicate covered arm keeps syntax but has no reserve anchor",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(a)=>1,Left(b)=>2,Right(c)=>3};}",
+      "source_sha256": "87508713439c94b7006833ce191c6599ef0c1b86f8c572ea71887b89dfb4d74b",
+      "expected": {
+        "matches": [
+          {
+            "at": 210,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 218,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 229,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": 0,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 240,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3911"
+    },
+    {
+      "id": "C4012",
+      "name": "dead tail still has a source value without a result transfer",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
+      "source_sha256": "76206f524b1e20b40c096a5bacf6e2632c60881b8c7f4bcd4f848bb9cd8a9962",
+      "expected": {
+        "matches": [
+          {
+            "at": 210,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 218,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": 0,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 243,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3912"
+    },
+    {
+      "id": "C4013",
+      "name": "condition result belongs to enclosing lexical scope",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if match v{Left(_)=>true,Right(_)=>false}{return 1;}return 2;}",
+      "source_sha256": "ea2441bde69895730ce92fa8da184c8f4c8874e15db46bf7bd18a6bb7e57c7bd",
+      "expected": {
+        "matches": [
+          {
+            "at": 207,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 215,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 229,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3913"
+    },
+    {
+      "id": "C4014",
+      "name": "result in later call argument is not an arm local",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{return take(7,match v{Left(_)=>1,Right(_)=>2});}",
+      "source_sha256": "7c52a41b6d5829625e9f308efe12a02ebc0e44b1dfbba084604be6ff09b7f312",
+      "expected": {
+        "matches": [
+          {
+            "at": 250,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 258,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 269,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3914"
+    },
+    {
+      "id": "C4015",
+      "name": "UTF8 and CRLF anchors remain byte offsets",
+      "source": "// 中文 🚀\r\nunion U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{let n:u8=1;n},Right(_)=>2};}",
+      "source_sha256": "f327319ac4d58fe274f843866bb717a80db852900625c6383984306955047f17",
+      "expected": {
+        "matches": [
+          {
+            "at": 226,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 234,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 258,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3915"
+    },
+    {
+      "id": "C4016",
+      "name": "missing result type is rejected before storage",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return 0;}",
+      "source_sha256": "97b3ee055fbb83ffdf5d755b1ca8c207ba9731bbe80c3a2a81b9075e568faf80",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 9,
+          "byte_offset": 203
+        }
+      }
+    },
+    {
+      "id": "C4017",
+      "name": "borrowed result storage remains unsupported",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{return match &v{Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "da8c2bf93592bd057ab42b26a6256ac0fcc43a160b977e0c798c9e11e3e13cc2",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 211
+        }
+      }
+    },
+    {
+      "id": "C4018",
+      "name": "moving arm source makes post-match source unreadable",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}fn f(v:V,n:N){let x:N=match v{Left(_)=>n,Right(_)=>n};let y:N=n;}",
+      "source_sha256": "f5a041d0d052eb9c43836d96e24bc3e735a0938c7301eb118dc84209dac63385",
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 265
+        }
+      }
+    },
+    {
+      "id": "C4019",
+      "name": "match result can be moved only once",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}fn f(v:V,n:N){let x:N=match v{Left(_)=>n,Right(_)=>n};let y:N=x;let z:N=x;}",
+      "source_sha256": "705770df324aa17d05e71e9822247f4073ae46e6c14f9ced9e054664cc5bc572",
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 275
+        }
+      }
+    },
+    {
+      "id": "C4020",
+      "name": "arm tail reads its already moved source",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}fn f(v:V,n:N){let x:N=match v{Left(_)=>{let a:N=n;n},Right(_)=>n};}",
+      "source_sha256": "02b522161be70466699c9eff489bd27a32c0155f64efabd065eb8956b24ae89b",
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 253
+        }
+      }
+    },
+    {
+      "id": "C4021",
+      "name": "normal join preserves conditional source move",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}fn f(v:V,n:N){let x:N=match v{Left(_)=>{let a:N=n;N{x:1}},Right(_)=>N{x:2}};let y:N=n;}",
+      "source_sha256": "92e12ef04db001a7072734277423e730ecaf81abc4e72aa00f280c1568fbe16a",
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 287
+        }
+      }
+    },
+    {
+      "id": "C4022",
+      "name": "returning arm does not poison the normal join",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}fn f(v:V,n:N)->u8{let x:u8=match v{Left(_)=>{let a:N=n;return 0;},Right(_)=>1};let y:N=n;return x;}",
+      "source_sha256": "ec40e2acdb7ddf3468fa09d5811bb057a8f32052e6acc720680a022cb51ea9d5",
+      "expected": {
+        "matches": [
+          {
+            "at": 230,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 238,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": 0,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 269,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4023",
+      "name": "returning argument suppresses the later already-moved argument",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}fn take(a:N,b:u8,c:N)->u8{return b;}fn f(v:V,n:N)->u8{return take(n,match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},n);}",
+      "source_sha256": "f083037d5e0f92f3857070550005e2bcc489a427c3068a0121494b3a9745d5f3",
+      "expected": {
+        "matches": [
+          {
+            "at": 271,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 279,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 300,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4024",
+      "name": "normal argument path must still reject the later moved argument",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}fn take(a:N,b:u8,c:N)->u8{return b;}fn f(v:V,n:N)->u8{return take(n,match v{Left(_)=>{return 1;},Right(_)=>2},n);}",
+      "source_sha256": "14c73c833b78b6498d7c264deef17d9ceae148b6fccbd138ed2c9016afae31e8",
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 313
+        }
+      }
+    },
+    {
+      "id": "C4025",
+      "name": "partial construction stops before an already-moved later field",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}struct P{first:N,second:u8,third:N}fn f(v:V,n:N)->u8{let p:P=P{first:n,second:match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},third:n};return 0;}",
+      "source_sha256": "489b517b2c8140e9f4811e98d481d3c53d459d823b3ed02cc02cb1a19fc2d3da",
+      "expected": {
+        "matches": [
+          {
+            "at": 281,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 289,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 310,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4026",
+      "name": "known short circuit never enters the returning match",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:bool=false&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return 0;}",
+      "source_sha256": "17e89f59c52371d4ed4c9b4b591c87af3b0cd2efdbebc9a0ab5101e204f9c098",
+      "expected": {
+        "matches": [
+          {
+            "at": 221,
+            "transfer": false,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 229,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 250,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4027",
+      "name": "unknown short circuit preserves its non-evaluated normal path",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,b:bool)->u8{let x:bool=b&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return 0;}",
+      "source_sha256": "b2f9603523a48133d351c3b845bf4827250ae6e93d459887ecb9989c33622f00",
+      "expected": {
+        "matches": [
+          {
+            "at": 224,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 232,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 253,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4028",
+      "name": "returning condition has no then or else successor",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,b:bool)->u8{if match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}else{return 4;}}",
+      "source_sha256": "ecd6cd60ce83b5cd2f88efef2c91148622a00911719566837813345007c7224e",
+      "expected": {
+        "matches": [
+          {
+            "at": 213,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 221,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 242,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4029",
+      "name": "returning loop condition has neither backedge nor normal exit",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{while match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{}return 0;}",
+      "source_sha256": "a14d07c76a6ad9bbc3b51d5eec2eab1221895a9fa8f125f0e2f87e34659f33d9",
+      "expected": {
+        "matches": [
+          {
+            "at": 209,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 217,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 238,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4030",
+      "name": "non-Copy result projection keeps the aggregate owner until field read",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}struct P{first:N,second:N}fn f(v:V,a:N,b:N)->N{return (match v{Left(_)=>P{first:a,second:b},Right(_)=>P{first:a,second:b}}).first;}",
+      "source_sha256": "c98f737c706c54837ffa04f9280d4b70b76299259a5bc8d46401b73ff582feb7",
+      "expected": {
+        "matches": [
+          {
+            "at": 258,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 266,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 295,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          }
+        ],
+        "points": [
+          {
+            "kind": 3,
+            "at": 250,
+            "roots": [
+              {
+                "kind": 3,
+                "at": 257,
+                "state": 1,
+                "presence": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4031",
+      "name": "arm statement preserves outer argument wrapper residual",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}struct W{inner:N,spare:N}fn take(a:N,b:u8)->u8{return b;}fn f(v:V)->u8{return take(W{inner:N{x:1},spare:N{x:2}}.inner,match v{Left(_)=>{let q:u8=3;q},Right(_)=>4});}",
+      "source_sha256": "cdf782d1e8de13bfb3ea82d09a9bdcd650d2abc1eeb05f188c0b4fdebf1af158",
+      "expected": {
+        "matches": [
+          {
+            "at": 321,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 329,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 353,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": [
+          {
+            "kind": 14,
+            "at": 350,
+            "roots": [
+              {
+                "kind": 3,
+                "at": 286,
+                "state": 1,
+                "presence": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4032",
+      "name": "operand boundary retires its wrapper while preserving older argument residual",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}struct W{inner:N,spare:N}struct WV{inner:V,spare:N}fn take(a:N,b:u8)->u8{return b;}fn f(v:V)->u8{return take(W{inner:N{x:1},spare:N{x:2}}.inner,match (WV{inner:v,spare:N{x:3}}.inner){Left(_)=>{let q:u8=3;q},Right(_)=>4});}",
+      "source_sha256": "96642fd627cdb5aa86b796c915839cf1df66466292e637e36c63f52950642251",
+      "expected": {
+        "matches": [
+          {
+            "at": 347,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 386,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 410,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": [
+          {
+            "kind": 14,
+            "at": 407,
+            "roots": [
+              {
+                "kind": 3,
+                "at": 312,
+                "state": 1,
+                "presence": 2
+              },
+              {
+                "kind": 3,
+                "at": 354,
+                "state": 0,
+                "presence": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4033",
+      "name": "result join retains member left",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let w:V=match v{Left(_)=>V{tag:0,payload:U{left:1}},Right(_)=>V{tag:0,payload:U{left:1}}};return match w{Left(a)=>1,Right(b)=>2};}",
+      "source_sha256": "dec2494434b3d98f3ea264d24ab6e5cbf67004ab626ba07d7e037e24ef1b333f",
+      "expected": {
+        "matches": [
+          {
+            "at": 211,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          },
+          {
+            "at": 300,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 219,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 255,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 308,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 319,
+            "reserve": true,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": 0,
+            "result_at_exit": 0,
+            "tail_at_reserve": 0
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4034",
+      "name": "result join retains member right",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let w:V=match v{Left(_)=>V{tag:1,payload:U{right:1}},Right(_)=>V{tag:1,payload:U{right:1}}};return match w{Left(a)=>1,Right(b)=>2};}",
+      "source_sha256": "f050a03944d9f545f9a4db209f63f2ad53f7f8726f498fd2f4f200d097be1899",
+      "expected": {
+        "matches": [
+          {
+            "at": 211,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          },
+          {
+            "at": 302,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 219,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 256,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 310,
+            "reserve": true,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": 0,
+            "result_at_exit": 0,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 321,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4035",
+      "name": "returning operand leaves no result for a pending projection",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct R{x:u8}fn id(v:V,b:u8)->V{return v;}fn f(v:V,w:V)->u8{return (match id(v,match w{Left(_)=>{return 1;},Right(_)=>{return 2;}}){Left(_)=>R{x:3},Right(_)=>R{x:4}}).x;}",
+      "source_sha256": "165a0b498aa675ebb403dac646e1c08e82f53d41086391253a2f198c70156e3e",
+      "expected": {
+        "matches": [
+          {
+            "at": 258,
+            "transfer": false,
+            "join": false,
+            "result": null
+          },
+          {
+            "at": 269,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 277,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 298,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 322,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 338,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4036",
+      "name": "implicit normal void reserves without a tail or physical result",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){let x:void=match v{Left(_)=>{return;},Right(_)=>{}};}",
+      "source_sha256": "543115bc01369f9ffb1f16aaca9b2031e79142c5d9e593f277bb200a32f55c12",
+      "expected": {
+        "matches": [
+          {
+            "at": 210,
+            "transfer": true,
+            "join": true,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 218,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 237,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      }
+    },
+    {
+      "id": "C4037",
+      "name": "returning if condition with a later tag refinement has no branch successor",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{if (match v{Left(_)=>{return 1;},Right(_)=>{return 2;}})&&w.tag==0{return 3;}else{return 4;}}",
+      "source_sha256": "d006a66c3f80f427e5d1e93c5c53435fbfb54fad3c51472ffacec621f18ce186",
+      "expected": {
+        "matches": [
+          {
+            "at": 211,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 219,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 240,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": [
+          {
+            "kind": 3,
+            "at": 274,
+            "reachable": false,
+            "roots": []
+          },
+          {
+            "kind": 3,
+            "at": 289,
+            "reachable": false,
+            "roots": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4038",
+      "name": "returning while condition with a later tag refinement has no branch successor",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{while (match v{Left(_)=>{return 1;},Right(_)=>{return 2;}})&&w.tag==0{return 3;}return 4;}",
+      "source_sha256": "091d1a1b907b2e9cdfb4c16388e306f610d487f21d6d63074248cca34fe09554",
+      "expected": {
+        "matches": [
+          {
+            "at": 214,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 222,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 243,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": [
+          {
+            "kind": 3,
+            "at": 277,
+            "reachable": false,
+            "roots": []
+          },
+          {
+            "kind": 3,
+            "at": 287,
+            "reachable": false,
+            "roots": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4039",
+      "name": "B14 tail residual retires before B2 while arm local and result remain",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{x:i32}struct P{a:N,b:N}fn f(v:V)->N{return match v{Left(_)=>{let local:N=N{x:9};P{a:N{x:1},b:N{x:2}}.a},Right(_)=>N{x:3}};}",
+      "source_sha256": "e0c3d28ac6271e356338a7c6fd894dac607890f0adfd3617781e826b0d0883cc",
+      "expected": {
+        "matches": [
+          {
+            "at": 240,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 248,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          },
+          {
+            "at": 301,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 0
+          }
+        ],
+        "points": [
+          {
+            "kind": 14,
+            "at": 277,
+            "roots": [
+              {
+                "kind": 3,
+                "at": 277,
+                "state": 1,
+                "presence": 2
+              },
+              {
+                "kind": 2,
+                "at": 258,
+                "state": 2,
+                "presence": 2
+              },
+              {
+                "kind": 3,
+                "at": 240,
+                "state": 2,
+                "presence": 2
+              }
+            ]
+          },
+          {
+            "kind": 2,
+            "at": 248,
+            "roots": [
+              {
+                "kind": 3,
+                "at": 277,
+                "state": 0,
+                "presence": 0
+              },
+              {
+                "kind": 2,
+                "at": 258,
+                "state": 2,
+                "presence": 2
+              },
+              {
+                "kind": 3,
+                "at": 240,
+                "state": 2,
+                "presence": 2
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
