@@ -842,6 +842,28 @@
           ]
         }
       ]
+    },
+    {
+      "id": "C4118",
+      "name": "nested-result-keeps-outer-argument-temporary",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{empty:void,item:Note}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}struct Carrier{a:Note,b:usize}fn consume(a:usize,b:Note){}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};consume(Carrier{a:Note{tag:23},b:1}.b,match v{Item(n)=>{observe(7);n},Empty=>{Note{tag:24}}});}",
+      "queries": [],
+      "unsupported": {
+        "phase": 2,
+        "code": 10,
+        "at": {
+          "text": "match v",
+          "offset": 0,
+          "occurrence": 0
+        }
+      },
+      "reason": "Current base rejects value-producing/nested match before Checked. Before enabling it, B1 must retire only temporaries of its own full expression, preserving pending outer arguments.",
+      "planned_events": [
+        7,
+        25,
+        23
+      ],
+      "source_runtime": "not-supported-by-Stage0; events are a design prior, not an execution result"
     }
   ]
 }
