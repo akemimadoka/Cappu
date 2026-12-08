@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_named_match_types as types
+from compiler import verify_match_result_storage as results
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/named-match-storage.json'
@@ -173,6 +174,8 @@ def accept(recorder, compiler, cc, result):
                 result['controls'].extend(controls(c, raw))
         require(seen[0] == seen[1], 'VM/native storage identity bytes differ')
         result['cases'].append(dict(id=c['id'], source_sha256=digest(source), output_sha256=digest(folder / 'native.json')))
+    result['result_storage'] = {}
+    results.accept(recorder, compiler, cc, result['result_storage'])
     result.update(status='passed', storage_identities_verified=True)
 
 

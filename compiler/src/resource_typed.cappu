@@ -32,7 +32,7 @@ struct ResultLink { other: usize, next: usize, at: usize }
 struct Work { kind: u8, index: usize, label: usize, at: usize }
 struct LocalUse { node: usize, next: usize, at: usize }
 struct PendingProjection { kind: u8, node: usize, base: usize, member: usize, end: usize, next: usize }
-class Data { nodes: Vec<Node>, locals: Vec<Local>, projections: Vec<Projection>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<Payload>, normal: Vec<bool>, results: Vec<MatchResult> }
+class Data { nodes: Vec<Node>, locals: Vec<Local>, projections: Vec<Projection>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<Payload>, normal: Vec<bool>, results: Vec<MatchResult>, block_normal: Vec<bool> }
 class Context {
     data: Data, domains: Vec<domain::Domain>, parents: Vec<usize>, ranks: Vec<u8>,
     names: Vec<usize>, targets: Vec<bool>, constructors: Vec<usize>,
@@ -958,7 +958,7 @@ fn receivers(c: &mut Context, program: &bind::Types) -> bool {
 fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> {
     let mut c = Context {
         data: Data { nodes: vec_new::<Node>(), locals: vec_new::<Local>(), projections: vec_new::<Projection>(),
-            matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<Payload>(), normal: vec_new::<bool>(), results: vec_new::<MatchResult>() },
+            matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<Payload>(), normal: vec_new::<bool>(), results: vec_new::<MatchResult>(), block_normal: vec_new::<bool>() },
         domains: vec_new::<domain::Domain>(), parents: vec_new::<usize>(), ranks: vec_new::<u8>(),
         names: vec_new::<usize>(), targets: vec_new::<bool>(), constructors: vec_new::<usize>(),
         anchors: vec_new::<Anchor>(), edges: vec_new::<Edge>(),
@@ -1002,6 +1002,7 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
         if !push(&mut c.data.results, MatchResult { type_id: domain::resolved(vec_get_copy(&c.domains, root)), normal: normal }) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); }
         i = i + 1;
     }
+    c.data.block_normal = c.falls;
     return result::ok::<Data, Failure>(c.data);
 }
 // Ordinary types only; member/initialization facts are checked separately.
@@ -1062,6 +1063,8 @@ pub fn parameter_count(p: &BodyTypes) -> usize { return bind::parameter_count(&p
 pub fn parameter(p: &BodyTypes, i: usize) -> common::Parameter { return bind::parameter(&p.model, i); }
 pub fn block_count(p: &BodyTypes) -> usize { return bind::block_count(&p.model); }
 pub fn block(p: &BodyTypes, i: usize) -> parser::Range { return bind::block(&p.model, i); }
+pub fn block_tail(p: &BodyTypes, i: usize) -> Option<usize> { return bind::block_tail(&p.model, i); }
+pub fn block_normal(p: &BodyTypes, i: usize) -> bool { return vec_get_copy(&p.data.block_normal, i); }
 pub fn statement_count(p: &BodyTypes) -> usize { return bind::statement_count(&p.model); }
 pub fn statement(p: &BodyTypes, i: usize) -> parser::Statement { return bind::statement(&p.model, i); }
 pub fn link(p: &BodyTypes, i: usize) -> usize { return bind::link(&p.model, i); }
