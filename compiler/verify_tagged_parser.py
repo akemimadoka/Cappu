@@ -24,8 +24,8 @@ def fixtures():
     aggregate.require(type(data.get('schema'))is int and data['schema']==1 and data.get('component')=='tagged-variant-parser'
         and data.get('range')=='C1950-C1999','wrong tagged syntax scope')
     rows=data['cases']
-    aggregate.require([c['id']for c in rows]==[f'C{i}'for i in range(1950,1980)]
-        and len({c['name']for c in rows})==30 and sum('invariants'in c['expected']for c in rows)==19,'incomplete tagged syntax matrix')
+    aggregate.require([c['id']for c in rows]==[f'C{i}'for i in range(1950,1981)]
+        and len({c['name']for c in rows})==31 and sum('invariants'in c['expected']for c in rows)==20,'incomplete tagged syntax matrix')
     for c in rows[:19]:
         aggregate.require(set(c['guards'])=={'ordinary','signature','checked'},'missing tagged declaration / body boundaries')
     return rows

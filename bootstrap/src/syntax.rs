@@ -1925,6 +1925,12 @@ impl Parser {
         })
     }
     /// `copy` is a declaration only when it is not a field name (`copy: T`).
+    /// A member keyword starts a member only with its full head: `invariant`
+    /// must be followed by `(`. Otherwise the word is an ordinary field name.
+    fn at_member_head(&self, word: &str) -> bool {
+        let text = |k: usize| self.tokens.get(self.at + k).map(|t| t.text.as_str());
+        text(0) == Some(word) && text(1) == Some("(")
+    }
     fn at_copy_declaration(&self) -> bool {
         let text = |offset: usize| self.tokens.get(self.at + offset).map(|t| t.text.as_str());
         match text(0) {
@@ -1969,7 +1975,8 @@ impl Parser {
             return Ok(FieldVisibility::Public);
         }
         let span = self.token().span;
-        if ["fn", "pure", "invariant"].contains(&self.token().text.as_str()) {
+        if ["fn", "pure"].contains(&self.token().text.as_str()) || self.at_member_head("invariant")
+        {
             return Err(Diagnostic::unsupported(
                 span,
                 "class methods and invariants are not implemented yet",
@@ -1979,7 +1986,9 @@ impl Parser {
             if self.take("read") {
                 return Ok(FieldVisibility::PublicRead);
             }
-            if ["fn", "pure", "invariant", "priv"].contains(&self.token().text.as_str()) {
+            if ["fn", "pure", "priv"].contains(&self.token().text.as_str())
+                || self.at_member_head("invariant")
+            {
                 return Err(Diagnostic::unsupported(
                     span,
                     "class methods and invariants are not implemented yet",
@@ -2037,7 +2046,8 @@ impl Parser {
                 self.take(",");
                 continue;
             }
-            if nominal && self.take("invariant") {
+            if nominal && self.at_member_head("invariant") {
+                self.at += 1;
                 if parsed.invariant.is_some() {
                     return Err(Diagnostic::unsupported(
                         span,

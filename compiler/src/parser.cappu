@@ -1080,7 +1080,8 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
     let start = vec_len(&p.ast.fields);
     while !symbol(source, peek(tokens, p.at), 125) {
         let next=peek(tokens,p.at);
-        let invariant=kind==2 && word_invariant(source,next);
+        // Member heads need their full head; `invariant:` stays a field name.
+        let invariant=kind==2 && word_invariant(source,next) && symbol(source,peek(tokens,p.at+1),40);
         let table=kind==2 && spelled(source,next,112,117,98,0,0,3)
             && spelled(source,peek(tokens,p.at+1),109,97,116,99,104,5);
         if invariant || table {
