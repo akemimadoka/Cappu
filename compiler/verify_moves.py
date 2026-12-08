@@ -26,8 +26,8 @@ fn main()->Output{
  match text::from_bytes(bytes){Err(p)=>{return failed(typed::Diagnostic{phase:255,code:254,position:p});},Ok(source)=>{
   match moves::analyze(source,64){Err(error)=>{return failed(error);},Ok(p)=>{
    return Output{accepted:true,nodes:moves::node_count(&p),locals:moves::local_count(&p),functions:moves::function_count(&p),error:None};
-  },};
- },};
+  },}
+ },}
 }
 """
 

@@ -42,14 +42,14 @@ def driver():
   let nested=kind==10;let kind=aux/16;let local=aux%16;let mut root=r::member_root_count(p);let mut j=0usize;
   while j<r::member_root_count(p){let x=r::member_root(p,j);if x.kind==2 && x.index==local{root=j;}j=j+1;}
   let mut fact:Option<usize>=None;j=0;while j<r::union_count(p){let f=r::union_info(p,j);if f.root==root && ((!nested && f.path.count==0)||(nested && f.path.count==1)){fact=Some(j);}j=j+1;}
-  let mut selected:Option<usize>=None;j=0;while j<r::cell_count(p){let c=r::cell(p,j);match c.parent{None=>{let place=r::place_info(p,c.place);if place.kind==2 && place.root==local{selected=Some(j);}},Some(_)=>{},};j=j+1;}
+  let mut selected:Option<usize>=None;j=0;while j<r::cell_count(p){let c=r::cell(p,j);match c.parent{None=>{let place=r::place_info(p,c.place);if place.kind==2 && place.root==local{selected=Some(j);}},Some(_)=>{},}j=j+1;}
   match selected{Some(cell)=>{match fact{Some(f)=>{let mut chosen=cell;let mut path=0usize;
-    if nested{let range=r::union_info(p,f).path;if range.start>=r::union_path_count(p){return empty();}let field=r::union_path_at(p,range.start);path=field+1;let children=r::cell(p,cell).children;let mut k=0usize;let mut found=false;while k<children.count{match r::cell(p,children.start+k).field{Some(real)=>{if real==field{chosen=children.start+k;found=true;}},None=>{},};k=k+1;}if !found{return empty();}}
+    if nested{let range=r::union_info(p,f).path;if range.start>=r::union_path_count(p){return empty();}let field=r::union_path_at(p,range.start);path=field+1;let children=r::cell(p,cell).children;let mut k=0usize;let mut found=false;while k<children.count{match r::cell(p,children.start+k).field{Some(real)=>{if real==field{chosen=children.start+k;found=true;}},None=>{},}k=k+1;}if !found{return empty();}}
     j=0;while j<r::boundary_count(p){let anchor=r::anchor(p,j);if (anchor.kind as usize)==kind && anchor.at==i{
     let b=r::boundary(p,j);let mut mask=0usize;let mut bit=1usize;let mut k=0usize;let count=r::union_info(p,f).members.count;
     if count>63{return empty();}while k<count{if r::member_possible(p,j,f,k){mask=mask+bit;}k=k+1;if k<count{bit=bit*2;}}
-    if nested{mask=path;}match r::boundary_state(p,j,chosen){Some(flag)=>{return row(flag as usize,r::presence_at(p,j,chosen) as usize,r::selection_at(p,j,f) as usize,mask,b.reachable);},None=>{return empty();},};
-  }j=j+1;}},None=>{},};},None=>{},};
+    if nested{mask=path;}match r::boundary_state(p,j,chosen){Some(flag)=>{return row(flag as usize,r::presence_at(p,j,chosen) as usize,r::selection_at(p,j,f) as usize,mask,b.reachable);},None=>{return empty();},}
+  }j=j+1;}},None=>{},}},None=>{},}
   return empty();
  }
 '''

@@ -29,14 +29,14 @@ fn sum(shape: &Shape) -> u32 {
         Number(n) => { return *n; },
         Both(p) => { return p.left + p.right; },
         Empty => { return 0; },
-    };
+    }
 }
 fn bump(shape: &mut Shape) {
     match &mut *shape {
         Number(n) => { *n = *n + 1; },
         Both(p) => { p.left = p.left + 10; },
         _ => {},
-    };
+    }
 }
 ";
 
@@ -132,25 +132,25 @@ fn main() -> u32 {
     match &mut a {
         Number(n) => { *n = 20; },
         _ => {},
-    };
+    }
     match &a {
         Number(n) => { total = total + *n; },
         _ => {},
-    };
+    }
     let mut two = Two { first: number(0), second: both(1, 2) };
     let mut round: u32 = 0;
     while round < 5 {
         match &mut two.first {
             Number(n) => { *n = *n + 2; },
             _ => {},
-        };
+        }
         round = round + 1;
     }
     let view = &mut two;
     match &mut view.second {
         Both(p) => { p.right = 100; },
         _ => {},
-    };
+    }
     return total + sum(&two.first) + sum(&two.second);
 }",
     );
@@ -164,10 +164,10 @@ fn main() -> u32 {
 #[test]
 fn a_live_binding_borrows_the_whole_variant() {
     for body in [
-        "let mut a = number(1); match &a { Number(n) => { a = number(2); return *n; }, _ => { return 0; } };",
-        "let mut a = number(1); match &mut a { Number(n) => { let t = a.tag; *n = 2; return 0; }, _ => { return 1; } };",
-        "let mut a = number(1); match &mut a { Number(n) => { let s = sum(&a); *n = 2; return s; }, _ => { return 1; } };",
-        "let mut a = number(1); match &mut a { Number(n) => { let m = &mut a; *n = 2; bump(m); return 0; }, _ => { return 1; } };",
+        "let mut a = number(1); match &a { Number(n) => { a = number(2); return *n; }, _ => { return 0; } }",
+        "let mut a = number(1); match &mut a { Number(n) => { let t = a.tag; *n = 2; return 0; }, _ => { return 1; } }",
+        "let mut a = number(1); match &mut a { Number(n) => { let s = sum(&a); *n = 2; return s; }, _ => { return 1; } }",
+        "let mut a = number(1); match &mut a { Number(n) => { let m = &mut a; *n = 2; bump(m); return 0; }, _ => { return 1; } }",
     ] {
         rejects(
             &shape(&format!("fn main() -> u32 {{ {body} }}")),
@@ -177,7 +177,7 @@ fn a_live_binding_borrows_the_whole_variant() {
     }
     // Once the binding is dead, the same arm may use the variant again.
     let source = shape(
-        "fn main() -> u32 { let mut a = number(1); match &mut a { Number(n) => { *n = 2; bump(&mut a); return sum(&a); }, _ => { return 1; } }; }",
+        "fn main() -> u32 { let mut a = number(1); match &mut a { Number(n) => { *n = 2; bump(&mut a); return sum(&a); }, _ => { return 1; } } }",
     );
     assert_eq!(
         parity(&source, Config::default()),
@@ -188,17 +188,17 @@ fn a_live_binding_borrows_the_whole_variant() {
 #[test]
 fn shared_bindings_are_read_only_and_exclusive_ones_need_a_mutable_owner() {
     rejects(
-        &shape("fn main() -> u32 { let mut a = number(1); match &a { Number(n) => { *n = 2; }, _ => {} }; return 0; }"),
+        &shape("fn main() -> u32 { let mut a = number(1); match &a { Number(n) => { *n = 2; }, _ => {} } return 0; }"),
         Category::InvalidProgram,
         "E2007",
     );
     rejects(
-        &shape("fn main() -> u32 { let a = number(1); match &mut a { Number(n) => { *n = 2; }, _ => {} }; return 0; }"),
+        &shape("fn main() -> u32 { let a = number(1); match &mut a { Number(n) => { *n = 2; }, _ => {} } return 0; }"),
         Category::InvalidProgram,
         "E2007",
     );
     rejects(
-        &shape("fn read(s: &Shape) { match &mut *s { Number(n) => { *n = 2; }, _ => {} }; } fn main() {}"),
+        &shape("fn read(s: &Shape) { match &mut *s { Number(n) => { *n = 2; }, _ => {} } } fn main() {}"),
         Category::InvalidProgram,
         "E2007",
     );
@@ -207,18 +207,18 @@ fn shared_bindings_are_read_only_and_exclusive_ones_need_a_mutable_owner() {
 #[test]
 fn borrowed_payloads_are_not_moved_out() {
     rejects(
-        &format!("{TICKET}fn peek(h: &Holder) -> Item {{ match &*h {{ Stored(item) => {{ return *item; }}, Held(_) => {{ return Item {{ count: 0 }}; }} }}; }} fn main() {{}}"),
+        &format!("{TICKET}fn peek(h: &Holder) -> Item {{ match &*h {{ Stored(item) => {{ return *item; }}, Held(_) => {{ return Item {{ count: 0 }}; }} }} }} fn main() {{}}"),
         Category::InvalidProgram,
         "E3005",
     );
     rejects(
-        &format!("{TICKET}fn main() {{ let mut h = Holder {{ tag: 0, payload: Slot {{ held: issue() }} }}; match &mut h {{ Held(t) => {{ release(*t); }}, Stored(_) => {{}} }}; }}"),
+        &format!("{TICKET}fn main() {{ let mut h = Holder {{ tag: 0, payload: Slot {{ held: issue() }} }}; match &mut h {{ Held(t) => {{ release(*t); }}, Stored(_) => {{}} }} }}"),
         Category::Unsupported,
         "E0002",
     );
     // A view does not discharge the linear payload; the owner still must.
     rejects(
-        &format!("{TICKET}fn main() {{ let h = Holder {{ tag: 0, payload: Slot {{ held: issue() }} }}; match &h {{ Held(_) => {{}}, Stored(_) => {{}} }}; }}"),
+        &format!("{TICKET}fn main() {{ let h = Holder {{ tag: 0, payload: Slot {{ held: issue() }} }}; match &h {{ Held(_) => {{}}, Stored(_) => {{}} }} }}"),
         Category::InvalidProgram,
         "E3002",
     );
@@ -226,10 +226,10 @@ fn borrowed_payloads_are_not_moved_out() {
         "{TICKET}fn main() -> u32 {{
     let h = Holder {{ tag: 0, payload: Slot {{ held: issue() }} }};
     let mut s = Holder {{ tag: 1, payload: Slot {{ item: Item {{ count: 40 }} }} }};
-    match &mut s {{ Stored(item) => {{ item.count = item.count + 2; }}, Held(_) => {{}} }};
-    match &h {{ Held(_) => {{}}, Stored(_) => {{}} }};
-    match h {{ Held(t) => {{ release(t); }}, Stored(_) => {{}} }};
-    match s {{ Stored(item) => {{ return item.count; }}, Held(t) => {{ release(t); return 0; }} }};
+    match &mut s {{ Stored(item) => {{ item.count = item.count + 2; }}, Held(_) => {{}} }}
+    match &h {{ Held(_) => {{}}, Stored(_) => {{}} }}
+    match h {{ Held(t) => {{ release(t); }}, Stored(_) => {{}} }}
+    match s {{ Stored(item) => {{ return item.count; }}, Held(t) => {{ release(t); return 0; }} }}
 }}"
     );
     assert_eq!(
@@ -243,7 +243,7 @@ fn bindings_carry_the_selected_payload_as_their_source() {
     // The binding is exactly the declared source path through the payload.
     let source = shape(
         "fn f(s: &Shape) -> &u32 ensures borrows { return <- s.payload.number; } {
-    match &*s { Number(n) => { return n; }, _ => { while true {} } };
+    match &*s { Number(n) => { return n; }, _ => { while true {} } }
 }
 fn main() -> u32 { let a = number(9); return *f(&a); }",
     );
@@ -252,13 +252,13 @@ fn main() -> u32 { let a = number(9); return *f(&a); }",
         Value::Integer(9, IntTy::U32)
     );
     rejects(
-        &shape("fn f(s: &Shape) -> &u32 ensures borrows { return <- s.payload.number; } { match &*s { Both(p) => { return &p.left; }, _ => { while true {} } }; } fn main() {}"),
+        &shape("fn f(s: &Shape) -> &u32 ensures borrows { return <- s.payload.number; } { match &*s { Both(p) => { return &p.left; }, _ => { while true {} } } } fn main() {}"),
         Category::InvalidProgram,
         "E3010",
     );
     // Reading an inactive member beside a binding still needs proof.
     rejects(
-        &shape("fn f(s: &Shape) -> u32 { match &*s { Number(n) => { return *n; }, _ => { return s.payload.number; } }; } fn main() {}"),
+        &shape("fn f(s: &Shape) -> u32 { match &*s { Number(n) => { return *n; }, _ => { return s.payload.number; } } } fn main() {}"),
         Category::InvalidProgram,
         "E3013",
     );
@@ -267,16 +267,16 @@ fn main() -> u32 { let a = number(9); return *f(&a); }",
 #[test]
 fn coverage_follows_the_current_storage_facts() {
     let known = shape(
-        "fn main() -> u32 { let a = Shape { tag: 0, payload: Payload { number: 7 } }; match &a { Number(n) => { return *n; }, }; }",
+        "fn main() -> u32 { let a = Shape { tag: 0, payload: Payload { number: 7 } }; match &a { Number(n) => { return *n; }, } }",
     );
     assert_eq!(
         parity(&known, Config::default()),
         Value::Integer(7, IntTy::U32)
     );
     for main in [
-        "fn f(s: &Shape) -> u32 { match &*s { Number(n) => { return *n; }, }; } fn main() {}",
-        "fn main() -> u32 { let mut a = Shape { tag: 0, payload: Payload { number: 7 } }; bump(&mut a); match &a { Number(n) => { return *n; }, }; }",
-        "fn main() -> u32 { let a = number(1); match &a { Lost(n) => { return 0; }, _ => { return 1; } }; }",
+        "fn f(s: &Shape) -> u32 { match &*s { Number(n) => { return *n; }, } } fn main() {}",
+        "fn main() -> u32 { let mut a = Shape { tag: 0, payload: Payload { number: 7 } }; bump(&mut a); match &a { Number(n) => { return *n; }, } }",
+        "fn main() -> u32 { let a = number(1); match &a { Lost(n) => { return 0; }, _ => { return 1; } } }",
     ] {
         rejects(&shape(main), Category::InvalidProgram, "E2004");
     }
@@ -286,14 +286,14 @@ fn coverage_follows_the_current_storage_facts() {
 fn forms_outside_the_first_subset_are_reported_as_unsupported() {
     for main in [
         // The borrowed place is named explicitly.
-        "fn f(s: &Shape) -> u32 { match s { Number(n) => { return *n; }, _ => { return 0; } }; } fn main() {}",
+        "fn f(s: &Shape) -> u32 { match s { Number(n) => { return *n; }, _ => { return 0; } } } fn main() {}",
         // A zero-storage payload has no address yet.
-        "fn main() -> u32 { let a = number(1); match &a { Empty(e) => { return 0; }, _ => { return 1; } }; }",
+        "fn main() -> u32 { let a = number(1); match &a { Empty(e) => { return 0; }, _ => { return 1; } } }",
     ] {
         rejects(&shape(main), Category::Unsupported, "E0002");
     }
     rejects(
-        "fn main() -> u32 { let o = Some(3); match &o { Some(n) => { return *n; }, None => { return 0; } }; }",
+        "fn main() -> u32 { let o = Some(3); match &o { Some(n) => { return *n; }, None => { return 0; } } }",
         Category::Unsupported,
         "E0002",
     );
@@ -320,16 +320,16 @@ import std::result as result;
 class Item { number: u32 }
 struct Pair { first: option::Option<Item>, second: result::Result<u32, Item> }
 fn present<T: allow drop>(value: &option::Option<T>) -> u32 {
-    match &*value { Some(_) => { return 1; }, None => { return 0; } };
+    match &*value { Some(_) => { return 1; }, None => { return 0; } }
 }
 fn peek(o: &option::Option<Item>) -> u32 {
-    match &*o { Some(item) => { return item.number; }, None => { return 0; } };
+    match &*o { Some(item) => { return item.number; }, None => { return 0; } }
 }
 fn grow<T: allow drop>(o: &mut option::Option<T>, replacement: T) -> bool {
     match &mut *o {
         Some(slot) => { let _ = replace(slot, replacement); return true; },
         None => { return false; },
-    };
+    }
 }
 fn main() -> u32 {
     let mut pair = Pair {
@@ -341,11 +341,11 @@ fn main() -> u32 {
     match &mut pair.second {
         Err(item) => { item.number = item.number + 8; },
         Ok(_) => {},
-    };
+    }
     match &pair.second {
         Ok(n) => { total = total + *n; },
         Err(item) => { total = total + item.number; },
-    };
+    }
     if grown { total = total + 100; }
     let none = option::none::<u32>();
     return total + present::<u32>(&none) * 1000 + present::<Item>(&pair.first) * 10000;
@@ -399,10 +399,10 @@ fn zero_storage_payloads_are_rechecked_after_instantiation() {
 import std::result as result;
 struct Empty {{}}
 fn peek<T: allow drop>(o: &option::Option<T>) -> u32 {{
-    match &*o {{ {arm} => {{ return 1; }}, None => {{ return 0; }} }};
+    match &*o {{ {arm} => {{ return 1; }}, None => {{ return 0; }} }}
 }}
 fn left<T: allow drop>(r: &result::Result<T, u32>) -> u32 {{
-    match &*r {{ Ok(_) => {{ return 2; }}, Err(code) => {{ return *code; }} }};
+    match &*r {{ Ok(_) => {{ return 2; }}, Err(code) => {{ return *code; }} }}
 }}
 fn main() -> u32 {{
     let o = option::some::<Empty>(Empty {{}});

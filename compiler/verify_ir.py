@@ -73,7 +73,7 @@ def driver():
             'fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failed(status);}'
             'match text::from_bytes(bytes){Err(_)=>{return failed(254);},Ok(source)=>{match ir::analyze(source,64){'
             'Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '+'||'.join(limits)+'{return failed(253);}'
-            'return Output{data:Some(Data{'+','.join(values)+'}),error:None};},}},};}')
+            'return Output{data:Some(Data{'+','.join(values)+'}),error:None};},}},}}')
 
 
 def fixtures():

@@ -79,12 +79,12 @@ fn nested_definitions_forward_opaque_types_and_option_payloads() {
 }
 #[test]
 fn full_aggregate_ownership_expands_to_each_original_resource_leaf() {
-    let src=format!("{RESOURCE} {RELAY} fn wrap<T>(x:T)->Option<T>{{return Some(x);}} struct Pair {{left:Ticket +Live,right:Ticket +Live}} fn main() {{let q=wrap(relay(Pair {{left:issue(),right:issue()}})); match q{{Some(p)=>{{release(p.right);release(p.left);}},None=>{{}},}};}}");
+    let src=format!("{RESOURCE} {RELAY} fn wrap<T>(x:T)->Option<T>{{return Some(x);}} struct Pair {{left:Ticket +Live,right:Ticket +Live}} fn main() {{let q=wrap(relay(Pair {{left:issue(),right:issue()}})); match q{{Some(p)=>{{release(p.right);release(p.left);}},None=>{{}},}}}}");
     assert_eq!(parity(&src, config()).consumed, [1, 0]);
 }
 #[test]
 fn optional_ownership_routes_keep_each_original_presence_trace() {
-    let src=format!("{RESOURCE} {RELAY} extern fn optional()->Option<Ticket +Live>; fn again<T>(p:Option<T>)->Option<T> {{match p {{Some(x)=>{{return Some(relay(x));}},None=>{{return None;}},}};}} fn main()->Option<Ticket +Live>{{return again(optional());}}");
+    let src=format!("{RESOURCE} {RELAY} extern fn optional()->Option<Ticket +Live>; fn again<T>(p:Option<T>)->Option<T> {{match p {{Some(x)=>{{return Some(relay(x));}},None=>{{return None;}},}}}} fn main()->Option<Ticket +Live>{{return again(optional());}}");
     for bit in [false, true] {
         let mut cfg = config();
         cfg.bindings.insert("optional".into(), HostOp::Issue);
@@ -154,7 +154,7 @@ fn opaque_parameters_cannot_be_constructed_or_inspected_using_an_instance() {
 }
 #[test]
 fn inference_uses_result_context_defaults_and_explicit_nested_types() {
-    let src=format!("{RELAY} fn main()->Option<u32>{{let a:Option<u32>=relay(None);let b=relay::<Option<u32>>(Some(13));match a{{Some(v)=>{{return Some(v);}},None=>{{return b;}},}};}}");
+    let src=format!("{RELAY} fn main()->Option<u32>{{let a:Option<u32>=relay(None);let b=relay::<Option<u32>>(Some(13));match a{{Some(v)=>{{return Some(v);}},None=>{{return b;}},}}}}");
     assert_eq!(
         parity(&src, Config::default()).value,
         Value::Some(Box::new(Value::Integer(13, IntTy::U32)))
@@ -368,7 +368,7 @@ fn optional_state_precision_follows_the_public_storage_interface() {
         "E3002",
     );
     rejects(&format!("{RESOURCE} fn touch(slot:&mut Option<Ticket +Live>) ensures ownership{{slot.Some <- slot.Some;}}{{}} {main}"),"E3002");
-    let cleaned="fn main(){let mut o:Option<Ticket +Live>=None;touch(&mut o);match o{Some(t)=>{release(t);},None=>{},};}";
+    let cleaned="fn main(){let mut o:Option<Ticket +Live>=None;touch(&mut o);match o{Some(t)=>{release(t);},None=>{},}}";
     assert_eq!(
         parity(
             &format!("{RESOURCE} fn touch<T>(slot:&mut T){{}} {cleaned}"),
@@ -384,14 +384,14 @@ fn refill(p:&mut Option<Ticket +Live>) ensures ownership{{p.Some <- p.Some;}} {{
  match old {{
   Some(t)=>{{let empty=replace(p,Some(t));return;}},
   None=>{{let empty=replace(p,Some(issue()));return;}},
- }};
+ }}
 }}
-fn main(){{let mut o:Option<Ticket +Live>=None;refill(&mut o);match o{{Some(t)=>{{release(t);}},None=>{{}},}};}}");
+fn main(){{let mut o:Option<Ticket +Live>=None;refill(&mut o);match o{{Some(t)=>{{release(t);}},None=>{{}},}}}}");
     let result = parity(&refill, config());
     assert_eq!(result.issued.len(), 1);
     assert_eq!(result.consumed, [0]);
     rejects(
-        &refill.replace_source("match o{Some(t)=>{release(t);},None=>{},};", ""),
+        &refill.replace_source("match o{Some(t)=>{release(t);},None=>{},}", ""),
         "E3002",
     );
 }

@@ -86,7 +86,7 @@ fn failure(code:u8,offset:usize)->Output {{
 fn append_byte(bytes:&mut Vec<u8>,byte:u8)->bool {{
     match vec_try_push(bytes,byte) {{
         None=>{{return true;}}, Some(_)=>{{return false;}},
-    }};
+    }}
 }}
 fn main()->Output {{
     let mut bytes=vec_new::<u8>();
@@ -101,9 +101,9 @@ fn main()->Output {{
                     if {' || '.join(checks)} {{ return failure(253,0); }}
                     return Output {{tree:Some(Tree{{{','.join(values)}}}),failure:None}};
                 }},
-            }};
+            }}
         }},
-    }};
+    }}
 }}
 """
 

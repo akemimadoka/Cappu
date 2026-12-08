@@ -70,18 +70,18 @@ struct Diagnostic { phase:u8,code:u8,at:usize }
 struct Output { ordinary:Diagnostic,signature:Diagnostic,checked:Diagnostic }
 fn source(bytes:&Vec<u8>)->Option<text::Source>{
     let mut copy=vec_new::<u8>();let mut i:usize=0;
-    while i<vec_len(bytes){match vec_try_push(&mut copy,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}};i=i+1;}
-    match text::from_bytes(copy){Ok(value)=>{return Some(value);},Err(_)=>{return None;}};
+    while i<vec_len(bytes){match vec_try_push(&mut copy,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}}i=i+1;}
+    match text::from_bytes(copy){Ok(value)=>{return Some(value);},Err(_)=>{return None;}}
 }
 fn ordinary(bytes:&Vec<u8>)->Diagnostic{
-    match source(bytes){Some(s)=>{match types::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};
+    match source(bytes){Some(s)=>{match types::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}}},None=>{return Diagnostic{phase:255,code:255,at:0};}}
 }
 fn signature(bytes:&Vec<u8>)->Diagnostic{
-    match source(bytes){Some(s)=>{match signatures::analyze(s){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};
+    match source(bytes){Some(s)=>{match signatures::analyze(s){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}}},None=>{return Diagnostic{phase:255,code:255,at:0};}}
 }
 fn checked(bytes:&Vec<u8>)->Diagnostic{
     let grants=vec_new::<flow::Grant>();
-    match source(bytes){Some(s)=>{match flow::analyze(s,64,&grants){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};
+    match source(bytes){Some(s)=>{match flow::analyze(s,64,&grants){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}}},None=>{return Diagnostic{phase:255,code:255,at:0};}}
 }
 fn main()->Output{let mut bytes=vec_new::<u8>();let _=io_read_input(&mut bytes);return Output{ordinary:ordinary(&bytes),signature:signature(&bytes),checked:checked(&bytes)};}
 """

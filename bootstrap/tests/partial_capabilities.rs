@@ -150,7 +150,7 @@ ensures ownership {{
     match p.second {{
         Some(second) => {{ return After {{ optional: Some(strip(second)), required: first }}; }},
         None => {{ return After {{ optional: None, required: first }}; }},
-    }};
+    }}
 }}
 fn main() -> After {{ return step(Before {{ first: issue(), second: optional() }}); }}"
     );
@@ -188,16 +188,16 @@ ensures ownership { consume p.Some.Some ~A; return.Some.Some <- p.Some.Some; } {
         Some(inner) => { match inner {
             Some(t) => { return Some(Some(strip(t))); },
             None => { return Some(None); },
-        }; },
+        } },
         None => { return None; },
-    };
+    }
 }
 fn clean(p: Option<Option<Ticket +B>>)
 ensures ownership { consume p.Some.Some ~B; } {
     match p {
-        Some(inner) => { match inner { Some(t) => { release(t); }, None => {}, }; },
+        Some(inner) => { match inner { Some(t) => { release(t); }, None => {}, } },
         None => {},
-    };
+    }
 }";
     for input in ["Some(optional())", "None"] {
         let source = format!("{PRELUDE}\n{wrapper}\nfn main() {{ clean(step({input})); }}");
@@ -277,14 +277,14 @@ fn capabilities_cannot_be_implicitly_erased_consumed_twice_or_left_unfulfilled()
     rejects("fn main() { release(issue()); }", "E2001");
     rejects(
         "fn wrong(p: Option<Ticket +A +B>) ensures ownership { consume p.Some ~A ~B; } {
-    match p { Some(t) => { let b = strip(t); }, None => {}, };
+    match p { Some(t) => { let b = strip(t); }, None => {}, }
 }",
         "E3002",
     );
     rejects(
         "fn wrong(p: Option<Ticket +A +B>) -> Option<Ticket +B>
 ensures ownership { consume p.Some ~A; return.Some <- p.Some; } {
-    match p { Some(t) => { clear(t); return Some(issue_b()); }, None => { return None; }, };
+    match p { Some(t) => { clear(t); return Some(issue_b()); }, None => { return None; }, }
 }",
         "E3004",
     );

@@ -138,7 +138,7 @@ ensures ownership {{ return.Some <- p.Some; p.Some <- incoming.Some; }}
 {{ return replace(p, incoming); }}
 fn clean(value: Option<Ticket +Live>)
 ensures ownership {{ consume value.Some ~Live; }}
-{{ match value {{ Some(t) => {{ release(t); }}, None => {{}}, }}; }}
+{{ match value {{ Some(t) => {{ release(t); }}, None => {{}}, }} }}
 fn main() {{ let mut slot = optional(); let old = exchange_optional(&mut slot, optional()); clean(old); clean(slot); }}");
     for old in [false, true] {
         for new in [false, true] {
@@ -318,7 +318,7 @@ fn direct_option_take_preserves_known_empty_storage_without_a_wrapper_postcondit
         "{RESOURCE}
 fn main() {{
 let mut slot = Some(issue()); let old = replace(&mut slot,None);
-match old {{ Some(t) => {{ release(t); }}, None => {{}}, }};
+match old {{ Some(t) => {{ release(t); }}, None => {{}}, }}
 }}"
     );
     assert_eq!(parity(&source, cfg(), Value::Unit).consumed, [0]);

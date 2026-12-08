@@ -7,5 +7,5 @@ fn main() {
     match empty {
         None => {},
         Some(t) => { release(t); release(t); },
-    };
+    }
 }

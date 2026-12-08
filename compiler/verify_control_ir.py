@@ -30,11 +30,11 @@ def driver(source=None):
         for i in range(CAPS[count]):
             fields.append(f'{prefix}{i}:{ty}')
             values.append(f'{prefix}{i}:q_{prefix}(&p,{i})')
-    text = 'import compiler::typed as typed; import compiler::bind as bind; import compiler::source as text;import compiler::lexer as lex; import compiler::parser as parser;\n' + '\n'.join(helpers) + '\n' + 'struct Data{' + ','.join(fields) + '}struct Output{data:Option<Data>,error:Option<typed::Diagnostic>}' + 'fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);' + 'if status!=0{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:status,position:text::Position{byte_offset:0,line:1,column:1}})};}' + 'match text::from_bytes(bytes){Err(at)=>{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:254,position:at})};},' + 'Ok(source)=>{match typed::analyze(source,64){Err(e)=>{return Output{data:None,error:Some(e)};},' + 'Ok(p)=>{return Output{data:Some(Data{' + ','.join(values) + '}),error:None};},}},};}'
+    text = 'import compiler::typed as typed; import compiler::bind as bind; import compiler::source as text;import compiler::lexer as lex; import compiler::parser as parser;\n' + '\n'.join(helpers) + '\n' + 'struct Data{' + ','.join(fields) + '}struct Output{data:Option<Data>,error:Option<typed::Diagnostic>}' + 'fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);' + 'if status!=0{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:status,position:text::Position{byte_offset:0,line:1,column:1}})};}' + 'match text::from_bytes(bytes){Err(at)=>{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:254,position:at})};},' + 'Ok(source)=>{match typed::analyze(source,64){Err(e)=>{return Output{data:None,error:Some(e)};},' + 'Ok(p)=>{return Output{data:Some(Data{' + ','.join(values) + '}),error:None};},}},}}'
     if source is not None:
         a = text.index('let mut bytes=vec_new::<u8>();')
         b = text.index('match text::from_bytes(bytes)', a)
-        load = ''.join(('match vec_try_push(&mut bytes,' + str(byte) + '){None=>{},Some(_)=>{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:255,position:text::Position{byte_offset:0,line:1,column:1}})};},};' for byte in source))
+        load = ''.join(('match vec_try_push(&mut bytes,' + str(byte) + '){None=>{},Some(_)=>{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:255,position:text::Position{byte_offset:0,line:1,column:1}})};},}' for byte in source))
         text = text[:a] + 'let mut bytes=vec_new::<u8>();' + load + text[b:]
     return text
 

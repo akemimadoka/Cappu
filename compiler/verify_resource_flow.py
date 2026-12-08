@@ -52,9 +52,9 @@ fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)+(
 fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
  if q>=(vec_get_copy(raw,321) as usize){return empty();}let at=322+q*9;let kind=vec_get_copy(raw,at);let i=u32_at(raw,at+1);let aux=u32_at(raw,at+5);
  if kind==1 && i<r::primitive_count(p){let x=r::primitive(p,i);return row(x.function,x.operation as usize,x.at,0,false);}
- if kind==2 && i<r::origin_count(p){let x=r::origin(p,i);let mut node=0usize;let mut has=false;match x.node{Some(n)=>{node=n;has=true;},None=>{},};return row(x.kind as usize,x.function,node,x.leaf,has);}
- if kind==3 && i<r::call_count(p){let x=r::call(p,i);let mut primitive=0usize;match x.primitive{Some(n)=>{primitive=n+1;},None=>{},};return row(x.node,x.callee,primitive,0,x.reachable);}
- if kind==4 && i<r::exit_count(p){let x=r::exit_info(p,i);let mut s=0usize;let mut has=false;match x.statement{Some(n)=>{s=n;has=true;},None=>{},};return row(x.function,s,x.at,0,has);}
+ if kind==2 && i<r::origin_count(p){let x=r::origin(p,i);let mut node=0usize;let mut has=false;match x.node{Some(n)=>{node=n;has=true;},None=>{},}return row(x.kind as usize,x.function,node,x.leaf,has);}
+ if kind==3 && i<r::call_count(p){let x=r::call(p,i);let mut primitive=0usize;match x.primitive{Some(n)=>{primitive=n+1;},None=>{},}return row(x.node,x.callee,primitive,0,x.reachable);}
+ if kind==4 && i<r::exit_count(p){let x=r::exit_info(p,i);let mut s=0usize;let mut has=false;match x.statement{Some(n)=>{s=n;has=true;},None=>{},}return row(x.function,s,x.at,0,has);}
  if kind==5 && i<r::slot_count(p){let x=r::slot(p,i);let mut first=0usize;if x.path.count!=0{first=r::path_at(p,x.path.start);}return row(x.root,x.type_id,x.path.count,first,false);}
  if kind==6 && i<r::root_count(p){let x=r::root_info(p,i);return row(x.kind as usize,x.index,x.slots.count,x.type_id,false);}
  if kind==7{return row(r::root_count(p),r::slot_count(p),r::origin_count(p),r::primitive_count(p),false);}
@@ -64,9 +64,9 @@ fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
 fn failure(code:u8)->Output{return Output{error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}}),'''+empty+'''};}
 fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}
  if vec_len(&raw)<394 || vec_get_copy(&raw,0)>64 || vec_get_copy(&raw,321)>8{return failure(253);}
- let mut grants=vec_new::<r::Grant>();let mut i=0usize;while i<(vec_get_copy(&raw,0) as usize){let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
- let mut source=vec_new::<u8>();i=394;while i<vec_len(&raw){let b=vec_get_copy(&raw,i);match vec_try_push(&mut source,b){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
- match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64,&grants){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}};
+ let mut grants=vec_new::<r::Grant>();let mut i=0usize;while i<(vec_get_copy(&raw,0) as usize){let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
+ let mut source=vec_new::<u8>();i=394;while i<vec_len(&raw){let b=vec_get_copy(&raw,i);match vec_try_push(&mut source,b){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
+ match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64,&grants){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}}
 }'''
 
 def expected_value(case):

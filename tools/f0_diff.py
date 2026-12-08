@@ -70,9 +70,9 @@ fn main() -> Outcome {
             match typed::analyze(source, 64) {
                 Err(error) => { return finish(3, error.phase, error.code); },
                 Ok(_) => { return finish(0, 0, 0); },
-            };
+            }
         },
-    };
+    }
 }
 """
 

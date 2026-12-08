@@ -6,5 +6,5 @@ fn main() {
     match acquire() {
         Some(t) => { release(t); return; },
         None => {},
-    };
+    }
 }

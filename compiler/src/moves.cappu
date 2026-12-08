@@ -16,7 +16,7 @@ class Context {
     saved: Vec<bool>, work: Vec<Work>, falls: bool, function: usize, error: Failure
 }
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
-    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
+    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, }
 }
 fn fail(c: &mut Context, code: u8, at: usize) -> bool {
     c.error = Failure { code: code, at: at }; return false;
@@ -123,7 +123,7 @@ fn check_statement(c: &mut Context, p: &typed::ResolvedTypes, at: usize) -> bool
     if !c.falls { return true; }
     let s = typed::resolved_statement(p, at);
     if s.kind == 3 {
-        match s.item { Some(block) => { return work(c, 10, block, 0, 0, 0); }, None => { return fail(c, 9, s.byte_offset); }, };
+        match s.item { Some(block) => { return work(c, 10, block, 0, 0, 0); }, None => { return fail(c, 9, s.byte_offset); }, }
     }
     if s.kind == 7 { return work(c, 4, at, 0, 0, 0) && condition(c, p, at); }
     if s.kind == 8 { return work(c, 7, at, 0, 0, 0); }
@@ -143,23 +143,23 @@ fn check_statement(c: &mut Context, p: &typed::ResolvedTypes, at: usize) -> bool
                     if node.kind == 7 { if !work(c, 3, slot - 1, 0, 0, 0) { return false; } }
                     else if !work(c, 2, target, 1, 0, 0) { return false; }
                 }, None => { return fail(c, 9, s.byte_offset); },
-            };
+            }
         }
     }
-    match s.item { Some(value) => { return work(c, 2, value, 0, 0, 0); }, None => { return s.kind == 1 || fail(c, 9, s.byte_offset); }, };
+    match s.item { Some(value) => { return work(c, 2, value, 0, 0, 0); }, None => { return s.kind == 1 || fail(c, 9, s.byte_offset); }, }
 }
 fn condition(c: &mut Context, p: &typed::ResolvedTypes, at: usize) -> bool {
     match typed::resolved_statement(p, at).item {
         Some(value) => { return work(c, 2, value, 0, 0, 0); }, None => { return fail(c, 9, 0); },
-    };
+    }
 }
 fn truth(c: &Context, p: &typed::ResolvedTypes, at: usize) -> u8 {
-    match typed::resolved_statement(p, at).item { Some(value) => { return vec_get_copy(&c.truths, value); }, None => { return 0; }, };
+    match typed::resolved_statement(p, at).item { Some(value) => { return vec_get_copy(&c.truths, value); }, None => { return 0; }, }
 }
 fn branch(c: &mut Context, p: &typed::ResolvedTypes, at: usize, yes: bool) -> bool {
     let s = typed::resolved_statement(p, at); let mut block = s.else_block;
     if yes { block = s.then_block; }
-    match block { Some(value) => { return work(c, 10, value, 0, 0, 0); }, None => { return true; }, };
+    match block { Some(value) => { return work(c, 10, value, 0, 0, 0); }, None => { return true; }, }
 }
 fn dispatch(c: &mut Context, p: &typed::ResolvedTypes, item: Work) -> bool {
     if item.kind == 1 { return check_statement(c, p, item.index); }
@@ -250,7 +250,7 @@ fn check(p: &typed::ResolvedTypes) -> result::Result<void, Failure> {
         while vec_len(&c.work) != 0 {
             match vec_pop(&mut c.work) {
                 Some(item) => { if !dispatch(&mut c, p, item) { return result::err::<void, Failure>(c.error); } }, None => {},
-            };
+            }
         }
         i = i + 1;
     }
@@ -265,9 +265,9 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, typed:
                     phase: 3, code: e.code, position: typed::resolved_position(&p, e.at)
                 }); },
                 Ok(_) => { return result::ok::<Program, typed::Diagnostic>(Program { resolved: p }); },
-            };
+            }
         },
-    };
+    }
 }
 pub fn node_count(p: &Program) -> usize { return typed::resolved_node_count(&p.resolved); }
 pub fn local_count(p: &Program) -> usize { return typed::resolved_local_count(&p.resolved); }

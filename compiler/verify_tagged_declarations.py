@@ -56,7 +56,7 @@ fn collect(p:&r::Signatures)->Data{return Data{'''+values+'''};}
 fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}
 fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{
- if r::tagged_count(&p)>8 || r::tag_case_count(&p)>80{return failure(253);}return Output{data:Some(collect(&p)),error:None};},};},};}
+ if r::tagged_count(&p)>8 || r::tag_case_count(&p)>80{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}
 '''
 
 def expected(case):

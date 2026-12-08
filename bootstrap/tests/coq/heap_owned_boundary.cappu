@@ -5,5 +5,5 @@ fn main() {
             let _ = owned_into_inner(owner);
         },
         None => {},
-    };
+    }
 }

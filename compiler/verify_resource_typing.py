@@ -56,7 +56,7 @@ def driver(bits=64):
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'
             + str(bits) + '){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
-            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},};}')
+            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}')
 
 
 def expand(raw):

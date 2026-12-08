@@ -46,14 +46,14 @@ fn empty() -> Input {
         matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>() };
 }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
-    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
+    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, }
 }
 fn allocation() -> result::Result<Input, Failure> { return result::err::<Input, Failure>(Failure { code: 7, at: 0 }); }
 fn blank() -> typed::Projection {
     return typed::Projection { node: 0, base: 0, type_id: 0, path: parser::Range { start: 0, count: 0 } };
 }
 fn boundary_reachable(p:&checked::Checked,boundary:Option<usize>) -> bool {
-    match boundary{Some(i)=>{return checked::boundary(p,i).reachable;},None=>{return false;}};
+    match boundary{Some(i)=>{return checked::boundary(p,i).reachable;},None=>{return false;}}
 }
 fn copy_matches(data:&mut Input,p:&checked::Checked) -> bool {
     let mut i=0usize;
@@ -116,8 +116,8 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
         let n = checked::node(p, i);
         if n.kind == 9 {
             let mut place = 0usize; let mut base = 0usize;
-            match checked::value(p, i).place { Some(x) => { place = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, };
-            match checked::value(p, n.left).place { Some(x) => { base = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, };
+            match checked::value(p, i).place { Some(x) => { place = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, }
+            match checked::value(p, n.left).place { Some(x) => { base = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, }
             let depth = checked::place_depth(p, place); let start = checked::place_depth(p, base);
             if depth < start { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }
             let path = parser::Range { start: vec_len(&data.paths), count: depth - start }; let mut j = start;
@@ -125,7 +125,7 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
                 match checked::place_step(p, place, j) {
                     Some(field) => { if !push(&mut data.paths, field) { return allocation(); } },
                     None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); },
-                }; j = j + 1;
+                } j = j + 1;
             }
             vec_set_copy(&mut data.projections, n.index, typed::Projection { node: i, base: n.left, type_id: n.type_id, path: path });
         } i = i + 1;
@@ -137,11 +137,11 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     i = 0;
     while i < checked::place_count(p) {
         let place = checked::place_info(p, i);
-        if place.kind == 2 { match place.parent { None => { vec_set_copy(&mut data.local_places, place.root, Some(i)); }, Some(_) => {}, }; } i = i + 1;
+        if place.kind == 2 { match place.parent { None => { vec_set_copy(&mut data.local_places, place.root, Some(i)); }, Some(_) => {}, } } i = i + 1;
     }
     i=0;while i<checked::place_count(p){let place=checked::place_info(p,i);let depth=checked::place_depth(p,i);let start=vec_len(&data.source_paths);let mut j=0usize;
         while j<depth{match checked::place_step(p,i,j){Some(field)=>{if !push(&mut data.source_paths,field){return allocation();}},
-            None=>{return result::err::<Input,Failure>(Failure{code:9,at:0});}};j=j+1;}
+            None=>{return result::err::<Input,Failure>(Failure{code:9,at:0});}}j=j+1;}
         if !push(&mut data.source_places,SourcePlace{kind:place.kind,root:place.root,parent:place.parent,type_id:place.type_id,path:parser::Range{start:start,count:depth}}){return allocation();}i=i+1;
     }
     i = 0;

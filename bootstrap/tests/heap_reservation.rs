@@ -121,16 +121,16 @@ fn vector_failure_returns_the_input_and_preserves_old_elements() {
             match vec_try_push(&mut values,Item{number:21}) {
                 Some(first)=>{return first.number + 21 + (vec_len(&values) as u32);},
                 None=>{},
-            };
+            }
             match vec_try_push(&mut values,Item{number:22}) {
                 Some(second)=>{
                     match vec_pop(&mut values) {
                         Some(first)=>{return first.number + second.number - 1 + (vec_len(&values) as u32);},
                         None=>{return 0;},
-                    };
+                    }
                 },
                 None=>{return 0;},
-            };
+            }
         }
     ";
     let config = Config::default();
@@ -172,7 +172,7 @@ fn vector_cleanup_is_reverse_order_without_double_cleanup_after_pop() {
             match vec_pop(&mut v) {
                 Some(item)=>{return 39+item.number;},
                 None=>{return 0;},
-            };
+            }
         }
     ";
     let config = Config::default();
@@ -209,9 +209,9 @@ fn zero_storage_vector_grows_and_pops_without_backing_bytes() {
             let _=vec_try_push(&mut v,());
             let _=vec_try_push(&mut v,());
             vec_get_copy(&v,1);
-            match vec_pop(&mut v) { Some(_)=>{}, None=>{return 0;} };
-            match vec_pop(&mut v) { Some(_)=>{}, None=>{return 0;} };
-            match vec_pop(&mut v) { Some(_)=>{return 0;}, None=>{return 42;} };
+            match vec_pop(&mut v) { Some(_)=>{}, None=>{return 0;} }
+            match vec_pop(&mut v) { Some(_)=>{}, None=>{return 0;} }
+            match vec_pop(&mut v) { Some(_)=>{return 0;}, None=>{return 42;} }
         }
     ";
     let config = Config::default();
@@ -290,7 +290,7 @@ fn zero_storage_owns_a_logical_slot_without_allocating_or_dropping_a_payload() {
         class Zero { drop(&mut self) { observe(9); } }
         fn main()->bool {
             let storage=heap_reserve::<Zero>();
-            match storage { Some(slot)=>{return true;},None=>{return false;}, };
+            match storage { Some(slot)=>{return true;},None=>{return false;}, }
         }";
     let config = observed_config();
     let (program, path) = artifact(source, &config);
@@ -561,17 +561,17 @@ fn nested_payloads_clean_inside_out_and_take_transfers_cleanup_to_the_result() {
                     match heap_reserve::<Owned<Item>>() {
                         Some(second) => { outer(second, make(first)); },
                         None => {},
-                    };
+                    }
                 },
                 None => {},
-            };
+            }
             match heap_reserve::<Item>() {
                 Some(slot) => {
                     let value = owned_into_inner(heap_init(slot, Item{tag:3}));
                     observe(4);
                 },
                 None => {},
-            };
+            }
         }";
     let config = observed_config();
     let (program, path) = artifact(source, &config);
@@ -608,14 +608,14 @@ fn zero_sized_payload_cleanup_runs_once_per_owner_without_physical_storage() {
             match heap_reserve::<Zero>() {
                 Some(slot) => { let _ = heap_init(slot, Zero{}); },
                 None => { observe(90); },
-            };
+            }
             match heap_reserve::<Zero>() {
                 Some(slot) => {
                     let zero = owned_into_inner(heap_init(slot, Zero{}));
                     observe(7);
                 },
                 None => { observe(91); },
-            };
+            }
         }";
     let config = observed_config();
     let (program, path) = artifact(source, &config);
@@ -645,7 +645,7 @@ fn trap_while_dropping_owned_payload_prevents_release_and_outer_cleanup() {
             match heap_reserve::<Item>() {
                 Some(slot) => { let owned = heap_init(slot, Item{value:0}); },
                 None => {},
-            };
+            }
         }";
     let config = observed_config();
     let (program, path) = artifact(source, &config);
@@ -722,7 +722,7 @@ fn initialized_descriptors_reject_invalid_transfers_and_incomplete_payloads() {
                          heap_init(s,pair);
                      },
                      None => {},
-                 };
+                 }
              }",
             "E3001",
         ),
@@ -737,7 +737,7 @@ fn initialized_descriptors_reject_invalid_transfers_and_incomplete_payloads() {
             match heap_reserve::<u32>() {
                 Some(slot) => { return Some(heap_init(slot, 1)); },
                 None => { return None; },
-            };
+            }
         }
     ",
     )
@@ -777,17 +777,17 @@ fn borrowed_owner_exchange_preserves_the_old_payload_and_restores_storage() {
                             match owned_into_inner(old) {
                                 Some(ticket) => { release(ticket); },
                                 None => {},
-                            };
+                            }
                             match owned_into_inner(slot) {
                                 Some(ticket) => { release(ticket); },
                                 None => {},
-                            };
+                            }
                         },
                         None => {},
-                    };
+                    }
                 },
                 None => {},
-            };
+            }
         }";
     let config = config();
     let (program, path) = artifact(source, &config);
@@ -818,7 +818,7 @@ fn user_defined_owned_takes_precedence_without_forging_a_heap_owner() {
             match heap_reserve::<u32>() {
                 Some(slot) => { return owned_into_inner(heap_init(slot, label.value)); },
                 None => { return label.value; },
-            };
+            }
         }";
     let config = Config::default();
     let (program, path) = artifact(source, &config);
@@ -888,7 +888,7 @@ fn replacing_a_complete_heap_payload_transfers_the_original_linear_ticket() {
                     release(owned_into_inner(owner));
                 },
                 None => {},
-            };
+            }
         }";
     let config = config();
     let (program, path) = artifact(source, &config);
@@ -1098,7 +1098,7 @@ fn copy_updates_through_a_heap_borrow_preserve_ownership_at_loop_and_branch_join
             match heap_reserve::<i32>() {
                 Some(s) => { return update(heap_init(s, 7), 3, true); },
                 None => { return 0; },
-            };
+            }
         }";
     let config = Config::default();
     let (program, path) = artifact(source, &config);

@@ -11,7 +11,7 @@ fn send(ready: bool) {
             if ready { commit(slot); }
         },
         None => {},
-    };
+    }
 }
 
 fn main() { send(true); }

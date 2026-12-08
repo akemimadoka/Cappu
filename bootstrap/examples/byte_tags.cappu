@@ -17,6 +17,6 @@ fn main() -> u32 {
             }
         },
         None => {},
-    };
+    }
     return 0;
 }

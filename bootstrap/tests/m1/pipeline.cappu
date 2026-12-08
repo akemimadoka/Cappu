@@ -34,7 +34,7 @@ fn main() -> Batch {
     match first.pending {
         Some(ticket) => { release(relay(ticket)); },
         None => {},
-    };
+    }
     let second = produce(2);
     return Batch {
         counts: Counts {

@@ -15,7 +15,7 @@ ensures ownership { consume value.Some ~Live; } {
     match value {
         Some(t) => { release(t); },
         None => {},
-    };
+    }
 }
 fn main() {
     let mut slot = optional();

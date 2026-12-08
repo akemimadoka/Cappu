@@ -20,7 +20,7 @@ fn batch() -> Option<Ticket +Live +Reserved> {
     match first {
         Some(ticket) => { finish(ticket); },
         None => {},
-    };
+    }
     return second;
 }
 

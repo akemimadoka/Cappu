@@ -41,7 +41,7 @@ def driver():
  let f=r::contract(p,i);let mut routes=0usize;let mut rigid=0usize;let mut j=0usize;
  while j<r::route_count(p){if r::route_info(p,j).function==i{routes=routes+1;}j=j+1;}
  j=0;while j<r::origin_count(p){let x=r::origin(p,j);if x.function==i && x.kind==1{rigid=rigid+1;}j=j+1;}
- let mut single=false;if f.inputs.count!=0{match r::leaf(p,f.inputs.start).destination{Some(_)=>{single=true;},None=>{},};}
+ let mut single=false;if f.inputs.count!=0{match r::leaf(p,f.inputs.start).destination{Some(_)=>{single=true;},None=>{},}}
  return row(routes,f.inputs.count,f.outputs.count,rigid,single);
  }
  if kind==13 && i<r::function_count(p){let f=r::contract(p,i);let mut j=0usize;let mut ordinal=0usize;

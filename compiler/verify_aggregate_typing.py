@@ -95,7 +95,7 @@ def driver(bits):
             "match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match typed::resolve_aggregate_types(source," + str(bits) + "){"
             "Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if " + "||".join(limits) + "{return failure(253);}"
             "let mut i=0usize;while i<typed::resolved_projection_count(&p){if typed::resolved_projection(&p,i).path.count>" + str(PATH_CAP) + "{return failure(253);}i=i+1;}"
-            "return Output{data:Some(Data{" + ",".join(values) + "}),error:None};},}},};}")
+            "return Output{data:Some(Data{" + ",".join(values) + "}),error:None};},}},}}")
 
 
 def numeric(value, key=""):
@@ -260,8 +260,8 @@ fn main()->Output{
     }
    }
    return Output{data:Some(Data{valid:valid,nodes:nodes,locals:locals,projections:projections,constructors:constructors,initializers:initializers,steps:steps}),error:None};
-  },};
- },};
+  },}
+ },}
 }
 """.replace("__PAIRS__", str(pairs))
 

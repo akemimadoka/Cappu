@@ -703,7 +703,7 @@ fn clean(pending: Option<Ticket +Live>)
     match pending {
         Some(t) => { release(t); },
         None => {},
-    };
+    }
 }
 ";
         compile(source).unwrap();
@@ -741,7 +741,7 @@ fn bad_opt(pending: Option<Ticket +Live>) -> Ticket +Live
 {
     match pending {
         Some(t) => { return t; },
-    };
+    }
 }
 ";
         assert!(compile(opt_to_req).is_err());

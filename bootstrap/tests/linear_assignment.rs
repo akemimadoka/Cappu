@@ -79,9 +79,9 @@ fn main() -> u32 {
     let mut count: u32 = 0;
     let mut slot: Option<Ticket +Live> = None;
     slot = Some(issue());
-    match slot { Some(t) => { release(t); count = count + 1; }, None => {} };
+    match slot { Some(t) => { release(t); count = count + 1; }, None => {} }
     slot = maybe();
-    match slot { Some(t) => { release(t); count = count + 1; }, None => {} };
+    match slot { Some(t) => { release(t); count = count + 1; }, None => {} }
     let mut ticket = issue();
     release(ticket);
     ticket = issue();
@@ -90,11 +90,11 @@ fn main() -> u32 {
     let mut held: Option<Ticket +Live> = None;
     while round < 3 {
         held = Some(issue());
-        match held { Some(t) => { release(t); count = count + 1; }, None => {} };
+        match held { Some(t) => { release(t); count = count + 1; }, None => {} }
         held = None;
         round = round + 1;
     }
-    match held { Some(t) => { release(t); count = count + 10; }, None => {} };
+    match held { Some(t) => { release(t); count = count + 10; }, None => {} }
     return count;
 }",
         &[&[false], &[true]],
@@ -108,12 +108,12 @@ fn main() -> u32 {
 #[test]
 fn overwriting_a_live_obligation_is_rejected_as_a_leak() {
     for body in [
-        "fn main() { let mut o = Some(issue()); o = None; match o { Some(t) => { release(t); }, None => {} }; }",
+        "fn main() { let mut o = Some(issue()); o = None; match o { Some(t) => { release(t); }, None => {} } }",
         "fn main() { let mut t = issue(); t = issue(); release(t); }",
         // On the path where `maybe` issued a ticket, it is overwritten.
-        "extern fn maybe() -> Option<Ticket +Live>; fn main() { let mut o: Option<Ticket +Live> = maybe(); o = Some(issue()); match o { Some(t) => { release(t); }, None => {} }; }",
+        "extern fn maybe() -> Option<Ticket +Live>; fn main() { let mut o: Option<Ticket +Live> = maybe(); o = Some(issue()); match o { Some(t) => { release(t); }, None => {} } }",
         // The second iteration overwrites the first ticket.
-        "fn main() { let mut o: Option<Ticket +Live> = None; let mut i: u32 = 0; while i < 2 { o = Some(issue()); i = i + 1; } match o { Some(t) => { release(t); }, None => {} }; }",
+        "fn main() { let mut o: Option<Ticket +Live> = None; let mut i: u32 = 0; while i < 2 { o = Some(issue()); i = i + 1; } match o { Some(t) => { release(t); }, None => {} } }",
     ] {
         rejects(body, Category::InvalidProgram, "E3002");
     }

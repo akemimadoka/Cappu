@@ -31,9 +31,9 @@ fn main() -> Outcome {
                             if status != 0 { return outcome(6, status, None); }
                             return outcome(0, 0, None);
                         },
-                    };
+                    }
                 },
-            };
+            }
         },
-    };
+    }
 }

@@ -35,7 +35,7 @@ fn standard_result_allocation_forwards_the_same_two_capability_ticket() {
             match try_own(issue()) {
                 Ok(owner) => { release(owned_into_inner(owner)); },
                 Err(original) => { release(original); },
-            };
+            }
             return 42;
         }
     ",
@@ -228,7 +228,7 @@ fn a_tagged_match_cannot_discard_a_linear_payload() {
                 match value {{
                     {pattern} => {{ return issue(); }},
                     Err(original) => {{ return original; }},
-                }};
+                }}
             }}
         ");
         let error = compile(&source).unwrap_err();
@@ -336,7 +336,7 @@ fn nested_optional_aggregate_cleanup_joins_absence_and_consumption() {
 fn clean(value: Option<Option<Pair>>) ensures ownership {{
  consume value.Some.Some.left ~Live; consume value.Some.Some.right ~Live;
 }} {{
- match value {{ Some(inner) => {{ match inner {{ Some(pair) => {{ release(pair.right); release(pair.left); }}, None => {{}}, }}; }}, None => {{}}, }};
+ match value {{ Some(inner) => {{ match inner {{ Some(pair) => {{ release(pair.right); release(pair.left); }}, None => {{}}, }} }}, None => {{}}, }}
 }}
 fn main() {{ clean(None); clean(Some(None)); clean(Some(Some(Pair {{ left: issue(), right: issue() }}))); }}");
     assert_eq!(parity(&source).consumed, [1, 0]);
@@ -407,7 +407,7 @@ fn combine(a: Option<Ticket +Live>, b: Option<Ticket +Live>) -> Pair
 ensures ownership { return.left.Some <- a.Some; return.right.Some <- b.Some; }
 { return Pair { left: a, right: b }; }
 fn clean(p: Option<Ticket +Live>) ensures ownership { consume p.Some ~Live; }
-{ match p { Some(t) => { release(t); }, None => {}, }; }
+{ match p { Some(t) => { release(t); }, None => {}, } }
 fn main() -> Option<Ticket +Live> { let pair = combine(acquire(), acquire()); clean(pair.left); return pair.right; }";
     let cfg = Config {
         bindings: BTreeMap::from([
@@ -453,9 +453,9 @@ fn absent_inputs_do_not_force_absent_outputs_or_reveal_private_tags() {
     let source = format!("{PRELUDE}
 struct Box {{ pending: Option<Ticket +Live> }}
 fn refill(value: Box) -> Box ensures ownership {{ return.pending.Some <- value.pending.Some; }}
-{{ match value.pending {{ Some(t) => {{ return Box {{ pending: Some(t) }}; }}, None => {{ return Box {{ pending: Some(issue()) }}; }}, }}; }}
+{{ match value.pending {{ Some(t) => {{ return Box {{ pending: Some(t) }}; }}, None => {{ return Box {{ pending: Some(issue()) }}; }}, }} }}
 fn main() {{ let output = refill(Box {{ pending: None }});
- match output.pending {{ Some(t) => {{ release(t); }}, None => {{}}, }}; }}");
+ match output.pending {{ Some(t) => {{ release(t); }}, None => {{}}, }} }}");
     assert_eq!(parity(&source).consumed, [0]);
     rejects(
         &source

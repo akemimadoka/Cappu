@@ -16,5 +16,5 @@ fn main() {
     match &slot {
         Held(_) => {},
         Idle(_) => {},
-    };
+    }
 }

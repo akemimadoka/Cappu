@@ -15,5 +15,5 @@ fn main() -> u32 {
             return *number;
         },
         Code(code) => { return *code; },
-    };
+    }
 }

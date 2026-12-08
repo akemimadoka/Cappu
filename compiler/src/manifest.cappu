@@ -118,14 +118,14 @@ fn push_byte(v: &mut Vec<u8>, b: u8) -> bool {
     match vec_try_push(v, b) {
         Some(_) => { return false; },
         None => { return true; },
-    };
+    }
 }
 
 fn push_entry(v: &mut Vec<Entry>, item: Entry) -> bool {
     match vec_try_push(v, item) {
         Some(_) => { return false; },
         None => { return true; },
-    };
+    }
 }
 
 fn fail(p: &mut Parser, code: u8, line: usize, col: usize) -> bool {
@@ -362,7 +362,7 @@ fn parse_line(
         match parse_quoted(&mut *p, source, at, end, line, col) {
             Some(next) => { at = next; },
             None => { return false; },
-        };
+        }
     } else {
         let mut eq = at;
         while eq < end && text::byte_at(source, eq) != 61 {
@@ -395,7 +395,7 @@ fn parse_line(
     match parse_quoted(&mut *p, source, at, end, line, col) {
         Some(next) => { at = next; },
         None => { return false; },
-    };
+    }
     let val_end = vec_len(&p.pool);
     at = trim_ws_start(source, at, end);
     if at < end && text::byte_at(source, at) != 35 {

@@ -25,10 +25,10 @@ pub class Moves { priv contracts: input::Contracts, priv data: states::Data }
 pub fn check(source:input::Contracts) -> result::Result<Moves,Diagnostic> {
     let mut p=source;
     match input::path_state(&mut p) {Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
-        Ok(data)=>{return result::ok::<Moves,Diagnostic>(Moves{contracts:p,data:data});},};
+        Ok(data)=>{return result::ok::<Moves,Diagnostic>(Moves{contracts:p,data:data});},}
 }
 pub fn analyze(source:text::Source,bits:u8) -> result::Result<Moves,Diagnostic> {
-    match input::analyze(source,bits){Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p);},};
+    match input::analyze(source,bits){Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p);},}
 }
 pub fn cell_count(p:&Moves) -> usize {return states::cell_count(&p.data);}
 pub fn match_count(p:&Moves) -> usize{return input::match_count(&p.contracts);}

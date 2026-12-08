@@ -14,28 +14,28 @@ fn allocation(value: u32) -> u32 {
     match result::try_own(Item { number: value }) {
         Ok(owner) => { return owned_into_inner(owner).number; },
         Err(original) => { return original.number; },
-    };
+    }
 }
 
 fn either_number(value: either::Either<u32, u32>) -> u32 {
     match value {
         Left(number) => { return number; },
         Right(number) => { return number; },
-    };
+    }
 }
 
 fn optional_number(value: option::Option<u32>) -> u32 {
     match value {
         Some(number) => { return number; },
         None => { return 0; },
-    };
+    }
 }
 
 fn bootstrap_number(value: Option<u32>) -> u32 {
     match value {
         Option.Some(number) => { return number; },
         Option.None => { return 0; },
-    };
+    }
 }
 
 fn main() -> u32 {

@@ -13,5 +13,5 @@ fn main() {
     match pending {
         Some(ticket) => { finish(ticket); },
         None => {},
-    };
+    }
 }

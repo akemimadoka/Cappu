@@ -11,7 +11,7 @@ fn put(w: &mut Writer, byte: u8) {
         match vec_try_push(&mut w.bytes, byte) {
             Some(_) => { w.failed = true; },
             None => {},
-        };
+        }
     }
 }
 
@@ -52,7 +52,7 @@ fn optional_token(w: &mut Writer, span: Option<lex::Token>) {
     match span {
         Some(value) => { token(w, value); },
         None => { null(w); },
-    };
+    }
 }
 
 fn range(w: &mut Writer, span: parser::Range) {
@@ -141,7 +141,7 @@ fn optional_index(w: &mut Writer, value: Option<usize>) {
     match value {
         Some(index) => { number(w, index); },
         None => { null(w); },
-    };
+    }
 }
 
 fn literal(w: &mut Writer, source: &text::Source, token: Option<lex::Token>) {
@@ -159,7 +159,7 @@ fn literal(w: &mut Writer, source: &text::Source, token: Option<lex::Token>) {
             }
         },
         None => { w.failed = true; },
-    };
+    }
 }
 
 fn expressions(w: &mut Writer, ast: &mut parser::Ast, source: &text::Source) {
@@ -186,7 +186,7 @@ fn expressions(w: &mut Writer, ast: &mut parser::Ast, source: &text::Source) {
                 put(&mut *w, 93);
             },
             None => { w.failed = true; },
-        };
+        }
     }
     put(w, 93);
 }
@@ -354,7 +354,7 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     // Version 6 adds match expressions/arms/arm IDs and arm-block results.
     let extended = parser::extended(&tree);
     let resources = parser::resources(&tree);
-    let mut tagged=false;match parser::tagged_start(&tree){Some(_)=>{tagged=true;},None=>{},};
+    let mut tagged=false;match parser::tagged_start(&tree){Some(_)=>{tagged=true;},None=>{},}
     let matched=parser::match_count(&tree)!=0;
     if extended {
         let mut version = 2usize; if resources { version = 3; }
@@ -421,7 +421,7 @@ fn main() -> Outcome {
                     if status != 0 { return outcome(4, status, None); }
                     return outcome(0, 0, None);
                 },
-            };
+            }
         },
-    };
+    }
 }

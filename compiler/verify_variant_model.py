@@ -56,7 +56,7 @@ def guard_driver():
 import compiler::resource_typed as body_types;import compiler::resource_contracts as contracts;import compiler::resource_flow as flow;
 struct Diagnostic{phase:u8,code:u8,at:usize}
 struct Output{signature:Diagnostic,body:Diagnostic,contract:Diagnostic,checked:Diagnostic}
-fn source(bytes:&Vec<u8>)->Option<text::Source>{let mut copy=vec_new::<u8>();let mut i:usize=0;while i<vec_len(bytes){match vec_try_push(&mut copy,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{},};i=i+1;}match text::from_bytes(copy){Ok(s)=>{return Some(s);},Err(_)=>{return None;}};}
+fn source(bytes:&Vec<u8>)->Option<text::Source>{let mut copy=vec_new::<u8>();let mut i:usize=0;while i<vec_len(bytes){match vec_try_push(&mut copy,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{},}i=i+1;}match text::from_bytes(copy){Ok(s)=>{return Some(s);},Err(_)=>{return None;}}}
 '''
     for name, call in [('signature', 'signatures::analyze(s)'), ('body', 'body_types::analyze(s,64)'),
                        ('contract', 'contracts::analyze(s,64)'), ('checked', 'flow::analyze(s,64,&grants)')]:

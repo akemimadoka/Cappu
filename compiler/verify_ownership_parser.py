@@ -82,7 +82,7 @@ struct Output{accepted:bool,error:Option<r::Diagnostic>}
 fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);
 if status!=0{return Output{accepted:false,error:None};}
 match text::from_bytes(b){Err(_)=>{return Output{accepted:false,error:None};},Ok(s)=>{
-match r::analyze(s,64){Err(e)=>{return Output{accepted:false,error:Some(e)};},Ok(_)=>{return Output{accepted:true,error:None};},};},};}
+match r::analyze(s,64){Err(e)=>{return Output{accepted:false,error:Some(e)};},Ok(_)=>{return Output{accepted:true,error:None};},}},}}
 '''
 
 

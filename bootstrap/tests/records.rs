@@ -128,7 +128,7 @@ fn record_literals_in_condition_arguments_and_optional_payloads_are_unambiguous(
 fn ready(value: Flag) -> bool { return value.ready; }
 fn main() -> bool {
  if ready(Flag { ready: true }) {
-  match Some(Flag { ready: true }) { Some(flag) => { return flag.ready; }, None => {}, };
+  match Some(Flag { ready: true }) { Some(flag) => { return flag.ready; }, None => {}, }
  }
  return false;
 }";

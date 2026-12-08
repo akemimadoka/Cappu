@@ -42,5 +42,5 @@ pub fn resolved(value: Domain) -> Option<usize> {
     return None;
 }
 pub fn singleton(value: Domain) -> bool {
-    match resolved(value) { Some(_) => { return true; }, None => { return false; }, };
+    match resolved(value) { Some(_) => { return true; }, None => { return false; }, }
 }

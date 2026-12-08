@@ -36,21 +36,21 @@ fn width(node: &Node) -> u32 {
     match &*node {
         Leaf(_) => { return 1; },
         Range(span) => { return span.count; },
-    };
+    }
 }
 
 fn widen(node: &mut Node, extra: u32) {
     match &mut *node {
         Leaf(value) => { *value = *value + extra; },
         Range(span) => { span.count = span.count + extra; },
-    };
+    }
 }
 
 fn idle_code(slot: &Slot) -> u32 {
     match &*slot {
         Held(_) => { return 0; },
         Idle(code) => { return *code; },
-    };
+    }
 }
 
 fn main() -> u32 {
@@ -66,16 +66,16 @@ fn main() -> u32 {
     match &a {
         Leaf(value) => { total = total + *value; },
         Range(span) => { total = total + span.start; },
-    };
+    }
     total = total + width(&b);
     match &mut b {
         Range(span) => { span.start = 20; },
         Leaf(_) => {},
-    };
+    }
     match &b {
         Range(span) => { total = total + span.start; },
         Leaf(value) => { total = total + *value; },
-    };
+    }
     // Viewing a linear payload leaves the ticket in its slot; the owned
     // match below is what transfers and consumes it.
     let held = Slot { tag: 0, payload: SlotPayload { held: issue() } };
@@ -84,6 +84,6 @@ fn main() -> u32 {
     match held {
         Held(ticket) => { release(ticket); },
         Idle(_) => {},
-    };
+    }
     return total;
 }

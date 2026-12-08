@@ -31,8 +31,8 @@ fn main() -> usize {
                     return sum + extracted.count;
                 },
                 None => { return 0; },
-            };
+            }
         },
         None => { return 0; },
-    };
+    }
 }

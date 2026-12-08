@@ -25,10 +25,10 @@ fn none<T>() -> Opt<T> ensures case None {
     return Opt::<T> { tag: 0, payload: Payload::<T> { none: () } };
 }
 fn get(o: Opt<u32>) -> u32 {
-    match o { Some(n) => { return n; }, None => { return 0; } };
+    match o { Some(n) => { return n; }, None => { return 0; } }
 }
 fn peek(o: &Opt<u32>) -> u32 {
-    match &*o { Some(n) => { return *n; }, None => { return 0; } };
+    match &*o { Some(n) => { return *n; }, None => { return 0; } }
 }
 ";
 
@@ -228,7 +228,7 @@ import std::either as either;
 import std::result as result;
 import root::lib as lib;
 fn get(o: option::Option<u32>) -> u32 {
-    match o { Some(n) => { return n; }, None => { return 0; } };
+    match o { Some(n) => { return n; }, None => { return 0; } }
 }
 fn main() -> u32 {
     let a = option::some::<u32>(4);
@@ -240,10 +240,10 @@ fn main() -> u32 {
     let c = lib::counter(1000);
     let d = c;
     let mut total = get(a) + get(b) + lib::count(c) + lib::count(d);
-    match e { Left(n) => { total = total + n; }, Right(_) => {} };
-    match f { Left(n) => { total = total + n; }, Right(_) => {} };
-    match r { Ok(n) => { total = total + n; }, Err(_) => {} };
-    match s { Ok(n) => { total = total + n; }, Err(_) => {} };
+    match e { Left(n) => { total = total + n; }, Right(_) => {} }
+    match f { Left(n) => { total = total + n; }, Right(_) => {} }
+    match r { Ok(n) => { total = total + n; }, Err(_) => {} }
+    match s { Ok(n) => { total = total + n; }, Err(_) => {} }
     return total;
 }
 ",
@@ -360,8 +360,8 @@ fn main() -> u32 {
     let r = &a;
     let copied = *r;
     let mut items = vec_new::<Opt<u32>>();
-    match vec_try_push(&mut items, a) { Some(_) => { return 0; }, None => {} };
-    match vec_try_push(&mut items, none::<u32>()) { Some(_) => { return 0; }, None => {} };
+    match vec_try_push(&mut items, a) { Some(_) => { return 0; }, None => {} }
+    match vec_try_push(&mut items, none::<u32>()) { Some(_) => { return 0; }, None => {} }
     vec_set_copy(&mut items, 1, copied);
     let first = vec_get_copy(&items, 0);
     let second = vec_get_copy(&items, 1);

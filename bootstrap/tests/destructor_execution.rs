@@ -190,7 +190,7 @@ fn cleanup_respects_runtime_moves_and_only_active_option_payloads() {
         if note(2).tag == 2 {{discard(a);}}
         let empty:Option<Note> = None;
         let present:Option<Note> = Some(note(3));
-        match present {{Some(_)=>{{observe(4);}},None=>{{}},}};
+        match present {{Some(_)=>{{observe(4);}},None=>{{}},}}
       }}
     "
         ),

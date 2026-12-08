@@ -29,7 +29,7 @@ fn clean(pending: Option<Ticket +Live>)
     match pending {
         Some(ticket) => { release(ticket); },
         None => {},
-    };
+    }
 }
 
 fn main() -> Pair {

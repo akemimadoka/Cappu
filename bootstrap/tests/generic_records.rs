@@ -190,7 +190,7 @@ fn generic_type_templates_remain_explicit_formal_profile_boundaries() {
 
 #[test]
 fn generic_projection_and_optional_fields_keep_original_payloads() {
-    let src=format!("{RESOURCE} struct Cell<T>{{value:T}} fn wrap<T>(x:T)->Cell<T>{{return Cell::<T>{{value:x}};}} fn unwrap<T>(x:Cell<T>)->T{{return x.value;}} fn main(){{let t=unwrap(wrap(Some(issue())));match t{{Some(t)=>{{release(t);}},None=>{{}},}};}}");
+    let src=format!("{RESOURCE} struct Cell<T>{{value:T}} fn wrap<T>(x:T)->Cell<T>{{return Cell::<T>{{value:x}};}} fn unwrap<T>(x:Cell<T>)->T{{return x.value;}} fn main(){{let t=unwrap(wrap(Some(issue())));match t{{Some(t)=>{{release(t);}},None=>{{}},}}}}");
     assert_eq!(parity(&src, config()).consumed, [0]);
     rejects(
         "struct Cell<T>{value:T} fn bad<T>(x:Cell<T>)->Cell<T>{let a=x;let b=x;return a;}",

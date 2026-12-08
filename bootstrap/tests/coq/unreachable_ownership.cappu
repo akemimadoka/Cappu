@@ -12,5 +12,5 @@ fn main() {
     match acquire() {
         Some(t) => { clean(t); },
         None => {},
-    };
+    }
 }

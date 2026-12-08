@@ -61,7 +61,7 @@ fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)
  +(vec_get_copy(raw,at+3) as usize)*16777216;}
 fn invalid(p:&plan::Program)->bool{
  let max=18446744073709551615usize;
- match r::boundary_state(&p.checked,max,max){Some(_)=>{return false;},None=>{},};
+ match r::boundary_state(&p.checked,max,max){Some(_)=>{return false;},None=>{},}
  return r::presence_at(&p.checked,max,max)==0 && r::selection_at(&p.checked,max,max)==0
   && !r::member_possible(&p.checked,max,max,max);
 }
@@ -74,39 +74,39 @@ fn observe(p:&plan::Program,raw:&Vec<u8>)->Snapshot{
  match root{None=>{return empty();},Some(root)=>{
   i=0;while i<r::union_count(&p.checked){let x=r::union_info(&p.checked,i);
    if x.root==root && x.path.count==0{fact=Some(i);}i=i+1;}
- }};
+ }}
  i=0;while i<r::cell_count(&p.checked){let x=r::cell(&p.checked,i);match x.parent{None=>{
   let place=r::place_info(&p.checked,x.place);if place.kind==2 && place.root==local{cell=Some(i);}
- },Some(_)=>{},};i=i+1;}
+ },Some(_)=>{},}i=i+1;}
  match cell{None=>{return empty();},Some(cell)=>{match fact{None=>{return empty();},Some(fact)=>{
   let count=r::union_info(&p.checked,fact).members.count;if count>8{return empty();}
   i=0;while i<r::boundary_count(&p.checked){let a=r::anchor(&p.checked,i);
    if a.function==function && a.kind==5 && a.at==at{
     let b=r::boundary(&p.checked,i);let initialized=r::boundary_state(&p.checked,i,cell);
-    let mut belongs=false;let mut complete=false;match initialized{Some(flag)=>{belongs=true;complete=flag==2;},None=>{},};
+    let mut belongs=false;let mut complete=false;match initialized{Some(flag)=>{belongs=true;complete=flag==2;},None=>{},}
     let presence=r::presence_at(&p.checked,i,cell);let selection=r::selection_at(&p.checked,i,fact);let mut mask=0usize;let mut bit=1usize;
     let mut candidates=0usize;let mut single:Option<usize>=None;let mut j=0usize;
     while j<count{if r::member_possible(&p.checked,i,fact,j){mask=mask+bit;candidates=candidates+1;single=Some(j);}j=j+1;bit=bit*2;}
     if !belongs || !b.reachable || selection!=2 || candidates!=1{single=None;}
-    let mut ready=false;match single{Some(_)=>{ready=complete && presence==2;},None=>{},};
+    let mut ready=false;match single{Some(_)=>{ready=complete && presence==2;},None=>{},}
     let mut planned=false;match plan::boundary_action(p,i){Some(index)=>{let action=plan::action(p,index);
      planned=action.kind==3 && action.index==i && action.function==function && action.byte_offset==at;
-    },None=>{},};
+    },None=>{},}
     return Snapshot{found:true,belongs:belongs,reachable:b.reachable,planned:planned,
      initialized:initialized,presence:presence,selection:selection,
      candidates:mask,static_member:single,whole_member_ready:ready};
    }i=i+1;
   }
- }};}};return empty();
+ }}}}return empty();
 }
 fn main()->Output{
  let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}
  if vec_len(&raw)<12{return failure(253);}let mut bytes=vec_new::<u8>();let mut i=12usize;
- while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){Some(_)=>{return failure(252);},None=>{},};i=i+1;}
+ while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){Some(_)=>{return failure(252);},None=>{},}i=i+1;}
  let grants=vec_new::<r::Grant>();match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{
   match plan::analyze(source,64,&grants){Err(e)=>{return Output{error:Some(e),invalid:false,snapshot:empty()};},
-   Ok(p)=>{return Output{error:None,invalid:invalid(&p),snapshot:observe(&p,&raw)};},};
- }};
+   Ok(p)=>{return Output{error:None,invalid:invalid(&p),snapshot:observe(&p,&raw)};},}
+ }}
 }'''
 
 

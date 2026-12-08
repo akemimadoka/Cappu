@@ -77,7 +77,7 @@ fn mutable_local_storage_does_not_freeze_the_initial_option_tag() {
     let source = "fn main() -> i32 {
         let mut pending: Option<i32> = None;
         pending = Some(42);
-        match pending { Some(value) => { return value; }, None => { return 0; }, };
+        match pending { Some(value) => { return value; }, None => { return 0; }, }
     }";
     assert!(parity(source, Config::default())
         .to_json()
@@ -132,7 +132,7 @@ extern fn issue() -> Option<Ticket +Live>; extern fn release(t: Ticket ~Live);
 fn main() -> usize {
     let mut count: usize = 0;
     while count < 3 {
-        match issue() { Some(t) => { release(t); }, None => {}, };
+        match issue() { Some(t) => { release(t); }, None => {}, }
         count = count + 1;
     }
     return count;

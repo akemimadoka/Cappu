@@ -23,7 +23,7 @@ class Context {
     sites: Vec<usize>, place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: input::Failure
 }
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
-    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
+    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, }
 }
 fn fail(c: &mut Context, code: u8, at: usize) -> bool { c.error = input::Failure { code: code, at: at }; return false; }
 fn work(c: &mut Context, kind: u8, index: usize, label: usize, at: usize) -> bool {
@@ -48,7 +48,7 @@ fn site(c: &mut Context, p: &input::Input, index: usize, kind: u8, function: usi
     if anchor.function != function { return fail(c, 9, anchor.at); }
     match vec_get_copy(&c.data.boundary_actions, boundary) {
         Some(_) => { return fail(c, 9, anchor.at); }, None => {},
-    };
+    }
     vec_set_copy(&mut c.data.boundary_actions, boundary, Some(vec_len(&c.data.actions)));
     return append_action(c, 3, boundary, function, anchor.at);
 }
@@ -62,7 +62,7 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
     i = 0;
     while i < input::boundary_count(p) {
         let anchor = input::anchor(p, i); let mut index = anchor.scope;
-        if anchor.kind != 2 { match anchor.statement { Some(s) => { index = s; }, None => { return fail(c, 9, anchor.at); }, }; }
+        if anchor.kind != 2 { match anchor.statement { Some(s) => { index = s; }, None => { return fail(c, 9, anchor.at); }, } }
         let key = site_key(p, anchor.kind, index);
         if vec_get_copy(&c.sites, key) != 0 { return fail(c, 9, anchor.at); }
         vec_set_copy(&mut c.sites, key, i + 1);
@@ -169,10 +169,10 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
                         let mut i = 0usize;
                         while i < block.count {
                             let s = input::statement(p, input::link(p, block.start + i));
-                            if s.kind == 3 { match s.item { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, }; }
+                            if s.kind == 3 { match s.item { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, } }
                             if s.kind == 7 || s.kind == 8 {
-                                match s.then_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, };
-                                match s.else_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, };
+                                match s.then_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, }
+                                match s.else_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, }
                             }
                             i = i + 1;
                         }
@@ -182,7 +182,7 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
                         vec_set_copy(&mut c.falls, item.index, normal);
                     }
                 }, None => {},
-            };
+            }
         }
         } f = f + 1;
     }
@@ -191,14 +191,14 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
 fn statement_normal(c: &Context, program: &input::Input, index: usize) -> bool {
     let s = input::statement(program, index);
     if s.kind == 1 { return false; }
-    if s.kind == 3 { match s.item { Some(child) => { return vec_get_copy(&c.falls, child); }, None => {}, }; }
+    if s.kind == 3 { match s.item { Some(child) => { return vec_get_copy(&c.falls, child); }, None => {}, } }
     if s.kind == 7 || s.kind == 8 {
         let mut known = 0u8;
-        match s.item { Some(value) => { known = vec_get_copy(&c.truths, value); }, None => {}, };
+        match s.item { Some(value) => { known = vec_get_copy(&c.truths, value); }, None => {}, }
         if s.kind == 8 { return known != 2; }
         let mut yes = true; let mut no = true;
-        match s.then_block { Some(child) => { yes = vec_get_copy(&c.falls, child); }, None => {}, };
-        match s.else_block { Some(child) => { no = vec_get_copy(&c.falls, child); }, None => {}, };
+        match s.then_block { Some(child) => { yes = vec_get_copy(&c.falls, child); }, None => {}, }
+        match s.else_block { Some(child) => { no = vec_get_copy(&c.falls, child); }, None => {}, }
         if known == 1 { return no; } if known == 2 { return yes; } return yes || no;
     }
     return true;
@@ -224,11 +224,11 @@ fn plan_if(c: &mut Context, s: parser::Statement, value: usize, index: usize) ->
     let known = vec_get_copy(&c.truths, value);
     if known != 0 {
         let mut selected = s.then_block; if known == 1 { selected = s.else_block; }
-        match selected { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, };
+        match selected { Some(child) => { if !work(&mut *c, 1, child, 0, 0) { return false; } }, None => {}, }
         return marker(&mut *c, index, 1, s.byte_offset) && work(&mut *c, 10, value, 0, s.byte_offset) && work(c, 3, value, 0, 0);
     }
     let otherwise = next_label(&mut *c); let mut yes = 0usize;
-    match s.then_block { Some(child) => { yes = child; }, None => { return fail(c, 9, s.byte_offset); }, };
+    match s.then_block { Some(child) => { yes = child; }, None => { return fail(c, 9, s.byte_offset); }, }
     match s.else_block {
         Some(no) => {
             if vec_get_copy(&c.falls, yes) {
@@ -240,7 +240,7 @@ fn plan_if(c: &mut Context, s: parser::Statement, value: usize, index: usize) ->
             }
         },
         None => { if !work(&mut *c, 7, value, otherwise, s.byte_offset) { return false; } },
-    };
+    }
     return work(&mut *c, 1, yes, 0, 0) && work(&mut *c, 12, value, otherwise, s.byte_offset)
         && marker(&mut *c, index, 1, s.byte_offset) && work(c, 3, value, 0, 0);
 }
@@ -251,7 +251,7 @@ fn plan_while(c: &mut Context, s: parser::Statement, value: usize, index: usize)
             && work(&mut *c, 10, value, 0, s.byte_offset) && work(&mut *c, 3, value, 0, 0) && marker(c, index, 7, s.byte_offset);
     }
     let head = next_label(&mut *c); let mut body = 0usize; let mut end = 0usize;
-    match s.then_block { Some(child) => { body = child; }, None => { return fail(c, 9, s.byte_offset); }, };
+    match s.then_block { Some(child) => { body = child; }, None => { return fail(c, 9, s.byte_offset); }, }
     if known == 0 {
         end = next_label(&mut *c);
         if !marker(&mut *c, index, 9, s.byte_offset) || !work(&mut *c, 7, value, end, s.byte_offset) { return false; }
@@ -293,7 +293,7 @@ fn plan_statement(c: &mut Context, program: &input::Input, index: usize) -> bool
                         if place == 0 { return fail(c, 9, s.byte_offset); }
                         return store(c, index, s, value, 15, place - 1);
                     }, None => { return fail(c, 9, s.byte_offset); },
-                };
+                }
             }
             if s.kind >= 4 && s.kind <= 6 {
                 let mut identity = vec_get_copy(&c.local_map, index);
@@ -315,7 +315,7 @@ fn plan_statement(c: &mut Context, program: &input::Input, index: usize) -> bool
         }, None => {
             if s.kind == 1 { return work(&mut *c, 9, 0, 0, s.byte_offset) && marker(c, index, 3, s.byte_offset); }
         },
-    };
+    }
     return true;
 }
 fn plan(c: &mut Context, program: &input::Input, function: usize) -> bool {
@@ -339,7 +339,7 @@ fn plan(c: &mut Context, program: &input::Input, function: usize) -> bool {
                     if !step(&mut *c, op, item.index, function, item.label, item.at) { return false; }
                 }
             }, None => {},
-        };
+        }
     }
     if vec_get_copy(&c.falls, f.body) { return step(c, 6, 0, function, 0, f.name.start); }
     return true;

@@ -418,7 +418,7 @@ let mut x = 2; let p = &x;
 match input {{
  Some(_) => {{ x = 7; return x; }},
  None => {{ return *p; }},
-}};
+}}
 }}
 fn main() -> i32 {{ return choose({input}); }}"
         );
@@ -431,7 +431,7 @@ fn main() -> i32 {{ return choose({input}); }}"
     rejects(
         "fn choose(input: Option<void>) -> i32 {
 let mut x = 2; let p = &x;
-match input { Some(_) => { x = 7; }, None => {}, };
+match input { Some(_) => { x = 7; }, None => {}, }
 return *p;
 }",
         "E3006",
