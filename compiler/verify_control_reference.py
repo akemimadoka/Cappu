@@ -84,7 +84,7 @@ def accept(recorder, compiler, cc, result):
         binary = folder / ("seed-program" + suffix)
         if status == "rejected":
             check(case, recorder.run([compiler, "check", source], expected=1, kind="decision_mismatch"))
-            check(case, recorder.run([compiler, "build", source, "-o", binary, "--cc", cc, *verify_lexer.QUERY_BUILD],
+            check(case, recorder.run([compiler, "build", source, "-o", binary, "--cc", cc],
                                      expected=1, kind="decision_mismatch"))
             if binary.exists() or binary.with_suffix(".c").exists():
                 raise reference.ReferenceFailure("artifact_mismatch", "rejected A3 source produced a target")
@@ -92,7 +92,7 @@ def accept(recorder, compiler, cc, result):
             options = ["--fuel", "50"] if status == "resource" else []
             exit_code = 0 if status == "returned" else 3
             check(case, recorder.run([compiler, "run", source, *options], expected=exit_code))
-            recorder.run([compiler, "build", source, "-o", binary, "--cc", cc, *verify_lexer.QUERY_BUILD], kind="native_build_failure")
+            recorder.run([compiler, "build", source, "-o", binary, "--cc", cc], kind="native_build_failure")
             copied = isolated / (case["id"] + suffix)
             shutil.copy2(binary, copied)
             check(case, recorder.run([copied, *options], expected=exit_code, cwd=isolated,

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_control_reference as reference
-from compiler.verify_lexer import LexerFailure, digest, QUERY_BUILD
+from compiler.verify_lexer import LexerFailure, digest
 from compiler.verify_scalar_reference import decode
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/cases.json"
@@ -71,14 +71,14 @@ def accept(recorder, compiler, cc, result):
         result["cases"].append(record)
         target = folder / ("program" + suffix)
         if status == "rejected":
-            for command in ([compiler, "check", source], [compiler, "build", source, "-o", target, "--cc", cc, *QUERY_BUILD]):
+            for command in ([compiler, "check", source], [compiler, "build", source, "-o", target, "--cc", cc]):
                 reference.check(case, recorder.run(command, expected=1, kind="decision_mismatch"))
             if target.exists() or target.with_suffix(".c").exists():
                 raise LexerFailure("artifact_mismatch", "rejected A4a source produced a target")
         else:
             exit_code = 0 if status == "returned" else 3
             reference.check(case, recorder.run([compiler, "run", source], expected=exit_code))
-            recorder.run([compiler, "build", source, "-o", target, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
+            recorder.run([compiler, "build", source, "-o", target, "--cc", cc], kind="native_build_failure")
             binary = isolated / (case["id"] + suffix)
             shutil.copy2(target, binary)
             reference.check(case, recorder.run([binary], expected=exit_code, cwd=isolated,
