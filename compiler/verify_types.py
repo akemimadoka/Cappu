@@ -58,7 +58,7 @@ def driver(bits):
             + "fn failure(code:u8)->Output{return Output{data:None,error:Some(types::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}"
             + "fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match types::analyze(source,"
             + str(bits) + "){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if " + "||".join(limits)
-            + "{return failure(253);}return Output{data:Some(Data{" + ",".join(values) + "}),error:None};},}},}}")
+            + "{return failure(253);}return Output{data:Some(Data{" + ",".join(values) + "}),error:None};},}},};}")
 
 
 def require(test, message):

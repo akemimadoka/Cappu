@@ -7,7 +7,7 @@ pub fn byte(buffer: &mut Buffer, value: u8) {
     if !buffer.failed {
         match vec_try_push(&mut buffer.bytes, value) {
             None => {}, Some(_) => { buffer.failed = true; },
-        }
+        };
     }
 }
 pub fn word(buffer: &mut Buffer, value: u32, count: u8) {

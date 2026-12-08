@@ -49,20 +49,20 @@ class Builder { data: Data, work: Vec<Task>, locals: Vec<usize>, targets: Vec<us
 
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
-    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn fail(b: &mut Builder, code: u8, at: usize) -> bool { b.error = Failure { code: code, at: at }; return false; }
 fn depth(data: &Data, at: usize) -> usize {
     let mut i = at; let mut count = 0usize; let mut more = true;
     while more {
         let p = vec_get_copy(&data.places, i); count = count + p.path.count;
-        match p.parent { Some(parent) => { i = parent; }, None => { more = false; }, }
+        match p.parent { Some(parent) => { i = parent; }, None => { more = false; }, };
     }
     return count;
 }
 fn root_place(data: &Data, at: usize) -> usize {
     let mut i = at; let mut more = true;
-    while more { match vec_get_copy(&data.places, i).parent { Some(parent) => { i = parent; }, None => { more = false; }, } }
+    while more { match vec_get_copy(&data.places, i).parent { Some(parent) => { i = parent; }, None => { more = false; }, }; }
     return i;
 }
 fn real_step(data: &Data, body: &typed::BodyTypes, at: usize, index: usize) -> usize {
@@ -75,7 +75,7 @@ fn real_step(data: &Data, body: &typed::BodyTypes, at: usize, index: usize) -> u
             if step < typed::path_count(body) { return typed::path_step(body, step); }
             return vec_get_copy(&data.generated_paths, step - typed::path_count(body));
         }
-        end = start; match p.parent { Some(parent) => { i = parent; }, None => { return typed::field_count(body); }, }
+        end = start; match p.parent { Some(parent) => { i = parent; }, None => { return typed::field_count(body); }, };
     }
     return typed::field_count(body);
 }
@@ -102,7 +102,7 @@ fn place(b: &mut Builder, body: &typed::BodyTypes, p: Place) -> Option<usize> {
 fn generated_place(b: &mut Builder, body: &typed::BodyTypes, parent: usize, first: usize, second: Option<usize>, ty: usize) -> Option<usize> {
     let start = typed::path_count(body) + vec_len(&b.data.generated_paths); let mut count = 1usize;
     if !push(&mut b.data.generated_paths, first) { let _ = fail(b, 7, 0); return None; }
-    match second { Some(field) => { count = 2; if !push(&mut b.data.generated_paths, field) { let _ = fail(b, 7, 0); return None; } }, None => {}, }
+    match second { Some(field) => { count = 2; if !push(&mut b.data.generated_paths, field) { let _ = fail(b, 7, 0); return None; } }, None => {}, };
     let root = vec_get_copy(&b.data.places, parent);
     return place(b, body, Place { kind: root.kind, root: root.root, parent: Some(parent), path: parser::Range { start: start, count: count }, type_id: ty });
 }
@@ -126,7 +126,7 @@ fn initialize_matches(b: &mut Builder, body: &typed::BodyTypes) -> bool {
         let storage = vec_len(&b.data.places);
         if !push(&mut b.data.places, Place { kind: 5, root: i, parent: None, path: blank(), type_id: m.type_id }) { return fail(b, 7, syntax.keyword.start); }
         let mut tag = 0usize;
-        match generated_place(b, body, storage, relation.tag, None, typed::field(body, relation.tag).type_id) { Some(id) => { tag = id; }, None => { return false; }, }
+        match generated_place(b, body, storage, relation.tag, None, typed::field(body, relation.tag).type_id) { Some(id) => { tag = id; }, None => { return false; }, };
         if !push(&mut b.data.matches, Match { expression: m.expression, operand: syntax.value, storage: storage, tag: tag, transfer: None, join: None }) { return fail(b, 7, syntax.keyword.start); }
         let mut j = 0usize;
         while j < syntax.arms.count {
@@ -135,10 +135,10 @@ fn initialize_matches(b: &mut Builder, body: &typed::BodyTypes) -> bool {
             match checked.case_id {
                 Some(c) => { let field = typed::tag_case(body, c).member;
                     member = generated_place(b, body, storage, relation.payload, Some(field), typed::field(body, field).type_id);
-                    match member { Some(_) => {}, None => { return false; }, }
+                    match member { Some(_) => {}, None => { return false; }, };
                 }, None => {},
-            }
-            match checked.payload { Some(p) => { binding = Some(vec_get_copy(&b.data.payloads, p)); }, None => {}, }
+            };
+            match checked.payload { Some(p) => { binding = Some(vec_get_copy(&b.data.payloads, p)); }, None => {}, };
             if vec_get_copy(&b.scope_arms, arm.body) != 0 { return fail(b, 9, arm.pattern.start); }
             vec_set_copy(&mut b.scope_arms, arm.body, id + 1);
             vec_set_copy(&mut b.data.arms, id, MatchArm { owner: i, scope: arm.body, member: member, binding: binding, entry: None, residual: None });
@@ -187,12 +187,12 @@ fn initialize(b: &mut Builder, body: &typed::BodyTypes) -> bool {
                 Some(parent) => {
                     let base = vec_get_copy(&b.data.places, parent); let projection = typed::projection(body, n.index);
                     source = place(b, body, Place { kind: base.kind, root: base.root, parent: Some(parent), path: projection.path, type_id: n.type_id });
-                    match source { None => { return false; }, Some(_) => {}, }
+                    match source { None => { return false; }, Some(_) => {}, };
                 },
-            }
+            };
         } else if n.kind != 6 && n.kind != 13 {
             source = place(b, body, Place { kind: 3, root: i, parent: None, path: blank(), type_id: n.type_id });
-            match source { None => { return false; }, Some(_) => {}, }
+            match source { None => { return false; }, Some(_) => {}, };
         }
         if !push(&mut b.data.values, Value { function: typed::function_count(body), scope: typed::block_count(body), type_id: n.type_id, place: source, origin: typed::origin(body, i) })
             || !push(&mut b.visited, false) { return fail(b, 7, n.start); }
@@ -250,7 +250,7 @@ fn closed_store(b: &mut Builder, body: &typed::BodyTypes, target: usize, at: usi
     let mut ancestor = target; let mut more = true;
     while more { match vec_get_copy(&b.data.places, ancestor).parent {
         Some(parent) => { ancestor = parent; }, None => { more = false; },
-    } }
+    }; }
     let mut ty = vec_get_copy(&b.data.places, ancestor).type_id; let mut i = 0usize;
     while i < depth(&b.data, target) {
         let field = real_step(&b.data, body, target, i); let mut j = 0usize;
@@ -275,19 +275,19 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
         if !add_boundary(b, 11, t.function, t.index, None, Some(m.operand), arm.binding, syntax.pattern.start) { return false; }
         arm.residual = Some(vec_len(&b.data.boundaries));
         if !add_boundary(b, 12, t.function, t.index, None, Some(m.operand), Some(m.storage), syntax.arrow.start) { return false; }
-        match arm.binding { Some(p) => { if !push(&mut b.data.members, p) { return fail(b, 7, syntax.pattern.start); } }, None => {}, }
+        match arm.binding { Some(p) => { if !push(&mut b.data.members, p) { return fail(b, 7, syntax.pattern.start); } }, None => {}, };
         vec_set_copy(&mut b.data.arms, arm_id - 1, arm);
     }
     while i < statements.count {
         let id = typed::link(body, statements.start + i); let s = typed::statement(body, id);
         if s.kind == 3 {
-            match s.item { Some(child) => { if !task(b, 1, child, t.function, child, Some(t.index), s.byte_offset) { return false; } }, None => { return fail(b, 9, s.byte_offset); }, }
+            match s.item { Some(child) => { if !task(b, 1, child, t.function, child, Some(t.index), s.byte_offset) { return false; } }, None => { return fail(b, 9, s.byte_offset); }, };
         } else {
-            match s.item { Some(value) => { if !task(b, 2, value, t.function, t.index, None, s.byte_offset) { return false; } }, None => {}, }
+            match s.item { Some(value) => { if !task(b, 2, value, t.function, t.index, None, s.byte_offset) { return false; } }, None => {}, };
         }
         if s.kind == 7 || s.kind == 8 {
-            match s.then_block { Some(child) => { if !task(b, 1, child, t.function, child, Some(t.index), s.byte_offset) { return false; } }, None => { return fail(b, 9, s.byte_offset); }, }
-            match s.else_block { Some(child) => { if !task(b, 1, child, t.function, child, Some(t.index), s.byte_offset) { return false; } }, None => {}, }
+            match s.then_block { Some(child) => { if !task(b, 1, child, t.function, child, Some(t.index), s.byte_offset) { return false; } }, None => { return fail(b, 9, s.byte_offset); }, };
+            match s.else_block { Some(child) => { if !task(b, 1, child, t.function, child, Some(t.index), s.byte_offset) { return false; } }, None => {}, };
         }
         let local = vec_get_copy(&b.locals, id); let mut destination: Option<usize> = None;
         if s.kind == 4 || s.kind == 5 {
@@ -300,15 +300,15 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
             match s.then_block {
                 Some(target) => { destination = vec_get_copy(&b.data.values, target).place; if !task(b, 2, target, t.function, t.index, None, s.byte_offset) { return false; } },
                 None => { return fail(b, 9, s.byte_offset); },
-            }
+            };
         }
         if s.kind == 6 || s.kind == 9 {
-            match destination { Some(target) => { if !closed_store(b, body, target, s.byte_offset) { return false; } }, None => { return fail(b, 9, s.byte_offset); }, }
+            match destination { Some(target) => { if !closed_store(b, body, target, s.byte_offset) { return false; } }, None => { return fail(b, 9, s.byte_offset); }, };
             if !add_boundary(b, 4, t.function, t.index, Some(id), s.item, destination, s.byte_offset) { return false; }
         }
         match destination {
             Some(_) => { if !add_boundary(b, 5, t.function, t.index, Some(id), s.item, destination, s.byte_offset) { return false; } }, None => {},
-        }
+        };
         if s.kind == 1 {
             if !add_boundary(b, 3, t.function, t.index, Some(id), s.item, None, s.byte_offset) { return false; }
         } else if s.kind != 3 {
@@ -343,7 +343,7 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
                     if t.kind == 1 { ok = block(&mut b, body, t); } else { ok = expression(&mut b, body, t); }
                     if !ok { return result::err::<Data, Failure>(b.error); }
                 }, None => {},
-            }
+            };
         }
         f = f + 1;
     }
@@ -355,10 +355,10 @@ pub fn prepare(body: typed::BodyTypes) -> result::Result<Prepared, typed::Diagno
     match build(&body) {
         Err(e) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
         Ok(data) => { return result::ok::<Prepared, typed::Diagnostic>(Prepared { body: body, data: data }); },
-    }
+    };
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Prepared, typed::Diagnostic> {
-    match typed::analyze(source, bits) { Err(e) => { return result::err::<Prepared, typed::Diagnostic>(e); }, Ok(body) => { return prepare(body); }, }
+    match typed::analyze(source, bits) { Err(e) => { return result::err::<Prepared, typed::Diagnostic>(e); }, Ok(body) => { return prepare(body); }, };
 }
 pub fn place_count(p: &Prepared) -> usize { return vec_len(&p.data.places); }
 pub fn match_count(p: &Prepared) -> usize { return vec_len(&p.data.matches); }

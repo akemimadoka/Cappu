@@ -6,8 +6,8 @@ fn main() {
     let wrapped = Some(acquire());
     match wrapped {
         Some(pending) => {
-            match pending { Some(t) => { release(t); }, None => {}, }
+            match pending { Some(t) => { release(t); }, None => {}, };
         },
         None => {},
-    }
+    };
 }

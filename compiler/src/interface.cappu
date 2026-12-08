@@ -153,21 +153,21 @@ fn push_u8(v: &mut Vec<u8>, b: u8) -> bool {
     match vec_try_push(v, b) {
         Some(_) => { return false; },
         None => { return true; },
-    }
+    };
 }
 
 fn push_dep(v: &mut Vec<DepEntry>, item: DepEntry) -> bool {
     match vec_try_push(v, item) {
         Some(_) => { return false; },
         None => { return true; },
-    }
+    };
 }
 
 fn push_export(v: &mut Vec<FnExport>, item: FnExport) -> bool {
     match vec_try_push(v, item) {
         Some(_) => { return false; },
         None => { return true; },
-    }
+    };
 }
 
 fn fail(st: &mut State, cat: u8, code: u32, reason: u8, line: usize, col: usize) -> bool {
@@ -690,27 +690,27 @@ fn parse_bundle(st: &mut State) -> bool {
         } else if match_raw_6(&st.raw, at, f0_e, 83, 79, 85, 82, 67, 69) {
             if st.has_source || f0_e >= l_trim { return fail_fmt(st, 1, 0, 0); }
             let mut blen = 0usize;
-            match parse_uint_raw(&st.raw, f0_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
+            match parse_uint_raw(&st.raw, f0_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
             match read_payload_block(&st.raw, l_end + 1, limit, blen) {
                 Some(sl) => { st.src_raw = sl; st.has_source = true; at = sl.end + 1; },
                 None => { return fail_fmt(st, 1, 0, 0); },
-            }
+            };
         } else if match_raw_interface(&st.raw, at, f0_e) {
             if st.has_iface || f0_e >= l_trim { return fail_fmt(st, 1, 0, 0); }
             let mut blen = 0usize;
-            match parse_uint_raw(&st.raw, f0_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
+            match parse_uint_raw(&st.raw, f0_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
             match read_payload_block(&st.raw, l_end + 1, limit, blen) {
                 Some(sl) => { st.iface_raw = sl; st.has_iface = true; at = sl.end + 1; },
                 None => { return fail_fmt(st, 1, 0, 0); },
-            }
+            };
         } else if match_raw_check_record(&st.raw, at, f0_e) {
             if st.has_check_line || f0_e >= l_trim { return fail_fmt(st, 1, 0, 0); }
             let f1_s = f0_e + 1; let f1_e = raw_field_end(&st.raw, f1_s, l_trim);
             if f1_e >= l_trim { return fail_fmt(st, 1, 0, 0); }
             let mut pres = 0usize;
             let mut blen = 0usize;
-            match parse_uint_raw(&st.raw, f1_s, f1_e) { Some(v) => { pres = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
-            match parse_uint_raw(&st.raw, f1_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
+            match parse_uint_raw(&st.raw, f1_s, f1_e) { Some(v) => { pres = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
+            match parse_uint_raw(&st.raw, f1_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
             if pres > 1 || (pres == 0 && blen != 0) { return fail_fmt(st, 1, 0, 0); }
             match read_payload_block(&st.raw, l_end + 1, limit, blen) {
                 Some(sl) => {
@@ -720,7 +720,7 @@ fn parse_bundle(st: &mut State) -> bool {
                     at = sl.end + 1;
                 },
                 None => { return fail_fmt(st, 1, 0, 0); },
-            }
+            };
         } else {
             let tag = match_expect_tag(&st.raw, at, f0_e);
             if tag == 0 || f0_e >= l_trim { return fail_fmt(st, 1, 0, 0); }
@@ -734,19 +734,19 @@ fn parse_bundle(st: &mut State) -> bool {
                 let f3_s = f2_e + 1; let f3_e = raw_field_end(&st.raw, f3_s, l_trim);
                 if f3_e >= l_trim { return fail_fmt(st, 1, 0, 0); }
                 let mut l1 = 0usize; let mut l2 = 0usize; let mut l3 = 0usize; let mut pb = 0usize;
-                match parse_uint_raw(&st.raw, f1_s, f1_e) { Some(v) => { l1 = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
-                match parse_uint_raw(&st.raw, f2_s, f2_e) { Some(v) => { l2 = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
-                match parse_uint_raw(&st.raw, f3_s, f3_e) { Some(v) => { l3 = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
-                match parse_uint_raw(&st.raw, f3_e + 1, l_trim) { Some(v) => { pb = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
+                match parse_uint_raw(&st.raw, f1_s, f1_e) { Some(v) => { l1 = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
+                match parse_uint_raw(&st.raw, f2_s, f2_e) { Some(v) => { l2 = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
+                match parse_uint_raw(&st.raw, f3_s, f3_e) { Some(v) => { l3 = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
+                match parse_uint_raw(&st.raw, f3_e + 1, l_trim) { Some(v) => { pb = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
                 let mut cur = l_end + 1;
                 let mut b1 = empty_slice(); let mut b2 = empty_slice(); let mut b3 = empty_slice();
-                match read_payload_block(&st.raw, cur, limit, l1) { Some(sl) => { b1 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } }
-                match read_payload_block(&st.raw, cur, limit, l2) { Some(sl) => { b2 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } }
-                match read_payload_block(&st.raw, cur, limit, l3) { Some(sl) => { b3 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } }
+                match read_payload_block(&st.raw, cur, limit, l1) { Some(sl) => { b1 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } };
+                match read_payload_block(&st.raw, cur, limit, l2) { Some(sl) => { b2 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } };
+                match read_payload_block(&st.raw, cur, limit, l3) { Some(sl) => { b3 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } };
                 let mut p1 = empty_slice(); let mut p2 = empty_slice(); let mut p3 = empty_slice();
-                match copy_raw_to_pool(&mut *st, b1.start, b1.end) { Some(sl) => { p1 = sl; }, None => { return false; } }
-                match copy_raw_to_pool(&mut *st, b2.start, b2.end) { Some(sl) => { p2 = sl; }, None => { return false; } }
-                match copy_raw_to_pool(&mut *st, b3.start, b3.end) { Some(sl) => { p3 = sl; }, None => { return false; } }
+                match copy_raw_to_pool(&mut *st, b1.start, b1.end) { Some(sl) => { p1 = sl; }, None => { return false; } };
+                match copy_raw_to_pool(&mut *st, b2.start, b2.end) { Some(sl) => { p2 = sl; }, None => { return false; } };
+                match copy_raw_to_pool(&mut *st, b3.start, b3.end) { Some(sl) => { p3 = sl; }, None => { return false; } };
                 st.exp_target = TargetSpec { abi_s: p1, endian_s: p2, layout_s: p3, ptr_bits: pb, valid: true };
                 st.has_target = true;
                 at = cur;
@@ -755,15 +755,15 @@ fn parse_bundle(st: &mut State) -> bool {
                 let f1_s = f0_e + 1; let f1_e = raw_field_end(&st.raw, f1_s, l_trim);
                 if f1_e >= l_trim { return fail_fmt(st, 1, 0, 0); }
                 let mut l1 = 0usize; let mut l2 = 0usize;
-                match parse_uint_raw(&st.raw, f1_s, f1_e) { Some(v) => { l1 = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
-                match parse_uint_raw(&st.raw, f1_e + 1, l_trim) { Some(v) => { l2 = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
+                match parse_uint_raw(&st.raw, f1_s, f1_e) { Some(v) => { l1 = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
+                match parse_uint_raw(&st.raw, f1_e + 1, l_trim) { Some(v) => { l2 = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
                 let mut cur = l_end + 1;
                 let mut b1 = empty_slice(); let mut b2 = empty_slice();
-                match read_payload_block(&st.raw, cur, limit, l1) { Some(sl) => { b1 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } }
-                match read_payload_block(&st.raw, cur, limit, l2) { Some(sl) => { b2 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } }
+                match read_payload_block(&st.raw, cur, limit, l1) { Some(sl) => { b1 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } };
+                match read_payload_block(&st.raw, cur, limit, l2) { Some(sl) => { b2 = sl; cur = sl.end + 1; }, None => { return fail_fmt(st, 1, 0, 0); } };
                 let mut p1 = empty_slice(); let mut p2 = empty_slice();
-                match copy_raw_to_pool(&mut *st, b1.start, b1.end) { Some(sl) => { p1 = sl; }, None => { return false; } }
-                match copy_raw_to_pool(&mut *st, b2.start, b2.end) { Some(sl) => { p2 = sl; }, None => { return false; } }
+                match copy_raw_to_pool(&mut *st, b1.start, b1.end) { Some(sl) => { p1 = sl; }, None => { return false; } };
+                match copy_raw_to_pool(&mut *st, b2.start, b2.end) { Some(sl) => { p2 = sl; }, None => { return false; } };
                 if !is_valid_canon_mod(&st.pool, p1) || !is_sha256_hex(&st.pool, p2) {
                     return fail_fmt(st, 1, 0, 0);
                 }
@@ -771,11 +771,11 @@ fn parse_bundle(st: &mut State) -> bool {
                 at = cur;
             } else {
                 let mut blen = 0usize;
-                match parse_uint_raw(&st.raw, f0_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } }
+                match parse_uint_raw(&st.raw, f0_e + 1, l_trim) { Some(v) => { blen = v; }, None => { return fail_fmt(st, 1, 0, 0); } };
                 let mut blk = empty_slice();
-                match read_payload_block(&st.raw, l_end + 1, limit, blen) { Some(sl) => { blk = sl; }, None => { return fail_fmt(st, 1, 0, 0); } }
+                match read_payload_block(&st.raw, l_end + 1, limit, blen) { Some(sl) => { blk = sl; }, None => { return fail_fmt(st, 1, 0, 0); } };
                 let mut ps = empty_slice();
-                match copy_raw_to_pool(&mut *st, blk.start, blk.end) { Some(sl) => { ps = sl; }, None => { return false; } }
+                match copy_raw_to_pool(&mut *st, blk.start, blk.end) { Some(sl) => { ps = sl; }, None => { return false; } };
                 if tag == 1 {
                     if st.has_pkg { return fail_fmt(st, 1, 0, 0); }
                     st.exp_pkg = ps; st.has_pkg = true;
@@ -932,14 +932,14 @@ fn push_jframe(v: &mut Vec<JsonFrame>, f: JsonFrame) -> bool {
     match vec_try_push(v, f) {
         Some(_) => { return false; },
         None => { return true; },
-    }
+    };
 }
 
 fn pop_jframe(v: &mut Vec<JsonFrame>) -> bool {
     match vec_pop(v) {
         Some(_) => { return true; },
         None => { return false; },
-    }
+    };
 }
 
 fn validate_top_object_line(st: &mut State, start: usize, end: usize) -> JsonLineCheck {
@@ -1181,25 +1181,25 @@ fn expect_key(st: &mut State, at: usize, end: usize, expect_fn_code: u8) -> Opti
 
 fn parse_deps_array(st: &mut State, start: usize, end: usize, out_deps: &mut Vec<DepEntry>) -> Option<usize> {
     let mut at = start;
-    match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return None; } }
+    match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return None; } };
     if at < end && vec_get_copy(&st.raw, at) == 93 { return Some(at + 1); }
     let mut first = true;
     let mut prev_mod = empty_slice();
     while at < end {
         if !first {
-            match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return None; } }
+            match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return None; } };
         }
-        match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return None; } }
-        match expect_key(&mut *st, at, end, 5) { Some(n) => { at = n; }, None => { return None; } } // module
+        match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return None; } };
+        match expect_key(&mut *st, at, end, 5) { Some(n) => { at = n; }, None => { return None; } }; // module
         let mr = scan_json_string(&mut *st, at, end);
         if !mr.ok || !is_valid_canon_mod(&st.pool, mr.slice) { return None; }
         at = mr.next;
-        match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return None; } }
-        match expect_key(&mut *st, at, end, 13) { Some(n) => { at = n; }, None => { return None; } } // sha256
+        match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return None; } };
+        match expect_key(&mut *st, at, end, 13) { Some(n) => { at = n; }, None => { return None; } }; // sha256
         let sr = scan_json_string(&mut *st, at, end);
         if !sr.ok || !is_sha256_hex(&st.pool, sr.slice) { return None; }
         at = sr.next;
-        match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return None; } }
+        match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return None; } };
         if !first {
             if pool_cmp(&st.pool, prev_mod, mr.slice) != 0 { return None; } // must be sorted & unique
         }
@@ -1220,27 +1220,27 @@ struct TargetParseRes {
 fn parse_target_obj(st: &mut State, start: usize, end: usize) -> TargetParseRes {
     let fail_t = TargetParseRes { ok: false, next: start, target: empty_target() };
     let mut at = start;
-    match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_t; } }
-    match expect_key(&mut *st, at, end, 9) { Some(n) => { at = n; }, None => { return fail_t; } } // abi
+    match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_t; } };
+    match expect_key(&mut *st, at, end, 9) { Some(n) => { at = n; }, None => { return fail_t; } }; // abi
     let r_abi = scan_json_string(&mut *st, at, end);
     if !r_abi.ok || r_abi.slice.start >= r_abi.slice.end { return fail_t; }
     at = r_abi.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_t; } }
-    match expect_key(&mut *st, at, end, 10) { Some(n) => { at = n; }, None => { return fail_t; } } // endian
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_t; } };
+    match expect_key(&mut *st, at, end, 10) { Some(n) => { at = n; }, None => { return fail_t; } }; // endian
     let r_end = scan_json_string(&mut *st, at, end);
     if !r_end.ok || r_end.slice.start >= r_end.slice.end { return fail_t; }
     at = r_end.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_t; } }
-    match expect_key(&mut *st, at, end, 11) { Some(n) => { at = n; }, None => { return fail_t; } } // layout
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_t; } };
+    match expect_key(&mut *st, at, end, 11) { Some(n) => { at = n; }, None => { return fail_t; } }; // layout
     let r_lay = scan_json_string(&mut *st, at, end);
     if !r_lay.ok || r_lay.slice.start >= r_lay.slice.end { return fail_t; }
     at = r_lay.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_t; } }
-    match expect_key(&mut *st, at, end, 12) { Some(n) => { at = n; }, None => { return fail_t; } } // ptr_bits
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_t; } };
+    match expect_key(&mut *st, at, end, 12) { Some(n) => { at = n; }, None => { return fail_t; } }; // ptr_bits
     let r_pb = scan_exact_int(&st.raw, at, end);
     if !r_pb.ok || r_pb.is_neg || r_pb.val == 0 { return fail_t; }
     at = r_pb.next;
-    match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_t; } }
+    match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_t; } };
     return TargetParseRes {
         ok: true,
         next: at,
@@ -1263,17 +1263,17 @@ fn parse_header_line(st: &mut State, start: usize, end: usize) -> bool {
     let chk = validate_top_object_line(&mut *st, start, end);
     if !chk.ok { return fail_fmt(st, 2, 1, 1); }
     let mut at = start;
-    match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 2, 1, 1); } };
 
     // 1. deps
-    match expect_key(&mut *st, at, end, 1) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_key(&mut *st, at, end, 1) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     let mut h_deps = vec_new::<DepEntry>();
-    match parse_deps_array(&mut *st, at, end, &mut h_deps) { Some(n) => { at = n; }, None => { return fail_fmt(st, 4, 1, 1); } }
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match parse_deps_array(&mut *st, at, end, &mut h_deps) { Some(n) => { at = n; }, None => { return fail_fmt(st, 4, 1, 1); } };
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
 
     // 2. features
-    match expect_key(&mut *st, at, end, 2) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
-    match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return fail_fmt(st, 5, 1, 1); } }
+    match expect_key(&mut *st, at, end, 2) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
+    match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return fail_fmt(st, 5, 1, 1); } };
     let mut feat_count = 0usize;
     let mut feat_ok = true;
     if at < end && vec_get_copy(&st.raw, at) == 93 {
@@ -1283,7 +1283,7 @@ fn parse_header_line(st: &mut State, start: usize, end: usize) -> bool {
         let mut first = true;
         while at < end && vec_get_copy(&st.raw, at) != 93 {
             if !first {
-                match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 5, 1, 1); } }
+                match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 5, 1, 1); } };
             }
             first = false;
             let fr = scan_json_string(&mut *st, at, end);
@@ -1292,60 +1292,60 @@ fn parse_header_line(st: &mut State, start: usize, end: usize) -> bool {
             feat_count = feat_count + 1;
             at = fr.next;
         }
-        match expect_byte(&st.raw, at, end, 93) { Some(n) => { at = n; }, None => { return fail_fmt(st, 5, 1, 1); } }
+        match expect_byte(&st.raw, at, end, 93) { Some(n) => { at = n; }, None => { return fail_fmt(st, 5, 1, 1); } };
     }
     if feat_count != 1 { feat_ok = false; }
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
 
     // 3. format
-    match expect_key(&mut *st, at, end, 3) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_key(&mut *st, at, end, 3) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     let fmt_r = scan_exact_int(&st.raw, at, end);
     if !fmt_r.ok { return fail_fmt(st, 6, 1, 1); }
     let fmt_ok = !fmt_r.is_neg && fmt_r.val == 1;
     at = fmt_r.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
 
     // 4. kind == "header"
-    match expect_key(&mut *st, at, end, 4) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_key(&mut *st, at, end, 4) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     let kr = scan_json_string(&mut *st, at, end);
     if !kr.ok || !pool_eq_6(&st.pool, kr.slice, 104, 101, 97, 100, 101, 114) {
         return fail_fmt(st, 7, 1, 1);
     }
     at = kr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
 
     // Report unsupported version / feature before enforcing v1 field shapes (still after JSON syntax/type check).
     if !fmt_ok { return fail_unsup(st, 1, 1, 1); }
     if !feat_ok { return fail_unsup(st, 2, 1, 1); }
 
     // 5. module
-    match expect_key(&mut *st, at, end, 5) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_key(&mut *st, at, end, 5) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     let mr = scan_json_string(&mut *st, at, end);
     if !mr.ok || !is_valid_canon_mod(&st.pool, mr.slice) { return fail_fmt(st, 8, 1, 1); }
     at = mr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
 
     // 6. package
-    match expect_key(&mut *st, at, end, 6) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_key(&mut *st, at, end, 6) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     let pr = scan_json_string(&mut *st, at, end);
     if !pr.ok || !is_valid_canon_pkg(&st.pool, pr.slice) { return fail_fmt(st, 8, 1, 1); }
     if !mod_belongs_to_pkg(&st.pool, mr.slice, pr.slice) { return fail_fmt(st, 8, 1, 1); }
     at = pr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
 
     // 7. spec
-    match expect_key(&mut *st, at, end, 7) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_key(&mut *st, at, end, 7) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     let sr = scan_json_string(&mut *st, at, end);
     if !sr.ok || sr.slice.start >= sr.slice.end { return fail_fmt(st, 9, 1, 1); }
     at = sr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
 
     // 8. target
-    match expect_key(&mut *st, at, end, 8) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_key(&mut *st, at, end, 8) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     let tr = parse_target_obj(&mut *st, at, end);
     if !tr.ok { return fail_fmt(st, 10, 1, 1); }
     at = tr.next;
-    match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } }
+    match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 3, 1, 1); } };
     if at != end { return fail_fmt(st, 3, 1, 1); }
 
     st.p_pkg = pr.slice;
@@ -1382,25 +1382,25 @@ fn parse_fn_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bo
     }
 
     let mut at = start;
-    match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 1. effects
-    match expect_key(&mut *st, at, end, 14) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 14) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let eff_st = check_empty_array(&st.raw, at, end);
     if eff_st == 0 { return fail_fmt(st, 12, line_no, 1); }
     if eff_st == 2 { return fail_unsup(st, 5, line_no, 1); }
     at = at + 2;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 2. kind == "fn"
-    match expect_key(&mut *st, at, end, 4) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 4) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let kr = scan_json_string(&mut *st, at, end);
     if !kr.ok || !pool_eq_2(&st.pool, kr.slice, 102, 110) { return fail_fmt(st, 12, line_no, 1); }
     at = kr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 3. name
-    match expect_key(&mut *st, at, end, 15) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 15) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let nr = scan_json_string(&mut *st, at, end);
     if !nr.ok || !is_ident_slice(&st.pool, nr.slice) { return fail_fmt(st, 13, line_no, 1); }
     if vec_len(&st.exports) > 0 {
@@ -1410,19 +1410,19 @@ fn parse_fn_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bo
         }
     }
     at = nr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 4. ownership
-    match expect_key(&mut *st, at, end, 16) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 16) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let own_st = check_empty_array(&st.raw, at, end);
     if own_st == 0 { return fail_fmt(st, 12, line_no, 1); }
     if own_st == 2 { return fail_unsup(st, 5, line_no, 1); }
     at = at + 2;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 5. params
-    match expect_key(&mut *st, at, end, 17) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
-    match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 17) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let p_start = vec_len(&st.param_tys);
     let mut p_count = 0usize;
     if at < end && vec_get_copy(&st.raw, at) == 93 {
@@ -1431,7 +1431,7 @@ fn parse_fn_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bo
         let mut first = true;
         while at < end && vec_get_copy(&st.raw, at) != 93 {
             if !first {
-                match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+                match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
             }
             first = false;
             let tr = scan_json_string(&mut *st, at, end);
@@ -1442,41 +1442,41 @@ fn parse_fn_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bo
             p_count = p_count + 1;
             at = tr.next;
         }
-        match expect_byte(&st.raw, at, end, 93) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+        match expect_byte(&st.raw, at, end, 93) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     }
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 6. reads
-    match expect_key(&mut *st, at, end, 18) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 18) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let r_st = check_empty_array(&st.raw, at, end);
     if r_st == 0 { return fail_fmt(st, 12, line_no, 1); }
     if r_st == 2 { return fail_unsup(st, 5, line_no, 1); }
     at = at + 2;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 7. ret
-    match expect_key(&mut *st, at, end, 19) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 19) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let rr = scan_json_string(&mut *st, at, end);
     if !rr.ok || rr.slice.start >= rr.slice.end { return fail_fmt(st, 15, line_no, 1); }
     let ret_tag = scalar_type_tag(&st.pool, rr.slice, true);
     if ret_tag == 0 { return fail_unsup(st, 4, line_no, 1); }
     at = rr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 8. visibility == "pub"
-    match expect_key(&mut *st, at, end, 20) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 20) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let vr = scan_json_string(&mut *st, at, end);
     if !vr.ok || !pool_eq_3(&st.pool, vr.slice, 112, 117, 98) { return fail_fmt(st, 16, line_no, 1); }
     at = vr.next;
-    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 9. writes
-    match expect_key(&mut *st, at, end, 21) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_key(&mut *st, at, end, 21) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let w_st = check_empty_array(&st.raw, at, end);
     if w_st == 0 { return fail_fmt(st, 12, line_no, 1); }
     if w_st == 2 { return fail_unsup(st, 5, line_no, 1); }
     at = at + 2;
-    match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } }
+    match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     if at != end { return fail_fmt(st, 12, line_no, 1); }
 
     if !push_export(&mut st.exports, FnExport {
@@ -1503,7 +1503,7 @@ fn check_utf8_no_bom(raw: &Vec<u8>, s: usize, e: usize) -> bool {
     match text::from_bytes(buf) {
         Ok(_) => { return true; },
         Err(_) => { return false; },
-    }
+    };
 }
 
 fn parse_cappui_bytes(st: &mut State) -> bool {
@@ -1566,78 +1566,78 @@ fn validate_check_record(st: &mut State, computed_iface_sha: Slice) -> bool {
     if !chk.ok { return fail_prov(st, 2, 1, 1); }
 
     let mut at = s;
-    match expect_byte(&st.raw, at, l_end, 123) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 123) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 1. deps
-    match expect_key(&mut *st, at, l_end, 1) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 1) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let mut c_deps = vec_new::<DepEntry>();
-    match parse_deps_array(&mut *st, at, l_end, &mut c_deps) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match parse_deps_array(&mut *st, at, l_end, &mut c_deps) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 2. format == 1
-    match expect_key(&mut *st, at, l_end, 3) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 3) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let fr = scan_exact_int(&st.raw, at, l_end);
     if !fr.ok || fr.is_neg || fr.val != 1 { return fail_prov(st, 2, 1, 1); }
     at = fr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 3. graph_digest
-    match expect_key(&mut *st, at, l_end, 22) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 22) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let gr = scan_json_string(&mut *st, at, l_end);
     if !gr.ok || !is_sha256_hex(&st.pool, gr.slice) { return fail_prov(st, 2, 1, 1); }
     at = gr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 4. interface_sha256
-    match expect_key(&mut *st, at, l_end, 23) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 23) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let ir = scan_json_string(&mut *st, at, l_end);
     if !ir.ok || !is_sha256_hex(&st.pool, ir.slice) { return fail_prov(st, 2, 1, 1); }
     at = ir.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 5. kind == "check"
-    match expect_key(&mut *st, at, l_end, 4) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 4) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let kr = scan_json_string(&mut *st, at, l_end);
     if !kr.ok || !pool_eq_5(&st.pool, kr.slice, 99, 104, 101, 99, 107) { return fail_prov(st, 2, 1, 1); }
     at = kr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 6. manifest_sha256
-    match expect_key(&mut *st, at, l_end, 24) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 24) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let manr = scan_json_string(&mut *st, at, l_end);
     if !manr.ok || !is_sha256_hex(&st.pool, manr.slice) { return fail_prov(st, 2, 1, 1); }
     at = manr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 7. module
-    match expect_key(&mut *st, at, l_end, 5) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 5) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let modr = scan_json_string(&mut *st, at, l_end);
     if !modr.ok { return fail_prov(st, 2, 1, 1); }
     at = modr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 8. package
-    match expect_key(&mut *st, at, l_end, 6) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 6) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let pkgr = scan_json_string(&mut *st, at, l_end);
     if !pkgr.ok { return fail_prov(st, 2, 1, 1); }
     at = pkgr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 9. source_sha256
-    match expect_key(&mut *st, at, l_end, 25) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 25) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let srcr = scan_json_string(&mut *st, at, l_end);
     if !srcr.ok || !is_sha256_hex(&st.pool, srcr.slice) { return fail_prov(st, 2, 1, 1); }
     at = srcr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 10. target
-    match expect_key(&mut *st, at, l_end, 8) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 8) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let tr = parse_target_obj(&mut *st, at, l_end);
     if !tr.ok { return fail_prov(st, 2, 1, 1); }
     at = tr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 11. tool_fingerprint
-    match expect_key(&mut *st, at, l_end, 26) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 26) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let toolr = scan_json_string(&mut *st, at, l_end);
     if !toolr.ok { return fail_prov(st, 2, 1, 1); }
     at = toolr.next;
-    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 44) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     // 12. trust_binding
-    match expect_key(&mut *st, at, l_end, 27) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_key(&mut *st, at, l_end, 27) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     let trustr = scan_json_string(&mut *st, at, l_end);
     if !trustr.ok || trustr.slice.start >= trustr.slice.end { return fail_prov(st, 2, 1, 1); }
     at = trustr.next;
-    match expect_byte(&st.raw, at, l_end, 125) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } }
+    match expect_byte(&st.raw, at, l_end, 125) { Some(n) => { at = n; }, None => { return fail_prov(st, 2, 1, 1); } };
     if at != l_end { return fail_prov(st, 2, 1, 1); }
 
     // Provenance cross-checks
@@ -1715,27 +1715,27 @@ struct ChkExprRes {
 }
 
 fn push_mod_fn(v: &mut Vec<ModFn>, item: ModFn) -> bool {
-    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
 }
 
 fn push_mod_param(v: &mut Vec<ModParam>, item: ModParam) -> bool {
-    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
 }
 
 fn push_local_slot(v: &mut Vec<LocalSlot>, item: LocalSlot) -> bool {
-    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
 }
 
 fn push_chk_val(v: &mut Vec<ChkVal>, item: ChkVal) -> bool {
-    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
 }
 
 fn push_chk_op(v: &mut Vec<ChkOp>, item: ChkOp) -> bool {
-    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
 }
 
 fn push_chk_blk(v: &mut Vec<ChkBlock>, item: ChkBlock) -> bool {
-    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } }
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
 }
 
 fn tok_eq_2(src: &text::Source, t: lex::Token, a: u8, b: u8) -> bool {
@@ -1984,10 +1984,10 @@ fn unify_chk_val(v: ChkVal, expected_ty: u8) -> Option<ChkVal> {
 
 fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, line: usize, col: usize) -> bool {
     let mut top = ChkOp { kind: 0, op: 0, prec: 0, fn_idx: 0, arg_count: 0 };
-    match vec_pop(ops) { Some(o) => { top = o; }, None => { return fail_fmt(st, 22, line, col); } }
+    match vec_pop(ops) { Some(o) => { top = o; }, None => { return fail_fmt(st, 22, line, col); } };
     if top.kind == 2 {
         let mut v = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
-        match vec_pop(vals) { Some(x) => { v = x; }, None => { return fail_fmt(st, 22, line, col); } }
+        match vec_pop(vals) { Some(x) => { v = x; }, None => { return fail_fmt(st, 22, line, col); } };
         if top.op == 1 {
             // unary '-'
             if v.ty == 0 {
@@ -2011,8 +2011,8 @@ fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, l
     // Binary op
     let mut rv = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
     let mut lv = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
-    match vec_pop(vals) { Some(x) => { rv = x; }, None => { return fail_fmt(st, 22, line, col); } }
-    match vec_pop(vals) { Some(x) => { lv = x; }, None => { return fail_fmt(st, 22, line, col); } }
+    match vec_pop(vals) { Some(x) => { rv = x; }, None => { return fail_fmt(st, 22, line, col); } };
+    match vec_pop(vals) { Some(x) => { lv = x; }, None => { return fail_fmt(st, 22, line, col); } };
 
     if top.op == 1 || top.op == 2 {
         // ||, &&
@@ -2032,9 +2032,9 @@ fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, l
         if lv.ty != rv.ty { return fail_sem(st, 21, line, col); }
         ty = lv.ty;
     } else if lv.ty != 0 {
-        match unify_chk_val(rv, lv.ty) { Some(u) => { ty = u.ty; }, None => { return fail_sem(st, 21, line, col); } }
+        match unify_chk_val(rv, lv.ty) { Some(u) => { ty = u.ty; }, None => { return fail_sem(st, 21, line, col); } };
     } else if rv.ty != 0 {
-        match unify_chk_val(lv, rv.ty) { Some(u) => { ty = u.ty; }, None => { return fail_sem(st, 21, line, col); } }
+        match unify_chk_val(lv, rv.ty) { Some(u) => { ty = u.ty; }, None => { return fail_sem(st, 21, line, col); } };
     } else {
         // Both unsuffixed ints: intersect candidate type masks!
         let both = mask_and(lv.int_mask, rv.int_mask);
@@ -2092,7 +2092,7 @@ fn check_expr_until(
             match unify_chk_val(raw_v, expected_ty) {
                 Some(v) => { return ChkExprRes { ok: true, next: i, val: v }; },
                 None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; },
-            }
+            };
         }
 
         if expect_atom {
@@ -2110,7 +2110,7 @@ fn check_expr_until(
                 match parse_int_lit_chk(src, t) {
                     Some(v) => { if !push_chk_val(&mut vals, v) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } },
                     None => { let _ = fail_sem(st, 23, pos.line, pos.column); return fail_e; },
-                }
+                };
                 expect_atom = false;
                 i = i + 1;
             } else if t.kind == 1 && tok_eq_4(src, t, 116, 114, 117, 101) {
@@ -2127,7 +2127,7 @@ fn check_expr_until(
                     return fail_e;
                 }
                 let mut name_s = empty_slice();
-                match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { name_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } }
+                match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { name_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } };
                 if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 58) && tok_is_byte(src, lex::get(tokens, i + 2), 58) {
                     // Qualified path/call (alias::item) requires external .cappui table; unsupported in single-module EMIT.
                     let _ = fail_unsup(st, 10, pos.line, pos.column);
@@ -2137,13 +2137,13 @@ fn check_expr_until(
                     match resolve_local_slot(&st.pool, locals, name_s) {
                         Some(_) => { let _ = fail_sem(st, 24, pos.line, pos.column); return fail_e; },
                         None => {},
-                    }
+                    };
                     // Local function call: name(args...)
                     let mut callee_idx = 0usize;
                     match resolve_mod_fn(&st.pool, mod_fns, name_s) {
                         Some(fi) => { callee_idx = fi; },
                         None => { let _ = fail_sem(st, 24, pos.line, pos.column); return fail_e; },
-                    }
+                    };
                     let cf = vec_get_copy(mod_fns, callee_idx);
                     if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 2), 41) {
                         if cf.param_count != 0 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
@@ -2164,7 +2164,7 @@ fn check_expr_until(
                             if !push_chk_val(&mut vals, ChkVal { ty: lv.ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         },
                         None => { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; },
-                    }
+                    };
                     expect_atom = false;
                     i = i + 1;
                 }
@@ -2188,12 +2188,12 @@ fn check_expr_until(
                 let cf = vec_get_copy(mod_fns, ce.fn_idx);
                 if ce.arg_count >= cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
                 let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
-                match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } }
+                match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                 let exp_p = vec_get_copy(mod_params, cf.param_start + ce.arg_count).ty;
                 match unify_chk_val(av, exp_p) {
                     Some(_) => {},
                     None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
-                }
+                };
                 ce.arg_count = ce.arg_count + 1;
                 vec_set_copy(&mut ops, cidx, ce);
                 expect_atom = true;
@@ -2208,18 +2208,18 @@ fn check_expr_until(
                 }
                 if !found_open { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                 let mut open_op = ChkOp { kind: 0, op: 0, prec: 0, fn_idx: 0, arg_count: 0 };
-                match vec_pop(&mut ops) { Some(o) => { open_op = o; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } }
+                match vec_pop(&mut ops) { Some(o) => { open_op = o; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                 paren_depth = paren_depth - 1;
                 if open_op.kind == 4 {
                     let cf = vec_get_copy(mod_fns, open_op.fn_idx);
                     if open_op.arg_count + 1 != cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
                     let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
-                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } }
+                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                     let exp_p = vec_get_copy(mod_params, cf.param_start + open_op.arg_count).ty;
                     match unify_chk_val(av, exp_p) {
                         Some(_) => {},
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
-                    }
+                    };
                     if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 }
                 expect_atom = false;
@@ -2298,7 +2298,7 @@ fn check_fn_body(
         let pos = text::position(src, t.start);
         if tok_is_byte(src, t, 125) {
             let mut popped = ChkBlock { kind: 1, saved_locals: 0, always_returns: false, then_returns: false, cond_known: 0 };
-            match vec_pop(&mut blocks) { Some(bf) => { popped = bf; }, None => { return fail_fmt(st, 22, pos.line, pos.column); } }
+            match vec_pop(&mut blocks) { Some(bf) => { popped = bf; }, None => { return fail_fmt(st, 22, pos.line, pos.column); } };
             while vec_len(&locals) > popped.saved_locals { let _ = vec_pop(&mut locals); }
             i = i + 1;
             if popped.kind == 2 && i < limit && lex::get(tokens, i).kind == 1 && tok_eq_4(src, lex::get(tokens, i), 101, 108, 115, 101) {
@@ -2345,14 +2345,14 @@ fn check_fn_body(
             let is_discard = is_discard_tok(src, vt);
             if !is_discard && is_reserved_tok(src, vt) { return fail_fmt(st, 22, pos.line, pos.column); }
             let mut vname = empty_slice();
-            match copy_tok_to_pool(&mut *st, src, vt) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+            match copy_tok_to_pool(&mut *st, src, vt) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
             i = i + 1;
             let mut ann_ty = 0u8;
             if i < limit && tok_is_byte(src, lex::get(tokens, i), 58) {
                 i = i + 1;
                 if i >= limit || lex::get(tokens, i).kind != 1 { return fail_unsup(st, 7, pos.line, pos.column); }
                 let mut ty_s = empty_slice();
-                match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+                match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                 ann_ty = scalar_type_tag(&st.pool, ty_s, false);
                 if ann_ty == 0 { return fail_unsup(st, 7, pos.line, pos.column); }
                 i = i + 1;
@@ -2411,12 +2411,12 @@ fn check_fn_body(
             // assignment: name = expr;
             if is_reserved_tok(src, t) { return fail_fmt(st, 22, pos.line, pos.column); }
             let mut vname = empty_slice();
-            match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+            match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
             let mut lv = LocalSlot { name_s: empty_slice(), ty: 0, is_mut: false };
             match resolve_local_slot(&st.pool, &locals, vname) {
                 Some(li) => { lv = vec_get_copy(&locals, li); },
                 None => { return fail_sem(st, 26, pos.line, pos.column); },
-            }
+            };
             if !lv.is_mut { return fail_sem(st, 31, pos.line, pos.column); }
             let er = check_expr_until(&mut *st, src, tokens, i + 2, limit, 59, mod_fns, mod_params, &locals, lv.ty);
             if !er.ok { return false; }
@@ -2512,12 +2512,12 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                             let tn = lex::get(&tokens, i);
                             if tn.kind != 1 || is_reserved_tok(&src, tn) { return fail_fmt(st, 22, posk.line, posk.column); }
                             let mut name_s = empty_slice();
-                            match copy_tok_to_pool(&mut *st, &src, tn) { Some(sl) => { name_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+                            match copy_tok_to_pool(&mut *st, &src, tn) { Some(sl) => { name_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                             // Reject duplicate function name (pub or private) in the same module.
                             match resolve_mod_fn(&st.pool, &mod_fns, name_s) {
                                 Some(_) => { return fail_sem(st, 14, posk.line, posk.column); },
                                 None => {},
-                            }
+                            };
                             i = i + 1;
                             if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
                             if tok_is_byte(&src, lex::get(&tokens, i), 60) {
@@ -2537,7 +2537,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     let pn = lex::get(&tokens, i);
                                     if pn.kind != 1 || is_reserved_tok(&src, pn) { return fail_fmt(st, 22, posk.line, posk.column); }
                                     let mut pn_s = empty_slice();
-                                    match copy_tok_to_pool(&mut *st, &src, pn) { Some(sl) => { pn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+                                    match copy_tok_to_pool(&mut *st, &src, pn) { Some(sl) => { pn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                                     // Reject duplicate parameter names in the same function signature!
                                     let mut dpi = p_start;
                                     while dpi < vec_len(&mod_params) {
@@ -2555,7 +2555,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     let pt = lex::get(&tokens, i);
                                     if pt.kind != 1 { return fail_unsup(st, 7, posk.line, posk.column); }
                                     let mut pt_s = empty_slice();
-                                    match copy_tok_to_pool(&mut *st, &src, pt) { Some(sl) => { pt_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+                                    match copy_tok_to_pool(&mut *st, &src, pt) { Some(sl) => { pt_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                                     let tag = scalar_type_tag(&st.pool, pt_s, false);
                                     if tag == 0 { return fail_unsup(st, 7, posk.line, posk.column); }
                                     i = i + 1;
@@ -2585,7 +2585,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 let rt = lex::get(&tokens, i);
                                 if rt.kind != 1 { return fail_unsup(st, 7, posk.line, posk.column); }
                                 let mut rt_s = empty_slice();
-                                match copy_tok_to_pool(&mut *st, &src, rt) { Some(sl) => { rt_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } }
+                                match copy_tok_to_pool(&mut *st, &src, rt) { Some(sl) => { rt_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                                 ret_ty = scalar_type_tag(&st.pool, rt_s, true);
                                 if ret_ty == 0 { return fail_unsup(st, 7, posk.line, posk.column); }
                                 i = i + 1;
@@ -2599,7 +2599,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                             match skip_balanced_braces(&src, &tokens, i, count) {
                                 Some(nxt) => { body_end = nxt; i = nxt; },
                                 None => { return fail_fmt(st, 22, posk.line, posk.column); },
-                            }
+                            };
                             if !push_mod_fn(&mut mod_fns, ModFn {
                                 is_pub: is_pub,
                                 name_s: name_s,
@@ -2662,9 +2662,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                     }
                     return true;
                 },
-            }
+            };
         },
-    }
+    };
 }
 
 // ---------- Canonical Emitters (.cappui, .cappui.check, Driver Output JSON) ----------

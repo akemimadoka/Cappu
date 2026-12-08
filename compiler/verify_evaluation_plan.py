@@ -76,7 +76,7 @@ struct Output{''' + ','.join(fields) + '''}
 fn row(a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize)->Row{return Row{a:a,b:b,c:c,d:d,e:e,f:f,g:g,h:h,i:i,j:j};}
 fn zero()->Row{return row(0,0,0,0,0,0,0,0,0,0);}
 fn flag(x:bool)->usize{if x{return 1;}return 0;}
-fn id(x:Option<usize>)->usize{match x{Some(n)=>{return n+1;},None=>{return 0;},}}
+fn id(x:Option<usize>)->usize{match x{Some(n)=>{return n+1;},None=>{return 0;},};}
 fn q_a(p:&plan::Program,i:usize)->Row{
  if i>=plan::action_count(p){return zero();}let a=plan::action(p,i);
  if a.kind==3{let b=r::anchor(&p.checked,a.index);return row(3,b.kind as usize,a.index,a.function,b.scope,a.byte_offset,id(b.statement),id(b.value),id(b.place),flag(r::boundary(&p.checked,a.index).reachable));}
@@ -91,7 +91,7 @@ fn q_b(p:&plan::Program,i:usize)->Row{
 }
 fn q_p(p:&plan::Program,i:usize)->Row{
  if i>=plan::place_count(p){return zero();}let x=plan::place(p,i);let mut value=row(x.kind as usize,x.root,x.parent,x.path.start,x.path.count,x.type_id,0,0,0,0);
- match plan::source_place(p,i){Some(s)=>{let real=r::place_info(&p.checked,s);value.g=s+1;value.h=real.kind as usize;value.i=real.root;value.j=r::place_depth(&p.checked,s);},None=>{},}return value;
+ match plan::source_place(p,i){Some(s)=>{let real=r::place_info(&p.checked,s);value.g=s+1;value.h=real.kind as usize;value.i=real.root;value.j=r::place_depth(&p.checked,s);},None=>{},};return value;
 }
 fn q_f(p:&plan::Program,i:usize)->Row{
  if i>=r::function_count(&p.checked){return zero();}let s=plan::function_steps(p,i);let a=plan::function_actions(p,i);let f=r::signature(&p.checked,i);
@@ -99,7 +99,7 @@ fn q_f(p:&plan::Program,i:usize)->Row{
 }
 fn q_l(p:&plan::Program,i:usize)->Row{
  if i>=r::local_count(&p.checked){return zero();}let x=r::local(&p.checked,i);let mut value=row(id(plan::local_place(p,i)),x.statement,x.function,x.type_id,0,0,0,0,0,0);
- match plan::local_place(p,i){Some(s)=>{let real=r::place_info(&p.checked,s);value.e=real.kind as usize;value.f=real.root;value.g=id(real.parent);},None=>{},}return value;
+ match plan::local_place(p,i){Some(s)=>{let real=r::place_info(&p.checked,s);value.e=real.kind as usize;value.f=real.root;value.g=id(real.parent);},None=>{},};return value;
 }
 fn q_z(p:&plan::Program,i:usize)->usize{if i<plan::path_count(p){return plan::path_step(p,i);}return 0;}
 fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)+(vec_get_copy(raw,at+1) as usize)*256+(vec_get_copy(raw,at+2) as usize)*65536+(vec_get_copy(raw,at+3) as usize)*16777216;}
@@ -117,10 +117,10 @@ fn main()->Output{
  if vec_len(&raw)<321 || vec_get_copy(&raw,0)>65{return failure(253);}
  let mut grants=vec_new::<r::Grant>();let mut i=0usize;
  let mut count=vec_get_copy(&raw,0) as usize;if count==65{count=0;}
- while i<count{let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
- let mut bytes=vec_new::<u8>();i=321;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
+ while i<count{let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
+ let mut bytes=vec_new::<u8>();i=321;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match plan::analyze(source,64,&grants){
-  Err(e)=>{return failed(e);},Ok(p)=>{if vec_get_copy(&raw,0)==65{return summary(&p);}if ''' + '||'.join(limits) + '''{return failure(251);}return Output{''' + ','.join(values) + '''};},}}}
+  Err(e)=>{return failed(e);},Ok(p)=>{if vec_get_copy(&raw,0)==65{return summary(&p);}if ''' + '||'.join(limits) + '''{return failure(251);}return Output{''' + ','.join(values) + '''};},}}};
 }'''
 
 

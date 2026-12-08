@@ -90,7 +90,7 @@ fn native_union_uses_maximum_member_layout_and_offset_zero() {
             match heap_reserve::<Payload>() {
                 Some(slot) => { let _ = heap_init(slot, v); },
                 None => {},
-            }
+            };
             return answer;
         }";
     let word = size_of::<usize>();

@@ -376,7 +376,7 @@ fn library_option_imports_by_name_like_any_public_class() {
 fn pick(flag: bool) -> Option<u32> { if flag { return some(40u32); } return none::<u32>(); }
 fn main() -> u32 {
     let value: Option<u32> = pick(true);
-    match value { Some(x) => { return x + 2; }, None => { return 0; }, }
+    match value { Some(x) => { return x + 2; }, None => { return 0; }, };
 }",
         42,
     );
@@ -384,7 +384,7 @@ fn main() -> u32 {
         "import std::option::{Option as Maybe, some as wrap};
 fn main() -> u32 {
     let value: Maybe<u32> = wrap(7u32);
-    match value { Some(x) => { return x; }, None => { return 0; }, }
+    match value { Some(x) => { return x; }, None => { return 0; }, };
 }",
         7,
     );
@@ -402,7 +402,7 @@ fn main() -> u32 { let value: Option<u32> = option::some(42u32); return 0; }",
         "import std::option;
 fn main() -> u32 {
     let value: option::Option<u32> = option::some(9u32);
-    match value { Some(x) => { return x; }, None => { return 0; }, }
+    match value { Some(x) => { return x; }, None => { return 0; }, };
 }",
         9,
     );
@@ -412,7 +412,7 @@ fn main() -> u32 {
         "import std::result::{Result as Option, ok};
 fn main() -> u32 {
     let value: Option<u32, u8> = ok::<u32, u8>(5u32);
-    match value { Ok(x) => { return x; }, Err(_) => { return 0; }, }
+    match value { Ok(x) => { return x; }, Err(_) => { return 0; }, };
 }",
         5,
     );

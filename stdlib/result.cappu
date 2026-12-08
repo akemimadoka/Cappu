@@ -34,5 +34,5 @@ pub fn try_own<T>(value: T) -> Result<Owned<T>, T>
     match heap_reserve::<T>() {
         Some(slot) => { return ok::<Owned<T>, T>(heap_init(slot, value)); },
         None => { return err::<Owned<T>, T>(value); },
-    }
+    };
 }

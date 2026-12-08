@@ -42,11 +42,11 @@ def fixtures():
 def driver():
     prefix = storage.driver().split('fn root(')[0].replace('resource_storage as r', 'resource_moves as r')
     return prefix + r'''
-fn flag(p:&r::Moves,b:usize,place:usize)->usize{match r::boundary_state(p,b,r::place_cell(p,place)){Some(v)=>{return v as usize;},None=>{return 255;}}}
-fn anchor(p:Option<usize>)->usize{match p{Some(v)=>{return v;},None=>{return 18446744073709551615usize;}}}
+fn flag(p:&r::Moves,b:usize,place:usize)->usize{match r::boundary_state(p,b,r::place_cell(p,place)){Some(v)=>{return v as usize;},None=>{return 255;}};}
+fn anchor(p:Option<usize>)->usize{match p{Some(v)=>{return v;},None=>{return 18446744073709551615usize;}};}
 fn reach(w:&mut Writer,p:&r::Moves,b:usize){if r::boundary(p,b).reachable{put(w,116);put(w,114);put(w,117);put(w,101);}else{put(w,102);put(w,97);put(w,108);put(w,115);put(w,101);}}
 fn scope_exit(p:&r::Moves,scope:usize)->usize{let mut i=0usize;while i<r::boundary_count(p){let b=r::anchor(p,i);if b.kind==2&&b.scope==scope{return i;}i=i+1;}return r::boundary_count(p);}
-fn descendant(p:&r::Moves,scope:usize,parent:usize)->bool{let mut current=Some(scope);while true{match current{None=>{return false;},Some(id)=>{if id==parent{return true;}current=r::scope(p,id).parent;}}}}
+fn descendant(p:&r::Moves,scope:usize,parent:usize)->bool{let mut current=Some(scope);while true{match current{None=>{return false;},Some(id)=>{if id==parent{return true;}current=r::scope(p,id).parent;}};}}
 fn valid(p:&r::Moves)->bool{
     let mut i=0usize;let mut count=0usize;
     while i<r::match_count(p){let span=r::match_cases(p,i);if span.start!=count{return false;}count=count+span.count;
@@ -63,7 +63,7 @@ fn valid(p:&r::Moves)->bool{
 fn serialize(p:&r::Moves)->u8{
     if !valid(p){return 251;}let mut w=Writer{bytes:vec_new::<u8>(),failed:false};put(&mut w,91);number(&mut w,1);put(&mut w,44);put(&mut w,91);let mut i=0usize;
     while i<r::match_count(p){comma(&mut w,i);let m=r::match_info(p,i);let t=anchor(m.transfer);let j=anchor(m.join);let mut original=0usize;
-        match r::value(p,m.operand).place{Some(id)=>{original=id;},None=>{return 251;}}
+        match r::value(p,m.operand).place{Some(id)=>{original=id;},None=>{return 251;}};
         if t>=r::boundary_count(p)||j>=r::boundary_count(p){return 251;}
         put(&mut w,91);number(&mut w,r::match_syntax(p,i).keyword.start);put(&mut w,44);reach(&mut w,p,t);put(&mut w,44);reach(&mut w,p,j);
         item(&mut w,flag(p,t,original));item(&mut w,flag(p,t,m.storage));item(&mut w,flag(p,j,m.storage));put(&mut w,93);i=i+1;
@@ -73,7 +73,7 @@ fn serialize(p:&r::Moves)->u8{
         if e>=r::boundary_count(p)||d>=r::boundary_count(p)||x>=r::boundary_count(p){return 251;}
         put(&mut w,91);number(&mut w,r::match_arm_syntax(p,i).pattern.start);put(&mut w,44);reach(&mut w,p,e);put(&mut w,44);reach(&mut w,p,d);put(&mut w,44);reach(&mut w,p,x);
         let mut binding_entry=0usize;let mut binding_exit=0usize;
-        match a.binding{Some(place)=>{binding_entry=flag(p,e,place);binding_exit=flag(p,x,place);},None=>{}}
+        match a.binding{Some(place)=>{binding_entry=flag(p,e,place);binding_exit=flag(p,x,place);},None=>{}};
         item(&mut w,binding_entry);item(&mut w,flag(p,d,m.storage));item(&mut w,binding_exit);put(&mut w,44);
         put(&mut w,116);put(&mut w,114);put(&mut w,117);put(&mut w,101);put(&mut w,93);i=i+1;
     }
@@ -89,7 +89,7 @@ fn failure(code:u8)->r::Diagnostic{return r::Diagnostic{phase:255,code:code,posi
 fn main()->r::Diagnostic{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}
     match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64){Err(e)=>{return e;},Ok(p)=>{
         let written=serialize(&p);if written!=0{return failure(written);}return r::Diagnostic{phase:0,code:0,position:text::Position{byte_offset:0,line:1,column:1}};
-    }}}}}
+    }};}};}
 '''
 
 

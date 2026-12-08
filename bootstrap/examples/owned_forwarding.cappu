@@ -19,5 +19,5 @@ fn main() -> Ticket +Live {
     // The preserving input contract guarantees a present return payload.
     match pending {
         Some(ticket) => { return ticket; }
-    }
+    };
 }

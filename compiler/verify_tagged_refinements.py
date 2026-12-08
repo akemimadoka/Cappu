@@ -50,12 +50,12 @@ struct Diagnostic{phase:u8,code:u8,at:usize}
 fn main()->Diagnostic{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);
  if status!=0{return Diagnostic{phase:255,code:status,at:0};}if vec_len(&raw)==0{return Diagnostic{phase:255,code:252,at:0};}
  let host=vec_get_copy(&raw,0);if host>1{return Diagnostic{phase:255,code:252,at:0};}
- let mut bytes=vec_new::<u8>();let mut i=1usize;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}i=i+1;}
+ let mut bytes=vec_new::<u8>();let mut i=1usize;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};i=i+1;}
  let mut grants=vec_new::<flow::Grant>();if host==1{
- match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}
- match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}}
+ match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};
+ match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};}
  match text::from_bytes(bytes){Err(_)=>{return Diagnostic{phase:255,code:254,at:0};},Ok(s)=>{match flow::analyze(s,64,&grants){
- Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},}},}}
+ Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},};},};}
 '''
 
 
@@ -66,7 +66,7 @@ def wide_driver():
     source = source.replace(old, 'f.path.count==1 && r::path_at(&data,f.path.start)==u32_at(&raw,12)')
     before = 'match selected{Some(cell)=>{match fact'
     follow = '''match selected{None=>{},Some(root)=>{selected=None;let children=r::cell(&data,root).children;let field=u32_at(&raw,12);i=0;
- while i<children.count{match r::cell(&data,children.start+i).field{Some(f)=>{if f==field{selected=Some(children.start+i);}},None=>{},}i=i+1;}}}
+ while i<children.count{match r::cell(&data,children.start+i).field{Some(f)=>{if f==field{selected=Some(children.start+i);}},None=>{},};i=i+1;}}};
  '''
     require(source.count(before) == 1, 'wide probe changed its cell selector')
     return source.replace(before, follow+before)

@@ -18,12 +18,12 @@ pub fn lower(p: moves::Program) -> result::Result<Program, typed::Diagnostic> {
             match plan::build(&normalized) {
                 Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 4, code: e.code, position: moves::position(&p, e.at) }); },
                 Ok(data) => { return result::ok::<Program, typed::Diagnostic>(Program { checked: p, data: data }); },
-            }
+            };
         },
-    }
+    };
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, typed::Diagnostic> {
-    match moves::analyze(source, bits) { Err(e) => { return result::err::<Program, typed::Diagnostic>(e); }, Ok(p) => { return lower(p); }, }
+    match moves::analyze(source, bits) { Err(e) => { return result::err::<Program, typed::Diagnostic>(e); }, Ok(p) => { return lower(p); }, };
 }
 pub fn step_count(p: &Program) -> usize { return plan::step_count(&p.data); }
 pub fn instruction(p: &Program, at: usize) -> typed::Step { return plan::instruction(&p.data, at); }

@@ -35,7 +35,7 @@ class Builder {
 
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
-    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn fail(b: &mut Builder, code: u8, at: usize) -> bool {
     b.error = Failure { code: code, at: at }; return false;
@@ -188,7 +188,7 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
         let at = d.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         match resolve_use(&mut *b, p, bound::field_type_use(p, at)) {
             Some(id) => { field.type_id = id; }, None => { return false; },
-        }
+        };
         let child = vec_get_copy(&b.data.types, field.type_id);
         if field.embedded {
             if d.kind == 3 || child.kind == 2 || child.kind == 3 { return fail(b, 10, field.name.start); }
@@ -276,7 +276,7 @@ fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
         match resolve_use(&mut b, p, i) {
             Some(id) => { if !push(&mut b.data.uses, id) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } },
             None => { return result::err::<Data, Failure>(b.error); },
-        }
+        };
         i = i + 1;
     }
     return result::ok::<Data, Failure>(b.data);
@@ -286,13 +286,13 @@ pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> {
     match build(&p) {
         Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: 4, code: e.code, position: bound::position(&p, e.at) }); },
         Ok(data) => { return result::ok::<Types, Diagnostic>(Types { bound: p, data: data }); },
-    }
+    };
 }
 pub fn analyze(source: text::Source) -> result::Result<Types, Diagnostic> {
     match bound::analyze(source) {
         Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => { return resolve(p); },
-    }
+    };
 }
 pub fn type_count(p: &Types) -> usize { return vec_len(&p.data.types); }
 pub fn type_info(p: &Types, i: usize) -> Type { return vec_get_copy(&p.data.types, i); }
@@ -327,7 +327,7 @@ pub fn signature_capability(p: &Types, i: usize) -> signature::Capability { retu
 pub fn function_count(p: &Types) -> usize { return bound::function_count(&p.bound); }
 pub fn function(p: &Types, i: usize) -> common::Signature {
     let f = bound::function(&p.bound, i); let mut result_type = 0usize;
-    match f.result_use { Some(use) => { result_type = use_type(p, use); }, None => {}, }
+    match f.result_use { Some(use) => { result_type = use_type(p, use); }, None => {}, };
     return common::Signature { name: f.name, parameters: f.parameters, result_type: result_type, body: f.body };
 }
 pub fn external(p: &Types, i: usize) -> bool { return bound::function(&p.bound, i).external; }
@@ -395,7 +395,7 @@ pub fn initializer_syntax(p: &Types, i: usize) -> parser::Initializer { return b
 pub fn statement_discards(p: &Types, i: usize) -> bool {
     let s = statement(p, i);
     if s.kind != 4 && s.kind != 5 { return false; }
-    match s.name { Some(t) => { return t.end - t.start == 1 && source_byte(p, t.start) == 95; }, None => { return false; }, }
+    match s.name { Some(t) => { return t.end - t.start == 1 && source_byte(p, t.start) == 95; }, None => { return false; }, };
 }
 pub fn statement_type(p: &Types, i: usize) -> Option<usize> {
     match statement(p, i).type_name {
@@ -406,6 +406,6 @@ pub fn statement_type(p: &Types, i: usize) -> Option<usize> {
                 use = use + 1;
             }
         }, None => {},
-    }
+    };
     return None;
 }

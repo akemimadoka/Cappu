@@ -3,4 +3,4 @@ class Ticket {}
 extern fn release(t: Ticket ~Live);
 fn clean(p:Option<Option<Ticket +Live>>)
  ensures ownership { consume p.Some.Some ~Live; }
-{ match p { Some(inner)=>{match inner {Some(t)=>{release(t);},None=>{},}},None=>{},} }
+{ match p { Some(inner)=>{match inner {Some(t)=>{release(t);},None=>{},};},None=>{},}; }
