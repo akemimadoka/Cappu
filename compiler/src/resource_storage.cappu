@@ -428,6 +428,7 @@ pub fn value(p: &Prepared, i: usize) -> Value { return vec_get_copy(&p.data.valu
 pub fn scope_count(p: &Prepared) -> usize { return vec_len(&p.data.scopes); }
 pub fn scope(p: &Prepared, i: usize) -> Scope { return vec_get_copy(&p.data.scopes, i); }
 pub fn scope_statements(p: &Prepared, i: usize) -> parser::Range { return typed::block(&p.body, i); }
+pub fn scope_tail(p: &Prepared, i: usize) -> Option<usize> { return typed::block_tail(&p.body, i); }
 pub fn link(p: &Prepared, i: usize) -> usize { return typed::link(&p.body, i); }
 pub fn link_count(p: &Prepared) -> usize { return typed::link_count(&p.body); }
 pub fn target_count(p: &Prepared) -> usize { return typed::target_count(&p.body); }
