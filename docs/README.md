@@ -68,3 +68,4 @@
 | --- | --- |
 | [机器可读诊断接口（JSON v1）](tools/json-diagnostics.md) | `cappu check --format json` 的版本化协议、错误分类、退出码与 UTF-8 字节位置语义（Issue #64 T1） |
 | [VS Code 轻量语言扩展](tools/vscode-editor.md) | `.cappu` 文件识别、TextMate 语法高亮、括号 / 注释 / 缩进配置及安装验收（Issue #64 T2） |
+| [最小 stdio LSP](tools/minimal-lsp.md) | 零依赖 Python 3 stdio LSP：打开 / 保存诊断、版本快照防陈旧、坐标换算与文档符号（Issue #64 T3） |
