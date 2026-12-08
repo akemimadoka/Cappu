@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_resource_model as model
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/model.json'
 
@@ -89,7 +89,7 @@ def accept(recorder, compiler, cc, result):
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
                         + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8', newline='\n')
     binary = project / ('guard.exe' if os.name == 'nt' else 'guard')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     standalone = root / 'standalone'
     copied = standalone / binary.name
     shutil.copy2(binary, copied)

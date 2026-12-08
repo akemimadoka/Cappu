@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/handoff.json'
 
@@ -128,7 +128,7 @@ def accept(recorder, compiler, cc, result):
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
                         + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     target = project / ('consumer.exe' if os.name == 'nt' else 'consumer')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
     copied = standalone / target.name
     shutil.copy2(target, copied)
     result['consumer'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))
@@ -174,7 +174,7 @@ def accept(recorder, compiler, cc, result):
         m = folder / 'cappu.toml'
         m.write_text(manifest.read_text(encoding='utf-8'), encoding='utf-8')
         target = folder / 'forbidden.exe'
-        for command in ([compiler, 'check', m], [compiler, 'build', m, '-o', target, '--cc', cc]):
+        for command in ([compiler, 'check', m], [compiler, 'build', m, '-o', target, '--cc', cc, *QUERY_BUILD]):
             out = recorder.run(command, expected=1)
             flow.require('error[E2001]' in out and not target.exists() and not target.with_suffix('.c').exists(),
                          'unchecked producer reached consumer')

@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/tagged-runtime.json'
 TOKEN = dict(kind=0, start=0, end=0)
@@ -149,7 +149,7 @@ def accept(recorder, compiler, cc, result):
         return manifest
     def build(name, source):
         manifest = project(name, source); target = root/(name+('.exe' if os.name == 'nt' else ''))
-        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc]); copied = isolated/target.name; shutil.copy2(target, copied)
+        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]); copied = isolated/target.name; shutil.copy2(target, copied)
         result.setdefault('emitters', []).append(dict(name=name, c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied)))
         return manifest, copied
     manifest, native = build('consumer', driver()); guard_manifest, guard = build('guard', guard_driver())

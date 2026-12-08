@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_parser as union
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/named-match-types.json'
 TABLES = dict(matches=5, arms=4, payloads=3, reads=3, locals=2, projections=3)
@@ -148,7 +148,7 @@ def accept(recorder, compiler, cc, result):
         project = root / name; project.mkdir(); (project / 'main.cappu').write_text(code, encoding='utf-8', newline='\n')
         manifest = project / 'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
-        binary = project / (name + suffix); recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+        binary = project / (name + suffix); recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
         copied = isolated / binary.name; shutil.copy2(binary, copied)
         result[name] = dict(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(copied))
         return manifest, copied

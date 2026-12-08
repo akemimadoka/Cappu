@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_ir, verify_moves, verify_c11, verify_control_reference as reference, verify_scalar_reference as scalar
-from compiler.verify_lexer import digest, position
+from compiler.verify_lexer import digest, position, QUERY_BUILD
 
 DRIVER = ROOT / 'compiler/aggregate-driver/cappu.toml'
 FIXTURES = ROOT / 'compiler/fixtures/aggregate-layout/c11.json'
@@ -42,7 +42,7 @@ def accept(recorder, compiler, cc, result):
     isolated.mkdir()
     suffix = '.exe' if os.name == 'nt' else ''
     emitter = root / ('emitter' + suffix)
-    recorder.run([compiler, 'build', DRIVER, '-o', emitter, '--cc', cc], kind='native_build_failure')
+    recorder.run([compiler, 'build', DRIVER, '-o', emitter, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
     copied = isolated / emitter.name
     shutil.copy2(emitter, copied)
     result.update(emitter_sha256=digest(copied), emitter_c_sha256=digest(emitter.with_suffix('.c')))
@@ -124,7 +124,7 @@ def accept(recorder, compiler, cc, result):
         manifest = folder / 'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps((ROOT/'compiler/cappu.toml').as_posix())+'\n',encoding='utf-8')
         target = folder / ('must-not-exist'+suffix)
-        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             actual = recorder.run(command,expected=1)
             verify_ir.require('E2001' in actual and 'ir::Program' in actual,'unchecked owner entered backend')
             verify_ir.require(not target.exists() and not target.with_suffix('.c').exists(),'unchecked owner produced target')

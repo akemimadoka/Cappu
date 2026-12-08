@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 from compiler.verify_resource_storage import scalar_paths
 
 FUEL = 2000000000
@@ -88,7 +88,7 @@ def accept(recorder, compiler, cc, result):
     manifest = project/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf-8', newline='\n')
     target = project/('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
     copied = standalone/target.name
     shutil.copy2(target, copied)
     result['query'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))
