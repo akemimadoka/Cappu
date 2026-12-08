@@ -1,0 +1,35 @@
+{
+  "name": "cappu-lang",
+  "displayName": "Cappu",
+  "description": "Minimal language support (syntax highlighting, brackets, comments, and indentation) for Cappu (.cappu) source files.",
+  "version": "0.1.0",
+  "publisher": "cappu",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "cappu",
+        "aliases": [
+          "Cappu",
+          "cappu"
+        ],
+        "extensions": [
+          ".cappu"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cappu",
+        "scopeName": "source.cappu",
+        "path": "./syntaxes/cappu.tmLanguage.json"
+      }
+    ]
+  }
+}
