@@ -425,8 +425,8 @@
     {
       "id": "C3405",
       "name": "known-right-call-supports-named-matching",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn f(){let v=relay(V{tag:1,payload:U{right:issue()}});match v{Left(x)=>{clear(x);},Right(x)=>{clear(x);}}}fn main(){}",
-      "source_sha256": "1071a069e8cfe00ab0550f69b77703ebe7a3151c349df4afe9a2c13dae4014a0",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn f(){let v=relay(V{tag:1,payload:U{right:issue()}});match v{Left(x)=>{clear(x);},Right(x)=>{clear(x);}};}fn main(){}",
+      "source_sha256": "8abef7e4451982abb4eb5dd3aa347879925869d7c765f64fc7f29eaa731137fc",
       "bits": 64,
       "grants": [
         {
@@ -564,8 +564,8 @@
     {
       "id": "C3407",
       "name": "known-empty-input-keeps-the-result-tag-unknown",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{}}}fn main(){}",
-      "source_sha256": "13908b7832f97b1b6cffbce97e1890768731b7b6a4b86a23d8d3128c37c582a8",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
+      "source_sha256": "10258db546d57032ddf91abc2fbff81f1d9fbbaeec874f4e7fd18b6c3c7121a0",
       "bits": 64,
       "grants": [
         {
@@ -627,8 +627,8 @@
     {
       "id": "C3408",
       "name": "known-present-call-preserves-its-payload",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let v=relay(V{tag:1,payload:U{ticket:issue()}});match v{Ticket(x)=>{clear(x);},Empty=>{}}}fn main(){}",
-      "source_sha256": "4856263eafb51272c1df790d60817762017bbcdbf7d7ace13119321e1d83c89d",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let v=relay(V{tag:1,payload:U{ticket:issue()}});match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
+      "source_sha256": "0ebf1d769f509e52cda7d69389ec02327e2eb3e2cfb2abfd7b9ea00d3b0360cf",
       "bits": 64,
       "grants": [
         {
@@ -690,8 +690,8 @@
     {
       "id": "C3409",
       "name": "known-present-route-proves-the-possible-output-case",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn round(t:T +A +B)->T +A +B{let v=relay(V{tag:1,payload:U{ticket:t}});match v{Ticket(x)=>{return x;},Empty=>{return issue();}}}fn main(){}",
-      "source_sha256": "16e628833687809d3b3d4f2df5e936c139166eb443071d03917bf8901577ff95",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn round(t:T +A +B)->T +A +B{let v=relay(V{tag:1,payload:U{ticket:t}});match v{Ticket(x)=>{return x;},Empty=>{return issue();}};}fn main(){}",
+      "source_sha256": "36c982f6d0004608e41eb524ecd94d733e5f0b4d5b899f4d7a60e128a9e71198",
       "bits": 64,
       "grants": [
         {
@@ -1634,8 +1634,8 @@
     {
       "id": "C3427",
       "name": "private-empty-body-does-not-prove-an-empty-output",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let t=issue();let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{clear(t);}}}fn main(){}",
-      "source_sha256": "610f4fea575084cb9d9183dcbe3546e37b51da2224cddbbbb609d04f7b4141b7",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let t=issue();let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{clear(t);}};}fn main(){}",
+      "source_sha256": "6c205d0648d2c3025b650408e2182323ca9a3b4e825067e467431570172906df",
       "bits": 64,
       "grants": [
         {
@@ -1673,8 +1673,8 @@
     {
       "id": "C3428",
       "name": "empty-input-may-produce-a-new-routed-output",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return v;}return V{tag:1,payload:U{ticket:issue()}};}fn f(){let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{}}}fn main(){}",
-      "source_sha256": "15114b00077c23f8afcd9f0a5a119fd56f68321349d4ce13cd3a103be181c9e3",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return v;}return V{tag:1,payload:U{ticket:issue()}};}fn f(){let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
+      "source_sha256": "43fb01e0fd318be3567a81f4e3042036523eec91a698bcc1add1d3719f82424e",
       "bits": 64,
       "grants": [
         {
@@ -1736,8 +1736,8 @@
     {
       "id": "C3429",
       "name": "different-private-body-has-the-same-caller-obligation",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return v;}return V{tag:1,payload:U{ticket:issue()}};}fn f(){let t=issue();let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{clear(t);}}}fn main(){}",
-      "source_sha256": "5489c53baa28723a332cd40e67a9eda9b475cdb0de29c2dad7294c4ad38e8044",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return v;}return V{tag:1,payload:U{ticket:issue()}};}fn f(){let t=issue();let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{clear(t);}};}fn main(){}",
+      "source_sha256": "4cd7a6310fee03fca712680644731ef8800aaf77d6fc1052758fb0865ae539f4",
       "bits": 64,
       "grants": [
         {

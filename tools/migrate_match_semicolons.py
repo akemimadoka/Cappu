@@ -270,7 +270,19 @@ def shift(value, ends, log, path):
                 out[key] = shift(item, ends, log, here)
         return out
     if isinstance(value, list):
-        return [shift(item, ends, log, path + [i]) for i, item in enumerate(value)]
+        # Per-format tuples hold bare positions next to ids and counts; only
+        # values at or past an insertion can be positions there, and the
+        # gates compare every such tuple against F0 exactly.
+        out = []
+        for i, item in enumerate(value):
+            if isinstance(item, int) and not isinstance(item, bool):
+                new = moved(item, ends, True)
+                if new != item:
+                    log.append(dict(path='/'.join(map(str, path + [i])), old=item, new=new))
+                out.append(new)
+            else:
+                out.append(shift(item, ends, log, path + [i]))
+        return out
     return value
 
 
