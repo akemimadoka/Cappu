@@ -27,7 +27,7 @@ TOKEN = dict(kind=0, start=0, end=0)
 RANGE = dict(start=0, count=0)
 TABLES = [
     ('concepts', 'c', 'lex::Token', 'concept_count', 'concept_name', 8, TOKEN),
-    ('declarations', 'd', 'parser::Aggregate', 'declaration_count', 'declaration', 8, dict(kind=0, name=TOKEN, fields=RANGE)),
+    ('declarations', 'd', 'parser::Aggregate', 'declaration_count', 'declaration', 8, dict(kind=0, name=TOKEN, fields=RANGE, copy={'None': True})),
     ('uses', 'u', 'r::TypeUse', 'use_count', 'type_use', 16, dict(name=TOKEN, kind=0, index=0, capabilities=RANGE)),
     ('capabilities', 'k', 'r::Capability', 'capability_count', 'capability', 32, dict(concept_id=0, consumed=False, operator=TOKEN, name=TOKEN)),
     ('parameters', 'p', 'r::Parameter', 'parameter_count', 'parameter', 16, dict(name=TOKEN, type_use=0)),
@@ -40,7 +40,7 @@ TABLES = [
 def driver():
     token = 'lex::Token{kind:0,start:0,end:0}'
     span = 'parser::Range{start:0,count:0}'
-    zeros = dict(concepts=token, declarations='parser::Aggregate{kind:0,name:'+token+',fields:'+span+'}',
+    zeros = dict(concepts=token, declarations='parser::Aggregate{kind:0,name:'+token+',fields:'+span+',copy:None}',
                  uses='r::TypeUse{name:'+token+',kind:0,index:0,capabilities:'+span+'}',
                  capabilities='r::Capability{concept_id:0,consumed:false,operator:'+token+',name:'+token+'}',
                  parameters='r::Parameter{name:'+token+',type_use:0}',

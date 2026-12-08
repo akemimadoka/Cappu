@@ -183,7 +183,7 @@ fn add_projection(b: &mut Builder, p: &bound::Bound, start: usize, name: lex::To
 
 fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
     let d = bound::declaration(p, index); let mut copyable = d.kind != 2;
-    let mut discardable = true; let mut j = 0usize;
+    let mut discardable = true; let mut fields_copy = true; let mut j = 0usize;
     while j < d.fields.count {
         let at = d.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         match resolve_use(&mut *b, p, bound::field_type_use(p, at)) {
@@ -197,8 +197,14 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
         if d.kind != 2 && field.visibility != 0 { return fail(b, 4, field.name.start); }
         if d.kind != 2 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
         copyable = copyable && child.copyable; discardable = discardable && child.discardable;
+        fields_copy = fields_copy && child.copyable;
         vec_set_copy(&mut b.data.fields, at, field); j = j + 1;
     }
+    // §2.3 Copy declaration, as in the ordinary types phase (code 11).
+    match d.copy {
+        Some(keyword) => { if !fields_copy { return fail(b, 11, keyword.start); } copyable = true; },
+        None => {},
+    };
     if d.kind != 2 {
         let mut candidate = 7usize;
         while candidate < vec_len(&b.data.types) {

@@ -24,7 +24,7 @@ ZERO_RANGE = {"start": 0, "count": 0}
 ZERO = {
     "types": {"kind": 0, "declaration": 0, "fields": ZERO_RANGE, "projections": ZERO_RANGE,
               "size": 0, "alignment": 0, "copyable": False},
-    "declarations": {"kind": 0, "name": ZERO_TOKEN, "fields": ZERO_RANGE},
+    "declarations": {"kind": 0, "name": ZERO_TOKEN, "fields": ZERO_RANGE, "copy": {"None": True}},
     "fields": {"name": ZERO_TOKEN, "type_id": 0, "offset": {"None": True}, "embedded": False, "visibility": 0},
     "projections": {"name": ZERO_TOKEN, "path": ZERO_RANGE}, "paths": 0}
 TABLES = {"types": ("t", "types::Type", "type_info", "type_count"),
@@ -36,7 +36,7 @@ TABLES = {"types": ("t", "types::Type", "type_info", "type_count"),
 
 def driver(bits):
     zeros = {"types": "types::Type{kind:0,declaration:0,fields:parser::Range{start:0,count:0},projections:parser::Range{start:0,count:0},size:0,alignment:0,copyable:false}",
-             "declarations": "parser::Aggregate{kind:0,name:lex::Token{kind:0,start:0,end:0},fields:parser::Range{start:0,count:0}}",
+             "declarations": "parser::Aggregate{kind:0,name:lex::Token{kind:0,start:0,end:0},fields:parser::Range{start:0,count:0},copy:None}",
              "fields": "types::Field{name:lex::Token{kind:0,start:0,end:0},type_id:0,offset:None,embedded:false,visibility:0}",
              "projections": "types::Projection{name:lex::Token{kind:0,start:0,end:0},path:parser::Range{start:0,count:0}}", "paths": "0"}
     fields, values, helpers, limits = [], [], [], []
@@ -187,6 +187,11 @@ def validate(data, source, expected):
     for i, schema in enumerate(expected["types"]):
         decl = tables["declarations"][i]
         require(decl["kind"] == {"struct": 1, "class": 2, "union": 3}[schema["kind"]], "wrong declaration kind")
+        # The class Copy declaration keeps its own `copy` token (§2.3).
+        if schema.get("copy"):
+            require(set(decl["copy"]) == {"Some"} and token(decl["copy"]["Some"]) == "copy", "missing Copy declaration")
+        else:
+            require(protocol.exact(decl["copy"], {"None": True}), "unexpected Copy declaration")
         ty = ts[ids[schema["name"]]]
         require(ty["kind"] == decl["kind"] and ty["size"] == schema["size"] and ty["alignment"] == schema["alignment"]
                 and ty["copyable"] is schema["copyable"], "type/layout metadata differs")
@@ -221,7 +226,7 @@ def validate(data, source, expected):
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     require(type(data["schema"]) is int and data["schema"] == 1 and data["component"] == "aggregate-types", "wrong type manifest")
-    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in (*range(399, 424), 437, *range(515, 522))], "wrong type fixtures")
+    require([c["id"] for c in data["cases"]] == [f"C{i}" for i in (*range(399, 424), 437, *range(515, 522), *range(1240, 1252))], "wrong type fixtures")
     original = protocol.decode(REFERENCES.read_text(encoding="utf-8"))["cases"]
     require(set(data["references"]) == {"C322", "C335", "C336", "C337", "C340", "C342"}, "wrong layout reference set")
     for case in original:

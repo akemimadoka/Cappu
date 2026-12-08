@@ -22,7 +22,7 @@ def sample():
     token = lambda start, end: {"kind": 1, "start": start, "end": end}
     span = {"start": 0, "count": 1}
     data["t7"].update(kind=1, declaration=0, fields=span.copy(), projections=span.copy(), size=4, alignment=4, copyable=True)
-    data["d0"] = {"kind": 1, "name": token(7, 8), "fields": span.copy()}
+    data["d0"] = {"kind": 1, "name": token(7, 8), "fields": span.copy(), "copy": {"None": True}}
     data["id0"] = 7
     data["f0"] = {"name": token(9, 10), "type_id": 1, "offset": {"Some": 0}, "embedded": False, "visibility": 1}
     data["p0"] = {"name": token(9, 10), "path": span.copy()}
@@ -48,7 +48,7 @@ def pair_sample(kind, shared, second_type="i32"):
         at = source.index(b"x", start)
         token = lambda n: {"kind": 1, "start": n, "end": n + 1}
         span = {"start": i, "count": 1}
-        data[f"d{i}"] = {"kind": 2 if nominal else 1, "name": token(start), "fields": span.copy()}
+        data[f"d{i}"] = {"kind": 2 if nominal else 1, "name": token(start), "fields": span.copy(), "copy": {"None": True}}
         data[f"id{i}"] = identity
         data[f"f{i}"] = {"name": token(at), "type_id": 1 if ty == "i32" else 4,
                           "offset": {"Some": 0}, "embedded": False, "visibility": 2 if nominal else 1}
@@ -92,6 +92,16 @@ class TypeObservationFailures(unittest.TestCase):
         data, source, expected = sample()
         data["t7"]["declaration"] = 1
         with self.assertRaisesRegex(ValueError, "canonical owner"):
+            verifier.validate(data, source, expected)
+
+    def test_copy_declaration_must_match_the_schema(self):
+        data, source, expected = pair_sample("class", False)
+        source = source.replace(b"class Q{x:i32}", b"class Q{x:i32,copy}")
+        at = source.index(b"copy")
+        with self.assertRaisesRegex(ValueError, "missing Copy declaration"):
+            verifier.validate(data, source, {**expected, "types": [expected["types"][0], {**expected["types"][1], "copy": True}]})
+        data["d1"]["copy"] = {"Some": {"kind": 1, "start": at, "end": at + 4}}
+        with self.assertRaisesRegex(ValueError, "unexpected Copy declaration"):
             verifier.validate(data, source, expected)
 
     def test_identity_rules_do_not_need_explicit_fixture_relations(self):

@@ -29,8 +29,8 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema']==1 and data.get('component')=='resource-moves'
             and data.get('scope')=='initialization-and-moves-only','wrong move manifest scope')
     rows=data['cases']
-    require([c['id'] for c in rows]==[f'C{i}' for i in range(869,899)]
-            and len({c['name'] for c in rows})==30,'missing move fixtures')
+    require([c['id'] for c in rows]==[f'C{i}' for i in (*range(869,899),1258)]
+            and len({c['name'] for c in rows})==31,'missing move fixtures')
     for c in rows:
         require(c['bits']==64 and len(c['queries'])<=CAPACITY,'bad query capacity')
         for q in c['queries']:

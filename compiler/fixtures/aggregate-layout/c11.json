@@ -509,6 +509,26 @@
         "value": 4
       },
       "diagnostic": null
+    },
+    {
+      "id": "C1256",
+      "name": "copy-class-execution",
+      "source": "class C{x:i32,copy}fn twice(c:C)->i32{return c.x+c.x;}fn main()->i32{let c=C{x:20};let d=c;return twice(c)+d.x+c.x;}",
+      "expected": {
+        "status": "returned",
+        "value": 80
+      },
+      "diagnostic": null
+    },
+    {
+      "id": "C1257",
+      "name": "copy-class-fields-of-record",
+      "source": "class B{x:u8,copy}struct P{a:B,b:B}fn main()->u8{let b=B{x:3};let p=P{a:b,b:b};return p.a.x+p.b.x+b.x;}",
+      "expected": {
+        "status": "returned",
+        "value": 9
+      },
+      "diagnostic": null
     }
   ]
 }
