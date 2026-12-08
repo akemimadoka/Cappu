@@ -51,6 +51,7 @@
 | [C 互操作与 LLVM C API](compiler/c-interop-llvm.md) | 已确认的后续顺序、接口闭包、资源包装、实际目标程序验收与分工 |
 | [模块依赖图（A5.1）](compiler/module-graph.md) | F0 纯 Cappu 清单解析、稳定规范身份与 Stage 0 差分验收（C1000–C1049） |
 | [接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | F0 纯 Cappu SHA-256、J1 v1 `.cappui` / `.cappui.check` 读写与独立核对（C1050–C1099） |
+| [真实多文件构建驱动（A5.3）](compiler/multifile-build.md) | F0 纯 Cappu 多文件检查与 C11 发射、J2 隔离暂存发布与产物保持验收（C1100–C1149） |
 | [J1 / J2 模块接口与构建契约](compiler/interfaces.md) | `.cappui` 接口产物职责、身份稳定性、叶路径边界与 J2 调度契约（草案） |
 
 ## 形式化（[formal/](../formal/)）
@@ -59,3 +60,9 @@
 | --- | --- |
 | [Coq 模型与证明范围](formal/coq-model.md) | 模块结构、推理规则、已证命题与覆盖边界 |
 | [聚合调用签名验收](formal/aggregate-signatures.md) | 原始签名导出、固定结构与裁决、生成 Coq 和函数体证明边界 |
+
+## 工具与编辑器（[tools/](../tools/)）
+
+| 文档 | 内容 |
+| --- | --- |
+| [机器可读诊断接口（JSON v1）](tools/json-diagnostics.md) | `cappu check --format json` 的版本化协议、错误分类、退出码与 UTF-8 字节位置语义（Issue #64 T1） |

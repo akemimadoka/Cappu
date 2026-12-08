@@ -442,6 +442,7 @@ pub fn destructor_count(p:&Bound)->usize{return resource::destructor_count(&p.si
 pub fn destructor(p:&Bound,i:usize)->parser::Destructor{return resource::destructor(&p.signatures,i);}
 pub fn destructor_entry(p:&Bound,function:usize)->bool{return resource::destructor_entry(&p.signatures,function);}
 pub fn source_byte(p:&Bound,i:usize)->u8{return resource::source_byte(&p.signatures,i);}
+pub fn byte_literal(p:&Bound,i:usize)->u8{return resource::byte_literal(&p.signatures,i);}
 pub fn position(p:&Bound,i:usize)->text::Position{return resource::position(&p.signatures,i);}
 
 pub fn initializer_syntax(p:&Bound,i:usize)->parser::Initializer{return resource::initializer(&p.signatures,i);}

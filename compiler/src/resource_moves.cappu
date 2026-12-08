@@ -87,6 +87,7 @@ pub fn target(p:&Moves,i:usize) -> common::Target{return input::target(&p.contra
 pub fn statement(p:&Moves,i:usize) -> parser::Statement{return input::statement(&p.contracts,i);}
 pub fn member(p:&Moves,i:usize) -> usize{return input::member(&p.contracts,i);}
 pub fn source_byte(p:&Moves,i:usize) -> u8{return input::source_byte(&p.contracts,i);}
+pub fn byte_literal(p:&Moves,i:usize) -> u8{return input::byte_literal(&p.contracts,i);}
 pub fn position(p:&Moves,at:usize) -> text::Position{return input::position(&p.contracts,at);}
 // Keep all views in this owner. Place paths are typed projection paths, not
 // contract-leaf paths; use the flattened real-field accessor for storage.

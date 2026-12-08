@@ -4,12 +4,13 @@ import copy
 import io
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import verify
-from tools import ci_report
+from tools import ci_report, ci_scope
 
 
 class ProfileTests(unittest.TestCase):
@@ -300,6 +301,170 @@ class ScopedFullTests(unittest.TestCase):
                 bad = copy.deepcopy(docs_report)
                 bad["scope"]["changed"] = bad_changed
                 self.assertFalse(ci_report.validate(bad, "full", "tested-sha", "base-sha"))
+
+
+class PrMergeParentScopeTests(unittest.TestCase):
+    def _git(self, repo, *args):
+        completed = subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=True,
+        )
+        return completed.stdout.strip()
+
+    def _init_repo(self, repo):
+        self._git(repo, "init", "-b", "main")
+        self._git(repo, "config", "user.email", "ci-test@example.com")
+        self._git(repo, "config", "user.name", "CI Test")
+        (repo / "docs").mkdir()
+        (repo / "docs" / "guide.md").write_text("base\n", encoding="utf-8")
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "base")
+        return self._git(repo, "rev-parse", "HEAD")
+
+    def _commit_file(self, repo, relpath, content, message):
+        target = repo / relpath
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        self._git(repo, "add", relpath)
+        self._git(repo, "commit", "-m", message)
+        return self._git(repo, "rev-parse", "HEAD")
+
+    def test_stale_event_base_scopes_docs_and_coq_against_actual_merge_parent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            c0 = self._init_repo(repo)
+            # Upstream main advances with code + Coq changes after PR branched from c0.
+            c1 = self._commit_file(repo, "formal/P1.v", "(* upstream *)\n", "upstream coq")
+            self._git(repo, "checkout", "-b", "pr-docs", c0)
+            pr_docs = self._commit_file(repo, "docs/guide.md", "updated\n", "docs only")
+            # Simulate GitHub PR test merge commit: P1=c1 (actual main), P2=pr_docs.
+            self._git(repo, "checkout", "--detach", c1)
+            self._git(repo, "merge", "--no-ff", "--no-edit", pr_docs)
+            merge_docs = self._git(repo, "rev-parse", "HEAD")
+
+            resolved = ci_scope.resolve_pr_base(merge_docs, pr_docs, c0, repo=repo)
+            self.assertEqual(resolved["tested_base"], c1)
+            self.assertEqual(resolved["pr_head"], pr_docs)
+            self.assertEqual(resolved["event_base"], c0)
+
+            with patch("verify.ROOT", repo):
+                changed, error = verify.changed_since(resolved["tested_base"])
+            self.assertIsNone(error)
+            self.assertEqual(changed, ["docs/guide.md"])
+            self.assertTrue(verify.docs_only(changed))
+
+            # Same stale event_base c0, but PR itself touches formal/ -> Coq gates stay active.
+            self._git(repo, "checkout", "-b", "pr-coq", c0)
+            pr_coq = self._commit_file(repo, "formal/Other.v", "(* pr *)\n", "pr coq")
+            self._git(repo, "checkout", "--detach", c1)
+            self._git(repo, "merge", "--no-ff", "--no-edit", pr_coq)
+            merge_coq = self._git(repo, "rev-parse", "HEAD")
+
+            resolved_coq = ci_scope.resolve_pr_base(merge_coq, pr_coq, c0, repo=repo)
+            self.assertEqual(resolved_coq["tested_base"], c1)
+            with patch("verify.ROOT", repo):
+                changed_coq, error_coq = verify.changed_since(resolved_coq["tested_base"])
+            self.assertIsNone(error_coq)
+            self.assertEqual(changed_coq, ["formal/Other.v"])
+            self.assertTrue(verify.affected(
+                next(g for g in verify.GATES if g.name == "coq-core"),
+                changed_coq,
+            ))
+
+    def test_ci_scope_rejects_non_merge_mismatched_parents_and_bad_event_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            c0 = self._init_repo(repo)
+            c1 = self._commit_file(repo, "docs/guide.md", "v2\n", "c1")
+
+            # Non-merge single-parent checkout fails explicitly.
+            with self.assertRaises(ci_scope.ScopeError):
+                ci_scope.resolve_pr_base(c1, c1, c0, repo=repo)
+
+            # Build a real merge commit, then test mismatched revision / pr_head / event_base.
+            self._git(repo, "checkout", "-b", "pr", c0)
+            pr_head = self._commit_file(repo, "docs/extra.md", "hi\n", "pr")
+            self._git(repo, "checkout", "--detach", c1)
+            self._git(repo, "merge", "--no-ff", "--no-edit", pr_head)
+            merge_sha = self._git(repo, "rev-parse", "HEAD")
+
+            with self.assertRaises(ci_scope.ScopeError):
+                ci_scope.resolve_pr_base("0" * 40, pr_head, c0, repo=repo)
+            with self.assertRaises(ci_scope.ScopeError):
+                ci_scope.resolve_pr_base(merge_sha, c1, c0, repo=repo)
+            with self.assertRaises(ci_scope.ScopeError):
+                ci_scope.resolve_pr_base(merge_sha, pr_head, pr_head, repo=repo)
+            with self.assertRaises(ci_scope.ScopeError):
+                ci_scope.resolve_pr_base(merge_sha, pr_head, "deadbeef", repo=repo)
+
+            # CLI writes GITHUB_OUTPUT on success and returns 1 on failure.
+            gh_out = Path(tmp) / "gh_out.txt"
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = ci_scope.main([
+                    "--revision", merge_sha,
+                    "--pr-head", pr_head,
+                    "--event-base", c0,
+                    "--repo", str(repo),
+                    "--github-output", str(gh_out),
+                ])
+            self.assertEqual(rc, 0)
+            self.assertIn(f"tested_base={c1}", gh_out.read_text(encoding="utf-8"))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc_bad = ci_scope.main([
+                    "--revision", merge_sha,
+                    "--pr-head", c1,
+                    "--event-base", c0,
+                    "--repo", str(repo),
+                ])
+            self.assertEqual(rc_bad, 1)
+
+    def test_ci_report_records_revision_pr_head_tested_base_and_event_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = Path(tmp) / "report.json"
+            summary_path = Path(tmp) / "summary.md"
+            report = ScopedFullTests().scoped_report()
+            report["revision"] = "merge-sha"
+            report["scope"]["base"] = "tested-base-sha"
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+
+            rc = ci_report.main([
+                "--report", str(report_path),
+                "--summary", str(summary_path),
+                "--profile", "full",
+                "--revision", "merge-sha",
+                "--base", "tested-base-sha",
+                "--pr-head", "pr-head-sha",
+                "--event-base", "stale-event-base-sha",
+            ])
+            self.assertEqual(rc, 0)
+            summary = summary_path.read_text(encoding="utf-8")
+            self.assertIn("Tested revision: `merge-sha`", summary)
+            self.assertIn("PR head: `pr-head-sha`", summary)
+            self.assertIn("Tested base: `tested-base-sha`", summary)
+            self.assertIn("Event base: `stale-event-base-sha`", summary)
+
+            # A PR run missing tested base must fail even if the report claims complete_acceptance.
+            full_report = ProfileTests.report(None, "full")
+            full_report["revision"] = "merge-sha"
+            report_path.write_text(json.dumps(full_report), encoding="utf-8")
+            rc_missing = ci_report.main([
+                "--report", str(report_path),
+                "--summary", str(summary_path),
+                "--profile", "full",
+                "--revision", "merge-sha",
+                "--base", "",
+                "--pr-head", "pr-head-sha",
+                "--event-base", "stale-event-base-sha",
+            ])
+            self.assertEqual(rc_missing, 1)
 
 
 if __name__ == "__main__":

@@ -207,6 +207,9 @@ def accept(recorder, compiler, cc, result):
             require('E2001' in out and ('BodyTypes' in out or 'Program' in out), 'wrong body type owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(), 'body type owner emitted unchecked output')
         result['owner_controls'].append(name)
+    from compiler import verify_resource_bytes
+    result['byte_literals'] = {}
+    verify_resource_bytes.accept(recorder, compiler, cc, result['byte_literals'])
     result.update(status='passed', ordinary_body_types_verified=True)
     from compiler import verify_named_match_types
     result['named_match_types'] = {}

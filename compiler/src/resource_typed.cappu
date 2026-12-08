@@ -113,6 +113,8 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
         left: raw.left, right: raw.right, arguments: raw.arguments, start: start, end: end
     };
     let mut candidates = domain::scalars(58);
+    // L92 fixes byte literals to u8 even under an integer context.
+    if raw.kind == 1 && bind::source_byte(program, start) == 98 { candidates = domain::exact(3); }
     if raw.kind == 2 {
         match name(&*c, program, index) {
             Some(binding) => {
@@ -703,6 +705,8 @@ fn limit_digit(id: usize, at: usize) -> u8 {
     if at == 18 { return 1; } return 5;
 }
 fn in_range(program: &bind::Types, node: Node, bits: u8) -> bool {
+    // The lexer has already bounded/decoded this byte; it is not decimal text.
+    if bind::source_byte(program, node.start) == 98 { return node.type_id == 3; }
     let id = limit_type(node.type_id, bits); let mut start = node.start;
     while start + 1 < node.end && bind::source_byte(program, start) == 48 { start = start + 1; }
     let length = node.end - start; let maximum = limit_length(id);
@@ -878,3 +882,4 @@ pub fn field(p: &BodyTypes, i: usize) -> bind::Field { return bind::field(&p.mod
 pub fn position(p: &BodyTypes, at: usize) -> text::Position { return bind::position(&p.model, at); }
 pub fn capability(p: &BodyTypes, i: usize) -> usize { return bind::capability(&p.model, i); }
 pub fn source_byte(p: &BodyTypes, i: usize) -> u8 { return bind::source_byte(&p.model, i); }
+pub fn byte_literal(p: &BodyTypes, i: usize) -> u8 { return bind::byte_literal(&p.model, i); }

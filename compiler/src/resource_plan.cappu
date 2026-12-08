@@ -16,10 +16,6 @@ pub fn lower(p: checked::Checked) -> result::Result<Program, typed::Diagnostic> 
         let at=checked::destructor(&p,0).at;
         return result::err::<Program,typed::Diagnostic>(typed::Diagnostic{phase:10,code:11,position:checked::position(&p,at)});
     }
-    if checked::match_count(&p)!=0 {
-        let at=checked::match_syntax(&p,0).keyword.start;
-        return result::err::<Program,typed::Diagnostic>(typed::Diagnostic{phase:10,code:10,position:checked::position(&p,at)});
-    }
     match input::from_checked(&p) {
         Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic { phase: 10, code: e.code, position: checked::position(&p, e.at) }); },
         Ok(normalized) => {

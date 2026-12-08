@@ -1,0 +1,755 @@
+{
+ "schema": 1,
+ "component": "shared-match-plan",
+ "scope": "resource-plan-match-actions",
+ "cases": [
+  {
+   "id": "C3600",
+   "name": "known-ticket-plans-only-reachable-arm",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};match v{Ticket(x)=>{clear(x);},Empty=>{}}}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:1",
+     "E4:issue",
+     "E8:U",
+     "E8:V",
+     "S0",
+     "B5",
+     "B1",
+     "E7:v",
+     "B10",
+     "C0=1",
+     "X",
+     "L0",
+     "B11",
+     "B12",
+     "E15:x",
+     "E4:clear",
+     "D",
+     "B1",
+     "B2",
+     "J2",
+     "L2",
+     "B13",
+     "D",
+     "B1",
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3601",
+   "name": "unknown-tag-tests-each-case-in-case-order",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);},Empty=>{}}}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:0",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "S0",
+     "B5",
+     "B1",
+     "E2:b",
+     "B1",
+     "F0",
+     "E1:1",
+     "E4:issue",
+     "E8:U",
+     "E8:V",
+     "B4",
+     "S0",
+     "B5",
+     "B1",
+     "B2",
+     "L0",
+     "B6",
+     "E7:v",
+     "B10",
+     "C2=0",
+     "C1=1",
+     "X",
+     "L1",
+     "B11",
+     "B12",
+     "E15:x",
+     "E4:clear",
+     "D",
+     "B1",
+     "B2",
+     "J3",
+     "L2",
+     "B11",
+     "B12",
+     "B2",
+     "J3",
+     "L3",
+     "B13",
+     "D",
+     "B1",
+     "B2",
+     "V"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3602",
+   "name": "returning-arms-have-no-join",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E2:v",
+     "B10",
+     "C0=0",
+     "C1=1",
+     "X",
+     "L0",
+     "B11",
+     "B12",
+     "E15:x",
+     "T:x",
+     "B3",
+     "R",
+     "L1",
+     "B11",
+     "B12",
+     "E15:y",
+     "T:y",
+     "B3",
+     "R",
+     "D",
+     "B1"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3603",
+   "name": "one-returning-arm-keeps-join",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool)->u8{let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);return 1;},Empty=>{}}return 0;}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:0",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "S0",
+     "B5",
+     "B1",
+     "E2:b",
+     "B1",
+     "F0",
+     "E1:1",
+     "E4:issue",
+     "E8:U",
+     "E8:V",
+     "B4",
+     "S0",
+     "B5",
+     "B1",
+     "B2",
+     "L0",
+     "B6",
+     "E7:v",
+     "B10",
+     "C2=0",
+     "C1=1",
+     "X",
+     "L1",
+     "B11",
+     "B12",
+     "E15:x",
+     "E4:clear",
+     "D",
+     "B1",
+     "E1:1",
+     "T:1",
+     "B3",
+     "R",
+     "L2",
+     "B11",
+     "B12",
+     "B2",
+     "J3",
+     "L3",
+     "B13",
+     "D",
+     "B1",
+     "E1:0",
+     "T:0",
+     "B3",
+     "R"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3604",
+   "name": "sequential-matches-use-disjoint-labels",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{clear(x);},Empty=>{}}let w=V{tag:1,payload:U{ticket:issue()}};match w{Ticket(y)=>{clear(y);},Empty=>{}}}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:0",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "S0",
+     "B5",
+     "B1",
+     "E2:b",
+     "B1",
+     "F0",
+     "E1:1",
+     "E4:issue",
+     "E8:U",
+     "E8:V",
+     "B4",
+     "S0",
+     "B5",
+     "B1",
+     "B2",
+     "L0",
+     "B6",
+     "E7:v",
+     "B10",
+     "C2=0",
+     "C1=1",
+     "X",
+     "L1",
+     "B11",
+     "B12",
+     "E15:x",
+     "E4:clear",
+     "D",
+     "B1",
+     "B2",
+     "J3",
+     "L2",
+     "B11",
+     "B12",
+     "B2",
+     "J3",
+     "L3",
+     "B13",
+     "D",
+     "B1",
+     "E1:1",
+     "E4:issue",
+     "E8:U",
+     "E8:V",
+     "S1",
+     "B5",
+     "B1",
+     "E7:w",
+     "B10",
+     "C4=1",
+     "X",
+     "L4",
+     "B11",
+     "B12",
+     "E15:y",
+     "E4:clear",
+     "D",
+     "B1",
+     "B2",
+     "J6",
+     "L6",
+     "B13",
+     "D",
+     "B1",
+     "B2",
+     "V"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3605",
+   "name": "wildcard-unreachable-when-tag-known",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool){let v=V{tag:0,payload:U{empty:()}};match v{Empty=>{},_=>{}}}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:0",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "S0",
+     "B5",
+     "B1",
+     "E7:v",
+     "B10",
+     "C0=0",
+     "X",
+     "L0",
+     "B11",
+     "B12",
+     "B2",
+     "J2",
+     "L2",
+     "B13",
+     "D",
+     "B1",
+     "B2",
+     "V"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3606",
+   "name": "branch-inside-arm-nests-labels",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(b:bool,c:bool){let mut v=V{tag:0,payload:U{empty:()}};if b{v=V{tag:1,payload:U{ticket:issue()}};}match v{Ticket(x)=>{if c{clear(x);}else{let y=strip(x);release(y);}},Empty=>{}}}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:0",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "S1",
+     "B5",
+     "B1",
+     "E2:b",
+     "B1",
+     "F0",
+     "E1:1",
+     "E4:issue",
+     "E8:U",
+     "E8:V",
+     "B4",
+     "S1",
+     "B5",
+     "B1",
+     "B2",
+     "L0",
+     "B6",
+     "E7:v",
+     "B10",
+     "C2=0",
+     "C1=1",
+     "X",
+     "L1",
+     "B11",
+     "B12",
+     "E2:c",
+     "B1",
+     "F4",
+     "E15:x",
+     "E4:clear",
+     "D",
+     "B1",
+     "B2",
+     "J5",
+     "L4",
+     "E15:x",
+     "E4:strip",
+     "S0",
+     "B5",
+     "B1",
+     "E7:y",
+     "E4:release",
+     "D",
+     "B1",
+     "B2",
+     "L5",
+     "B6",
+     "B2",
+     "J3",
+     "L2",
+     "B11",
+     "B12",
+     "B2",
+     "J3",
+     "L3",
+     "B13",
+     "D",
+     "B1",
+     "B2",
+     "V"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3607",
+   "name": "match-in-loop-body-is-one-static-sequence",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(n:u8){let mut i:u8=0;while i<n{let v=V{tag:0,payload:U{empty:()}};match v{Ticket(x)=>{clear(x);},Empty=>{}}i=i+1;}}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:0",
+     "S0",
+     "B5",
+     "B1",
+     "L0",
+     "B7",
+     "E7:i",
+     "E2:n",
+     "E3:<",
+     "B1",
+     "F1",
+     "E1:0",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "S1",
+     "B5",
+     "B1",
+     "E7:v",
+     "B10",
+     "C3=0",
+     "X",
+     "L3",
+     "B11",
+     "B12",
+     "B2",
+     "J4",
+     "L4",
+     "B13",
+     "D",
+     "B1",
+     "E7:i",
+     "E1:1",
+     "E3:+",
+     "B4",
+     "S0",
+     "B5",
+     "B1",
+     "B2",
+     "B8",
+     "J0",
+     "L1",
+     "B9",
+     "B2",
+     "V"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  },
+  {
+   "id": "C3608",
+   "name": "wildcard-arm-receives-every-uncovered-case",
+   "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{one:T +A +B,two:void,three:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.one))||(self.tag==1&&active(self.payload.two))||(self.tag==2&&active(self.payload.three)))pub match{One:one,Two:two,Three:three}}fn f(b:bool,c:bool){let mut v=V{tag:1,payload:U{two:()}};if b{v=V{tag:0,payload:U{one:issue()}};}if c{match v{One(x)=>{clear(x);},_=>{}}v=V{tag:2,payload:U{three:()}};}match v{One(x)=>{clear(x);},_=>{}}}fn main(){}",
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    },
+    {
+     "function": 2,
+     "operation": 2
+    },
+    {
+     "function": 3,
+     "operation": 2
+    }
+   ],
+   "functions": [
+    [],
+    [],
+    [],
+    [],
+    [
+     "E1:1",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "S0",
+     "B5",
+     "B1",
+     "E2:b",
+     "B1",
+     "F0",
+     "E1:0",
+     "E4:issue",
+     "E8:U",
+     "E8:V",
+     "B4",
+     "S0",
+     "B5",
+     "B1",
+     "B2",
+     "L0",
+     "B6",
+     "E2:c",
+     "B1",
+     "F1",
+     "E7:v",
+     "B10",
+     "C2=0",
+     "C3=1",
+     "X",
+     "L2",
+     "B11",
+     "B12",
+     "E15:x",
+     "E4:clear",
+     "D",
+     "B1",
+     "B2",
+     "J4",
+     "L3",
+     "B11",
+     "B12",
+     "B2",
+     "J4",
+     "L4",
+     "B13",
+     "D",
+     "B1",
+     "E1:2",
+     "E11:(",
+     "E8:U",
+     "E8:V",
+     "B4",
+     "S0",
+     "B5",
+     "B1",
+     "B2",
+     "L1",
+     "B6",
+     "E7:v",
+     "B10",
+     "C5=0",
+     "C6=1",
+     "C6=2",
+     "X",
+     "L5",
+     "B11",
+     "B12",
+     "E15:x",
+     "E4:clear",
+     "D",
+     "B1",
+     "B2",
+     "J7",
+     "L6",
+     "B11",
+     "B12",
+     "B2",
+     "J7",
+     "L7",
+     "B13",
+     "D",
+     "B1",
+     "B2",
+     "V"
+    ],
+    [
+     "B2",
+     "V"
+    ]
+   ],
+   "places": []
+  }
+ ]
+}
