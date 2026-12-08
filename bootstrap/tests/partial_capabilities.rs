@@ -188,14 +188,14 @@ ensures ownership { consume p.Some.Some ~A; return.Some.Some <- p.Some.Some; } {
         Some(inner) => { match inner {
             Some(t) => { return Some(Some(strip(t))); },
             None => { return Some(None); },
-        } },
+        }; },
         None => { return None; },
     };
 }
 fn clean(p: Option<Option<Ticket +B>>)
 ensures ownership { consume p.Some.Some ~B; } {
     match p {
-        Some(inner) => { match inner { Some(t) => { release(t); }, None => {}, } },
+        Some(inner) => { match inner { Some(t) => { release(t); }, None => {}, }; },
         None => {},
     };
 }";

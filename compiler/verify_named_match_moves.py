@@ -89,7 +89,7 @@ fn failure(code:u8)->r::Diagnostic{return r::Diagnostic{phase:255,code:code,posi
 fn main()->r::Diagnostic{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}
     match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64){Err(e)=>{return e;},Ok(p)=>{
         let written=serialize(&p);if written!=0{return failure(written);}return r::Diagnostic{phase:0,code:0,position:text::Position{byte_offset:0,line:1,column:1}};
-    }}}};}
+    }};}};}
 '''
 
 

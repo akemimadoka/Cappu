@@ -135,7 +135,7 @@ fn branches_must_preserve_one_ownership_state() {
     rejects(
         &source(
             "let other = acquire(); match acquire() {
-        Some(t) => { release(t); match other { Some(u) => { release(u); }, None => {}, } },
+        Some(t) => { release(t); match other { Some(u) => { release(u); }, None => {}, }; },
         None => {},
     };",
         ),
@@ -148,7 +148,7 @@ fn absent_arm_is_checked_even_when_running_a_success_trace() {
     rejects(
         &source(
             "let other = acquire(); match acquire() {
-        Some(t) => { release(t); match other { Some(u) => { release(u); }, None => {}, } },
+        Some(t) => { release(t); match other { Some(u) => { release(u); }, None => {}, }; },
         None => { return; },
     };",
         ),
@@ -192,7 +192,7 @@ fn owned_forwarding_does_not_implicitly_erase_capabilities() {
 fn nested_package_can_be_cleaned_and_returned() {
     let text = source(
         "let wrapped = Some(acquire()); match wrapped {
-        Some(pending) => { match pending { Some(t) => { release(t); }, None => {}, } },
+        Some(pending) => { match pending { Some(t) => { release(t); }, None => {}, }; },
         None => {},
     };",
     );

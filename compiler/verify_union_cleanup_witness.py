@@ -97,7 +97,7 @@ fn observe(p:&plan::Program,raw:&Vec<u8>)->Snapshot{
      candidates:mask,static_member:single,whole_member_ready:ready};
    }i=i+1;
   }
- }}}};return empty();
+ }};}};return empty();
 }
 fn main()->Output{
  let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}
@@ -105,7 +105,7 @@ fn main()->Output{
  while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){Some(_)=>{return failure(252);},None=>{},};i=i+1;}
  let grants=vec_new::<r::Grant>();match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{
   match plan::analyze(source,64,&grants){Err(e)=>{return Output{error:Some(e),invalid:false,snapshot:empty()};},
-   Ok(p)=>{return Output{error:None,invalid:invalid(&p),snapshot:observe(&p,&raw)};},}
+   Ok(p)=>{return Output{error:None,invalid:invalid(&p),snapshot:observe(&p,&raw)};},};
  }};
 }'''
 

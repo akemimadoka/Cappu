@@ -69,7 +69,7 @@ fn failure(code:u8)->Output{return Output{error:Some(r::Diagnostic{phase:255,cod
 fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}
  if vec_len(&raw)<345 || vec_get_copy(&raw,0)>8{return failure(253);}let mut i=0usize;while i<(vec_get_copy(&raw,0) as usize){if vec_get_copy(&raw,1+i*43+10)>8{return failure(253);}i=i+1;}
  let mut source=vec_new::<u8>();i=345;while i<vec_len(&raw){match vec_try_push(&mut source,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
- match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'''+str(bits)+'''){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}}
+ match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'''+str(bits)+'''){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}};
 }'''
 
 def expected_value(case):

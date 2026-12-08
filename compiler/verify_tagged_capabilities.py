@@ -73,8 +73,8 @@ let mut j=0usize;while j<edge.members.count{let yes=input::control_member(&p,i,t
 if yes{observation.yes_count=observation.yes_count+1;}if no{observation.no_count=observation.no_count+1;}
 if j==0{observation.yes_first=yes;observation.no_first=no;}if j+1==edge.members.count{observation.yes_last=yes;observation.no_last=no;}j=j+1;}}
 i=i+1;}
-match flow::check(p,&grants){Err(e)=>{return failure(e.phase,e.code,e.position.byte_offset,observation);},Ok(_)=>{return failure(0,0,0,observation);},}
-},}},};
+match flow::check(p,&grants){Err(e)=>{return failure(e.phase,e.code,e.position.byte_offset,observation);},Ok(_)=>{return failure(0,0,0,observation);},};
+},};},};
 }'''
 
 

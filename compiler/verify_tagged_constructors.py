@@ -67,14 +67,14 @@ fn collect(p:&r::Prepared)->Data{let mut last=0usize;if r::tag_case_count(p)!=0{
 fn metadata(bytes:&Vec<u8>)->Meta{match source(bytes){None=>{return Meta{data:None,error:Diagnostic{phase:255,code:254,at:0}};},Some(s)=>{
  match r::analyze(s,64){Err(e)=>{return Meta{data:None,error:Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset}};},Ok(p)=>{
  if r::tagged_count(&p)>2{return Meta{data:None,error:Diagnostic{phase:255,code:253,at:0}};}
- return Meta{data:Some(collect(&p)),error:zero()};},}},};}
+ return Meta{data:Some(collect(&p)),error:zero()};},};},};}
 fn moved(bytes:&Vec<u8>)->Diagnostic{match source(bytes){None=>{return Diagnostic{phase:255,code:254,at:0};},Some(s)=>{
- match moves::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},}},};}
+ match moves::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},};},};}
 fn checked(bytes:&Vec<u8>,host:bool)->Diagnostic{let mut grants=vec_new::<flow::Grant>();if host{
  match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};
  match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};}
  match source(bytes){None=>{return Diagnostic{phase:255,code:254,at:0};},Some(s)=>{match flow::analyze(s,64,&grants){
- Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},}},};}
+ Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},};},};}
 fn failure(code:u8)->Output{let e=Diagnostic{phase:255,code:code,at:0};return Output{host:false,metadata:None,prepared:e,moves:e,checked:e};}
 fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}
  if vec_len(&b)==0{return failure(252);}let flag=vec_get_copy(&b,0);if flag>1{return failure(252);}

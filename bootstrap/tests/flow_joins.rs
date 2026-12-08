@@ -89,7 +89,7 @@ fn nested_optional_heap_payloads_join_without_losing_initialization() {
             match value {
                 Some(owner)=>{match owned_into_inner(owner) {
                     Some(number)=>{return number;},None=>{return 0;},
-                }},
+                };},
                 None=>{return 9;},
             };
         }
@@ -113,7 +113,7 @@ fn different_optional_cases_inside_heap_owners_join_across_branches() {
             match value {
                 Some(owner)=>{match owned_into_inner(owner) {
                     Some(number)=>{return number;},None=>{return 9;},
-                }},
+                };},
                 None=>{return 0;},
             };
         }

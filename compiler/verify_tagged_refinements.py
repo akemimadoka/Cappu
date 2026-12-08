@@ -55,7 +55,7 @@ fn main()->Diagnostic{let mut raw=vec_new::<u8>();let status=io_read_input(&mut 
  match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};
  match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};}
  match text::from_bytes(bytes){Err(_)=>{return Diagnostic{phase:255,code:254,at:0};},Ok(s)=>{match flow::analyze(s,64,&grants){
- Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},}},};}
+ Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},};},};}
 '''
 
 

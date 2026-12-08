@@ -82,7 +82,7 @@ fn main()->Output{
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match plan::analyze(source,64,&grants){
   Err(e)=>{return failed(e);},Ok(p)=>{if r::leaf_count(&p.checked)>128 || r::route_count(&p.checked)>128{return failure(251);}
    return Output{'''+','.join(values)+'''};
-  },}}}
+  },}}};
 }'''
 
 

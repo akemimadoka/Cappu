@@ -981,7 +981,7 @@ fn affine_library_variants_can_replace_values_with_different_cases() {
                 other=result::ok::<i32,u8>(2);
                 match value {
                     Some(x)=>{
-                        match other { Ok(y)=>{return x+y;}, Err(_)=>{return 0;}, }
+                        match other { Ok(y)=>{return x+y;}, Err(_)=>{return 0;}, };
                     },
                     None=>{return 0;},
                 };

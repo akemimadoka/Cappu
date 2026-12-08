@@ -34,7 +34,7 @@ def driver():
     source=prefix+r'''
 import compiler::evaluation_input as e;
 import compiler::evaluation_plan as common;
-fn equal(a:Option<usize>,b:Option<usize>)->bool{match a{Some(x)=>{match b{Some(y)=>{return x==y;},None=>{return false;}}},None=>{match b{Some(_)=>{return false;},None=>{return true;}}}};}
+fn equal(a:Option<usize>,b:Option<usize>)->bool{match a{Some(x)=>{match b{Some(y)=>{return x==y;},None=>{return false;}};},None=>{match b{Some(_)=>{return false;},None=>{return true;}};}};}
 fn reach(p:&r::Checked,b:Option<usize>)->bool{match b{Some(i)=>{return r::boundary(p,i).reachable;},None=>{return false;}};}
 fn valid_input(p:&r::Checked,q:&e::Input)->bool{
     if e::source_place_count(q)!=r::place_count(p)||e::match_count(q)!=r::match_count(p)||e::match_arm_count(q)!=r::match_arm_count(p)
@@ -96,9 +96,9 @@ fn legacy()->bool{let mut bytes=vec_new::<u8>();'''+load+'''
         match old::analyze(s,64){Err(_)=>{return false;},Ok(p)=>{
             match e::from_moves(&p){Err(_)=>{return false;},Ok(q)=>{
                 if e::source_place_count(&q)!=0||e::source_path_count(&q)!=0||e::match_count(&q)!=0||e::match_arm_count(&q)!=0||e::match_case_count(&q)!=0{return false;}
-                match common::build(&q){Err(_)=>{return false;},Ok(plan)=>{return common::step_count(&plan)!=0;}}
-            }}
-        }}
+                match common::build(&q){Err(_)=>{return false;},Ok(plan)=>{return common::step_count(&plan)!=0;}};
+            }};
+        }};
     }};
 }
 '''

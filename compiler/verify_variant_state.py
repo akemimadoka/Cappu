@@ -54,7 +54,7 @@ fn snapshot(p:&storage::Prepared,data:&r::Data,raw:&Vec<u8>,q:usize)->Snapshot{
 }
 fn failure(code:u8)->Output{return Output{error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}}),'''+empty+'''};}
 fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}if vec_len(&raw)<345 || vec_get_copy(&raw,0)>8{return failure(253);}let mut source=vec_new::<u8>();let mut i=345usize;while i<vec_len(&raw){match vec_try_push(&mut source,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
- match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match storage::analyze(s,64){Err(e)=>{return Output{error:Some(r::Diagnostic{phase:e.phase,code:e.code,position:e.position}),'''+empty+'''};},Ok(p)=>{match r::check(&p){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(data)=>{return Output{error:None,'''+values+'''};},}},}}}
+ match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match storage::analyze(s,64){Err(e)=>{return Output{error:Some(r::Diagnostic{phase:e.phase,code:e.code,position:e.position}),'''+empty+'''};},Ok(p)=>{match r::check(&p){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(data)=>{return Output{error:None,'''+values+'''};},}},}}};
 }'''
 
 
@@ -106,9 +106,9 @@ fn main()->Output{let mut raw=vec_new::<u8>();let code=io_read_input(&mut raw);i
  let root=u32_at(&raw,7);let offset=u32_at(&raw,2);let kind=vec_get_copy(&raw,1);let mut fact:Option<usize>=None;let mut selected:Option<usize>=None;i=0;
  while i<r::union_count(&data){let f=r::union_info(&data,i);let x=r::root_info(&data,f.root);if x.kind==2 && x.index==root && f.path.count==0{fact=Some(i);}i=i+1;}
  i=0;while i<r::cell_count(&data){let c=r::cell(&data,i);match c.parent{None=>{let pl=storage::place_info(&p,c.place);if pl.kind==2 && pl.root==root{selected=Some(i);}},Some(_)=>{},};i=i+1;}
- match selected{Some(cell)=>{match fact{Some(f)=>{i=0;while i<r::boundary_count(&data){let a=storage::boundary(&p,i);if a.kind==kind && a.at==offset{return Output{error:None,selected:r::selection_at(&data,i,f),low:r::member_at(&data,i,f,0),high:r::member_at(&data,i,f,69),count:r::union_info(&data,f).members.count,initialized:r::state_at(&data,r::boundary(&data,i).states.start+cell-r::function_cells(&data,a.function).start),present:r::presence_at(&data,i,cell)};}i=i+1;}},None=>{},}},None=>{},};
+ match selected{Some(cell)=>{match fact{Some(f)=>{i=0;while i<r::boundary_count(&data){let a=storage::boundary(&p,i);if a.kind==kind && a.at==offset{return Output{error:None,selected:r::selection_at(&data,i,f),low:r::member_at(&data,i,f,0),high:r::member_at(&data,i,f,69),count:r::union_info(&data,f).members.count,initialized:r::state_at(&data,r::boundary(&data,i).states.start+cell-r::function_cells(&data,a.function).start),present:r::presence_at(&data,i,cell)};}i=i+1;}},None=>{},};},None=>{},};
  return failure(r::Diagnostic{phase:255,code:253,position:text::Position{byte_offset:0,line:1,column:1}});
- },}},}},};
+ },};},};},};
 }'''
 
 

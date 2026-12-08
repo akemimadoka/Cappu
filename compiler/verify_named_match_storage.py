@@ -74,7 +74,7 @@ fn valid(p:&r::Prepared)->bool{let mut i=0usize;
             if scope.members.count==0||r::member(p,scope.members.start)!=bound{return false;}
         },None=>{}};
         match a.entry{Some(id)=>{let b=r::boundary(p,id);if b.kind!=11||!some(b.value,m.operand)||!absent(b.statement)||b.at!=s.pattern.start||b.scope!=a.scope||b.function!=scope.function{return false;}
-            match a.binding{Some(bound)=>{if !some(b.place,bound){return false;}},None=>{if !absent(b.place){return false;}}}
+            match a.binding{Some(bound)=>{if !some(b.place,bound){return false;}},None=>{if !absent(b.place){return false;}}};
         },None=>{return false;}};
         match a.residual{Some(id)=>{let b=r::boundary(p,id);if b.kind!=12||!some(b.value,m.operand)||!some(b.place,m.storage)||!absent(b.statement)||b.at!=s.arrow.start||b.scope!=a.scope||b.function!=scope.function{return false;}},None=>{return false;}};
         i=i+1;
@@ -109,7 +109,7 @@ fn failure(code:u8)->typed::Diagnostic{return typed::Diagnostic{phase:255,code:c
 fn main()->typed::Diagnostic{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}
     match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64){Err(e)=>{return e;},Ok(p)=>{
         let written=serialize(&p);if written!=0{return failure(written);}return typed::Diagnostic{phase:0,code:0,position:text::Position{byte_offset:0,line:1,column:1}};
-    }}}};}
+    }};}};}
 '''
 
 

@@ -83,7 +83,7 @@ fn main()->Output{
     same:d::resolved(d::intersect(d::exact(left),d::exact(right))),
     different_is_empty:d::empty(d::intersect(d::exact(first),d::exact(last))),
     parameter_id:parameter.type_id,result_id:signature.result_type,node_id:node.type_id,local_id:local.type_id}),error:0};
-  },}
+  },};
  },};
 }
 """

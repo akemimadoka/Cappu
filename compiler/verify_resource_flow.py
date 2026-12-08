@@ -66,7 +66,7 @@ fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw)
  if vec_len(&raw)<394 || vec_get_copy(&raw,0)>64 || vec_get_copy(&raw,321)>8{return failure(253);}
  let mut grants=vec_new::<r::Grant>();let mut i=0usize;while i<(vec_get_copy(&raw,0) as usize){let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  let mut source=vec_new::<u8>();i=394;while i<vec_len(&raw){let b=vec_get_copy(&raw,i);match vec_try_push(&mut source,b){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
- match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64,&grants){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}}
+ match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,64,&grants){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}};
 }'''
 
 def expected_value(case):

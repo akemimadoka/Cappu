@@ -72,7 +72,7 @@ fn main()->Output{
    let count=r::function_count(&p)-1;let mut members=0usize;let mut i=0usize;while i<r::union_count(&p){members=members+r::union_info(&p,i).members.count;i=i+1;}
    let last=r::function_cells(&p,count);
    return Output{error:None,functions:r::function_count(&p),cells:r::cell_count(&p),boundaries:r::boundary_count(&p),states:r::state_count(&p),extra_states:r::extra_state_count(&p),unions:r::union_count(&p),members:members,first:observe(&p,0),middle:observe(&p,count/2),last:observe(&p,count-1),empty:Empty{start:last.start,count:last.count,width:r::function_extra_width(&p,count)}};
-  },}
+  },};
  },};
 }'''
 

@@ -52,7 +52,7 @@ fn valid(p:&r::Checked)->bool{
     while i<r::match_count(p){let span=r::match_cases(p,i);if span.start!=cases{return false;}cases=cases+span.count;let mut j=0usize;
         while j<span.count{let c=r::match_case(p,span.start+j);let a=r::match_arm(p,c.arm);if c.owner!=i||a.owner!=i{return false;}
             match a.member{Some(place)=>{let depth=r::place_depth(p,place);if depth!=2{return false;}
-                match r::place_step(p,place,depth-1){Some(field)=>{if field!=r::tag_case(p,c.case_id).member{return false;}},None=>{return false;}}},None=>{}};
+                match r::place_step(p,place,depth-1){Some(field)=>{if field!=r::tag_case(p,c.case_id).member{return false;}},None=>{return false;}};},None=>{}};
             j=j+1;}i=i+1;}
     return cases==r::match_case_count(p);
 }
@@ -89,7 +89,7 @@ fn main()->r::Diagnostic{
     let mut bytes=vec_new::<u8>();i=1+2*count;
     while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(7);}};i=i+1;}
     match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{
-        match r::analyze(s,64,&grants){Err(e)=>{return e;},Ok(p)=>{return serialize(p);}}
+        match r::analyze(s,64,&grants){Err(e)=>{return e;},Ok(p)=>{return serialize(p);}};
     }};
 }
 '''

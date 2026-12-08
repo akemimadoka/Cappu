@@ -153,7 +153,7 @@ fn main()->Output {
         Ok(source)=>{ match typed::analyze(source,64) {
             Err(e)=>{ return Output{data:None,error:Some(e)}; },
             Ok(p)=>{ return Output{data:Some(entry(&p)),error:None}; },
-        } },
+        }; },
     };
 }
 """

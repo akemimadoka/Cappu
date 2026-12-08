@@ -58,7 +58,7 @@ def driver():
             + ''.join(helpers) + 'fn collect(p:&m::Types)->Data{return Data{' + ','.join(values) + '};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(m::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match m::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
-            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}')
+            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def expand(raw):
@@ -184,7 +184,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
     compact = ('import compiler::resource_model as m;import compiler::source as text;'
                'struct Data{types:usize,fields:usize,uses:usize,ok:bool}'
                'fn fail()->Data{return Data{types:0,fields:0,uses:0,ok:false};}'
-               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return fail();},Ok(s)=>{match m::analyze(s){Err(_)=>{return fail();},Ok(p)=>{let mut ok=m::declaration_count(&p)==100;let mut i=0usize;while i<m::declaration_count(&p){let id=m::declaration_type(&p,i);let t=m::type_info(&p,id);if id!=i+7||t.base!=id||t.kind!=1||!t.copyable||!t.discardable||t.opaque||t.capabilities.count!=0{ok=false;}if i==0{if t.fields.count!=1||m::field(&p,t.fields.start).type_id!=1{ok=false;}}else{if t.fields.count!=2||m::field(&p,t.fields.start).type_id!=id-1||m::field(&p,t.fields.start+1).type_id!=id-1{ok=false;}}i=i+1;}return Data{types:m::type_count(&p),fields:m::field_count(&p),uses:m::use_count(&p),ok:ok};},}},};}')
+               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return fail();},Ok(s)=>{match m::analyze(s){Err(_)=>{return fail();},Ok(p)=>{let mut ok=m::declaration_count(&p)==100;let mut i=0usize;while i<m::declaration_count(&p){let id=m::declaration_type(&p,i);let t=m::type_info(&p,id);if id!=i+7||t.base!=id||t.kind!=1||!t.copyable||!t.discardable||t.opaque||t.capabilities.count!=0{ok=false;}if i==0{if t.fields.count!=1||m::field(&p,t.fields.start).type_id!=1{ok=false;}}else{if t.fields.count!=2||m::field(&p,t.fields.start).type_id!=id-1||m::field(&p,t.fields.start+1).type_id!=id-1{ok=false;}}i=i+1;}return Data{types:m::type_count(&p),fields:m::field_count(&p),uses:m::use_count(&p),ok:ok};},};},};}')
     (folder / 'main.cappu').write_bytes(compact.encode())
     target_manifest = folder / 'cappu.toml'
     target_manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')

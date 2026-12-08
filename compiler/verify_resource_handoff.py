@@ -91,7 +91,7 @@ fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
  if kind==5 && i<r::function_count(p){let s=r::signature(p,i);return row(s.body,s.parameters.start,s.parameters.count,s.result_type,r::external(p,i));}
  if kind==6 && i<r::local_count(p){let x=r::local(p,i);return row(x.statement,x.function,x.type_id,0,false);}
  if kind==7{match projection_place(p,i){Some(place)=>{let x=r::place_info(p,place);let mut step=0usize;let mut found=false;match r::place_step(p,place,aux){Some(s)=>{step=s+1;found=true;},None=>{},};return row(x.kind as usize,x.root,r::place_depth(p,place),step,found);},None=>{},};}
- if kind==8{match projection_place(p,i){Some(a)=>{match projection_place(p,aux){Some(b)=>{return row(r::place_depth(p,a),r::place_depth(p,b),r::place_info(p,a).type_id,r::place_info(p,b).type_id,r::same_place(p,a,b));},None=>{},}},None=>{},};}
+ if kind==8{match projection_place(p,i){Some(a)=>{match projection_place(p,aux){Some(b)=>{return row(r::place_depth(p,a),r::place_depth(p,b),r::place_info(p,a).type_id,r::place_info(p,b).type_id,r::same_place(p,a,b));},None=>{},};},None=>{},};}
  if kind==9 || kind==10 || kind==17{
   let mut local=0usize;if kind==17{local=1;}
   match local_place(p,local){Some(place)=>{let cell=r::place_cell(p,place);let mut b=0usize;while b<r::boundary_count(p){let anchor=r::anchor(p,b);if (anchor.kind as usize)==aux && anchor.at==i{let snapshot=r::boundary(p,b);let code=init_code(p,b,cell);if code==0{return empty();}let current=code-1;

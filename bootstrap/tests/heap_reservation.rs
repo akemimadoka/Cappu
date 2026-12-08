@@ -127,7 +127,7 @@ fn vector_failure_returns_the_input_and_preserves_old_elements() {
                     match vec_pop(&mut values) {
                         Some(first)=>{return first.number + second.number - 1 + (vec_len(&values) as u32);},
                         None=>{return 0;},
-                    }
+                    };
                 },
                 None=>{return 0;},
             };
@@ -561,7 +561,7 @@ fn nested_payloads_clean_inside_out_and_take_transfers_cleanup_to_the_result() {
                     match heap_reserve::<Owned<Item>>() {
                         Some(second) => { outer(second, make(first)); },
                         None => {},
-                    }
+                    };
                 },
                 None => {},
             };
@@ -781,10 +781,10 @@ fn borrowed_owner_exchange_preserves_the_old_payload_and_restores_storage() {
                             match owned_into_inner(slot) {
                                 Some(ticket) => { release(ticket); },
                                 None => {},
-                            }
+                            };
                         },
                         None => {},
-                    }
+                    };
                 },
                 None => {},
             };

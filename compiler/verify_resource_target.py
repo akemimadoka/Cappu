@@ -39,7 +39,7 @@ fn main()->Output{
  let grants=vec_new::<r::Grant>();
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{
   if route==0{match r::analyze(source,bits,&grants){Err(e)=>{return failed(e);},Ok(p)=>{
-   let before=r::target_bits(&p);match plan::lower(p){Err(e)=>{return failed(e);},Ok(q)=>{return inspect(q,before);},}
+   let before=r::target_bits(&p);match plan::lower(p){Err(e)=>{return failed(e);},Ok(q)=>{return inspect(q,before);},};
   },};}else{match plan::analyze(source,bits,&grants){Err(e)=>{return failed(e);},Ok(p)=>{return inspect(p,0);},};}
  }};
 }'''

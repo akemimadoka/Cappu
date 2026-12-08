@@ -145,7 +145,7 @@ fn main()->Output{
  while i<count{let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  let mut bytes=vec_new::<u8>();i=321;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match plan::analyze(source,64,&grants){
-  Err(e)=>{return failed(e);},Ok(p)=>{if vec_get_copy(&raw,0)==65{return summary(&p);}if ''' + '||'.join(limits) + '''{return failure(251);}return Output{''' + ','.join(values) + '''};},}}}
+  Err(e)=>{return failed(e);},Ok(p)=>{if vec_get_copy(&raw,0)==65{return summary(&p);}if ''' + '||'.join(limits) + '''{return failure(251);}return Output{''' + ','.join(values) + '''};},}}};
 }'''
 
 
