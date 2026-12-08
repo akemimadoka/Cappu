@@ -818,7 +818,7 @@ v0.4.15 要求每条导入必须显式书写 `as alias`，并强制所有跨模�
 
 **match 作为表达式：共同结果、无正常出口与清理**
 
-状态：**建议，尚未冻结**；v0.4.30 规范修订提案，待 Claude / Gemini 双审和用户确认。不能从本记录或 [F0 AST 提交 dcd55f8](https://github.com/akemimadoka/Cappu/commit/dcd55f8ce99e3dda1fd0fd8d417401a6357e4bb7) 的解析成功，推导产值规则已经采纳或实现。当前已采纳基线仍为 v0.4.29。
+状态：**用户采纳已有交接记录，规范仍待双审与原子整合后合入**，见 [#69 的采纳记录](https://github.com/akemimadoka/Cappu/pull/69#issuecomment-7508966117)。不能从本记录或 [F0 AST 提交 dcd55f8](https://github.com/akemimadoka/Cappu/commit/dcd55f8ce99e3dda1fd0fd8d417401a6357e4bb7) 的解析成功，推导完整产值规则已经实现或验证。main 中的规范基线仍为 v0.4.29。
 
 问题来自用户在 A4c 实现时询问“match 现在不是表达式吗”。核对发现 Stage 0 将实际匹配放在 StmtKind，§2.6 的示例也通过臂内 return 产出函数结果；规则已完整描述成员选择和载荷转交，却没有明确 match 本身的结果、臂尾值与类型上下文。[宏 RFC #63](https://github.com/akemimadoka/Cappu/issues/63) 同样把表达式匹配的结果合流列为待接通依赖。新的实现需求是让普通 let / 实参 / return 能承接所选臂结果，而不是让解析器的原型结构决定最终语言只有语句匹配。
 
