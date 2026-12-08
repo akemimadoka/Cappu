@@ -125,3 +125,11 @@ pub fn leaf_routes(p:&Moves,i:usize) -> Option<parser::Range>{return input::leaf
 pub fn leaf_route_id(p:&Moves,i:usize) -> Option<usize>{return input::leaf_route_id(&p.contracts,i);}
 pub fn conditional_input(p:&Moves,i:usize) -> bool{return input::conditional_input(&p.contracts,i);}
 pub fn exclusive_inputs(p:&Moves,a:usize,b:usize) -> bool{return input::exclusive_inputs(&p.contracts,a,b);}
+
+// Read-only storage-effect publication; the private checked owner is preserved.
+pub fn effect_count(p:&Moves) -> usize{return states::effect_count(&p.data);}
+pub fn effect(p:&Moves,i:usize) -> states::Effect{return states::effect(&p.data,i);}
+pub fn entry_effects(p:&Moves,f:usize) -> parser::Range{return states::entry_effects(&p.data,f);}
+pub fn value_effects(p:&Moves,v:usize) -> parser::Range{return states::value_effects(&p.data,v);}
+pub fn boundary_effects(p:&Moves,b:usize,after:bool) -> parser::Range{return states::boundary_effects(&p.data,b,after);}
+pub fn case_effects(p:&Moves,c:usize,after:bool) -> parser::Range{return states::case_effects(&p.data,c,after);}
