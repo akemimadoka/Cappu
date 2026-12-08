@@ -1,8 +1,8 @@
 # A4c 变体静态前端与验收
 
-状态：union / 有限标签静态前端已由 [#75](https://github.com/akemimadoka/Cappu/pull/75) 合入 main `72089c6`；本段依赖 [#76](https://github.com/akemimadoka/Cappu/pull/76) 的具名匹配检查，补齐双端有限标签的显式原身份路由，以及资源和有限标签中的字节字面量。入口为空仍可能返回授权签发的新资源，原身份约束只来自公开签名；字节字面量固定为 u8，原 token 跨度及其解码值保持。
+状态：union / 有限标签及具名按值匹配的静态检查已由 [#75](https://github.com/akemimadoka/Cappu/pull/75) / [#76](https://github.com/akemimadoka/Cappu/pull/76) 合入 main `8d8f60c`；本段补齐双端有限标签的显式原身份路由，以及资源和有限标签中的字节字面量。入口为空仍可能返回授权签发的新资源，原身份约束只来自公开签名；字节字面量固定为 u8，原 token 跨度及其解码值保持。
 
-本段沿用 [#66](https://github.com/akemimadoka/Cappu/pull/66) 分离的路由与字节实现，接续 #76 更新后的依赖基线。源码裁决和独立先验保持原范围；各快照的证据及重基说明见 [#78](https://github.com/akemimadoka/Cappu/pull/78)，当前头仍须完成自己的合入门槛。
+本段沿用 [#66](https://github.com/akemimadoka/Cappu/pull/66) 分离的路由与字节实现，在 main 的具名匹配静态检查之上交付。源码裁决和独立先验保持原范围；各快照的证据及重基说明见 [#78](https://github.com/akemimadoka/Cappu/pull/78)，当前头仍须完成自己的合入门槛。
 
 工作登记为 [#65](https://github.com/akemimadoka/Cappu/issues/65)。普通输出的输入覆盖不全、泛型库变体、借用匹配和用户执行仍未完成。匹配 Actions、活跃成员执行与清理由 B 车道接续；本段不新增语言裁决，不把参考执行当作 F0 用户资源 C11 完成证据。
 
