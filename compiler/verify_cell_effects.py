@@ -25,10 +25,16 @@ def fixtures():
     require(data.get('schema')==1 and data.get('component')=='cell-effects'
             and data.get('scope')=='checked-owned-storage-effects-not-executable-ir','wrong effect scope')
     cases=data['cases']
-    require([c['id'] for c in cases]==[f'C{i}' for i in range(4100,4118)],'missing cell-effect priors')
+    require([c['id'] for c in cases]==[f'C{i}' for i in range(4100,4119)],'missing cell-effect priors')
     require(len({c['name'] for c in cases})==len(cases),'duplicate cell-effect name')
     for c in cases:
-        require(isinstance(c['source'],str) and c['queries'] and isinstance(c['events'],list),'incomplete source prior')
+        require(isinstance(c['source'],str),'incomplete source prior')
+        if 'unsupported' in c:
+            require(not c['queries'] and isinstance(c['planned_events'],list)
+                    and c['source_runtime'].startswith('not-supported-by-Stage0'),'incomplete unsupported prior')
+            require(c['unsupported']['phase']==2 and c['unsupported']['code']==10,'wrong unsupported gate')
+        else:
+            require(c['queries'] and isinstance(c['events'],list),'incomplete source prior')
         for query in c['queries']:
             require(query['site']['kind'] in {'entry','value','boundary','case'},'wrong publication site')
             require(all(e['kind'] in {'init','move'} for e in query['effects']),'wrong effect operation')
@@ -128,6 +134,18 @@ def decode(source,value):
     require(sorted(used)==list(range(len(effects))),'effect ranges do not partition the arena')
     return dict(sites=result,cells=decoded_cells,effect_count=len(effects))
 
+def decode_rejection(case,value):
+    require(type(value) is dict and set(value)=={'phase','code','at','count',*(f'r{i}' for i in range(CAP))},'wrong rejected observation keys')
+    require(all(type(value[k]) is int and value[k]>=0 for k in ['phase','code','at','count']),'wrong rejected observation counts')
+    expected=case['unsupported']
+    require((value['phase'],value['code'],value['at'],value['count'])
+            ==(expected['phase'],expected['code'],offset(case['source'].encode(),expected['at']),0),'wrong rejection or published owner')
+    for i in range(CAP):
+        row=value[f'r{i}']
+        require(type(row) is dict and set(row)==set('abcdefghij')
+                and all(type(v) is int and v==0 for v in row.values()),'rejected query published rows')
+
+
 def expected_cell(source,spec,function):
     result=dict(kind=spec['kind'],function=spec.get('function',function),path=spec.get('path',[]))
     if 'at' in spec:result['at']=offset(source,spec['at'])
@@ -190,6 +208,11 @@ def accept(recorder,compiler,cc,result):
                              env={**os.environ,'PATH':''} if mode=='native' else None)
             output=protocol.decode(text);require(output['status']=='returned',case['id']+' query did not return');values.append(output['value'])
         require(protocol.exact(*values),case['id']+' raw VM/native effect rows differ')
+        if 'unsupported' in case:
+            decode_rejection(case,values[0])
+            result['cases'].append(dict(id=case['id'],status='passed',source_sha256=digest(payload),
+                checked_rejection=case['unsupported'],effect_count=0,source_runtime=case['source_runtime']))
+            continue
         observed=decode(case['source'],values[0]);compare(case,observed)
         result['mutation_controls']+=mutation_controls(case,observed)
         result['cases'].append(dict(id=case['id'],status='passed',source_sha256=digest(payload),effect_count=observed['effect_count']))

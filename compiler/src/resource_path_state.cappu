@@ -81,6 +81,9 @@ fn effects_prepare(c:&mut Context,p:&input::Prepared) -> bool {
     return true;
 }
 fn effect_begin(c:&mut Context,site:usize) {
+    // Each original Value ID keeps its syntax role: projection bases use mode
+    // 1, by-value positions use 0. Loop/boolean revisits preserve that role;
+    // Prepared does not share a node between distinct expression positions.
     c.effect_site=site;c.effect_writing=!vec_get_copy(&c.effect_seen,site);
     vec_set_copy(&mut c.effect_seen,site,true);
 }
@@ -112,6 +115,9 @@ fn boundary_effects_record(c:&mut Context,p:&input::Prepared,anchor:usize) -> bo
     if b.kind==2{let members=input::scope(p,b.scope).members;let mut i=0usize;
         while i<members.count{let cell=cell_of_place(&*c,input::member(p,members.start+i));if !note_effect(c,p,cell,2){return false;}i=i+1;}
     }else if b.kind==1||b.kind==3{
+        // B1 currently ends a whole accepted expression. Before enabling nested
+        // match results, scope temporary retirement to that expression's owner
+        // so an arm statement cannot retire pending outer arguments (C4118).
         let mut i=c.active.start;while i<c.active.start+c.active.count{let x=vec_get_copy(&c.data.cells,i);
             match x.parent{None=>{let place=input::place_info(p,x.place);
                 let owned=!(place.kind==1&&input::destructor_entry(p,b.function));

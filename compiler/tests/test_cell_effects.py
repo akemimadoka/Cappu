@@ -50,4 +50,17 @@ class CellEffectProtocolTests(unittest.TestCase):
             effects=[dict(kind='init',cell=dict(kind='parameter',function='main',name='main',path=[]))])])
         self.assertEqual(q.mutation_controls(case,observed),1)
 
+    def test_rejected_query_must_not_publish_an_owner_or_effect_rows(self):
+        case=dict(source='main',unsupported=dict(phase=2,code=10,at=dict(text='main')))
+        valid=dict(phase=2,code=10,at=0,count=0,**{f'r{i}':row() for i in range(q.CAP)})
+        q.decode_rejection(case,valid)
+        for field,value in [('phase',0),('code',1),('at',1),('count',1),('phase',True)]:
+            bad=copy.deepcopy(valid);bad[field]=value
+            with self.subTest(field=field,value=value),self.assertRaises(ValueError):q.decode_rejection(case,bad)
+        for field,value in [('a',1),('a',False)]:
+            bad=copy.deepcopy(valid);bad['r511'][field]=value
+            with self.assertRaises(ValueError):q.decode_rejection(case,bad)
+        bad=copy.deepcopy(valid);bad.pop('r511')
+        with self.assertRaises(ValueError):q.decode_rejection(case,bad)
+
 if __name__=='__main__':unittest.main()
