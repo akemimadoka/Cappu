@@ -1,0 +1,734 @@
+{
+  "schema": 1,
+  "component": "match-result-storage",
+  "implementation_status": "implemented-storage-preparation",
+  "scope": "Prepared identities and arm reserve anchors; not initialized state, ownership, cleanup or execution",
+  "notation": {
+    "slot_at": "non-void normal result temporary anchored at match keyword; None means no physical result slot",
+    "source": "kind1 parameter name, kind2 local let, kind3 expression origin, kind4 payload binding token",
+    "reserve": "B14 candidate only for a first-covered normal arm of a normal match; before that arm B2; never for a returning arm",
+    "scope_at": "function name token or containing arm pattern; actual Scope identity must agree"
+  },
+  "cases": [
+    {
+      "id": "C3900",
+      "name": "normal scalar result has one outer temporary",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1,Right(_)=>2};return x;}",
+      "source_sha256": "1a43b01c8db2773f1ad4d6c1624c909190be187381060ed37bf8a4082867b307",
+      "expected": {
+        "matches": [
+          {
+            "at": 212,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 212,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 220,
+                "tail_at": 229,
+                "source": {
+                  "kind": 3,
+                  "at": 229
+                },
+                "reserve": true
+              },
+              {
+                "at": 231,
+                "tail_at": 241,
+                "source": {
+                  "kind": 3,
+                  "at": 241
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3901",
+      "name": "annotated all-return match has no result slot",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return x;}",
+      "source_sha256": "530e1409331a115d741c68dac45295c68685070340a643e03824ad6a75e9a4ae",
+      "expected": {
+        "matches": [
+          {
+            "at": 212,
+            "type_id": 3,
+            "normal": false,
+            "slot_at": null,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 220,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              },
+              {
+                "at": 241,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3902",
+      "name": "normal void differs from no normal result",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>(),Right(_)=>()};}",
+      "source_sha256": "79d827a362ffda51b633d49869c899319aa1b9ea52bcd8046232a59c0f52fcbe",
+      "expected": {
+        "matches": [
+          {
+            "at": 199,
+            "type_id": 0,
+            "normal": true,
+            "slot_at": null,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 207,
+                "tail_at": 216,
+                "source": {
+                  "kind": 3,
+                  "at": 216
+                },
+                "reserve": true
+              },
+              {
+                "at": 219,
+                "tail_at": 229,
+                "source": {
+                  "kind": 3,
+                  "at": 229
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3903",
+      "name": "arm local is transferred to a distinct result root",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{let inner:u8=3;inner},Right(_)=>2};}",
+      "source_sha256": "e534d522ef379a666720a23e5764c0d7f136236289b11ded094337c6a0c3cddc",
+      "expected": {
+        "matches": [
+          {
+            "at": 210,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 210,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 218,
+                "tail_at": 243,
+                "source": {
+                  "kind": 2,
+                  "at": 228
+                },
+                "reserve": true
+              },
+              {
+                "at": 250,
+                "tail_at": 260,
+                "source": {
+                  "kind": 3,
+                  "at": 260
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3904",
+      "name": "nested result stays outside its own arm scopes",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>1,Right(b)=>2}},Right(_)=>3};}",
+      "source_sha256": "67efde890da57e3a8d0dc3fd0b96982b33d3027ffc49b82a78271da765e2aac4",
+      "expected": {
+        "matches": [
+          {
+            "at": 214,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 214,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 222,
+                "tail_at": 232,
+                "source": {
+                  "kind": 3,
+                  "at": 232
+                },
+                "reserve": true
+              },
+              {
+                "at": 265,
+                "tail_at": 275,
+                "source": {
+                  "kind": 3,
+                  "at": 275
+                },
+                "reserve": true
+              }
+            ]
+          },
+          {
+            "at": 232,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 232,
+            "scope_at": 222,
+            "arms": [
+              {
+                "at": 240,
+                "tail_at": 249,
+                "source": {
+                  "kind": 3,
+                  "at": 249
+                },
+                "reserve": true
+              },
+              {
+                "at": 251,
+                "tail_at": 261,
+                "source": {
+                  "kind": 3,
+                  "at": 261
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3905",
+      "name": "affine constructors do not alias the result root",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class N{pub x:u8}fn f(v:V)->N{return match v{Left(_)=>N{x:1},Right(_)=>N{x:2}};}",
+      "source_sha256": "f29dede9c7b96625d8b37deb33a3fc2b6069950b41b44292018bd2503fb4ed62",
+      "expected": {
+        "matches": [
+          {
+            "at": 226,
+            "type_id": 8,
+            "normal": true,
+            "slot_at": 226,
+            "scope_at": 209,
+            "arms": [
+              {
+                "at": 234,
+                "tail_at": 243,
+                "source": {
+                  "kind": 3,
+                  "at": 243
+                },
+                "reserve": true
+              },
+              {
+                "at": 250,
+                "tail_at": 260,
+                "source": {
+                  "kind": 3,
+                  "at": 260
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3906",
+      "name": "payload storage does not become the result root",
+      "source": "class N{pub x:u8}union U{left:N,right:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->N{return match v{Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "5bbf325665f1f1662b16b7c0c8466d46a5710e1968ea010dd142669af18af38f",
+      "expected": {
+        "matches": [
+          {
+            "at": 222,
+            "type_id": 7,
+            "normal": true,
+            "slot_at": 222,
+            "scope_at": 205,
+            "arms": [
+              {
+                "at": 230,
+                "tail_at": 239,
+                "source": {
+                  "kind": 4,
+                  "at": 235
+                },
+                "reserve": true
+              },
+              {
+                "at": 241,
+                "tail_at": 251,
+                "source": {
+                  "kind": 4,
+                  "at": 247
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3907",
+      "name": "projection resolves through the aggregate result root",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct R{x:u8}fn f(v:V)->u8{return (match v{Left(_)=>R{x:1},Right(_)=>R{x:2}}).x;}",
+      "source_sha256": "6e9667101c8974bd0f724a61349db7f188f6fb3eaabb38477c080d958c99f789",
+      "expected": {
+        "matches": [
+          {
+            "at": 225,
+            "type_id": 8,
+            "normal": true,
+            "slot_at": 225,
+            "scope_at": 206,
+            "arms": [
+              {
+                "at": 233,
+                "tail_at": 242,
+                "source": {
+                  "kind": 3,
+                  "at": 242
+                },
+                "reserve": true
+              },
+              {
+                "at": 249,
+                "tail_at": 259,
+                "source": {
+                  "kind": 3,
+                  "at": 259
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": [
+          {
+            "at": 268,
+            "slot_at": 225,
+            "path": [
+              198
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3908",
+      "name": "result used as the operand is separate from discriminator storage",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,a:V,b:V)->i32{return match (match v{Left(_)=>a,Right(_)=>b}){Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "09eedc78792ab6b68c396e89f43bc2a4a86ea9005cdf3588ee48622ad74c8988",
+      "expected": {
+        "matches": [
+          {
+            "at": 219,
+            "type_id": 1,
+            "normal": true,
+            "slot_at": 219,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 259,
+                "tail_at": 268,
+                "source": {
+                  "kind": 4,
+                  "at": 264
+                },
+                "reserve": true
+              },
+              {
+                "at": 270,
+                "tail_at": 280,
+                "source": {
+                  "kind": 4,
+                  "at": 276
+                },
+                "reserve": true
+              }
+            ]
+          },
+          {
+            "at": 226,
+            "type_id": 8,
+            "normal": true,
+            "slot_at": 226,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 234,
+                "tail_at": 243,
+                "source": {
+                  "kind": 1,
+                  "at": 198
+                },
+                "reserve": true
+              },
+              {
+                "at": 245,
+                "tail_at": 255,
+                "source": {
+                  "kind": 1,
+                  "at": 202
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3909",
+      "name": "abandoned constructor does not create a match result",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Pair{a:u8,b:u8}fn f(v:V)->u8{let p:Pair=Pair{a:match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},b:7};}",
+      "source_sha256": "fcdc7b0407b525f772170a12e54c36286d68cd537ab89616020bc16431de0788",
+      "expected": {
+        "matches": [
+          {
+            "at": 243,
+            "type_id": 3,
+            "normal": false,
+            "slot_at": null,
+            "scope_at": 214,
+            "arms": [
+              {
+                "at": 251,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              },
+              {
+                "at": 272,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3910",
+      "name": "unreachable trailing wildcard cannot reserve a result",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>{return 1;},Right(b)=>{return 2;},_=>{}};true},Right(_)=>3};}",
+      "source_sha256": "732599ef9f8be4a13e44e06828c22c26413edb3bd6af4f4bde163aa662114128",
+      "expected": {
+        "matches": [
+          {
+            "at": 214,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 214,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 222,
+                "tail_at": 290,
+                "source": {
+                  "kind": 3,
+                  "at": 290
+                },
+                "reserve": false
+              },
+              {
+                "at": 296,
+                "tail_at": 306,
+                "source": {
+                  "kind": 3,
+                  "at": 306
+                },
+                "reserve": true
+              }
+            ]
+          },
+          {
+            "at": 232,
+            "type_id": 0,
+            "normal": false,
+            "slot_at": null,
+            "scope_at": 222,
+            "arms": [
+              {
+                "at": 240,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              },
+              {
+                "at": 261,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              },
+              {
+                "at": 283,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3911",
+      "name": "duplicate covered arm keeps syntax but has no reserve anchor",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(a)=>1,Left(b)=>2,Right(c)=>3};}",
+      "source_sha256": "87508713439c94b7006833ce191c6599ef0c1b86f8c572ea71887b89dfb4d74b",
+      "expected": {
+        "matches": [
+          {
+            "at": 210,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 210,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 218,
+                "tail_at": 227,
+                "source": {
+                  "kind": 3,
+                  "at": 227
+                },
+                "reserve": true
+              },
+              {
+                "at": 229,
+                "tail_at": 238,
+                "source": {
+                  "kind": 3,
+                  "at": 238
+                },
+                "reserve": false
+              },
+              {
+                "at": 240,
+                "tail_at": 250,
+                "source": {
+                  "kind": 3,
+                  "at": 250
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3912",
+      "name": "dead tail still has a source value without a result transfer",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
+      "source_sha256": "76206f524b1e20b40c096a5bacf6e2632c60881b8c7f4bcd4f848bb9cd8a9962",
+      "expected": {
+        "matches": [
+          {
+            "at": 210,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 210,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 218,
+                "tail_at": 237,
+                "source": {
+                  "kind": 3,
+                  "at": 237
+                },
+                "reserve": false
+              },
+              {
+                "at": 243,
+                "tail_at": 253,
+                "source": {
+                  "kind": 3,
+                  "at": 253
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3913",
+      "name": "condition result belongs to enclosing lexical scope",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if match v{Left(_)=>true,Right(_)=>false}{return 1;}return 2;}",
+      "source_sha256": "ea2441bde69895730ce92fa8da184c8f4c8874e15db46bf7bd18a6bb7e57c7bd",
+      "expected": {
+        "matches": [
+          {
+            "at": 207,
+            "type_id": 2,
+            "normal": true,
+            "slot_at": 207,
+            "scope_at": 192,
+            "arms": [
+              {
+                "at": 215,
+                "tail_at": 224,
+                "source": {
+                  "kind": 3,
+                  "at": 224
+                },
+                "reserve": true
+              },
+              {
+                "at": 229,
+                "tail_at": 239,
+                "source": {
+                  "kind": 3,
+                  "at": 239
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3914",
+      "name": "result in later call argument is not an arm local",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{return take(7,match v{Left(_)=>1,Right(_)=>2});}",
+      "source_sha256": "7c52a41b6d5829625e9f308efe12a02ebc0e44b1dfbba084604be6ff09b7f312",
+      "expected": {
+        "matches": [
+          {
+            "at": 250,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 250,
+            "scope_at": 225,
+            "arms": [
+              {
+                "at": 258,
+                "tail_at": 267,
+                "source": {
+                  "kind": 3,
+                  "at": 267
+                },
+                "reserve": true
+              },
+              {
+                "at": 269,
+                "tail_at": 279,
+                "source": {
+                  "kind": 3,
+                  "at": 279
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3915",
+      "name": "UTF8 and CRLF anchors remain byte offsets",
+      "source": "// 中文 🚀\r\nunion U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{let n:u8=1;n},Right(_)=>2};}",
+      "source_sha256": "f327319ac4d58fe274f843866bb717a80db852900625c6383984306955047f17",
+      "expected": {
+        "matches": [
+          {
+            "at": 226,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 226,
+            "scope_at": 208,
+            "arms": [
+              {
+                "at": 234,
+                "tail_at": 255,
+                "source": {
+                  "kind": 2,
+                  "at": 244
+                },
+                "reserve": true
+              },
+              {
+                "at": 258,
+                "tail_at": 268,
+                "source": {
+                  "kind": 3,
+                  "at": 268
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3916",
+      "name": "missing result type is rejected before storage",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return 0;}",
+      "source_sha256": "97b3ee055fbb83ffdf5d755b1ca8c207ba9731bbe80c3a2a81b9075e568faf80",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 9,
+          "byte_offset": 203
+        }
+      }
+    },
+    {
+      "id": "C3917",
+      "name": "borrowed result storage remains unsupported",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{return match &v{Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "da8c2bf93592bd057ab42b26a6256ac0fcc43a160b977e0c798c9e11e3e13cc2",
+      "expected": {
+        "error": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 211
+        }
+      }
+    }
+  ]
+}

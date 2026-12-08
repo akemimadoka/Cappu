@@ -1029,6 +1029,12 @@ fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
     return result::ok::<Data,Failure>(c.data);
 }
 pub fn check(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
+    // Prepared result identities do not prove transfer/initialization. Every
+    // Moves/Checked route, including Contracts built from analyze_results,
+    // must remain closed until result path-state rules are implemented.
+    match input::result_feature_at(p) {
+        Some(at)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:10,position:input::position(p,at)});},None=>{},
+    };
     match build(p) {
         Err(e)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
         Ok(data)=>{return result::ok::<Data,Diagnostic>(data);},

@@ -843,9 +843,9 @@
         "at": 415
       },
       "prepared_guard": {
-        "phase": 6,
-        "code": 10,
-        "at": 415
+        "phase": 0,
+        "code": 0,
+        "at": 0
       },
       "signature_guard": {
         "phase": 2,
@@ -3628,9 +3628,9 @@
         "at": 199
       },
       "prepared_guard": {
-        "phase": 6,
-        "code": 10,
-        "at": 199
+        "phase": 0,
+        "code": 0,
+        "at": 0
       },
       "checked_guard": {
         "phase": 2,
@@ -3703,9 +3703,9 @@
         "at": 199
       },
       "prepared_guard": {
-        "phase": 6,
-        "code": 10,
-        "at": 199
+        "phase": 0,
+        "code": 0,
+        "at": 0
       },
       "checked_guard": {
         "phase": 2,
@@ -3792,9 +3792,9 @@
         "at": 211
       },
       "prepared_guard": {
-        "phase": 6,
-        "code": 10,
-        "at": 211
+        "phase": 0,
+        "code": 0,
+        "at": 0
       },
       "checked_guard": {
         "phase": 2,
