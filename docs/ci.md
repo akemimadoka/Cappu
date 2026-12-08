@@ -20,12 +20,12 @@ main 的分支保护要求以上两个 GitHub Actions 检查通过，并对管�
 
 ## 按改动范围跳过重门槛
 
-PR 的全量运行以事件中的 PR base 为基线，按 [触发范围](verification.md#按改动范围的全量) 判定是否需要运行重门槛：
+PR 的全量运行先由 [tools/ci_scope.py](../tools/ci_scope.py) 核对已检出的测试合并提交 `HEAD`（要求为精确双父提交、第二父提交等于事件 `pull_request.head.sha`、事件 `pull_request.base.sha` 为第一父提交的祖先，不读取运行中前进的 `origin/main`），再以不可变的**实际测试基线（`HEAD^1`）**按 [触发范围](verification.md#按改动范围的全量) 判定是否需要运行重门槛；若检出形态或父提交不匹配则直接失败。
 
 - **纯文档改动**（全部改动文件均在 `docs/**/*.md`、`README.md`、`AGENTS.md`、`LICENSE` 或顶层子系统 `*/README.md` 且不在 `verify.py` / `tools/` / `.github/` 内）：仅运行无外部工具依赖的门槛（`verifier-core`、`docs-check` 与 `compiler-tests`），其余需要 Rust / C / Coq 的门槛均记为 `unaffected`，工作流同步跳过 `apt-get`、`rustup` 与 Coq 工具链安装。
 - **代码 / 清单改动**：只在改动涉及 Coq 触发路径时运行需要 Coq 的门槛：`formal/` 触发全部四项，`bootstrap/`、Cargo 清单与 `.cargo/` 触发两项 Rust → Coq 投影；验收机制本身（`verify.py`、`tools/`、`.github/`）的改动触发全部门槛。规划步骤先运行 `verify.py --plan`；没有需要相应工具的门槛时，不恢复、不安装对应工具链。
 
-summary 步骤以同一 base 调用 `ci_report.py --base`。它按报告记录的改动文件重新判定每一项跳过，并要求 base 一致，`complete_acceptance` 为 false、`affected_acceptance` 为 true。跳过受影响的门槛、缺 base 或 base 不符的报告都不能通过。summary 表格同时列出各门槛耗时。
+summary 步骤以同一实际测试基线（`HEAD^1`）调用 `ci_report.py --base`，并在摘要中同时列明 `Tested revision`、`PR head`、`Tested base` 与 `Event base`。它按报告记录的改动文件重新判定每一项跳过，并要求 base 一致，`complete_acceptance` 为 false、`affected_acceptance` 为 true。跳过受影响的门槛、缺 base 或 base 不符的报告都不能通过。summary 表格同时列出各门槛耗时。
 
 各 PR 单独通过不保证合在一起仍能通过，所以 main 的每次 push 都运行一次不跳过的全量作为兜底。main 上的运行按提交分组、互不取消。它不是合入门槛，但由于 PR 不再要求与最新 main 同步，它是发现 PR 之间语义冲突的主要手段：失败时由相关车道优先修复，并在 PR 中引用该运行；无法尽快修复时 revert 引入问题的 PR；失败处理完之前暂停其他合入。新提交没有全量结果时保持不可合入；重新 ready 后对当前提交验证。若 PR 有冲突，先解决冲突再请求全量。[GitHub 必需状态检查规则](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)说明了条件跳过与当前提交检查的限制。
 
