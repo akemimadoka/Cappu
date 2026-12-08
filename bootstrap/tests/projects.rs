@@ -981,10 +981,10 @@ fn affine_library_variants_can_replace_values_with_different_cases() {
                 other=result::ok::<i32,u8>(2);
                 match value {
                     Some(x)=>{
-                        match other { Ok(y)=>{return x+y;}, Err(_)=>{return 0;}, }
+                        match other { Ok(y)=>{return x+y;}, Err(_)=>{return 0;}, };
                     },
                     None=>{return 0;},
-                }
+                };
             }
             ",
         ),
@@ -1025,7 +1025,7 @@ fn library_option_cases_join_across_branches_and_loop_backedges() {
                 match value {
                     Some(items)=>{return vec_len(&items) as i32;},
                     None=>{return 7;},
-                }
+                };
             }
             fn main()->i32 {
                 return count(false,0)+count(true,0)+count(false,3)+count(true,3);
@@ -1072,7 +1072,7 @@ fn taking_the_selected_heap_owner_transfers_cleanup_on_both_branches() {
                     return owned_into_inner(r::value(r::err::<Owned<u32>,Owned<u32>>(owner)));
                 },
                 None => { return 0; },
-            }
+            };
         }
         fn main()->u32 { return take(true,20)+take(false,22); }
     ",
@@ -1251,23 +1251,23 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
     ]);
     for (body, code) in [
         (
-            "match choose(1) { First(x)=>{return x;}, Second(x)=>{return x;} }",
+            "match choose(1) { First(x)=>{return x;}, Second(x)=>{return x;} };",
             "E2004",
         ),
         (
-            "match choose(1) { left(x)=>{return x;}, _=>{return 0;} }",
+            "match choose(1) { left(x)=>{return x;}, _=>{return 0;} };",
             "E2004",
         ),
         (
-            "match choose(1) { First=>{return 0;}, _=>{return 0;} }",
+            "match choose(1) { First=>{return 0;}, _=>{return 0;} };",
             "E2004",
         ),
         (
-            "match choose(1) { _=>{return 0;}, Second(x)=>{return true;} }",
+            "match choose(1) { _=>{return 0;}, Second(x)=>{return true;} };",
             "E2001",
         ),
         (
-            "let c=choose(1); let r=&c; match r { _=>{return 0;} }",
+            "let c=choose(1); let r=&c; match r { _=>{return 0;} };",
             "E0002",
         ),
     ] {
@@ -1299,7 +1299,7 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
             &root,
             "main.cappu",
             &format!(
-                "{aliases}\nfn main()->u32{{match choose(1){{{pattern}=>{{return 1;}},_=>{{return 0;}}}}}}"
+                "{aliases}\nfn main()->u32{{match choose(1){{{pattern}=>{{return 1;}},_=>{{return 0;}}}};}}"
             ),
         );
         rejection(&root, "E2004");
@@ -1311,10 +1311,10 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
             "{aliases}\n{}",
             r"
             fn read(c:Choice)->u32 {
-                match c {Some(x)=>{return x;},Second(x)=>{return x;},None=>{return 0;}}
+                match c {Some(x)=>{return x;},Second(x)=>{return x;},None=>{return 0;}};
             }
             fn builtin(c:Option<u32>)->u32 {
-                match c {Option.Some(x)=>{return x;},Option.None=>{return 0;}}
+                match c {Option.Some(x)=>{return x;},Option.None=>{return 0;}};
             }
             fn main()->u32 {return read(choose(1))+read(choose(6))+builtin(Some(2))+builtin(None);}
             ",
@@ -1328,7 +1328,7 @@ fn match_tables_define_names_and_require_exhaustive_owned_arms() {
     write(
         &root,
         "main.cappu",
-        &format!("{private}\nfn main()->u32{{match choose(1) {{_=>{{return 0;}}}}}}"),
+        &format!("{private}\nfn main()->u32{{match choose(1) {{_=>{{return 0;}}}};}}"),
     );
     assert!(rejection(&root, "E0002")
         .diagnostic
@@ -1389,7 +1389,7 @@ fn every_normal_return_must_establish_the_public_case() {
                 if false {return Choice{tag:1,payload:Payload{left:5}};}
                 return Choice{tag:6,payload:Payload{empty:()}};
             }
-            fn main()->u32 { match confirmed(){Empty=>{return 42;}} }
+            fn main()->u32 { match confirmed(){Empty=>{return 42;}}; }
             ",
         ),
     );
@@ -1408,11 +1408,11 @@ fn same_type_cases_select_by_name_and_wildcard_covers_remaining_cases() {
                 First(n)=>{return n;},
                 Second(n)=>{return n;},
                 _=>{return 0;},
-            }
+            };
         }
         fn known()->u32 {
             let choice=Choice{tag:6,payload:Payload{empty:()}};
-            match choice { Empty=>{return 0;} }
+            match choice { Empty=>{return 0;} };
         }
         fn main()->u32 { return read(choose(1))+read(choose(3))+read(choose(6))+known(); }
     "
@@ -1455,7 +1455,7 @@ fn tagged_match_evaluates_once_and_cleans_the_remainder_before_the_arm() {
                         return 41+count;
                     },
                     Empty=>{return count;},
-                }
+                };
             }
         ",
         ),

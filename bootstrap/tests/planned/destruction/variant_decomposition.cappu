@@ -9,5 +9,5 @@ fn main() {
     match pending {
         Some(value) => { discard(value); },
         None => {},
-    }
+    };
 }

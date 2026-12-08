@@ -4,7 +4,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [语言设计规范](language-design.md) | 语言裁决的唯一依据，含验收场景 L1–L93 与安全命题 P1–P3 |
+| [语言设计规范](language-design.md) | 已采纳基线 v0.4.29 的 L1–L93 / P1–P3；v0.4.30 的 §2.6.1 / L94 为待采纳修订提案 |
 | [设计讨论与决策记录](design-discussions.md) | 每项决策的问题、结论、替代方案和重新讨论条件 |
 | [开发与验证路线](roadmap.md) | 优先级队列、当前基线、里程碑和证明覆盖 |
 | [并行任务与协作计划](workplan.md) | 任务拆分与依赖、车道归属、分支 / PR 与共享文件规则 |
@@ -32,6 +32,8 @@
 | [P1 源码投影](bootstrap/coq-projection.md) · [直接调用证明](bootstrap/call-proofs.md) | Rust 前端到 Coq 的对照范围 |
 
 ## F0 编译器（[compiler/](../compiler/)）
+
+[match 表达式结果提案与验收计划](compiler/match-expressions.md)列出 S5 / L94 的拟议结果规则、独立场景及未实现 / 未证明边界。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -66,3 +68,4 @@
 | 文档 | 内容 |
 | --- | --- |
 | [机器可读诊断接口（JSON v1）](tools/json-diagnostics.md) | `cappu check --format json` 的版本化协议、错误分类、退出码与 UTF-8 字节位置语义（Issue #64 T1） |
+| [VS Code 轻量语言扩展](tools/vscode-editor.md) | `.cappu` 文件识别、TextMate 语法高亮、括号 / 注释 / 缩进配置及安装验收（Issue #64 T2） |

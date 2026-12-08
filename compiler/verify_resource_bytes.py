@@ -63,8 +63,8 @@ struct Data{literals:usize,cases:usize,''' + fields + '''}
 struct Output{data:Option<Data>,error:Option<r::Diagnostic>}
 fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}
 fn source(raw:&Vec<u8>)->Option<text::Source>{let mut b=vec_new::<u8>();let mut i=394usize;
- while i<vec_len(raw){match vec_try_push(&mut b,vec_get_copy(raw,i)){None=>{},Some(_)=>{return None;},}i=i+1;}
- match text::from_bytes(b){Ok(s)=>{return Some(s);},Err(_)=>{return None;},}}
+ while i<vec_len(raw){match vec_try_push(&mut b,vec_get_copy(raw,i)){None=>{},Some(_)=>{return None;},};i=i+1;}
+ match text::from_bytes(b){Ok(s)=>{return Some(s);},Err(_)=>{return None;},};}
 fn literal(p:&r::Checked,q:usize)->Literal{let mut i=0usize;let mut seen=0usize;
  while i<r::value_count(p){let n=r::node(p,i);if n.kind==1 && r::source_byte(p,n.start)==98{
   if seen==q{return Literal{kind:n.kind,type_id:n.type_id,start:n.start,end:n.end,value:r::byte_literal(p,n.start)};}seen=seen+1;}i=i+1;}
@@ -78,11 +78,11 @@ fn u32_at(b:&Vec<u8>,i:usize)->usize{return(vec_get_copy(b,i)as usize)+(vec_get_
 fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}
  if vec_len(&raw)<394 || vec_get_copy(&raw,0)>64{return failure(253);}
  let mut grants=vec_new::<r::Grant>();let mut i=0usize;while i<(vec_get_copy(&raw,0)as usize){let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};
-  match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
+  match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  match source(&raw){None=>{return failure(254);},Some(s)=>{match r::analyze(s,64,&grants){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{
   match source(&raw){None=>{return failure(254);},Some(s)=>{match storage::analyze(s,64){Err(_)=>{return failure(251);},Ok(prepared)=>{
    return Output{data:Some(collect(&p,&prepared)),error:None};},}}}
- },}}}
+ },}}};
 }'''
 
 

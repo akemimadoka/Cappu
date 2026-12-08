@@ -81,7 +81,7 @@ fn projection_rejects_distinct_nominal_types_before_erasure() {
     let text = "linear concept Live {} class A {} class B {}
         extern fn acquire() -> Option<A +Live>;
         extern fn release(value: B ~Live);
-        fn main() { match acquire() { Some(value) => { release(value); }, None => {}, } }";
+        fn main() { match acquire() { Some(value) => { release(value); }, None => {}, }; }";
     assert!(compile(text).is_err());
     assert_eq!(
         emit_coq(text, &bindings()).unwrap_err().category,

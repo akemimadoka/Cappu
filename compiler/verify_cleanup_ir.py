@@ -57,16 +57,16 @@ struct Output{phase:usize,code:usize,at:usize,count:usize,''' + fields + '''}
 fn row(a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize)->Row{return Row{a:a,b:b,c:c,d:d,e:e,f:f,g:g,h:h,i:i,j:j};}
 fn zero()->Row{return row(0,0,0,0,0,0,0,0,0,0);}
 fn pick(rows:&Vec<Row>,i:usize)->Row{if i<vec_len(rows){return vec_get_copy(rows,i);}return zero();}
-fn add(rows:&mut Vec<Row>,x:Row)->bool{match vec_try_push(rows,x){None=>{return true;},Some(_)=>{return false;},}}
-fn add_u(v:&mut Vec<usize>,x:usize)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},}}
+fn add(rows:&mut Vec<Row>,x:Row)->bool{match vec_try_push(rows,x){None=>{return true;},Some(_)=>{return false;},};}
+fn add_u(v:&mut Vec<usize>,x:usize)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
 // Root place kind, name token (temporary: root expression start) and up to
 // three field IDs (+1) from the root. kind=2 items, kind=3 flags.
 fn named(c:&clean::Cleanup,kind:usize,cell:usize,extra:usize,f:usize)->Row{
  let mut x=cell;let mut path=vec_new::<usize>();let mut more=true;
- while more{let k=r::cell(&c.program.checked,x);match k.parent{Some(parent)=>{match k.field{Some(fd)=>{if !add_u(&mut path,fd+1){return zero();}},None=>{return zero();},}x=parent;},None=>{more=false;},}}
+ while more{let k=r::cell(&c.program.checked,x);match k.parent{Some(parent)=>{match k.field{Some(fd)=>{if !add_u(&mut path,fd+1){return zero();}},None=>{return zero();},};x=parent;},None=>{more=false;},};}
  let place=r::place_info(&c.program.checked,r::cell(&c.program.checked,x).place);let mut s=0usize;let mut e=0usize;
  if place.kind==1{let t=r::parameter(&c.program.checked,place.root).name;s=t.start;e=t.end;}
- else if place.kind==2{match r::statement(&c.program.checked,r::local(&c.program.checked,place.root).statement).name{Some(t)=>{s=t.start;e=t.end;},None=>{},}}
+ else if place.kind==2{match r::statement(&c.program.checked,r::local(&c.program.checked,place.root).statement).name{Some(t)=>{s=t.start;e=t.end;},None=>{},};}
  else if place.kind==3{s=r::node(&c.program.checked,place.root).start;e=s;}
  let n=vec_len(&path);if n>3{return zero();}let mut g=0usize;let mut h=0usize;let mut i=0usize;
  if n>0{g=vec_get_copy(&path,n-1);}if n>1{h=vec_get_copy(&path,n-2);}if n>2{i=vec_get_copy(&path,n-3);}
@@ -82,12 +82,12 @@ fn dump(c:&clean::Cleanup,rows:&mut Vec<Row>)->bool{
     if b.kind>=1&&b.kind<=4{if !add(rows,row(1,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
     else if g.count!=0{if !add(rows,row(6,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
     let mut i=0usize;
-    while i<g.count{let it=clean::item(c,g.start+i);let mut guard=0usize;match it.guard{Some(x)=>{guard=x+1;},None=>{},}
+    while i<g.count{let it=clean::item(c,g.start+i);let mut guard=0usize;match it.guard{Some(x)=>{guard=x+1;},None=>{},};
      let mut x=named(c,2,it.cell,0,f);x.b=(it.action as usize)*1000+guard;if !add(rows,x){return false;}i=i+1;}}
    k=k+1;}
   f=f+1;}
  let mut i=0usize;while i<clean::flag_count(c){let fl=clean::flag(c,i);
-  match clean::cell_flag(c,fl.cell){Some(back)=>{if back!=i{return false;}},None=>{return false;},}
+  match clean::cell_flag(c,fl.cell){Some(back)=>{if back!=i{return false;}},None=>{return false;},};
   if !add(rows,named(c,3,fl.cell,i,fl.function)){return false;}i=i+1;}
  i=0;while i<r::field_count(&c.program.checked){let fd=r::field(&c.program.checked,i);if !add(rows,row(4,i+1,fd.name.start,fd.name.end,0,0,0,0,0,0)){return false;}i=i+1;}
  return vec_len(rows)<=''' + str(CAP) + ''';
@@ -99,11 +99,11 @@ fn main()->Output{
  let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return out(255,status as usize,0,&empty);}
  if vec_len(&raw)<321||vec_get_copy(&raw,0)>64{return out(255,253,0,&empty);}
  let mut grants=vec_new::<r::Grant>();let mut i=0usize;let count=vec_get_copy(&raw,0) as usize;
- while i<count{let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return out(255,252,0,&empty);},}i=i+1;}
- let mut bytes=vec_new::<u8>();i=321;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return out(255,252,0,&empty);},}i=i+1;}
+ while i<count{let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return out(255,252,0,&empty);},};i=i+1;}
+ let mut bytes=vec_new::<u8>();i=321;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return out(255,252,0,&empty);},};i=i+1;}
  match text::from_bytes(bytes){Err(_)=>{return out(255,254,0,&empty);},Ok(source)=>{match clean::analyze(source,64,&grants){
   Err(e)=>{return out(e.phase as usize,e.code as usize,e.position.byte_offset,&empty);},
-  Ok(c)=>{let mut rows=vec_new::<Row>();if !dump(&c,&mut rows){return out(255,251,0,&empty);}return out(0,0,0,&rows);},}}}
+  Ok(c)=>{let mut rows=vec_new::<Row>();if !dump(&c,&mut rows){return out(255,251,0,&empty);}return out(0,0,0,&rows);},}}};
 }'''
 
 

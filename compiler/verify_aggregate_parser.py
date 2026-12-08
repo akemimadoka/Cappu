@@ -139,7 +139,7 @@ def read_tree(value, source, *, expression_roots=None, match_syntax=None):
             return {"field": spelling(token), "base": expression(left)}
         if kind == 7:
             operator = spelling(token, 3)
-            require(operator in {"-", "!"}, "unknown prefix operator")
+            require(operator in {"-", "!", "*", "&"}, "unknown prefix operator")
             return {"unary": operator, "value": expression(left)}
         if kind == 8:
             require(left == 0 and spelling(token, 3) == "(", "invalid unit")

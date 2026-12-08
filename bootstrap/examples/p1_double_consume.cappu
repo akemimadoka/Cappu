@@ -11,5 +11,5 @@ fn main() {
             release(ticket);
         },
         None => {},
-    }
+    };
 }

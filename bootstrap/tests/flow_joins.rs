@@ -35,7 +35,7 @@ fn affine_option_cases_join_after_conditional_assignment_and_replace() {
                     match value {{
                         Some(items)=>{{return vec_len(&items) as i32;}},
                         None=>{{return 7;}},
-                    }}
+                    }};
                 }}
                 fn main()->i32 {{return choose(false)+choose(true);}}"
             ),
@@ -64,7 +64,7 @@ fn affine_option_cases_stabilize_after_zero_and_multiple_iterations() {
                     match value {{
                         Some(items)=>{{return vec_len(&items) as i32;}},
                         None=>{{return 7;}},
-                    }}
+                    }};
                 }}
                 fn main()->i32 {{return count(0)+count(3);}}"
             ),
@@ -83,15 +83,15 @@ fn nested_optional_heap_payloads_join_without_losing_initialization() {
                 match heap_reserve::<Option<i32>>() {
                     Some(slot)=>{value=Some(heap_init(slot,Some(i)));},
                     None=>{return 0;},
-                }
+                };
                 i=i+1;
             }
             match value {
                 Some(owner)=>{match owned_into_inner(owner) {
                     Some(number)=>{return number;},None=>{return 0;},
-                }},
+                };},
                 None=>{return 9;},
-            }
+            };
         }
         fn main()->i32 {return count(0)+count(3);}",
         11,
@@ -109,13 +109,13 @@ fn different_optional_cases_inside_heap_owners_join_across_branches() {
                     else {value=Some(heap_init(slot,None));}
                 },
                 None=>{return 0;},
-            }
+            };
             match value {
                 Some(owner)=>{match owned_into_inner(owner) {
                     Some(number)=>{return number;},None=>{return 9;},
-                }},
+                };},
                 None=>{return 0;},
-            }
+            };
         }
         fn main()->i32 {return choose(false)+choose(true);}",
         51,

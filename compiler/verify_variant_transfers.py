@@ -25,7 +25,7 @@ def fixtures():
                  and data.get('component') == 'variant-two-tagged-routes'
                  and data.get('range') == 'C3400-C3499', 'wrong two-tagged route scope')
     cases = data['cases']
-    flow.require([c['id'] for c in cases] == [f'C{i}' for i in range(3400, 3434)],
+    flow.require([c['id'] for c in cases] == [f'C{i}' for i in range(3400, 3437)],
                  'missing two-tagged route case')
     flow.require(len({c['name'] for c in cases}) == len(cases), 'duplicate route case name')
     for case in cases:

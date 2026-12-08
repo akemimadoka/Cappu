@@ -28,7 +28,7 @@ fn drain(value: Envelope)
     match other {
         Some(ticket) => { release(ticket); },
         None => {},
-    }
+    };
     release(value.first);
 }
 
@@ -44,5 +44,5 @@ fn main() -> usize {
             drain(original);
             return 0;
         },
-    }
+    };
 }

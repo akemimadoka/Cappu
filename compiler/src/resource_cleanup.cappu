@@ -24,7 +24,7 @@ struct Temp { cell: usize, order: usize }
 class Builder { data: Data, needs: Vec<bool>, stack: Vec<usize>, error: Failure }
 
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
-    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn fail(b: &mut Builder, code: u8, at: usize) -> bool { b.error = Failure { code: code, at: at }; return false; }
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
@@ -35,7 +35,7 @@ fn needs(b: &mut Builder, p: &checked::Checked) -> bool {
     let mut i = 0usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i); let mut value = false;
-        if !t.copyable { match checked::destructor_of(p, i) { Some(_) => { value = true; }, None => {}, } }
+        if !t.copyable { match checked::destructor_of(p, i) { Some(_) => { value = true; }, None => {}, }; }
         if !push(&mut b.needs, value) { return fail(b, 7, 0); } i = i + 1;
     }
     let mut changed = true;
@@ -57,7 +57,7 @@ fn needs(b: &mut Builder, p: &checked::Checked) -> bool {
     return true;
 }
 fn action(p: &checked::Checked, type_id: usize) -> u8 {
-    match checked::destructor_of(p, type_id) { Some(_) => { return 1; }, None => { return 2; }, }
+    match checked::destructor_of(p, type_id) { Some(_) => { return 1; }, None => { return 2; }, };
 }
 fn take_flag(b: &mut Builder, function: usize, cell: usize) -> Option<usize> {
     let id = vec_get_copy(&b.data.cell_flags, cell);
@@ -72,9 +72,9 @@ fn take_flag(b: &mut Builder, function: usize, cell: usize) -> Option<usize> {
 fn owner(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, root: usize, at: usize) -> bool {
     if !push(&mut b.stack, root) { return fail(b, 7, at); }
     while vec_len(&b.stack) != 0 {
-        let mut x = 0usize; match vec_pop(&mut b.stack) { Some(v) => { x = v; }, None => { return fail(b, 9, at); }, }
+        let mut x = 0usize; match vec_pop(&mut b.stack) { Some(v) => { x = v; }, None => { return fail(b, 9, at); }, };
         let cell = checked::cell(p, x); let mut now = 0u8;
-        match checked::boundary_state(p, boundary, x) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, }
+        match checked::boundary_state(p, boundary, x) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
         if now != 0 && vec_get_copy(&b.needs, cell.type_id) {
             let t = checked::type_info(p, cell.type_id);
             if t.kind == 3 { return fail(b, 10, at); }
@@ -85,7 +85,7 @@ fn owner(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize
                 match take_flag(b, function, x) {
                     Some(id) => { if !push(&mut b.data.items, Item { cell: x, guard: Some(id), action: action(p, cell.type_id) }) { return fail(b, 7, at); } },
                     None => { return false; },
-                }
+                };
             } else {
                 let mut i = 0usize;
                 while i < cell.children.count { if !push(&mut b.stack, cell.children.start + i) { return fail(b, 7, at); } i = i + 1; }
@@ -105,12 +105,12 @@ fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: us
             None => {
                 if checked::place_info(&q.checked, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
                     let mut now = 0u8;
-                    match checked::boundary_state(&q.checked, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, }
+                    match checked::boundary_state(&q.checked, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
                     if now != 0 { if !push(&mut temps, Temp { cell: id, order: 0 }) { return fail(b, 7, at); } }
                 }
             },
             Some(_) => {},
-        }
+        };
         i = i + 1;
     }
     if vec_len(&temps) == 0 { return true; }
@@ -179,14 +179,14 @@ fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) 
             match cursor {
                 Some(s) => { if !scope(b, &q.checked, index, f, s, anchor.at) { return false; } cursor = checked::scope(&q.checked, s).parent; },
                 None => { more = false; },
-            }
+            };
         }
         if !parameters(b, &q.checked, index, f, anchor.at) { return false; }
     } else if anchor.kind == 4 {
         match anchor.place {
             Some(target) => { if !owner(b, &q.checked, index, f, checked::place_cell(&q.checked, target), anchor.at) { return false; } },
             None => { return fail(b, 9, anchor.at); },
-        }
+        };
     } else if anchor.kind >= 10 && anchor.kind <= 14 {
         return fail(b, 10, anchor.at);
     }
@@ -217,13 +217,13 @@ pub fn lower(q: plan::Program) -> result::Result<Cleanup, typed::Diagnostic> {
     match build(&q) {
         Err(e) => { return result::err::<Cleanup, typed::Diagnostic>(typed::Diagnostic { phase: 11, code: e.code, position: checked::position(&q.checked, e.at) }); },
         Ok(data) => { return result::ok::<Cleanup, typed::Diagnostic>(Cleanup { program: q, data: data }); },
-    }
+    };
 }
 pub fn analyze(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> result::Result<Cleanup, typed::Diagnostic> {
     match plan::analyze(source, bits, grants) {
         Err(e) => { return result::err::<Cleanup, typed::Diagnostic>(e); },
         Ok(q) => { return lower(q); },
-    }
+    };
 }
 pub fn item_count(c: &Cleanup) -> usize { return vec_len(&c.data.items); }
 pub fn item(c: &Cleanup, i: usize) -> Item { return vec_get_copy(&c.data.items, i); }

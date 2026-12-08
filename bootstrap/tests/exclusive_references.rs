@@ -223,7 +223,7 @@ fn main() -> i32 {{
     let mut cursor = State {{ pending: Some(7), ticket: issue() }};
     clear(&mut cursor);
     let mut n = 0;
-    match cursor.pending {{ Some(value) => {{ n = value; }}, None => {{ n = 9; }}, }}
+    match cursor.pending {{ Some(value) => {{ n = value; }}, None => {{ n = 9; }}, }};
     release(cursor.ticket); return n;
 }}"
     );
@@ -244,7 +244,7 @@ fn main() -> i32 {{
     let mut index: usize = 0;
     while index < 2 {{ clear(&mut cursor); index = index + 1; }}
     let mut result = 0;
-    match cursor.pending {{ Some(value) => {{ result = value; }}, None => {{ result = 9; }}, }}
+    match cursor.pending {{ Some(value) => {{ result = value; }}, None => {{ result = 9; }}, }};
     release(cursor.ticket);
     return result;
 }}"

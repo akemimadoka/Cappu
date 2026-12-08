@@ -10,5 +10,5 @@ fn main() -> u32 {
     match result::err::<Item, Item>(Item {value: 12}) {
         Ok(item) => { return item.value; },
         Err(item) => { return start + changed + item.value; },
-    }
+    };
 }

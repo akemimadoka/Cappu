@@ -76,7 +76,7 @@ def driver(bits=64, *, wide=False):
         limits.append('!fits(&p)')
     view_helpers = ('struct PlaceView{item:r::Place,depth:usize,past_end:Option<usize>,same_self:bool,same_first:bool,same_previous:bool,' + slots + '}'
         + 'struct ScopeView{item:r::Scope,statements:usize,' + slots + '}'
-        + 'fn step(p:&r::Prepared,i:usize,s:usize)->usize{match r::place_step(p,i,s){Some(v)=>{return v;},None=>{return 0;},}}'
+        + 'fn step(p:&r::Prepared,i:usize,s:usize)->usize{match r::place_step(p,i,s){Some(v)=>{return v;},None=>{return 0;},};}'
         + 'fn get_place(p:&r::Prepared,i:usize)->PlaceView{let mut previous=0usize;if i!=0{previous=i-1;}return PlaceView{item:r::place_info(p,i),depth:r::place_depth(p,i),past_end:r::place_step(p,i,r::place_depth(p,i)),same_self:r::same_place(p,i,i),same_first:r::same_place(p,i,0),same_previous:r::same_place(p,i,previous),'
         + ','.join(f's{i}:step(p,i,{i})' for i in range(8)) + '};}'
         + 'fn statement(p:&r::Prepared,i:usize,s:usize)->usize{let block=r::scope_statements(p,i);if s<block.count{return r::link(p,block.start+s);}return 0;}'
@@ -89,7 +89,7 @@ def driver(bits=64, *, wide=False):
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'
             + str(bits) + '){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{'
             + ('if ' + '||'.join(limits) + '{return failure(253);}' if limits else '')
-            + 'return Output{data:Some(collect(&p)),error:None};},}},}}')
+            + 'return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def expand(raw):

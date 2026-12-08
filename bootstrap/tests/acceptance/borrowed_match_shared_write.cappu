@@ -12,6 +12,6 @@ fn main() -> u32 {
     match &value {
         Number(number) => { *number = 8; },
         Code(_) => {},
-    }
+    };
     return 0;
 }

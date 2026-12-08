@@ -28,5 +28,5 @@ fn main() -> usize {
             return n + read(&prior) + relay::<usize>(3);
         },
         None => { return 0; },
-    }
+    };
 }

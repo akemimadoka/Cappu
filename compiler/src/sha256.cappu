@@ -4,14 +4,14 @@ fn push_u8(v: &mut Vec<u8>, b: u8) -> bool {
     match vec_try_push(v, b) {
         Some(_) => { return false; },
         None => { return true; },
-    }
+    };
 }
 
 fn push_u32(v: &mut Vec<u32>, x: u32) -> bool {
     match vec_try_push(v, x) {
         Some(_) => { return false; },
         None => { return true; },
-    }
+    };
 }
 
 fn add32(a: u32, b: u32) -> u32 {
