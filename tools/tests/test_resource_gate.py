@@ -10,10 +10,10 @@ import verify
 
 
 class ResourceGateTests(unittest.TestCase):
-    def test_coverage_includes_all_ten_implemented_layers(self):
+    def test_coverage_includes_all_implemented_layers(self):
         self.assertEqual([name for name, _ in verify.RESOURCE_CHECK_SUITES], [
             "parser", "ownership-parser", "signatures", "binding", "model",
-            "typing", "storage", "contracts", "moves", "flow",
+            "typing", "storage", "contracts", "moves", "flow", "destructors",
         ])
 
     def exercise(self, stop=None):

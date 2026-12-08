@@ -47,4 +47,15 @@ F0 前端尚不解析 `drop(&mut self) { ... }`，也没有引用类型；C900�
 - **fail closed**：旧标量 / 普通聚合 C11 入口及尚无清理调度的资源入口，遇到带析构的类型须拒绝生成，不能忽略本体后生成用户程序。
 - **先验**：支持的 Copy 投影、零存储本体和 Trap 的结果预先写定；整体转交 self、非 Copy 子路径、直接调用本体、重复析构和字段义务各留最小反例。前端 / Checked 的接通与清理执行分开验收。
 
+**实现状态（前端 / Checked 接通，清理执行未声明）。** 解析器把 `drop(&mut self) { ... }` 记为独立的 `Destructor` 记录，并生成一个仅供编译器调度的入口，唯一参数是接收者。该入口不进入函数名字空间：名字绑定跳过它，同名用户函数照常解析，直接调用 `drop(x)` 在没有用户函数时报未解析名字（3/4）。`resource_model` 建立类型 → 入口的析构表，`resource_flow::Checked` 经 `destructor_count` / `destructor` / `destructor_of` / `destructor_entry` 暴露同一 owner 的这张表。拒绝项如下：
+
+- 同类第二个析构报 1/1；struct / union 上的析构在解析期报 0/3。带参数、返回值或 `where` 的形式同样在解析期拒绝。
+- 拥有字段不全是 allow drop 报 4/11。带不变量的类（含公开按值匹配）属范围不支持，报 4/12。
+- 接收者只能作为投影链的根，并且整条链的读取须为 Copy，否则报 5/19。判定按节点身份，因此遮蔽 self 的局部是普通拥有者。字段写入在绑定期已拒绝（3/9）。借用匹配暂未开放，按整体使用拒绝。
+- 析构类的非 Copy 字段部分移出报 8/13，整体移动和 Copy 投影不受影响。
+- 旧标量 / 聚合前端以析构为资源语法，在最早的资源语法处报 1/10。`evaluation_input::from_checked` 与 `resource_plan::lower` 遇到析构时 fail closed，报 11 和 10/11，不忽略本体生成程序。
+- F0 尚无 exit / suspend 原语，传递调用边界暂无可检查的调用。
+
+先验在 [D001–D030](../../compiler/fixtures/resource-cleanup/destructor-frontend.json)（12 接受 / 11 拒绝）。期望值与字节位置按设计和源码标记预先写定，不从编译器输出反推。`compiler/verify_resource_destructors.py` 在 VM 与复制后空 PATH 的本机查询程序中逐项核对，并对每个观察字段做变异对照；该检查作为 `f0-resource-checks` 的 `destructors` 子套件运行。清理 IR 中，接收者是借用视图，不作为参数在 B3 清理。
+
 已确认的接口：`Scope.members` 是本块直接绑定的声明次序，因 F0 的 let 必有初始化式，当前版本可按逆序使用，以后支持延迟初始化时需另给初始化次序；移出 / 复制以本次读取的完整类型（投影后的类型）的 `copyable` 判定，可达查询用 `boundary_state`，不按全局 cell ID 偏移函数快照。

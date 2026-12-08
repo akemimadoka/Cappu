@@ -821,9 +821,21 @@ fn complete_value(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool
         if !require_access(c,p,cell,input::value(p,index).origin){return false;}
         if vec_get_copy(&c.live,cell)!=2 {return fail(c,1,input::value(p,index).origin);}
         if !cache_value(c,p,index,cell){return false;}
-        if !input::type_info(p,n.type_id).copyable {take_cell(c,p,cell);}
+        if !input::type_info(p,n.type_id).copyable {
+            if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,index).origin);}
+            take_cell(c,p,cell);
+        }
     }
     return true;
+}
+// A non-Copy field cannot leave an owner with a custom destructor (13): the
+// owner must stay complete for its body. Whole moves and Copy reads remain.
+fn custom_owner(c:&Context,p:&input::Prepared,cell:usize) -> bool {
+    if input::destructor_count(p)==0{return false;}
+    let mut cursor=vec_get_copy(&c.data.cells,cell).parent;
+    while true{match cursor{Some(parent)=>{let x=vec_get_copy(&c.data.cells,parent);
+        match input::destructor_of(p,x.type_id){Some(_)=>{return true;},None=>{},}cursor=x.parent;},None=>{return false;},}}
+    return false;
 }
 fn condition(c:&mut Context,p:&input::Prepared,index:usize) -> bool {
     match input::statement(p,index).item {Some(value)=>{return work(c,2,value,0,0,0);},None=>{return fail(c,9,0);},}

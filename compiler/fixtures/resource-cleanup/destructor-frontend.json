@@ -1,0 +1,403 @@
+{
+ "schema": "cappu.f0.destructor-frontend.v1",
+ "component": "minimal class destructor frontend",
+ "implementation_status": "frontend and Checked exposure; cleanup execution is not claimed",
+ "cases": [
+  {
+   "id": "D001",
+   "name": "copy-field-read-body",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}fn main(){let n=note(1);observe(n.tag);}",
+   "note": "receiver root of a Copy projection; entry is compiler-only",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D002",
+   "name": "zero-storage-body",
+   "source": "extern fn observe(tag:usize);class Guard{drop(&mut self){observe(9);}}fn main(){}",
+   "note": "opaque zero-field class still owns a destructor entry",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 41
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D003",
+   "name": "trapping-body-checked-at-definition",
+   "source": "extern fn observe(tag:usize);class D{pub d:usize,drop(&mut self){observe(9);let x=10/self.d;observe(x);}}fn main(){let v=D{d:0};}",
+   "note": "body is checked even though no cleanup runs it yet",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 49
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D004",
+   "name": "user-drop-function-is-separate",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}fn drop(n:Note){}fn main(){let n=note(1);drop(n);}",
+   "note": "a user fn named drop resolves; the entry shares no name space",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D005",
+   "name": "one-destructor-per-class",
+   "source": "extern fn observe(tag:usize);class A{drop(&mut self){observe(1);}}class B{drop(&mut self){observe(2);}}fn main(){}",
+   "note": "two classes, two entries, no duplicate-name clash",
+   "expected": {
+    "status": "checked",
+    "destructors": 2,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 37
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D006",
+   "name": "nested-copy-projection",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct In{v:usize}class Outer{pub i:In,drop(&mut self){observe(self.i.v);}}fn main(){}",
+   "note": "self.i.v: the complete read is Copy",
+   "expected": {
+    "status": "checked",
+    "destructors": 2,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D007",
+   "name": "temporary-copy-projection",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}fn main(){observe(note(3).tag);}",
+   "note": "Copy read of a destructor temporary keeps it whole",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D008",
+   "name": "whole-move-of-destructor-value",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}fn main(){let n=note(1);sink(n);}",
+   "note": "complete moves stay available",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D009",
+   "name": "struct-partial-move-control",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct S{n:Note,k:usize}fn main(){let h=S{n:note(1),k:2};sink(h.n);}",
+   "note": "a struct without destructor may move a Note field out",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 54
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D010",
+   "name": "private-field-read-in-body",
+   "source": "extern fn observe(tag:usize);class K{t:usize,drop(&mut self){observe(self.t);}}fn main(){}",
+   "note": "the body is inside the defining class",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 45
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D011",
+   "name": "shadowing-local-is-not-receiver",
+   "source": "extern fn observe(tag:usize);class K{pub t:usize,drop(&mut self){let self=K{t:1};observe(self.t);}}fn main(){}",
+   "note": "identity, not spelling: the shadowing local is an ordinary owner",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 49
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 0
+    }
+   }
+  },
+  {
+   "id": "D012",
+   "name": "destructor-alone-closes-old-frontend",
+   "source": "class Guard{pub t:usize,drop(&mut self){let x=self.t;}}fn main(){let g=Guard{t:1};}",
+   "note": "no other resource syntax: drop itself routes away from old backends",
+   "expected": {
+    "status": "checked",
+    "destructors": 1,
+    "entry": true,
+    "owner_declaration": 0,
+    "plan": {
+     "phase": 10,
+     "code": 11,
+     "at": 24
+    },
+    "old_frontend": {
+     "phase": 1,
+     "code": 10,
+     "at": 24
+    }
+   }
+  },
+  {
+   "id": "D020",
+   "name": "second-destructor",
+   "source": "extern fn observe(tag:usize);class A{drop(&mut self){},drop(&mut self){}}fn main(){}",
+   "note": "at most one destructor per class",
+   "expected": {
+    "status": "rejected",
+    "phase": 1,
+    "code": 1,
+    "at": 55
+   }
+  },
+  {
+   "id": "D021",
+   "name": "struct-destructor",
+   "source": "extern fn observe(tag:usize);struct S{a:usize,drop(&mut self){}}fn main(){}",
+   "note": "only nominal classes declare destructors",
+   "expected": {
+    "status": "rejected",
+    "phase": 0,
+    "code": 3,
+    "at": 50
+   }
+  },
+  {
+   "id": "D022",
+   "name": "direct-call-to-entry",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}fn main(){let n=note(1);drop(n);}",
+   "note": "the entry is not a callable name",
+   "expected": {
+    "status": "rejected",
+    "phase": 3,
+    "code": 4,
+    "at": 178
+   }
+  },
+  {
+   "id": "D023",
+   "name": "non-copy-field-read",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,drop(&mut self){sink(self.n);}}fn main(){}",
+   "note": "receiver projection whose read is not Copy",
+   "expected": {
+    "status": "rejected",
+    "phase": 5,
+    "code": 19,
+    "at": 204
+   }
+  },
+  {
+   "id": "D024",
+   "name": "receiver-passed-as-owner",
+   "source": "extern fn observe(tag:usize);class K{pub t:usize,drop(&mut self){keep(self);}}fn keep(k:K){}fn main(){}",
+   "note": "whole receiver cannot become an owned argument",
+   "expected": {
+    "status": "rejected",
+    "phase": 5,
+    "code": 19,
+    "at": 70
+   }
+  },
+  {
+   "id": "D025",
+   "name": "receiver-bound-to-local",
+   "source": "extern fn observe(tag:usize);class K{pub t:usize,drop(&mut self){let a=self;}}fn main(){}",
+   "note": "whole receiver cannot initialize a local",
+   "expected": {
+    "status": "rejected",
+    "phase": 5,
+    "code": 19,
+    "at": 71
+   }
+  },
+  {
+   "id": "D026",
+   "name": "receiver-field-write",
+   "source": "extern fn observe(tag:usize);class K{pub t:usize,drop(&mut self){self.t=1;}}fn main(){}",
+   "note": "field writes are rejected in the first subset",
+   "expected": {
+    "status": "rejected",
+    "phase": 3,
+    "code": 9,
+    "at": 65
+   }
+  },
+  {
+   "id": "D027",
+   "name": "partial-move-from-destructor-owner",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}class Holder{pub n:Note,pub k:usize,drop(&mut self){observe(self.k);}}fn main(){let h=Holder{n:note(1),k:2};sink(h.n);}",
+   "note": "non-Copy field cannot leave a destructor owner",
+   "expected": {
+    "status": "rejected",
+    "phase": 8,
+    "code": 13,
+    "at": 267
+   }
+  },
+  {
+   "id": "D028",
+   "name": "linear-field-not-allow-drop",
+   "source": "extern fn observe(tag:usize);linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;class W{t:Ticket +Live,drop(&mut self){}}fn main(){}",
+   "note": "owned fields must be allow drop without the body",
+   "expected": {
+    "status": "rejected",
+    "phase": 4,
+    "code": 11,
+    "at": 119
+   }
+  },
+  {
+   "id": "D029",
+   "name": "public-match-on-destructor-class",
+   "source": "extern fn observe(tag:usize);union Payload{ok:usize,err:usize} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err},drop(&mut self){observe(9);}}fn main(){}",
+   "note": "by-value public match would take fields apart",
+   "expected": {
+    "status": "rejected",
+    "phase": 4,
+    "code": 12,
+    "at": 231
+   }
+  },
+  {
+   "id": "D030",
+   "name": "invariant-class-destructor-unsupported",
+   "source": "extern fn observe(tag:usize);union Payload{ok:usize,err:usize} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err)))drop(&mut self){observe(9);}}fn main(){}",
+   "note": "invariant finalization is outside the first subset",
+   "expected": {
+    "status": "rejected",
+    "phase": 4,
+    "code": 12,
+    "at": 205
+   }
+  }
+ ]
+}

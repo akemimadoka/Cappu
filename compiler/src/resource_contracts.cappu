@@ -439,6 +439,10 @@ pub fn signature(p: &Contracts,i:usize) -> common::Signature { return storage::f
 pub fn type_count(p: &Contracts) -> usize { return storage::type_count(&p.prepared); }
 pub fn parameter_count(p: &Contracts) -> usize { return storage::parameter_count(&p.prepared); }
 pub fn type_info(p: &Contracts,i:usize) -> model::Type { return storage::type_info(&p.prepared,i); }
+pub fn destructor_count(p: &Contracts) -> usize { return storage::destructor_count(&p.prepared); }
+pub fn destructor(p: &Contracts,i:usize) -> model::Destructor { return storage::destructor(&p.prepared,i); }
+pub fn destructor_of(p: &Contracts,type_id:usize) -> Option<usize> { return storage::destructor_of(&p.prepared,type_id); }
+pub fn destructor_entry(p: &Contracts,function:usize) -> bool { return storage::destructor_entry(&p.prepared,function); }
 pub fn value_count(p: &Contracts) -> usize { return storage::value_count(&p.prepared); }
 pub fn value(p: &Contracts,i:usize) -> storage::Value { return storage::value(&p.prepared,i); }
 pub fn place_count(p: &Contracts) -> usize { return storage::place_count(&p.prepared); }

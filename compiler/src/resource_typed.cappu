@@ -731,6 +731,50 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
     }
     return true;
 }
+// A destructor receiver is a borrowed view (19): it may only be the root of a
+// projection chain whose complete read is Copy. Whole use, owned transfer,
+// non-Copy reads and field writes are rejected by node identity, not name.
+fn receiver_node(c: &Context, program: &bind::Types, i: usize) -> bool {
+    let n = vec_get_copy(&c.data.nodes, i);
+    return n.kind == 2 && n.index == 0 && bind::destructor_entry(program, n.scope);
+}
+fn chain_root(c: &Context, i: usize) -> usize {
+    let mut at = i; let mut n = vec_get_copy(&c.data.nodes, at);
+    while n.kind == 9 { at = vec_get_copy(&c.data.projections, n.index).base; n = vec_get_copy(&c.data.nodes, at); }
+    return at;
+}
+fn chain_parent(c: &Context, i: usize) -> Option<usize> {
+    let mut j = 0usize;
+    while j < vec_len(&c.data.nodes) {
+        let n = vec_get_copy(&c.data.nodes, j);
+        if n.kind == 9 && vec_get_copy(&c.data.projections, n.index).base == i { return Some(j); }
+        j = j + 1;
+    }
+    return None;
+}
+fn receivers(c: &mut Context, program: &bind::Types) -> bool {
+    if bind::destructor_count(program) == 0 { return true; }
+    let mut i = 0usize;
+    while i < vec_len(&c.data.nodes) {
+        if receiver_node(&*c, program, i) {
+            let mut top = i; let mut done = false;
+            while !done { match chain_parent(&*c, top) { Some(j) => { top = j; }, None => { done = true; }, } }
+            let n = vec_get_copy(&c.data.nodes, top);
+            if top == i || !bind::type_info(program, n.type_id).copyable { return fail(c, 19, n.start); }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bind::statement_count(program) {
+        let s = bind::statement(program, i);
+        if s.kind == 9 { match s.then_block { Some(target) => {
+            let at = vec_get_copy(&c.data.nodes, target).start; let root = chain_root(&*c, target);
+            if receiver_node(&*c, program, root) { return fail(c, 19, at); }
+        }, None => {}, } }
+        i = i + 1;
+    }
+    return true;
+}
 fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> {
     let mut c = Context {
         data: Data { nodes: vec_new::<Node>(), locals: vec_new::<Local>(), projections: vec_new::<Projection>(),
@@ -765,6 +809,7 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
         return result::err::<Data, Failure>(c.error);
     }
     if bind::match_count(program) != 0 && !flow(&mut c, program) { return result::err::<Data, Failure>(c.error); }
+    if !receivers(&mut c, program) { return result::err::<Data, Failure>(c.error); }
     return result::ok::<Data, Failure>(c.data);
 }
 // Ordinary types only; member/initialization facts are checked separately.
@@ -812,6 +857,10 @@ pub fn target_bits(p: &BodyTypes) -> u8 { return p.bits; }
 // Read-only views for storage / control-flow preparation. They do not promote
 // this types-only owner to a resource-checked or executable program.
 pub fn function_count(p: &BodyTypes) -> usize { return bind::function_count(&p.model); }
+pub fn destructor_count(p: &BodyTypes) -> usize { return bind::destructor_count(&p.model); }
+pub fn destructor(p: &BodyTypes, i: usize) -> bind::Destructor { return bind::destructor(&p.model, i); }
+pub fn destructor_entry(p: &BodyTypes, function: usize) -> bool { return bind::destructor_entry(&p.model, function); }
+pub fn destructor_of(p: &BodyTypes, type_id: usize) -> Option<usize> { return bind::destructor_of(&p.model, type_id); }
 pub fn function(p: &BodyTypes, i: usize) -> common::Signature { return bind::function(&p.model, i); }
 pub fn external(p: &BodyTypes, i: usize) -> bool { return bind::external(&p.model, i); }
 pub fn parameter_count(p: &BodyTypes) -> usize { return bind::parameter_count(&p.model); }
