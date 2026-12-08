@@ -34,7 +34,7 @@ def driver(source=None):
     if source is not None:
         a = text.index('let mut bytes=vec_new::<u8>();')
         b = text.index('match text::from_bytes(bytes)', a)
-        load = ''.join(('match vec_try_push(&mut bytes,' + str(byte) + '){None=>{},Some(_)=>{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:255,position:text::Position{byte_offset:0,line:1,column:1}})};},}' for byte in source))
+        load = ''.join(('match vec_try_push(&mut bytes,' + str(byte) + '){None=>{},Some(_)=>{return Output{data:None,error:Some(typed::Diagnostic{phase:0,code:255,position:text::Position{byte_offset:0,line:1,column:1}})};},};' for byte in source))
         text = text[:a] + 'let mut bytes=vec_new::<u8>();' + load + text[b:]
     return text
 

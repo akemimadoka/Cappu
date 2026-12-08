@@ -108,7 +108,7 @@ fn main() -> Option<Ticket +Live> {{
     match first {{
         Some(t) => {{ finish(t); }},
         None => {{}},
-    }}
+    }};
     return second;
 }}"
     );
@@ -129,7 +129,7 @@ fn nested_options_calls_scopes_shadowing_and_unreachable_code_lower() {
 fn wrap() -> Option<Option<Ticket +Live>> {{ return Some(acquire()); }}
 fn main() -> Option<Ticket +Live> {{
     let unit = ();
-    {{ let unit = Some(()); match unit {{ Some(u) => {{ u; }}, None => {{}}, }} }}
+    {{ let unit = Some(()); match unit {{ Some(u) => {{ u; }}, None => {{}}, }}; }}
     unit; unit;
     let nested = wrap();
     match nested {{
@@ -137,10 +137,10 @@ fn main() -> Option<Ticket +Live> {{
             match inner {{
                 Some(t) => {{ release(t); return None; }},
                 None => {{ return None; }},
-            }}
+            }};
         }},
         None => {{ return None; }},
-    }}
+    }};
     // Type checked, with no runtime or ownership effect after a guaranteed return.
     let unreachable: Option<void> = None;
 }}"
@@ -218,9 +218,9 @@ fn known_none_and_wildcard_arms_typecheck_without_runtime_effects() {
     let source = "class Ticket {}
 fn main() -> Option<Option<void>> {
     let none: Option<Ticket> = None;
-    match none { Some(t) => { let dead: Option<void> = None; }, None => {}, }
+    match none { Some(t) => { let dead: Option<void> = None; }, None => {}, };
     let some = Some(());
-    match some { _ => {}, None => { let dead: Option<void> = None; }, }
+    match some { _ => {}, None => { let dead: Option<void> = None; }, };
     return Some(None);
 }";
     parity(source, &BuildConfig::default(), &[""]);

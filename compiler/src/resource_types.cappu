@@ -37,7 +37,7 @@ pub class Signatures { priv source: text::Source, priv ast: parser::Ast, priv da
 class Builder { data: Data, error: Failure }
 
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
-    match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn fail(b: &mut Builder, phase: u8, code: u8, at: usize) -> bool {
     b.error = Failure { phase: phase, code: code, at: at }; return false;
@@ -134,12 +134,12 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
             Some(id) => { index = id; kind = parser::aggregate(ast, id).kind; },
             None => {
                 let mut code = 2u8;
-                match concept_named(source, ast, token) { Some(_) => { code = 3; }, None => {}, }
+                match concept_named(source, ast, token) { Some(_) => { code = 3; }, None => {}, };
                 if types::reserved_type_name(source, token) { code = 10; }
                 let _ = fail(b, 2, code, token.start); return None;
             },
         } },
-    }
+    };
     let start = vec_len(&b.data.capabilities); let mut i = 0usize;
     while i < parser::type_use_count(ast) {
         let use = parser::type_use(ast, i);
@@ -157,11 +157,11 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
                     Some(id) => { concept_id = id; },
                     None => {
                         let mut code = 2u8;
-                        match aggregate_named(source, ast, c.name) { Some(_) => { code = 3; }, None => {}, }
+                        match aggregate_named(source, ast, c.name) { Some(_) => { code = 3; }, None => {}, };
                         if types::reserved_type_name(source, c.name) { code = 3; }
                         let _ = fail(b, 2, code, c.name.start); return None;
                     },
-                }
+                };
                 let mut k = start;
                 while k < vec_len(&b.data.capabilities) {
                     if vec_get_copy(&b.data.capabilities, k).concept_id == concept_id {
@@ -197,7 +197,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
         let f = parser::field(ast, i);
         match resolve_use(&mut *b, source, ast, f.type_name, false) {
             Some(id) => { if !push(&mut b.data.fields, id) { return fail(b, 2, 7, f.name.start); } }, None => { return false; },
-        }
+        };
         i = i + 1;
     }
     i = 0;
@@ -208,14 +208,14 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
             match resolve_use(&mut *b, source, ast, p.type_name, true) {
                 Some(id) => { if !push(&mut b.data.parameters, Parameter { name: p.name, type_use: id }) { return fail(b, 2, 7, p.name.start); } },
                 None => { return false; },
-            }
+            };
             j = j + 1;
         }
         let mut result_use: Option<usize> = None;
         match f.result_type {
             Some(token) => { match resolve_use(&mut *b, source, ast, token, false) { Some(id) => { result_use = Some(id); }, None => { return false; }, } },
             None => {},
-        }
+        };
         let mut external = false; j = 0;
         while j < parser::external_count(ast) { if parser::external(ast, j).function == i { external = true; } j = j + 1; }
         if !push(&mut b.data.functions, Function { name: f.name, parameters: parser::Range { start: start, count: f.parameters.count },
@@ -229,7 +229,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
                 Some(id) => { if !push(&mut b.data.annotations, Annotation { statement: i, type_use: id }) { return fail(b, 2, 7, token.start); } },
                 None => { return false; },
             } }, None => {},
-        }
+        };
         i = i + 1;
     }
     return true;
@@ -238,29 +238,29 @@ fn tag_node(b:&Builder,i:usize) -> parser::Expression {
     return vec_get_copy(&b.data.expressions,vec_len(&b.data.expressions)-1-i);
 }
 fn tag_operator(source:&text::Source,e:parser::Expression,a:u8,z:u8) -> bool {
-    if e.kind!=3{return false;}match e.token{Some(t)=>{return t.end-t.start==2 && text::byte_at(source,t.start)==a && text::byte_at(source,t.start+1)==z;},None=>{return false;},}
+    if e.kind!=3{return false;}match e.token{Some(t)=>{return t.end-t.start==2 && text::byte_at(source,t.start)==a && text::byte_at(source,t.start+1)==z;},None=>{return false;},};
 }
 fn tag_self(source:&text::Source,e:parser::Expression) -> bool {
     if e.kind!=2{return false;}match e.token{Some(t)=>{return t.end-t.start==4 && text::byte_at(source,t.start)==115 && text::byte_at(source,t.start+1)==101
-        && text::byte_at(source,t.start+2)==108 && text::byte_at(source,t.start+3)==102;},None=>{return false;},}
+        && text::byte_at(source,t.start+2)==108 && text::byte_at(source,t.start+3)==102;},None=>{return false;},};
 }
 fn tag_clause(b:&Builder,source:&text::Source,ast:&parser::Ast,node:usize) -> Option<TagClause> {
     let clause=tag_node(b,node);if !tag_operator(source,clause,38,38){return None;}
     let equality=tag_node(b,clause.left);if !tag_operator(source,equality,61,61){return None;}
     let tag=tag_node(b,equality.left);if tag.kind!=6 || !tag_self(source,tag_node(b,tag.left)){return None;}
     let mut literal=tag_node(b,equality.right);let mut negative=false;
-    if literal.kind==7{match literal.token{Some(t)=>{if t.end-t.start!=1 || text::byte_at(source,t.start)!=45{return None;}},None=>{return None;},}
+    if literal.kind==7{match literal.token{Some(t)=>{if t.end-t.start!=1 || text::byte_at(source,t.start)!=45{return None;}},None=>{return None;},};
         negative=true;literal=tag_node(b,literal.left);
     }if literal.kind!=1{return None;}
     let call=tag_node(b,clause.right);if call.kind!=4 || call.arguments.count!=1{return None;}
     let callee=tag_node(b,call.left);if callee.kind!=2{return None;}
     match callee.token{Some(t)=>{if t.end-t.start!=6 || text::byte_at(source,t.start)!=97 || text::byte_at(source,t.start+1)!=99
-        || text::byte_at(source,t.start+2)!=116 || text::byte_at(source,t.start+3)!=105 || text::byte_at(source,t.start+4)!=118 || text::byte_at(source,t.start+5)!=101{return None;}},None=>{return None;},}
+        || text::byte_at(source,t.start+2)!=116 || text::byte_at(source,t.start+3)!=105 || text::byte_at(source,t.start+4)!=118 || text::byte_at(source,t.start+5)!=101{return None;}},None=>{return None;},};
     let member=tag_node(b,parser::link(ast,call.arguments.start));if member.kind!=6{return None;}
     let payload=tag_node(b,member.left);if payload.kind!=6 || !tag_self(source,tag_node(b,payload.left)){return None;}
     match tag.token{Some(t)=>{match payload.token{Some(p)=>{match member.token{Some(m)=>{match literal.token{Some(value)=>{
         return Some(TagClause{tag:t,payload:p,member:m,literal:value,negative:negative});
-    },None=>{},}},None=>{},}},None=>{},}},None=>{},}return None;
+    },None=>{},}},None=>{},}},None=>{},}},None=>{},};return None;
 }
 fn protected_tag_field(source:&text::Source,ast:&parser::Ast,declaration:usize,name:lex::Token) -> Option<usize> {
     let fields=parser::aggregate(ast,declaration).fields;let mut i=0usize;
@@ -286,11 +286,11 @@ fn check_invariant(b:&mut Builder,source:&text::Source,ast:&parser::Ast,info:par
         else{match tag_clause(&*b,source,ast,node){Some(clause)=>{
             if vec_len(&clauses)!=0{let first=vec_get_copy(&clauses,0);if !same(source,first.tag,clause.tag) || !same(source,first.payload,clause.payload){return fail(b,2,10,at);}}
             if !push(&mut clauses,clause){return fail(b,2,7,at);}
-        },None=>{return fail(b,2,10,at);},}}
-    },None=>{return fail(b,2,9,at);},}}
+        },None=>{return fail(b,2,10,at);},};}
+    },None=>{return fail(b,2,9,at);},};}
     if vec_len(&clauses)==0{return fail(b,2,10,at);}let first=vec_get_copy(&clauses,0);let mut tag=0usize;let mut payload=0usize;
-    match protected_tag_field(source,ast,info.aggregate,first.tag){Some(f)=>{tag=f;},None=>{return fail(b,2,11,at);},}
-    match protected_tag_field(source,ast,info.aggregate,first.payload){Some(f)=>{payload=f;},None=>{return fail(b,2,11,at);},}
+    match protected_tag_field(source,ast,info.aggregate,first.tag){Some(f)=>{tag=f;},None=>{return fail(b,2,11,at);},};
+    match protected_tag_field(source,ast,info.aggregate,first.payload){Some(f)=>{payload=f;},None=>{return fail(b,2,11,at);},};
     let tag_type=vec_get_copy(&b.data.uses,vec_get_copy(&b.data.fields,tag));let payload_type=vec_get_copy(&b.data.uses,vec_get_copy(&b.data.fields,payload));
     if tag_type.kind!=0 || (tag_type.index!=1 && tag_type.index!=3 && tag_type.index!=4 && tag_type.index!=5)
         || payload_type.kind!=3 || payload_type.capabilities.count!=0{return fail(b,2,11,at);}
@@ -298,13 +298,13 @@ fn check_invariant(b:&mut Builder,source:&text::Source,ast:&parser::Ast,info:par
     while i<vec_len(&clauses){let clause=vec_get_copy(&clauses,i);let mut limit=18446744073709551615usize;
         if tag_type.index==1{limit=2147483647;if clause.negative{limit=2147483648;}}
         else if tag_type.index==3{limit=255;}else if tag_type.index==4{limit=4294967295;}
-        let mut value=0usize;match tag_literal(source,clause.literal,limit){Some(n)=>{value=n;},None=>{return fail(b,2,11,at);},}
+        let mut value=0usize;match tag_literal(source,clause.literal,limit){Some(n)=>{value=n;},None=>{return fail(b,2,11,at);},};
         let negative=clause.negative && value!=0;if negative && tag_type.index!=1{return fail(b,2,11,at);}
         let mut member:Option<usize>=None;let mut j=0usize;
         while j<payload_decl.fields.count{let field=payload_decl.fields.start+j;if same(source,parser::field(ast,field).name,clause.member){member=Some(field);}j=j+1;}
         match member{Some(field)=>{j=start;while j<vec_len(&b.data.tag_cases){let old=vec_get_copy(&b.data.tag_cases,j);
             if old.member==field || (old.value==value && old.negative==negative){return fail(b,2,11,at);}j=j+1;
-        }if !push(&mut b.data.tag_cases,TagCase{value:value,negative:negative,member:field,name:None,at:clause.literal.start}){return fail(b,2,7,at);}},None=>{return fail(b,2,11,at);},}i=i+1;
+        }if !push(&mut b.data.tag_cases,TagCase{value:value,negative:negative,member:field,name:None,at:clause.literal.start}){return fail(b,2,7,at);}},None=>{return fail(b,2,11,at);},};i=i+1;
     }
     if vec_len(&b.data.tag_cases)-start!=payload_decl.fields.count{return fail(b,2,11,at);}
     return push(&mut b.data.tagged,Tagged{declaration:info.aggregate,tag:tag,payload:payload,union_declaration:payload_type.index,
@@ -327,12 +327,12 @@ fn check_match_table(b:&mut Builder,source:&text::Source,ast:&parser::Ast,table:
             while j<record.cases.count{let case_id=record.cases.start+j;let item=vec_get_copy(&b.data.tag_cases,case_id);
                 if same(source,parser::field(ast,item.member).name,entry.field){target=Some(case_id);}j=j+1;
             }
-            match target{Some(case_id)=>{let mut item=vec_get_copy(&b.data.tag_cases,case_id);match item.name{Some(_)=>{return fail(b,2,12,at);},None=>{},}
+            match target{Some(case_id)=>{let mut item=vec_get_copy(&b.data.tag_cases,case_id);match item.name{Some(_)=>{return fail(b,2,12,at);},None=>{},};
                 item.name=Some(entry.name);vec_set_copy(&mut b.data.tag_cases,case_id,item);
-            },None=>{return fail(b,2,12,at);},}i=i+1;
+            },None=>{return fail(b,2,12,at);},};i=i+1;
         }
         if table.entries.count!=record.cases.count{return fail(b,2,12,at);}record.public_match=true;vec_set_copy(&mut b.data.tagged,id,record);return true;
-    },}
+    },};
 }
 fn check_tags(b:&mut Builder,source:&text::Source,ast:&parser::Ast) -> bool {
     let mut i=0usize;while i<parser::invariant_count(ast){if !check_invariant(b,source,ast,parser::invariant_info(ast,i)){return false;}i=i+1;}
@@ -368,7 +368,7 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
         if !push(&mut todo, parser::invariant_info(ast, i).predicate) { return fail(b, 2, 7, 0); } i = i + 1;
     }
     while vec_len(&todo) != 0 {
-        let mut id = 0usize; match vec_pop(&mut todo) { Some(value) => { id = value; }, None => { return fail(b, 2, 9, 0); }, }
+        let mut id = 0usize; match vec_pop(&mut todo) { Some(value) => { id = value; }, None => { return fail(b, 2, 9, 0); }, };
         if id >= count { return fail(b, 2, 9, 0); }
         if !vec_get_copy(&predicates, id) {
             vec_set_copy(&mut predicates, id, true); let e = tag_node(b, id);
@@ -413,7 +413,7 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
         if !push(&mut offsets, vec_len(&b.data.runtime.links)) { return fail(b, 2, 7, 0); }
         let role = vec_get_copy(&roles, i); let mut value = parser::link(ast, i);
         if role == 1 {
-            match runtime_id(b, &mapping, value, 0) { Some(id) => { value = id; }, None => { return false; }, }
+            match runtime_id(b, &mapping, value, 0) { Some(id) => { value = id; }, None => { return false; }, };
         } else if role != 2 && role != 3 { return fail(b, 2, 9, 0); }
         if role != 2 { if !push(&mut b.data.runtime.links, value) { return fail(b, 2, 7, 0); } }
         i = i + 1;
@@ -424,10 +424,10 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
         if !vec_get_copy(&predicates, i) {
             let mut e = tag_node(b, i);
             if e.kind == 3 || e.kind == 4 || e.kind == 6 || e.kind == 7 || e.kind == 9 {
-                match runtime_id(b, &mapping, e.left, e.origin.start) { Some(id) => { e.left = id; }, None => { return false; }, }
+                match runtime_id(b, &mapping, e.left, e.origin.start) { Some(id) => { e.left = id; }, None => { return false; }, };
             }
             if e.kind == 3 {
-                match runtime_id(b, &mapping, e.right, e.origin.start) { Some(id) => { e.right = id; }, None => { return false; }, }
+                match runtime_id(b, &mapping, e.right, e.origin.start) { Some(id) => { e.right = id; }, None => { return false; }, };
             }
             if e.kind == 4 { e.arguments.start = vec_get_copy(&offsets, e.arguments.start); }
             if !push(&mut b.data.runtime.expressions, e) || !push(&mut b.data.runtime.sources, i) { return fail(b, 2, 7, e.origin.start); }
@@ -445,23 +445,23 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
         let mut s = parser::statement(ast, i);
         if s.kind != 3 { match s.item {
             Some(old) => { match runtime_id(b, &mapping, old, s.byte_offset) { Some(id) => { s.item = Some(id); }, None => { return false; }, } }, None => {},
-        } }
+        }; }
         if s.kind == 9 { match s.then_block {
             Some(old) => { match runtime_id(b, &mapping, old, s.byte_offset) { Some(id) => { s.then_block = Some(id); }, None => { return false; }, } }, None => { return fail(b, 2, 9, s.byte_offset); },
-        } }
+        }; }
         if !push(&mut b.data.runtime.statements, s) { return fail(b, 2, 7, s.byte_offset); } i = i + 1;
     }
     i = 0;
     while i < parser::initializer_count(ast) {
         let mut entry = parser::initializer(ast, i);
-        match runtime_id(b, &mapping, entry.value, entry.name.start) { Some(id) => { entry.value = id; }, None => { return false; }, }
+        match runtime_id(b, &mapping, entry.value, entry.name.start) { Some(id) => { entry.value = id; }, None => { return false; }, };
         if !push(&mut b.data.runtime.initializers, entry) { return fail(b, 2, 7, entry.name.start); } i = i + 1;
     }
     i = 0;
     while i < parser::match_count(ast) {
         let mut m = parser::match_info(ast, i);
-        match runtime_id(b, &mapping, m.expression, m.keyword.start) { Some(id) => { m.expression = id; }, None => { return false; }, }
-        match runtime_id(b, &mapping, m.value, m.keyword.start) { Some(id) => { m.value = id; }, None => { return false; }, }
+        match runtime_id(b, &mapping, m.expression, m.keyword.start) { Some(id) => { m.expression = id; }, None => { return false; }, };
+        match runtime_id(b, &mapping, m.value, m.keyword.start) { Some(id) => { m.value = id; }, None => { return false; }, };
         if !push(&mut b.data.runtime.matches, m) { return fail(b, 2, 7, m.keyword.start); }
         i = i + 1;
     }
@@ -482,14 +482,14 @@ fn match_boundary(ast: &parser::Ast) -> Option<usize> {
         let s = parser::statement(ast, i);
         if s.kind == 2 { match s.item {
             Some(id) => { vec_set_copy(&mut roots, id, true); }, None => {},
-        } }
+        }; }
         i = i + 1;
     }
     i = 0;
     while i < parser::match_count(ast) {
         let m = parser::match_info(ast, i);
         if !vec_get_copy(&roots, m.expression) { return Some(m.keyword.start); }
-        match m.borrow { Some(_) => { return Some(m.keyword.start); }, None => {}, }
+        match m.borrow { Some(_) => { return Some(m.keyword.start); }, None => {}, };
         i = i + 1;
     }
     if parser::block_result_count(ast) != 0 { return Some(parser::match_info(ast, 0).keyword.start); }
@@ -502,7 +502,7 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
         Ok(ast) => {
             match match_boundary(&ast) {
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
-            }
+            };
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
             if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
@@ -523,7 +523,7 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
                     Some(e) => { if !push(&mut b.data.expressions, e) { return result::err::<Signatures, Diagnostic>(Diagnostic {
                         phase: 2, code: 7, position: text::position(&source, e.origin.start) }); } },
                     None => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
-                }
+                };
             }
             if !check_tags(&mut b,&source,&ast){return result::err::<Signatures,Diagnostic>(Diagnostic{
                 phase:b.error.phase,code:b.error.code,position:text::position(&source,b.error.at)});}
@@ -531,7 +531,7 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
             return result::ok::<Signatures, Diagnostic>(Signatures { source: source, ast: ast, data: b.data });
         },
-    }
+    };
 }
 pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false); }
 // Preserve public clauses for resource_contracts. Signatures still proves only

@@ -52,7 +52,7 @@ fn valid(p:&r::Checked)->bool{
     while i<r::match_count(p){let span=r::match_cases(p,i);if span.start!=cases{return false;}cases=cases+span.count;let mut j=0usize;
         while j<span.count{let c=r::match_case(p,span.start+j);let a=r::match_arm(p,c.arm);if c.owner!=i||a.owner!=i{return false;}
             match a.member{Some(place)=>{let depth=r::place_depth(p,place);if depth!=2{return false;}
-                match r::place_step(p,place,depth-1){Some(field)=>{if field!=r::tag_case(p,c.case_id).member{return false;}},None=>{return false;}}},None=>{}}
+                match r::place_step(p,place,depth-1){Some(field)=>{if field!=r::tag_case(p,c.case_id).member{return false;}},None=>{return false;}}},None=>{}};
             j=j+1;}i=i+1;}
     return cases==r::match_case_count(p);
 }
@@ -66,7 +66,7 @@ fn serialize(p:r::Checked)->r::Diagnostic{
         let mut arm=r::match_arm_count(&p);let mut j=0usize;
         while j<r::match_arm_count(&p){let a=r::match_arm(&p,j);match a.binding{Some(place)=>{let b=r::place_info(&p,place);
             if b.kind==4&&b.root==root.index{if b.type_id!=root.type_id||arm!=r::match_arm_count(&p){return failure(251);}arm=j;}
-        },None=>{}}j=j+1;}
+        },None=>{}};j=j+1;}
         if arm==r::match_arm_count(&p){return failure(251);}comma(&mut w,count);put(&mut w,91);number(&mut w,r::match_arm_syntax(&p,arm).pattern.start);put(&mut w,44);put(&mut w,91);j=0;
         while j<root.slots.count{let s=r::slot(&p,root.slots.start+j);if s.root!=i{return failure(251);}comma(&mut w,j);put(&mut w,91);put(&mut w,91);let mut k=0usize;
             while k<s.path.count{comma(&mut w,k);number(&mut w,r::field(&p,r::path_at(&p,s.path.start+k)).name.start);k=k+1;}put(&mut w,93);put(&mut w,44);put(&mut w,91);
@@ -77,7 +77,7 @@ fn serialize(p:r::Checked)->r::Diagnostic{
     match plan::lower(p){Ok(_)=>{return failure(250);},Err(e)=>{
         if e.phase!=10||e.code!=10||e.position.byte_offset!=at{return failure(250);}
         put(&mut w,91);number(&mut w,e.phase as usize);item(&mut w,e.code as usize);item(&mut w,e.position.byte_offset);put(&mut w,93);
-    }}
+    }};
     put(&mut w,93);if w.failed{return failure(252);}let status=io_write_output(&w.bytes);if status!=0{return failure(status);}
     return r::Diagnostic{phase:0,code:0,position:text::Position{byte_offset:0,line:1,column:1}};
 }
@@ -86,12 +86,12 @@ fn main()->r::Diagnostic{
     let count=vec_get_copy(&raw,0) as usize;if count>16||vec_len(&raw)<1+2*count{return failure(253);}
     let mut grants=vec_new::<r::Grant>();let mut i=0usize;
     while i<count{let f=vec_get_copy(&raw,1+2*i) as usize;let op=vec_get_copy(&raw,2+2*i);
-        match vec_try_push(&mut grants,r::Grant{function:f,operation:op}){None=>{},Some(_)=>{return failure(7);}}i=i+1;}
+        match vec_try_push(&mut grants,r::Grant{function:f,operation:op}){None=>{},Some(_)=>{return failure(7);}};i=i+1;}
     let mut bytes=vec_new::<u8>();i=1+2*count;
-    while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(7);}}i=i+1;}
+    while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(7);}};i=i+1;}
     match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{
         match r::analyze(s,64,&grants){Err(e)=>{return e;},Ok(p)=>{return serialize(p);}}
-    }}
+    }};
 }
 '''
 

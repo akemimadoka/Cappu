@@ -6,8 +6,8 @@
     {
       "id": "C2900",
       "name": "same-type distinct members return",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}",
-      "source_sha256": "f06734b34fd30d108f7441f5cc0fefaf632342d0d0880710a8758a8bd4a3632d",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "23f3a2c463ece247f8b31a17f0f34c3ca97b8db259dbc73a75a7dbbd0486cfe2",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -66,8 +66,8 @@
     {
       "id": "C2901",
       "name": "heterogeneous member types",
-      "source": "union U{left:i32,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->bool{match v{Left(x)=>{return x>0;},Right(y)=>{return y;}}}",
-      "source_sha256": "2d8ee28e7bd0703bf7d7f3a0278b33bb25d3fd6608f986ccf7aa9d0fe422b45a",
+      "source": "union U{left:i32,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->bool{match v{Left(x)=>{return x>0;},Right(y)=>{return y;}};}",
+      "source_sha256": "bea9fc378a2a61a318ff2dc6c8acdda3bfe2dff54e9d5dd2c2a0463908bffcac",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -126,8 +126,8 @@
     {
       "id": "C2902",
       "name": "void member has no binding",
-      "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right=>{return 0;}}}",
-      "source_sha256": "836c3e7c2829e2fff90d60461730c845392c0d933281ecdd5c3b93030b23eaa9",
+      "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right=>{return 0;}};}",
+      "source_sha256": "dfed35a99f4cdfcd9302789b7c95f0052de7ce3098dd28bc2af10d477f84cb8a",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -176,8 +176,8 @@
     {
       "id": "C2903",
       "name": "void payload may be named",
-      "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(u)=>{let z=u;return 0;}}}",
-      "source_sha256": "9408d42def6dbe5e59653d83333e7da41b927a965d5ab00b0d66d31bcb0f14bd",
+      "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(u)=>{let z=u;return 0;}};}",
+      "source_sha256": "ad6e388be181c3a66f9fed06517bd613a5cf2895f7cd5f6e2484d9cd63ee570c",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -301,8 +301,8 @@
     {
       "id": "C2905",
       "name": "first wildcard makes later arm unreachable",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 7;},Left(x)=>{let _=x;}}}",
-      "source_sha256": "b60529043bf4fd261cc67914ddf029cf417032698f247fa3cf6a8dbd90fc8942",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 7;},Left(x)=>{let _=x;}};}",
+      "source_sha256": "7bdba8a63c6283ea32f97dca9e5c09431ff46605168ea7ca21ccdbe9000c098f",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -351,8 +351,8 @@
     {
       "id": "C2906",
       "name": "duplicate arm does not add normal return path",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Left(y)=>{},Right(z)=>{return z;}}}",
-      "source_sha256": "a066a185cfbbe9ab4c3b4ebaad142276853a86f002ff8af71988fc8a15b962df",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Left(y)=>{},Right(z)=>{return z;}};}",
+      "source_sha256": "ecd0dcf890fe8bfe8ad3a6f69287ff40eccc1cbe82f23be5ba7f1ced1b08a7e5",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -422,8 +422,8 @@
     {
       "id": "C2907",
       "name": "discard patterns create no named payload",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}}}",
-      "source_sha256": "4857ea53fef944c93b85788aa7c36ee6677fcd4b40570b76147d643bbca60663",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
+      "source_sha256": "5f8bc22d30a31fb25401851dd6662056f1897d0fef92e1a335b7ad207780086d",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -460,8 +460,8 @@
     {
       "id": "C2908",
       "name": "sibling matches have distinct bindings",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V){match v{Left(n)=>{let z=n;},Right(_)=>{}}match w{Left(n)=>{let z=n;},Right(_)=>{}}}",
-      "source_sha256": "fb6c17040738416ef7fb5e43210d3a60c6c6c6e38422d769de279830b6de4646",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V){match v{Left(n)=>{let z=n;},Right(_)=>{}};match w{Left(n)=>{let z=n;},Right(_)=>{}};}",
+      "source_sha256": "14aae1a249233b97541b73179497ede3d343c525aa254c946693804b26813caf",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -548,8 +548,8 @@
     {
       "id": "C2909",
       "name": "payload shadow preserves outside parameter",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,n:u32)->u32{match v{Left(n)=>{let z=n;},Right(n)=>{let z=n;}}return n;}",
-      "source_sha256": "64d2a1fd7c0725b8b6d490ce342234d249da25dc63dd47e8929dfcaee6a032de",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,n:u32)->u32{match v{Left(n)=>{let z=n;},Right(n)=>{let z=n;}};return n;}",
+      "source_sha256": "a932dafb601658b1c58c7005c149e39e72efd40d404b26ffbdc0b14d2223a8c7",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -617,8 +617,8 @@
     {
       "id": "C2910",
       "name": "inferred local operand fixes payloads",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let q=v;match q{Left(x)=>{return x;},Right(y)=>{return y;}}}",
-      "source_sha256": "7e12a2762c3d767db998b0b9c6f5e62cb0703f586ba57e65a27925e6b59b03f4",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let q=v;match q{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "b318173ea69e113f5e5c16814abae9bdc3e450a59345c137f0d87f802be8a607",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -682,8 +682,8 @@
     {
       "id": "C2911",
       "name": "call result is sole operand",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn make()->V{return V{tag:0,payload:U{left:7}};}fn f()->i32{match make(){Left(x)=>{return x;},Right(y)=>{return y;}}}",
-      "source_sha256": "613ce84e2e167e39f280e54309829782343ffbc5c5998faf6ddd0162956c2e1d",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn make()->V{return V{tag:0,payload:U{left:7}};}fn f()->i32{match make(){Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "fd16a97298e0ad8079a62cb8bce4dc671c86c902a09f0469f09738e4033bd1d9",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -742,8 +742,8 @@
     {
       "id": "C2912",
       "name": "nested payload is a second nominal variant",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}}},Other(z)=>{return z;}}}",
-      "source_sha256": "b7a0edbea0a9ce7cc38c6131250ccdb9a30f3a7d7aeaf1941ef794f3fb3ea258",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}}},Other(z)=>{return z;}};}",
+      "source_sha256": "d2659a013cf05b57ba546b0d52bd76fb76bb83b40923745f2b878952b2a4dcaf",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -756,8 +756,8 @@
     {
       "id": "C2913",
       "name": "payload projection uses real field type",
-      "source": "struct P{n:u32}union U{left:P,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(p)=>{return p.n;},Right(y)=>{return 0;}}}",
-      "source_sha256": "0eb9fb4fbd52971e063180160aa489d4b24777992082e5f6d710e5a7faa0c384",
+      "source": "struct P{n:u32}union U{left:P,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(p)=>{return p.n;},Right(y)=>{return 0;}};}",
+      "source_sha256": "337fc14bd7a5cad7ccaa4c5c9401e16fa030488b3a71349589ba504672a9296b",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -819,8 +819,8 @@
     {
       "id": "C2914",
       "name": "diverging arm has no normal path",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{while true{}},Right(x)=>{return x;}}}",
-      "source_sha256": "65fffee7149994237a76dd921606c6c4b77ab075d0cb9fe4ca9afbb2f858ea1f",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{while true{}},Right(x)=>{return x;}};}",
+      "source_sha256": "0e5b8b2ad51dd6bf97c3f984f70e079be30173f8795815d06525baeaa846f0d5",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -869,8 +869,8 @@
     {
       "id": "C2915",
       "name": "two function payload bindings stay separate",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}fn g(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}}}",
-      "source_sha256": "2112114aa41c915ceec88e6970822a8ae72fda794e134f0210098cfae4b78fa6",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn g(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "c10ab20194a2a833d2e57ad4c07cbc57bb03d8f8aeb09c9181abb18cd812714b",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -968,8 +968,8 @@
     {
       "id": "C2916",
       "name": "seventy matches and payload identities",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(n0)=>{let _=n0;},Right(_)=>{}}match v{Left(n1)=>{let _=n1;},Right(_)=>{}}match v{Left(n2)=>{let _=n2;},Right(_)=>{}}match v{Left(n3)=>{let _=n3;},Right(_)=>{}}match v{Left(n4)=>{let _=n4;},Right(_)=>{}}match v{Left(n5)=>{let _=n5;},Right(_)=>{}}match v{Left(n6)=>{let _=n6;},Right(_)=>{}}match v{Left(n7)=>{let _=n7;},Right(_)=>{}}match v{Left(n8)=>{let _=n8;},Right(_)=>{}}match v{Left(n9)=>{let _=n9;},Right(_)=>{}}match v{Left(n10)=>{let _=n10;},Right(_)=>{}}match v{Left(n11)=>{let _=n11;},Right(_)=>{}}match v{Left(n12)=>{let _=n12;},Right(_)=>{}}match v{Left(n13)=>{let _=n13;},Right(_)=>{}}match v{Left(n14)=>{let _=n14;},Right(_)=>{}}match v{Left(n15)=>{let _=n15;},Right(_)=>{}}match v{Left(n16)=>{let _=n16;},Right(_)=>{}}match v{Left(n17)=>{let _=n17;},Right(_)=>{}}match v{Left(n18)=>{let _=n18;},Right(_)=>{}}match v{Left(n19)=>{let _=n19;},Right(_)=>{}}match v{Left(n20)=>{let _=n20;},Right(_)=>{}}match v{Left(n21)=>{let _=n21;},Right(_)=>{}}match v{Left(n22)=>{let _=n22;},Right(_)=>{}}match v{Left(n23)=>{let _=n23;},Right(_)=>{}}match v{Left(n24)=>{let _=n24;},Right(_)=>{}}match v{Left(n25)=>{let _=n25;},Right(_)=>{}}match v{Left(n26)=>{let _=n26;},Right(_)=>{}}match v{Left(n27)=>{let _=n27;},Right(_)=>{}}match v{Left(n28)=>{let _=n28;},Right(_)=>{}}match v{Left(n29)=>{let _=n29;},Right(_)=>{}}match v{Left(n30)=>{let _=n30;},Right(_)=>{}}match v{Left(n31)=>{let _=n31;},Right(_)=>{}}match v{Left(n32)=>{let _=n32;},Right(_)=>{}}match v{Left(n33)=>{let _=n33;},Right(_)=>{}}match v{Left(n34)=>{let _=n34;},Right(_)=>{}}match v{Left(n35)=>{let _=n35;},Right(_)=>{}}match v{Left(n36)=>{let _=n36;},Right(_)=>{}}match v{Left(n37)=>{let _=n37;},Right(_)=>{}}match v{Left(n38)=>{let _=n38;},Right(_)=>{}}match v{Left(n39)=>{let _=n39;},Right(_)=>{}}match v{Left(n40)=>{let _=n40;},Right(_)=>{}}match v{Left(n41)=>{let _=n41;},Right(_)=>{}}match v{Left(n42)=>{let _=n42;},Right(_)=>{}}match v{Left(n43)=>{let _=n43;},Right(_)=>{}}match v{Left(n44)=>{let _=n44;},Right(_)=>{}}match v{Left(n45)=>{let _=n45;},Right(_)=>{}}match v{Left(n46)=>{let _=n46;},Right(_)=>{}}match v{Left(n47)=>{let _=n47;},Right(_)=>{}}match v{Left(n48)=>{let _=n48;},Right(_)=>{}}match v{Left(n49)=>{let _=n49;},Right(_)=>{}}match v{Left(n50)=>{let _=n50;},Right(_)=>{}}match v{Left(n51)=>{let _=n51;},Right(_)=>{}}match v{Left(n52)=>{let _=n52;},Right(_)=>{}}match v{Left(n53)=>{let _=n53;},Right(_)=>{}}match v{Left(n54)=>{let _=n54;},Right(_)=>{}}match v{Left(n55)=>{let _=n55;},Right(_)=>{}}match v{Left(n56)=>{let _=n56;},Right(_)=>{}}match v{Left(n57)=>{let _=n57;},Right(_)=>{}}match v{Left(n58)=>{let _=n58;},Right(_)=>{}}match v{Left(n59)=>{let _=n59;},Right(_)=>{}}match v{Left(n60)=>{let _=n60;},Right(_)=>{}}match v{Left(n61)=>{let _=n61;},Right(_)=>{}}match v{Left(n62)=>{let _=n62;},Right(_)=>{}}match v{Left(n63)=>{let _=n63;},Right(_)=>{}}match v{Left(n64)=>{let _=n64;},Right(_)=>{}}match v{Left(n65)=>{let _=n65;},Right(_)=>{}}match v{Left(n66)=>{let _=n66;},Right(_)=>{}}match v{Left(n67)=>{let _=n67;},Right(_)=>{}}match v{Left(n68)=>{let _=n68;},Right(_)=>{}}match v{Left(n69)=>{let _=n69;},Right(_)=>{}}}",
-      "source_sha256": "a54d74c5162ca59d959ed7f6b08628fb74f049c23c053e573090a9fe958822ce",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(n0)=>{let _=n0;},Right(_)=>{}};match v{Left(n1)=>{let _=n1;},Right(_)=>{}};match v{Left(n2)=>{let _=n2;},Right(_)=>{}};match v{Left(n3)=>{let _=n3;},Right(_)=>{}};match v{Left(n4)=>{let _=n4;},Right(_)=>{}};match v{Left(n5)=>{let _=n5;},Right(_)=>{}};match v{Left(n6)=>{let _=n6;},Right(_)=>{}};match v{Left(n7)=>{let _=n7;},Right(_)=>{}};match v{Left(n8)=>{let _=n8;},Right(_)=>{}};match v{Left(n9)=>{let _=n9;},Right(_)=>{}};match v{Left(n10)=>{let _=n10;},Right(_)=>{}};match v{Left(n11)=>{let _=n11;},Right(_)=>{}};match v{Left(n12)=>{let _=n12;},Right(_)=>{}};match v{Left(n13)=>{let _=n13;},Right(_)=>{}};match v{Left(n14)=>{let _=n14;},Right(_)=>{}};match v{Left(n15)=>{let _=n15;},Right(_)=>{}};match v{Left(n16)=>{let _=n16;},Right(_)=>{}};match v{Left(n17)=>{let _=n17;},Right(_)=>{}};match v{Left(n18)=>{let _=n18;},Right(_)=>{}};match v{Left(n19)=>{let _=n19;},Right(_)=>{}};match v{Left(n20)=>{let _=n20;},Right(_)=>{}};match v{Left(n21)=>{let _=n21;},Right(_)=>{}};match v{Left(n22)=>{let _=n22;},Right(_)=>{}};match v{Left(n23)=>{let _=n23;},Right(_)=>{}};match v{Left(n24)=>{let _=n24;},Right(_)=>{}};match v{Left(n25)=>{let _=n25;},Right(_)=>{}};match v{Left(n26)=>{let _=n26;},Right(_)=>{}};match v{Left(n27)=>{let _=n27;},Right(_)=>{}};match v{Left(n28)=>{let _=n28;},Right(_)=>{}};match v{Left(n29)=>{let _=n29;},Right(_)=>{}};match v{Left(n30)=>{let _=n30;},Right(_)=>{}};match v{Left(n31)=>{let _=n31;},Right(_)=>{}};match v{Left(n32)=>{let _=n32;},Right(_)=>{}};match v{Left(n33)=>{let _=n33;},Right(_)=>{}};match v{Left(n34)=>{let _=n34;},Right(_)=>{}};match v{Left(n35)=>{let _=n35;},Right(_)=>{}};match v{Left(n36)=>{let _=n36;},Right(_)=>{}};match v{Left(n37)=>{let _=n37;},Right(_)=>{}};match v{Left(n38)=>{let _=n38;},Right(_)=>{}};match v{Left(n39)=>{let _=n39;},Right(_)=>{}};match v{Left(n40)=>{let _=n40;},Right(_)=>{}};match v{Left(n41)=>{let _=n41;},Right(_)=>{}};match v{Left(n42)=>{let _=n42;},Right(_)=>{}};match v{Left(n43)=>{let _=n43;},Right(_)=>{}};match v{Left(n44)=>{let _=n44;},Right(_)=>{}};match v{Left(n45)=>{let _=n45;},Right(_)=>{}};match v{Left(n46)=>{let _=n46;},Right(_)=>{}};match v{Left(n47)=>{let _=n47;},Right(_)=>{}};match v{Left(n48)=>{let _=n48;},Right(_)=>{}};match v{Left(n49)=>{let _=n49;},Right(_)=>{}};match v{Left(n50)=>{let _=n50;},Right(_)=>{}};match v{Left(n51)=>{let _=n51;},Right(_)=>{}};match v{Left(n52)=>{let _=n52;},Right(_)=>{}};match v{Left(n53)=>{let _=n53;},Right(_)=>{}};match v{Left(n54)=>{let _=n54;},Right(_)=>{}};match v{Left(n55)=>{let _=n55;},Right(_)=>{}};match v{Left(n56)=>{let _=n56;},Right(_)=>{}};match v{Left(n57)=>{let _=n57;},Right(_)=>{}};match v{Left(n58)=>{let _=n58;},Right(_)=>{}};match v{Left(n59)=>{let _=n59;},Right(_)=>{}};match v{Left(n60)=>{let _=n60;},Right(_)=>{}};match v{Left(n61)=>{let _=n61;},Right(_)=>{}};match v{Left(n62)=>{let _=n62;},Right(_)=>{}};match v{Left(n63)=>{let _=n63;},Right(_)=>{}};match v{Left(n64)=>{let _=n64;},Right(_)=>{}};match v{Left(n65)=>{let _=n65;},Right(_)=>{}};match v{Left(n66)=>{let _=n66;},Right(_)=>{}};match v{Left(n67)=>{let _=n67;},Right(_)=>{}};match v{Left(n68)=>{let _=n68;},Right(_)=>{}};match v{Left(n69)=>{let _=n69;},Right(_)=>{}};}",
+      "source_sha256": "9bbab7c100ed66c02d41e8cb46fd9a1a5940007d976b95aec6e6053af682442d",
       "fuel": 100000000,
       "expected": {
         "data": {
@@ -3132,8 +3132,8 @@
     {
       "id": "C2919",
       "name": "projected operand wakes match member resolution",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Holder{v:V}fn f(h:Holder)->i32{match h.v{Left(x)=>{return x;},Right(y)=>{return y;}}}",
-      "source_sha256": "cb671535350a771f603b63332c1c6477c3607afc7f2f79c96baa27514df51f2a",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Holder{v:V}fn f(h:Holder)->i32{match h.v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "e0659e327874f5f8757d51357bd2f7f4095bebb95845dadefd140cc036ab3c81",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -3200,8 +3200,8 @@
     {
       "id": "C2920",
       "name": "scalar is not matchable",
-      "source": "fn f(v:i32){match v{_=>{}}}",
-      "source_sha256": "e3197b2b03342794f75744ef0d3e94418cbb50012661bb11b7f9e2acb4546349",
+      "source": "fn f(v:i32){match v{_=>{}};}",
+      "source_sha256": "768cd9ec2d7e44b58cbb142686128e2f328eddbdcfcdbc9a7849fc608d9405de",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3214,8 +3214,8 @@
     {
       "id": "C2921",
       "name": "record is not finite relation",
-      "source": "struct P{x:i32}fn f(v:P){match v{_=>{}}}",
-      "source_sha256": "00201326a7069e60d0b8fafa1447f28dc2f173ab9c6b4743d9ee3842d158324d",
+      "source": "struct P{x:i32}fn f(v:P){match v{_=>{}};}",
+      "source_sha256": "375f520848af571554cf066be8af15e630e9fb0748472ff6c73205ec883dcfcf",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3228,8 +3228,8 @@
     {
       "id": "C2922",
       "name": "private finite table grants no matching",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn f(v:V){match v{_=>{}}}",
-      "source_sha256": "d9468714b645b84e425d134037443320bbd6c151e23b856ef324cc09b81997e7",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn f(v:V){match v{_=>{}};}",
+      "source_sha256": "fdb78ff794aa9d985616e6a27faa754d09f24765a7067c1885f790922200e0d3",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3242,8 +3242,8 @@
     {
       "id": "C2923",
       "name": "missing possible member",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{}}}",
-      "source_sha256": "becda7ab92c65f8c51583bb37ee68cab9ce48f82612081e79c98691839062094",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{}};}",
+      "source_sha256": "982e00305de62f9298d033ad4254058bdfed8f270d3e3e91dba192780e579712",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3256,8 +3256,8 @@
     {
       "id": "C2924",
       "name": "empty arms are not exhaustive",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{}}",
-      "source_sha256": "0a42526f295af01a8c0c6bf351db6cd46a765cbf15744a3aac7652cc7d18dd05",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{};}",
+      "source_sha256": "fb4a06f17fb6cc303230eb3b9304e2a7f9f339fcdaedc302161d21a844280ded",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3270,8 +3270,8 @@
     {
       "id": "C2925",
       "name": "unknown public member",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Missing(_)=>{},_=>{}}}",
-      "source_sha256": "0cbf59d5dc071396cc6a295b105128c515b4fe02eebd7b5d3fa38386c3e9f224",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Missing(_)=>{},_=>{}};}",
+      "source_sha256": "16d9d949a810a668263263e284d49c71095e8b7719b90a1aeb3de0d7bf0d7ad7",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3298,8 +3298,8 @@
     {
       "id": "C2927",
       "name": "nonvoid member requires payload shape",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left=>{},Right(_)=>{}}}",
-      "source_sha256": "935d397377f0eed1491f221d0b47503233fc3a8e8a22eee62dcfb6b39e549032",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left=>{},Right(_)=>{}};}",
+      "source_sha256": "600a6f11e98ea1f56af1ecd7c6b4ce9fff8d2657f3d0c40d9c8b04b8b0f873f0",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3312,8 +3312,8 @@
     {
       "id": "C2928",
       "name": "payload type cannot follow return context",
-      "source": "union U{left:i32,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(x)=>{return 0;},Right(y)=>{return y;}}}",
-      "source_sha256": "2ba1bbb5bf211407f7eccf8067306cf68fba64805216b53f7edbba1fd2721905",
+      "source": "union U{left:i32,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(x)=>{return 0;},Right(y)=>{return y;}};}",
+      "source_sha256": "1a481b26f7c1d3cd663308d448a7bf6097790b047ce0d6dea1acbd11690509ac",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3326,8 +3326,8 @@
     {
       "id": "C2929",
       "name": "dead arm still resolves names",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{},Left(x)=>{let _=missing;}}}",
-      "source_sha256": "4d3450539f5153ee349b0a0a71640042082b16d28256e28e38f27cb8030a4e78",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{},Left(x)=>{let _=missing;}};}",
+      "source_sha256": "4af9e18b723398672c247b6c5d82f2cc8990aed09964d0a7d00f67fa4ca6e977",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3340,8 +3340,8 @@
     {
       "id": "C2930",
       "name": "dead arm still checks return type",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 0;},Left(x)=>{return true;}}}",
-      "source_sha256": "f5cb3c3ae62c9a6f8af40b72c972e60d7aecaec812721ffd97c0d14282580264",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 0;},Left(x)=>{return true;}};}",
+      "source_sha256": "711e0184bb8bd9da2f25621d184ba9c38f9a10345daedabfde7cd5f15aff4148",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3354,22 +3354,22 @@
     {
       "id": "C2931",
       "name": "payload does not escape arm",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{},Right(y)=>{}}return x;}",
-      "source_sha256": "38779c731500046f843557ffa7e5dc5009bbc226f2d212619de8bcef91a72bf1",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{},Right(y)=>{}};return x;}",
+      "source_sha256": "d4346222aad368aec141267447cf8780eb405042d009df0a9839d3950d6f4d88",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 3,
           "code": 4,
-          "byte_offset": 244
+          "byte_offset": 245
         }
       }
     },
     {
       "id": "C2932",
       "name": "payload does not enter sibling arm",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return x;}}}",
-      "source_sha256": "1f0ef15b51621c62dab4ae9e9451fe3e4c0e9c2befce48263c589fadb2842143",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return x;}};}",
+      "source_sha256": "46f8059ec652cb0af3dcc306b5cde2bdd21575640eb5dbc0f0e5e0534e2d2186",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3396,8 +3396,8 @@
     {
       "id": "C2934",
       "name": "payload binding is immutable",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{x=1;},Right(_)=>{}}}",
-      "source_sha256": "56873f9ab777c3b819ec72ebe287706740ce5df182794a7400d1841990cdbeb7",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{x=1;},Right(_)=>{}};}",
+      "source_sha256": "64cec3b3f3fceab323e76367f00325289621956f55da8d30b2ca437d9276536e",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3410,8 +3410,8 @@
     {
       "id": "C2935",
       "name": "normal arm requires function return",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{},Right(y)=>{return y;}}}",
-      "source_sha256": "9a61144cbce399dd6f62a8d907ac6c377317a6f8df05fbc4d4233ed1417491ae",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{},Right(y)=>{return y;}};}",
+      "source_sha256": "edfb2601f4050f28c6abc718aac59a14162d9fc4158c905a996816b09497df5b",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3424,8 +3424,8 @@
     {
       "id": "C2936",
       "name": "dead arm annotation still checked",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{},Left(x)=>{let z:bool=1;}}}",
-      "source_sha256": "64f55329d5f5979d3a099c16cb7bb45dde179fa60de93d76ef323ecb4d18c8a3",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{},Left(x)=>{let z:bool=1;}};}",
+      "source_sha256": "36aac7cefd6efcd94d6e11ef16250533d689cfd9c49f95e6a496e26dc7435b64",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3438,8 +3438,8 @@
     {
       "id": "C2940",
       "name": "shared borrowed match remains explicit boundary",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match &v{Left(x)=>{},Right(y)=>{}}}",
-      "source_sha256": "6b41f1d5bd050ab90d39bc4c9f617db363b60a695f5a6e26a6b5b662a150854f",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match &v{Left(x)=>{},Right(y)=>{}};}",
+      "source_sha256": "2d2de58f14b1a6172a99f161893c89d612832ac1e65eff8a0931b6772f9d709c",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3452,8 +3452,8 @@
     {
       "id": "C2941",
       "name": "mutable borrowed match remains explicit boundary",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match &mut v{Left(x)=>{},Right(y)=>{}}}",
-      "source_sha256": "143b4fcf2b04e200781d54b74626169563c7c1e48bcf8b5ddb5491627e981c5d",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match &mut v{Left(x)=>{},Right(y)=>{}};}",
+      "source_sha256": "f9c7ef9571cde7978b6f1ae80bcccfc147648df52f14a19264d1895423879657",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3522,8 +3522,8 @@
     {
       "id": "C2950",
       "name": "fielded capability class remains unsupported",
-      "source": "linear concept Good{}class Ticket{n:u8}union U{left:Ticket+Good,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right(_)=>{}}}",
-      "source_sha256": "cdfc2b5b6cc339d9e40d84270d66b3e4d6c7242e6514202d15606a7f169fb794",
+      "source": "linear concept Good{}class Ticket{n:u8}union U{left:Ticket+Good,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right(_)=>{}};}",
+      "source_sha256": "1dcce20814a7814a4f58c8ae419deb865f618ac5f03748eb537aa2c060fd4a2e",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3542,8 +3542,8 @@
     {
       "id": "C2951",
       "name": "opaque payload retains complete linear capability type",
-      "source": "linear concept Good{}class Ticket{}union U{left:Ticket+Good,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right(_)=>{}}}",
-      "source_sha256": "e7ff853cc2db5053fdac9f8eef812147ce5f3c1dc0a1e876e5e4c7415f325c8a",
+      "source": "linear concept Good{}class Ticket{}union U{left:Ticket+Good,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right(_)=>{}};}",
+      "source_sha256": "c962ee18d79a8ea2552a2f0e432bcd0c418d59626f879ec8a8e85c5f13e8e9e3",
       "fuel": 50000000,
       "expected": {
         "data": {

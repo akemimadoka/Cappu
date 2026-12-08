@@ -1391,8 +1391,12 @@ impl Parser {
                     self.take(",");
                 }
             }
-            let close = &self.tokens[self.at - 1];
-            self.match_ends.push(close.span.offset + close.text.len());
+            // The last item of a match arm body is its value tail and keeps
+            // no `;`, so the migration locator does not report it.
+            if !(self.is("}") && self.arm_blocks.last() == Some(&true)) {
+                let close = &self.tokens[self.at - 1];
+                self.match_ends.push(close.span.offset + close.text.len());
+            }
             if self.strict_match {
                 self.finish_match_statement()?;
             }

@@ -91,7 +91,7 @@ fn main()->Diagnostic{let mut bytes=vec_new::<u8>();let status=io_read_input(&mu
  match text::from_bytes(bytes){Err(_)=>{return Diagnostic{phase:255,code:254,at:0};},Ok(s)=>{
  let grants=vec_new::<flow::Grant>();match flow::analyze(s,64,&grants){
  Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},
- Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},}},}}
+ Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},}},};}
 '''
 
 

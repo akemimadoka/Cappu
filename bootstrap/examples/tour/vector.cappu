@@ -3,5 +3,5 @@ fn main() -> u32 {
     match vec_try_push(&mut values, 7) {
         Some(original) => { return original; },
         None => { return vec_get_copy(&values, 0) + 100; },
-    }
+    };
 }

@@ -247,7 +247,7 @@ def accept(recorder, compiler, cc, result):
     source = folder / 'input.cappu'; source.write_bytes(wide.encode())
     compact = ('import compiler::resource_types as r;import compiler::source as text;'
                'struct Data{concepts:usize,uses:usize,caps:usize,first:usize,last:usize,consumed:usize}'
-               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(p)=>{let mut n=0usize;let mut i=0usize;while i<r::capability_count(&p){if r::capability(&p,i).consumed{n=n+1;}i=i+1;}return Data{concepts:r::concept_count(&p),uses:r::use_count(&p),caps:r::capability_count(&p),first:r::capability(&p,0).concept_id,last:r::capability(&p,138).concept_id,consumed:n};},}},}}')
+               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(p)=>{let mut n=0usize;let mut i=0usize;while i<r::capability_count(&p){if r::capability(&p,i).consumed{n=n+1;}i=i+1;}return Data{concepts:r::concept_count(&p),uses:r::use_count(&p),caps:r::capability_count(&p),first:r::capability(&p,0).concept_id,last:r::capability(&p,138).concept_id,consumed:n};},}},};}')
     (folder / 'main.cappu').write_bytes(compact.encode())
     manifest = folder / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf-8')

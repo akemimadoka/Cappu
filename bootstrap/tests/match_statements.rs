@@ -1,7 +1,7 @@
 //! v0.4.30 (§2.6.1): `match` is an ordinary expression. As a statement it
 //! needs `;`, except as the last item of a match arm body; anything that
 //! continues an expression makes it an operand (E0002 in this subset).
-use cappu_bootstrap::{compile, runtime::Config, Category};
+use cappu_bootstrap::{compile, match_statement_ends, runtime::Config, Category};
 
 const HEAD: &str = "fn main() -> u8 { let mut v = vec_new::<u8>(); ";
 const MATCH: &str = "match vec_try_push(&mut v, 1u8) { None => {}, Some(_) => {}, }";
@@ -85,4 +85,16 @@ fn continuing_tokens_make_an_operand_not_two_statements() {
             "{tail}: {error:?}"
         );
     }
+}
+
+#[test]
+fn migration_locator_skips_arm_body_tails() {
+    // Old grammar: the inner match is an arm value tail and gets no `;`;
+    // the outer statement and a match ending a plain block do.
+    let inner = "match x { _ => {} }";
+    let source = format!("fn f(x: u8, y: u8) {{ match y {{ _ => {{ {inner} }} }} {{ {inner} }} }}");
+    let ends = match_statement_ends(&source, false).unwrap();
+    let block_end = source.rfind(inner).unwrap() + inner.len();
+    let outer = source.find("} } } {").unwrap() + 5;
+    assert_eq!(ends, vec![outer, block_end], "{source}");
 }

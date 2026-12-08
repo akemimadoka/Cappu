@@ -77,10 +77,10 @@ def driver():
  let mut i=0usize;while i<r::value_count(p){let n=r::node(p,i);if n.kind==9 && n.end==end{return r::value(p,i).place;}i=i+1;}return None;
 }
 fn local_place(p:&r::Checked,local:usize)->Option<usize>{
- let mut i=0usize;while i<r::place_count(p){let x=r::place_info(p,i);if x.kind==2 && x.root==local{match x.parent{None=>{return Some(i);},Some(_)=>{},}}i=i+1;}return None;
+ let mut i=0usize;while i<r::place_count(p){let x=r::place_info(p,i);if x.kind==2 && x.root==local{match x.parent{None=>{return Some(i);},Some(_)=>{},};}i=i+1;}return None;
 }
 fn init_code(p:&r::Checked,b:usize,cell:usize)->usize{
- match r::boundary_state(p,b,cell){Some(flag)=>{return (flag as usize)+1;},None=>{return 0;},}
+ match r::boundary_state(p,b,cell){Some(flag)=>{return (flag as usize)+1;},None=>{return 0;},};
 }
 fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
  if q>=(vec_get_copy(raw,321) as usize){return empty();}let at=322+q*9;let kind=vec_get_copy(raw,at);let i=u32_at(raw,at+1);let aux=u32_at(raw,at+5);
@@ -90,24 +90,24 @@ fn observe(p:&r::Checked,raw:&Vec<u8>,q:usize)->Snapshot{
  if kind==4{return row(r::field_count(p),r::leaf_count(p),r::contract_path_count(p),r::discharged_count(p),false);}
  if kind==5 && i<r::function_count(p){let s=r::signature(p,i);return row(s.body,s.parameters.start,s.parameters.count,s.result_type,r::external(p,i));}
  if kind==6 && i<r::local_count(p){let x=r::local(p,i);return row(x.statement,x.function,x.type_id,0,false);}
- if kind==7{match projection_place(p,i){Some(place)=>{let x=r::place_info(p,place);let mut step=0usize;let mut found=false;match r::place_step(p,place,aux){Some(s)=>{step=s+1;found=true;},None=>{},}return row(x.kind as usize,x.root,r::place_depth(p,place),step,found);},None=>{},}}
- if kind==8{match projection_place(p,i){Some(a)=>{match projection_place(p,aux){Some(b)=>{return row(r::place_depth(p,a),r::place_depth(p,b),r::place_info(p,a).type_id,r::place_info(p,b).type_id,r::same_place(p,a,b));},None=>{},}},None=>{},}}
+ if kind==7{match projection_place(p,i){Some(place)=>{let x=r::place_info(p,place);let mut step=0usize;let mut found=false;match r::place_step(p,place,aux){Some(s)=>{step=s+1;found=true;},None=>{},};return row(x.kind as usize,x.root,r::place_depth(p,place),step,found);},None=>{},};}
+ if kind==8{match projection_place(p,i){Some(a)=>{match projection_place(p,aux){Some(b)=>{return row(r::place_depth(p,a),r::place_depth(p,b),r::place_info(p,a).type_id,r::place_info(p,b).type_id,r::same_place(p,a,b));},None=>{},}},None=>{},};}
  if kind==9 || kind==10 || kind==17{
   let mut local=0usize;if kind==17{local=1;}
   match local_place(p,local){Some(place)=>{let cell=r::place_cell(p,place);let mut b=0usize;while b<r::boundary_count(p){let anchor=r::anchor(p,b);if (anchor.kind as usize)==aux && anchor.at==i{let snapshot=r::boundary(p,b);let code=init_code(p,b,cell);if code==0{return empty();}let current=code-1;
    if kind==10{let children=r::cell(p,cell).children;let mut first=0usize;let mut second=0usize;if children.count>0{first=init_code(p,b,children.start);}if children.count>1{second=init_code(p,b,children.start+1);}return row(current,first,second,children.count,snapshot.reachable);}
-   let mut statement=0usize;match anchor.statement{Some(s)=>{statement=s+1;},None=>{},}return row(anchor.kind as usize,anchor.scope,statement,current,snapshot.reachable);
-  }b=b+1;}},None=>{},}
+   let mut statement=0usize;match anchor.statement{Some(s)=>{statement=s+1;},None=>{},};return row(anchor.kind as usize,anchor.scope,statement,current,snapshot.reachable);
+  }b=b+1;}},None=>{},};
  }
- if kind==11 && i<r::scope_count(p){let x=r::scope(p,i);let mut parent=0usize;let mut has=false;match x.parent{Some(s)=>{parent=s+1;has=true;},None=>{},}return row(x.function,parent,x.members.start,x.members.count,has);}
- if kind==12 && i<r::scope_count(p){let block=r::scope_statements(p,i);if aux<block.count{let id=r::link(p,block.start+aux);let s=r::statement(p,id);let mut item=0usize;match s.item{Some(n)=>{item=n+1;},None=>{},}return row(id,s.kind as usize,item,s.byte_offset,false);}}
+ if kind==11 && i<r::scope_count(p){let x=r::scope(p,i);let mut parent=0usize;let mut has=false;match x.parent{Some(s)=>{parent=s+1;has=true;},None=>{},};return row(x.function,parent,x.members.start,x.members.count,has);}
+ if kind==12 && i<r::scope_count(p){let block=r::scope_statements(p,i);if aux<block.count{let id=r::link(p,block.start+aux);let s=r::statement(p,id);let mut item=0usize;match s.item{Some(n)=>{item=n+1;},None=>{},};return row(id,s.kind as usize,item,s.byte_offset,false);}}
  if kind==13 && i<r::scope_count(p){let members=r::scope(p,i).members;if aux<members.count{let id=r::member(p,members.start+aux);let x=r::place_info(p,id);return row(id,x.kind as usize,x.root,x.type_id,false);}}
  if kind==14{return row(r::type_count(p),r::state_count(p),r::member_count(p),r::boundary_count(p),false);}
  if kind==18 && i<r::function_count(p){let cells=r::function_cells(p,i);let mut states=0usize;let mut boundaries=0usize;let mut b=0usize;
   while b<r::boundary_count(p){if r::anchor(p,b).function==i{states=states+r::boundary(p,b).states.count;boundaries=boundaries+1;}b=b+1;}
   return row(cells.start,cells.count,states,boundaries,false);
  }
- if kind==19{match r::boundary_state(p,i,aux){Some(flag)=>{return row(flag as usize,0,0,0,r::boundary(p,i).reachable);},None=>{return empty();},}}
+ if kind==19{match r::boundary_state(p,i,aux){Some(flag)=>{return row(flag as usize,0,0,0,r::boundary(p,i).reachable);},None=>{return empty();},};}
  return empty();
 }
 fn failure(''' + after

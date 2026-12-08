@@ -13,7 +13,7 @@ fn main() -> usize {
                 completed = completed + 1;
             },
             None => {},
-        }
+        };
         attempts = attempts + 1;
     }
     if completed > 0 {

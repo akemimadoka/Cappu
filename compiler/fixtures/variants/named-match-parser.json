@@ -6,8 +6,8 @@
     {
       "id": "C2800",
       "name": "named-payload-and-void-arm",
-      "source": "fn f(v:Choice){match v{Ok(x)=>{return x;},None=>{return;},}}",
-      "source_sha256": "9496dd86c068d2b6e9ec9b80f75e6dac4128765d076eaf14e3c806aeaa33baca",
+      "source": "fn f(v:Choice){match v{Ok(x)=>{return x;},None=>{return;},};}",
+      "source_sha256": "127ae0d500480b127dbfa6c635d12e431a1bea96eae1537596fa7dd04373ac37",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -78,8 +78,8 @@
     {
       "id": "C2801",
       "name": "discard-payload-and-wildcard",
-      "source": "fn f(v:Choice){match v{Ok(_)=>{},_=>{},}}",
-      "source_sha256": "a6da965f041828641d037152bf3e67d409114face92f36a335cdacc3ca2ca0cb",
+      "source": "fn f(v:Choice){match v{Ok(_)=>{},_=>{},};}",
+      "source_sha256": "371b16c559cbf33a0d280428e0fa5312d16223c85fef3b5c6f3f269848c56d95",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -140,8 +140,8 @@
     {
       "id": "C2802",
       "name": "shared-borrow-mode",
-      "source": "fn f(v:Choice){match &v{Ok(x)=>{let z=x;},None=>{}}}",
-      "source_sha256": "b6419b78f0653a50abecd6904ba1cccf596749897360baf07e6a522c83e02ff2",
+      "source": "fn f(v:Choice){match &v{Ok(x)=>{let z=x;},None=>{}};}",
+      "source_sha256": "4f54aa01d3946c7637ba10d88e94034121d14bcc8508f7244dbdbaf60fc398af",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -206,8 +206,8 @@
     {
       "id": "C2803",
       "name": "mutable-borrow-and-place-assignment",
-      "source": "fn f(v:Choice){match &mut v{Ok(x)=>{x.n=7;},None=>{},}}",
-      "source_sha256": "1ad3aca7113a133ebea8d287ce8a2f8e424f45621996c7f9cd241dede34c8646",
+      "source": "fn f(v:Choice){match &mut v{Ok(x)=>{x.n=7;},None=>{},};}",
+      "source_sha256": "94e24152e84c21f830a7d48f99810060de0532aafab80d9c99ec8f45bc6e198f",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -275,8 +275,8 @@
     {
       "id": "C2804",
       "name": "qualified-logical-option-names",
-      "source": "fn f(v:Choice){match v{Option.Some(x)=>{return x;},Option.None=>{return;}}}",
-      "source_sha256": "fc6048b5fdaa8082fd52056f7488a199bad087fb82cdbb0dac1369b9d49e9f7f",
+      "source": "fn f(v:Choice){match v{Option.Some(x)=>{return x;},Option.None=>{return;}};}",
+      "source_sha256": "e8a9407107b0a38298863d81933116f3e1b5f3699648c8604232b9765f5606cc",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -347,8 +347,8 @@
     {
       "id": "C2805",
       "name": "one-call-scrutinee",
-      "source": "fn f(v:Choice){match choose(v){Ok(x)=>{let z=x;},None=>{},}}",
-      "source_sha256": "a1609d77fd5b291a92ed146900051df0c1a0ec3b8e8257bffbf4683eb098b788",
+      "source": "fn f(v:Choice){match choose(v){Ok(x)=>{let z=x;},None=>{},};}",
+      "source_sha256": "6996f723ce5069e8da84e28f69525488af35915751d2e8a05fdf6d4e781c8dcc",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -423,8 +423,8 @@
     {
       "id": "C2806",
       "name": "nested-matches-retain-arm-ownership",
-      "source": "fn f(v:Choice){match v{Ok(x)=>{match x{Left(y)=>{return y;},Right(_)=>{},}},None=>{},}}",
-      "source_sha256": "af79b931a0c3dec02a8e05190a46ff643c33c875a36c00e9868c22f400b56d99",
+      "source": "fn f(v:Choice){match v{Ok(x)=>{match x{Left(y)=>{return y;},Right(_)=>{},}},None=>{},};}",
+      "source_sha256": "9f0e8d72ee34b128d80c6557439d884f3583aea2d3bd5b626ebc7be34572756e",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -521,8 +521,8 @@
     {
       "id": "C2807",
       "name": "match-in-else-if-and-loop",
-      "source": "fn f(v:Choice){if true{}else if false{while true{match v{_=>{return;}}}}}",
-      "source_sha256": "5463149ccb9dbb8aa1cf5256b0ac9d17e20e3210be9841250905982c75782d0a",
+      "source": "fn f(v:Choice){if true{}else if false{while true{match v{_=>{return;}};}}}",
+      "source_sha256": "8e7d0ab66729c54c33f45b3caae96c63964713451374e64c6d83f45b9b1ac159",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -599,8 +599,8 @@
     {
       "id": "C2808",
       "name": "arm-local-shadowing-keeps-distinct-blocks",
-      "source": "fn f(v:Choice){let x=1;match v{Ok(x)=>{let y=x;},Err(x)=>{let y=x;},}return x;}",
-      "source_sha256": "e4de0e3b985e5c039f19a3603bc66cd5117124a3c83ffbb0f4381dcfcffad760",
+      "source": "fn f(v:Choice){let x=1;match v{Ok(x)=>{let y=x;},Err(x)=>{let y=x;},};return x;}",
+      "source_sha256": "bdbeb66f7e8704426571777b15b73101b235f898357b0ed320a37de366993375",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -692,8 +692,8 @@
     {
       "id": "C2809",
       "name": "parenthesized-constructor-scrutinee",
-      "source": "fn f(v:Choice){match (Choice{tag:0}){_=>{},}}",
-      "source_sha256": "d0b5194ad8ed665da16660501aa13f861e1a6a112bc64c9a03ca36466a3e74ff",
+      "source": "fn f(v:Choice){match (Choice{tag:0}){_=>{},};}",
+      "source_sha256": "34c2179398d8d0b8e7167a7ee4262c181ea85acae0a9c86e273dfb8e0e147bbb",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -751,8 +751,8 @@
     {
       "id": "C2810",
       "name": "empty-match-is-syntax-without-exhaustiveness",
-      "source": "fn f(v:Choice){match v{}}",
-      "source_sha256": "3b42980297877ad94091daa3a3e2155653f66c22c94ced80e94e9010763795d2",
+      "source": "fn f(v:Choice){match v{};}",
+      "source_sha256": "4d6d40736ea4a520da18567d92afec4cf2925eec8d1a0fda5f9051d8e67a0337",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -790,8 +790,8 @@
     {
       "id": "C2811",
       "name": "duplicate-arm-names-are-semantic-input",
-      "source": "fn f(v:Choice){match v{Ok(x)=>{},Ok(y)=>{},}}",
-      "source_sha256": "c22fe549fc019517c5a318e2c954a762b055045216788603df77a80c85e562ad",
+      "source": "fn f(v:Choice){match v{Ok(x)=>{},Ok(y)=>{},};}",
+      "source_sha256": "e025d59aa25b550aa025550fc26263456613459420aaa4ef85e3c01d48cc13b5",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -852,8 +852,8 @@
     {
       "id": "C2812",
       "name": "utf8-crlf-and-arm-comments",
-      "source": "// 雪😀\r\nfn f(v:Choice){match /*a*/ & /*b*/ v {Ok(x) /*c*/ => {return x;},_=>{},}}",
-      "source_sha256": "4ea5f9c3d062973a7c4aca6af03bdd5322e136bd2a8b20579171a54127a9ce02",
+      "source": "// 雪😀\r\nfn f(v:Choice){match /*a*/ & /*b*/ v {Ok(x) /*c*/ => {return x;},_=>{},};}",
+      "source_sha256": "76907f0c51d475dfcf43472ad46cbcad2ac50f6d370554dcadfd477cf13dc45b",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -915,8 +915,8 @@
     {
       "id": "C2813",
       "name": "matches-in-multiple-functions",
-      "source": "fn a(v:Choice){match v{_=>{}}}fn f(v:Choice){match v{None=>{}}}",
-      "source_sha256": "f4f4be5aae82866b306c0c79baa059496e3871f795739995cc16493c8cc10875",
+      "source": "fn a(v:Choice){match v{_=>{}};}fn f(v:Choice){match v{None=>{}};}",
+      "source_sha256": "982ea0bab51d3e27878420d595b72c5274aa6c0c95e677f54463612f2b29b2bc",
       "expected": {
         "aggregates": [],
         "functions": [
@@ -976,14 +976,14 @@
                       "case": "None",
                       "qualifier": null,
                       "binding": null,
-                      "pattern_byte_offset": 53,
+                      "pattern_byte_offset": 54,
                       "qualifier_byte_offset": null,
                       "binding_byte_offset": null,
-                      "arrow_byte_offset": 57,
+                      "arrow_byte_offset": 58,
                       "result": null
                     }
                   ],
-                  "keyword_byte_offset": 45
+                  "keyword_byte_offset": 46
                 }
               }
             ]

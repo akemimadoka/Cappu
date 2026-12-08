@@ -122,7 +122,31 @@ def heuristic_ends(text):
             n += 1
         if n < len(text) and text[n] == ';':
             continue
+        if _arm_tail(text, after):
+            continue
         ends.append(after)
+
+
+def _arm_tail(text, after):
+    """Whether the match ending at `after` is the last item of an arm body `=> { ... }`."""
+    n = after
+    while n < len(text) and text[n] in ' \t\r\n':
+        n += 1
+    if n >= len(text) or text[n] != '}':
+        return False
+    braces = 0; j = n
+    while j >= 0:
+        if text[j] == '}':
+            braces += 1
+        elif text[j] == '{':
+            braces -= 1
+            if braces == 0:
+                break
+        j -= 1
+    j -= 1
+    while j >= 0 and text[j] in ' \t\r\n':
+        j -= 1
+    return j >= 1 and text[j - 1:j + 1] == '=>'
 
 
 def rust_literals(text):

@@ -61,12 +61,12 @@ fn group(p:&plan::Program,i:usize)->Group{
 fn route_id(p:&plan::Program,i:usize)->Option<usize>{return r::leaf_route_id(&p.checked,i);}
 fn route(p:&plan::Program,i:usize)->c::Route{if i<r::route_count(&p.checked){return r::route_info(&p.checked,i);}return zero_route();}
 fn invalid_leaf(p:&plan::Program)->bool{
- match r::leaf_routes(&p.checked,r::leaf_count(&p.checked)){Some(_)=>{return false;},None=>{},}
- match r::leaf_routes(&p.checked,18446744073709551615usize){Some(_)=>{return false;},None=>{},}return true;
+ match r::leaf_routes(&p.checked,r::leaf_count(&p.checked)){Some(_)=>{return false;},None=>{},};
+ match r::leaf_routes(&p.checked,18446744073709551615usize){Some(_)=>{return false;},None=>{},};return true;
 }
 fn invalid_slot(p:&plan::Program)->bool{
- match r::leaf_route_id(&p.checked,r::route_count(&p.checked)){Some(_)=>{return false;},None=>{},}
- match r::leaf_route_id(&p.checked,18446744073709551615usize){Some(_)=>{return false;},None=>{},}return true;
+ match r::leaf_route_id(&p.checked,r::route_count(&p.checked)){Some(_)=>{return false;},None=>{},};
+ match r::leaf_route_id(&p.checked,18446744073709551615usize){Some(_)=>{return false;},None=>{},};return true;
 }
 fn failed(e:typed::Diagnostic)->Output{return Output{'''+','.join(empty)+'''};}
 fn failure(code:u8)->Output{return failed(typed::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}});}
@@ -76,9 +76,9 @@ fn main()->Output{
  if vec_len(&raw)<321 || vec_get_copy(&raw,0)>64{return failure(253);}
  let mut grants=vec_new::<r::Grant>();let mut i=0usize;
  while i<(vec_get_copy(&raw,0) as usize){let g=r::Grant{function:u32_at(&raw,1+i*5),operation:vec_get_copy(&raw,5+i*5)};
-  match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
+  match vec_try_push(&mut grants,g){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  let mut bytes=vec_new::<u8>();i=321;
- while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
+ while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match plan::analyze(source,64,&grants){
   Err(e)=>{return failed(e);},Ok(p)=>{if r::leaf_count(&p.checked)>128 || r::route_count(&p.checked)>128{return failure(251);}
    return Output{'''+','.join(values)+'''};
@@ -149,7 +149,7 @@ def accept(recorder,compiler,cc,result):
         ('private-index','import compiler::resource_contracts as c;','fn bad(p:&c::Contracts){let _=p.data.route_ids;}','E1012'),
         ('route-records-not-checked','import compiler::resource_contracts as c;','fn bad(p:Vec<c::Route>)->r::Checked{return p;}','E2001')]:
         folder=root/name;folder.mkdir();m=folder/'cappu.toml';m.write_bytes(manifest.read_bytes());target=folder/'forbidden.exe'
-        (folder/'main.cappu').write_text('import compiler::resource_flow as r;'+imports+'fn consume(p:&r::Checked)->usize{match r::leaf_routes(p,0){Some(x)=>{return x.count;},None=>{return 0;},}}'+body+'fn main(){}',encoding='utf-8')
+        (folder/'main.cappu').write_text('import compiler::resource_flow as r;'+imports+'fn consume(p:&r::Checked)->usize{match r::leaf_routes(p,0){Some(x)=>{return x.count;},None=>{return 0;},};}'+body+'fn main(){}',encoding='utf-8')
         for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
             out=recorder.run(command,expected=1);common.require('error['+code+']' in out and not target.exists() and not target.with_suffix('.c').exists(),'route index forged checked owner')
         result['owner_controls'].append(name)

@@ -72,7 +72,7 @@ fn main() -> Outcome {
                 Ok(_) => { return finish(0, 0, 0); },
             }
         },
-    }
+    };
 }
 """
 

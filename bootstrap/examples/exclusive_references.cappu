@@ -29,7 +29,7 @@ fn main() -> usize {
     match cursor.pending {
         Some(value) => { extra = value; },
         None => { extra = 4; },
-    }
+    };
     release(cursor.ticket);
     return cursor.position + extra;
 }

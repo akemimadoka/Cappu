@@ -27,7 +27,7 @@ fn main()->Output{
   match moves::analyze(source,64){Err(error)=>{return failed(error);},Ok(p)=>{
    return Output{accepted:true,nodes:moves::node_count(&p),locals:moves::local_count(&p),functions:moves::function_count(&p),error:None};
   },}
- },}
+ },};
 }
 """
 

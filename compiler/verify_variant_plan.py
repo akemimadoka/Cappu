@@ -61,7 +61,7 @@ fn mapped(p:&plan::Program)->bool{
    Some(at)=>{if at>=plan::action_count(p){return false;}let a=plan::action(p,at);
     if a.kind!=3 || a.index!=i || a.function!=b.function || a.byte_offset!=b.at{return false;}
    },None=>{if r::boundary(&p.checked,i).reachable{return false;}},
-  }i=i+1;
+  };i=i+1;
  }
  return true;
 }

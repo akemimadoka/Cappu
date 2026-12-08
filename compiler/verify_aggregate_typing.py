@@ -261,7 +261,7 @@ fn main()->Output{
    }
    return Output{data:Some(Data{valid:valid,nodes:nodes,locals:locals,projections:projections,constructors:constructors,initializers:initializers,steps:steps}),error:None};
   },}
- },}
+ },};
 }
 """.replace("__PAIRS__", str(pairs))
 

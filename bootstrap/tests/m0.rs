@@ -118,16 +118,16 @@ fn discarding_an_expression_or_binding_still_checks_payloads() {
 
 #[test]
 fn a_wildcard_cannot_hide_the_some_payload() {
-    rejects(&source("match acquire() { _ => {}, }"), "E3002");
+    rejects(&source("match acquire() { _ => {}, };"), "E3002");
     rejects(
-        &source("match acquire() { Some(_) => {}, None => {}, }"),
+        &source("match acquire() { Some(_) => {}, None => {}, };"),
         "E3002",
     );
 }
 
 #[test]
 fn moving_into_a_new_binding_invalidates_the_original() {
-    rejects(&source("match acquire() { Some(t) => { let moved = t; release(t); release(moved); }, None => {}, }"), "E3001");
+    rejects(&source("match acquire() { Some(t) => { let moved = t; release(t); release(moved); }, None => {}, };"), "E3001");
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn branches_must_preserve_one_ownership_state() {
             "let other = acquire(); match acquire() {
         Some(t) => { release(t); match other { Some(u) => { release(u); }, None => {}, } },
         None => {},
-    }",
+    };",
         ),
         "E3003",
     );
@@ -150,7 +150,7 @@ fn absent_arm_is_checked_even_when_running_a_success_trace() {
             "let other = acquire(); match acquire() {
         Some(t) => { release(t); match other { Some(u) => { release(u); }, None => {}, } },
         None => { return; },
-    }",
+    };",
         ),
         "E3002",
     );
@@ -194,7 +194,7 @@ fn nested_package_can_be_cleaned_and_returned() {
         "let wrapped = Some(acquire()); match wrapped {
         Some(pending) => { match pending { Some(t) => { release(t); }, None => {}, } },
         None => {},
-    }",
+    };",
     );
     for bit in [false, true] {
         assert_eq!(execute(&text, &[bit]).consumed.len(), usize::from(bit));
@@ -205,7 +205,7 @@ fn nested_package_can_be_cleaned_and_returned() {
 fn known_none_does_not_create_an_impossible_resource() {
     let text = source(
         "let empty: Option<Ticket +Live> = None;
-        match empty { None => {}, Some(t) => { release(t); release(t); }, }",
+        match empty { None => {}, Some(t) => { release(t); release(t); }, };",
     );
     let result = execute(&text, &[]);
     assert!(result.issued.is_empty());
@@ -217,7 +217,7 @@ fn unresolved_names_are_rejected_even_in_unreachable_arms() {
     rejects(
         &source(
             "let empty: Option<Ticket +Live> = None;
-        match empty { None => {}, Some(t) => { release(unknown); }, }",
+        match empty { None => {}, Some(t) => { release(unknown); }, };",
         ),
         "E1002",
     );
@@ -226,7 +226,7 @@ fn unresolved_names_are_rejected_even_in_unreachable_arms() {
 #[test]
 fn match_must_cover_reachable_cases() {
     rejects(
-        &source("match acquire() { Some(t) => { release(t); }, }"),
+        &source("match acquire() { Some(t) => { release(t); }, };"),
         "E2004",
     );
 }
@@ -287,7 +287,7 @@ fn consuming_input_then_issuing_a_new_resource_is_not_identity_forwarding() {
             match acquire() {{
                 Some(old) => {{ return replace(old); }},
                 None => {{ return None; }},
-            }}
+            }};
         }}"
     );
     let result = execute(&text, &[true, true]);
@@ -298,7 +298,7 @@ fn consuming_input_then_issuing_a_new_resource_is_not_identity_forwarding() {
 
 #[test]
 fn early_return_does_not_leave_the_other_arm_unchecked() {
-    let text = source("match acquire() { Some(t) => { release(t); return; }, None => {}, }");
+    let text = source("match acquire() { Some(t) => { release(t); return; }, None => {}, };");
     for choice in [false, true] {
         assert_eq!(
             execute(&text, &[choice]).consumed.len(),
@@ -327,7 +327,7 @@ fn unit_values_can_be_copied() {
 fn nested_scopes_restore_shadowed_names() {
     let text = source(
         "let pending = acquire(); { let pending = (); pending; }
-        match pending { Some(t) => { release(t); }, None => {}, }",
+        match pending { Some(t) => { release(t); }, None => {}, };",
     );
     assert_eq!(execute(&text, &[true]).consumed, [0]);
 }
@@ -336,7 +336,7 @@ fn nested_scopes_restore_shadowed_names() {
 fn all_two_acquisition_traces_preserve_the_ledger() {
     let text = format!(
         "{PRELUDE}
-        fn one() {{ match acquire() {{ Some(t) => {{ release(t); }}, None => {{}}, }} }}
+        fn one() {{ match acquire() {{ Some(t) => {{ release(t); }}, None => {{}}, }}; }}
         fn main() {{ one(); one(); }}"
     );
     let program = compile(&text).unwrap();
@@ -419,7 +419,7 @@ fn grouping_preserves_moves_and_comment_columns_count_characters() {
     let text = source(
         "let _pending = (acquire()); match (_pending) {
         Some(_ticket) => { release((_ticket)); }, None => {},
-    }",
+    };",
     );
     assert_eq!(execute(&text, &[true]).consumed, [0]);
     let error = compile("fn main() { /*中文*/ missing(); }").unwrap_err();

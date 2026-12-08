@@ -60,10 +60,10 @@ fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw)
 if vec_len(&raw)<5 || vec_get_copy(&raw,0)>1{return failure(255,252,0,empty());}
 let host=vec_get_copy(&raw,0);let mut query=0usize;let mut factor=1usize;let mut i=1usize;
 while i<5{query=query+(vec_get_copy(&raw,i) as usize)*factor;factor=factor*256;i=i+1;}
-let mut bytes=vec_new::<u8>();while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(255,7,0,empty());},}i=i+1;}
+let mut bytes=vec_new::<u8>();while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(255,7,0,empty());},};i=i+1;}
 let mut grants=vec_new::<flow::Grant>();if host==1{
-match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return failure(255,7,0,empty());},}
-match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return failure(255,7,0,empty());},}}
+match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return failure(255,7,0,empty());},};
+match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return failure(255,7,0,empty());},};}
 match text::from_bytes(bytes){Err(_)=>{return failure(255,254,0,empty());},Ok(s)=>{
 match input::analyze(s,64){Err(e)=>{return failure(e.phase,e.code,e.position.byte_offset,empty());},Ok(owner)=>{
 let mut p=owner;let ready=input::cache_paths(&mut p);let mut observation=empty();i=0;
@@ -74,7 +74,7 @@ if yes{observation.yes_count=observation.yes_count+1;}if no{observation.no_count
 if j==0{observation.yes_first=yes;observation.no_first=no;}if j+1==edge.members.count{observation.yes_last=yes;observation.no_last=no;}j=j+1;}}
 i=i+1;}
 match flow::check(p,&grants){Err(e)=>{return failure(e.phase,e.code,e.position.byte_offset,observation);},Ok(_)=>{return failure(0,0,0,observation);},}
-},}},}
+},}},};
 }'''
 
 
