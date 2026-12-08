@@ -6,7 +6,7 @@
     {
       "id": "C3180",
       "name": "explicit discard retains member and both surrounding fields",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
       "source_sha256": "2d387df4cda48b6983fddcdfe3a731fc62815067809b956b70f253ffcdfb1d4d",
       "fuel": 50000000,
       "expected": [
@@ -151,7 +151,7 @@
     {
       "id": "C3181",
       "name": "binding moves only member before residual cleanup",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},Right(y)=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},Right(y)=>{}};}",
       "source_sha256": "e242e5034e36f749cbbd01cdd38850f364d55e1dbe6341cce68180764d60f2cf",
       "fuel": 50000000,
       "expected": [
@@ -296,7 +296,7 @@
     {
       "id": "C3182",
       "name": "single wildcard shares two runtime selections",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}};}",
       "source_sha256": "3141ee5a798e57957cb480448378ff9e2892a9d9d53a5f39b72dad875f8d7ca8",
       "fuel": 50000000,
       "expected": [
@@ -373,7 +373,7 @@
     {
       "id": "C3183",
       "name": "known left excludes trailing wildcard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}};}",
       "source_sha256": "f7228483518d766cc501e3c4496f54d690fe0db9cab52df31a16541fb1b49a28",
       "fuel": 50000000,
       "expected": [
@@ -518,7 +518,7 @@
     {
       "id": "C3184",
       "name": "unknown mixed binding and wildcard discard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},_=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},_=>{}};}",
       "source_sha256": "dccd5fe3b422681f72fe16891ec6459ee6667e47a5e3dc9d90c9f2dbc1b301e1",
       "fuel": 50000000,
       "expected": [
@@ -663,7 +663,7 @@
     {
       "id": "C3185",
       "name": "void member also remains a residual initialized path",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:void,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left=>{},Right(_)=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:void,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left=>{},Right(_)=>{}};}",
       "source_sha256": "9ee2000d38167f11da6451fab3f578b08d17aee352ed81dec54b0ec0325c125b",
       "fuel": 50000000,
       "expected": [
@@ -808,7 +808,7 @@
     {
       "id": "C3186",
       "name": "all returns skip normal scope exit and join",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{return;},Right(_)=>{return;}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{return;},Right(_)=>{return;}};}",
       "source_sha256": "c652065afd6964a9f8d3adadd60205c67584ed66c40fb41f438b49b918954351",
       "fuel": 50000000,
       "expected": [
@@ -953,7 +953,7 @@
     {
       "id": "C3187",
       "name": "shared wildcard return has no normal join",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{return;}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{return;}};}",
       "source_sha256": "98c185e665e563b4258cf4f39dc90515f8187587437cda3d44f6df6486b13c50",
       "fuel": 50000000,
       "expected": [
@@ -1030,7 +1030,7 @@
     {
       "id": "C3188",
       "name": "known right reaches only wildcard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:1,payload:U{right:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:1,payload:U{right:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}};}",
       "source_sha256": "9549237fa286e2754a3e0415a0bd4bc8fe1c7303b46d7bbbec9b0b40012957bd",
       "fuel": 50000000,
       "expected": [
@@ -1175,7 +1175,7 @@
     {
       "id": "C3189",
       "name": "real declaration order differs from usual layout",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv after:Marker,priv payload:U,priv before:Marker,priv tag:u8,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv after:Marker,priv payload:U,priv before:Marker,priv tag:u8,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}};}",
       "source_sha256": "ae002f8e6a49b5257d6d6d75cbb9041cb2eb039114ae27b5c3eb67b030e1cb79",
       "fuel": 50000000,
       "expected": [
@@ -1252,7 +1252,7 @@
     {
       "id": "C3190",
       "name": "partial payload move in body leaves binding partial at scope exit",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Pair,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let moved=x.a;},Right(_)=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Pair,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let moved=x.a;},Right(_)=>{}};}",
       "source_sha256": "698e993656d46060d59f2d45112739eeb2444bfc4e0a765ae2092f3ee1f54a64",
       "fuel": 50000000,
       "expected": [
@@ -1397,7 +1397,7 @@
     {
       "id": "C3191",
       "name": "one return arm contributes no normal scope exit",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{return;},Right(_)=>{}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{return;},Right(_)=>{}};}",
       "source_sha256": "fd95255a7d54f8a474e904034b791f9758c853707a4d98721146a56c5ddb4326",
       "fuel": 50000000,
       "expected": [
@@ -1542,7 +1542,7 @@
     {
       "id": "C3192",
       "name": "unreachable match exports no residual obligations",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){if false{match v{Left(_)=>{},Right(_)=>{}}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){if false{match v{Left(_)=>{},Right(_)=>{}};}}",
       "source_sha256": "fc6cbf6dcf38e923c0d9a42083aa1be31a5e7bb825e68ac409c0b378d578c8e1",
       "fuel": 50000000,
       "expected": [
@@ -1687,7 +1687,7 @@
     {
       "id": "C3193",
       "name": "loop reconstructs before each wildcard discard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(b:bool){while b{let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{_=>{}}}}",
+      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(b:bool){while b{let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{_=>{}};}}",
       "source_sha256": "912d341d24ce140151c029bf1ce46cb0978e0ae34268a1963ec314eb8dcb9115",
       "fuel": 50000000,
       "expected": [
