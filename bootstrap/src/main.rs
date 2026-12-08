@@ -1,5 +1,7 @@
 use cappu_bootstrap::{
-    compile, emit_agg_call_coq, emit_call_coq, emit_coq,
+    compile,
+    diagnostics_json::{CheckMode, CheckReport},
+    emit_agg_call_coq, emit_call_coq, emit_coq,
     native::BuildConfig,
     project::compile_project,
     runtime::{Config, HeapOptions, HostOp, IoOptions},
@@ -12,7 +14,7 @@ use std::{
 };
 
 const USAGE: &str = "Cappu bootstrap (M0 + M1 data/control)\n\
-Usage: cappu check <file.cappu | cappu.toml>\n\
+Usage: cappu check <file.cappu | cappu.toml> [--format text|json]\n\
        cappu emit-ir <file.cappu>\n\
        cappu emit-c <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe]\n\
        cappu build <file.cappu> -o <executable> [--entry main] [--bind name=issue|consume|unit|observe] [--cc path] [--cc-arg arg]\n\
@@ -20,6 +22,17 @@ Usage: cappu check <file.cappu | cappu.toml>\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
        cappu emit-coq-aggregates <file.cappu>\n\
        cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CheckFormat {
+    Text,
+    Json,
+}
+
+fn emit_json_report(report: &CheckReport) -> ExitCode {
+    println!("{}", report.to_json());
+    ExitCode::from(report.exit_code)
+}
 
 fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
     eprintln!(
@@ -70,21 +83,35 @@ fn run() -> Result<ExitCode, String> {
     let mut entry = "main".to_owned();
     let mut native = BuildConfig::default();
     let mut output = None;
+    let mut check_format = CheckFormat::Text;
     let mut at = 2;
     while at < args.len() {
-        if !["run", "emit-coq", "emit-coq-calls", "emit-c", "build"].contains(&command) {
+        if ![
+            "check",
+            "run",
+            "emit-coq",
+            "emit-coq-calls",
+            "emit-c",
+            "build",
+        ]
+        .contains(&command)
+        {
             return Err(format!("unexpected option '{}'", args[at]));
         }
         let option = &args[at];
         let value = args
             .get(at + 1)
             .ok_or_else(|| format!("missing value for '{option}'"))?;
+        if command == "check" && option != "--format" {
+            return Err(format!("{command} does not accept '{option}'"));
+        }
         if ["emit-coq", "emit-coq-calls"].contains(&command) && option != "--bind" {
             return Err(format!("{command} does not accept '{option}'"));
         }
         let allowed = match option.as_str() {
-            "--bind" => true,
-            "--entry" => command != "emit-coq",
+            "--format" => command == "check",
+            "--bind" => command != "check",
+            "--entry" => !["check", "emit-coq"].contains(&command),
             "--choices" | "--fuel" | "--heap-budget" | "--trace-heap" | "--input" | "--output" => {
                 command == "run"
             }
@@ -95,6 +122,13 @@ fn run() -> Result<ExitCode, String> {
             return Err(format!("{command} does not accept '{option}'"));
         }
         match option.as_str() {
+            "--format" => {
+                check_format = match value.as_str() {
+                    "text" => CheckFormat::Text,
+                    "json" => CheckFormat::Json,
+                    _ => return Err("--format accepts text or json".into()),
+                }
+            }
             "--entry" => entry = value.clone(),
             "--input" => io.input = Some(PathBuf::from(value)),
             "--output" => io.output = Some(PathBuf::from(value)),
@@ -169,15 +203,30 @@ fn run() -> Result<ExitCode, String> {
             },
         ));
     }
+    let json_check = command == "check" && check_format == CheckFormat::Json;
+    let check_mode = if project_input {
+        CheckMode::Project
+    } else {
+        CheckMode::File
+    };
     let project = if project_input {
         match compile_project(Path::new(path)) {
             Ok(project) => Some(project),
             Err(error) => {
+                if json_check {
+                    return Ok(emit_json_report(&CheckReport::from_diagnostic(
+                        check_mode,
+                        path,
+                        error.path.to_string_lossy(),
+                        &error.diagnostic,
+                        !error.text.is_empty(),
+                    )));
+                }
                 return Ok(report(
                     &error.path.to_string_lossy(),
                     &error.text,
                     &error.diagnostic,
-                ))
+                ));
             }
         }
     } else {
@@ -186,7 +235,18 @@ fn run() -> Result<ExitCode, String> {
     let source = if project_input {
         String::new()
     } else {
-        fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?
+        match fs::read_to_string(path) {
+            Ok(source) => source,
+            Err(error) => {
+                let message = format!("{path}: {error}");
+                if json_check {
+                    return Ok(emit_json_report(&CheckReport::io_error(
+                        check_mode, path, path, message,
+                    )));
+                }
+                return Err(message);
+            }
+        }
     };
     if ["emit-coq", "emit-coq-calls", "emit-coq-aggregates"].contains(&command) {
         let exported = match command {
@@ -208,7 +268,14 @@ fn run() -> Result<ExitCode, String> {
     } else {
         single = match compile(&source) {
             Ok(program) => program,
-            Err(error) => return Ok(report(path, &source, &error)),
+            Err(error) => {
+                if json_check {
+                    return Ok(emit_json_report(&CheckReport::from_diagnostic(
+                        check_mode, path, path, &error, true,
+                    )));
+                }
+                return Ok(report(path, &source, &error));
+            }
         };
         &single
     };
@@ -228,6 +295,15 @@ fn run() -> Result<ExitCode, String> {
     };
     match command {
         "check" => {
+            if json_check {
+                let modules = project.as_ref().map_or(1, |project| project.module_count());
+                return Ok(emit_json_report(&CheckReport::ok(
+                    check_mode,
+                    path,
+                    program.function_count(),
+                    modules,
+                )));
+            }
             if let Some(project) = &project {
                 println!(
                     "checked {} functions in {} modules",

@@ -8,6 +8,7 @@ mod compiler_stack;
 mod coq;
 mod coq_calls;
 mod destruction;
+pub mod diagnostics_json;
 mod generics;
 mod heap;
 mod ir;
