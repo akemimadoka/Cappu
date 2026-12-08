@@ -64,12 +64,23 @@ pub(crate) fn parse(source: &str) -> Result<Manifest, Diagnostic> {
     let mut table = "";
     let mut tables = std::collections::BTreeSet::new();
     let mut package_name = false;
-    for (index, line) in source.lines().enumerate() {
-        let span = Span {
-            line: index + 1,
-            column: 1 + line.len() - line.trim_start().len(),
-            ..Span::default()
+    let mut line_start = 0usize;
+    let mut line_number = 0usize;
+    while line_start < source.len() {
+        line_number += 1;
+        let rest = &source[line_start..];
+        let (raw_line, next_start) = match rest.find('\n') {
+            Some(pos) => (&rest[..pos], line_start + pos + 1),
+            None => (rest, source.len()),
         };
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        let indent = line.len() - line.trim_start().len();
+        let span = Span {
+            offset: line_start + indent,
+            line: line_number,
+            column: 1 + indent,
+        };
+        line_start = next_start;
         let invalid = |message| Diagnostic::error("E1010", span, message);
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {

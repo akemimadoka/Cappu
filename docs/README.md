@@ -58,3 +58,9 @@
 | --- | --- |
 | [Coq 模型与证明范围](formal/coq-model.md) | 模块结构、推理规则、已证命题与覆盖边界 |
 | [聚合调用签名验收](formal/aggregate-signatures.md) | 原始签名导出、固定结构与裁决、生成 Coq 和函数体证明边界 |
+
+## 工具与编辑器（[tools/](../tools/)）
+
+| 文档 | 内容 |
+| --- | --- |
+| [机器可读诊断接口（JSON v1）](tools/json-diagnostics.md) | `cappu check --format json` 的版本化协议、错误分类、退出码与 UTF-8 字节位置语义（Issue #64 T1） |
