@@ -1,0 +1,708 @@
+import root::resource_cleanup as clean;
+import root::resource_plan as plan;
+import root::resource_flow as checked;
+import root::typed as nodes;
+import root::source as text;
+import root::c11_writer as out;
+import root::c11_text as c;
+import std::result as result;
+
+// C11 for resource programs, generated only from the checked cleanup owner.
+// Core steps run in plan Action order; each boundary Action runs its cleanup
+// items before the next step. Cleanup calls the custom body, then the members
+// in reverse field declaration order; a Trap exits, so no later cleanup runs.
+// Diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
+// 4 inconsistent checked IR, 5 unsupported target width, 10 outside this unit:
+// runtime cleanup flags, unions, capability or opaque types, and host
+// operations other than observe.
+pub struct Diagnostic { code: u8, position: text::Position }
+class Slots {
+    node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
+    slots: Vec<usize>, arguments: Vec<usize>,
+    paths: Vec<usize>, path_starts: Vec<usize>, path_ends: Vec<usize>, needs: Vec<bool>
+}
+fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, };
+}
+// Unsupported types are rejected before emission, so every remaining
+// aggregate is a struct or class with C storage (empty ones get a pad byte).
+fn stored(ty: usize) -> bool { return (ty >= 1 && ty <= 5) || ty >= 7; }
+fn field_name(w: &mut out::Buffer, field: usize) { c::aggregate_field_name(&mut *w); out::number(w, field); }
+fn end_statement(w: &mut out::Buffer) { out::byte(&mut *w, 59); out::byte(w, 10); }
+fn function_name(w: &mut out::Buffer, index: usize) { c::function_name(&mut *w); out::number(w, index); }
+fn clean_name(w: &mut out::Buffer, ty: usize) { c::resource_clean_name(&mut *w); out::number(w, ty); }
+
+// A type needs cleanup when it has a custom body or owns such a member; the
+// same fixed point as the cleanup owner, so items and bodies agree.
+fn needs(s: &mut Slots, p: &checked::Checked) -> bool {
+    let mut i = 0usize;
+    while i < checked::type_count(p) {
+        let t = checked::type_info(p, i); let mut value = false;
+        if !t.copyable { match checked::destructor_of(p, i) { Some(_) => { value = true; }, None => {}, }; }
+        if !push(&mut s.needs, value) { return false; } i = i + 1;
+    }
+    let mut changed = true;
+    while changed {
+        changed = false; i = 0;
+        while i < checked::type_count(p) {
+            let t = checked::type_info(p, i);
+            if !vec_get_copy(&s.needs, i) && !t.copyable {
+                let mut j = 0usize;
+                while j < t.fields.count {
+                    if vec_get_copy(&s.needs, checked::field(p, t.fields.start + j).type_id) {
+                        vec_set_copy(&mut s.needs, i, true); changed = true; j = t.fields.count;
+                    } else { j = j + 1; }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    return true;
+}
+fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
+    let mut s = Slots {
+        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(),
+        slots: vec_new::<usize>(), arguments: vec_new::<usize>(),
+        paths: vec_new::<usize>(), path_starts: vec_new::<usize>(), path_ends: vec_new::<usize>(), needs: vec_new::<bool>()
+    };
+    let mut i = 0usize;
+    while i < checked::value_count(&q.checked) { if !push(&mut s.node_slot, 0) { return result::err::<Slots, u8>(3); } i = i + 1; }
+    i = 0;
+    while i < checked::parameter_count(&q.checked) { if !push(&mut s.parameter_slot, 0) { return result::err::<Slots, u8>(3); } i = i + 1; }
+    i = 0;
+    while i < checked::function_count(&q.checked) {
+        if !push(&mut s.slots, 0) || !push(&mut s.arguments, 0) { return result::err::<Slots, u8>(3); }
+        let signature = checked::signature(&q.checked, i);
+        let mut j = 0usize; let mut compact = 0usize;
+        while j < signature.parameters.count {
+            let at = signature.parameters.start + j;
+            if stored(checked::parameter(&q.checked, at).type_id) { vec_set_copy(&mut s.parameter_slot, at, compact); compact = compact + 1; }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < plan::step_count(q) {
+        let st = plan::instruction(q, i);
+        if st.function >= checked::function_count(&q.checked) { return result::err::<Slots, u8>(4); }
+        if (st.op >= 1 && st.op <= 3) || st.op == 11 {
+            if st.node >= checked::value_count(&q.checked) { return result::err::<Slots, u8>(4); }
+            let node = checked::node(&q.checked, st.node);
+            if stored(node.type_id) && vec_get_copy(&s.node_slot, st.node) == 0 {
+                let count = vec_get_copy(&s.slots, st.function) + 1;
+                vec_set_copy(&mut s.slots, st.function, count);
+                vec_set_copy(&mut s.node_slot, st.node, count);
+            }
+            if st.op == 1 && node.kind == 4 {
+                if node.index >= checked::function_count(&q.checked) { return result::err::<Slots, u8>(4); }
+                let callee = checked::signature(&q.checked, node.index);
+                if callee.parameters.count != node.arguments.count { return result::err::<Slots, u8>(4); }
+                let mut j = 0usize; let mut count = 0usize;
+                while j < callee.parameters.count {
+                    if stored(checked::parameter(&q.checked, callee.parameters.start + j).type_id) { count = count + 1; }
+                    j = j + 1;
+                }
+                if count > vec_get_copy(&s.arguments, st.function) { vec_set_copy(&mut s.arguments, st.function, count); }
+            }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < checked::local_count(&q.checked) {
+        let local = checked::local(&q.checked, i); let mut slot = 0usize;
+        if local.function >= checked::function_count(&q.checked) { return result::err::<Slots, u8>(4); }
+        if stored(local.type_id) {
+            slot = vec_get_copy(&s.slots, local.function) + 1;
+            vec_set_copy(&mut s.slots, local.function, slot);
+        }
+        if !push(&mut s.local_slot, slot) { return result::err::<Slots, u8>(3); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < plan::place_count(q) {
+        if !push(&mut s.path_starts, vec_len(&s.paths)) { return result::err::<Slots, u8>(3); }
+        let mut chain = vec_new::<usize>(); let mut at = i + 1;
+        while at != 0 {
+            if !push(&mut chain, at - 1) { return result::err::<Slots, u8>(3); }
+            at = plan::place(q, at - 1).parent;
+        }
+        while vec_len(&chain) != 0 {
+            match vec_pop(&mut chain) { Some(id) => {
+                let path = plan::place(q, id).path; let mut j = 0usize;
+                while j < path.count {
+                    if !push(&mut s.paths, plan::path_step(q, path.start + j)) { return result::err::<Slots, u8>(3); }
+                    j = j + 1;
+                }
+            }, None => {}, };
+        }
+        if !push(&mut s.path_ends, vec_len(&s.paths)) { return result::err::<Slots, u8>(3); }
+        i = i + 1;
+    }
+    if !needs(&mut s, &q.checked) { return result::err::<Slots, u8>(3); }
+    return result::ok::<Slots, u8>(s);
+}
+fn c_type(w: &mut out::Buffer, ty: usize) -> bool {
+    if !stored(ty) { c::type_void(w); } else if ty == 1 { c::type_i32(w); }
+    else if ty == 2 { c::type_bool(w); } else if ty == 3 { c::type_u8(w); }
+    else if ty == 4 { c::type_u32(w); } else if ty == 5 { c::type_usize(w); }
+    else { c::aggregate_type_name(&mut *w); out::number(&mut *w, ty); }
+    return true;
+}
+fn member(w: &mut out::Buffer, ty: usize) -> bool {
+    if ty == 1 { c::member_i32(w); } else if ty == 2 { c::member_bool(w); }
+    else if ty == 3 { c::member_u8(w); } else if ty == 4 { c::member_u32(w); }
+    else if ty == 5 { c::member_usize(w); } else if ty >= 7 { c::aggregate_member(&mut *w); out::number(&mut *w, ty); } else { return false; }
+    return true;
+}
+fn variable(w: &mut out::Buffer, s: &Slots, index: usize, ty: usize) -> bool {
+    if index >= vec_len(&s.node_slot) { return false; }
+    let slot = vec_get_copy(&s.node_slot, index);
+    if slot == 0 { return false; }
+    c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
+    return member(w, ty);
+}
+fn local_variable(w: &mut out::Buffer, s: &Slots, index: usize, ty: usize) -> bool {
+    if index >= vec_len(&s.local_slot) { return false; }
+    let slot = vec_get_copy(&s.local_slot, index);
+    if slot == 0 { return false; }
+    c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
+    return member(w, ty);
+}
+fn parameter_variable(w: &mut out::Buffer, s: &Slots, at: usize, ty: usize) -> bool {
+    if at >= vec_len(&s.parameter_slot) { return false; }
+    c::parameter_begin(&mut *w); out::number(&mut *w, vec_get_copy(&s.parameter_slot, at)); out::byte(&mut *w, 93);
+    return member(w, ty);
+}
+fn literal(w: &mut out::Buffer, p: &checked::Checked, node: nodes::Node) -> bool {
+    if node.type_id == 1 { c::literal_i32(&mut *w); } else if node.type_id == 3 { c::literal_u8(&mut *w); }
+    else if node.type_id == 4 { c::literal_u32(&mut *w); } else if node.type_id == 5 { c::literal_usize(&mut *w); }
+    else { return false; }
+    let mut i = node.start;
+    if i >= node.end { return false; }
+    if checked::source_byte(p, i) == 98 {
+        if node.type_id != 3 { return false; }
+        out::number(&mut *w, checked::byte_literal(p, i) as usize); out::byte(w, 41); return true;
+    }
+    while i + 1 < node.end && checked::source_byte(p, i) == 48 { i = i + 1; }
+    while i < node.end {
+        let byte = checked::source_byte(p, i);
+        if byte < 48 || byte > 57 { return false; }
+        out::byte(&mut *w, byte); i = i + 1;
+    }
+    out::byte(w, 41); return true;
+}
+fn operator_text(w: &mut out::Buffer, op: u8) -> bool {
+    if op == 6 { c::op_eq(w); } else if op == 7 { c::op_ne(w); } else if op == 8 { c::op_lt(w); }
+    else if op == 9 { c::op_le(w); } else if op == 10 { c::op_gt(w); } else if op == 11 { c::op_ge(w); }
+    else if op == 12 { c::op_and(w); } else if op == 13 { c::op_or(w); } else { return false; }
+    return true;
+}
+// Domain errors report the bound expression origin, as the reference does.
+fn binary(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, index: usize, node: nodes::Node) -> bool {
+    let ty = checked::node(p, node.left).type_id;
+    if node.operator >= 6 {
+        return variable(&mut *w, s, node.left, ty) && operator_text(&mut *w, node.operator)
+            && variable(w, s, node.right, ty);
+    }
+    if node.operator < 1 || node.operator > 5 { return false; }
+    if ty == 1 { c::arith_i32(&mut *w); }
+    else if ty >= 3 && ty <= 5 { c::arith_unsigned(&mut *w); } else { return false; }
+    out::number(&mut *w, node.operator as usize); out::byte(&mut *w, 44);
+    if !variable(&mut *w, s, node.left, ty) { return false; }
+    out::byte(&mut *w, 44);
+    if !variable(&mut *w, s, node.right, ty) { return false; }
+    out::byte(&mut *w, 44);
+    if ty != 1 {
+        if ty == 3 { c::limit_u8(&mut *w); } else if ty == 4 { c::limit_u32(&mut *w); }
+        else { c::limit_usize(&mut *w); }
+        out::byte(&mut *w, 44);
+    }
+    out::number(&mut *w, checked::value(p, index).origin); out::byte(w, 41); return true;
+}
+fn copy_begin(w: &mut out::Buffer, ty: usize) { if ty >= 7 { c::aggregate_copy_begin(&mut *w); } }
+fn copy_middle(w: &mut out::Buffer, ty: usize) { if ty >= 7 { c::aggregate_copy_middle(&mut *w); } else { out::byte(w, 61); } }
+fn copy_end(w: &mut out::Buffer, ty: usize) -> bool {
+    if ty >= 7 {
+        c::aggregate_copy_size(&mut *w);
+        if !c_type(&mut *w, ty) { return false; }
+        out::byte(&mut *w, 41); out::byte(&mut *w, 41);
+    }
+    end_statement(w); return true;
+}
+// The only supported host operation is observe (4): one usize event line.
+fn host(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, node: nodes::Node) -> bool {
+    let mut op = 0u8; let mut i = 0usize;
+    while i < checked::primitive_count(p) {
+        let g = checked::primitive(p, i);
+        if g.function == node.index { op = g.operation; }
+        i = i + 1;
+    }
+    if op != 4 || node.arguments.count != 1 { return false; }
+    c::resource_observe(&mut *w);
+    if !variable(&mut *w, s, checked::link(p, node.arguments.start), 5) { return false; }
+    c::close_statement(w); return true;
+}
+fn call(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usize, index: usize, node: nodes::Node) -> bool {
+    if checked::external(p, node.index) { return host(w, p, s, node); }
+    let callee = checked::signature(p, node.index);
+    let mut i = 0usize; let mut count = 0usize;
+    let base = vec_get_copy(&s.slots, function);
+    while i < callee.parameters.count {
+        let ty = checked::parameter(p, callee.parameters.start + i).type_id;
+        if stored(ty) {
+            copy_begin(&mut *w, ty);
+            c::slot_begin(&mut *w); out::number(&mut *w, base + count); out::byte(&mut *w, 93);
+            if !member(&mut *w, ty) { return false; }
+            copy_middle(&mut *w, ty);
+            if !variable(&mut *w, s, checked::link(p, node.arguments.start + i), ty) || !copy_end(&mut *w, ty) { return false; }
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    function_name(&mut *w, node.index); out::byte(&mut *w, 40);
+    if stored(node.type_id) {
+        c::aggregate_output_slot(&mut *w); out::number(&mut *w, vec_get_copy(&s.node_slot, index) - 1);
+    } else { c::aggregate_null_pointer(&mut *w); }
+    out::byte(&mut *w, 44);
+    if count == 0 { c::aggregate_null_pointer(&mut *w); }
+    else { c::aggregate_output_slot(&mut *w); out::number(&mut *w, base); }
+    c::close_statement(w); return true;
+}
+fn construct(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, index: usize, n: nodes::Node) -> bool {
+    c::aggregate_zero_begin(&mut *w);
+    if !variable(&mut *w, s, index, n.type_id) { return false; }
+    c::aggregate_zero_size(&mut *w);
+    if !c_type(&mut *w, n.type_id) { return false; }
+    c::aggregate_call_end(&mut *w);
+    let ctor = checked::constructor(p, n.index); let mut i = 0usize;
+    while i < ctor.initializers.count {
+        let init = checked::initializer(p, ctor.initializers.start + i); let ty = checked::field(p, init.field).type_id;
+        if stored(ty) {
+            copy_begin(&mut *w, ty);
+            if !variable(&mut *w, s, index, n.type_id) { return false; }
+            out::byte(&mut *w, 46); field_name(&mut *w, init.field); copy_middle(&mut *w, ty);
+            if !variable(&mut *w, s, init.value, ty) || !copy_end(&mut *w, ty) { return false; }
+        }
+        i = i + 1;
+    }
+    return true;
+}
+fn evaluate(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usize, index: usize) -> bool {
+    let node = checked::node(p, index);
+    if node.kind == 4 { return call(w, p, s, function, index, node); }
+    if !stored(node.type_id) { c::unit_statement(w); return true; }
+    if node.kind == 8 { return construct(w, p, s, index, node); }
+    copy_begin(&mut *w, node.type_id);
+    if !variable(&mut *w, s, index, node.type_id) { return false; }
+    copy_middle(&mut *w, node.type_id);
+    if node.kind == 1 {
+        if !literal(&mut *w, p, node) { return false; }
+    } else if node.kind == 2 {
+        let signature = checked::signature(p, node.scope);
+        if !parameter_variable(&mut *w, s, signature.parameters.start + node.index, node.type_id) { return false; }
+    } else if node.kind == 7 {
+        if !local_variable(&mut *w, s, node.index, node.type_id) { return false; }
+    } else if node.kind == 3 {
+        if !binary(&mut *w, p, s, index, node) { return false; }
+    } else if node.kind == 5 {
+        if node.index == 0 { c::boolean_false(&mut *w); } else { c::boolean_true(&mut *w); }
+    } else if node.kind == 12 {
+        let child = checked::node(p, node.left);
+        if node.type_id == 1 { c::aggregate_negative_i32(&mut *w); } else { c::aggregate_unsigned_literal(&mut *w); }
+        let mut at = child.start;
+        while at + 1 < child.end && checked::source_byte(p, at) == 48 { at = at + 1; }
+        while at < child.end { out::byte(&mut *w, checked::source_byte(p, at)); at = at + 1; }
+        out::byte(&mut *w, 41); if node.type_id == 1 { out::byte(&mut *w, 41); }
+    } else if node.kind == 10 {
+        if node.operator == 2 { out::byte(&mut *w, 33); out::byte(&mut *w, 40); }
+        else if node.type_id == 1 { c::aggregate_negate_i32(&mut *w); } else { return false; }
+        if !variable(&mut *w, s, node.left, node.type_id) { return false; }
+        if node.operator != 2 { out::byte(&mut *w, 44); out::number(&mut *w, checked::value(p, index).origin); }
+        out::byte(&mut *w, 41);
+    } else { return false; }
+    return copy_end(w, node.type_id);
+}
+// A plan Place: parameter=1 (global parameter ID), local=2, temporary=3.
+fn place_value(w: &mut out::Buffer, q: &plan::Program, s: &Slots, identity: usize) -> bool {
+    let place = plan::place(q, identity);
+    if place.kind == 1 {
+        if !parameter_variable(&mut *w, s, place.root, checked::parameter(&q.checked, place.root).type_id) { return false; }
+    } else if place.kind == 2 {
+        if !local_variable(&mut *w, s, place.root, checked::local(&q.checked, place.root).type_id) { return false; }
+    } else if place.kind == 3 {
+        if !variable(&mut *w, s, place.root, checked::node(&q.checked, place.root).type_id) { return false; }
+    } else { return false; }
+    let mut i = vec_get_copy(&s.path_starts, identity);
+    let end = vec_get_copy(&s.path_ends, identity);
+    while i < end { out::byte(&mut *w, 46); field_name(&mut *w, vec_get_copy(&s.paths, i)); i = i + 1; }
+    return true;
+}
+// A cleanup cell is a root cell's storage plus the fields of its ancestors;
+// child cells name their real field, not a projected Place.
+fn cell_value(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, cell: usize) -> bool {
+    let mut fields = vec_new::<usize>(); let mut at = cell; let mut more = true;
+    while more {
+        let x = checked::cell(p, at);
+        match x.parent {
+            Some(up) => {
+                match x.field { Some(f) => { if !push(&mut fields, f) { return false; } }, None => { return false; }, };
+                at = up;
+            },
+            None => { more = false; },
+        };
+    }
+    let id = checked::cell(p, at).place; let place = checked::place_info(p, id);
+    if place.kind == 1 {
+        if !parameter_variable(&mut *w, s, place.root, checked::parameter(p, place.root).type_id) { return false; }
+    } else if place.kind == 2 {
+        if !local_variable(&mut *w, s, place.root, checked::local(p, place.root).type_id) { return false; }
+    } else if place.kind == 3 {
+        if !variable(&mut *w, s, place.root, checked::node(p, place.root).type_id) { return false; }
+    } else { return false; }
+    let depth = checked::place_depth(p, id); let mut j = 0usize;
+    while j < depth {
+        match checked::place_step(p, id, j) {
+            Some(field) => { out::byte(&mut *w, 46); field_name(&mut *w, field); },
+            None => { return false; },
+        };
+        j = j + 1;
+    }
+    while vec_len(&fields) != 0 {
+        match vec_pop(&mut fields) { Some(f) => { out::byte(&mut *w, 46); field_name(&mut *w, f); }, None => { return false; }, };
+    }
+    return true;
+}
+fn cleanup(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots, boundary: usize) -> bool {
+    let range = clean::boundary_items(k, boundary); let mut i = 0usize;
+    while i < range.count {
+        let item = clean::item(k, range.start + i);
+        match item.guard { Some(_) => { return false; }, None => {}, };
+        let ty = checked::cell(&k.program.checked, item.cell).type_id;
+        if !vec_get_copy(&s.needs, ty) { return false; }
+        clean_name(&mut *w, ty); c::resource_address(&mut *w);
+        if !cell_value(&mut *w, &k.program.checked, s, item.cell) { return false; }
+        c::aggregate_call_end(&mut *w); i = i + 1;
+    }
+    return true;
+}
+fn instruction(w: &mut out::Buffer, q: &plan::Program, s: &Slots, st: nodes::Step) -> bool {
+    let p = &q.checked;
+    if st.op == 4 {
+        c::label_name(&mut *w); out::number(&mut *w, st.label); out::byte(&mut *w, 58); end_statement(w); return true;
+    }
+    c::step_begin(&mut *w); out::number(&mut *w, st.byte_offset); c::close_statement(&mut *w);
+    if st.op == 11 || st.op == 12 {
+        let ty = plan::place(q, st.label).type_id;
+        if !stored(ty) { c::unit_statement(w); return true; }
+        copy_begin(&mut *w, ty);
+        if st.op == 11 {
+            if !variable(&mut *w, s, st.node, ty) { return false; }
+            copy_middle(&mut *w, ty); if !place_value(&mut *w, q, s, st.label) { return false; }
+        } else {
+            if !place_value(&mut *w, q, s, st.label) { return false; }
+            copy_middle(&mut *w, ty); if !variable(&mut *w, s, st.node, ty) { return false; }
+        }
+        return copy_end(w, ty);
+    }
+    if st.op == 1 { return evaluate(w, p, s, st.function, st.node); }
+    if st.op == 2 || st.op == 3 {
+        let node = checked::node(p, st.node);
+        if node.kind != 3 || node.type_id != 2 { return false; }
+        if !variable(&mut *w, s, st.node, 2) { return false; }
+        out::byte(&mut *w, 61);
+        if !variable(&mut *w, s, node.left, 2) { return false; }
+        end_statement(&mut *w);
+        if st.op == 2 { c::guard_false(&mut *w); } else { c::guard_true(&mut *w); }
+        if !variable(&mut *w, s, node.left, 2) { return false; }
+        c::guard_jump(&mut *w); out::number(&mut *w, st.label); end_statement(w); return true;
+    }
+    if st.op == 8 {
+        if st.label >= checked::local_count(p) { return false; }
+        let local = checked::local(p, st.label); let ty = local.type_id;
+        if local.function != st.function || checked::node(p, st.node).type_id != ty { return false; }
+        if !stored(ty) { c::unit_statement(w); return true; }
+        copy_begin(&mut *w, ty);
+        if !local_variable(&mut *w, s, st.label, ty) { return false; }
+        copy_middle(&mut *w, ty);
+        if !variable(&mut *w, s, st.node, ty) { return false; }
+        return copy_end(w, ty);
+    }
+    if st.op == 9 {
+        if checked::node(p, st.node).type_id != 2 { return false; }
+        c::guard_false(&mut *w);
+        if !variable(&mut *w, s, st.node, 2) { return false; }
+        c::guard_jump(&mut *w); out::number(&mut *w, st.label); end_statement(w); return true;
+    }
+    if st.op == 10 { c::jump_name(&mut *w); out::number(&mut *w, st.label); end_statement(w); return true; }
+    if st.op == 5 {
+        let ty = checked::node(p, st.node).type_id;
+        if !stored(ty) { c::return_void(w); return true; }
+        copy_begin(&mut *w, ty);
+        c::aggregate_output_value(&mut *w);
+        if !member(&mut *w, ty) { return false; }
+        copy_middle(&mut *w, ty);
+        if !variable(&mut *w, s, st.node, ty) || !copy_end(&mut *w, ty) { return false; }
+        c::return_void(w); return true;
+    }
+    if st.op == 6 { c::return_void(w); return true; }
+    if st.op == 7 {
+        let ty = checked::node(p, st.node).type_id;
+        if !stored(ty) { c::unit_statement(w); return true; }
+        c::discard_begin(&mut *w);
+        if !variable(&mut *w, s, st.node, ty) { return false; }
+        end_statement(w); return true;
+    }
+    return false;
+}
+// The runtime only scans bytes before a Trap offset (a node or function name
+// start), so the source prefix up to the furthest node / name end suffices.
+fn source(w: &mut out::Buffer, p: &checked::Checked) {
+    let mut length = 0usize; let mut i = 0usize;
+    while i < checked::value_count(p) { let n = checked::node(p, i); if n.end > length { length = n.end; } i = i + 1; }
+    i = 0;
+    while i < checked::function_count(p) { let t = checked::signature(p, i).name; if t.end > length { length = t.end; } i = i + 1; }
+    c::source_begin(&mut *w);
+    i = 0;
+    while i < length && !out::failed(&*w) {
+        out::number(&mut *w, checked::source_byte(p, i) as usize); out::byte(&mut *w, 44); i = i + 1;
+    }
+    c::source_end(&mut *w); out::number(&mut *w, length); end_statement(w);
+}
+fn prototypes(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) {
+    let mut i = 0usize;
+    while i < checked::function_count(p) && !out::failed(&*w) {
+        if !checked::external(p, i) {
+            c::type_void(&mut *w); out::byte(&mut *w, 32); function_name(&mut *w, i); c::aggregate_prototype_args(&mut *w);
+        }
+        i = i + 1;
+    }
+    i = 7;
+    while i < checked::type_count(p) && !out::failed(&*w) {
+        if vec_get_copy(&s.needs, i) { clean_header(&mut *w, i); c::close_statement(&mut *w); }
+        i = i + 1;
+    }
+}
+fn clean_header(w: &mut out::Buffer, ty: usize) {
+    c::aggregate_json_function(&mut *w); clean_name(&mut *w, ty); out::byte(&mut *w, 40);
+    c::aggregate_const_type(&mut *w); c::aggregate_type_name(&mut *w); out::number(&mut *w, ty);
+    c::resource_clean_parameter(w);
+}
+// Custom body first, on a copy of the receiver (the body cannot write it),
+// then the members in reverse declaration order from the actual storage.
+fn clean_bodies(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) -> bool {
+    let mut i = 7usize;
+    while i < checked::type_count(p) && !out::failed(&*w) {
+        if vec_get_copy(&s.needs, i) {
+            clean_header(&mut *w, i); c::aggregate_function_begin(&mut *w);
+            match checked::destructor_of(p, i) {
+                Some(d) => {
+                    c::resource_receiver_begin(&mut *w); if !member(&mut *w, i) { return false; }
+                    c::resource_receiver_middle(&mut *w); if !c_type(&mut *w, i) { return false; }
+                    c::aggregate_call_end(&mut *w);
+                    function_name(&mut *w, checked::destructor(p, d).function); c::resource_receiver_call(&mut *w);
+                },
+                None => {},
+            };
+            let t = checked::type_info(p, i); let mut j = t.fields.count;
+            while j != 0 {
+                j = j - 1;
+                let id = t.fields.start + j; let ty = checked::field(p, id).type_id;
+                if vec_get_copy(&s.needs, ty) {
+                    clean_name(&mut *w, ty); c::resource_address(&mut *w);
+                    c::resource_clean_object(&mut *w); field_name(&mut *w, id); c::aggregate_call_end(&mut *w);
+                }
+            }
+            out::byte(&mut *w, 125); out::byte(&mut *w, 10);
+        }
+        i = i + 1;
+    }
+    return true;
+}
+fn functions(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots) -> bool {
+    let q = &k.program; let mut i = 0usize;
+    while i < checked::function_count(&q.checked) && !out::failed(&*w) {
+        if !checked::external(&q.checked, i) {
+            let actions = plan::function_actions(q, i);
+            if actions.count == 0 { return false; }
+            let f = checked::signature(&q.checked, i);
+            c::type_void(&mut *w);
+            out::byte(&mut *w, 32); function_name(&mut *w, i); c::aggregate_function_args(&mut *w);
+            out::number(&mut *w, vec_get_copy(&s.slots, i) + vec_get_copy(&s.arguments, i));
+            out::byte(&mut *w, 44); out::number(&mut *w, f.name.start); c::aggregate_function_enter_end(&mut *w);
+            let mut j = 0usize;
+            while j < actions.count && !out::failed(&*w) {
+                let a = plan::action(q, actions.start + j);
+                if a.function != i { return false; }
+                if a.kind == 1 {
+                    if !instruction(&mut *w, q, s, plan::instruction(q, a.index)) { return false; }
+                } else if a.kind == 3 {
+                    if !cleanup(&mut *w, k, s, a.index) { return false; }
+                } else if a.kind != 2 { return false; }
+                j = j + 1;
+            }
+            out::byte(&mut *w, 125); out::byte(&mut *w, 10);
+        }
+        i = i + 1;
+    }
+    return true;
+}
+fn json_name(w: &mut out::Buffer, ty: usize) { c::aggregate_json_name(&mut *w); out::number(w, ty); }
+fn wrapper(w: &mut out::Buffer, p: &checked::Checked, entry: usize) -> bool {
+    let ty = checked::signature(p, entry).result_type;
+    c::main_begin(&mut *w);
+    if stored(ty) { c::aggregate_entry_frame(&mut *w); }
+    function_name(&mut *w, entry);
+    if stored(ty) { c::aggregate_entry_call(&mut *w); } else { c::aggregate_unit_call(&mut *w); }
+    c::aggregate_json_begin(&mut *w);
+    json_name(&mut *w, ty); out::byte(&mut *w, 40);
+    if stored(ty) {
+        if ty >= 7 { out::byte(&mut *w, 38); }
+        c::aggregate_entry_result(&mut *w);
+        if !member(&mut *w, ty) { return false; }
+    }
+    c::close_statement(&mut *w); c::aggregate_json_end(&mut *w);
+    if stored(ty) { c::aggregate_entry_leave(&mut *w); }
+    c::main_end(w); return true;
+}
+// Aggregates are declared after the aggregates they contain.
+fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
+    let mut done = vec_new::<bool>(); let mut i = 0usize;
+    while i < checked::type_count(p) { if !push(&mut done, i < 7) { return false; } i = i + 1; }
+    let mut progress = true; let mut left = checked::type_count(p) - 7;
+    while progress && left != 0 {
+        progress = false; i = 7;
+        while i < checked::type_count(p) {
+            let t = checked::type_info(p, i);
+            if !vec_get_copy(&done, i) {
+                let mut ready = true; let mut j = 0usize;
+                while j < t.fields.count {
+                    let ty = checked::field(p, t.fields.start + j).type_id;
+                    if ty >= vec_len(&done) || !vec_get_copy(&done, ty) { ready = false; }
+                    j = j + 1;
+                }
+                if ready {
+                    c::aggregate_struct_begin(&mut *w);
+                    if t.fields.count == 0 { c::resource_struct_pad(&mut *w); }
+                    j = 0;
+                    while j < t.fields.count {
+                        let id = t.fields.start + j; let f = checked::field(p, id);
+                        if !c_type(&mut *w, f.type_id) { return false; }
+                        out::byte(&mut *w, 32); field_name(&mut *w, id); end_statement(&mut *w);
+                        j = j + 1;
+                    }
+                    c::aggregate_struct_end(&mut *w); if !c_type(&mut *w, i) { return false; } end_statement(&mut *w);
+                    vec_set_copy(&mut done, i, true); progress = true; left = left - 1;
+                }
+            }
+            i = i + 1;
+        }
+    }
+    if left != 0 { return false; }
+    c::aggregate_value_union_begin(&mut *w);
+    i = 7;
+    while i < checked::type_count(p) {
+        if !c_type(&mut *w, i) { return false; } c::aggregate_value_union_member(&mut *w); out::number(&mut *w, i); end_statement(&mut *w); i = i + 1;
+    }
+    c::aggregate_value_union_end(&mut *w); return true;
+}
+fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
+    let mut i = 0usize;
+    while i < checked::type_count(p) {
+        if i != 6 {
+            c::aggregate_json_function(&mut *w); json_name(&mut *w, i); out::byte(&mut *w, 40);
+            if stored(i) {
+                if i >= 7 { c::aggregate_const_type(&mut *w); }
+                if !c_type(&mut *w, i) { return false; }
+                if i >= 7 { out::byte(&mut *w, 42); }
+                c::aggregate_json_parameter(&mut *w);
+            } else { c::type_void(&mut *w); }
+            c::aggregate_function_begin(&mut *w);
+            if i == 0 { c::aggregate_json_void(&mut *w); }
+            else if i == 1 { c::aggregate_json_i32(&mut *w); }
+            else if i == 2 { c::aggregate_json_bool(&mut *w); }
+            else if i < 6 { c::aggregate_json_uint(&mut *w); }
+            else {
+                c::aggregate_json_object_begin(&mut *w);
+                let t = checked::type_info(p, i); let mut j = 0usize;
+                while j < t.fields.count {
+                    let id = t.fields.start + j; let f = checked::field(p, id);
+                    if j != 0 { c::aggregate_json_comma(&mut *w); }
+                    c::aggregate_json_key_begin(&mut *w);
+                    let mut at = f.name.start;
+                    while at < f.name.end { out::byte(&mut *w, checked::source_byte(p, at)); at = at + 1; }
+                    c::aggregate_json_key_end(&mut *w);
+                    json_name(&mut *w, f.type_id); out::byte(&mut *w, 40);
+                    if stored(f.type_id) {
+                        if f.type_id >= 7 { out::byte(&mut *w, 38); }
+                        c::aggregate_json_field_pointer(&mut *w); field_name(&mut *w, id);
+                    }
+                    c::close_statement(&mut *w); j = j + 1;
+                }
+                c::aggregate_json_object_end(&mut *w);
+            }
+            out::byte(&mut *w, 125); out::byte(&mut *w, 10);
+        }
+        i = i + 1;
+    }
+    return true;
+}
+// First construct outside this unit, as a byte offset; None when supported.
+fn unsupported(k: &clean::Cleanup) -> Option<usize> {
+    let p = &k.program.checked;
+    // Runtime flags arrive with the per-step init / move effects (B25).
+    if clean::flag_count(k) != 0 { return Some(0); }
+    let mut i = 7usize;
+    while i < checked::type_count(p) {
+        let t = checked::type_info(p, i);
+        if t.kind == 3 || t.capabilities.count != 0 || t.opaque || t.base != i { return Some(0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < checked::function_count(p) {
+        if checked::external(p, i) {
+            let mut op = 0u8; let mut j = 0usize;
+            while j < checked::primitive_count(p) {
+                let g = checked::primitive(p, j);
+                if g.function == i { op = g.operation; }
+                j = j + 1;
+            }
+            if op != 4 { return Some(checked::signature(p, i).name.start); }
+        }
+        i = i + 1;
+    }
+    return None;
+}
+fn diagnostic(p: &checked::Checked, code: u8, at: usize) -> Diagnostic {
+    return Diagnostic { code: code, position: checked::position(p, at) };
+}
+pub fn emit(k: &clean::Cleanup) -> result::Result<out::Buffer, Diagnostic> {
+    let p = &k.program.checked;
+    if checked::target_bits(p) != 64 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 5, 0)); }
+    match unsupported(k) { Some(at) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 10, at)); }, None => {}, };
+    let mut selected = checked::function_count(p); let mut i = 0usize;
+    while i < checked::function_count(p) {
+        let t = checked::signature(p, i).name;
+        if !checked::external(p, i) && !checked::destructor_entry(p, i) && t.end - t.start == 4 && checked::source_byte(p, t.start) == 109
+            && checked::source_byte(p, t.start + 1) == 97 && checked::source_byte(p, t.start + 2) == 105
+            && checked::source_byte(p, t.start + 3) == 110 { selected = i; }
+        i = i + 1;
+    }
+    if selected == checked::function_count(p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 1, 0)); }
+    let entry = checked::signature(p, selected);
+    if entry.parameters.count != 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 2, entry.name.start)); }
+    match make_slots(&k.program) {
+        Err(code) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, code, 0)); },
+        Ok(s) => {
+            let mut w = out::create(); c::headers(&mut w);
+            if !declarations(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
+            source(&mut w, p); c::runtime(&mut w); c::resource_runtime(&mut w);
+            if !json_functions(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
+            prototypes(&mut w, p, &s);
+            if !clean_bodies(&mut w, p, &s) || !functions(&mut w, k, &s) || !wrapper(&mut w, p, selected) {
+                return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0));
+            }
+            if out::failed(&w) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 3, 0)); }
+            return result::ok::<out::Buffer, Diagnostic>(w);
+        },
+    };
+}
