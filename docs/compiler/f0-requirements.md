@@ -1,6 +1,6 @@
 # F0 编译器组件的最小需求
 
-2026-11-30，R16 的需求盘点。依据已实现的 [Rust 词法器与解析器](../../bootstrap/src/syntax.rs)、[命令行与文件读取](../../bootstrap/src/main.rs)及 [C11 构建驱动](../../bootstrap/src/native.rs)。本文件确定 F0 的工程验收需求，不新增语言裁决；候选库接口须在对应子集开工时补齐规范与反例。[Source、词法器](f0-components.md#f0-词法组件)及[解析器](f0-components.md#f0-解析组件)已接通，[文件驱动及 AST 输出](f0-components.md#f0-文件驱动)已接入；[B01 名称与签名绑定](f0-components.md#f0-名称与签名绑定)、[B02 标量类型化 IR](f0-typed-ir.md)和 [B03 标量 C11 输出](f0-codegen.md)已接通。资源与聚合及多文件仍待后续实现。取舍见 [D015](../design-discussions.md#d015)。
+2026-11-30 开始的 R16 需求盘点，交付状态核对至 2026-12-07 的 main `16eda78`。依据 [Rust 词法器与解析器](../../bootstrap/src/syntax.rs)、[命令行与文件读取](../../bootstrap/src/main.rs)及 [C11 构建驱动](../../bootstrap/src/native.rs)。本文件确定 F0 的工程验收需求，不新增语言裁决；候选库接口须在对应子集开工时补齐规范与反例。[Source、词法器](f0-components.md#f0-词法组件)、[解析器](f0-components.md#f0-解析组件)、[文件驱动及 AST 输出](f0-components.md#f0-文件驱动)、[B01 名称与签名绑定](f0-components.md#f0-名称与签名绑定)、[B02 标量类型化 IR](f0-typed-ir.md)、[B03 标量 C11](f0-codegen.md)、[普通聚合 C11](f0-aggregate-layout.md)、[A4b 资源静态检查](f0-resource-cleanup.md)、[A5.1 模块图](module-graph.md)和 [A5.2 单态标量接口](interface-artifacts.md)已合入。资源清理 / 执行、A4c 变体分段、泛型 / 聚合 / 资源接口及两端联调与多文件构建仍待交付；当前范围见[后端队列](f0-backend.md)。取舍见 [D015](../design-discussions.md#d015)。
 
 ## 交付链路
 
@@ -22,13 +22,15 @@ F0 同时要求 R06 选定源码 / 调用摘要证明与新增所有权、布局
 
 ## 必要能力与依赖
 
+下表中 R07–R10 的库与语言能力状态指 Stage 0 及其解释器 / C11 实现，用于构建 Cappu 编译器组件；它们不是 Cappu 实现的 F0 前端 / 后端已支持同一完整范围的证据。F0 的独立交付状态以上述 main 基线和[后端队列](f0-backend.md)为准。
+
 | ID | 必需能力 | 需要它的最小操作 | 归属与验收重点 |
 | --- | --- | --- | --- |
 | F01 | u8、usize、比较与带检查转换 | 读取一个字节；按定型结果比较十进制值域；偏移加一 | R03 / R16 数值子集。u8、扩宽和收窄已通过原生对照，域外输入仍 Trap。词法器已从实际字节缓冲读取。解析器保留十进制词素；B02 已按最终整数类型及显式目标宽度比较数字范围，不先累加到机器整数。字节 / 字符字面量只是便利形式 |
 | F02 | 精确共享 / 独占引用与词法再借用 | lexer 读 Source，parser 更新自己的游标；读取 token 后再扩容序列 | R07；词法器已使用共享 Source 引用。后续元素视图需继续验证悬垂、冲突写入及扩容失效 |
 | F03 | 字节与 token 的共享切片、范围检查 | 用 start / end 取得标识符文本，用索引读取 token | R07 / R10；字节及 Copy token 已可做受检索引读取。词法组件覆盖空输入和 EOF。切片描述符及派生引用待接入 |
 | F04 | 普通类型参数与 allow drop / Copy 约束 | 同一 Vec 实现保存 u8、Token、Node 和解析任务 | R08；定义期检查泛型体，实例化保留完整能力；不为编译器逐类型硬编码容器 |
-| F05 | union、显式标签、Option / Result 最小库实现 | TokenKind / NodeKind 的不同载荷，parse 返回 AST 或诊断 | R09；[裸 union](../bootstrap/union.md)已接通选定的 active member、取出 / 切换及布局。已支持类字段封装以及有限标签不变量的构造和分支检查。带标签成员的清理已对照解释器与 C11。已接通 try_own 的固定条件归宿。公开具名按值匹配已在两端接通。[标准库 Option / Either / Result](../bootstrap/union.md#标准库变体)已在跨包项目中构造和按值匹配。条件 Copy、借用匹配及逻辑 Option 与显式布局的证明待做 |
+| F05 | union、显式标签、Option / Result 最小库实现 | TokenKind / NodeKind 的不同载荷，parse 返回 AST 或诊断 | R09；Stage 0 的[裸 union](../bootstrap/union.md)已接通选定的 active member、取出 / 切换及布局，有限标签类的构造 / 分支检查、成员清理与 try_own 固定条件归宿已对照解释器和 C11。[标准库 Option / Either / Result](../bootstrap/union.md#标准库变体)已有跨包构造 / 按值匹配，[条件 Copy](../bootstrap/union.md#条件-copy)及显式表示类的[共享 / 可变借用匹配](../bootstrap/union.md#借用匹配)已接通；逻辑 Option 借用匹配仍为范围不支持，完整表示对应证明另需验收 |
 | F06 | 动态容器的分配、扩容、追加、读取、弹出和释放 | 收集不预知数量的 token；操作符栈；AST 节点追加后按索引访问 | R10；[连续存储与失败归宿](../bootstrap/vector.md)已冻结。扩容只移动已初始化元素，失败保留旧序列及原输入。allow drop 元素的连续存储已通过解释器及实际 C11 对照，线性动态归宿和切片待做 |
 | F07 | 非 Copy 可变 place 与借用目标摘要 | 向 &mut Vec<T> push 拥有值，pop 转交原元素；更新 parser 游标 | R07 / R10；不以 R05 返回路径摘要代替 stash / enqueue，须定义固定存储恢复与旧值处置 |
 | F08 | 最小堆所有权、析构与受信分配边界 | Source / Vec 释放存储；遇到词法 / 语法错误提前返回 | R08 / R10；[析构顺序、部分移动与 Trap](../bootstrap/destruction.md)已定义，所选场景通过解释器与原生对照。[单元素堆所有权契约](../bootstrap/owned.md)已冻结，空槽与已初始化 Owned 的实际申请、转移、派生借用和释放已接通，公开 Result、可丢弃元素的向量与提前返回清理已用于词法组件。协议线性义务须显式核销 |

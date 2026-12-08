@@ -93,7 +93,7 @@ def accept(recorder,compiler,cc,result):
     result['manifest_sha256']=digest(FIXTURES)
     root=recorder.directory/'tagged-declarations';root.mkdir();isolated=root/'standalone';isolated.mkdir()
     def project(name,source):
-        folder=root/name;folder.mkdir();(folder/'main.cappu').write_text(source,encoding='utf8',newline='\n');manifest=folder/'cappu.toml'
+        folder= root / (name + "-source");folder.mkdir();(folder/'main.cappu').write_text(source,encoding='utf8',newline='\n');manifest=folder/'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8');return manifest
     def build(name,manifest):
         target=root/(name+('.exe'if os.name=='nt'else''));recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);copied=isolated/target.name;shutil.copy2(target,copied)
