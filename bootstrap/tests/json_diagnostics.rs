@@ -317,4 +317,27 @@ fn missing_files_report_structured_io_and_build_errors() {
     assert!(stdout.contains("\"exit_code\":4"), "{stdout}");
     assert!(stdout.contains("\"code\":\"E5001\""), "{stdout}");
     assert!(stdout.contains("\"span\":null"), "{stdout}");
+
+    // Existing file with invalid UTF-8 passed as a relative path still canonicalizes `file` (#95).
+    let bad_utf8 = dir.path.join("bad-utf8.cappu");
+    fs::write(&bad_utf8, [0xffu8]).expect("write invalid utf-8");
+    let output = Command::new(env!("CARGO_BIN_EXE_cappu"))
+        .current_dir(&dir.path)
+        .args(["check", "bad-utf8.cappu", "--format", "json"])
+        .output()
+        .expect("run cappu on relative bad-utf8");
+    assert_eq!(output.status.code(), Some(4));
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8(output.stdout).expect("utf-8 json stdout");
+    assert!(stdout.contains("\"category\":\"io\""), "{stdout}");
+    assert!(stdout.contains("\"exit_code\":4"), "{stdout}");
+    assert!(stdout.contains("\"code\":\"E5002\""), "{stdout}");
+    assert!(stdout.contains("\"span\":null"), "{stdout}");
+    let reported_file = extract_json_string(&stdout, "file");
+    assert!(!reported_file.starts_with(r"\\?\"), "{reported_file}");
+    assert!(Path::new(&reported_file).is_absolute(), "{reported_file}");
+    assert_eq!(
+        fs::canonicalize(&reported_file).expect("canonical reported"),
+        fs::canonicalize(&bad_utf8).expect("canonical fixture"),
+    );
 }
