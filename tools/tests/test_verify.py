@@ -133,6 +133,89 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(raised.exception.kind, "native_build_failure")
             self.assertEqual([c.get("status") for c in recorder.commands], ["failed", "not_run"])
 
+    def test_parallel_tasks_merge_records_in_task_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=4)
+            recorder.run([sys.executable, "-c", "print('before')"])
+
+            def task(index, delay):
+                def run(child):
+                    # A nested task tree still yields a deterministic order.
+                    child.run([sys.executable, "-c", f"import time; time.sleep({delay}); print({index})"])
+                    child.parallel([("inner", lambda grandchild: grandchild.run([sys.executable, "-c", "print('x')"]))])
+                    return index
+                return run
+
+            # The first task finishes last; its records still come first.
+            results = recorder.parallel([("slow", task(0, 0.4)), ("fast", task(1, 0))])
+            self.assertEqual(results, [0, 1])
+            self.assertEqual([c["log"] for c in recorder.commands],
+                             ["command-000.log", "slow-command-000.log", "slow-inner-command-000.log",
+                              "fast-command-000.log", "fast-inner-command-000.log"])
+            self.assertTrue(all(c["status"] == "passed" for c in recorder.commands))
+            self.assertEqual((Path(tmp) / "new" / "slow-command-000.log").read_text().strip(), "0")
+
+    def test_parallel_tasks_finish_and_raise_the_earliest_failure(self):
+        for jobs in (1, 4):
+            with tempfile.TemporaryDirectory() as tmp:
+                recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=jobs)
+
+                def fails(kind, delay):
+                    def run(child):
+                        child.run([sys.executable, "-c", f"import time; time.sleep({delay}); raise SystemExit(1)"],
+                                  kind=kind)
+                    return run
+
+                passed = lambda child: child.run([sys.executable, "-c", "print(1)"])
+                with self.assertRaises(verify.Failure) as raised:
+                    recorder.parallel([("a", passed), ("b", fails("first", 0.3)), ("c", fails("second", 0))])
+                self.assertEqual(raised.exception.kind, "first")
+                # Every task ran to completion and kept its records.
+                self.assertEqual([c["status"] for c in recorder.commands], ["passed", "failed", "failed"])
+
+    def test_gate_graph_runs_ready_gates_concurrently_and_reports_in_registry_order(self):
+        import threading, time
+        spans, lock = {}, threading.Lock()
+
+        def gate(name, delay=0.0, fail=False, **options):
+            def run(ctx):
+                start = time.monotonic()
+                ctx.recorder.run([sys.executable, "-c", f"import time; time.sleep({delay})"])
+                with lock:
+                    spans[name] = (start, time.monotonic())
+                if fail:
+                    raise verify.Failure("gate_failure", name)
+            return verify.Gate(name, run, **options)
+
+        gates = [
+            gate("cargo-a", 0.3, tools=("cargo",)),
+            gate("cargo-b", 0.3, tools=("cargo",)),
+            gate("base"),
+            gate("left", 0.4, dependencies=("base",)),
+            gate("right", 0.4, dependencies=("base",)),
+            gate("broken", fail=True),
+            gate("after-broken", dependencies=("broken",)),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            recorder = verify.Recorder(Path(tmp) / "new", 30, jobs=8)
+            report = {"stages": []}
+            with contextlib.redirect_stdout(io.StringIO()):
+                verify.run_gate_graph(gates, [], recorder, report, Path("cappu"), "cc")
+        statuses = {stage["name"]: stage["status"] for stage in report["stages"]}
+        self.assertEqual([stage["name"] for stage in report["stages"]], [g.name for g in gates])
+        self.assertEqual(statuses, {"cargo-a": "passed", "cargo-b": "passed", "base": "passed",
+                                    "left": "passed", "right": "passed", "broken": "failed",
+                                    "after-broken": "incomplete"})
+        self.assertEqual(report["stages"][-1]["kind"], "dependency_not_passed")
+        self.assertNotIn("after-broken", spans)
+        overlap = lambda x, y: spans[x][0] < spans[y][1] and spans[y][0] < spans[x][1]
+        self.assertTrue(overlap("left", "right"))
+        self.assertFalse(overlap("cargo-a", "cargo-b"))
+        self.assertGreaterEqual(spans["left"][0], spans["base"][1])
+        # Commands follow registry order, one child prefix per gate.
+        self.assertEqual([c["log"] for c in recorder.commands],
+                         [f"{g.name}-command-000.log" for g in gates if g.name != "after-broken"])
+
     def test_old_evidence_directory_cannot_be_reused(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(FileExistsError):
