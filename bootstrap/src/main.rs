@@ -1,5 +1,5 @@
 use cappu_bootstrap::{
-    compile, emit_agg_call_coq, emit_call_coq, emit_coq,
+    compile, emit_agg_call_coq, emit_call_coq, emit_coq, match_statement_ends,
     native::BuildConfig,
     project::compile_project,
     runtime::{Config, HeapOptions, HostOp, IoOptions},
@@ -47,6 +47,28 @@ fn run() -> Result<ExitCode, String> {
     if args == ["--version"] {
         println!("cappu bootstrap 0.1.0 (M0 + M1 data/control)");
         return Ok(ExitCode::SUCCESS);
+    }
+    // Undocumented migration helper: byte offsets just after each match
+    // statement's closing `}` under the current statement grammar.
+    if args.len() == 2 && args[0] == "__match-statement-ends" {
+        let source = fs::read_to_string(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
+        let ends =
+            match_statement_ends(&source, false).or_else(|_| match_statement_ends(&source, true));
+        return Ok(match ends {
+            Ok(ends) => {
+                for end in ends {
+                    println!("{end}");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!(
+                    "error[{}] at byte {}: {}",
+                    error.code, error.span.offset, error.message
+                );
+                ExitCode::from(1)
+            }
+        });
     }
     let command = args[0].as_str();
     if ![

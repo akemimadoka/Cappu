@@ -868,6 +868,14 @@ struct Parser {
     depth: usize,
     record_literals: bool,
     in_unsafe: bool,
+    // Byte offset just after the closing `}` of each match statement, in
+    // parse order. Used only by the statement-to-expression migration tool.
+    match_ends: Vec<usize>,
+    // One entry per open block: whether it is a match arm body, whose last
+    // unterminated expression is the arm result.
+    arm_blocks: Vec<bool>,
+    // false only for the migration locator, which reads the old grammar.
+    strict_match: bool,
 }
 
 impl Parser {
@@ -1235,8 +1243,12 @@ impl Parser {
         Ok((ty, consumed))
     }
     fn block(&mut self) -> Result<Block, Diagnostic> {
+        self.block_of(false)
+    }
+    fn block_of(&mut self, arm: bool) -> Result<Block, Diagnostic> {
         self.enter()?;
         self.expect("{")?;
+        self.arm_blocks.push(arm);
         let mut body = Vec::new();
         while !self.take("}") {
             if self.is("") {
@@ -1244,8 +1256,33 @@ impl Parser {
             }
             body.push(self.stmt()?);
         }
+        self.arm_blocks.pop();
         self.depth -= 1;
         Ok(body)
+    }
+    // A match is an ordinary expression (v0.4.30 proposal). As a statement
+    // it needs `;`, except as the last item of a match arm body. Anything
+    // that continues an expression makes the match an operand, whose value
+    // this bootstrap subset does not support; it is never split into a
+    // second statement.
+    fn finish_match_statement(&mut self) -> Result<(), Diagnostic> {
+        if self.take(";") {
+            return Ok(());
+        }
+        if self.is("}") && self.arm_blocks.last() == Some(&true) {
+            return Ok(());
+        }
+        const CONTINUE: &[&str] = &[
+            "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^",
+            "<<", ">>", "(", ".", "[", "as", "=", "+=", "-=", "*=", "/=", "%=", "?",
+        ];
+        if CONTINUE.contains(&self.token().text.as_str()) {
+            return Err(Diagnostic::unsupported(
+                self.token().span,
+                "using a match result as an operand is not implemented",
+            ));
+        }
+        Err(self.syntax("expected ';' after match expression"))
     }
     fn stmt(&mut self) -> Result<Stmt, Diagnostic> {
         let span = self.token().span;
@@ -1340,7 +1377,7 @@ impl Parser {
                     }
                 };
                 self.expect("=>")?;
-                let body = self.block()?;
+                let body = self.block_of(true)?;
                 arms.push(Arm {
                     pattern,
                     body,
@@ -1353,6 +1390,11 @@ impl Parser {
                 } else {
                     self.take(",");
                 }
+            }
+            let close = &self.tokens[self.at - 1];
+            self.match_ends.push(close.span.offset + close.text.len());
+            if self.strict_match {
+                self.finish_match_statement()?;
             }
             StmtKind::Match { value, arms }
         } else if self.is("unsafe")
@@ -2490,10 +2532,34 @@ fn parse_with_scope(
         depth: 0,
         record_literals: true,
         in_unsafe: false,
+        match_ends: Vec::new(),
+        arm_blocks: Vec::new(),
+        strict_match: true,
     };
     let program = parser.program()?;
     *next_parameter = parser.next_parameter;
     Ok(program)
+}
+
+/// Byte offsets just after each match statement's closing `}`, sorted.
+/// Migration support only: parses with the current statement grammar.
+pub fn match_statement_ends(source: &str, project: bool) -> Result<Vec<usize>, Diagnostic> {
+    let mut parser = Parser {
+        project,
+        next_parameter: 0,
+        tokens: lex(source, 1)?,
+        at: 0,
+        depth: 0,
+        record_literals: true,
+        in_unsafe: false,
+        match_ends: Vec::new(),
+        arm_blocks: Vec::new(),
+        strict_match: false,
+    };
+    parser.program()?;
+    let mut ends = parser.match_ends;
+    ends.sort_unstable();
+    Ok(ends)
 }
 
 pub(crate) fn known_bool(expr: &Expr) -> Option<bool> {
