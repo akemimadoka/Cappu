@@ -7,7 +7,7 @@
       "id": "C2900",
       "name": "same-type distinct members return",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "f06734b34fd30d108f7441f5cc0fefaf632342d0d0880710a8758a8bd4a3632d",
+      "source_sha256": "23f3a2c463ece247f8b31a17f0f34c3ca97b8db259dbc73a75a7dbbd0486cfe2",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -67,7 +67,7 @@
       "id": "C2901",
       "name": "heterogeneous member types",
       "source": "union U{left:i32,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->bool{match v{Left(x)=>{return x>0;},Right(y)=>{return y;}};}",
-      "source_sha256": "2d8ee28e7bd0703bf7d7f3a0278b33bb25d3fd6608f986ccf7aa9d0fe422b45a",
+      "source_sha256": "bea9fc378a2a61a318ff2dc6c8acdda3bfe2dff54e9d5dd2c2a0463908bffcac",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -127,7 +127,7 @@
       "id": "C2902",
       "name": "void member has no binding",
       "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right=>{return 0;}};}",
-      "source_sha256": "836c3e7c2829e2fff90d60461730c845392c0d933281ecdd5c3b93030b23eaa9",
+      "source_sha256": "dfed35a99f4cdfcd9302789b7c95f0052de7ce3098dd28bc2af10d477f84cb8a",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -177,7 +177,7 @@
       "id": "C2903",
       "name": "void payload may be named",
       "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(u)=>{let z=u;return 0;}};}",
-      "source_sha256": "9408d42def6dbe5e59653d83333e7da41b927a965d5ab00b0d66d31bcb0f14bd",
+      "source_sha256": "ad6e388be181c3a66f9fed06517bd613a5cf2895f7cd5f6e2484d9cd63ee570c",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -241,8 +241,8 @@
     {
       "id": "C2904",
       "name": "qualified members use operand nominal type",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{V.Left(x)=>{return x;},V.Right(y)=>{return y;}}}",
-      "source_sha256": "3efabf15242e53b9522c60753a1e4ef50dc24a70d4c3470df95e335a39424cdc",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{V.Left(x)=>{return x;},V.Right(y)=>{return y;}};}",
+      "source_sha256": "3a63f6e009ae5ef1f0c81f3a95a03180703e367d873a8028d692fa85ba9ba489",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -302,7 +302,7 @@
       "id": "C2905",
       "name": "first wildcard makes later arm unreachable",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 7;},Left(x)=>{let _=x;}};}",
-      "source_sha256": "b60529043bf4fd261cc67914ddf029cf417032698f247fa3cf6a8dbd90fc8942",
+      "source_sha256": "7bdba8a63c6283ea32f97dca9e5c09431ff46605168ea7ca21ccdbe9000c098f",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -352,7 +352,7 @@
       "id": "C2906",
       "name": "duplicate arm does not add normal return path",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Left(y)=>{},Right(z)=>{return z;}};}",
-      "source_sha256": "a066a185cfbbe9ab4c3b4ebaad142276853a86f002ff8af71988fc8a15b962df",
+      "source_sha256": "ecd0dcf890fe8bfe8ad3a6f69287ff40eccc1cbe82f23be5ba7f1ced1b08a7e5",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -423,7 +423,7 @@
       "id": "C2907",
       "name": "discard patterns create no named payload",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
-      "source_sha256": "4857ea53fef944c93b85788aa7c36ee6677fcd4b40570b76147d643bbca60663",
+      "source_sha256": "5f8bc22d30a31fb25401851dd6662056f1897d0fef92e1a335b7ad207780086d",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -461,7 +461,7 @@
       "id": "C2908",
       "name": "sibling matches have distinct bindings",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V){match v{Left(n)=>{let z=n;},Right(_)=>{}};match w{Left(n)=>{let z=n;},Right(_)=>{}};}",
-      "source_sha256": "fb6c17040738416ef7fb5e43210d3a60c6c6c6e38422d769de279830b6de4646",
+      "source_sha256": "14aae1a249233b97541b73179497ede3d343c525aa254c946693804b26813caf",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -474,8 +474,8 @@
               52
             ],
             [
-              244,
-              250,
+              245,
+              251,
               8,
               40,
               52
@@ -495,13 +495,13 @@
               true
             ],
             [
-              252,
+              253,
               8,
-              257,
+              258,
               true
             ],
             [
-              272,
+              273,
               17,
               0,
               true
@@ -514,7 +514,7 @@
               1
             ],
             [
-              257,
+              258,
               192,
               1
             ]
@@ -526,8 +526,8 @@
               1
             ],
             [
-              268,
-              257,
+              269,
+              258,
               1
             ]
           ],
@@ -537,7 +537,7 @@
               1
             ],
             [
-              262,
+              263,
               1
             ]
           ],
@@ -549,7 +549,7 @@
       "id": "C2909",
       "name": "payload shadow preserves outside parameter",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,n:u32)->u32{match v{Left(n)=>{let z=n;},Right(n)=>{let z=n;}};return n;}",
-      "source_sha256": "64d2a1fd7c0725b8b6d490ce342234d249da25dc63dd47e8929dfcaee6a032de",
+      "source_sha256": "a932dafb601658b1c58c7005c149e39e72efd40d404b26ffbdc0b14d2223a8c7",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -618,7 +618,7 @@
       "id": "C2910",
       "name": "inferred local operand fixes payloads",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let q=v;match q{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "7e12a2762c3d767db998b0b9c6f5e62cb0703f586ba57e65a27925e6b59b03f4",
+      "source_sha256": "b318173ea69e113f5e5c16814abae9bdc3e450a59345c137f0d87f802be8a607",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -683,7 +683,7 @@
       "id": "C2911",
       "name": "call result is sole operand",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn make()->V{return V{tag:0,payload:U{left:7}};}fn f()->i32{match make(){Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "613ce84e2e167e39f280e54309829782343ffbc5c5998faf6ddd0162956c2e1d",
+      "source_sha256": "fd16a97298e0ad8079a62cb8bce4dc671c86c902a09f0469f09738e4033bd1d9",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -742,8 +742,8 @@
     {
       "id": "C2912",
       "name": "nested payload is a second nominal variant",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}};},Other(z)=>{return z;}};}",
-      "source_sha256": "b7a0edbea0a9ce7cc38c6131250ccdb9a30f3a7d7aeaf1941ef794f3fb3ea258",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}}},Other(z)=>{return z;}};}",
+      "source_sha256": "d2659a013cf05b57ba546b0d52bd76fb76bb83b40923745f2b878952b2a4dcaf",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -757,7 +757,7 @@
       "id": "C2913",
       "name": "payload projection uses real field type",
       "source": "struct P{n:u32}union U{left:P,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(p)=>{return p.n;},Right(y)=>{return 0;}};}",
-      "source_sha256": "0eb9fb4fbd52971e063180160aa489d4b24777992082e5f6d710e5a7faa0c384",
+      "source_sha256": "337fc14bd7a5cad7ccaa4c5c9401e16fa030488b3a71349589ba504672a9296b",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -820,7 +820,7 @@
       "id": "C2914",
       "name": "diverging arm has no normal path",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{while true{}},Right(x)=>{return x;}};}",
-      "source_sha256": "65fffee7149994237a76dd921606c6c4b77ab075d0cb9fe4ca9afbb2f858ea1f",
+      "source_sha256": "0e5b8b2ad51dd6bf97c3f984f70e079be30173f8795815d06525baeaa846f0d5",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -870,7 +870,7 @@
       "id": "C2915",
       "name": "two function payload bindings stay separate",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn g(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "2112114aa41c915ceec88e6970822a8ae72fda794e134f0210098cfae4b78fa6",
+      "source_sha256": "c10ab20194a2a833d2e57ad4c07cbc57bb03d8f8aeb09c9181abb18cd812714b",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -883,8 +883,8 @@
               52
             ],
             [
-              271,
-              277,
+              272,
+              278,
               8,
               40,
               52
@@ -904,15 +904,15 @@
               true
             ],
             [
-              279,
+              280,
               8,
-              284,
+              285,
               true
             ],
             [
-              300,
+              301,
               17,
-              306,
+              307,
               true
             ]
           ],
@@ -928,13 +928,13 @@
               1
             ],
             [
-              284,
-              259,
+              285,
+              260,
               1
             ],
             [
-              306,
-              259,
+              307,
+              260,
               1
             ]
           ],
@@ -950,13 +950,13 @@
               1
             ],
             [
-              296,
-              284,
+              297,
+              285,
               1
             ],
             [
-              318,
-              306,
+              319,
+              307,
               1
             ]
           ],
@@ -969,7 +969,7 @@
       "id": "C2916",
       "name": "seventy matches and payload identities",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(n0)=>{let _=n0;},Right(_)=>{}};match v{Left(n1)=>{let _=n1;},Right(_)=>{}};match v{Left(n2)=>{let _=n2;},Right(_)=>{}};match v{Left(n3)=>{let _=n3;},Right(_)=>{}};match v{Left(n4)=>{let _=n4;},Right(_)=>{}};match v{Left(n5)=>{let _=n5;},Right(_)=>{}};match v{Left(n6)=>{let _=n6;},Right(_)=>{}};match v{Left(n7)=>{let _=n7;},Right(_)=>{}};match v{Left(n8)=>{let _=n8;},Right(_)=>{}};match v{Left(n9)=>{let _=n9;},Right(_)=>{}};match v{Left(n10)=>{let _=n10;},Right(_)=>{}};match v{Left(n11)=>{let _=n11;},Right(_)=>{}};match v{Left(n12)=>{let _=n12;},Right(_)=>{}};match v{Left(n13)=>{let _=n13;},Right(_)=>{}};match v{Left(n14)=>{let _=n14;},Right(_)=>{}};match v{Left(n15)=>{let _=n15;},Right(_)=>{}};match v{Left(n16)=>{let _=n16;},Right(_)=>{}};match v{Left(n17)=>{let _=n17;},Right(_)=>{}};match v{Left(n18)=>{let _=n18;},Right(_)=>{}};match v{Left(n19)=>{let _=n19;},Right(_)=>{}};match v{Left(n20)=>{let _=n20;},Right(_)=>{}};match v{Left(n21)=>{let _=n21;},Right(_)=>{}};match v{Left(n22)=>{let _=n22;},Right(_)=>{}};match v{Left(n23)=>{let _=n23;},Right(_)=>{}};match v{Left(n24)=>{let _=n24;},Right(_)=>{}};match v{Left(n25)=>{let _=n25;},Right(_)=>{}};match v{Left(n26)=>{let _=n26;},Right(_)=>{}};match v{Left(n27)=>{let _=n27;},Right(_)=>{}};match v{Left(n28)=>{let _=n28;},Right(_)=>{}};match v{Left(n29)=>{let _=n29;},Right(_)=>{}};match v{Left(n30)=>{let _=n30;},Right(_)=>{}};match v{Left(n31)=>{let _=n31;},Right(_)=>{}};match v{Left(n32)=>{let _=n32;},Right(_)=>{}};match v{Left(n33)=>{let _=n33;},Right(_)=>{}};match v{Left(n34)=>{let _=n34;},Right(_)=>{}};match v{Left(n35)=>{let _=n35;},Right(_)=>{}};match v{Left(n36)=>{let _=n36;},Right(_)=>{}};match v{Left(n37)=>{let _=n37;},Right(_)=>{}};match v{Left(n38)=>{let _=n38;},Right(_)=>{}};match v{Left(n39)=>{let _=n39;},Right(_)=>{}};match v{Left(n40)=>{let _=n40;},Right(_)=>{}};match v{Left(n41)=>{let _=n41;},Right(_)=>{}};match v{Left(n42)=>{let _=n42;},Right(_)=>{}};match v{Left(n43)=>{let _=n43;},Right(_)=>{}};match v{Left(n44)=>{let _=n44;},Right(_)=>{}};match v{Left(n45)=>{let _=n45;},Right(_)=>{}};match v{Left(n46)=>{let _=n46;},Right(_)=>{}};match v{Left(n47)=>{let _=n47;},Right(_)=>{}};match v{Left(n48)=>{let _=n48;},Right(_)=>{}};match v{Left(n49)=>{let _=n49;},Right(_)=>{}};match v{Left(n50)=>{let _=n50;},Right(_)=>{}};match v{Left(n51)=>{let _=n51;},Right(_)=>{}};match v{Left(n52)=>{let _=n52;},Right(_)=>{}};match v{Left(n53)=>{let _=n53;},Right(_)=>{}};match v{Left(n54)=>{let _=n54;},Right(_)=>{}};match v{Left(n55)=>{let _=n55;},Right(_)=>{}};match v{Left(n56)=>{let _=n56;},Right(_)=>{}};match v{Left(n57)=>{let _=n57;},Right(_)=>{}};match v{Left(n58)=>{let _=n58;},Right(_)=>{}};match v{Left(n59)=>{let _=n59;},Right(_)=>{}};match v{Left(n60)=>{let _=n60;},Right(_)=>{}};match v{Left(n61)=>{let _=n61;},Right(_)=>{}};match v{Left(n62)=>{let _=n62;},Right(_)=>{}};match v{Left(n63)=>{let _=n63;},Right(_)=>{}};match v{Left(n64)=>{let _=n64;},Right(_)=>{}};match v{Left(n65)=>{let _=n65;},Right(_)=>{}};match v{Left(n66)=>{let _=n66;},Right(_)=>{}};match v{Left(n67)=>{let _=n67;},Right(_)=>{}};match v{Left(n68)=>{let _=n68;},Right(_)=>{}};match v{Left(n69)=>{let _=n69;},Right(_)=>{}};}",
-      "source_sha256": "a54d74c5162ca59d959ed7f6b08628fb74f049c23c053e573090a9fe958822ce",
+      "source_sha256": "9bbab7c100ed66c02d41e8cb46fd9a1a5940007d976b95aec6e6053af682442d",
       "fuel": 100000000,
       "expected": {
         "data": {
@@ -982,316 +982,309 @@
               52
             ],
             [
-              242,
-              248,
+              243,
+              249,
               8,
               40,
               52
             ],
             [
-              285,
-              291,
+              287,
+              293,
               8,
               40,
               52
             ],
             [
-              328,
-              334,
+              331,
+              337,
               8,
               40,
               52
             ],
             [
-              371,
-              377,
+              375,
+              381,
               8,
               40,
               52
             ],
             [
-              414,
-              420,
+              419,
+              425,
               8,
               40,
               52
             ],
             [
-              457,
               463,
+              469,
               8,
               40,
               52
             ],
             [
-              500,
-              506,
+              507,
+              513,
               8,
               40,
               52
             ],
             [
-              543,
-              549,
+              551,
+              557,
               8,
               40,
               52
             ],
             [
-              586,
-              592,
+              595,
+              601,
               8,
               40,
               52
             ],
             [
-              629,
-              635,
+              639,
+              645,
               8,
               40,
               52
             ],
             [
-              674,
-              680,
+              685,
+              691,
               8,
               40,
               52
             ],
             [
-              719,
-              725,
+              731,
+              737,
               8,
               40,
               52
             ],
             [
-              764,
-              770,
+              777,
+              783,
               8,
               40,
               52
             ],
             [
-              809,
-              815,
+              823,
+              829,
               8,
               40,
               52
             ],
             [
-              854,
-              860,
+              869,
+              875,
               8,
               40,
               52
             ],
             [
-              899,
-              905,
+              915,
+              921,
               8,
               40,
               52
             ],
             [
-              944,
-              950,
+              961,
+              967,
               8,
               40,
               52
             ],
             [
-              989,
-              995,
+              1007,
+              1013,
               8,
               40,
               52
             ],
             [
-              1034,
-              1040,
+              1053,
+              1059,
               8,
               40,
               52
             ],
             [
-              1079,
-              1085,
+              1099,
+              1105,
               8,
               40,
               52
             ],
             [
-              1124,
-              1130,
+              1145,
+              1151,
               8,
               40,
               52
             ],
             [
-              1169,
-              1175,
+              1191,
+              1197,
               8,
               40,
               52
             ],
             [
-              1214,
-              1220,
+              1237,
+              1243,
               8,
               40,
               52
             ],
             [
-              1259,
-              1265,
+              1283,
+              1289,
               8,
               40,
               52
             ],
             [
-              1304,
-              1310,
+              1329,
+              1335,
               8,
               40,
               52
             ],
             [
-              1349,
-              1355,
+              1375,
+              1381,
               8,
               40,
               52
             ],
             [
-              1394,
-              1400,
+              1421,
+              1427,
               8,
               40,
               52
             ],
             [
-              1439,
-              1445,
+              1467,
+              1473,
               8,
               40,
               52
             ],
             [
-              1484,
-              1490,
+              1513,
+              1519,
               8,
               40,
               52
             ],
             [
-              1529,
-              1535,
+              1559,
+              1565,
               8,
               40,
               52
             ],
             [
-              1574,
-              1580,
+              1605,
+              1611,
               8,
               40,
               52
             ],
             [
-              1619,
-              1625,
+              1651,
+              1657,
               8,
               40,
               52
             ],
             [
-              1664,
-              1670,
+              1697,
+              1703,
               8,
               40,
               52
             ],
             [
-              1709,
-              1715,
+              1743,
+              1749,
               8,
               40,
               52
             ],
             [
-              1754,
-              1760,
+              1789,
+              1795,
               8,
               40,
               52
             ],
             [
-              1799,
-              1805,
+              1835,
+              1841,
               8,
               40,
               52
             ],
             [
-              1844,
-              1850,
+              1881,
+              1887,
               8,
               40,
               52
             ],
             [
-              1889,
-              1895,
+              1927,
+              1933,
               8,
               40,
               52
             ],
             [
-              1934,
-              1940,
-              8,
-              40,
-              52
-            ],
-            [
+              1973,
               1979,
-              1985,
               8,
               40,
               52
             ],
             [
-              2024,
-              2030,
+              2019,
+              2025,
               8,
               40,
               52
             ],
             [
-              2069,
-              2075,
+              2065,
+              2071,
               8,
               40,
               52
             ],
             [
-              2114,
-              2120,
+              2111,
+              2117,
               8,
               40,
               52
             ],
             [
-              2159,
-              2165,
+              2157,
+              2163,
               8,
               40,
               52
             ],
             [
-              2204,
-              2210,
+              2203,
+              2209,
               8,
               40,
               52
@@ -1304,162 +1297,169 @@
               52
             ],
             [
-              2294,
-              2300,
+              2295,
+              2301,
               8,
               40,
               52
             ],
             [
-              2339,
-              2345,
+              2341,
+              2347,
               8,
               40,
               52
             ],
             [
-              2384,
-              2390,
+              2387,
+              2393,
               8,
               40,
               52
             ],
             [
-              2429,
-              2435,
+              2433,
+              2439,
               8,
               40,
               52
             ],
             [
-              2474,
-              2480,
+              2479,
+              2485,
               8,
               40,
               52
             ],
             [
-              2519,
               2525,
+              2531,
               8,
               40,
               52
             ],
             [
-              2564,
-              2570,
+              2571,
+              2577,
               8,
               40,
               52
             ],
             [
-              2609,
-              2615,
+              2617,
+              2623,
               8,
               40,
               52
             ],
             [
-              2654,
-              2660,
+              2663,
+              2669,
               8,
               40,
               52
             ],
             [
-              2699,
-              2705,
+              2709,
+              2715,
               8,
               40,
               52
             ],
             [
-              2744,
-              2750,
+              2755,
+              2761,
               8,
               40,
               52
             ],
             [
-              2789,
-              2795,
+              2801,
+              2807,
               8,
               40,
               52
             ],
             [
-              2834,
-              2840,
+              2847,
+              2853,
               8,
               40,
               52
             ],
             [
-              2879,
-              2885,
+              2893,
+              2899,
               8,
               40,
               52
             ],
             [
-              2924,
-              2930,
+              2939,
+              2945,
               8,
               40,
               52
             ],
             [
-              2969,
-              2975,
+              2985,
+              2991,
               8,
               40,
               52
             ],
             [
-              3014,
-              3020,
+              3031,
+              3037,
               8,
               40,
               52
             ],
             [
-              3059,
-              3065,
+              3077,
+              3083,
               8,
               40,
               52
             ],
             [
-              3104,
-              3110,
+              3123,
+              3129,
               8,
               40,
               52
             ],
             [
-              3149,
-              3155,
+              3169,
+              3175,
               8,
               40,
               52
             ],
             [
-              3194,
-              3200,
+              3215,
+              3221,
               8,
               40,
               52
             ],
             [
-              3239,
-              3245,
+              3261,
+              3267,
               8,
               40,
               52
             ],
             [
-              3284,
-              3290,
+              3307,
+              3313,
+              8,
+              40,
+              52
+            ],
+            [
+              3353,
+              3359,
               8,
               40,
               52
@@ -1479,541 +1479,529 @@
               true
             ],
             [
-              250,
+              251,
               8,
-              255,
+              256,
               true
             ],
             [
-              272,
+              273,
               17,
               0,
               true
             ],
             [
-              293,
+              295,
               8,
-              298,
+              300,
               true
             ],
             [
-              315,
+              317,
               17,
               0,
               true
             ],
             [
-              336,
+              339,
               8,
-              341,
+              344,
               true
             ],
             [
-              358,
+              361,
               17,
               0,
               true
             ],
             [
-              379,
+              383,
               8,
-              384,
+              388,
               true
             ],
             [
-              401,
+              405,
               17,
               0,
               true
             ],
             [
-              422,
-              8,
               427,
+              8,
+              432,
               true
             ],
             [
-              444,
+              449,
               17,
               0,
               true
             ],
             [
-              465,
+              471,
               8,
-              470,
+              476,
               true
             ],
             [
-              487,
+              493,
               17,
               0,
               true
             ],
             [
-              508,
+              515,
               8,
-              513,
+              520,
               true
             ],
             [
-              530,
+              537,
               17,
               0,
               true
             ],
             [
-              551,
+              559,
               8,
-              556,
+              564,
               true
             ],
             [
-              573,
+              581,
               17,
               0,
               true
             ],
             [
-              594,
+              603,
               8,
-              599,
+              608,
               true
             ],
             [
-              616,
+              625,
               17,
               0,
               true
             ],
             [
-              637,
+              647,
               8,
-              642,
+              652,
               true
             ],
             [
-              661,
+              671,
               17,
               0,
               true
             ],
             [
-              682,
+              693,
               8,
-              687,
+              698,
               true
             ],
             [
-              706,
+              717,
               17,
               0,
               true
             ],
             [
-              727,
+              739,
               8,
-              732,
+              744,
               true
             ],
             [
-              751,
+              763,
               17,
               0,
               true
             ],
             [
-              772,
+              785,
               8,
-              777,
+              790,
               true
             ],
             [
-              796,
+              809,
               17,
               0,
               true
             ],
             [
-              817,
+              831,
               8,
-              822,
+              836,
               true
             ],
             [
-              841,
+              855,
               17,
               0,
               true
             ],
             [
-              862,
+              877,
               8,
-              867,
+              882,
               true
             ],
             [
-              886,
+              901,
               17,
               0,
               true
             ],
             [
-              907,
+              923,
               8,
-              912,
+              928,
               true
             ],
             [
-              931,
+              947,
               17,
               0,
               true
             ],
             [
-              952,
+              969,
               8,
-              957,
+              974,
               true
             ],
             [
-              976,
+              993,
               17,
               0,
               true
             ],
             [
-              997,
+              1015,
               8,
-              1002,
+              1020,
               true
             ],
             [
-              1021,
+              1039,
               17,
               0,
               true
             ],
             [
-              1042,
+              1061,
               8,
-              1047,
-              true
-            ],
-            [
               1066,
+              true
+            ],
+            [
+              1085,
               17,
               0,
               true
             ],
             [
-              1087,
+              1107,
               8,
-              1092,
+              1112,
               true
             ],
             [
-              1111,
+              1131,
               17,
               0,
               true
             ],
             [
-              1132,
+              1153,
               8,
-              1137,
-              true
-            ],
-            [
-              1156,
-              17,
-              0,
+              1158,
               true
             ],
             [
               1177,
-              8,
-              1182,
-              true
-            ],
-            [
-              1201,
               17,
               0,
               true
             ],
             [
-              1222,
+              1199,
               8,
-              1227,
+              1204,
               true
             ],
             [
-              1246,
+              1223,
               17,
               0,
               true
             ],
             [
-              1267,
+              1245,
               8,
-              1272,
+              1250,
+              true
+            ],
+            [
+              1269,
+              17,
+              0,
               true
             ],
             [
               1291,
+              8,
+              1296,
+              true
+            ],
+            [
+              1315,
               17,
               0,
               true
             ],
             [
-              1312,
+              1337,
               8,
-              1317,
+              1342,
               true
             ],
             [
-              1336,
+              1361,
               17,
               0,
               true
             ],
             [
-              1357,
+              1383,
               8,
-              1362,
+              1388,
               true
             ],
             [
-              1381,
-              17,
-              0,
-              true
-            ],
-            [
-              1402,
-              8,
               1407,
-              true
-            ],
-            [
-              1426,
               17,
               0,
               true
             ],
             [
-              1447,
+              1429,
               8,
-              1452,
+              1434,
               true
             ],
             [
-              1471,
+              1453,
               17,
               0,
               true
             ],
             [
-              1492,
+              1475,
               8,
-              1497,
+              1480,
               true
             ],
             [
-              1516,
+              1499,
               17,
               0,
               true
             ],
             [
-              1537,
+              1521,
               8,
-              1542,
+              1526,
               true
             ],
             [
-              1561,
+              1545,
               17,
               0,
               true
             ],
             [
-              1582,
+              1567,
               8,
-              1587,
+              1572,
               true
             ],
             [
-              1606,
+              1591,
               17,
               0,
               true
             ],
             [
-              1627,
+              1613,
               8,
-              1632,
+              1618,
               true
             ],
             [
-              1651,
+              1637,
               17,
               0,
               true
             ],
             [
-              1672,
+              1659,
               8,
-              1677,
+              1664,
               true
             ],
             [
-              1696,
+              1683,
               17,
               0,
               true
             ],
             [
-              1717,
+              1705,
               8,
-              1722,
+              1710,
               true
             ],
             [
-              1741,
+              1729,
               17,
               0,
               true
             ],
             [
-              1762,
+              1751,
               8,
-              1767,
+              1756,
               true
             ],
             [
-              1786,
+              1775,
               17,
               0,
               true
             ],
             [
-              1807,
+              1797,
               8,
-              1812,
+              1802,
               true
             ],
             [
-              1831,
+              1821,
               17,
               0,
               true
             ],
             [
-              1852,
+              1843,
               8,
-              1857,
+              1848,
               true
             ],
             [
-              1876,
+              1867,
               17,
               0,
               true
             ],
             [
-              1897,
+              1889,
               8,
-              1902,
+              1894,
               true
             ],
             [
-              1921,
+              1913,
               17,
               0,
               true
             ],
             [
-              1942,
+              1935,
               8,
-              1947,
+              1940,
               true
             ],
             [
-              1966,
+              1959,
               17,
               0,
               true
             ],
             [
-              1987,
+              1981,
               8,
-              1992,
+              1986,
               true
             ],
             [
-              2011,
+              2005,
               17,
               0,
               true
             ],
             [
+              2027,
+              8,
               2032,
-              8,
-              2037,
               true
             ],
             [
-              2056,
+              2051,
               17,
               0,
               true
             ],
             [
-              2077,
+              2073,
               8,
-              2082,
+              2078,
               true
             ],
             [
-              2101,
+              2097,
               17,
               0,
               true
             ],
             [
-              2122,
+              2119,
               8,
-              2127,
+              2124,
               true
             ],
             [
-              2146,
+              2143,
               17,
               0,
               true
             ],
             [
-              2167,
+              2165,
               8,
-              2172,
+              2170,
               true
             ],
             [
-              2191,
+              2189,
               17,
               0,
               true
             ],
             [
-              2212,
+              2211,
               8,
-              2217,
+              2216,
               true
             ],
             [
-              2236,
+              2235,
               17,
               0,
               true
@@ -2031,277 +2019,289 @@
               true
             ],
             [
-              2302,
+              2303,
               8,
-              2307,
+              2308,
               true
             ],
             [
-              2326,
+              2327,
               17,
               0,
               true
             ],
             [
-              2347,
+              2349,
               8,
-              2352,
+              2354,
               true
             ],
             [
-              2371,
+              2373,
               17,
               0,
               true
             ],
             [
-              2392,
+              2395,
               8,
-              2397,
+              2400,
               true
             ],
             [
-              2416,
+              2419,
               17,
               0,
               true
             ],
             [
-              2437,
+              2441,
               8,
-              2442,
+              2446,
               true
             ],
             [
-              2461,
+              2465,
               17,
               0,
               true
             ],
             [
-              2482,
-              8,
               2487,
+              8,
+              2492,
               true
             ],
             [
-              2506,
+              2511,
               17,
               0,
               true
             ],
             [
-              2527,
+              2533,
               8,
-              2532,
+              2538,
               true
             ],
             [
-              2551,
+              2557,
               17,
               0,
               true
             ],
             [
-              2572,
+              2579,
               8,
-              2577,
+              2584,
               true
             ],
             [
-              2596,
+              2603,
               17,
               0,
               true
             ],
             [
-              2617,
+              2625,
               8,
-              2622,
+              2630,
               true
             ],
             [
-              2641,
+              2649,
               17,
               0,
               true
             ],
             [
-              2662,
+              2671,
               8,
-              2667,
+              2676,
               true
             ],
             [
-              2686,
+              2695,
               17,
               0,
               true
             ],
             [
-              2707,
+              2717,
               8,
-              2712,
+              2722,
               true
             ],
             [
-              2731,
+              2741,
               17,
               0,
               true
             ],
             [
-              2752,
+              2763,
               8,
-              2757,
+              2768,
               true
             ],
             [
-              2776,
+              2787,
               17,
               0,
               true
             ],
             [
-              2797,
+              2809,
               8,
-              2802,
+              2814,
               true
             ],
             [
-              2821,
+              2833,
               17,
               0,
               true
             ],
             [
-              2842,
+              2855,
               8,
-              2847,
+              2860,
               true
             ],
             [
-              2866,
+              2879,
               17,
               0,
               true
             ],
             [
-              2887,
+              2901,
               8,
-              2892,
+              2906,
               true
             ],
             [
-              2911,
+              2925,
               17,
               0,
               true
             ],
             [
-              2932,
+              2947,
               8,
-              2937,
+              2952,
               true
             ],
             [
-              2956,
+              2971,
               17,
               0,
               true
             ],
             [
-              2977,
+              2993,
               8,
-              2982,
+              2998,
               true
             ],
             [
-              3001,
+              3017,
               17,
               0,
               true
             ],
             [
-              3022,
+              3039,
               8,
-              3027,
+              3044,
               true
             ],
             [
-              3046,
+              3063,
               17,
               0,
               true
             ],
             [
-              3067,
+              3085,
               8,
-              3072,
+              3090,
               true
             ],
             [
-              3091,
+              3109,
               17,
               0,
               true
             ],
             [
-              3112,
+              3131,
               8,
-              3117,
-              true
-            ],
-            [
               3136,
+              true
+            ],
+            [
+              3155,
               17,
               0,
               true
             ],
             [
-              3157,
+              3177,
               8,
-              3162,
+              3182,
               true
             ],
             [
-              3181,
+              3201,
               17,
               0,
               true
             ],
             [
-              3202,
+              3223,
               8,
-              3207,
-              true
-            ],
-            [
-              3226,
-              17,
-              0,
+              3228,
               true
             ],
             [
               3247,
-              8,
-              3252,
-              true
-            ],
-            [
-              3271,
               17,
               0,
               true
             ],
             [
-              3292,
+              3269,
               8,
-              3297,
+              3274,
               true
             ],
             [
-              3316,
+              3293,
+              17,
+              0,
+              true
+            ],
+            [
+              3315,
+              8,
+              3320,
+              true
+            ],
+            [
+              3339,
+              17,
+              0,
+              true
+            ],
+            [
+              3361,
+              8,
+              3366,
+              true
+            ],
+            [
+              3385,
               17,
               0,
               true
@@ -2314,227 +2314,222 @@
               1
             ],
             [
-              255,
+              256,
               192,
               1
             ],
             [
-              298,
+              300,
               192,
               1
             ],
             [
-              341,
+              344,
               192,
               1
             ],
             [
-              384,
+              388,
               192,
               1
             ],
             [
-              427,
+              432,
               192,
               1
             ],
             [
-              470,
+              476,
               192,
               1
             ],
             [
-              513,
+              520,
               192,
               1
             ],
             [
-              556,
+              564,
               192,
               1
             ],
             [
-              599,
+              608,
               192,
               1
             ],
             [
-              642,
+              652,
               192,
               1
             ],
             [
-              687,
+              698,
               192,
               1
             ],
             [
-              732,
+              744,
               192,
               1
             ],
             [
-              777,
+              790,
               192,
               1
             ],
             [
-              822,
+              836,
               192,
               1
             ],
             [
-              867,
+              882,
               192,
               1
             ],
             [
-              912,
+              928,
               192,
               1
             ],
             [
-              957,
+              974,
               192,
               1
             ],
             [
-              1002,
+              1020,
               192,
               1
             ],
             [
-              1047,
+              1066,
               192,
               1
             ],
             [
-              1092,
+              1112,
               192,
               1
             ],
             [
-              1137,
+              1158,
               192,
               1
             ],
             [
-              1182,
+              1204,
               192,
               1
             ],
             [
-              1227,
+              1250,
               192,
               1
             ],
             [
-              1272,
+              1296,
               192,
               1
             ],
             [
-              1317,
+              1342,
               192,
               1
             ],
             [
-              1362,
+              1388,
               192,
               1
             ],
             [
-              1407,
+              1434,
               192,
               1
             ],
             [
-              1452,
+              1480,
               192,
               1
             ],
             [
-              1497,
+              1526,
               192,
               1
             ],
             [
-              1542,
+              1572,
               192,
               1
             ],
             [
-              1587,
+              1618,
               192,
               1
             ],
             [
-              1632,
+              1664,
               192,
               1
             ],
             [
-              1677,
+              1710,
               192,
               1
             ],
             [
-              1722,
+              1756,
               192,
               1
             ],
             [
-              1767,
+              1802,
               192,
               1
             ],
             [
-              1812,
+              1848,
               192,
               1
             ],
             [
-              1857,
+              1894,
               192,
               1
             ],
             [
-              1902,
+              1940,
               192,
               1
             ],
             [
-              1947,
+              1986,
               192,
               1
             ],
             [
-              1992,
+              2032,
               192,
               1
             ],
             [
-              2037,
+              2078,
               192,
               1
             ],
             [
-              2082,
+              2124,
               192,
               1
             ],
             [
-              2127,
+              2170,
               192,
               1
             ],
             [
-              2172,
-              192,
-              1
-            ],
-            [
-              2217,
+              2216,
               192,
               1
             ],
@@ -2544,117 +2539,122 @@
               1
             ],
             [
-              2307,
+              2308,
               192,
               1
             ],
             [
-              2352,
+              2354,
               192,
               1
             ],
             [
-              2397,
+              2400,
               192,
               1
             ],
             [
-              2442,
+              2446,
               192,
               1
             ],
             [
-              2487,
+              2492,
               192,
               1
             ],
             [
-              2532,
+              2538,
               192,
               1
             ],
             [
-              2577,
+              2584,
               192,
               1
             ],
             [
-              2622,
+              2630,
               192,
               1
             ],
             [
-              2667,
+              2676,
               192,
               1
             ],
             [
-              2712,
+              2722,
               192,
               1
             ],
             [
-              2757,
+              2768,
               192,
               1
             ],
             [
-              2802,
+              2814,
               192,
               1
             ],
             [
-              2847,
+              2860,
               192,
               1
             ],
             [
-              2892,
+              2906,
               192,
               1
             ],
             [
-              2937,
+              2952,
               192,
               1
             ],
             [
-              2982,
+              2998,
               192,
               1
             ],
             [
-              3027,
+              3044,
               192,
               1
             ],
             [
-              3072,
+              3090,
               192,
               1
             ],
             [
-              3117,
+              3136,
               192,
               1
             ],
             [
-              3162,
+              3182,
               192,
               1
             ],
             [
-              3207,
+              3228,
               192,
               1
             ],
             [
-              3252,
+              3274,
               192,
               1
             ],
             [
-              3297,
+              3320,
+              192,
+              1
+            ],
+            [
+              3366,
               192,
               1
             ]
@@ -2666,228 +2666,223 @@
               1
             ],
             [
-              267,
-              255,
+              268,
+              256,
               1
             ],
             [
-              310,
-              298,
+              312,
+              300,
               1
             ],
             [
-              353,
-              341,
+              356,
+              344,
               1
             ],
             [
-              396,
-              384,
+              400,
+              388,
               1
             ],
             [
-              439,
-              427,
+              444,
+              432,
               1
             ],
             [
-              482,
-              470,
+              488,
+              476,
               1
             ],
             [
-              525,
-              513,
+              532,
+              520,
               1
             ],
             [
-              568,
-              556,
+              576,
+              564,
               1
             ],
             [
-              611,
-              599,
+              620,
+              608,
               1
             ],
             [
-              655,
-              642,
+              665,
+              652,
               1
             ],
             [
-              700,
-              687,
+              711,
+              698,
               1
             ],
             [
-              745,
-              732,
+              757,
+              744,
               1
             ],
             [
+              803,
               790,
-              777,
               1
             ],
             [
-              835,
-              822,
+              849,
+              836,
               1
             ],
             [
-              880,
-              867,
+              895,
+              882,
               1
             ],
             [
-              925,
-              912,
+              941,
+              928,
               1
             ],
             [
-              970,
-              957,
+              987,
+              974,
               1
             ],
             [
-              1015,
-              1002,
+              1033,
+              1020,
               1
             ],
             [
-              1060,
-              1047,
+              1079,
+              1066,
               1
             ],
             [
-              1105,
-              1092,
+              1125,
+              1112,
               1
             ],
             [
-              1150,
-              1137,
+              1171,
+              1158,
               1
             ],
             [
-              1195,
-              1182,
+              1217,
+              1204,
               1
             ],
             [
-              1240,
-              1227,
+              1263,
+              1250,
               1
             ],
             [
-              1285,
-              1272,
+              1309,
+              1296,
               1
             ],
             [
-              1330,
-              1317,
+              1355,
+              1342,
               1
             ],
             [
-              1375,
-              1362,
+              1401,
+              1388,
               1
             ],
             [
-              1420,
-              1407,
+              1447,
+              1434,
               1
             ],
             [
-              1465,
-              1452,
+              1493,
+              1480,
               1
             ],
             [
-              1510,
-              1497,
+              1539,
+              1526,
               1
             ],
             [
-              1555,
-              1542,
+              1585,
+              1572,
               1
             ],
             [
-              1600,
-              1587,
+              1631,
+              1618,
               1
             ],
             [
-              1645,
-              1632,
-              1
-            ],
-            [
-              1690,
               1677,
+              1664,
               1
             ],
             [
-              1735,
-              1722,
+              1723,
+              1710,
               1
             ],
             [
-              1780,
-              1767,
+              1769,
+              1756,
               1
             ],
             [
-              1825,
-              1812,
+              1815,
+              1802,
               1
             ],
             [
-              1870,
-              1857,
+              1861,
+              1848,
               1
             ],
             [
-              1915,
-              1902,
+              1907,
+              1894,
               1
             ],
             [
-              1960,
-              1947,
+              1953,
+              1940,
               1
             ],
             [
-              2005,
-              1992,
+              1999,
+              1986,
               1
             ],
             [
-              2050,
-              2037,
+              2045,
+              2032,
               1
             ],
             [
-              2095,
-              2082,
+              2091,
+              2078,
               1
             ],
             [
-              2140,
-              2127,
+              2137,
+              2124,
               1
             ],
             [
-              2185,
-              2172,
+              2183,
+              2170,
               1
             ],
             [
-              2230,
-              2217,
+              2229,
+              2216,
               1
             ],
             [
@@ -2896,118 +2891,123 @@
               1
             ],
             [
-              2320,
-              2307,
+              2321,
+              2308,
               1
             ],
             [
-              2365,
-              2352,
+              2367,
+              2354,
               1
             ],
             [
-              2410,
-              2397,
+              2413,
+              2400,
               1
             ],
             [
-              2455,
-              2442,
+              2459,
+              2446,
               1
             ],
             [
-              2500,
-              2487,
+              2505,
+              2492,
               1
             ],
             [
-              2545,
-              2532,
+              2551,
+              2538,
               1
             ],
             [
-              2590,
-              2577,
+              2597,
+              2584,
               1
             ],
             [
-              2635,
-              2622,
+              2643,
+              2630,
               1
             ],
             [
-              2680,
-              2667,
+              2689,
+              2676,
               1
             ],
             [
-              2725,
-              2712,
+              2735,
+              2722,
               1
             ],
             [
-              2770,
-              2757,
+              2781,
+              2768,
               1
             ],
             [
-              2815,
-              2802,
+              2827,
+              2814,
               1
             ],
             [
+              2873,
               2860,
-              2847,
               1
             ],
             [
-              2905,
-              2892,
+              2919,
+              2906,
               1
             ],
             [
-              2950,
-              2937,
+              2965,
+              2952,
               1
             ],
             [
-              2995,
-              2982,
+              3011,
+              2998,
               1
             ],
             [
-              3040,
-              3027,
+              3057,
+              3044,
               1
             ],
             [
-              3085,
-              3072,
+              3103,
+              3090,
               1
             ],
             [
-              3130,
-              3117,
+              3149,
+              3136,
               1
             ],
             [
-              3175,
-              3162,
+              3195,
+              3182,
               1
             ],
             [
-              3220,
-              3207,
+              3241,
+              3228,
               1
             ],
             [
-              3265,
-              3252,
+              3287,
+              3274,
               1
             ],
             [
-              3310,
-              3297,
+              3333,
+              3320,
+              1
+            ],
+            [
+              3379,
+              3366,
               1
             ]
           ],
@@ -3019,8 +3019,8 @@
     {
       "id": "C2917",
       "name": "nested explicit statement match",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}};},Other(z)=>{return z;}}}",
-      "source_sha256": "50544f0ed482e1ae9a53d8c9e481b2f07e11d095c610fb77938a930d6c2633a5",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}};},Other(z)=>{return z;}};}",
+      "source_sha256": "6d3844c7653ff853aea2c69f29c861342b11900091d5681861802fc1273261db",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -3133,7 +3133,7 @@
       "id": "C2919",
       "name": "projected operand wakes match member resolution",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Holder{v:V}fn f(h:Holder)->i32{match h.v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "cb671535350a771f603b63332c1c6477c3607afc7f2f79c96baa27514df51f2a",
+      "source_sha256": "e0659e327874f5f8757d51357bd2f7f4095bebb95845dadefd140cc036ab3c81",
       "fuel": 50000000,
       "expected": {
         "data": {
@@ -3201,7 +3201,7 @@
       "id": "C2920",
       "name": "scalar is not matchable",
       "source": "fn f(v:i32){match v{_=>{}};}",
-      "source_sha256": "e3197b2b03342794f75744ef0d3e94418cbb50012661bb11b7f9e2acb4546349",
+      "source_sha256": "768cd9ec2d7e44b58cbb142686128e2f328eddbdcfcdbc9a7849fc608d9405de",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3215,7 +3215,7 @@
       "id": "C2921",
       "name": "record is not finite relation",
       "source": "struct P{x:i32}fn f(v:P){match v{_=>{}};}",
-      "source_sha256": "00201326a7069e60d0b8fafa1447f28dc2f173ab9c6b4743d9ee3842d158324d",
+      "source_sha256": "375f520848af571554cf066be8af15e630e9fb0748472ff6c73205ec883dcfcf",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3229,7 +3229,7 @@
       "id": "C2922",
       "name": "private finite table grants no matching",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn f(v:V){match v{_=>{}};}",
-      "source_sha256": "d9468714b645b84e425d134037443320bbd6c151e23b856ef324cc09b81997e7",
+      "source_sha256": "fdb78ff794aa9d985616e6a27faa754d09f24765a7067c1885f790922200e0d3",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3243,7 +3243,7 @@
       "id": "C2923",
       "name": "missing possible member",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{}};}",
-      "source_sha256": "becda7ab92c65f8c51583bb37ee68cab9ce48f82612081e79c98691839062094",
+      "source_sha256": "982e00305de62f9298d033ad4254058bdfed8f270d3e3e91dba192780e579712",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3257,7 +3257,7 @@
       "id": "C2924",
       "name": "empty arms are not exhaustive",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{};}",
-      "source_sha256": "0a42526f295af01a8c0c6bf351db6cd46a765cbf15744a3aac7652cc7d18dd05",
+      "source_sha256": "fb4a06f17fb6cc303230eb3b9304e2a7f9f339fcdaedc302161d21a844280ded",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3271,7 +3271,7 @@
       "id": "C2925",
       "name": "unknown public member",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Missing(_)=>{},_=>{}};}",
-      "source_sha256": "0cbf59d5dc071396cc6a295b105128c515b4fe02eebd7b5d3fa38386c3e9f224",
+      "source_sha256": "16d9d949a810a668263263e284d49c71095e8b7719b90a1aeb3de0d7bf0d7ad7",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3284,8 +3284,8 @@
     {
       "id": "C2926",
       "name": "qualifier is not operand nominal class",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Other.Left(_)=>{},_=>{}}}",
-      "source_sha256": "6061c6b8d0fc3ff34dc9d6fece709b68d6e77f51144bb931ba1e58e9b1382aa5",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Other.Left(_)=>{},_=>{}};}",
+      "source_sha256": "72df34ba245092746eb6f72aa6006bdaaca801ccebba22b6cd6fc3e154ae9a85",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3299,7 +3299,7 @@
       "id": "C2927",
       "name": "nonvoid member requires payload shape",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left=>{},Right(_)=>{}};}",
-      "source_sha256": "935d397377f0eed1491f221d0b47503233fc3a8e8a22eee62dcfb6b39e549032",
+      "source_sha256": "600a6f11e98ea1f56af1ecd7c6b4ce9fff8d2657f3d0c40d9c8b04b8b0f873f0",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3313,7 +3313,7 @@
       "id": "C2928",
       "name": "payload type cannot follow return context",
       "source": "union U{left:i32,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(x)=>{return 0;},Right(y)=>{return y;}};}",
-      "source_sha256": "2ba1bbb5bf211407f7eccf8067306cf68fba64805216b53f7edbba1fd2721905",
+      "source_sha256": "1a481b26f7c1d3cd663308d448a7bf6097790b047ce0d6dea1acbd11690509ac",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3327,7 +3327,7 @@
       "id": "C2929",
       "name": "dead arm still resolves names",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{},Left(x)=>{let _=missing;}};}",
-      "source_sha256": "4d3450539f5153ee349b0a0a71640042082b16d28256e28e38f27cb8030a4e78",
+      "source_sha256": "4af9e18b723398672c247b6c5d82f2cc8990aed09964d0a7d00f67fa4ca6e977",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3341,7 +3341,7 @@
       "id": "C2930",
       "name": "dead arm still checks return type",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 0;},Left(x)=>{return true;}};}",
-      "source_sha256": "f5cb3c3ae62c9a6f8af40b72c972e60d7aecaec812721ffd97c0d14282580264",
+      "source_sha256": "711e0184bb8bd9da2f25621d184ba9c38f9a10345daedabfde7cd5f15aff4148",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3355,7 +3355,7 @@
       "id": "C2931",
       "name": "payload does not escape arm",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{},Right(y)=>{}};return x;}",
-      "source_sha256": "38779c731500046f843557ffa7e5dc5009bbc226f2d212619de8bcef91a72bf1",
+      "source_sha256": "d4346222aad368aec141267447cf8780eb405042d009df0a9839d3950d6f4d88",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3369,7 +3369,7 @@
       "id": "C2932",
       "name": "payload does not enter sibling arm",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return x;}};}",
-      "source_sha256": "1f0ef15b51621c62dab4ae9e9451fe3e4c0e9c2befce48263c589fadb2842143",
+      "source_sha256": "46f8059ec652cb0af3dcc306b5cde2bdd21575640eb5dbc0f0e5e0534e2d2186",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3382,8 +3382,8 @@
     {
       "id": "C2933",
       "name": "reserved payload name",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(true)=>{},Right(_)=>{}}}",
-      "source_sha256": "83a1cbccdb81e45b471d3d9d54a61c044143f65ee9b2acd247fff407fe53a578",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(true)=>{},Right(_)=>{}};}",
+      "source_sha256": "773d9ffaba8979924b9e76fbf5210dc604615f7da8f4b2f6cb0753997eff2d0f",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3397,7 +3397,7 @@
       "id": "C2934",
       "name": "payload binding is immutable",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{x=1;},Right(_)=>{}};}",
-      "source_sha256": "56873f9ab777c3b819ec72ebe287706740ce5df182794a7400d1841990cdbeb7",
+      "source_sha256": "64cec3b3f3fceab323e76367f00325289621956f55da8d30b2ca437d9276536e",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3411,7 +3411,7 @@
       "id": "C2935",
       "name": "normal arm requires function return",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{},Right(y)=>{return y;}};}",
-      "source_sha256": "9a61144cbce399dd6f62a8d907ac6c377317a6f8df05fbc4d4233ed1417491ae",
+      "source_sha256": "edfb2601f4050f28c6abc718aac59a14162d9fc4158c905a996816b09497df5b",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3425,7 +3425,7 @@
       "id": "C2936",
       "name": "dead arm annotation still checked",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{},Left(x)=>{let z:bool=1;}};}",
-      "source_sha256": "64f55329d5f5979d3a099c16cb7bb45dde179fa60de93d76ef323ecb4d18c8a3",
+      "source_sha256": "36aac7cefd6efcd94d6e11ef16250533d689cfd9c49f95e6a496e26dc7435b64",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3439,7 +3439,7 @@
       "id": "C2940",
       "name": "shared borrowed match remains explicit boundary",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match &v{Left(x)=>{},Right(y)=>{}};}",
-      "source_sha256": "6b41f1d5bd050ab90d39bc4c9f617db363b60a695f5a6e26a6b5b662a150854f",
+      "source_sha256": "2d2de58f14b1a6172a99f161893c89d612832ac1e65eff8a0931b6772f9d709c",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3453,7 +3453,7 @@
       "id": "C2941",
       "name": "mutable borrowed match remains explicit boundary",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match &mut v{Left(x)=>{},Right(y)=>{}};}",
-      "source_sha256": "143b4fcf2b04e200781d54b74626169563c7c1e48bcf8b5ddb5491627e981c5d",
+      "source_sha256": "f9c7ef9571cde7978b6f1ae80bcccfc147648df52f14a19264d1895423879657",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3523,7 +3523,7 @@
       "id": "C2950",
       "name": "fielded capability class remains unsupported",
       "source": "linear concept Good{}class Ticket{n:u8}union U{left:Ticket+Good,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right(_)=>{}};}",
-      "source_sha256": "cdfc2b5b6cc339d9e40d84270d66b3e4d6c7242e6514202d15606a7f169fb794",
+      "source_sha256": "1dcce20814a7814a4f58c8ae419deb865f618ac5f03748eb537aa2c060fd4a2e",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -3543,7 +3543,7 @@
       "id": "C2951",
       "name": "opaque payload retains complete linear capability type",
       "source": "linear concept Good{}class Ticket{}union U{left:Ticket+Good,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right(_)=>{}};}",
-      "source_sha256": "e7ff853cc2db5053fdac9f8eef812147ce5f3c1dc0a1e876e5e4c7415f325c8a",
+      "source_sha256": "c962ee18d79a8ea2552a2f0e432bcd0c418d59626f879ec8a8e85c5f13e8e9e3",
       "fuel": 50000000,
       "expected": {
         "data": {
