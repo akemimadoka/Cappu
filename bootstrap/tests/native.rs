@@ -285,9 +285,11 @@ fn native_binary_runs_without_the_source_compiler_or_c_artifact() {
         &BuildConfig::default(),
     );
     let isolated = directory();
-    let copied = isolated.join(executable.file_name().unwrap());
-    fs::copy(executable, &copied).unwrap();
-    let result = Command::new(copied)
+    let standalone = isolated.join(executable.file_name().unwrap());
+    // Both directories are reserved under build/. Move the binary without
+    // opening a writable copy immediately before executing it.
+    fs::rename(executable, &standalone).unwrap();
+    let result = Command::new(standalone)
         .current_dir(isolated)
         .env("PATH", "")
         .output()
