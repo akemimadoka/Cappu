@@ -37,6 +37,7 @@ class ResourceGateTests(unittest.TestCase):
                     verify._run_resource_checks(ctx)
                 self.assertTrue(raised.exception.incomplete)
                 self.assertEqual(raised.exception.kind, "incomplete_evidence")
+                self.assertIn(f"resource suite {stop} did not finish", str(raised.exception))
         return ctx.report["f0_resource_checks"], seen
 
     def test_finished_static_checks_do_not_claim_user_resource_codegen(self):
@@ -52,7 +53,8 @@ class ResourceGateTests(unittest.TestCase):
         for name, _ in verify.RESOURCE_CHECK_SUITES:
             with self.subTest(suite=name):
                 result, seen = self.exercise(stop=name)
-                self.assertEqual(seen[-1], name)
+                # Suites are independent and all run; the unfinished one blocks the result.
+                self.assertEqual(seen, [suite for suite, _ in verify.RESOURCE_CHECK_SUITES])
                 self.assertEqual(result["status"], "incomplete")
                 self.assertIs(result["source_frontend_verified"], False)
                 self.assertIs(result["user_resource_codegen_verified"], False)

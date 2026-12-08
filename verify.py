@@ -66,6 +66,50 @@ class Recorder:
         self.jobs = max(1, jobs if jobs is not None else default_jobs())
         self.commands = []
         self._lock = threading.Lock()
+        self._prefix = ""
+        # Shared by every child: at most `jobs` subprocesses run at once,
+        # however gates, suites and builds nest their concurrency.
+        self._slots = threading.BoundedSemaphore(self.jobs)
+
+    def _child(self, name):
+        child = object.__new__(Recorder)
+        child.directory, child.timeout, child.jobs = self.directory, self.timeout, self.jobs
+        child.commands, child._lock, child._prefix = [], threading.Lock(), f"{self._prefix}{name}-"
+        child._slots = self._slots
+        return child
+
+    def parallel(self, tasks):
+        """Run independent task functions concurrently, each on its own child recorder.
+
+        Each task is ``(name, function)``; ``function(recorder)`` receives a
+        child that shares the directory but numbers its logs ``<name>-command-NNN``.
+        Afterwards the children's command records are appended in task order,
+        so the report does not depend on scheduling. Every task runs to
+        completion; the exception of the earliest failing task is raised.
+        Returns the task results in order.
+        """
+        children = [self._child(name) for name, _ in tasks]
+        results = [None] * len(tasks)
+        errors = {}
+
+        def work(index):
+            try:
+                results[index] = tasks[index][1](children[index])
+            except BaseException as error:  # re-raised below in task order
+                errors[index] = error
+
+        if self.jobs == 1 or len(tasks) <= 1:
+            for index in range(len(tasks)):
+                work(index)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+                list(pool.map(work, range(len(tasks))))
+        with self._lock:
+            for child in children:
+                self.commands.extend(child.commands)
+        if errors:
+            raise errors[min(errors)]
+        return results
 
     def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
             separate_stderr=False):
@@ -119,7 +163,7 @@ class Recorder:
             raise ValueError("expected must be an exit code or a nonempty tuple of exit codes")
         command = [str(arg) for arg in command]
         with self._lock:
-            log = self.directory / f"command-{len(self.commands):03d}.log"
+            log = self.directory / f"{self._prefix}command-{len(self.commands):03d}.log"
             record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
                       "log": log.name}
             self.commands.append(record)
@@ -131,6 +175,7 @@ class Recorder:
         command = record["command"]
         log = self.directory / record["log"]
         stderr_log = self.directory / record["stderr_log"] if "stderr_log" in record else None
+        self._slots.acquire()
         started = time.monotonic()
         try:
             result = subprocess.run(command, cwd=cwd, env=env, timeout=self.timeout,
@@ -147,6 +192,7 @@ class Recorder:
             raise Failure("timeout", f"command exceeded {self.timeout}s: {command}", incomplete=True) from error
         finally:
             record["seconds"] = round(time.monotonic() - started, 3)
+            self._slots.release()
         log.write_bytes(result.stdout)
         if stderr_log is not None:
             stderr_log.write_bytes(result.stderr)
@@ -409,15 +455,25 @@ def _run_resource_checks(ctx):
         "suites": {},
     }
     ctx.report["f0_resource_checks"] = result
+    tasks = []
     for name, module_name in RESOURCE_CHECK_SUITES:
-        print(f"  Resource checks: {name}", flush=True)
         module = importlib.import_module(module_name)
         result["manifests"][name] = {"fixtures_sha256": digest(module.FIXTURES)}
         if hasattr(module, "OVERLAP"):
             result["manifests"][name]["overlap_sha256"] = digest(module.OVERLAP)
         observed = {}
         result["suites"][name] = observed
-        module.accept(ctx.recorder, ctx.binary, ctx.cc, observed)
+        tasks.append((name, lambda recorder, accept=module.accept, observed=observed:
+                      accept(recorder, ctx.binary, ctx.cc, observed)))
+    print(f"  Resource checks: {len(tasks)} suites in parallel", flush=True)
+    # The suites are independent; each writes only its own directory and result.
+    parallel = getattr(ctx.recorder, "parallel", None)
+    if parallel is not None:
+        parallel(tasks)
+    else:
+        for _, task in tasks:
+            task(ctx.recorder)
+    for name, observed in result["suites"].items():
         if observed.get("status") != "passed":
             raise Failure("incomplete_evidence", f"resource suite {name} did not finish", incomplete=True)
     result.update(status="passed", source_frontend_verified=True)
@@ -795,32 +851,7 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
             versions["coqc"] = recorder.run(["coqc", "--version"], env=coq_environment(ROOT)).strip()
         report["versions"] = versions
         binary = ROOT / "build/stage0/release" / ("cappu.exe" if os.name == "nt" else "cappu")
-        context = GateContext(recorder=recorder, report=report, binary=binary, cc=cc, root=ROOT)
-        passed = set()
-        for gate in selected:
-            item = {"name": gate.name, "status": "incomplete"}
-            report["stages"].append(item)
-            if gate in skipped:
-                item.update(status="skipped", kind="unaffected")
-                print(f"{gate.name}: skipped (no matching change)", flush=True)
-                continue
-            if not set(gate.dependencies) <= passed:
-                item.update(kind="dependency_not_passed", error=str(gate.dependencies))
-                continue
-            print(f"Checking {gate.name}", flush=True)
-            started = time.monotonic()
-            try:
-                gate.run(context)
-                item["status"] = "passed"
-                passed.add(gate.name)
-            except Failure as error:
-                item.update(status="incomplete" if error.incomplete else "failed",
-                            kind=error.kind, error=str(error))
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                kind = error.kind if isinstance(getattr(error, "kind", None), str) else "verification_error"
-                item.update(status="failed", kind=kind, error=str(error))
-            item["seconds"] = round(time.monotonic() - started, 3)
-            print(f"{gate.name}: {item['status']} ({item['seconds']:.0f}s)", flush=True)
+        run_gate_graph(selected, skipped, recorder, report, binary, cc)
         report["status"] = overall(report["stages"])
         changed = [name for name, before in report.get("inputs", {}).items()
                    if not (ROOT / name).is_file() or digest(ROOT / name) != before]
@@ -841,6 +872,96 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
         (recorder.directory / "report.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return report
+
+
+def gate_group(gate):
+    """Gates sharing a toolchain's outputs run one at a time.
+
+    cargo gates share the stage 0 target directory, and Coq gates may compile
+    the same proof files. Gates of different groups, and ungrouped gates, run
+    concurrently.
+    """
+    if "cargo" in gate.tools:
+        return "cargo"
+    if "coqc" in gate.tools:
+        return "coq"
+    return None
+
+
+def run_gate_graph(selected, skipped, recorder, report, binary, cc):
+    """Run the selected gates as a dependency graph, concurrently where possible.
+
+    A gate starts once its dependencies passed and no gate of its group is
+    running; among ready gates, those that other gates depend on start first.
+    Each gate records its commands on a child recorder; stages and commands
+    are reported in registry order regardless of scheduling.
+    """
+    items = {}
+    for gate in selected:
+        item = {"name": gate.name, "status": "incomplete"}
+        report["stages"].append(item)
+        items[gate.name] = item
+        if gate in skipped:
+            item.update(status="skipped", kind="unaffected")
+            print(f"{gate.name}: skipped (no matching change)", flush=True)
+    pending = [gate for gate in selected if gate not in skipped]
+    order = {gate.name: index for index, gate in enumerate(selected)}
+    needed = {dep for gate in selected for dep in gate.dependencies}
+    children = {gate.name: recorder._child(gate.name) for gate in pending}
+    passed, finished, busy, running = set(), {gate.name for gate in skipped}, set(), {}
+
+    def execute(gate):
+        item = items[gate.name]
+        context = GateContext(recorder=children[gate.name], report=report, binary=binary, cc=cc, root=ROOT)
+        started = time.monotonic()
+        try:
+            gate.run(context)
+            item["status"] = "passed"
+        except Failure as error:
+            item.update(status="incomplete" if error.incomplete else "failed",
+                        kind=error.kind, error=str(error))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            kind = error.kind if isinstance(getattr(error, "kind", None), str) else "verification_error"
+            item.update(status="failed", kind=kind, error=str(error))
+        finally:
+            item["seconds"] = round(time.monotonic() - started, 3)
+            print(f"{gate.name}: {item['status']} ({item['seconds']:.0f}s)", flush=True)
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(pending))) as pool:
+            while pending or running:
+                for gate in list(pending):
+                    blocked = [dep for dep in gate.dependencies if dep in finished and dep not in passed]
+                    if blocked:
+                        items[gate.name].update(kind="dependency_not_passed", error=str(gate.dependencies))
+                        pending.remove(gate)
+                        finished.add(gate.name)
+                ready = sorted((gate for gate in pending if set(gate.dependencies) <= passed),
+                               key=lambda gate: (gate.name not in needed, order[gate.name]))
+                for gate in ready:
+                    group = gate_group(gate)
+                    if group is not None:
+                        if group in busy:
+                            continue
+                        busy.add(group)
+                    pending.remove(gate)
+                    print(f"Checking {gate.name}", flush=True)
+                    running[pool.submit(execute, gate)] = gate
+                if not running:
+                    break
+                done, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
+                for future in done:
+                    gate = running.pop(future)
+                    busy.discard(gate_group(gate))
+                    finished.add(gate.name)
+                    future.result()
+                    if items[gate.name]["status"] == "passed":
+                        passed.add(gate.name)
+    finally:
+        with recorder._lock:
+            for gate in selected:
+                if gate.name in children:
+                    recorder.commands.extend(children[gate.name].commands)
 
 
 def make_scope(base):
