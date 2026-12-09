@@ -108,9 +108,9 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 `arm_result` 保留原臂尾 Value 与可选 kind=14 结果预留锚点。只有 first-cover 且普通正常完成的臂在其 B2 前预留结果；return、死路径、重复臂和完全覆盖后的通配臂不产生 B14。B14 引用本臂 Scope、原尾值及外层结果 Place（void 无 Place），不合成 let 或重用臂局部存储。无尾值的正常 void 使用原箭头位置；有尾值时使用原表达式来源。全局锚点表仍不是执行顺序；消费者先转移 / 预留结果，再按 B1 口径清理尾值表达式的临时余项，最后沿 B2 清理臂局部与绑定载荷。B14 对应已预留、尾值临时尚待清理的边界，B2 对应尾值临时已退休、臂局部 / 绑定尚待清理的边界，不另加一个 B1；判别余项已在 B12 臂前处理。
 
-结果位置及 B14 本身不证明初始化、移动、能力归宿或清理。显式 `Contracts.resolve(analyze_results)` 可以构造普通数据；初始化与移动须另经共享路径检查器建立同 owner 的 Moves，支持范围见下节。尚未实现原身份 / 逐能力结果归宿前，最终 Checked 工厂对结果范围标记以 phase9/code10 拒绝，默认源码入口仍在签名阶段拒绝。消费者不能将 Prepared 或 Moves 升格为可执行程序。
+结果位置及 B14 本身不证明初始化、移动、能力归宿或清理。正常源码与显式模型入口均须逐层建立 Contracts / Moves / Checked；支持范围见后续各节。`Moves` 和 `Checked` 的只读 `match_result` / `arm_result` / `scope_tail` 从各自保留的同一个 owner 转发，消费者可直接取得结果槽、原臂尾 Value 与词法块尾值，无须重新解析源码。Prepared 或 Moves 不能升格为 Checked，执行输入及资源计划仍对产值 match 以 phase10/code10 拒绝。
 
-[C3900–C3917](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)比较正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并检查工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
+[C3900–C3917](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)对 Prepared / Moves / Checked 分别比较同一组正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并核对 `scope_tail` 与原臂尾 Value 一致及工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
 
 ## match 的逐成员初始化与移动
 
