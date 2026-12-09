@@ -1,0 +1,59 @@
+import compiler::source as text;
+import compiler::resource_flow as r;
+import compiler::resource_cleanup as clean;
+import compiler::c11_resource as c11;
+import compiler::c11_writer as out;
+
+// Input: a 321-byte host grant header (count, then u32 function ID and u8
+// operation per grant), followed by the source bytes.
+struct Outcome { stage: u8, code: u8, position: Option<text::Position> }
+fn outcome(stage: u8, code: u8, position: Option<text::Position>) -> Outcome {
+    let mut status = 0u8;
+    if stage != 0 { status = 10 + stage; }
+    io_set_exit(status);
+    return Outcome { stage: stage, code: code, position: position };
+}
+fn u32_at(raw: &Vec<u8>, at: usize) -> usize {
+    return (vec_get_copy(raw, at) as usize) + (vec_get_copy(raw, at + 1) as usize) * 256
+        + (vec_get_copy(raw, at + 2) as usize) * 65536 + (vec_get_copy(raw, at + 3) as usize) * 16777216;
+}
+fn main() -> Outcome {
+    let mut raw = vec_new::<u8>();
+    let status = io_read_input(&mut raw);
+    if status != 0 { return outcome(1, status, None); }
+    if vec_len(&raw) < 321 || vec_get_copy(&raw, 0) > 64 { return outcome(1, 253, None); }
+    let mut grants = vec_new::<r::Grant>(); let count = vec_get_copy(&raw, 0) as usize; let mut i = 0usize;
+    while i < count {
+        match vec_try_push(&mut grants, r::Grant { function: u32_at(&raw, 1 + i * 5), operation: vec_get_copy(&raw, 5 + i * 5) }) {
+            None => {}, Some(_) => { return outcome(1, 4, None); },
+        };
+        i = i + 1;
+    }
+    let mut bytes = vec_new::<u8>(); i = 321;
+    while i < vec_len(&raw) {
+        match vec_try_push(&mut bytes, vec_get_copy(&raw, i)) { None => {}, Some(_) => { return outcome(1, 4, None); }, };
+        i = i + 1;
+    }
+    match text::from_bytes(bytes) {
+        Err(at) => { return outcome(2, 1, Some(at)); },
+        Ok(source) => {
+            match clean::analyze(source, 64, &grants) {
+                Err(error) => {
+                    let mut stage = 3u8;
+                    if error.phase >= 2 { stage = 4; }
+                    return outcome(stage, error.code, Some(error.position));
+                },
+                Ok(program) => {
+                    match c11::emit(&program) {
+                        Err(error) => { return outcome(5, error.code, Some(error.position)); },
+                        Ok(buffer) => {
+                            let status = out::write(buffer);
+                            if status != 0 { return outcome(6, status, None); }
+                            return outcome(0, 0, None);
+                        },
+                    }
+                },
+            }
+        },
+    };
+}

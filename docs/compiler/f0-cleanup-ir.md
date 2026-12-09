@@ -1,6 +1,6 @@
 # F0 清理 IR：设计、实现与验收
 
-状态：清理项与运行时标记表已由 [resource_cleanup](../../compiler/src/resource_cleanup.cappu) 实现（见[实现与边界](#实现与边界)）；标记的置位 / 清位操作、C11 生成与实际执行尚未实现。车道 B（Claude）负责，对应 [A4b 后续第 4 步](f0-resource-cleanup.md#后续实现与验收)：建立检查后清理 IR。C11 生成（第 5 步）与 A4c 匹配 Actions 的执行在其上另行交付。接口由车道 A 复审。本文不新增语言裁决，裁决以 [§2.3.1 清理顺序](../language-design.md) 与 Stage 0 [确定性清理](../bootstrap/destruction.md) 为准。
+状态：清理项与运行时标记表已由 [resource_cleanup](../../compiler/src/resource_cleanup.cappu) 实现（见[实现与边界](#实现与边界)）；不需要运行时标记的程序已由 [c11_resource](../../compiler/src/c11_resource.cappu) 生成 C11 并实际执行（见 [C11 生成](#c11-生成)）。标记的置位 / 清位操作及含标记程序的执行尚未实现。车道 B（Claude）负责，对应 [A4b 后续第 4 步](f0-resource-cleanup.md#后续实现与验收)：建立检查后清理 IR。C11 生成（第 5 步）与 A4c 匹配 Actions 的执行在其上另行交付。接口由车道 A 复审。本文不新增语言裁决，裁决以 [§2.3.1 清理顺序](../language-design.md) 与 Stage 0 [确定性清理](../bootstrap/destruction.md) 为准。
 
 ## 输入与边界
 
@@ -75,3 +75,18 @@ F0 前端尚不解析 `drop(&mut self) { ... }`，也没有引用类型；C900�
 - **范围。** 含 match 的程序报 11/10（范围不支持），union 拥有者同样报 11/10。Vec 元素与跨模块入口不在当前资源前端范围内。
 - **验收。** [专项](../../compiler/verify_cleanup_ir.py)在 VM 与复制后空 PATH 的本机查询程序中对照 C900–C912、C916、C917 的全部先验，C913–C915 须在计划之前被拒绝；另含观察变异、match 范围对照及 owner 控制（外部构造、私有字段、以 `Program` 或 `Checked` 代替），作为 `f0-resource-checks` 的 `cleanup-ir` 子套件运行。[析构前端专项](../../compiler/verify_resource_destructors.py)对接受用例改为要求计划与清理 IR 均成功。
 - **未完成。** 标记操作、C11 生成，以及与 `execution.json` 事件和 Stage 0 解释器 / 原生结果的执行对照。
+
+## C11 生成
+
+[c11_resource](../../compiler/src/c11_resource.cappu) 只接受 `Cleanup`，不接受 `Program` 或 `Checked`。它按计划 Action 次序生成每个函数：Core 步骤沿用聚合后端的值槽与复制规则；预留结果在 C 中不需要额外动作；每个边界 Action 依次执行该边界的清理项。每个需要清理的类型生成一个清理函数：先以接收者副本调用自定义本体（本体不能写接收者），再按字段声明逆序清理成员。清理项的位置由根 cell 的存储加上祖先 cell 的字段构成。void 字段不占 C 存储，与聚合后端一致；不剩成员的结构保留一个填充字节。Trap 直接退出进程，之后的清理不再执行。`observe` 宿主操作按参考实现输出 `observe[N]` 事件行，整数域错误位置取绑定表达式的 origin，与 Stage 0 一致。
+
+**范围。** 本单元覆盖不需要运行时标记、也不涉及能力资源账本的程序：C903、C905–C907、C912、C916、C917。以下情况报 5/10（范围不支持），不生成输出：需要标记的程序（C900–C902、C904、C908、C909、C911）、能力 / opaque / union 类型（C910），以及 `observe` 以外的宿主操作。标记的置位 / 清位依赖按步骤发布的 cell 初始化 / 移出效果，已在 #102 请车道 A 评估接口。
+
+**验收。** [verify_resource_c11](../../compiler/verify_resource_c11.py) 注册为资源检查子套件 `resource-c11`：
+- 用本机构建的发射器生成 C，以 `-Werror` 编译后在空 PATH 下独立执行；
+- 事件、stdout 与退出码须同时等于清理先验和 Stage 0 参考运行；
+- C905 / C912 另用 VM 运行发射器，要求生成的 C 逐字节相同；
+- 范围外与前端拒绝的用例不得生成输出；
+- 四个 Trap 位置探针由 Stage 0 给出预期位置；
+- 规模探针（声明而未使用的大类型不增大清理栈帧）与 void 字段探针须生成、`-Werror` 编译并与 Stage 0 一致；
+- 另有 fuel / 用法控制，以及"`Program` 不能代替 `Cleanup` 交给后端"的类型检查控制。

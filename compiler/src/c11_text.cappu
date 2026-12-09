@@ -1836,4 +1836,115 @@ pub fn aggregate_json_field_pointer(w: &mut out::Buffer) {
     out::word(&mut *w, 4074853u32, 3);
 }
 
+pub fn resource_runtime(w: &mut out::Buffer) {
+    out::word(&mut *w, 1952543859u32, 4);
+    out::word(&mut *w, 1763730281u32, 4);
+    out::word(&mut *w, 1852402798u32, 4);
+    out::word(&mut *w, 1870012517u32, 4);
+    out::word(&mut *w, 1663067241u32, 4);
+    out::word(&mut *w, 1868525665u32, 4);
+    out::word(&mut *w, 1919251298u32, 4);
+    out::word(&mut *w, 1965581686u32, 4);
+    out::word(&mut *w, 913600105u32, 4);
+    out::word(&mut *w, 544497460u32, 4);
+    out::word(&mut *w, 694641012u32, 4);
+    out::word(&mut *w, 1919968891u32, 4);
+    out::word(&mut *w, 1718906473u32, 4);
+    out::word(&mut *w, 1685353256u32, 4);
+    out::word(&mut *w, 745697893u32, 4);
+    out::word(&mut *w, 1935830818u32, 4);
+    out::word(&mut *w, 1702261349u32, 4);
+    out::word(&mut *w, 539108699u32, 4);
+    out::word(&mut *w, 1967739472u32, 4);
+    out::word(&mut *w, 572535862u32, 4);
+    out::word(&mut *w, 577657949u32, 4);
+    out::word(&mut *w, 1734439980u32, 4);
+    out::word(&mut *w, 175979305u32, 4);
+}
+
+pub fn resource_observe(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1702060655u32, 4);
+    out::word(&mut *w, 677738098u32, 4);
+}
+
+pub fn resource_clean_name(w: &mut out::Buffer) {
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1634036835u32, 4);
+    out::word(&mut *w, 24430u32, 2);
+}
+
+pub fn resource_clean_parameter(w: &mut out::Buffer) {
+    out::word(&mut *w, 1633888800u32, 4);
+    out::word(&mut *w, 7298928u32, 3);
+}
+
+pub fn resource_clean_object(w: &mut out::Buffer) {
+    out::word(&mut *w, 1633888808u32, 4);
+    out::word(&mut *w, 695164784u32, 4);
+    out::word(&mut *w, 46u32, 1);
+}
+
+pub fn resource_receiver_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1885430651u32, 4);
+    out::word(&mut *w, 1818326623u32, 4);
+    out::word(&mut *w, 706766197u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1634549089u32, 4);
+    out::word(&mut *w, 1668246636u32, 4);
+    out::word(&mut *w, 2053731112u32, 4);
+    out::word(&mut *w, 677801829u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 1970037110u32, 4);
+    out::word(&mut *w, 992553317u32, 4);
+    out::word(&mut *w, 677800202u32, 4);
+    out::word(&mut *w, 1885430561u32, 4);
+    out::word(&mut *w, 1663656287u32, 4);
+    out::word(&mut *w, 1952411745u32, 4);
+    out::word(&mut *w, 678453618u32, 4);
+    out::word(&mut *w, 875573300u32, 4);
+    out::word(&mut *w, 992555052u32, 4);
+    out::word(&mut *w, 1835363594u32, 4);
+    out::word(&mut *w, 679047267u32, 4);
+    out::word(&mut *w, 707274790u32, 4);
+    out::word(&mut *w, 1601200483u32, 4);
+    out::word(&mut *w, 10593u32, 2);
+}
+
+pub fn resource_receiver_middle(w: &mut out::Buffer) {
+    out::word(&mut *w, 1633889321u32, 4);
+    out::word(&mut *w, 745496432u32, 4);
+    out::word(&mut *w, 1702521203u32, 4);
+    out::word(&mut *w, 2647663u32, 3);
+}
+
+pub fn resource_receiver_call(w: &mut out::Buffer) {
+    out::word(&mut *w, 1280658984u32, 4);
+    out::word(&mut *w, 1633889356u32, 4);
+    out::word(&mut *w, 694247280u32, 4);
+    out::word(&mut *w, 1701996091u32, 4);
+    out::word(&mut *w, 1633888357u32, 4);
+    out::word(&mut *w, 694247280u32, 4);
+    out::word(&mut *w, 687419u32, 3);
+}
+
+pub fn resource_address(w: &mut out::Buffer) {
+    out::word(&mut *w, 2631208u32, 3);
+}
+
+pub fn resource_struct_pad(w: &mut out::Buffer) {
+    out::word(&mut *w, 1769172597u32, 4);
+    out::word(&mut *w, 1684368999u32, 4);
+    out::word(&mut *w, 1634231072u32, 4);
+    out::word(&mut *w, 997204082u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
+pub fn resource_json_unused(w: &mut out::Buffer) {
+    out::word(&mut *w, 1768912424u32, 4);
+    out::word(&mut *w, 1635133796u32, 4);
+    out::word(&mut *w, 996504940u32, 4);
+    out::word(&mut *w, 10u32, 1);
+}
+
 pub fn includes(w: &mut out::Buffer) { headers(&mut *w); scalar_value(w); }
