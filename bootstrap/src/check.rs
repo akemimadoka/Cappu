@@ -860,6 +860,9 @@ impl Checker<'_> {
                 if *op == crate::vector::Op::SetExit {
                     return Some(Ty::Unit);
                 }
+                if *op == crate::vector::Op::ArgCount {
+                    return Some(Ty::Int(IntTy::Usize));
+                }
                 let item = match element {
                     Some(item) => item.as_ref().clone(),
                     None => crate::vector::operand_item(*op, &self.hint(args.first()?)?)?.clone(),
@@ -1184,6 +1187,9 @@ impl Checker<'_> {
             self.expr(&mut args[0], Some(&Ty::Int(IntTy::U8)))?;
             return Ok(ValueInfo::new(Ty::Unit));
         }
+        if op == Op::ArgCount {
+            return Ok(ValueInfo::new(Ty::Int(IntTy::Usize)));
+        }
         if let Some(item) = element {
             crate::vector::validate(item, span)?;
             return Ok(ValueInfo::new(op.result(item)));
@@ -1229,7 +1235,7 @@ impl Checker<'_> {
                     self.expr(&mut args[2], Some(item))?;
                 }
             }
-            Op::ReadInput | Op::WriteOutput => {
+            Op::ReadInput | Op::WriteOutput | Op::WriteStdout | Op::WriteStderr => {
                 if *item != Ty::Int(IntTy::U8) {
                     return Err(Diagnostic::error(
                         "E2001",
@@ -1237,6 +1243,27 @@ impl Checker<'_> {
                         "file byte I/O requires Vec<u8>",
                     ));
                 }
+            }
+            Op::ArgRead => {
+                if *item != Ty::Int(IntTy::U8) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "argument byte I/O requires Vec<u8>",
+                    ));
+                }
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::ReadFile | Op::WriteFile => {
+                if *item != Ty::Int(IntTy::U8) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "file byte I/O requires Vec<u8>",
+                    ));
+                }
+                let path_ty = Ty::SharedRef(Box::new(Ty::Vector(Box::new(Ty::Int(IntTy::U8)))));
+                self.expr(&mut args[1], Some(&path_ty))?;
             }
             Op::Len | Op::Pop | Op::AsSlice | Op::SliceLen => {}
             Op::SliceGet => {
@@ -1252,7 +1279,9 @@ impl Checker<'_> {
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
                 self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
             }
-            Op::New | Op::SetExit => unreachable!("special primitive handled before borrowing"),
+            Op::New | Op::SetExit | Op::ArgCount => {
+                unreachable!("special primitive handled before borrowing")
+            }
         }
         let item = item.clone();
         self.loans.truncate(before);

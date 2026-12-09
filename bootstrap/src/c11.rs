@@ -422,6 +422,9 @@ impl Emitter<'_> {
             self.line(format!("ctx->exit_status = {code};"));
             return None;
         }
+        if op == Op::ArgCount {
+            return Some(self.temporary(ty, "cp_arg_count(ctx)"));
+        }
         if op == Op::New {
             let name = self.types.name(ty);
             return Some(self.temporary(ty, &format!("({name}){{0}}")));
@@ -463,6 +466,26 @@ impl Emitter<'_> {
                 Some(self.temporary(ty, &format!("cp_read_input(ctx, {owner}, {location})")))
             }
             Op::WriteOutput => Some(self.temporary(ty, &format!("cp_write_output(ctx, {owner})"))),
+            Op::ArgRead => {
+                let index = self.expression(&args[1]).unwrap();
+                Some(self.temporary(
+                    ty,
+                    &format!("cp_arg_read(ctx, {owner}, {index}, {location})"),
+                ))
+            }
+            Op::ReadFile => {
+                let path = self.expression(&args[1]).unwrap();
+                Some(self.temporary(
+                    ty,
+                    &format!("cp_read_file(ctx, {owner}, {path}, {location})"),
+                ))
+            }
+            Op::WriteFile => {
+                let path = self.expression(&args[1]).unwrap();
+                Some(self.temporary(ty, &format!("cp_write_file({owner}, {path})")))
+            }
+            Op::WriteStdout => Some(self.temporary(ty, &format!("cp_write_stdout({owner})"))),
+            Op::WriteStderr => Some(self.temporary(ty, &format!("cp_write_stderr({owner})"))),
             Op::Len => Some(self.temporary(ty, &format!("{owner}->len"))),
             Op::GetCopy => {
                 let index = self.expression(&args[1]).unwrap();
@@ -519,7 +542,7 @@ impl Emitter<'_> {
                 self.line("}");
                 Some(result)
             }
-            Op::New | Op::SetExit => unreachable!(),
+            Op::New | Op::SetExit | Op::ArgCount => unreachable!(),
         }
     }
 

@@ -1,0 +1,183 @@
+import root::result as result;
+
+union IoErrorPayload {
+    not_found: void,
+    permission_denied: void,
+    already_exists: void,
+    out_of_memory: void,
+    invalid_path: void,
+    is_directory: void,
+    io_failure: void,
+    out_of_bounds: void,
+}
+
+pub class IoError {
+    priv tag: u8,
+    priv payload: IoErrorPayload,
+    invariant(
+        (self.tag == 1 && active(self.payload.not_found))
+        || (self.tag == 2 && active(self.payload.permission_denied))
+        || (self.tag == 3 && active(self.payload.already_exists))
+        || (self.tag == 4 && active(self.payload.out_of_memory))
+        || (self.tag == 5 && active(self.payload.invalid_path))
+        || (self.tag == 6 && active(self.payload.is_directory))
+        || (self.tag == 7 && active(self.payload.io_failure))
+        || (self.tag == 8 && active(self.payload.out_of_bounds))
+    )
+    pub match {
+        NotFound: not_found,
+        PermissionDenied: permission_denied,
+        AlreadyExists: already_exists,
+        OutOfMemory: out_of_memory,
+        InvalidPath: invalid_path,
+        IsDirectory: is_directory,
+        IoFailure: io_failure,
+        OutOfBounds: out_of_bounds,
+    }
+    pub copy
+}
+
+pub struct BufferError {
+    kind: IoError,
+    buffer: Vec<u8>,
+}
+
+fn error_from_status(status: u8) -> IoError {
+    if status == 1 {
+        return IoError { tag: 1, payload: IoErrorPayload { not_found: () } };
+    }
+    if status == 2 {
+        return IoError { tag: 2, payload: IoErrorPayload { permission_denied: () } };
+    }
+    if status == 3 {
+        return IoError { tag: 3, payload: IoErrorPayload { already_exists: () } };
+    }
+    if status == 4 {
+        return IoError { tag: 4, payload: IoErrorPayload { out_of_memory: () } };
+    }
+    if status == 5 {
+        return IoError { tag: 5, payload: IoErrorPayload { invalid_path: () } };
+    }
+    if status == 6 {
+        return IoError { tag: 6, payload: IoErrorPayload { is_directory: () } };
+    }
+    if status == 8 {
+        return IoError { tag: 8, payload: IoErrorPayload { out_of_bounds: () } };
+    }
+    return IoError { tag: 7, payload: IoErrorPayload { io_failure: () } };
+}
+
+pub fn error_code(err: IoError) -> u8 {
+    return err.tag;
+}
+
+pub fn error_eq(a: IoError, b: IoError) -> bool {
+    return a.tag == b.tag;
+}
+
+pub fn arg_count() -> usize {
+    return io_arg_count();
+}
+
+pub fn arg(index: usize) -> result::Result<Vec<u8>, IoError> {
+    let mut buf = vec_new::<u8>();
+    let status = io_arg_read(&mut buf, index);
+    if status == 0 {
+        return result::ok::<Vec<u8>, IoError>(buf);
+    }
+    return result::err::<Vec<u8>, IoError>(error_from_status(status));
+}
+
+pub fn arg_into(index: usize, buf: Vec<u8>) -> result::Result<Vec<u8>, BufferError> {
+    let mut target = buf;
+    let status = io_arg_read(&mut target, index);
+    if status == 0 {
+        return result::ok::<Vec<u8>, BufferError>(target);
+    }
+    return result::err::<Vec<u8>, BufferError>(BufferError {
+        kind: error_from_status(status),
+        buffer: target,
+    });
+}
+
+pub fn read_file(path: &Vec<u8>) -> result::Result<Vec<u8>, IoError> {
+    let mut buf = vec_new::<u8>();
+    let status = io_read_file(&mut buf, path);
+    if status == 0 {
+        return result::ok::<Vec<u8>, IoError>(buf);
+    }
+    return result::err::<Vec<u8>, IoError>(error_from_status(status));
+}
+
+pub fn read_file_into(path: &Vec<u8>, buf: Vec<u8>) -> result::Result<Vec<u8>, BufferError> {
+    let mut target = buf;
+    let status = io_read_file(&mut target, path);
+    if status == 0 {
+        return result::ok::<Vec<u8>, BufferError>(target);
+    }
+    return result::err::<Vec<u8>, BufferError>(BufferError {
+        kind: error_from_status(status),
+        buffer: target,
+    });
+}
+
+pub fn write_file(path: &Vec<u8>, data: &Vec<u8>) -> result::Result<void, IoError> {
+    let status = io_write_file(data, path);
+    if status == 0 {
+        return result::ok::<void, IoError>(());
+    }
+    return result::err::<void, IoError>(error_from_status(status));
+}
+
+pub fn write_file_owned(path: &Vec<u8>, data: Vec<u8>) -> result::Result<void, BufferError> {
+    let status = io_write_file(&data, path);
+    if status == 0 {
+        return result::ok::<void, BufferError>(());
+    }
+    return result::err::<void, BufferError>(BufferError {
+        kind: error_from_status(status),
+        buffer: data,
+    });
+}
+
+pub fn write_stdout(data: &Vec<u8>) -> result::Result<void, IoError> {
+    let status = io_write_stdout(data);
+    if status == 0 {
+        return result::ok::<void, IoError>(());
+    }
+    return result::err::<void, IoError>(error_from_status(status));
+}
+
+pub fn write_stdout_owned(data: Vec<u8>) -> result::Result<void, BufferError> {
+    let status = io_write_stdout(&data);
+    if status == 0 {
+        return result::ok::<void, BufferError>(());
+    }
+    return result::err::<void, BufferError>(BufferError {
+        kind: error_from_status(status),
+        buffer: data,
+    });
+}
+
+pub fn write_stderr(data: &Vec<u8>) -> result::Result<void, IoError> {
+    let status = io_write_stderr(data);
+    if status == 0 {
+        return result::ok::<void, IoError>(());
+    }
+    return result::err::<void, IoError>(error_from_status(status));
+}
+
+pub fn write_stderr_owned(data: Vec<u8>) -> result::Result<void, BufferError> {
+    let status = io_write_stderr(&data);
+    if status == 0 {
+        return result::ok::<void, BufferError>(());
+    }
+    return result::err::<void, BufferError>(BufferError {
+        kind: error_from_status(status),
+        buffer: data,
+    });
+}
+
+pub fn set_exit(code: u8) {
+    io_set_exit(code);
+}
