@@ -134,48 +134,57 @@ impl Checker<'_> {
         }
     }
 
-    fn refine_tag(&mut self, condition: &Expr, truth: bool) {
+    /// Narrows the tagged payload for one outcome of a whole-condition tag
+    /// test. Returns false when that outcome is impossible: the object is
+    /// closed and fully initialized and the test rules out every member it
+    /// can still hold (F0 uses the same rule; a partial or moved object never
+    /// reaches this check because `stored` fails).
+    fn refine_tag(&mut self, condition: &Expr, truth: bool) -> bool {
         let Some((tag, value, equal)) = crate::tagged::test(condition) else {
-            return;
+            return true;
         };
         let (local, path, indirect) = match &tag.kind {
             ExprKind::ReadPlace { local, path, .. } => (*local, path, false),
             ExprKind::ReadRef { local, path, .. } => (*local, path, true),
-            _ => return,
+            _ => return true,
         };
         if path.is_empty() {
-            return;
+            return true;
         }
         let mut parent = self.canonical(local, path, indirect);
         let Some(Step::Field(tag_index)) = parent.path.pop() else {
-            return;
+            return true;
         };
         let Ok(object) = self.stored(&parent, tag.span) else {
-            return;
+            return true;
         };
         let Ty::Record(record) = &object.ty else {
-            return;
+            return true;
         };
         let Some(rule) = record
             .invariant
             .as_ref()
             .filter(|rule| rule.tag == tag_index)
         else {
-            return;
+            return true;
         };
         let selected = rule.members.get(&value).copied();
         let matches_branch = |member| (Some(member) == selected) == (equal == truth);
         let Some(original_payload) = object.projected(&[rule.payload]) else {
-            return;
+            return true;
         };
+        if original_payload.union_excludes_all(matches_branch) {
+            return false;
+        }
         let Some(payload) = original_payload.restrict_union(matches_branch) else {
-            return;
+            return true;
         };
         parent.path.push(Step::Field(rule.payload));
         self.stored_root_mut(&parent)
             .expect("refined storage")
             .set_owned(&parent.path, payload.clone(), true);
         self.note_absent_tagged(&original_payload, &payload);
+        true
     }
 
     /// The normal-true and normal-false states of a branch condition (§2.6,
@@ -198,7 +207,7 @@ impl Checker<'_> {
         let states = split.unwrap_or_else(|| {
             let mut refined = |truth| {
                 self.env = base.clone();
-                self.refine_tag(condition, truth);
+                let _ = self.refine_tag(condition, truth);
                 Some(std::mem::replace(&mut self.env, base.clone()))
             };
             (refined(true), refined(false))
@@ -250,11 +259,14 @@ impl Checker<'_> {
                 Some(false) => Ok((None, Some(env))),
                 None => {
                     self.env = env.clone();
-                    self.refine_tag(condition, true);
+                    let true_reachable = self.refine_tag(condition, true);
                     let truthy = std::mem::replace(&mut self.env, env);
-                    self.refine_tag(condition, false);
+                    let false_reachable = self.refine_tag(condition, false);
                     let falsy = self.env.clone();
-                    Ok((Some(truthy), Some(falsy)))
+                    Ok((
+                        true_reachable.then_some(truthy),
+                        false_reachable.then_some(falsy),
+                    ))
                 }
             },
         }

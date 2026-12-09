@@ -114,6 +114,16 @@ impl ValueInfo {
         Some(result)
     }
 
+    /// Whether a fully initialized union has candidate members and the
+    /// predicate keeps none of them.
+    pub fn union_excludes_all(&self, mut selected: impl FnMut(usize) -> bool) -> bool {
+        let Ty::Record(record) = &self.ty else {
+            unreachable!("tagged payload")
+        };
+        let (members, maybe_uninitialized) = self.union_choices(record);
+        !maybe_uninitialized && !members.is_empty() && !members.keys().any(|i| selected(*i))
+    }
+
     pub fn tagged_members(&self) -> Option<BTreeSet<usize>> {
         let Ty::Record(record) = &self.ty else {
             return None;

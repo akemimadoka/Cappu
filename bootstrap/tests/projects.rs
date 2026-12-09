@@ -882,6 +882,8 @@ fn compound_tag_conditions_refine_both_results_as_in_f0() {
             if p.tag!=4 && true {{}} else {{ t=t+p.body.a; }}
             if true && p.tag==4 {{ t=t+p.body.a; }}
             if p.tag==4 && false {{ return p.body.b; }}
+            if p.tag==4 && p.tag==9 {{ return p.body.c; }}
+            if p.tag==4 {{ if p.tag==9 {{ return p.body.c; }} }}
             while !(p.tag==10 || false) {{ return t; }}
             return t+p.body.c;
         }}
@@ -921,6 +923,8 @@ fn compound_tag_conditions_refine_both_results_as_in_f0() {
         // A joined true result keeps every member either side admits.
         "if p.tag==4 || flag { return p.body.a; }",
         "if p.tag==4 || (flag && true) { return p.body.a; }",
+        // Excluding only some members is narrowing, not unreachability.
+        "if p.tag==4 && p.tag!=9 {} else { return p.body.a; }",
         "if p.tag!=4 && (flag || false) {} else { return p.body.a; }",
         "if (p.tag==4 || p.tag==9) && flag { return p.body.a; }",
         // The false result of a conjunction is not the negation of each side.
