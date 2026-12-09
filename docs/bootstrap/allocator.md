@@ -1,6 +1,6 @@
-# Stage 0 分配器句柄、线性拥有块与区域核心（D056 单元 1、2a）
+# Stage 0 分配器句柄、线性拥有块与区域（D056 单元 1、2a、2b）
 
-本文件记录 Stage 0（[bootstrap/](../../bootstrap/)）与 [stdlib/alloc.cappu](../../stdlib/alloc.cappu) 对 [D056](../design-discussions.md#d056) / [§3.7](../language-design.md#37-显式分配器句柄线性拥有块与默认全局来源d056) 的实现范围、与规范签名的具体差异及验收边界。单元 2 拆为 2a 最小区域核心（本节下文）与 2b `ArenaHandle<@r>` 后备存储租约（未实现）。
+本文件记录 Stage 0（[bootstrap/](../../bootstrap/)）与 [stdlib/alloc.cappu](../../stdlib/alloc.cappu) 对 [D056](../design-discussions.md#d056) / [§3.7](../language-design.md#37-显式分配器句柄线性拥有块与默认全局来源d056) 的实现范围、与规范签名的具体差异及验收边界。单元 2 拆为 2a 最小区域核心与 2b `ArenaHandle<@r>` 后备存储租约，见下文两节。
 
 ## 当前支持范围（单元 1）
 
@@ -13,7 +13,7 @@
 
 1. **底层原语与标准库包装分层**：Stage 0 底层原语提供 `block_alloc(h, size, align) -> Option<Block<Global>>`（不区分错误种类）与原地修改的 `block_try_grow(&mut Block<Global>, new_size, new_align) -> u8`（`0=Ok`、`1=OutOfMemory`、`2=InvalidLayout`）；[stdlib/alloc.cappu](../../stdlib/alloc.cappu) 再通过前置 `block_layout_valid` 检查与 `GrowFailure { block, error }` 将其包装为 `alloc -> Result<Block<Global>, u8>` 与 `grow -> Result<Block<Global>, GrowFailure>`。
 2. **尚无 `Block` 内容读写与地址观测接口**：本单元未向安全代码暴露裸字节读写或地址查询，因此 L95 ② 中“失败时原地址与已初始化内容保持不变”当前仅通过元数据（`size`/`align`）与 `--trace-heap` 轨迹核验，待后续容器/受检读写接通后再补齐内容与地址保持观测。
-3. **尚未开放的组合**：`Vec<Block<Global>>` 与经 `&mut Block<Global>` 的整值替换暂报范围不支持（`E0002`）；`ArenaHandle<@r>` 后备存储租约（单元 2b）、`PoolHandle`、`DynAlloc`、`split`/`merge` 协议及 F0 前端接通均不在本单元范围内。
+3. **尚未开放的组合**：`Vec<Block<Global>>` 与经 `&mut Block<Global>` 的整值替换暂报范围不支持（`E0002`）；`PoolHandle`、`DynAlloc`、`split`/`merge` 协议及 F0 前端接通均不在本单元范围内。
 
 ## 单元 2a：最小区域核心
 
@@ -27,14 +27,33 @@
   - 未声明的品牌名被拒绝；
   - 用不同身份的值替换（赋值、返回、传参）被拒绝；
   - `Arena<@r>` 只能直接或经一层引用出现在局部、形参与返回值中。放入字段、`Option`、`Vec`、`Owned` / `HeapSlot` 载荷或用作类型实参（包括不存储该形参的 phantom 模板实参，无论写在类型中还是显式构造中），均被拒绝，包括由推断产生的这些类型。
-- **销毁**：隐式清理与 `arena_reset` 按分配逆序逐个释放区域内的块，不对区域内的值执行析构器。单元 2a 尚无向区域分配的接口，因此两个后端的 `--trace-heap` 都为空；块的申请与释放事件由 2b 的 `Vec<T, ArenaHandle<@r>>` 产生并核对。
+- **销毁**：隐式清理与 `arena_reset` 按分配逆序逐个释放区域内的块，不对区域内的值执行析构器。块由单元 2b 的 `Vec<T, ArenaHandle<@r>>` 申请。
 - **接口边界**：同一项目内的模块可以公开并调用带品牌的函数。J1 `scalar-v1` 接口对区域类型继续报 `E0002`。
 
 验收见 [arena_core](../../bootstrap/tests/arena_core.rs)：跨模块、循环、重置、嵌套调用、类型与品牌混合泛型的程序在解释器与实际 C11 本机程序中输出与堆轨迹一致，另有 27 个拒绝用例覆盖上述规则、phantom 实参及移出后使用。
+
+## 单元 2b：`ArenaHandle<@r>` 后备存储租约
+
+- **句柄与容器**：`arena_handle(&a)` 产出 `ArenaHandle<@r>`，是指向内联 `Arena<@r>` 的 Copy 指针（`1 * usize`）。`vec_new_in::<T>(h)` 产出 `Vec<T, ArenaHandle<@r>>`，内部为 Global 向量的三个字段加句柄，共 `4 * usize`，C11 静态断言核对。现有向量操作（`vec_try_push`、`vec_pop`、`vec_len`、`vec_get_copy`、`vec_set_copy`、`vec_as_slice`）都可用；字节 I/O 只接受 Global 向量，`Owned<T, ArenaHandle<@r>>` 尚未实现（均报 `E0002`）。
+- **存储**：扩容向区域申请新块并复制已有元素，旧块留在区域中，`dealloc` 为 no-op。块头保存链表指针，`--heap-budget` 与 `--trace-heap` 按载荷请求计数，两个后端逐行一致；扩容失败时向量不变，待插元素经 `Some` 交还。向量清理只逆序析构元素，不产生释放事件；元素无需清理时整个向量无清理项。
+- **租约（`E3006`）**：区域在以下时刻须保持原位，否则拒绝。
+  - **移出或重置**（`let b = a`、传参、`arena_reset(a)`、`return a`）：同品牌的句柄或向量之后仍被使用，或仍有待执行的隐式清理。
+  - **作用域结束销毁**：比它晚销毁的同品牌值（更早绑定的局部或外层局部）仍已初始化。
+  - **函数返回时销毁**：比它晚销毁的同品牌值仍有待执行的清理，或返回值本身使用该区域。
+  
+  因此不能把区域和依赖它、仍待清理的向量一起按值传入同一调用。经 `&mut Arena<@r>` 不能重置或替换区域（新身份的品牌不同）。
+- **品牌**：句柄、区域向量与 `Arena<@r>` 适用同一套调用处合一与逃逸规则；它们不能放进字段、`Option` 或其他容器，区域向量的元素也不能带品牌。
+
+验收见 [arena_handle](../../bootstrap/tests/arena_handle.rs)：
+- 分块扩容、元素逆序析构且无释放事件、重置与退出时按分配逆序释放、预算耗尽时的失败归还，在解释器与实际 C11 本机程序中输出、观测事件和堆轨迹逐行一致；
+- 4 × usize / 1 × usize 静态断言；
+- 12 个拒绝用例覆盖租约、品牌混用与范围边界；
+- 句柄和元素无需清理的向量在最后一次使用后不再锁住区域。
 
 ## 运行方式
 
 ```powershell
 cargo test --offline --test allocator_global
 cargo test --offline --test arena_core
+cargo test --offline --test arena_handle
 ```

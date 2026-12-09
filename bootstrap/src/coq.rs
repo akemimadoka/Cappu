@@ -23,7 +23,8 @@ fn coq_ty(ty: &Ty) -> String {
         Ty::Apply(_, _) | Ty::BrandArg(_) => unreachable!("unexpanded type application"),
         Ty::Unit => "UnitT".to_owned(),
         Ty::Arena(_)
-        | Ty::Vector(_)
+        | Ty::ArenaHandle(_)
+        | Ty::Vector(..)
         | Ty::HeapSlot(_)
         | Ty::Owned(_)
         | Ty::GlobalAlloc
@@ -715,12 +716,15 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
-        Ty::Vector(_)
+        Ty::Vector(..)
         | Ty::HeapSlot(_)
         | Ty::Owned(_)
         | Ty::GlobalAlloc
         | Ty::Block
-        | Ty::Arena(_) => return Err(outside(span, "heap storage is outside this projection")),
+        | Ty::Arena(_)
+        | Ty::ArenaHandle(_) => {
+            return Err(outside(span, "heap storage is outside this projection"))
+        }
         Ty::Apply(_, _) | Ty::BrandArg(_) => unreachable!("unexpanded type application"),
         Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) => {
             return Err(outside(span, "references are outside this projection"))

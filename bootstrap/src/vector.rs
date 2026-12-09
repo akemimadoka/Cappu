@@ -8,6 +8,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
     New,
+    /// `vec_new_in::<T>(h: ArenaHandle<@r>) -> Vec<T, ArenaHandle<@r>>`.
+    NewIn,
     TryPush,
     Pop,
     Len,
@@ -32,6 +34,7 @@ impl Op {
     pub fn by_name(name: &str) -> Option<Self> {
         match name {
             "vec_new" => Some(Self::New),
+            "vec_new_in" => Some(Self::NewIn),
             "vec_try_push" => Some(Self::TryPush),
             "vec_pop" => Some(Self::Pop),
             "vec_len" => Some(Self::Len),
@@ -57,6 +60,7 @@ impl Op {
     pub fn name(self) -> &'static str {
         match self {
             Self::New => "vec_new",
+            Self::NewIn => "vec_new_in",
             Self::TryPush => "vec_try_push",
             Self::Pop => "vec_pop",
             Self::Len => "vec_len",
@@ -96,7 +100,8 @@ impl Op {
             | Self::WriteOutput
             | Self::WriteStdout
             | Self::WriteStderr
-            | Self::SetExit => 1,
+            | Self::SetExit
+            | Self::NewIn => 1,
         }
     }
 
@@ -120,7 +125,9 @@ impl Op {
 
     pub fn result(self, item: &Ty) -> Ty {
         match self {
-            Self::New => Ty::Vector(Box::new(item.clone())),
+            Self::New => Ty::Vector(Box::new(item.clone()), None),
+            // The checker adds the region brand from the handle argument.
+            Self::NewIn => Ty::Vector(Box::new(item.clone()), None),
             Self::TryPush | Self::Pop => Ty::Option(Box::new(item.clone()), Cases::BOTH),
             Self::Len => Ty::Int(IntTy::Usize),
             Self::GetCopy => item.clone(),
@@ -160,10 +167,18 @@ pub(crate) fn operand_item(op: Op, ty: &Ty) -> Option<&Ty> {
     }
 }
 
+/// The vector type behind a reference operand.
+pub(crate) fn reference_vector(ty: &Ty) -> Option<&Ty> {
+    match ty {
+        Ty::SharedRef(inner) | Ty::MutRef(inner) => Some(inner.as_ref()),
+        _ => None,
+    }
+}
+
 pub(crate) fn reference_item(ty: &Ty) -> Option<&Ty> {
     match ty {
         Ty::SharedRef(inner) | Ty::MutRef(inner) => match inner.as_ref() {
-            Ty::Vector(item) => Some(item),
+            Ty::Vector(item, _) => Some(item),
             _ => None,
         },
         _ => None,
