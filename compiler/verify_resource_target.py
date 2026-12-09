@@ -10,7 +10,7 @@ import uuid
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 
 def require(value,message):
@@ -35,13 +35,13 @@ fn main()->Output{
  let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}
  if vec_len(&raw)<2{return failure(253);}let bits=vec_get_copy(&raw,0);let route=vec_get_copy(&raw,1);
  let mut bytes=vec_new::<u8>();let mut i=2usize;
- while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
+ while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
  let grants=vec_new::<r::Grant>();
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{
   if route==0{match r::analyze(source,bits,&grants){Err(e)=>{return failed(e);},Ok(p)=>{
-   let before=r::target_bits(&p);match plan::lower(p){Err(e)=>{return failed(e);},Ok(q)=>{return inspect(q,before);},}
-  },}}else{match plan::analyze(source,bits,&grants){Err(e)=>{return failed(e);},Ok(p)=>{return inspect(p,0);},}}
- }}
+   let before=r::target_bits(&p);match plan::lower(p){Err(e)=>{return failed(e);},Ok(q)=>{return inspect(q,before);},};
+  },};}else{match plan::analyze(source,bits,&grants){Err(e)=>{return failed(e);},Ok(p)=>{return inspect(p,0);},};}
+ }};
 }'''
 
 
@@ -65,7 +65,7 @@ def accept(recorder,compiler,cc,result):
     (project/'main.cappu').write_text(driver(),encoding='utf-8',newline='\n')
     manifest=project/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    binary=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+    binary=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copy2(binary,copied)
     result['consumer']=dict(binary_sha256=digest(copied),c_sha256=digest(binary.with_suffix('.c')))
     for case in cases():

@@ -19,7 +19,7 @@ from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_flow as union
 from compiler import verify_variant_outputs as outputs
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/variants/evaluation-plan.json'
 
@@ -61,7 +61,7 @@ fn mapped(p:&plan::Program)->bool{
    Some(at)=>{if at>=plan::action_count(p){return false;}let a=plan::action(p,at);
     if a.kind!=3 || a.index!=i || a.function!=b.function || a.byte_offset!=b.at{return false;}
    },None=>{if r::boundary(&p.checked,i).reachable{return false;}},
-  }i=i+1;
+  };i=i+1;
  }
  return true;
 }
@@ -80,7 +80,7 @@ def check_bridge(case,reference,raw):
 def consumer(recorder,compiler,cc,root,name,source):
     project=root/name;project.mkdir();(project/'main.cappu').write_text(source,encoding='utf-8',newline='\n')
     manifest=project/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    target=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
+    target=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
     standalone=project/'standalone';standalone.mkdir();copied=standalone/target.name;shutil.copy2(target,copied)
     return manifest,copied,dict(binary_sha256=digest(copied),c_sha256=digest(target.with_suffix('.c')))
 

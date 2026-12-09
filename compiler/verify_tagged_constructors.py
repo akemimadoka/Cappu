@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/tagged-constructors.json'
 NONE = {'None': True}
@@ -57,8 +57,8 @@ struct Meta{data:Option<Data>,error:Diagnostic}
 struct Output{host:bool,metadata:Option<Data>,prepared:Diagnostic,moves:Diagnostic,checked:Diagnostic}
 fn zero()->Diagnostic{return Diagnostic{phase:0,code:0,at:0};}
 fn source(bytes:&Vec<u8>)->Option<text::Source>{let mut b=vec_new::<u8>();let mut i=1usize;
- while i<vec_len(bytes){match vec_try_push(&mut b,vec_get_copy(bytes,i)){None=>{},Some(_)=>{return None;},}i=i+1;}
- match text::from_bytes(b){Ok(s)=>{return Some(s);},Err(_)=>{return None;},}}
+ while i<vec_len(bytes){match vec_try_push(&mut b,vec_get_copy(bytes,i)){None=>{},Some(_)=>{return None;},};i=i+1;}
+ match text::from_bytes(b){Ok(s)=>{return Some(s);},Err(_)=>{return None;},};}
 fn q_t(p:&r::Prepared,i:usize)->Tag{if i>=r::tagged_count(p){return Tag{owner:0,tag:0,payload:0,payload_owner:0,cases:parser::Range{start:0,count:0},public_match:false,at:0};}
  let t=r::tagged(p,i);return Tag{owner:r::type_info(p,t.type_id).declaration,tag:t.tag,payload:t.payload,payload_owner:r::type_info(p,t.payload_type).declaration,cases:t.cases,public_match:t.public_match,at:t.at};}
 fn q_c(p:&r::Prepared,i:usize)->model::TagCase{if i<r::tag_case_count(p){return r::tag_case(p,i);}return model::TagCase{value:0,negative:false,member:0,name:None,at:0};}
@@ -67,14 +67,14 @@ fn collect(p:&r::Prepared)->Data{let mut last=0usize;if r::tag_case_count(p)!=0{
 fn metadata(bytes:&Vec<u8>)->Meta{match source(bytes){None=>{return Meta{data:None,error:Diagnostic{phase:255,code:254,at:0}};},Some(s)=>{
  match r::analyze(s,64){Err(e)=>{return Meta{data:None,error:Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset}};},Ok(p)=>{
  if r::tagged_count(&p)>2{return Meta{data:None,error:Diagnostic{phase:255,code:253,at:0}};}
- return Meta{data:Some(collect(&p)),error:zero()};},}},}}
+ return Meta{data:Some(collect(&p)),error:zero()};},};},};}
 fn moved(bytes:&Vec<u8>)->Diagnostic{match source(bytes){None=>{return Diagnostic{phase:255,code:254,at:0};},Some(s)=>{
- match moves::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},}},}}
+ match moves::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},};},};}
 fn checked(bytes:&Vec<u8>,host:bool)->Diagnostic{let mut grants=vec_new::<flow::Grant>();if host{
- match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}
- match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}}
+ match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};
+ match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};}
  match source(bytes){None=>{return Diagnostic{phase:255,code:254,at:0};},Some(s)=>{match flow::analyze(s,64,&grants){
- Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},}},}}
+ Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return zero();},};},};}
 fn failure(code:u8)->Output{let e=Diagnostic{phase:255,code:code,at:0};return Output{host:false,metadata:None,prepared:e,moves:e,checked:e};}
 fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}
  if vec_len(&b)==0{return failure(252);}let flag=vec_get_copy(&b,0);if flag>1{return failure(252);}
@@ -121,7 +121,7 @@ def accept(recorder, compiler, cc, result):
         folder = root / (name + "-source"); folder.mkdir(); (folder/'main.cappu').write_text(source, encoding='utf8', newline='\n'); manifest = folder/'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8'); return manifest
     manifest = project('consumer', driver()); target = root/('consumer.exe' if os.name == 'nt' else 'consumer')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc]); native = isolated/target.name; shutil.copy2(target, native)
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]); native = isolated/target.name; shutil.copy2(target, native)
     result['emitter'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(native))
     cases, probes = fixtures()
     for case in cases+probes:
@@ -147,7 +147,7 @@ def accept(recorder, compiler, cc, result):
         ('canonical-record-not-owner', 'fn bad(t:m::Tagged)->m::Types{return t;}', 'E2001'),
         ('prepared-storage-private', 'fn bad(p:&r::Prepared){let _=p.body;}', 'E1012')):
         control = project(name, 'import compiler::resource_model as m;import compiler::resource_storage as r;'+body+'fn main(){}'); forbidden = control.parent/'forbidden.exe'
-        for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', forbidden, '--cc', cc]):
+        for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', forbidden, '--cc', cc, *QUERY_BUILD]):
             out = recorder.run(command, expected=1)
             require('error['+code+']' in out and not forbidden.exists() and not forbidden.with_suffix('.c').exists(), 'constructor metadata forged an owner')
         result['owner_controls'].append(name)

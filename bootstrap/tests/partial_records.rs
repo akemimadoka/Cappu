@@ -168,7 +168,7 @@ fn option_wrapping_and_pattern_binding_keep_record_member_states() {
 struct Pair {{ left: Ticket +Live, right: Ticket +Live }}
 fn main() -> Ticket +Live {{
  let wrapped = Some(Pair {{ left: issue(), right: issue() }});
- match wrapped {{ Some(pair) => {{ release(pair.left); return pair.right; }} }}
+ match wrapped {{ Some(pair) => {{ release(pair.left); return pair.right; }} }};
 }}"
     );
     assert_eq!(parity(&source).consumed, [0]);
@@ -179,7 +179,7 @@ fn main() -> Ticket +Live {{
     let absent = format!(
         "{PRELUDE}
 struct Box {{ item: Option<Ticket +Live> }}
-fn main() {{ match Some(Box {{ item: None }}) {{ Some(box) => {{ box; }} }} }}"
+fn main() {{ match Some(Box {{ item: None }}) {{ Some(box) => {{ box; }} }}; }}"
     );
     assert!(parity(&absent).issued.is_empty());
 }
@@ -192,7 +192,7 @@ struct Box {{ item: Ticket +Live }}
 fn cleanup(ticket: Ticket ~Live) {{ let box = Box {{ item: ticket }}; release(box.item); }}
 fn relay(ticket: Ticket +Live) -> Ticket +Live {{
  let wrapped = Some(Box {{ item: ticket }});
- match wrapped {{ Some(box) => {{ return box.item; }} }}
+ match wrapped {{ Some(box) => {{ return box.item; }} }};
 }}
 fn main() -> Ticket +Live {{ cleanup(issue()); return relay(issue()); }}"
     );

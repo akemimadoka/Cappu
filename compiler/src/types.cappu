@@ -24,7 +24,7 @@ class Builder {
 }
 
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
-    match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn fail(b: &mut Builder, code: u8, at: usize) -> bool { b.error = Failure { code: code, at: at }; return false; }
 fn equal(source: &text::Source, a: lex::Token, c: lex::Token) -> bool {
@@ -68,7 +68,7 @@ fn word_part(source: &text::Source, token: lex::Token, begin: usize, end: usize)
 // All scalar names remain reserved even before their value semantics are implemented.
 // This check applies to type declarations, not to field or value names.
 pub fn reserved_type_name(source: &text::Source, token: lex::Token) -> bool {
-    match builtin(source, token) { Some(_) => { return true; }, None => {}, }
+    match builtin(source, token) { Some(_) => { return true; }, None => {}, };
     let length = token.end - token.start;
     if length > 8 { return false; }
     let mut first_end = length; if first_end > 4 { first_end = 4; }
@@ -219,7 +219,7 @@ fn dependencies(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bo
                     },
                     None => { return fail(b, 2, field.type_name.start); },
                 } },
-            }
+            };
             if !push(&mut b.targets, target) { return fail(b, 7, field.name.start); }
             j = j + 1;
         }
@@ -278,7 +278,7 @@ fn add_projection(b: &mut Builder, source: &text::Source, start: usize, name: le
 
 fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usize) -> bool {
     let entry = parser::aggregate(ast, index); let mut size = 0usize; let mut alignment = 1usize;
-    let mut copyable = entry.kind != 2; let mut j = 0usize;
+    let mut copyable = entry.kind != 2; let mut fields_copy = true; let mut j = 0usize;
     while j < entry.fields.count {
         let at = entry.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         let target = vec_get_copy(&b.targets, at); let mut id = target;
@@ -299,7 +299,7 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
         } else {
             match aligned(size, child.alignment) {
                 Some(value) => { size = value; }, None => { return fail(b, 5, field.name.start); },
-            }
+            };
             if child.size != 0 { field.offset = Some(size); }
             if size > 18446744073709551615usize - child.size { return fail(b, 5, field.name.start); }
             size = size + child.size;
@@ -307,10 +307,16 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
         field.type_id = id;
         if entry.kind != 2 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
         vec_set_copy(&mut b.data.fields, at, field);
-        copyable = copyable && child.copyable;
+        copyable = copyable && child.copyable; fields_copy = fields_copy && child.copyable;
         j = j + 1;
     }
-    match aligned(size, alignment) { Some(value) => { size = value; }, None => { return fail(b, 5, entry.name.start); }, }
+    // §2.3: a class is Copy only by declaration, checked once here; every
+    // field must be Copy. Code 11 marks an invalid Copy declaration.
+    match entry.copy {
+        Some(keyword) => { if !fields_copy { return fail(b, 11, keyword.start); } copyable = true; },
+        None => {},
+    };
+    match aligned(size, alignment) { Some(value) => { size = value; }, None => { return fail(b, 5, entry.name.start); }, };
     if entry.kind != 2 {
         let mut candidate = 7usize;
         while candidate < vec_len(&b.data.types) + 7 {
@@ -401,7 +407,7 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
             }); },
             Ok(data) => { return result::ok::<Program, Diagnostic>(Program { source: source, ast: ast, data: data }); },
         } },
-    }
+    };
 }
 pub fn type_count(program: &Program) -> usize { return vec_len(&program.data.types) + 7; }
 pub fn type_info(program: &Program, at: usize) -> Type { return data_type(&program.data, at, parser::aggregate_count(&program.ast)); }
@@ -419,10 +425,10 @@ pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&p
 pub fn byte_literal(program: &Program, at: usize) -> u8 { return lex::byte_value_at(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
 pub fn resolve_type(program: &Program, token: lex::Token) -> Option<usize> {
-    match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, }
+    match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, };
     match named(&program.source, &program.ast, token) {
         Some(index) => { return Some(declaration_type(program, index)); }, None => { return None; },
-    }
+    };
 }
 // These views retain the same source/AST owner when binding consumes expressions.
 pub fn extended(program: &Program) -> bool { return parser::extended(&program.ast); }

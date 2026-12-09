@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 from compiler.verify_aggregate_typing import NODE, LOCAL, PROJECTION, CONSTRUCTOR, INITIALIZER
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/typing.json'
@@ -56,7 +56,7 @@ def driver(bits=64):
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'
             + str(bits) + '){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
-            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}')
+            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def expand(raw):
@@ -83,8 +83,8 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1 and data.get('component') == 'resource-typing'
             and data.get('scope') == 'types-only', 'invalid resource typing manifest')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(752, 785)]
-            and len({c['name'] for c in cases}) == 33, 'missing resource typing cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in (*range(752, 785), 1259)]
+            and len({c['name'] for c in cases}) == 34, 'missing resource typing cases')
     require(sum('data' in c['expected'] for c in cases) == 13, 'incomplete body type controls')
     return cases
 
@@ -166,12 +166,13 @@ def accept(recorder, compiler, cc, result):
         (folder / 'main.cappu').write_bytes(driver(bits).encode()); manifest = folder / 'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
         target = folder / ('query.exe' if os.name == 'nt' else 'query')
-        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
         copied = standalone / (f'query{bits}.exe' if os.name == 'nt' else f'query{bits}')
         shutil.copy2(target, copied); programs[bits] = (manifest, copied)
         result[f'query{bits}'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))
-    for case in [*fixtures(), *protocol.decode(OVERLAP.read_text(encoding='utf-8'))['cases']]:
-        is_new = case['id'].startswith('C7'); folder = root / case['id']; folder.mkdir()
+    own = fixtures(); own_ids = {c['id'] for c in own}
+    for case in [*own, *protocol.decode(OVERLAP.read_text(encoding='utf-8'))['cases']]:
+        is_new = case['id'] in own_ids; folder = root / case['id']; folder.mkdir()
         source = folder / 'input.cappu'; source.write_bytes(case['source'].encode())
         manifest, copied = programs[case['bits']]; outputs = []
         for mode in ('vm', 'native'):
@@ -202,11 +203,14 @@ def accept(recorder, compiler, cc, result):
         manifest = folder / 'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
         target = folder / ('forbidden.exe' if os.name == 'nt' else 'forbidden')
-        for cmd in ([compiler, 'check', manifest], [compiler, 'build', manifest, '-o', target, '--cc', cc]):
+        for cmd in ([compiler, 'check', manifest], [compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]):
             out = recorder.run(cmd, expected=1)
             require('E2001' in out and ('BodyTypes' in out or 'Program' in out), 'wrong body type owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(), 'body type owner emitted unchecked output')
         result['owner_controls'].append(name)
+    from compiler import verify_resource_bytes
+    result['byte_literals'] = {}
+    verify_resource_bytes.accept(recorder, compiler, cc, result['byte_literals'])
     result.update(status='passed', ordinary_body_types_verified=True)
     from compiler import verify_named_match_types
     result['named_match_types'] = {}

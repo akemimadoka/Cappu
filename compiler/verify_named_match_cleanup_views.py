@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_named_match_moves as moves
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/named-match-cleanup-views.json'
 
@@ -43,8 +43,8 @@ def driver():
     suffix = 'fn failure(' + original.split('fn failure(', 1)[1]
     return prefix + r'''
 fn boolean(w:&mut Writer,v:bool){if v{put(w,116);put(w,114);put(w,117);put(w,101);}else{put(w,102);put(w,97);put(w,108);put(w,115);put(w,101);}}
-fn cell_flag(p:&r::Moves,b:usize,cell:usize)->usize{match r::boundary_state(p,b,cell){Some(v)=>{return v as usize;},None=>{return 255;}}}
-fn child(p:&r::Moves,cell:usize,field:usize)->usize{let range=r::cell(p,cell).children;let mut i=0usize;while i<range.count{let id=range.start+i;match r::cell(p,id).field{Some(f)=>{if f==field{return id;}},None=>{}}i=i+1;}return r::cell_count(p);}
+fn cell_flag(p:&r::Moves,b:usize,cell:usize)->usize{match r::boundary_state(p,b,cell){Some(v)=>{return v as usize;},None=>{return 255;}};}
+fn child(p:&r::Moves,cell:usize,field:usize)->usize{let range=r::cell(p,cell).children;let mut i=0usize;while i<range.count{let id=range.start+i;match r::cell(p,id).field{Some(f)=>{if f==field{return id;}},None=>{}};i=i+1;}return r::cell_count(p);}
 fn match_union(p:&r::Moves,id:usize)->usize{let mut i=0usize;while i<r::member_root_count(p){let root=r::member_root(p,i);if root.kind==5&&root.index==id{
     let mut j=0usize;while j<root.unions.count{let at=root.unions.start+j;if r::union_info(p,at).path.count==1{return at;}j=j+1;}
 }i=i+1;}return r::union_count(p);}
@@ -56,7 +56,7 @@ fn serialize(p:&r::Moves)->u8{
         if union_id>=r::union_count(p)||e>=r::boundary_count(p)||d>=r::boundary_count(p)||x>=r::boundary_count(p)||join>=r::boundary_count(p){return 251;}
         let info=r::union_info(p,union_id);let payload=child(p,root,r::union_path_at(p,info.path.start));
         if payload>=r::cell_count(p){return 251;}comma(&mut w,i);put(&mut w,91);number(&mut w,r::match_syntax(p,arm.owner).keyword.start);item(&mut w,r::match_arm_syntax(p,i).pattern.start);
-        put(&mut w,44);let mut bound=false;match arm.binding{Some(_)=>{bound=true;},None=>{}}boolean(&mut w,bound);
+        put(&mut w,44);let mut bound=false;match arm.binding{Some(_)=>{bound=true;},None=>{}};boolean(&mut w,bound);
         put(&mut w,44);reach(&mut w,p,e);put(&mut w,44);reach(&mut w,p,d);put(&mut w,44);reach(&mut w,p,x);put(&mut w,44);reach(&mut w,p,join);
         put(&mut w,44);put(&mut w,91);number(&mut w,cell_flag(p,e,root));item(&mut w,cell_flag(p,d,root));item(&mut w,cell_flag(p,x,root));item(&mut w,cell_flag(p,join,root));put(&mut w,93);
         put(&mut w,44);pair(&mut w,cell_flag(p,e,tag),cell_flag(p,d,tag));
@@ -66,12 +66,12 @@ fn serialize(p:&r::Moves)->u8{
             item(&mut w,cell_flag(p,e,member));item(&mut w,cell_flag(p,d,member));put(&mut w,93);j=j+1;}put(&mut w,93);
         put(&mut w,44);put(&mut w,91);let children=r::cell(p,root).children;j=0;let mut count=0usize;
         while j<children.count{let cell=children.start+j;if cell!=tag&&cell!=payload{match r::cell(p,cell).field{Some(field)=>{comma(&mut w,count);put(&mut w,91);number(&mut w,r::field(p,field).name.start);
-            item(&mut w,cell_flag(p,e,cell));item(&mut w,cell_flag(p,d,cell));put(&mut w,93);count=count+1;},None=>{return 251;}}}j=j+1;}put(&mut w,93);
+            item(&mut w,cell_flag(p,e,cell));item(&mut w,cell_flag(p,d,cell));put(&mut w,93);count=count+1;},None=>{return 251;}};}j=j+1;}put(&mut w,93);
         put(&mut w,44);pair(&mut w,r::selection_at(p,e,union_id) as usize,r::selection_at(p,d,union_id) as usize);
         put(&mut w,44);put(&mut w,91);j=0;while j<fields.count{comma(&mut w,j);put(&mut w,91);number(&mut w,r::field(p,fields.start+j).name.start);
             put(&mut w,44);boolean(&mut w,r::member_possible(p,e,union_id,j));put(&mut w,44);boolean(&mut w,r::member_possible(p,d,union_id,j));put(&mut w,93);j=j+1;}put(&mut w,93);
         let mut at_entry=255usize;let mut at_residual=255usize;let mut at_exit=255usize;
-        match arm.binding{Some(place)=>{at_entry=flag(p,e,place);at_residual=flag(p,d,place);at_exit=flag(p,x,place);},None=>{}}
+        match arm.binding{Some(place)=>{at_entry=flag(p,e,place);at_residual=flag(p,d,place);at_exit=flag(p,x,place);},None=>{}};
         put(&mut w,44);put(&mut w,91);number(&mut w,at_entry);item(&mut w,at_residual);item(&mut w,at_exit);put(&mut w,93);put(&mut w,93);i=i+1;
     }
     put(&mut w,93);put(&mut w,93);if w.failed{return 252;}return io_write_output(&w.bytes);
@@ -134,7 +134,7 @@ def accept(recorder, compiler, cc, result):
     manifest = project / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     binary = project / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied = isolated / binary.name; shutil.copy2(binary, copied)
     result.update(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(copied), manifest_sha256=digest(FIXTURES))
     for c in fixtures():

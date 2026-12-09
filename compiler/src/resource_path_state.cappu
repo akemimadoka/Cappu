@@ -21,6 +21,9 @@ pub struct Union { root:usize,type_id:usize,path:parser::Range,members:parser::R
 // Joined over every evaluation, including loop iterations. A guarded edge
 // may narrow only this physical union; an unclosed evaluation revokes it.
 pub struct Edge { seen:bool,yes:bool,no:bool,guarded:bool,union_id:Option<usize>,members:parser::Range }
+// A structural comparison of this object's tag, not a closed-union or
+// initialized-payload witness. member is a real Field ID (or the sentinel).
+pub struct TagPredicate { union_id:usize,member:usize,equal:bool }
 // One original finite-relation case and its first covering arm. Reachability
 // is joined over evaluations, including loop iterations; case IDs stay real.
 pub struct MatchCase { owner:usize,case_id:usize,arm:usize,reachable:bool }
@@ -29,7 +32,7 @@ pub class Data {
     boundary_functions:Vec<usize>,boundary_extras:Vec<parser::Range>,
     function_extras:Vec<parser::Range>,extra_ids:Vec<usize>,extra_offsets:Vec<usize>,extra_functions:Vec<usize>,
     roots:Vec<Root>,unions:Vec<Union>,paths:Vec<usize>,extra:Vec<u8>,member_count:usize,
-    edges:Vec<Edge>,edge_members:Vec<bool>,refines:Vec<bool>,match_cases:Vec<MatchCase>,match_ranges:Vec<parser::Range>
+    edges:Vec<Edge>,edge_members:Vec<bool>,refines:Vec<bool>,match_cases:Vec<MatchCase>,match_ranges:Vec<parser::Range>,predicates:Vec<Option<TagPredicate>>
 }
 class Grouping { ranges:Vec<parser::Range>,ids:Vec<usize>,offsets:Vec<usize> }
 struct Chain { parent:Option<usize>,field:usize,depth:usize }
@@ -52,7 +55,7 @@ class Context {
 }
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
-    match vec_try_push(v,x) { None=>{return true;},Some(_)=>{return false;}, }
+    match vec_try_push(v,x) { None=>{return true;},Some(_)=>{return false;}, };
 }
 fn fail(c: &mut Context, code: u8, at: usize) -> bool { c.error=Failure{code:code,at:at};return false; }
 fn work(c: &mut Context, kind:u8,index:usize,mode:u8,mark:usize,aux:usize) -> bool {
@@ -80,25 +83,25 @@ fn fact_root(c:&mut Context,p:&input::Prepared,kind:u8,index:usize,ty:usize) -> 
             let t=input::type_info(p,task.type_id);
             if union_type(p,task.type_id){
                 if vec_len(&c.data.unions)-start>=256 || t.fields.count>1048576-vec_len(&c.members){return fail(c,10,0);}
-                let mut depth=0usize;match task.path{Some(chain)=>{depth=vec_get_copy(&c.chains,chain).depth;},None=>{},}
+                let mut depth=0usize;match task.path{Some(chain)=>{depth=vec_get_copy(&c.chains,chain).depth;},None=>{},};
                 if depth>128 || depth>1048576-vec_len(&c.data.paths){return fail(c,10,0);}
                 let path=parser::Range{start:vec_len(&c.data.paths),count:depth};let mut j=0usize;
                 while j<depth{if !push(&mut c.data.paths,0){return fail(c,7,0);}j=j+1;}
                 let mut cursor=task.path;j=depth;
-                while j!=0{j=j-1;match cursor{Some(chain)=>{let x=vec_get_copy(&c.chains,chain);vec_set_copy(&mut c.data.paths,path.start+j,x.field);cursor=x.parent;},None=>{return fail(c,9,0);},}}
+                while j!=0{j=j-1;match cursor{Some(chain)=>{let x=vec_get_copy(&c.chains,chain);vec_set_copy(&mut c.data.paths,path.start+j,x.field);cursor=x.parent;},None=>{return fail(c,9,0);},};}
                 let members=parser::Range{start:vec_len(&c.members),count:t.fields.count};j=0;
                 while j<t.fields.count{if !push(&mut c.members,false)||!push(&mut c.cached,false){return fail(c,7,0);}j=j+1;}
                 if !push(&mut c.selection,0)||!push(&mut c.data.unions,Union{root:root,type_id:task.type_id,path:path,members:members}){return fail(c,7,0);}
             }
             let mut j=t.fields.count;
             while j!=0{j=j-1;let field=t.fields.start+j;let child=input::field(p,field).type_id;
-                if vec_get_copy(&c.contains,child){let mut depth=1usize;match task.path{Some(chain)=>{depth=vec_get_copy(&c.chains,chain).depth+1;},None=>{},}
+                if vec_get_copy(&c.contains,child){let mut depth=1usize;match task.path{Some(chain)=>{depth=vec_get_copy(&c.chains,chain).depth+1;},None=>{},};
                     if depth>128 || vec_len(&c.chains)>=1048576{return fail(c,10,0);}
                     let chain=vec_len(&c.chains);
                     if !push(&mut c.chains,Chain{parent:task.path,field:field,depth:depth})||!push(&mut c.fact_work,FactWork{type_id:child,path:Some(chain)}){return fail(c,7,0);}
                 }
             }
-        },}
+        },};
     }
     while vec_len(&c.chains)!=0{let _=vec_pop(&mut c.chains);}
     return push(&mut c.data.roots,Root{kind:kind,index:index,type_id:ty,unions:parser::Range{start:start,count:vec_len(&c.data.unions)-start}})||fail(c,7,0);
@@ -117,12 +120,12 @@ fn facts_prepare(c:&mut Context,p:&input::Prepared) -> bool {
     c.data.member_count=vec_len(&c.members);return true;
 }
 fn cell_depth(c:&Context,cell:usize) -> usize {
-    let mut at=cell;let mut depth=0usize;while true{match vec_get_copy(&c.data.cells,at).parent{None=>{return depth;},Some(parent)=>{depth=depth+1;at=parent;},}}
+    let mut at=cell;let mut depth=0usize;while true{match vec_get_copy(&c.data.cells,at).parent{None=>{return depth;},Some(parent)=>{depth=depth+1;at=parent;},};}
 }
 fn cell_step(c:&Context,cell:usize,step:usize) -> usize {
     let mut depth=cell_depth(c,cell);let mut at=cell;
-    while depth>step+1{match vec_get_copy(&c.data.cells,at).parent{Some(parent)=>{at=parent;depth=depth-1;},None=>{return 0;},}}
-    match vec_get_copy(&c.data.cells,at).field{Some(field)=>{return field;},None=>{return 0;},}
+    while depth>step+1{match vec_get_copy(&c.data.cells,at).parent{Some(parent)=>{at=parent;depth=depth-1;},None=>{return 0;},};}
+    match vec_get_copy(&c.data.cells,at).field{Some(field)=>{return field;},None=>{return 0;},};
 }
 fn prefix_cell(c:&Context,path:parser::Range,cell:usize) -> bool {
     let depth=cell_depth(c,cell);if path.count<depth{return false;}let mut i=0usize;
@@ -134,7 +137,7 @@ fn fact_cell(c:&Context,p:&input::Prepared,cell:usize) -> Option<usize> {
 }
 fn single_member(c:&Context,id:usize) -> Option<usize> {
     if vec_get_copy(&c.selection,id)!=2{return None;}let f=vec_get_copy(&c.data.unions,id);let mut selected:Option<usize>=None;let mut i=0usize;
-    while i<f.members.count{if vec_get_copy(&c.members,f.members.start+i){match selected{Some(_)=>{return None;},None=>{selected=Some(i);},}}i=i+1;}return selected;
+    while i<f.members.count{if vec_get_copy(&c.members,f.members.start+i){match selected{Some(_)=>{return None;},None=>{selected=Some(i);},};}i=i+1;}return selected;
 }
 fn clear_fact(c:&mut Context,id:usize) {
     let f=vec_get_copy(&c.data.unions,id);let mut i=0usize;while i<f.members.count{vec_set_copy(&mut c.members,f.members.start+i,false);i=i+1;}vec_set_copy(&mut c.selection,id,0);
@@ -176,7 +179,7 @@ fn store_cache(c:&mut Context,p:&input::Prepared,value:usize,cell:usize) -> bool
 }
 fn child_cell(c:&Context,parent:usize,field:usize) -> Option<usize> {
     let children=vec_get_copy(&c.data.cells,parent).children;let mut i=0usize;
-    while i<children.count{let id=children.start+i;match vec_get_copy(&c.data.cells,id).field{Some(f)=>{if f==field{return Some(id);}},None=>{},}i=i+1;}return None;
+    while i<children.count{let id=children.start+i;match vec_get_copy(&c.data.cells,id).field{Some(f)=>{if f==field{return Some(id);}},None=>{},};i=i+1;}return None;
 }
 fn relative_path(c:&Context,a:parser::Range,left:usize,b:parser::Range,right:usize) -> bool {
     if !prefix_cell(c,a,left)||!prefix_cell(c,b,right){return false;}
@@ -202,6 +205,10 @@ fn number(p: &input::Prepared, value: usize) -> Option<Number> {
     if n.kind == 12 { negative = true; n = input::node(p, n.left); }
     else if n.kind != 1 { return None; }
     if n.kind != 1 && n.kind != 13 { return None; }
+    if input::source_byte(p, n.start) == 98 {
+        if negative || n.type_id != 3 { return None; }
+        return Some(Number { magnitude: input::byte_literal(p, n.start) as usize, negative: false });
+    }
     let mut magnitude = 0usize; let mut at = n.start;
     while at < n.end {
         let byte = input::source_byte(p, at); if byte < 48 || byte > 57 { return None; }
@@ -215,7 +222,7 @@ fn number(p: &input::Prepared, value: usize) -> Option<Number> {
 fn tag_test(c: &Context, p: &input::Prepared, value: usize) -> Option<TagTest> {
     let n = input::node(p, value); if n.kind != 3 || (n.operator != 6 && n.operator != 7) { return None; }
     let mut tag = n.left; let mut literal = number(p, n.right);
-    match literal { Some(_) => {}, None => { tag = n.right; literal = number(p, n.left); }, }
+    match literal { Some(_) => {}, None => { tag = n.right; literal = number(p, n.left); }, };
     if input::node(p, tag).kind != 9 { return None; }
     match literal { None => { return None; }, Some(lit) => {
         match value_cell(c, p, tag) { None => { return None; }, Some(cell) => {
@@ -224,7 +231,7 @@ fn tag_test(c: &Context, p: &input::Prepared, value: usize) -> Option<TagTest> {
                 let mut i = 0usize;
                 while i < input::tagged_count(p) {
                     let t = input::tagged(p, i); let mut field_matches = false;
-                    match leaf.field { Some(field) => { field_matches = field == t.tag; }, None => {}, }
+                    match leaf.field { Some(field) => { field_matches = field == t.tag; }, None => {}, };
                     if vec_get_copy(&c.data.cells, parent).type_id == t.type_id && field_matches {
                         match child_cell(c, parent, t.payload) { None => { return None; }, Some(payload) => {
                             match fact_cell(c, p, payload) { None => { return None; }, Some(fact) => {
@@ -235,13 +242,13 @@ fn tag_test(c: &Context, p: &input::Prepared, value: usize) -> Option<TagTest> {
                                 }
                                 return Some(TagTest { owner: parent, tag: cell, payload: payload, union_id: fact, member: member, equal: n.operator == 6 });
                             } }
-                        } }
+                        } };
                     }
                     i = i + 1;
                 }
             } }
         } }
-    } }
+    } };
     return None;
 }
 fn closed_test(c:&Context,t:TagTest) -> bool {
@@ -259,7 +266,7 @@ fn record_outcome(c:&mut Context,p:&input::Prepared,value:usize,yes:bool,possibl
             if !yes{start=start+edge.members.count;}
             while i<f.members.count{if vec_get_copy(&c.members,f.members.start+i){vec_set_copy(&mut c.data.edge_members,start+i,true);}i=i+1;}
         }
-    },}
+    },};
     vec_set_copy(&mut c.data.edges,value,edge);
 }
 fn assume(c: &mut Context, p: &input::Prepared, value: usize, yes: bool) -> bool {
@@ -278,20 +285,20 @@ fn assume(c: &mut Context, p: &input::Prepared, value: usize, yes: bool) -> bool
         }
         if !any { c.falls = false; return true; }
         return fill_complete(c, p, t.payload);
-    } }
+    } };
 }
 fn root_cell(c:&Context,cell:usize) -> usize {
-    let mut root=cell;while true{match vec_get_copy(&c.data.cells,root).parent{Some(parent)=>{root=parent;},None=>{return root;},}}
+    let mut root=cell;while true{match vec_get_copy(&c.data.cells,root).parent{Some(parent)=>{root=parent;},None=>{return root;},};}
 }
 fn require_access(c:&mut Context,p:&input::Prepared,cell:usize,at:usize) -> bool {
     if vec_len(&c.presence)==0{return true;}let root=root_cell(&*c,cell);
     if vec_get_copy(&c.presence,root)!=2{return fail(c,1,at);}let mut child=cell;let mut more=true;
     while more{let x=vec_get_copy(&c.data.cells,child);match x.parent{None=>{more=false;},Some(parent)=>{
         let ty=vec_get_copy(&c.data.cells,parent).type_id;if union_type(p,ty){let mut valid=false;
-            match fact_cell(&*c,p,parent){Some(f)=>{match single_member(&*c,f){Some(member)=>{match x.field{Some(field)=>{valid=field==input::type_info(p,ty).fields.start+member;},None=>{},}},None=>{},}},None=>{},}
+            match fact_cell(&*c,p,parent){Some(f)=>{match single_member(&*c,f){Some(member)=>{match x.field{Some(field)=>{valid=field==input::type_info(p,ty).fields.start+member;},None=>{},}},None=>{},}},None=>{},};
             if !valid{return fail(c,11,at);}
         }child=parent;
-    },}}
+    },};}
     if vec_get_copy(&c.presence,cell)!=2{return fail(c,1,at);}return true;
 }
 fn valid_store(c:&mut Context,p:&input::Prepared,cell:usize,at:usize) -> bool {
@@ -300,11 +307,11 @@ fn valid_store(c:&mut Context,p:&input::Prepared,cell:usize,at:usize) -> bool {
     while more{let x=vec_get_copy(&c.data.cells,child);match x.parent{None=>{more=false;},Some(parent)=>{
         let ty=vec_get_copy(&c.data.cells,parent).type_id;
         if child!=cell && union_type(p,ty){let mut valid=false;
-            match fact_cell(&*c,p,parent){Some(f)=>{match single_member(&*c,f){Some(member)=>{match x.field{Some(field)=>{valid=field==input::type_info(p,ty).fields.start+member;},None=>{},}},None=>{},}},None=>{},}
+            match fact_cell(&*c,p,parent){Some(f)=>{match single_member(&*c,f){Some(member)=>{match x.field{Some(field)=>{valid=field==input::type_info(p,ty).fields.start+member;},None=>{},}},None=>{},}},None=>{},};
             if !valid{return fail(c,11,at);}
         }child=parent;
-    },}}
-    child=cell;more=true;while more{match vec_get_copy(&c.data.cells,child).parent{None=>{more=false;},Some(parent)=>{if vec_get_copy(&c.presence,parent)!=2{return fail(c,1,at);}child=parent;},}}return true;
+    },};}
+    child=cell;more=true;while more{match vec_get_copy(&c.data.cells,child).parent{None=>{more=false;},Some(parent)=>{if vec_get_copy(&c.presence,parent)!=2{return fail(c,1,at);}child=parent;},};}return true;
 }
 fn fill_complete(c:&mut Context,p:&input::Prepared,cell:usize) -> bool {
     if vec_len(&c.presence)==0{set(c,p,cell,2);return true;}let mut i=cell;
@@ -312,11 +319,11 @@ fn fill_complete(c:&mut Context,p:&input::Prepared,cell:usize) -> bool {
         while more{let x=vec_get_copy(&c.data.cells,child);match x.parent{None=>{more=false;},Some(parent)=>{
             let ty=vec_get_copy(&c.data.cells,parent).type_id;if union_type(p,ty){match fact_cell(&*c,p,parent){Some(f)=>{
                 let fact=vec_get_copy(&c.data.unions,f);let mut included=false;let mut count=0usize;let mut j=0usize;
-                while j<fact.members.count{if vec_get_copy(&c.members,fact.members.start+j){count=count+1;match x.field{Some(field)=>{if field==input::type_info(p,ty).fields.start+j{included=true;}},None=>{},}}j=j+1;}
+                while j<fact.members.count{if vec_get_copy(&c.members,fact.members.start+j){count=count+1;match x.field{Some(field)=>{if field==input::type_info(p,ty).fields.start+j{included=true;}},None=>{},};}j=j+1;}
                 if !included{flag=0;}else if count>1 && flag!=0{flag=1;}
-            },None=>{return fail(c,9,0);},}}
+            },None=>{return fail(c,9,0);},};}
             child=parent;
-        },}}
+        },};}
         vec_set_copy(&mut c.live,i,flag);vec_set_copy(&mut c.presence,i,flag);
     }i=i+1;}propagate(c,p,cell);return true;
 }
@@ -331,18 +338,13 @@ fn closed_constructor(c: &mut Context, p: &input::Prepared, value: usize, cell: 
                 if init.field == t.tag { tag_value = init.value; } j = j + 1;
             }
             if tag_value == input::value_count(p) { return fail(c, 9, n.start); }
-            let mut literal = input::node(p, tag_value); let mut negative = false;
-            if literal.kind == 12 { negative = true; literal = input::node(p, literal.left); }
-            else if literal.kind != 1 { return fail(c, 10, n.start); }
-            if literal.kind != 1 && literal.kind != 13 { return fail(c, 9, n.start); }
-            let mut magnitude = 0usize; let mut at = literal.start;
-            while at < literal.end {
-                let byte = input::source_byte(p, at); if byte < 48 || byte > 57 { return fail(c, 9, n.start); }
-                let digit = (byte - 48) as usize;
-                if magnitude > (18446744073709551615usize - digit) / 10 { return fail(c, 9, n.start); }
-                magnitude = magnitude * 10 + digit; at = at + 1;
-            }
-            if magnitude == 0 { negative = false; }
+            let literal = input::node(p, tag_value);
+            if literal.kind != 1 && literal.kind != 12 { return fail(c, 10, n.start); }
+            let mut magnitude = 0usize; let mut negative = false;
+            match number(p, tag_value) {
+                Some(value) => { magnitude = value.magnitude; negative = value.negative; },
+                None => { return fail(c, 9, n.start); },
+            };
             let mut selected = input::field_count(p); j = 0;
             while j < t.cases.count {
                 let candidate = input::tag_case(p, t.cases.start + j);
@@ -350,14 +352,14 @@ fn closed_constructor(c: &mut Context, p: &input::Prepared, value: usize, cell: 
             }
             if selected == input::field_count(p) { return fail(c, 12, n.start); }
             let mut payload = 0usize;
-            match child_cell(&*c, cell, t.payload) { Some(id) => { payload = id; }, None => { return fail(c, 9, n.start); }, }
+            match child_cell(&*c, cell, t.payload) { Some(id) => { payload = id; }, None => { return fail(c, 9, n.start); }, };
             if vec_get_copy(&c.live, payload) != 2 { return fail(c, 12, n.start); }
             match fact_cell(&*c, p, payload) {
                 Some(f) => { match single_member(&*c, f) {
                     Some(member) => { if input::type_info(p, t.payload_type).fields.start + member != selected { return fail(c, 12, n.start); } },
                     None => { return fail(c, 12, n.start); },
                 } }, None => { return fail(c, 9, n.start); },
-            }
+            };
         }
         i = i + 1;
     }
@@ -369,18 +371,18 @@ fn fresh_value(c:&mut Context,p:&input::Prepared,value:usize,cell:usize) -> bool
     if n.kind!=8{unknown_root(c,value_root(p,value));return fill_complete(c,p,cell);}
     clear_cell_facts(c,p,cell);let ctor=input::constructor(p,n.index);let mut i=0usize;
     if union_type(p,n.type_id){if ctor.initializers.count!=1{return fail(c,9,n.start);}let init=input::initializer(p,ctor.initializers.start);
-        match fact_cell(&*c,p,cell){Some(f)=>{choose(c,f,init.field-input::type_info(p,n.type_id).fields.start);},None=>{return fail(c,9,n.start);},}
+        match fact_cell(&*c,p,cell){Some(f)=>{choose(c,f,init.field-input::type_info(p,n.type_id).fields.start);},None=>{return fail(c,9,n.start);},};
     }
     while i<ctor.initializers.count{let init=input::initializer(p,ctor.initializers.start+i);
-        if vec_get_copy(&c.contains,input::value(p,init.value).type_id){match child_cell(&*c,cell,init.field){Some(child)=>{if !store_cache(c,p,init.value,child){return false;}},None=>{return fail(c,9,n.start);},}}
+        if vec_get_copy(&c.contains,input::value(p,init.value).type_id){match child_cell(&*c,cell,init.field){Some(child)=>{if !store_cache(c,p,init.value,child){return false;}},None=>{return fail(c,9,n.start);},};}
         i=i+1;
     }
     if !fill_complete(c,p,cell){return false;}return closed_constructor(c,p,value,cell);
 }
 fn take_cell(c:&mut Context,p:&input::Prepared,cell:usize) {
     if vec_len(&c.presence)!=0{clear_cell_facts(c,p,cell);match vec_get_copy(&c.data.cells,cell).parent{Some(parent)=>{
-        if union_type(p,vec_get_copy(&c.data.cells,parent).type_id){match fact_cell(&*c,p,parent){Some(f)=>{clear_fact(c,f);},None=>{},}}
-    },None=>{},}}
+        if union_type(p,vec_get_copy(&c.data.cells,parent).type_id){match fact_cell(&*c,p,parent){Some(f)=>{clear_fact(c,f);},None=>{},};}
+    },None=>{},};}
     set(c,p,cell,0);
 }
 fn split(c:&mut Context,p:&input::Prepared,index:usize) -> bool {
@@ -443,7 +445,7 @@ fn partition(c:&mut Context,p:&input::Prepared) -> bool {
         let mut cell=vec_get_copy(&c.data.cells,i);let f=vec_get_copy(&owners,i);
         match cell.parent{Some(parent)=>{
             if vec_get_copy(&owners,parent)!=f{return fail(c,9,0);}cell.parent=Some(vec_get_copy(&mapping,parent));
-        },None=>{},}
+        },None=>{},};
         if cell.children.count!=0{
             let first=vec_get_copy(&mapping,cell.children.start);let mut j=0usize;
             while j<cell.children.count{
@@ -503,7 +505,7 @@ fn group_extras(c:&mut Context,p:&input::Prepared) -> bool{
     i=0;while i<vec_len(&c.data.extra_functions){if !push(&mut all,i){return fail(c,7,0);}i=i+1;}
     match group(&c.data.extra_functions,&all,input::function_count(p)){
         Err(code)=>{return fail(c,code,0);},Ok(g)=>{c.data.function_extras=g.ranges;c.data.extra_ids=g.ids;c.data.extra_offsets=g.offsets;},
-    }
+    };
     return true;
 }
 fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
@@ -533,13 +535,13 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
                         match vec_get_copy(&c.data.cells,children.start+k).field {
                             Some(field)=>{match input::place_step(p,i,j) { Some(real)=>{if field==real {index=children.start+k;found=true;}},None=>{}, }},
                             None=>{},
-                        }
+                        };
                         k=k+1;
                     }
                     if !found {return fail(c,9,0);} j=j+1;
                 }
             },
-        }
+        };
         if !push(&mut c.data.places,index) {return fail(c,7,0);}i=i+1;
     }
     if !partition(c,p){return false;}
@@ -574,9 +576,9 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
         if b.kind<10 {
         match b.statement {
             Some(s)=>{key=s*10+(b.kind as usize);
-                if b.kind==5 {match b.place {Some(place)=>{vec_set_copy(&mut c.targets,s,place+1);},None=>{},}}
+                if b.kind==5 {match b.place {Some(place)=>{vec_set_copy(&mut c.targets,s,place+1);},None=>{},};}
             },None=>{if b.kind!=2 {return fail(c,9,b.at);}},
-        }
+        };
         if vec_get_copy(&c.anchors,key)!=0 {return fail(c,9,b.at);}
         vec_set_copy(&mut c.anchors,key,i+1);
         } else if b.kind>13 {return fail(c,9,b.at);}
@@ -598,12 +600,15 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
     i = 0;
     while i < input::value_count(p) {
         let n = input::node(p, i); let mut refines = false;
-        match tag_test(&*c, p, i) { Some(_) => { refines = true; }, None => {}, }
+        match tag_test(&*c, p, i) { Some(_) => { refines = true; }, None => {}, };
         if n.kind == 3 { refines = refines || vec_get_copy(&c.refines, n.left) || vec_get_copy(&c.refines, n.right); }
         if n.kind == 10 && n.operator == 2 { refines = refines || vec_get_copy(&c.refines, n.left); }
         if !push(&mut c.refines, refines)||!push(&mut c.data.refines,refines) { return fail(c, 7, n.start); }
         let mut union_id:Option<usize>=None;let mut count=0usize;
-        match tag_test(&*c,p,i){None=>{},Some(t)=>{union_id=Some(t.union_id);count=vec_get_copy(&c.data.unions,t.union_id).members.count;},}
+        let mut predicate:Option<TagPredicate>=None;
+        match tag_test(&*c,p,i){None=>{},Some(t)=>{union_id=Some(t.union_id);count=vec_get_copy(&c.data.unions,t.union_id).members.count;
+            predicate=Some(TagPredicate{union_id:t.union_id,member:t.member,equal:t.equal});},};
+        if !push(&mut c.data.predicates,predicate){return fail(c,7,n.start);}
         let start=vec_len(&c.data.edge_members);if count>524288 || start>1048576-2*count{return fail(c,10,n.start);}
         let mut j=0usize;while j<2*count{if !push(&mut c.data.edge_members,false){return fail(c,7,n.start);}j=j+1;}
         if !push(&mut c.data.edges,Edge{seen:false,yes:false,no:false,guarded:true,union_id:union_id,members:parser::Range{start:start,count:count}}){return fail(c,7,n.start);}i=i+1;
@@ -626,7 +631,7 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
     }
     match group(&c.data.extra_functions,&c.save_ids,input::function_count(p)){
         Err(code)=>{return fail(c,code,0);},Ok(g)=>{c.function_saves=g.ranges;c.save_ids=g.ids;},
-    }
+    };
     return prepare_matches(c,p);
 }
 fn prepare_matches(c:&mut Context,p:&input::Prepared) -> bool {
@@ -640,7 +645,7 @@ fn prepare_matches(c:&mut Context,p:&input::Prepared) -> bool {
                     Some(place)=>{match input::place_step(p,place,input::place_depth(p,place)-1){
                         Some(field)=>{if field==selected{arm=id;}},None=>{return fail(c,9,syntax.keyword.start);},
                     }},
-                }
+                };
                 k=k+1;
             }
             if arm==input::match_arm_count(p){return fail(c,9,syntax.keyword.start);}
@@ -652,7 +657,7 @@ fn prepare_matches(c:&mut Context,p:&input::Prepared) -> bool {
 fn inside(c:&Context,index:usize,ancestor:usize) -> bool {
     let mut cursor=Some(index);
     while true {
-        match cursor {None=>{return false;},Some(id)=>{if id==ancestor{return true;}cursor=vec_get_copy(&c.data.cells,id).parent;},}
+        match cursor {None=>{return false;},Some(id)=>{if id==ancestor{return true;}cursor=vec_get_copy(&c.data.cells,id).parent;},};
     }
 }
 fn set(c:&mut Context,p:&input::Prepared,index:usize,status:u8) {
@@ -670,16 +675,16 @@ fn propagate(c:&mut Context,p:&input::Prepared,index:usize) {
                 let mut value=0u8;if all {value=2;}else if any {value=1;}
                 if union_type(p,vec_get_copy(&c.data.cells,id).type_id){
                     value=0;
-                    match fact_cell(&*c,p,id){Some(f)=>{let single=single_member(&*c,f);match single{Some(member)=>{value=vec_get_copy(&c.live,children.start+member);},None=>{if any{value=1;}},}},None=>{},}
+                    match fact_cell(&*c,p,id){Some(f)=>{let single=single_member(&*c,f);match single{Some(member)=>{value=vec_get_copy(&c.live,children.start+member);},None=>{if any{value=1;}},}},None=>{},};
                 }
                 vec_set_copy(&mut c.live,id,value);parent=vec_get_copy(&c.data.cells,id).parent;
             },
-        }
+        };
     }
 }
 fn cell_of_place(c:&Context,place:usize) -> usize {return vec_get_copy(&c.data.places,place);}
 fn value_cell(c:&Context,p:&input::Prepared,value:usize) -> Option<usize> {
-    match input::value(p,value).place {Some(id)=>{return Some(cell_of_place(c,id));},None=>{return None;},}
+    match input::value(p,value).place {Some(id)=>{return Some(cell_of_place(c,id));},None=>{return None;},};
 }
 fn join(a:u8,b:u8) -> u8 {if a==b {return a;}return 1;}
 fn extra_at(c:&Context,i:usize) -> u8 {
@@ -716,7 +721,7 @@ fn emit_anchor(c:&mut Context,p:&input::Prepared,anchor:usize) -> bool {
     b.reachable=true;vec_set_copy(&mut c.data.boundaries,anchor,b);return true;
 }
 fn emit_match(c:&mut Context,p:&input::Prepared,anchor:Option<usize>) -> bool {
-    match anchor{Some(id)=>{return emit_anchor(c,p,id);},None=>{return fail(c,9,0);},}
+    match anchor{Some(id)=>{return emit_anchor(c,p,id);},None=>{return fail(c,9,0);},};
 }
 fn save(c:&mut Context) -> bool {
     let width=c.active.count+extra_width(&*c);
@@ -770,8 +775,8 @@ fn split_atomic(c: &mut Context, p: &input::Prepared, value: usize) -> bool {
 }
 fn merge_pairs(c: &mut Context, p: &input::Prepared, value: usize) -> bool {
     let mut right = BoolStates { base: 0, yes: 0, no: 0, yes_falls: false, no_falls: false }; let mut left = right;
-    match vec_pop(&mut c.conditions) { Some(pair) => { right = pair; }, None => { return fail(c, 9, 0); }, }
-    match vec_pop(&mut c.conditions) { Some(pair) => { left = pair; }, None => { return fail(c, 9, 0); }, }
+    match vec_pop(&mut c.conditions) { Some(pair) => { right = pair; }, None => { return fail(c, 9, 0); }, };
+    match vec_pop(&mut c.conditions) { Some(pair) => { left = pair; }, None => { return fail(c, 9, 0); }, };
     if input::node(p, value).operator == 12 {
         copy_saved(c, right.yes, left.yes); left.yes_falls = right.yes_falls;
         restore(c, left.no);
@@ -789,7 +794,7 @@ fn merge_pairs(c: &mut Context, p: &input::Prepared, value: usize) -> bool {
 fn temporaries(c:&mut Context,p:&input::Prepared) {
     let mut i=c.active.start;
     while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
-        match cell.parent {None=>{if input::place_info(p,cell.place).kind==3 {clear_cell_facts(c,p,i);set(c,p,i,0);}},Some(_)=>{},}i=i+1;}
+        match cell.parent {None=>{if input::place_info(p,cell.place).kind==3 {clear_cell_facts(c,p,i);set(c,p,i,0);}},Some(_)=>{},};i=i+1;}
 }
 fn expression(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool {
     let n=input::node(p,index);
@@ -815,39 +820,74 @@ fn expression(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool {
 }
 fn complete_value(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool {
     let n=input::node(p,index);let mut cell=0usize;
-    match value_cell(&*c,p,index){Some(id)=>{cell=id;},None=>{return fail(c,9,n.start);},}
+    match value_cell(&*c,p,index){Some(id)=>{cell=id;},None=>{return fail(c,9,n.start);},};
     if owns_value(n.kind) {if !fresh_value(c,p,index,cell){return false;}}
     if mode==0 {
         if !require_access(c,p,cell,input::value(p,index).origin){return false;}
         if vec_get_copy(&c.live,cell)!=2 {return fail(c,1,input::value(p,index).origin);}
         if !cache_value(c,p,index,cell){return false;}
-        if !input::type_info(p,n.type_id).copyable {take_cell(c,p,cell);}
+        if !input::type_info(p,n.type_id).copyable {
+            if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,index).origin);}
+            take_cell(c,p,cell);
+        }
+    }
+    return true;
+}
+// A non-Copy field cannot leave an owner with a custom destructor (13): the
+// owner must stay complete for its body. Whole moves and Copy reads remain.
+fn custom_owner(c:&Context,p:&input::Prepared,cell:usize) -> bool {
+    if input::destructor_count(p)==0{return false;}
+    let mut cursor=vec_get_copy(&c.data.cells,cell).parent;
+    while true{match cursor{Some(parent)=>{let x=vec_get_copy(&c.data.cells,parent);
+        match input::destructor_of(p,x.type_id){Some(_)=>{return true;},None=>{},};cursor=x.parent;},None=>{return false;},};}
+    return false;
+}
+// This is a static access restriction, including dead branches and short
+// circuit operands. A projection base and a store target only name storage;
+// only the completed by-value read may move a non-Copy field. Node identities
+// keep a store target distinct from a separate read of the same real path.
+fn destructor_reads(c:&mut Context,p:&input::Prepared) -> bool {
+    if input::destructor_count(p)==0{return true;}
+    let mut addresses=vec_new::<bool>();let mut i=0usize;
+    while i<input::value_count(p){if !push(&mut addresses,false){return fail(c,7,0);}i=i+1;}
+    i=0;while i<input::value_count(p){let n=input::node(p,i);
+        if n.kind==9{vec_set_copy(&mut addresses,n.left,true);}i=i+1;
+    }
+    i=0;while i<input::statement_count(p){let s=input::statement(p,i);
+        if s.kind==9{match s.then_block{Some(target)=>{vec_set_copy(&mut addresses,target,true);},None=>{},};}i=i+1;
+    }
+    i=0;while i<input::value_count(p){let n=input::node(p,i);
+        if n.kind==9 && !vec_get_copy(&addresses,i) && !input::type_info(p,n.type_id).copyable {
+            match value_cell(&*c,p,i){None=>{return fail(c,9,n.start);},Some(cell)=>{
+                if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,i).origin);}
+            },};
+        }i=i+1;
     }
     return true;
 }
 fn condition(c:&mut Context,p:&input::Prepared,index:usize) -> bool {
-    match input::statement(p,index).item {Some(value)=>{return work(c,2,value,0,0,0);},None=>{return fail(c,9,0);},}
+    match input::statement(p,index).item {Some(value)=>{return work(c,2,value,0,0,0);},None=>{return fail(c,9,0);},};
 }
 fn refining_condition(c: &Context, p: &input::Prepared, index: usize) -> bool {
-    match input::statement(p, index).item { Some(value) => { return vec_get_copy(&c.refines, value); }, None => { return false; }, }
+    match input::statement(p, index).item { Some(value) => { return vec_get_copy(&c.refines, value); }, None => { return false; }, };
 }
 fn condition_pair(c: &mut Context, p: &input::Prepared, index: usize) -> bool {
-    match input::statement(p, index).item { Some(value) => { return work(c, 17, value, 0, 0, 0); }, None => { return fail(c, 9, 0); }, }
+    match input::statement(p, index).item { Some(value) => { return work(c, 17, value, 0, 0, 0); }, None => { return fail(c, 9, 0); }, };
 }
 fn truth(c:&Context,p:&input::Prepared,index:usize) -> u8 {
-    match input::statement(p,index).item {Some(value)=>{return vec_get_copy(&c.truths,value);},None=>{return 0;},}
+    match input::statement(p,index).item {Some(value)=>{return vec_get_copy(&c.truths,value);},None=>{return 0;},};
 }
 fn branch(c:&mut Context,p:&input::Prepared,index:usize,yes:bool) -> bool {
     let s=input::statement(p,index);let mut block=s.else_block;if yes {block=s.then_block;}
-    match block {Some(id)=>{return work(c,10,id,0,0,0);},None=>{return true;},}
+    match block {Some(id)=>{return work(c,10,id,0,0,0);},None=>{return true;},};
 }
 fn check_statement(c:&mut Context,p:&input::Prepared,index:usize) -> bool {
     if !c.falls {return true;}let s=input::statement(p,index);
-    if s.kind==3 {match s.item {Some(block)=>{return work(c,10,block,0,0,0);},None=>{return fail(c,9,s.byte_offset);},}}
+    if s.kind==3 {match s.item {Some(block)=>{return work(c,10,block,0,0,0);},None=>{return fail(c,9,s.byte_offset);},};}
     if s.kind==7 {if refining_condition(&*c,p,index){return work(c,4,index,0,0,0);}return work(c,4,index,0,0,0)&&condition(c,p,index);}
     if s.kind==8 {return work(c,7,index,0,0,0);}
     if !work(c,15,index,0,0,0){return false;}
-    match s.item {Some(value)=>{if !work(c,2,value,0,0,0){return false;}},None=>{if s.kind!=1{return fail(c,9,s.byte_offset);}},}
+    match s.item {Some(value)=>{if !work(c,2,value,0,0,0){return false;}},None=>{if s.kind!=1{return fail(c,9,s.byte_offset);}},};
     // A target projection does not read its final member. Validate its parent
     // after the RHS as well, since RHS evaluation can move an ancestor.
     return true;
@@ -863,18 +903,18 @@ fn complete_statement(c:&mut Context,p:&input::Prepared,index:usize) -> bool {
         if s.kind==9 {match vec_get_copy(&c.data.cells,cell).parent{Some(parent)=>{
             let ty=vec_get_copy(&c.data.cells,parent).type_id;if union_type(p,ty){
                 clear_cell_facts(c,p,parent);set(c,p,parent,0);vec_set_copy(&mut c.presence,parent,2);
-                match fact_cell(&*c,p,parent){Some(f)=>{match vec_get_copy(&c.data.cells,cell).field{Some(field)=>{choose(c,f,field-input::type_info(p,ty).fields.start);},None=>{return fail(c,9,s.byte_offset);},}},None=>{return fail(c,9,s.byte_offset);},}
+                match fact_cell(&*c,p,parent){Some(f)=>{match vec_get_copy(&c.data.cells,cell).field{Some(field)=>{choose(c,f,field-input::type_info(p,ty).fields.start);},None=>{return fail(c,9,s.byte_offset);},}},None=>{return fail(c,9,s.byte_offset);},};
             }
-        },None=>{},}}
-        match s.item{Some(value)=>{if !store_cache(c,p,value,cell)||!fill_complete(c,p,cell){return false;}},None=>{return fail(c,9,s.byte_offset);},}
+        },None=>{},};}
+        match s.item{Some(value)=>{if !store_cache(c,p,value,cell)||!fill_complete(c,p,cell){return false;}},None=>{return fail(c,9,s.byte_offset);},};
         if !emit(c,p,5,index){return false;}}
     if !emit(c,p,1,index){return false;}temporaries(c,p);return true;
 }
 fn next_match_case(c:&mut Context,p:&input::Prepared,index:usize,mode:u8,mark:usize,offset:usize) -> bool {
     let m=input::match_info(p,index);let relation=input::match_relation(p,index);let cases=vec_get_copy(&c.data.match_ranges,index);
     let snapshot=cell_of_place(&*c,m.storage);let mut union_cell=0usize;let mut union_id=0usize;
-    match child_cell(&*c,snapshot,relation.payload){Some(id)=>{union_cell=id;},None=>{return fail(c,9,0);},}
-    match fact_cell(&*c,p,union_cell){Some(id)=>{union_id=id;},None=>{return fail(c,9,0);},}
+    match child_cell(&*c,snapshot,relation.payload){Some(id)=>{union_cell=id;},None=>{return fail(c,9,0);},};
+    match fact_cell(&*c,p,union_cell){Some(id)=>{union_id=id;},None=>{return fail(c,9,0);},};
     let mut i=offset;
     while i<cases.count {
         restore(c,mark);c.falls=true;let id=cases.start+i;let mut chosen=vec_get_copy(&c.data.match_cases,id);
@@ -883,7 +923,7 @@ fn next_match_case(c:&mut Context,p:&input::Prepared,index:usize,mode:u8,mark:us
         if vec_get_copy(&c.members,fact.members.start+member){
             chosen.reachable=true;vec_set_copy(&mut c.data.match_cases,id,chosen);choose(c,union_id,member);
             if !fill_complete(c,p,snapshot){return false;}let arm=input::match_arm(p,chosen.arm);let mut payload=0usize;
-            match child_cell(&*c,union_cell,field){Some(cell)=>{payload=cell;},None=>{return fail(c,9,0);},}
+            match child_cell(&*c,union_cell,field){Some(cell)=>{payload=cell;},None=>{return fail(c,9,0);},};
             if !require_access(c,p,payload,input::match_arm_syntax(p,chosen.arm).pattern.start){return false;}
             if vec_get_copy(&c.live,payload)!=2{return fail(c,1,input::match_arm_syntax(p,chosen.arm).pattern.start);}
             match arm.binding{Some(place)=>{
@@ -894,7 +934,7 @@ fn next_match_case(c:&mut Context,p:&input::Prepared,index:usize,mode:u8,mark:us
                 // Unbound members belong to the residual owner. B11 does not
                 // discard them: B12 must still expose their initialized paths
                 // and current member so cleanup can follow declaration order.
-            },}
+            },};
             if !emit_match(c,p,arm.entry)||!emit_match(c,p,arm.residual){return false;}
             take_cell(c,p,snapshot);
             return work(c,26,index,mode,mark,i+1)&&work(c,10,arm.scope,0,0,0);
@@ -980,14 +1020,14 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
         match vec_pop(&mut c.conditions){None=>{return fail(c,9,0);},Some(pair)=>{
             load_yes(c,pair);if pair.no_falls {if pair.yes_falls {let _=merge(c,pair.no);}else{restore(c,pair.no);}}
             c.falls=pair.yes_falls||pair.no_falls;trim(c,pair.base);
-        },}
+        },};
     } else if t.kind==23 {
         match vec_pop(&mut c.conditions){None=>{return fail(c,9,0);},Some(pair)=>{
             if !condition_complete(c,p,t.index,pair){return false;}
             copy_saved(c,pair.no,pair.base);let end=pair.base+c.active.count;trim(c,end);
             let mut no=0u8;if pair.no_falls{no=1;}
             return work(c,5,t.index,no,pair.base,0)&&branch(c,p,t.index,true);
-        },}
+        },};
     } else if t.kind==24 {
         match vec_pop(&mut c.conditions){None=>{return fail(c,9,0);},Some(pair)=>{
             if !condition_complete(c,p,t.index,pair){return false;}
@@ -995,18 +1035,18 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
             if !pair.yes_falls {restore(c,exit);trim(c,t.mark);c.falls=pair.no_falls;if c.falls{return emit(c,p,9,t.index);}return true;}
             let mut known=2u8;if pair.no_falls{known=0;}
             return work(c,9,t.index,known,t.mark,0)&&branch(c,p,t.index,true);
-        },}
+        },};
     }
     else {return fail(c,9,0);}return true;
 }
 fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
     let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),functions:vec_new::<parser::Range>(),
         boundary_functions:vec_new::<usize>(),boundary_extras:vec_new::<parser::Range>(),
-        function_extras:vec_new::<parser::Range>(),extra_ids:vec_new::<usize>(),extra_offsets:vec_new::<usize>(),extra_functions:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0,edges:vec_new::<Edge>(),edge_members:vec_new::<bool>(),refines:vec_new::<bool>(),match_cases:vec_new::<MatchCase>(),match_ranges:vec_new::<parser::Range>()},
+        function_extras:vec_new::<parser::Range>(),extra_ids:vec_new::<usize>(),extra_offsets:vec_new::<usize>(),extra_functions:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0,predicates:vec_new::<Option<TagPredicate>>(),edges:vec_new::<Edge>(),edge_members:vec_new::<bool>(),refines:vec_new::<bool>(),match_cases:vec_new::<MatchCase>(),match_ranges:vec_new::<parser::Range>()},
         live:vec_new::<u8>(),saved:vec_new::<u8>(),work:vec_new::<Work>(),truths:vec_new::<u8>(),
         targets:vec_new::<usize>(),anchors:vec_new::<usize>(),active:blank(),active_extra:blank(),active_saves:blank(),
         parameters:vec_new::<usize>(),function_saves:vec_new::<parser::Range>(),contains:vec_new::<bool>(),presence:vec_new::<u8>(),selection:vec_new::<u8>(),members:vec_new::<bool>(),cached:vec_new::<bool>(),saved_extra:vec_new::<u8>(),chains:vec_new::<Chain>(),fact_work:vec_new::<FactWork>(),refines:vec_new::<bool>(),conditions:vec_new::<BoolStates>(),save_ids:vec_new::<usize>(),falls:true,error:Failure{code:0,at:0}};
-    if !prepare(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
+    if !prepare(&mut c,p)||!destructor_reads(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
     while f<input::function_count(p) {
         if !input::external(p,f) {
             c.active=vec_get_copy(&c.data.functions,f);c.active_extra=vec_get_copy(&c.data.function_extras,f);
@@ -1017,7 +1057,7 @@ fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
             while i<sig.parameters.count {let place=sig.parameters.start+i;let cell=cell_of_place(&c,place);unknown_root(&mut c,place);
                 if !fill_complete(&mut c,p,cell){return result::err::<Data,Failure>(c.error);}i=i+1;}
             if !work(&mut c,10,sig.body,0,0,0){return result::err::<Data,Failure>(c.error);}
-            while vec_len(&c.work)!=0 {match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err::<Data,Failure>(c.error);}},None=>{},}}
+            while vec_len(&c.work)!=0 {match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err::<Data,Failure>(c.error);}},None=>{},};}
             if vec_len(&c.conditions)!=0 || vec_len(&c.saved)!=0 {return result::err::<Data,Failure>(Failure{code:9,at:sig.name.start});}
         }f=f+1;
     }
@@ -1027,7 +1067,7 @@ pub fn check(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
     match build(p) {
         Err(e)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
         Ok(data)=>{return result::ok::<Data,Diagnostic>(data);},
-    }
+    };
 }
 pub fn cell_count(p:&Data) -> usize{return vec_len(&p.cells);}
 pub fn match_case_count(p:&Data) -> usize{return vec_len(&p.match_cases);}
@@ -1063,7 +1103,7 @@ fn extra_value(p:&Data,boundary:usize,id:usize) -> u8{
 }
 pub fn presence_at(p:&Data,boundary:usize,cell:usize) -> u8 {
     if cell>=vec_len(&p.cells){return 0;}
-    if p.member_count==0{match boundary_state(p,boundary,cell){Some(flag)=>{return flag;},None=>{return 0;},}}
+    if p.member_count==0{match boundary_state(p,boundary,cell){Some(flag)=>{return flag;},None=>{return 0;},};}
     return extra_value(p,boundary,cell);
 }
 pub fn selection_at(p:&Data,boundary:usize,union_id:usize) -> u8 {
@@ -1076,6 +1116,7 @@ pub fn member_at(p:&Data,boundary:usize,union_id:usize,member:usize) -> bool {
     return extra_value(p,boundary,vec_len(&p.cells)+vec_len(&p.unions)+f.members.start+member)!=0;
 }
 pub fn refines(p:&Data,i:usize) -> bool{return vec_get_copy(&p.refines,i);}
+pub fn tag_predicate(p:&Data,i:usize) -> Option<TagPredicate>{return vec_get_copy(&p.predicates,i);}
 pub fn edge(p:&Data,i:usize) -> Edge{return vec_get_copy(&p.edges,i);}
 pub fn edge_member(p:&Data,i:usize,yes:bool,member:usize) -> bool {
     let e=vec_get_copy(&p.edges,i);let mut at=e.members.start+member;if !yes{at=at+e.members.count;}

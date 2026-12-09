@@ -15,7 +15,7 @@ from compiler import verify_variant_state as states
 from compiler import verify_resource_moves as moves
 from compiler import verify_resource_storage as storage
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/tagged-refinements.json'
 
@@ -50,12 +50,12 @@ struct Diagnostic{phase:u8,code:u8,at:usize}
 fn main()->Diagnostic{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);
  if status!=0{return Diagnostic{phase:255,code:status,at:0};}if vec_len(&raw)==0{return Diagnostic{phase:255,code:252,at:0};}
  let host=vec_get_copy(&raw,0);if host>1{return Diagnostic{phase:255,code:252,at:0};}
- let mut bytes=vec_new::<u8>();let mut i=1usize;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}i=i+1;}
+ let mut bytes=vec_new::<u8>();let mut i=1usize;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};i=i+1;}
  let mut grants=vec_new::<flow::Grant>();if host==1{
- match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}
- match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},}}
+ match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};
+ match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return Diagnostic{phase:255,code:7,at:0};},};}
  match text::from_bytes(bytes){Err(_)=>{return Diagnostic{phase:255,code:254,at:0};},Ok(s)=>{match flow::analyze(s,64,&grants){
- Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},}},}}
+ Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},};},};}
 '''
 
 
@@ -66,7 +66,7 @@ def wide_driver():
     source = source.replace(old, 'f.path.count==1 && r::path_at(&data,f.path.start)==u32_at(&raw,12)')
     before = 'match selected{Some(cell)=>{match fact'
     follow = '''match selected{None=>{},Some(root)=>{selected=None;let children=r::cell(&data,root).children;let field=u32_at(&raw,12);i=0;
- while i<children.count{match r::cell(&data,children.start+i).field{Some(f)=>{if f==field{selected=Some(children.start+i);}},None=>{},}i=i+1;}}}
+ while i<children.count{match r::cell(&data,children.start+i).field{Some(f)=>{if f==field{selected=Some(children.start+i);}},None=>{},};i=i+1;}}};
  '''
     require(source.count(before) == 1, 'wide probe changed its cell selector')
     return source.replace(before, follow+before)
@@ -114,7 +114,7 @@ def accept(recorder, compiler, cc, result):
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8'); return manifest
     def build(name, source):
         manifest = project(name, source); target = root/(name+('.exe' if os.name == 'nt' else ''))
-        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc]); copied = isolated/target.name; shutil.copy2(target, copied)
+        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]); copied = isolated/target.name; shutil.copy2(target, copied)
         result.setdefault('emitters', []).append(dict(name=name, c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied)))
         return manifest, copied
     state_manifest, state_native = build('state', states.driver()); flow_manifest, flow_native = build('checked', flow_driver())
@@ -148,7 +148,7 @@ def accept(recorder, compiler, cc, result):
         result['probes' if wide else 'cases'].append(dict(id=case['id'], status='passed', scope=case['scope'], source_sha256=digest(source), input_sha256=digest(packed), checked_input_sha256=digest(flow_input), output_sha256=digest(folder/'native-state.json'), checked_output_sha256=digest(folder/'native-checked.json')))
         result['reference_decisions'].append(dict(id=case['id'], exit=case['seed_exit'], scope=case['scope']))
     control = project('raw-data-not-moves', 'import compiler::resource_moves as m;import compiler::resource_path_state as r;fn bad(p:r::Data)->m::Moves{return p;}fn main(){}'); target = control.parent/'forbidden.exe'
-    for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', target, '--cc', cc]):
+    for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', target, '--cc', cc, *QUERY_BUILD]):
         out = recorder.run(command, expected=1)
         require('error[E2001]' in out and not target.exists() and not target.with_suffix('.c').exists(), 'condition states forged a source owner')
     result['owner_controls'].append('raw-data-not-moves')

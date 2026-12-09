@@ -13,7 +13,7 @@ if str(ROOT)not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_parser as union
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/variants/tagged-declarations.json'
 EMPTY_TAG=dict(declaration=0,tag=0,payload=0,union_declaration=0,cases=dict(start=0,count=0),public_match=False,at=0)
@@ -56,7 +56,7 @@ fn collect(p:&r::Signatures)->Data{return Data{'''+values+'''};}
 fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}
 fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}
  match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{
- if r::tagged_count(&p)>8 || r::tag_case_count(&p)>80{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}
+ if r::tagged_count(&p)>8 || r::tag_case_count(&p)>80{return failure(253);}return Output{data:Some(collect(&p)),error:None};},};},};}
 '''
 
 def expected(case):
@@ -96,7 +96,7 @@ def accept(recorder,compiler,cc,result):
         folder= root / (name + "-source");folder.mkdir();(folder/'main.cappu').write_text(source,encoding='utf8',newline='\n');manifest=folder/'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8');return manifest
     def build(name,manifest):
-        target=root/(name+('.exe'if os.name=='nt'else''));recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);copied=isolated/target.name;shutil.copy2(target,copied)
+        target=root/(name+('.exe'if os.name=='nt'else''));recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);copied=isolated/target.name;shutil.copy2(target,copied)
         result.setdefault('emitters',[]).append(dict(name=name,c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied)));return copied
     manifest=project('consumer',driver());native=build('consumer',manifest);cases,probes=fixtures()
     for case in cases+probes:
@@ -129,7 +129,7 @@ def accept(recorder,compiler,cc,result):
         ('private-tables','fn bad(p:&r::Signatures){let _=p.data.tagged;}','E1012'),
         ('signature-not-bound','fn bad(p:r::Signatures)->b::Bound{return p;}','E2001')):
         control=project(name,'import compiler::resource_types as r;import compiler::resource_bind as b;'+body+'fn main(){}');target=control.parent/'forbidden.exe'
-        for command in([compiler,'check',control],[compiler,'build',control,'-o',target,'--cc',cc]):
+        for command in([compiler,'check',control],[compiler,'build',control,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(command,expected=1);require('error['+code+']'in out and not target.exists()and not target.with_suffix('.c').exists(),'unvalidated owner control failed')
         result['owner_controls'].append(name)
     result.update(status='passed',finite_tag_declarations_verified=True)

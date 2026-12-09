@@ -16,7 +16,7 @@ class Plan {
 fn stored(p: &ir::Program, ty: usize) -> bool { return ty != 6 && ir::type_info(p, ty).size != 0; }
 fn field_name(w: &mut out::Buffer, field: usize) { c::aggregate_field_name(&mut *w); out::number(w, field); }
 fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
-    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn make_plan(p: &ir::Program) -> result::Result<Plan, u8> {
     let mut plan = Plan {
@@ -104,7 +104,7 @@ fn make_plan(p: &ir::Program) -> result::Result<Plan, u8> {
                     if !push(&mut plan.paths, ir::path_step(p, path.start + j)) { return result::err::<Plan, u8>(3); }
                     j = j + 1;
                 }
-            }, None => {}, }
+            }, None => {}, };
         }
         if !push(&mut plan.path_ends, vec_len(&plan.paths)) { return result::err::<Plan, u8>(3); }
         i = i + 1;
@@ -449,7 +449,7 @@ fn declarations(w: &mut out::Buffer, p: &ir::Program) -> bool {
                     c::aggregate_assert_offset(&mut *w); if !c_type(&mut *w, p, i) { return false; }
                     out::byte(&mut *w, 44); field_name(&mut *w, id); c::aggregate_assert_equal(&mut *w); out::number(&mut *w, offset);
                     c::aggregate_assert_offset_end(&mut *w);
-                }, None => {}, }
+                }, None => {}, };
                 j = j + 1;
             }
         }
@@ -538,5 +538,5 @@ pub fn emit(p: &ir::Program) -> result::Result<out::Buffer, Diagnostic> {
             if out::failed(&w) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 3, 0)); }
             return result::ok::<out::Buffer, Diagnostic>(w);
         },
-    }
+    };
 }

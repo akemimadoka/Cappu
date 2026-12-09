@@ -9,5 +9,5 @@ fn main() {
             match pending { Some(t) => { release(t); }, None => {}, }
         },
         None => {},
-    }
+    };
 }

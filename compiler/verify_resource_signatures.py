@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import digest, position, COMPILER_MANIFEST
+from compiler.verify_lexer import digest, position, COMPILER_MANIFEST, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/signatures.json'
 
@@ -27,7 +27,7 @@ TOKEN = dict(kind=0, start=0, end=0)
 RANGE = dict(start=0, count=0)
 TABLES = [
     ('concepts', 'c', 'lex::Token', 'concept_count', 'concept_name', 8, TOKEN),
-    ('declarations', 'd', 'parser::Aggregate', 'declaration_count', 'declaration', 8, dict(kind=0, name=TOKEN, fields=RANGE)),
+    ('declarations', 'd', 'parser::Aggregate', 'declaration_count', 'declaration', 8, dict(kind=0, name=TOKEN, fields=RANGE, copy={'None': True})),
     ('uses', 'u', 'r::TypeUse', 'use_count', 'type_use', 16, dict(name=TOKEN, kind=0, index=0, capabilities=RANGE)),
     ('capabilities', 'k', 'r::Capability', 'capability_count', 'capability', 32, dict(concept_id=0, consumed=False, operator=TOKEN, name=TOKEN)),
     ('parameters', 'p', 'r::Parameter', 'parameter_count', 'parameter', 16, dict(name=TOKEN, type_use=0)),
@@ -40,7 +40,7 @@ TABLES = [
 def driver():
     token = 'lex::Token{kind:0,start:0,end:0}'
     span = 'parser::Range{start:0,count:0}'
-    zeros = dict(concepts=token, declarations='parser::Aggregate{kind:0,name:'+token+',fields:'+span+'}',
+    zeros = dict(concepts=token, declarations='parser::Aggregate{kind:0,name:'+token+',fields:'+span+',copy:None}',
                  uses='r::TypeUse{name:'+token+',kind:0,index:0,capabilities:'+span+'}',
                  capabilities='r::Capability{concept_id:0,consumed:false,operator:'+token+',name:'+token+'}',
                  parameters='r::Parameter{name:'+token+',type_use:0}',
@@ -58,7 +58,7 @@ def driver():
             + ''.join(helpers)+'fn collect(p:&r::Signatures)->Data{return Data{'+','.join(values)+'};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
-            + '||'.join(limits)+'{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}')
+            + '||'.join(limits)+'{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def expand(raw):
@@ -199,7 +199,7 @@ def accept(recorder, compiler, cc, result):
     manifest = root / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     binary = root / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc], kind='native_build_failure')
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
     copied = standalone / binary.name; shutil.copy2(binary, copied)
     result.update(binary_sha256=digest(copied), c_sha256=digest(binary.with_suffix('.c')))
     for case in fixtures():
@@ -234,7 +234,7 @@ def accept(recorder, compiler, cc, result):
         manifest = folder / 'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf-8')
         target = folder / ('forbidden.exe' if os.name == 'nt' else 'forbidden')
-        for command in ([compiler, 'check', manifest], [compiler, 'build', manifest, '-o', target, '--cc', cc]):
+        for command in ([compiler, 'check', manifest], [compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]):
             out = recorder.run(command, expected=1)
             require('E2001' in out and ('Signatures' in out or 'Program' in out), 'wrong owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(), 'unchecked owner generated output')
@@ -247,12 +247,12 @@ def accept(recorder, compiler, cc, result):
     source = folder / 'input.cappu'; source.write_bytes(wide.encode())
     compact = ('import compiler::resource_types as r;import compiler::source as text;'
                'struct Data{concepts:usize,uses:usize,caps:usize,first:usize,last:usize,consumed:usize}'
-               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(p)=>{let mut n=0usize;let mut i=0usize;while i<r::capability_count(&p){if r::capability(&p,i).consumed{n=n+1;}i=i+1;}return Data{concepts:r::concept_count(&p),uses:r::use_count(&p),caps:r::capability_count(&p),first:r::capability(&p,0).concept_id,last:r::capability(&p,138).concept_id,consumed:n};},}},}}')
+               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(p)=>{let mut n=0usize;let mut i=0usize;while i<r::capability_count(&p){if r::capability(&p,i).consumed{n=n+1;}i=i+1;}return Data{concepts:r::concept_count(&p),uses:r::use_count(&p),caps:r::capability_count(&p),first:r::capability(&p,0).concept_id,last:r::capability(&p,138).concept_id,consumed:n};},};},};}')
     (folder / 'main.cappu').write_bytes(compact.encode())
     manifest = folder / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf-8')
     target = folder / ('wide.exe' if os.name == 'nt' else 'wide')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
     copied_wide = standalone / target.name; shutil.copy2(target, copied_wide)
     expected = protocol.returned(dict(concepts=70, uses=2, caps=139, first=0, last=69, consumed=1))
     for command in ([compiler, 'run', manifest], [copied_wide]):

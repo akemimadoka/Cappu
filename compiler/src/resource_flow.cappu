@@ -44,7 +44,7 @@ class Context {
     work: Vec<Work>, conditions:Vec<BoolStates>,frames: usize, function: usize, falls: bool, error: Failure
 }
 fn blank() -> parser::Range {return parser::Range{start:0,count:0};}
-fn push<T:Copy>(v:&mut Vec<T>,x:T) -> bool {match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},}}
+fn push<T:Copy>(v:&mut Vec<T>,x:T) -> bool {match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
 fn fail(c:&mut Context,code:u8,at:usize) -> bool {c.error=Failure{code:code,at:at};return false;}
 fn work(c:&mut Context,kind:u8,index:usize,mode:u8,mark:usize,aux:usize) -> bool {
     return push(&mut c.work,Work{kind:kind,index:index,mode:mode,mark:mark,aux:aux})||fail(c,7,0);
@@ -103,17 +103,17 @@ fn root(c:&mut Context,p:&input::Contracts,kind:u8,index:usize,ty:usize,at:usize
                 if !item.discardable {
                     if item.capabilities.count!=0 {
                         if vec_len(&c.data.slots)-first>=256{return fail(c,10,at);}
-                        let mut depth=0usize;match task.path{Some(i)=>{depth=vec_get_copy(&c.chains,i).depth;},None=>{},}
+                        let mut depth=0usize;match task.path{Some(i)=>{depth=vec_get_copy(&c.chains,i).depth;},None=>{},};
                         let start=vec_len(&c.data.paths);let mut i=0usize;
                         while i<depth {if !push(&mut c.data.paths,0){return fail(c,7,at);}i=i+1;}
                         let mut cursor=task.path;
-                        while i!=0 {i=i-1;match cursor{Some(k)=>{let x=vec_get_copy(&c.chains,k);vec_set_copy(&mut c.data.paths,start+i,x.field);cursor=x.parent;},None=>{return fail(c,9,at);},}}
+                        while i!=0 {i=i-1;match cursor{Some(k)=>{let x=vec_get_copy(&c.chains,k);vec_set_copy(&mut c.data.paths,start+i,x.field);cursor=x.parent;},None=>{return fail(c,9,at);},};}
                         if !push(&mut c.data.slots,Slot{root:id,type_id:task.type_id,path:parser::Range{start:start,count:depth}}){return fail(c,7,at);}
                     } else {
                         let mut i=item.fields.count;
                         while i!=0 {i=i-1;let field=item.fields.start+i;let child=input::field(p,field);
                             if !input::type_info(p,child.type_id).discardable {
-                                let mut depth=1usize;match task.path{Some(k)=>{depth=vec_get_copy(&c.chains,k).depth+1;},None=>{},}
+                                let mut depth=1usize;match task.path{Some(k)=>{depth=vec_get_copy(&c.chains,k).depth+1;},None=>{},};
                                 if depth>128{return fail(c,10,at);}let next=vec_len(&c.chains);
                                 if !push(&mut c.chains,Chain{parent:task.path,field:field,depth:depth})||!push(&mut c.tasks,Task{type_id:child.type_id,path:Some(next)}){return fail(c,7,at);}
                             }
@@ -121,7 +121,7 @@ fn root(c:&mut Context,p:&input::Contracts,kind:u8,index:usize,ty:usize,at:usize
                     }
                 }
             },
-        }
+        };
     }
     return push(&mut c.data.roots,Root{kind:kind,index:index,type_id:ty,slots:parser::Range{start:first,count:vec_len(&c.data.slots)-first}})||fail(c,7,at);
 }
@@ -134,7 +134,14 @@ fn storage_root(p:&input::Contracts,place:usize) -> usize {
     if pl.kind==4{return payload_root(p,pl.root);}if pl.kind==5{return match_root(p,pl.root);}return value_root(p,pl.root);
 }
 fn prepare_members(c:&mut Context,p:&input::Contracts) -> bool {
-    if input::match_count(p)==0{return true;}
+    let mut needed=input::match_count(p)!=0;let mut route=0usize;
+    while route<input::route_count(p){let r=input::route_info(p,route);
+        if input::conditional_input(p,r.input)&&input::conditional_output(p,r.output){needed=true;}route=route+1;}
+    let mut node=0usize;while !needed&&node<input::value_count(p){
+        // Closed comparisons already have the cached path-state witness.
+        // Only a raw tag whose payload is partial needs the extra carrier.
+        if !input::control_edge(p,node).guarded{match input::control_predicate(p,node){None=>{},Some(_)=>{needed=true;}};}node=node+1;}
+    if !needed{return true;}
     if !input::control_ready(p)||input::control_root_count(p)!=vec_len(&c.data.roots){return fail(c,9,0);}
     let mut i=0usize;while i<vec_len(&c.data.roots){let a=vec_get_copy(&c.data.roots,i);let b=input::control_root(p,i);
         if a.kind!=b.kind||a.index!=b.index||a.type_id!=b.type_id{return fail(c,9,0);}i=i+1;}
@@ -150,15 +157,15 @@ fn unknown_members(c:&mut Context,p:&input::Contracts,root_id:usize) {
         while j<f.members.count{vec_set_copy(&mut c.members,f.members.start+j,true);j=j+1;}i=i+1;}
 }
 fn member_prefix_depth(p:&input::Contracts,place:Option<usize>,field:Option<usize>) -> usize {
-    let mut depth=0usize;match place{Some(id)=>{depth=input::place_depth(p,id);},None=>{}}
-    match field{Some(_)=>{depth=depth+1;},None=>{}}return depth;
+    let mut depth=0usize;match place{Some(id)=>{depth=input::place_depth(p,id);},None=>{}};
+    match field{Some(_)=>{depth=depth+1;},None=>{}};return depth;
 }
 fn member_under(p:&input::Contracts,path:parser::Range,place:Option<usize>,field:Option<usize>) -> bool {
     let depth=member_prefix_depth(p,place,field);if path.count<depth{return false;}let mut prefix=0usize;
     match place{Some(id)=>{prefix=input::place_depth(p,id);let mut i=0usize;while i<prefix{
-        match input::place_step(p,id,i){Some(step)=>{if input::control_path(p,path.start+i)!=step{return false;}},None=>{return false;}}i=i+1;
-    }},None=>{}}
-    match field{Some(id)=>{if input::control_path(p,path.start+prefix)!=id{return false;}},None=>{}}return true;
+        match input::place_step(p,id,i){Some(step)=>{if input::control_path(p,path.start+i)!=step{return false;}},None=>{return false;}};i=i+1;
+    }},None=>{}};
+    match field{Some(id)=>{if input::control_path(p,path.start+prefix)!=id{return false;}},None=>{}};return true;
 }
 fn member_tail_same(p:&input::Contracts,a:parser::Range,ap:Option<usize>,af:Option<usize>,b:parser::Range,bp:Option<usize>,bf:Option<usize>) -> bool {
     if !member_under(p,a,ap,af)||!member_under(p,b,bp,bf){return false;}
@@ -194,13 +201,18 @@ fn forget_place_members(c:&mut Context,p:&input::Contracts,place:usize) {
     if vec_len(&c.members)==0{return;}let root=storage_root(p,place);clear_members(c,p,root,Some(place),None);
     match input::place(p,place).parent{Some(parent)=>{
         let ty=input::place(p,parent).type_id;if ty>=7&&input::type_info(p,ty).kind==3{
-            // Moving a union member invalidates the closed parent fact.
+            // Ordinary union moves revoke their closed parent fact. A tagged
+            // object can retain its separate tag without restoring the payload.
             let facts=input::control_root(p,root).unions;let mut i=0usize;
-            while i<facts.count{let f=input::control_union(p,facts.start+i);if f.path.count==input::place_depth(p,parent)&&member_under(p,f.path,Some(parent),None){let mut j=0usize;
-                while j<f.members.count{vec_set_copy(&mut c.members,f.members.start+j,false);j=j+1;}
+                while i<facts.count{let f=input::control_union(p,facts.start+i);if f.path.count==input::place_depth(p,parent)&&member_under(p,f.path,Some(parent),None){let mut j=0usize;
+                    let mut owner=vec_get_copy(&c.data.roots,root).type_id;let mut field=input::field_count(p);
+                    while j<f.path.count{field=input::control_path(p,f.path.start+j);if j+1<f.path.count{owner=input::field(p,field).type_id;}j=j+1;}
+                    // Partial payload moves revoke initialization, but cannot
+                    // change this separately stored, protected physical tag.
+                    if !guarded_union(p,owner,field,f.type_id){j=0;while j<f.members.count{vec_set_copy(&mut c.members,f.members.start+j,false);j=j+1;}}
             }i=i+1;}
         }
-    },None=>{}}
+    },None=>{}};
 }
 fn path_step(c:&Context,path:parser::Range,i:usize) -> usize {return vec_get_copy(&c.data.paths,path.start+i);}
 fn contract_slot(c:&Context,p:&input::Contracts,root_id:usize,path:parser::Range) -> Option<usize> {
@@ -240,7 +252,7 @@ fn prepare(c:&mut Context,p:&input::Contracts,grants:&Vec<Grant>) -> bool {
             let sig=input::function(p,n.index);j=0;
             while j<sig.outputs.count {let leaf=sig.outputs.start+j;let mut routed=false;let mut k=0usize;
                 while k<input::route_count(p){let r=input::route_info(p,k);if r.function==n.index && r.output==leaf{routed=true;}k=k+1;}
-                if !routed && !push(&mut c.data.origins,Origin{kind:2,function:input::value(p,i).function,node:Some(i),leaf:leaf,at:n.start}){return fail(c,7,n.start);}j=j+1;
+                if (!routed||input::output_may_be_fresh(p,leaf)) && !push(&mut c.data.origins,Origin{kind:2,function:input::value(p,i).function,node:Some(i),leaf:leaf,at:n.start}){return fail(c,7,n.start);}j=j+1;
             }
         }
         let mut known=0u8;
@@ -254,15 +266,15 @@ fn prepare(c:&mut Context,p:&input::Contracts,grants:&Vec<Grant>) -> bool {
     if slots>1048576 || (width!=0 && slots>1048576/width){return fail(c,10,0);}
     i=0;while i<slots {if !push(&mut c.live,0){return fail(c,7,0);}let mut j=0usize;while j<width{if !push(&mut c.bits,false){return fail(c,7,0);}j=j+1;}i=i+1;}
     i=0;while i<input::statement_count(p){if !push(&mut c.targets,0){return fail(c,7,0);}i=i+1;}
-    i=0;while i<input::boundary_count(p){let b=input::boundary(p,i);if b.kind==5 {match b.statement{Some(s)=>{match b.place{Some(pl)=>{vec_set_copy(&mut c.targets,s,pl+1);},None=>{return fail(c,9,b.at);},}},None=>{return fail(c,9,b.at);},}}i=i+1;}
+    i=0;while i<input::boundary_count(p){let b=input::boundary(p,i);if b.kind==5 {match b.statement{Some(s)=>{match b.place{Some(pl)=>{vec_set_copy(&mut c.targets,s,pl+1);},None=>{return fail(c,9,b.at);},}},None=>{return fail(c,9,b.at);},};}i=i+1;}
     return true;
 }
 fn prefix_match(c:&Context,p:&input::Contracts,whole:parser::Range,place:Option<usize>,field:Option<usize>,tail:parser::Range) -> bool {
-    let mut depth=0usize;match place{Some(pl)=>{depth=input::place_depth(p,pl);},None=>{},}
-    let mut extra=0usize;match field{Some(_)=>{extra=1;},None=>{},}
+    let mut depth=0usize;match place{Some(pl)=>{depth=input::place_depth(p,pl);},None=>{},};
+    let mut extra=0usize;match field{Some(_)=>{extra=1;},None=>{},};
     if whole.count!=depth+extra+tail.count{return false;}let mut i=0usize;
-    while i<depth {match place{Some(pl)=>{match input::place_step(p,pl,i){Some(step)=>{if path_step(c,whole,i)!=step{return false;}},None=>{return false;},}},None=>{return false;},}i=i+1;}
-    match field{Some(step)=>{if path_step(c,whole,depth)!=step{return false;}},None=>{},}
+    while i<depth {match place{Some(pl)=>{match input::place_step(p,pl,i){Some(step)=>{if path_step(c,whole,i)!=step{return false;}},None=>{return false;},}},None=>{return false;},};i=i+1;}
+    match field{Some(step)=>{if path_step(c,whole,depth)!=step{return false;}},None=>{},};
     i=0;while i<tail.count{if path_step(c,whole,depth+extra+i)!=path_step(c,tail,i){return false;}i=i+1;}return true;
 }
 fn prefixed_slot(c:&Context,p:&input::Contracts,root_id:usize,place:Option<usize>,field:Option<usize>,tail:parser::Range) -> Option<usize> {
@@ -271,7 +283,7 @@ fn prefixed_slot(c:&Context,p:&input::Contracts,root_id:usize,place:Option<usize
 }
 fn under_place(c:&Context,p:&input::Contracts,path:parser::Range,place:usize) -> bool {
     let depth=input::place_depth(p,place);if path.count<depth{return false;}let mut i=0usize;
-    while i<depth{match input::place_step(p,place,i){Some(step)=>{if path_step(c,path,i)!=step{return false;}},None=>{return false;},}i=i+1;}return true;
+    while i<depth{match input::place_step(p,place,i){Some(step)=>{if path_step(c,path,i)!=step{return false;}},None=>{return false;},};i=i+1;}return true;
 }
 fn clear_slot(c:&mut Context,slot:usize) {
     vec_set_copy(&mut c.live,slot,0);let width=vec_len(&c.data.origins);let mut i=0usize;
@@ -306,7 +318,7 @@ fn transfer(c:&mut Context,p:&input::Contracts,source:usize,target:usize,at:usiz
     if !copy_slot(c,p,source,target,at){return false;}clear_slot(c,source);return true;
 }
 fn read_place(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
-    let mut place=0usize;match input::value(p,node).place{Some(id)=>{place=id;},None=>{return fail(c,9,input::value(p,node).origin);},}
+    let mut place=0usize;match input::value(p,node).place{Some(id)=>{place=id;},None=>{return fail(c,9,input::value(p,node).origin);},};
     let source=storage_root(p,place);let targets=vec_get_copy(&c.data.roots,value_root(p,node)).slots;let mut i=0usize;
     while i<targets.count{let target=targets.start+i;let path=vec_get_copy(&c.data.slots,target).path;
         match prefixed_slot(&*c,p,source,Some(place),None,path){Some(id)=>{
@@ -315,7 +327,7 @@ fn read_place(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
             // read is initialized and selects every crossed union member.
             // Keep its existing origins; never manufacture a missing ticket.
             if input::control_ready(p) && vec_get_copy(&c.live,target)==1 && !conditional_slot(&*c,p,target){vec_set_copy(&mut c.live,target,2);}
-        },None=>{return fail(c,9,input::value(p,node).origin);},}i=i+1;
+        },None=>{return fail(c,9,input::value(p,node).origin);},};i=i+1;
     }
     let target=value_root(p,node);
     if !copy_members(c,p,source,Some(place),None,target,None,None,input::value(p,node).origin){return false;}
@@ -324,16 +336,16 @@ fn read_place(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
 fn store(c:&mut Context,p:&input::Contracts,node:usize,place:usize,at:usize) -> bool {
     let target=storage_root(p,place);let sources=vec_get_copy(&c.data.roots,value_root(p,node)).slots;let mut i=0usize;
     while i<sources.count{let source=sources.start+i;let path=vec_get_copy(&c.data.slots,source).path;
-        match prefixed_slot(&*c,p,target,Some(place),None,path){Some(id)=>{if !transfer(c,p,source,id,at){return false;}},None=>{return fail(c,9,at);},}i=i+1;
+        match prefixed_slot(&*c,p,target,Some(place),None,path){Some(id)=>{if !transfer(c,p,source,id,at){return false;}},None=>{return fail(c,9,at);},};i=i+1;
     }
     if vec_len(&c.members)!=0{let mut parent_union=false;
         match input::place(p,place).parent{Some(parent)=>{let ty=input::place(p,parent).type_id;
             if ty>=7&&input::type_info(p,ty).kind==3{
                 clear_members(c,p,target,Some(parent),None);let depth=input::place_depth(p,place);
-                match input::place_step(p,place,depth-1){Some(field)=>{if !select_members(c,p,target,Some(parent),field,at){return false;}},None=>{return fail(c,9,at);}}
+                match input::place_step(p,place,depth-1){Some(field)=>{if !select_members(c,p,target,Some(parent),field,at){return false;}},None=>{return fail(c,9,at);}};
                 parent_union=true;
             }
-        },None=>{}}
+        },None=>{}};
         if !parent_union{clear_members(c,p,target,Some(place),None);}
         let source=value_root(p,node);if !copy_members(c,p,source,None,None,target,Some(place),None,at){return false;}
         clear_members(c,p,source,None,None);
@@ -352,14 +364,14 @@ fn retire_target(c:&mut Context,p:&input::Contracts,place:usize,at:usize) -> boo
     let root=storage_root(p,place);let slots=vec_get_copy(&c.data.roots,root).slots;let depth=input::place_depth(p,place);
     let mut ty=vec_get_copy(&c.data.roots,root).type_id;let mut i=0usize;let mut union_member=false;
     while i<depth{union_member=i+1==depth && ty>=7 && input::type_info(p,ty).kind==3;
-        match input::place_step(p,place,i){Some(field)=>{ty=input::field(p,field).type_id;},None=>{return fail(c,9,at);},}i=i+1;
+        match input::place_step(p,place,i){Some(field)=>{ty=input::field(p,field).type_id;},None=>{return fail(c,9,at);},};i=i+1;
     }
     if !union_member{return retire_place(c,p,place,at);}
     // Replacing one member replaces the old union payload, including a
     // different member's ticket. RHS transfers have already happened.
     i=0;while i<slots.count{let id=slots.start+i;let path=vec_get_copy(&c.data.slots,id).path;
         if vec_get_copy(&c.live,id)!=0 && path.count>=depth-1{let mut same=true;let mut j=0usize;
-            while j+1<depth{match input::place_step(p,place,j){Some(field)=>{if field!=path_step(&*c,path,j){same=false;}},None=>{return fail(c,9,at);},}j=j+1;}
+            while j+1<depth{match input::place_step(p,place,j){Some(field)=>{if field!=path_step(&*c,path,j){same=false;}},None=>{return fail(c,9,at);},};j=j+1;}
             if same{return fail(c,2,at);}
         }i=i+1;
     }return true;
@@ -477,7 +489,18 @@ fn assume(c:&mut Context,p:&input::Contracts,node:usize,yes:bool) -> bool {
     let edge=input::control_edge(p,node);
     if edge.seen{if (yes && !edge.yes)||(!yes && !edge.no){c.falls=false;return true;}}
     else{let known=vec_get_copy(&c.truths,node);if known!=0 && (known==2)!=yes{c.falls=false;}return true;}
-    if !edge.guarded{return true;}
+    if !edge.guarded{match input::control_predicate(p,node){None=>{},Some(test)=>{
+        if vec_len(&c.members)!=0{let f=input::control_union(p,test.union_id);let fields=input::type_info(p,f.type_id).fields;
+            let mut any=false;let mut possible=false;let mut member=0usize;
+            while member<f.members.count{let live=vec_get_copy(&c.members,f.members.start+member);let equal=fields.start+member==test.member;
+                let selected=(equal==test.equal)==yes;any=any||live;possible=possible||(live&&selected);member=member+1;
+            }
+            if any&&!possible{c.falls=false;return true;}
+            member=0;while member<f.members.count{let live=vec_get_copy(&c.members,f.members.start+member);let equal=fields.start+member==test.member;
+                vec_set_copy(&mut c.members,f.members.start+member,live&&((equal==test.equal)==yes));member=member+1;
+            }
+        }
+    }};return true;}
     match edge.union_id{None=>{return true;},Some(id)=>{
         let f=input::control_union(p,id);
         if vec_len(&c.members)!=0{let mut any=false;let mut possible=false;let mut member=0usize;
@@ -498,7 +521,7 @@ fn assume(c:&mut Context,p:&input::Contracts,node:usize,yes:bool) -> bool {
                 }
             }i=i+1;
         }
-    },}return true;
+    },};return true;
 }
 fn load_yes(c:&mut Context,pair:BoolStates){restore(c,pair.yes);c.falls=pair.yes_falls;}
 fn split_atomic(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
@@ -510,8 +533,8 @@ fn split_atomic(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
 }
 fn merge_pairs(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
     let mut right=BoolStates{base:0,yes:0,no:0,yes_falls:false,no_falls:false};let mut left=right;
-    match vec_pop(&mut c.conditions){Some(pair)=>{right=pair;},None=>{return fail(c,9,0);},}
-    match vec_pop(&mut c.conditions){Some(pair)=>{left=pair;},None=>{return fail(c,9,0);},}
+    match vec_pop(&mut c.conditions){Some(pair)=>{right=pair;},None=>{return fail(c,9,0);},};
+    match vec_pop(&mut c.conditions){Some(pair)=>{left=pair;},None=>{return fail(c,9,0);},};
     let at=input::node(p,node).start;
     if input::node(p,node).operator==12{
         copy_saved(c,right.yes,left.yes);left.yes_falls=right.yes_falls;restore(c,left.no);
@@ -542,14 +565,54 @@ fn combine_route(c:&mut Context,p:&input::Contracts,source:usize,target:usize,co
     if !conditional || source==target{return fail(c,9,at);}
     let width=vec_len(&c.data.origins);let mut i=0usize;
     while i<width{let held=vec_get_copy(&c.bits,source*width+i)||vec_get_copy(&c.bits,target*width+i);vec_set_copy(&mut c.bits,target*width+i,held);i=i+1;}
-    vec_set_copy(&mut c.live,target,1);return true;
+    let mut live=1u8;if vec_get_copy(&c.live,source)==2||vec_get_copy(&c.live,target)==2{live=2;}
+    vec_set_copy(&mut c.live,target,live);return true;
+}
+// A route path and a control-union path use their own arenas. Only the actual
+// same-owner field IDs are compared; their arena offsets are not interchangeable.
+fn output_route_member(p:&input::Contracts,id:usize,f:states::Union) -> Option<usize> {
+    let leaf=input::leaf(p,input::route_info(p,id).output);if leaf.path.count<=f.path.count{return None;}let mut j=0usize;
+    while j<f.path.count{if input::path_step(p,leaf.path.start+j)!=input::control_path(p,f.path.start+j){return None;}j=j+1;}
+    let member=input::path_step(p,leaf.path.start+j);let fields=input::type_info(p,f.type_id).fields;
+    if member<fields.start||member-fields.start>=fields.count{return None;}return Some(member-fields.start);
+}
+// If a present input must survive, and all its possible destinations are inside
+// this union, a complete returned value must select one of those destinations.
+// This follows the public ownership routes, never the callee's private body.
+fn required_output_members(c:&mut Context,p:&input::Contracts,leaf:usize,root_id:usize,at:usize) -> bool {
+    if vec_len(&c.members)==0{return true;}let mut routes=blank();
+    match input::leaf_routes(p,leaf){None=>{return fail(c,9,at);},Some(span)=>{routes=span;}};
+    if routes.count==0{return true;}let facts=input::control_root(p,root_id).unions;let mut i=0usize;
+    while i<facts.count{let f=input::control_union(p,facts.start+i);let mut all=true;let mut j=0usize;
+        while j<routes.count{match input::leaf_route_id(p,routes.start+j){None=>{return fail(c,9,at);},Some(id)=>{
+            match output_route_member(p,id,f){None=>{all=false;},Some(_)=>{}}
+        }};j=j+1;}
+        if all{let mut member=0usize;while member<f.members.count{let mut found=false;j=0;
+            while j<routes.count{match input::leaf_route_id(p,routes.start+j){None=>{return fail(c,9,at);},Some(id)=>{
+                match output_route_member(p,id,f){None=>{},Some(selected)=>{found=found||selected==member;}}
+            }};j=j+1;}
+            let current=vec_get_copy(&c.members,f.members.start+member);vec_set_copy(&mut c.members,f.members.start+member,current&&found);member=member+1;
+        }}i=i+1;
+    }return true;
+}
+// Whole call arguments have a move/type witness of completeness. A mandatory
+// resource inside their only remaining tag case is present, even when a prior
+// call recorded its slot as conditional. This is not applied to partial places.
+fn complete_argument_presence(c:&mut Context,p:&input::Contracts,slot:usize) {
+    if vec_len(&c.members)==0||vec_get_copy(&c.live,slot)!=1{return;}let s=vec_get_copy(&c.data.slots,slot);let facts=input::control_root(p,s.root).unions;let mut i=0usize;
+    while i<facts.count{let f=input::control_union(p,facts.start+i);let mut any=false;let mut all=true;let mut member=0usize;
+        while member<f.members.count{if vec_get_copy(&c.members,f.members.start+member){any=true;if !mandatory_member_slot(&*c,p,s.path,f,member){all=false;}}member=member+1;}
+        if any&&all{vec_set_copy(&mut c.live,slot,2);return;}i=i+1;
+    }
 }
 fn invoke(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
     let n=input::node(p,node);let at=input::value(p,node).origin;let sig=input::signature(p,n.index);let contract=input::function(p,n.index);let result_root=value_root(p,node);let mut i=0usize;
     let call=vec_get_copy(&c.calls,node);if call==0{return fail(c,9,n.start);}let mut item=vec_get_copy(&c.data.calls,call-1);item.reachable=true;vec_set_copy(&mut c.data.calls,call-1,item);
+    unknown_members(c,p,result_root);
     while i<contract.inputs.count{let leaf=input::leaf(p,contract.inputs.start+i);let ordinal=leaf.parameter-sig.parameters.start;
         let argument=input::link(p,n.arguments.start+ordinal);let mut source=0usize;
-        match contract_slot(&*c,p,value_root(p,argument),leaf.path){Some(id)=>{source=id;},None=>{return fail(c,9,n.start);},}
+        match contract_slot(&*c,p,value_root(p,argument),leaf.path){Some(id)=>{source=id;},None=>{return fail(c,9,n.start);},};
+        complete_argument_presence(c,p,source);
         let conditional=input::conditional_input(p,contract.inputs.start+i);
         if vec_get_copy(&c.live,source)!=2 && !conditional{return fail(c,1,input::value(p,argument).origin);}
         let mut j=0usize;while j<leaf.consumed.count{
@@ -559,36 +622,47 @@ fn invoke(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
             let target=input::leaf(p,r.output);
             match contract_slot(&*c,p,result_root,target.path){Some(id)=>{
                 if !combine_route(c,p,source,id,conditional,n.start){return false;}
-                if input::conditional_output(p,r.output){vec_set_copy(&mut c.live,id,1);}
-            },None=>{return fail(c,9,n.start);},}
+            },None=>{return fail(c,9,n.start);},};
         }j=j+1;}
+        if vec_get_copy(&c.live,source)==2&&!required_output_members(c,p,contract.inputs.start+i,result_root,at){return false;}
         clear_slot(c,source);i=i+1;
     }
     i=0;
     while i<contract.outputs.count{let leaf=contract.outputs.start+i;let output=input::leaf(p,leaf);let mut target=0usize;
-        match contract_slot(&*c,p,result_root,output.path){Some(id)=>{target=id;},None=>{return fail(c,9,n.start);},}
-        if vec_get_copy(&c.live,target)==0{
+        match contract_slot(&*c,p,result_root,output.path){Some(id)=>{target=id;},None=>{return fail(c,9,n.start);},};
+        let mut routed=false;let mut route=0usize;
+        while route<input::route_count(p){if input::route_info(p,route).output==leaf{routed=true;}route=route+1;}
+        let live=vec_get_copy(&c.live,target);let fresh=input::output_may_be_fresh(p,leaf)&&live!=2;
+        if fresh||(live==0&&!routed){
             let mut found=false;let mut j=0usize;
             while j<vec_len(&c.data.origins){let origin=vec_get_copy(&c.data.origins,j);
-                if origin.kind==2 && origin.leaf==leaf{match origin.node{Some(id)=>{if id==node{vec_set_copy(&mut c.bits,target*vec_len(&c.data.origins)+j,true);found=true;}},None=>{},}}
+                if origin.kind==2 && origin.leaf==leaf{match origin.node{Some(id)=>{if id==node{vec_set_copy(&mut c.bits,target*vec_len(&c.data.origins)+j,true);found=true;}},None=>{},};}
                 j=j+1;
             }
             if !found{return fail(c,1,n.start);}let mut live=2u8;if input::conditional_output(p,leaf){live=1;}vec_set_copy(&mut c.live,target,live);
         }else if !input::conditional_output(p,leaf) && input::control_ready(p){
             // Signature coverage proves every possible conditional input
             // member contributes to this ordinary output. Origins stay distinct.
-            vec_set_copy(&mut c.live,target,2);
-        }i=i+1;
+            if vec_get_copy(&c.live,target)==0{return fail(c,1,n.start);}vec_set_copy(&mut c.live,target,2);
+        }
+        if input::conditional_output(p,leaf)&&vec_get_copy(&c.live,target)!=0{vec_set_copy(&mut c.live,target,1);}i=i+1;
     }
     // Caller facts come from the signature, never from a private callee body.
     i=0;while i<n.arguments.count{clear_members(c,p,value_root(p,input::link(p,n.arguments.start+i)),None,None);i=i+1;}
-    unknown_members(c,p,result_root);return true;
+    return true;
+}
+fn output_sources_absent(c:&Context,p:&input::Contracts,leaf:usize) -> bool {
+    let mut found=false;let mut i=0usize;while i<input::route_count(p){let r=input::route_info(p,i);
+        if r.function==c.function&&r.output==leaf{found=true;let origin=vec_get_copy(&c.leaf_origins,r.input);
+            if !input::conditional_input(p,r.input)||origin==0{return false;}if !vec_get_copy(&c.absent,origin-1){return false;}
+        }i=i+1;
+    }return found;
 }
 fn return_value(c:&mut Context,p:&input::Contracts,node:Option<usize>,statement:Option<usize>,at:usize) -> bool {
     let contract=input::function(p,c.function);let mut i=0usize;
     match node{Some(value)=>{
         while i<contract.outputs.count{let leaf=contract.outputs.start+i;let mut slot=0usize;
-            match contract_slot(&*c,p,value_root(p,value),input::leaf(p,leaf).path){Some(id)=>{slot=id;},None=>{return fail(c,9,at);},}
+            match contract_slot(&*c,p,value_root(p,value),input::leaf(p,leaf).path){Some(id)=>{slot=id;},None=>{return fail(c,9,at);},};
             let live=vec_get_copy(&c.live,slot);let conditional=input::conditional_output(p,leaf);
             if live!=2 && !conditional{return fail(c,1,at);}let mut routed=false;let mut j=0usize;
             while j<input::route_count(p){let r=input::route_info(p,j);if r.function==c.function && r.output==leaf{routed=true;}j=j+1;}
@@ -598,13 +672,14 @@ fn return_value(c:&mut Context,p:&input::Contracts,node:Option<usize>,statement:
                     while k<input::route_count(p){let r=input::route_info(p,k);
                         if r.function==c.function && r.output==leaf && vec_get_copy(&c.leaf_origins,r.input)==j+1{allowed=true;}k=k+1;
                     }
+                    if routed&&origin.kind==2&&output_sources_absent(&*c,p,leaf){allowed=true;}
                     if (routed && !allowed)||(!routed && origin.kind==1){return fail(c,4,at);}
                 }j=j+1;
             }
             if routed && (!conditional || live!=0) && !any{return fail(c,4,at);}
             clear_slot(c,slot);i=i+1;
         }
-    },None=>{if contract.outputs.count!=0{return fail(c,9,at);}},}
+    },None=>{if contract.outputs.count!=0{return fail(c,9,at);}},};
     i=0;while i<vec_len(&c.live){if vec_get_copy(&c.live,i)!=0{return fail(c,2,at);}i=i+1;}
     i=0;while i<vec_len(&c.data.exits){let e=vec_get_copy(&c.data.exits,i);if e.function==c.function && e.at==at{return true;}i=i+1;}
     return push(&mut c.data.exits,Exit{function:c.function,statement:statement,at:at})||fail(c,7,at);
@@ -635,7 +710,7 @@ fn complete_value(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> boo
         clear_members(c,p,target_root,None,None);
         while i<init.count{let item=input::initializer(p,init.start+i);let sources=vec_get_copy(&c.data.roots,value_root(p,item.value)).slots;let mut j=0usize;
             while j<sources.count{let source=sources.start+j;let path=vec_get_copy(&c.data.slots,source).path;
-                match prefixed_slot(&*c,p,value_root(p,index),None,Some(item.field),path){Some(target)=>{if !transfer(c,p,source,target,n.start){return false;}},None=>{return fail(c,9,n.start);},}j=j+1;
+                match prefixed_slot(&*c,p,value_root(p,index),None,Some(item.field),path){Some(target)=>{if !transfer(c,p,source,target,n.start){return false;}},None=>{return fail(c,9,n.start);},};j=j+1;
             }
             if !copy_members(c,p,value_root(p,item.value),None,None,target_root,None,Some(item.field),n.start){return false;}
             clear_members(c,p,value_root(p,item.value),None,None);i=i+1;
@@ -645,29 +720,29 @@ fn complete_value(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> boo
     }return true;
 }
 fn condition(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
-    match input::statement(p,index).item{Some(node)=>{return work(c,2,node,0,0,0);},None=>{return fail(c,9,0);},}
+    match input::statement(p,index).item{Some(node)=>{return work(c,2,node,0,0,0);},None=>{return fail(c,9,0);},};
 }
 fn refining_condition(p:&input::Contracts,index:usize) -> bool {
-    match input::statement(p,index).item{Some(node)=>{return input::control_refines(p,node);},None=>{return false;},}
+    match input::statement(p,index).item{Some(node)=>{return input::control_refines(p,node);},None=>{return false;},};
 }
 fn condition_pair(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
-    match input::statement(p,index).item{Some(node)=>{return work(c,17,node,0,0,0);},None=>{return fail(c,9,0);},}
+    match input::statement(p,index).item{Some(node)=>{return work(c,17,node,0,0,0);},None=>{return fail(c,9,0);},};
 }
 fn truth(c:&Context,p:&input::Contracts,index:usize) -> u8 {
-    match input::statement(p,index).item{Some(node)=>{return vec_get_copy(&c.truths,node);},None=>{return 0;},}
+    match input::statement(p,index).item{Some(node)=>{return vec_get_copy(&c.truths,node);},None=>{return 0;},};
 }
 fn branch(c:&mut Context,p:&input::Contracts,index:usize,yes:bool) -> bool {
     let s=input::statement(p,index);let mut block=s.else_block;if yes{block=s.then_block;}
-    match block{Some(id)=>{return work(c,10,id,0,0,0);},None=>{return true;},}
+    match block{Some(id)=>{return work(c,10,id,0,0,0);},None=>{return true;},};
 }
 fn check_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
     if !c.falls{return true;}let s=input::statement(p,index);
-    if s.kind==3{match s.item{Some(block)=>{return work(c,10,block,0,0,0);},None=>{return fail(c,9,s.byte_offset);},}}
+    if s.kind==3{match s.item{Some(block)=>{return work(c,10,block,0,0,0);},None=>{return fail(c,9,s.byte_offset);},};}
     if s.kind==7{if refining_condition(p,index){return work(c,4,index,0,0,0);}return work(c,4,index,0,0,0)&&condition(c,p,index);}
     if s.kind==8{return work(c,7,index,0,0,0);}
     if !work(c,15,index,0,0,0){return false;}
-    match s.item{Some(value)=>{if !work(c,2,value,0,0,0){return false;}},None=>{if s.kind!=1{return fail(c,9,s.byte_offset);}},}
-    if s.kind==9{match s.then_block{Some(target)=>{return work(c,2,target,1,0,0);},None=>{return fail(c,9,s.byte_offset);},}}
+    match s.item{Some(value)=>{if !work(c,2,value,0,0,0){return false;}},None=>{if s.kind!=1{return fail(c,9,s.byte_offset);}},};
+    if s.kind==9{match s.then_block{Some(target)=>{return work(c,2,target,1,0,0);},None=>{return fail(c,9,s.byte_offset);},};}
     return true;
 }
 fn complete_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
@@ -675,7 +750,7 @@ fn complete_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
     let s=input::statement(p,index);
     if s.kind==1{if !return_value(c,p,s.item,Some(index),s.byte_offset){return false;}c.falls=false;return true;}
     let target=vec_get_copy(&c.targets,index);
-    if target!=0{if !retire_target(c,p,target-1,s.byte_offset){return false;}match s.item{Some(node)=>{if !store(c,p,node,target-1,s.byte_offset){return false;}},None=>{return fail(c,9,s.byte_offset);},}}
+    if target!=0{if !retire_target(c,p,target-1,s.byte_offset){return false;}match s.item{Some(node)=>{if !store(c,p,node,target-1,s.byte_offset){return false;}},None=>{return fail(c,9,s.byte_offset);},};}
     return temporaries(c,p,s.byte_offset);
 }
 fn match_union(c:&mut Context,p:&input::Contracts,index:usize) -> Option<usize> {
@@ -699,7 +774,7 @@ fn select_match_case(c:&mut Context,p:&input::Contracts,union_id:usize,member:us
 fn bind_match_payload(c:&mut Context,p:&input::Contracts,index:usize,arm_id:usize) -> bool {
     let arm=input::match_arm(p,arm_id);let at=input::match_arm_syntax(p,arm_id).pattern.start;
     match arm.binding{None=>{return true;},Some(place)=>{
-        let mut member=0usize;match arm.member{Some(id)=>{member=id;},None=>{return fail(c,9,at);}}
+        let mut member=0usize;match arm.member{Some(id)=>{member=id;},None=>{return fail(c,9,at);}};
         let source=match_root(p,index);let target=storage_root(p,place);let slots=vec_get_copy(&c.data.roots,target).slots;let mut i=0usize;
         while i<slots.count{let id=slots.start+i;let item=vec_get_copy(&c.data.slots,id);
             match prefixed_slot(&*c,p,source,Some(member),None,item.path){None=>{return fail(c,9,at);},Some(from)=>{
@@ -708,15 +783,15 @@ fn bind_match_payload(c:&mut Context,p:&input::Contracts,index:usize,arm_id:usiz
                 // The successful same-owner case/move witness selects this
                 // complete payload. Promote presence, never fabricate origins.
                 if !conditional_slot(&*c,p,id){let live=vec_get_copy(&c.live,id);if live==0{return fail(c,1,at);}vec_set_copy(&mut c.live,id,2);}
-            }}i=i+1;
+            }};i=i+1;
         }
         if !copy_members(c,p,source,Some(member),None,target,None,None,at){return false;}
         forget_place_members(c,p,member);return true;
-    }}
+    }};
 }
 fn next_match_case(c:&mut Context,p:&input::Contracts,index:usize,mode:u8,mark:usize,offset:usize) -> bool {
     let cases=input::control_match_cases(p,index);let at=input::match_syntax(p,index).keyword.start;
-    let mut union_id=0usize;match match_union(c,p,index){Some(id)=>{union_id=id;},None=>{return fail(c,9,at);}}
+    let mut union_id=0usize;match match_union(c,p,index){Some(id)=>{union_id=id;},None=>{return fail(c,9,at);}};
     let info=input::control_union(p,union_id);let fields=input::type_info(p,info.type_id).fields;let mut i=offset;
     while i<cases.count{restore(c,mark);c.falls=true;let item=input::control_match_case(p,cases.start+i);
         if item.owner!=index{return fail(c,9,at);}let member=input::tag_case(p,item.case_id).member;
@@ -739,7 +814,7 @@ fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
     if t.kind==25{
         if !c.falls{return true;}let m=input::match_info(p,t.index);let at=input::match_syntax(p,t.index).keyword.start;
         if !store(c,p,m.operand,m.storage,at){return false;}let mut id=0usize;
-        match match_union(c,p,t.index){Some(found)=>{id=found;},None=>{return fail(c,9,at);}}
+        match match_union(c,p,t.index){Some(found)=>{id=found;},None=>{return fail(c,9,at);}};
         let f=input::control_union(p,id);let mut any=false;let mut i=0usize;
         while i<f.members.count{any=any||vec_get_copy(&c.members,f.members.start+i);i=i+1;}if !any{return fail(c,9,at);}
         let mark=c.frames;return save(c)&&save(c)&&next_match_case(c,p,t.index,0,mark,0);
@@ -798,18 +873,18 @@ fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
         match vec_pop(&mut c.conditions){None=>{return fail(c,9,0);},Some(pair)=>{
             load_yes(c,pair);if pair.no_falls{if pair.yes_falls{if !compatible(c,p,pair.no,input::node(p,t.index).start){return false;}let _=merge(c,pair.no);}else{restore(c,pair.no);}}
             c.falls=pair.yes_falls||pair.no_falls;trim(c,pair.base);
-        },}
+        },};
     }else if t.kind==23{
         match vec_pop(&mut c.conditions){None=>{return fail(c,9,0);},Some(pair)=>{
             if !condition_complete(c,p,t.index,pair){return false;}copy_saved(c,pair.no,pair.base);trim(c,pair.base+1);
             let mut no=0u8;if pair.no_falls{no=1;}return work(c,5,t.index,no,pair.base,0)&&branch(c,p,t.index,true);
-        },}
+        },};
     }else if t.kind==24{
         match vec_pop(&mut c.conditions){None=>{return fail(c,9,0);},Some(pair)=>{
             if !condition_complete(c,p,t.index,pair){return false;}let exit=t.mark+1;copy_saved(c,pair.no,exit);trim(c,exit+1);
             if !pair.yes_falls{restore(c,exit);trim(c,t.mark);c.falls=pair.no_falls;return true;}
             let mut known=2u8;if pair.no_falls{known=0;}return work(c,9,t.index,known,t.mark,0)&&branch(c,p,t.index,true);
-        },}
+        },};
     }
     else{return fail(c,9,0);}return true;
 }
@@ -819,27 +894,57 @@ fn context() -> Context {
         leaf_origins:vec_new::<usize>(),targets:vec_new::<usize>(),truths:vec_new::<u8>(),live:vec_new::<u8>(),bits:vec_new::<bool>(),
         saved_live:vec_new::<u8>(),saved_bits:vec_new::<bool>(),absent:vec_new::<bool>(),saved_absent:vec_new::<bool>(),members:vec_new::<bool>(),saved_members:vec_new::<bool>(),work:vec_new::<Work>(),conditions:vec_new::<BoolStates>(),frames:0,function:0,falls:true,error:Failure{code:0,at:0}};
 }
+fn check_entry(c:&mut Context,p:&input::Contracts,f:usize,groups:&Vec<usize>,choice:usize) -> bool {
+    let mut i=0usize;while i<vec_len(&c.live){vec_set_copy(&mut c.live,i,0);i=i+1;}i=0;while i<vec_len(&c.bits){vec_set_copy(&mut c.bits,i,false);i=i+1;}
+    i=0;while i<vec_len(&c.absent){vec_set_copy(&mut c.absent,i,false);i=i+1;}
+    i=0;while i<vec_len(&c.members){vec_set_copy(&mut c.members,i,false);i=i+1;}
+    if c.frames!=0{return fail(c,9,0);}c.function=f;c.falls=true;let sig=input::signature(p,f);let leaves=input::function(p,f).inputs;i=0;
+    while i<sig.parameters.count{unknown_members(c,p,sig.parameters.start+i);i=i+1;}i=0;
+    while i<leaves.count{let leaf=leaves.start+i;let item=input::leaf(p,leaf);let mut slot=0usize;
+        match contract_slot(&*c,p,item.parameter,item.path){Some(id)=>{slot=id;},None=>{return fail(c,9,item.at);}};
+        let origin=vec_get_copy(&c.leaf_origins,leaf)-1;let bit=slot*vec_len(&c.data.origins)+origin;let mut live=2u8;if input::conditional_input(p,leaf){live=1;}
+        vec_set_copy(&mut c.live,slot,live);vec_set_copy(&mut c.bits,bit,true);i=i+1;
+    }
+    // Entry cases keep conditional original absence separate from a later move.
+    // They use the finite public type relation, never a caller/private body.
+    let mut cursor=choice;i=0;while i<vec_len(groups){let id=vec_get_copy(groups,i);let u=input::control_union(p,id);let fields=input::type_info(p,u.type_id).fields;
+        let selected=cursor%u.members.count;cursor=cursor/u.members.count;
+        if !select_match_case(c,p,id,fields.start+selected,sig.name.start){return false;}
+        let slots=vec_get_copy(&c.data.roots,u.root).slots;let mut j=0usize;
+        while j<slots.count{let slot=slots.start+j;if mandatory_member_slot(&*c,p,vec_get_copy(&c.data.slots,slot).path,u,selected){
+            if vec_get_copy(&c.live,slot)==0{return fail(c,9,sig.name.start);}vec_set_copy(&mut c.live,slot,2);
+        }j=j+1;}i=i+1;
+    }
+    if !work(c,10,sig.body,0,0,0){return false;}
+    while vec_len(&c.work)!=0{match vec_pop(&mut c.work){Some(t)=>{if !dispatch(c,p,t){return false;}},None=>{}};}
+    if c.frames!=0||vec_len(&c.conditions)!=0{return fail(c,9,sig.name.start);}
+    return !c.falls||return_value(c,p,None,None,sig.name.start);
+}
 fn build(p:&input::Contracts,grants:&Vec<Grant>) -> result::Result<Data,Failure> {
-    let mut c=context();
-    if !prepare(&mut c,p,grants){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
-    while f<input::function_count(p){if !input::external(p,f){
-        let mut i=0usize;while i<vec_len(&c.live){vec_set_copy(&mut c.live,i,0);i=i+1;}i=0;while i<vec_len(&c.bits){vec_set_copy(&mut c.bits,i,false);i=i+1;}
-        i=0;while i<vec_len(&c.absent){vec_set_copy(&mut c.absent,i,false);i=i+1;}
-        i=0;while i<vec_len(&c.members){vec_set_copy(&mut c.members,i,false);i=i+1;}
-        if c.frames!=0{return result::err::<Data,Failure>(Failure{code:9,at:0});}c.function=f;c.falls=true;let sig=input::signature(p,f);let leaves=input::function(p,f).inputs;i=0;
-        while i<sig.parameters.count{unknown_members(&mut c,p,sig.parameters.start+i);i=i+1;}i=0;
-        while i<leaves.count{let leaf=leaves.start+i;let item=input::leaf(p,leaf);let mut slot=0usize;
-            match contract_slot(&c,p,item.parameter,item.path){Some(id)=>{slot=id;},None=>{return result::err::<Data,Failure>(Failure{code:9,at:item.at});},}
-            let origin=vec_get_copy(&c.leaf_origins,leaf)-1;let bit=slot*vec_len(&c.data.origins)+origin;let mut live=2u8;if input::conditional_input(p,leaf){live=1;}
-            vec_set_copy(&mut c.live,slot,live);vec_set_copy(&mut c.bits,bit,true);i=i+1;
-        }
-        if !work(&mut c,10,sig.body,0,0,0){return result::err::<Data,Failure>(c.error);}
-        while vec_len(&c.work)!=0{match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err::<Data,Failure>(c.error);}},None=>{},}}
-        if c.frames!=0 || vec_len(&c.conditions)!=0{return result::err::<Data,Failure>(Failure{code:9,at:sig.name.start});}
-        if c.falls && !return_value(&mut c,p,None,None,sig.name.start){return result::err::<Data,Failure>(c.error);}
+    let mut c=context();if !prepare(&mut c,p,grants){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
+    while f<input::function_count(p){if !input::external(p,f){let sig=input::signature(p,f);let inputs=input::function(p,f).inputs;
+        let mut split=false;let mut i=0usize;while i<input::route_count(p){let r=input::route_info(p,i);
+            if r.function==f&&input::conditional_input(p,r.input)&&input::conditional_output(p,r.output)&&input::output_may_be_fresh(p,r.output){split=true;}i=i+1;}
+        let mut groups=vec_new::<usize>();let mut cases=1usize;
+        if split{i=0;while i<sig.parameters.count{let root=sig.parameters.start+i;let unions=input::control_root(p,root).unions;let mut j=0usize;
+            while j<unions.count{let id=unions.start+j;let u=input::control_union(p,id);let mut relevant=false;let mut k=0usize;
+                if u.members.count>1{while k<inputs.count{let leaf=inputs.start+k;let item=input::leaf(p,leaf);
+                    let mut fresh=false;let mut route=0usize;while route<input::route_count(p){let r=input::route_info(p,route);
+                        if r.input==leaf&&input::conditional_output(p,r.output)&&input::output_may_be_fresh(p,r.output){fresh=true;}route=route+1;}
+                    if item.parameter==root&&input::conditional_input(p,leaf)&&fresh{match contract_slot(&c,p,root,item.path){None=>{return result::err::<Data,Failure>(Failure{code:9,at:item.at});},Some(slot)=>{
+                        let mut member=0usize;while member<u.members.count{relevant=relevant||mandatory_member_slot(&c,p,vec_get_copy(&c.data.slots,slot).path,u,member);member=member+1;}
+                    }};}k=k+1;
+                }}
+                if relevant{if u.members.count>1024/cases{return result::err::<Data,Failure>(Failure{code:10,at:sig.name.start});}
+                    if !push(&mut groups,id){return result::err::<Data,Failure>(Failure{code:7,at:sig.name.start});}cases=cases*u.members.count;
+                }j=j+1;
+            }i=i+1;
+        }}
+        let mut choice=0usize;while choice<cases{if !check_entry(&mut c,p,f,&groups,choice){return result::err::<Data,Failure>(c.error);}choice=choice+1;}
     }f=f+1;}
     return result::ok::<Data,Failure>(c.data);
 }
+
 pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
     let mut p=source;
     // Ordinary-input diagnostics retain their existing capability-first
@@ -852,14 +957,14 @@ pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Check
         // Conditional inputs retain their existing grant-diagnostic priority.
         if conditional{let mut c=context();if !bindings(&mut c,&p,grants){return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:c.error.code,position:input::position(&p,c.error.at)});}}
         match moves::check(p){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
-            Ok(_)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:9,position:text::Position{byte_offset:0,line:1,column:1}});},}
+            Ok(_)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:9,position:text::Position{byte_offset:0,line:1,column:1}});},};
     }
     match build(&p,grants){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:e.code,position:input::position(&p,e.at)});},
         Ok(data)=>{match moves::check(p){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
-            Ok(moved)=>{return result::ok::<Checked,Diagnostic>(Checked{moved:moved,data:data});},}},}
+            Ok(moved)=>{return result::ok::<Checked,Diagnostic>(Checked{moved:moved,data:data});},}},};
 }
 pub fn analyze(source:text::Source,bits:u8,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
-    match input::analyze(source,bits){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p,grants);},}
+    match input::analyze(source,bits){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p,grants);},};
 }
 pub fn root_count(p:&Checked) -> usize{return vec_len(&p.data.roots);}
 pub fn root_info(p:&Checked,i:usize) -> Root{return vec_get_copy(&p.data.roots,i);}
@@ -894,6 +999,11 @@ pub fn contract_path(p:&Checked,i:usize) -> usize{return moves::contract_path(&p
 pub fn discharged(p:&Checked,i:usize) -> input::Capability{return moves::consumed(&p.moved,i);}
 pub fn type_count(p:&Checked) -> usize{return moves::type_count(&p.moved);}
 pub fn type_info(p:&Checked,i:usize) -> model::Type{return moves::type_info(&p.moved,i);}
+// Destructor entries are compiler-dispatched: no source call edge reaches them.
+pub fn destructor_count(p:&Checked) -> usize{return moves::destructor_count(&p.moved);}
+pub fn destructor(p:&Checked,i:usize) -> model::Destructor{return moves::destructor(&p.moved,i);}
+pub fn destructor_of(p:&Checked,type_id:usize) -> Option<usize>{return moves::destructor_of(&p.moved,type_id);}
+pub fn destructor_entry(p:&Checked,function:usize) -> bool{return moves::destructor_entry(&p.moved,function);}
 pub fn field(p:&Checked,i:usize) -> model::Field{return moves::field(&p.moved,i);}
 pub fn capability(p:&Checked,i:usize) -> usize{return moves::capability(&p.moved,i);}
 pub fn value_count(p:&Checked) -> usize{return moves::value_count(&p.moved);}
@@ -925,6 +1035,7 @@ pub fn function_extra_width(p:&Checked,f:usize) -> usize{return moves::function_
 
 pub fn boundary_state(p:&Checked,boundary:usize,cell:usize) -> Option<u8>{return moves::boundary_state(&p.moved,boundary,cell);}
 pub fn source_byte(p:&Checked,i:usize) -> u8{return moves::source_byte(&p.moved,i);}
+pub fn byte_literal(p:&Checked,i:usize) -> u8{return moves::byte_literal(&p.moved,i);}
 pub fn position(p:&Checked,at:usize) -> text::Position{return moves::position(&p.moved,at);}
 // Read-only consumer views; no conversion from Prepared / Moves to Checked.
 pub fn external(p:&Checked,i:usize) -> bool{return moves::external(&p.moved,i);}

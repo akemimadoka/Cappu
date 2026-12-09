@@ -15,7 +15,7 @@ from compiler import verify_resource_parser as resource
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_parser as union
 from compiler import verify_c11,verify_aggregate_c11
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/variants/tagged-parser.json'
 
@@ -121,7 +121,7 @@ def accept(recorder,compiler,cc,result):
     result['manifest_sha256']=digest(FIXTURES)
     root=recorder.directory/'tagged-parser';root.mkdir();isolated=root/'standalone';isolated.mkdir()
     def build(name,manifest):
-        target=root/(name+('.exe'if os.name=='nt'else''));recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);copied=isolated/target.name;shutil.copy2(target,copied)
+        target=root/(name+('.exe'if os.name=='nt'else''));recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);copied=isolated/target.name;shutil.copy2(target,copied)
         result.setdefault('emitters',[]).append(dict(name=name,c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied)))
         return copied
     parser=build('parser',COMPILER_MANIFEST)

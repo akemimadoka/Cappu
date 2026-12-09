@@ -15,7 +15,7 @@ from compiler import verify_aggregate_parser as aggregate
 from compiler import verify_resource_parser as resource
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_c11, verify_aggregate_c11
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / "compiler/fixtures/variants/parser.json"
 
@@ -70,18 +70,18 @@ struct Diagnostic { phase:u8,code:u8,at:usize }
 struct Output { ordinary:Diagnostic,signature:Diagnostic,checked:Diagnostic }
 fn source(bytes:&Vec<u8>)->Option<text::Source>{
     let mut copy=vec_new::<u8>();let mut i:usize=0;
-    while i<vec_len(bytes){match vec_try_push(&mut copy,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}}i=i+1;}
-    match text::from_bytes(copy){Ok(value)=>{return Some(value);},Err(_)=>{return None;}}
+    while i<vec_len(bytes){match vec_try_push(&mut copy,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}};i=i+1;}
+    match text::from_bytes(copy){Ok(value)=>{return Some(value);},Err(_)=>{return None;}};
 }
 fn ordinary(bytes:&Vec<u8>)->Diagnostic{
-    match source(bytes){Some(s)=>{match types::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}}},None=>{return Diagnostic{phase:255,code:255,at:0};}}
+    match source(bytes){Some(s)=>{match types::analyze(s,64){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};
 }
 fn signature(bytes:&Vec<u8>)->Diagnostic{
-    match source(bytes){Some(s)=>{match signatures::analyze(s){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}}},None=>{return Diagnostic{phase:255,code:255,at:0};}}
+    match source(bytes){Some(s)=>{match signatures::analyze(s){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};
 }
 fn checked(bytes:&Vec<u8>)->Diagnostic{
     let grants=vec_new::<flow::Grant>();
-    match source(bytes){Some(s)=>{match flow::analyze(s,64,&grants){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}}},None=>{return Diagnostic{phase:255,code:255,at:0};}}
+    match source(bytes){Some(s)=>{match flow::analyze(s,64,&grants){Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};
 }
 fn main()->Output{let mut bytes=vec_new::<u8>();let _=io_read_input(&mut bytes);return Output{ordinary:ordinary(&bytes),signature:signature(&bytes),checked:checked(&bytes)};}
 """
@@ -95,7 +95,7 @@ def accept(recorder, compiler, cc, result):
     suffix = ".exe" if os.name == "nt" else ""
     def build(name, manifest):
         target = root / (name + suffix)
-        recorder.run([compiler, "build", manifest, "-o", target, "--cc", cc], kind="native_build_failure")
+        recorder.run([compiler, "build", manifest, "-o", target, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
         copied = isolated / target.name; shutil.copy2(target, copied)
         result[name] = dict(binary=copied.relative_to(recorder.directory).as_posix(), binary_sha256=digest(copied),
                             c=target.with_suffix(".c").relative_to(recorder.directory).as_posix(), c_sha256=digest(target.with_suffix(".c")))

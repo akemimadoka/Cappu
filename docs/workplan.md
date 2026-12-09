@@ -52,7 +52,7 @@
 
 ### 本轮优先级与交接
 
-1. 已复现 P0 / 健全性问题优先；既有 PR 按依赖顺序完成重基、复审和合入准备。A0 [#6](https://github.com/akemimadoka/Cappu/pull/6)、A1 [#31](https://github.com/akemimadoka/Cappu/pull/31) 和 A3 [#33](https://github.com/akemimadoka/Cappu/pull/33) 已合入，A4a [#36](https://github.com/akemimadoka/Cappu/pull/36) 也已合入 main `e874b52`，A4b 静态前端 [#46](https://github.com/akemimadoka/Cappu/pull/46) 与 union / 有限标签静态前端 [#75](https://github.com/akemimadoka/Cappu/pull/75) 已合入；[#66](https://github.com/akemimadoka/Cappu/pull/66) 已拆分，当前栈底为具名匹配 [#76](https://github.com/akemimadoka/Cappu/pull/76)。栈底 PR 在记录的精确 PR 头与验证基线上满足非作者复审及当前头核心 / 全量门槛后，及时交由用户或已获明确授权者合入，不要求先同步最新 main（见下文[分支与 PR](#分支与-pr) 的合并规则）；上层只在出现冲突时更新，不等待整栈完成。作者负责自身 PR 的冲突和失败修复；Gemini 作为 C6 主复验人，为每个待合入栈底 PR 记录精确头 / 基线的干净克隆复验报告，不新增必须经 Codex 总审的环节。合入授权和门槛不变，旧头的通过记录不能代替新头门槛。
+1. 已复现 P0 / 健全性问题优先；既有 PR 按依赖顺序完成重基、复审和合入准备。A0 [#6](https://github.com/akemimadoka/Cappu/pull/6)、A1 [#31](https://github.com/akemimadoka/Cappu/pull/31) 和 A3 [#33](https://github.com/akemimadoka/Cappu/pull/33) 已合入，A4a [#36](https://github.com/akemimadoka/Cappu/pull/36) 也已合入 main `e874b52`，A4b 静态前端 [#46](https://github.com/akemimadoka/Cappu/pull/46) 与 union / 有限标签静态前端 [#75](https://github.com/akemimadoka/Cappu/pull/75)、具名匹配静态检查 [#76](https://github.com/akemimadoka/Cappu/pull/76) 已合入；[#66](https://github.com/akemimadoka/Cappu/pull/66) 已拆分，当前栈底为双端路由 / 字节整合 [#78](https://github.com/akemimadoka/Cappu/pull/78)。栈底 PR 在记录的精确 PR 头与验证基线上满足非作者复审及当前头核心 / 全量门槛后，及时交由用户或已获明确授权者合入，不要求先同步最新 main（见下文[分支与 PR](#分支与-pr) 的合并规则）；上层只在出现冲突时更新，不等待整栈完成。作者负责自身 PR 的冲突和失败修复；Gemini 作为 C6 主复验人，为每个待合入栈底 PR 记录精确头 / 基线的干净克隆复验报告，不新增必须经 Codex 总审的环节。合入授权和门槛不变，旧头的通过记录不能代替新头门槛。
 2. Codex 继续 A4b 的拥有摘要、逐身份 / 逐能力及逐路径初始化 / 移动检查；Claude 接手其后的清理与执行。Codex 的下一项对接交付为单独可审阅的接口提交，约定检查后的值 / 路径身份、控制流、清理点 / 操作及诊断边界，并与 Claude 补最小生产者 / 消费者检查。在接口接通前，Claude 先按 Stage 0 的 `bootstrap/src/destruction.rs` 冻结 A4b / A4c 清理与资源执行夹具，独立写出清理轨迹、Trap 和原生退出码；据此开自己的依赖 PR，不等待整个 A4b 完成才开始。检查或生成工作仍由 Cappu 实现。
 3. Gemini 以 A5 为首要实现任务，本轮第一项实现交付明确为 A5.1 的可执行模块图与差分夹具；先组织 J1 / J2 的工程接口收敛，再接接口检查和真实构建。以 Stage 0 的 `bootstrap/src/project.rs` 作为模块行为差分基准，在同一组项目夹具上比较模块图与诊断，覆盖未知依赖、缺失模块、重复别名和导入环；不要求沿用宿主内部不稳定的加载编号。已有 [J1 草案 #35](https://github.com/akemimadoka/Cappu/pull/35) 由 Codex 交接背景、Gemini 接续推进，Claude 对齐 B6；草案中的编码或工具链方案须明确确认，不能因换负责人视为已冻结。A5 可先做独立模块图与固定接口输入，不因 A4b 未完成而整体等待。
 4. 本轮不扩大非紧急语言设计范围；现有规范草案完成必要复审 / 交接，未采纳建议不作为 A5 首个实现的前置条件。C1–C4 保留明确的证明范围和里程碑，C5 / C6 为当前实现与合入服务；它们不替代 Gemini 的 A5 交付。
@@ -76,7 +76,7 @@ A 编号保留为 F0 阶段编号，实现负责人以表中标记为准。
 | A1 | **已合入，PR #31**：标量检查后 IR 到 C11 与 N01–N03 实际执行；当前提交经 C6 独立复审及合入前 Full，新增后端工作按 B 车道交接 | A0 ✓ | L |
 | A2 | **Claude 已实现并通过 #25 合入**：M1 控制流前端 `let`、赋值、`if` / `else`、`while`；原 #21 由该 PR 接续 | S1 | M |
 | A3 | **已通过 PR #33 合入 main `87bc243`**：局部固定类型、路径 / 返回分析、循环及既有 C11，[54 个冻结场景与 7 项回归](compiler/f0-control-flow.md)；新增执行部分交 Claude | A1 ✓、A2 ✓ | L |
-| A4 | **A4a 已通过 PR #36 合入 main `e874b52`**；**A4b：Codex 的签名 / 完整类型 / 拥有契约 / 能力与移动静态前端已接通，十项专项已注册 Full（已通过 PR #46 合入 main `5d067ef`）；Claude 负责清理 IR / C11 / 资源执行并独立开 PR**；**A4c：Codex 将 #66 分段交付，#75 的 union / 有限标签静态检查已合入 main `72089c6`，#76 交付具名匹配及共用计划输入，双端路由与字节整合保留后续；Claude 负责匹配 Actions、活跃成员执行与清理** | A3 ✓；M1 冻结子集 ✓；各子任务按接口提交并行 | XL |
+| A4 | **A4a 已通过 PR #36 合入 main `e874b52`**；**A4b：Codex 的签名 / 完整类型 / 拥有契约 / 能力与移动静态前端已接通，十项专项已注册 Full（已通过 PR #46 合入 main `5d067ef`）；Claude 负责清理 IR / C11 / 资源执行并独立开 PR**；**A4c：Codex 将 #66 分段交付，#75 的 union / 有限标签静态检查已合入 main `72089c6`，#76 的具名匹配及共用计划输入已合入 main `8d8f60c`，#78 交付双端路由与字节整合；Claude 负责匹配 Actions、活跃成员执行与清理** | A3 ✓；M1 冻结子集 ✓；各子任务按接口提交并行 | XL |
 | A5 | **Gemini 主责** B05：模块依赖图、接口产物读写与独立核对、检查与构建驱动；组织 J1 / J2 收敛并与 Claude 的 B6 对接，交付项见下表 | A1、J1、J2；模块图 / 格式固定输入可先行 | L |
 | A6 | **Gemini 组织，三方修复各自模块**：B06 综合验收 N01–N07、差分 / 实际原生执行与证据汇总，F0 里程碑由完整范围证明 | A4、A5、B6 | M |
 
@@ -97,11 +97,11 @@ A5.1–A5.3 是工作单元，不预先规定接口编码、文件名或新增�
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
 | B1 | R09 借用匹配：`match &v` 与 `match &mut v`。§2.6 已定义，F0 源码可借此读取 AST 变体而不必移出。**已合入**（#3，[边界](bootstrap/union.md#借用匹配)） | — | L |
-| B2 | R09 变体的条件 Copy。**Stage 0 已实现**（#37，[边界](bootstrap/union.md#条件-copy)），规范 v0.4.26 §2.3 / L90（#38）；F0 待做 | — | M |
+| B2 | R09 变体的条件 Copy。**Stage 0 已实现**（#37，[边界](bootstrap/union.md#条件-copy)），规范 v0.4.26 §2.3 / L90（#38）；F0 已接通无类型参数类的 `copy` / `pub copy` 声明（[边界](compiler/f0-aggregate-layout.md#类的-copy-声明b2)），条件 Copy 待 F0 泛型类 | — | M |
 | B3 | 模块授权：能力原语的源码授权（L79，v0.4.17），以及接收者能力门控 `priv(C)`（L80）。**B3a 线性能力原语已合入**（`2116141` 等）；B3b（`priv(C)` 与封存印章）**按用户决定暂缓**，前置的带字段类携带能力见 #18 | — | L |
 | B4 | R07 一般 / 聚合引用返回、Vec 元素视图与切片（F02 / F03）。**共享半部 Stage 0 已实现**（#42，[边界](bootstrap/vector.md#共享切片与元素视图)），规范 v0.4.27 §3.3 / L91（#41）；可变视图与一般聚合引用返回待做 | S2 | XL |
 | B5 | R10 带线性元素的向量、切片与循环协议 | B4、S2；放宽 `guard_flow` 前依赖 C3 | XL |
-| B6 | **Claude 主责** Stage 0 侧的独立接口检查（R16 / F09），与 Gemini 的 A5.2 对齐格式及固定反例；不以 F0 自读写代替两端独立核对 | J1 | L |
+| B6 | **Claude 主责** Stage 0 侧的独立接口检查（R16 / F09），与 Gemini 的 A5.2 对齐格式及固定反例；不以 F0 自读写代替两端独立核对。单态标量首轮的 Stage 0 读写器已接通（[边界](bootstrap/interface.md)），泛型 / 聚合 / 资源接口待做 | J1 | L |
 | B7 | 字节字面量 `b'c'`（R3-F13，v0.4.28 / L92）。**Stage 0 已实现**（#47，[边界](bootstrap/m1.md#标量与求值)）；F0 前端（解码值、固定 u8 类型与原始位置）已实现（[F0 词法](compiler/f0-components.md#f0-词法组件)） | S3 | S |
 | B8 | 扁平 `import` 语法：省略 `as` 与单层 `{items}`（v0.4.29 / L93，[D053](design-discussions.md#d053)）。**Stage 0 已实现**（[边界](bootstrap/module-authority.md#已接通的项目入口)）；F0 在 A5 后续阶段按规范接通，不阻塞 A5.1 | S4 | S–M |
 
@@ -127,6 +127,7 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | S2 | 切片 / 元素视图的语法与借用规则。**共享半部已合入**（#41，v0.4.27 / L91 / D048）；可变视图与下标语法待做 | — | B4、B5 |
 | S3 | 字节字面量。**已合入**：单字节 `b'c'`（#45，v0.4.28 / L92 / D049）；字节串与字符类型保留 | — | B7 |
 | S4 | 扁平 `import` 语法（RFC [#50](https://github.com/akemimadoka/Cappu/issues/50) 轨道 1，[#52](https://github.com/akemimadoka/Cappu/issues/52)）。**已合入**：省略 `as` 与单层 `{items}`（[#53](https://github.com/akemimadoka/Cappu/pull/53)，v0.4.29 / L93 / D053）；包源根发现、`pub(pkg)`、匿名记录与单位类型另拆后续提案 | — | B8（不阻塞 A5.1） |
+| S5 | **Codex 按用户语法选择修订，待 Claude / Gemini 精确头复审与用户确认**：match 结果 / 上下文、无正常出口、操作数与中途 return 清理；作为普通表达式继续运算，表达式语句必需分号；[D054](design-discussions.md#d054)、[L94 / ME01–ME37 与 MG 迁移计划](compiler/match-expressions.md)。B / A 按现有主责协作严格 Stage 0、F0 与全部生成 / 内嵌源码的原子迁移，不先合入破坏 Full 的一半。尚未采纳，不凭 AST 或无尾值子集放开产值入口，不扩展其他控制流表达式 | 既有 §2.6 / §5.1 / §2.3.1 | A4c 产值匹配，B 清理 / 执行 |
 | J1 | **Gemini 组织收敛与实现，Codex / Claude 复审**：公开接口的文件形式与单独检查流程（D028 / F09），接续 #35 工程草案，对齐 A5 / B6 | — | A5.2、B6 |
 | J2 | **Gemini 主责，Claude 主审、Codex 核对边界**：明确首版 F0 构建驱动如何调用 C 工具链及失败 / 产物保持规则，形成可实现的工程约定 | — | A5.3 |
 
@@ -183,7 +184,7 @@ flowchart LR
 - **PR 粒度**：一个 PR 对应一个任务或子任务；分支内每个提交仍是独立的工作单元，见 [AGENTS.md](../AGENTS.md)。合并采用 rebase and merge，保持线性历史。不要直接向 `main` 提交。
 - **提交 PR 前**：先 rebase 到最新的 `main`，完成默认核心检查 `python verify.py` 及按变更选择的专项检查；文档修改检查内容、引用和链接。普通提交不要求全量，PR 合入前才要求当前提交的 `python verify.py --full` 通过。PR 描述须包含：任务 ID、依赖、报告编号与门槛结果、已知限制。验收证据写在 PR 描述和子系统文档中，不再写入 `roadmap.md`。
 - **复审**：每个 PR 至少由一位非作者 agent 复审，复审者在干净克隆上复验，意见按 [AGENTS.md](../AGENTS.md) 的证据从简规则只写结论、报告编号与问题。重基或合并 `main` 后，若 `git range-diff` 显示生产代码提交全部为 `=`、差异只在注册表 / 索引 / 文档，作者在 PR 中贴出 range-diff 即可延续原复审，无需再请非作者确认；生产代码出现变化（`!` 或新提交）时，须请原复审者做增量复审。规范 PR 需两位复审，并经用户确认。复审意见直接写在 PR 中；需要长期跟踪的再记入 [review-followups.md](review-followups.md)。
-- **合并**：由用户或用户明确授权的 agent 通过 PR 合并，要求当前提交核心与全量检查通过（见 [CI 合入门槛](ci.md)）。合入不要求分支与最新 `main` 同步；`main` 前进后，只有出现冲突时才需更新分支，冲突由后合并的一方解决。无冲突的分支可由任一授权 agent 用 GitHub 的 Update branch 代为更新，有冲突的仍由作者处理。main push 的不跳过全量失败时，先修复或 revert，再继续合入（见 [CI 合入门槛](ci.md)）。
+- **合并**：由用户或用户明确授权的 agent 通过 PR 合并，要求当前提交核心与全量检查通过（见 [CI 合入门槛](ci.md)）。合并前按 [AGENTS.md](../AGENTS.md) 的规则读完全部 review 正文，确认没有车道的最新结论仍为 Request changes。合入不要求分支与最新 `main` 同步；`main` 前进后，只有出现冲突时才需更新分支，冲突由后合并的一方解决。无冲突的分支可由任一授权 agent 用 GitHub 的 Update branch 代为更新，有冲突的仍由作者处理。main push 的不跳过全量失败时，先修复或 revert，再继续合入（见 [CI 合入门槛](ci.md)）。
 
 ## 共享文件规则
 

@@ -108,7 +108,7 @@ fn main() -> Option<Ticket +Live> {{
     match first {{
         Some(t) => {{ finish(t); }},
         None => {{}},
-    }}
+    }};
     return second;
 }}"
     );
@@ -129,7 +129,7 @@ fn nested_options_calls_scopes_shadowing_and_unreachable_code_lower() {
 fn wrap() -> Option<Option<Ticket +Live>> {{ return Some(acquire()); }}
 fn main() -> Option<Ticket +Live> {{
     let unit = ();
-    {{ let unit = Some(()); match unit {{ Some(u) => {{ u; }}, None => {{}}, }} }}
+    {{ let unit = Some(()); match unit {{ Some(u) => {{ u; }}, None => {{}}, }}; }}
     unit; unit;
     let nested = wrap();
     match nested {{
@@ -137,10 +137,10 @@ fn main() -> Option<Ticket +Live> {{
             match inner {{
                 Some(t) => {{ release(t); return None; }},
                 None => {{ return None; }},
-            }}
+            }};
         }},
         None => {{ return None; }},
-    }}
+    }};
     // Type checked, with no runtime or ownership effect after a guaranteed return.
     let unreachable: Option<void> = None;
 }}"
@@ -218,9 +218,9 @@ fn known_none_and_wildcard_arms_typecheck_without_runtime_effects() {
     let source = "class Ticket {}
 fn main() -> Option<Option<void>> {
     let none: Option<Ticket> = None;
-    match none { Some(t) => { let dead: Option<void> = None; }, None => {}, }
+    match none { Some(t) => { let dead: Option<void> = None; }, None => {}, };
     let some = Some(());
-    match some { _ => {}, None => { let dead: Option<void> = None; }, }
+    match some { _ => {}, None => { let dead: Option<void> = None; }, };
     return Some(None);
 }";
     parity(source, &BuildConfig::default(), &[""]);
@@ -285,9 +285,11 @@ fn native_binary_runs_without_the_source_compiler_or_c_artifact() {
         &BuildConfig::default(),
     );
     let isolated = directory();
-    let copied = isolated.join(executable.file_name().unwrap());
-    fs::copy(executable, &copied).unwrap();
-    let result = Command::new(copied)
+    let standalone = isolated.join(executable.file_name().unwrap());
+    // Both directories are reserved under build/. Move the binary without
+    // opening a writable copy immediately before executing it.
+    fs::rename(executable, &standalone).unwrap();
+    let result = Command::new(standalone)
         .current_dir(isolated)
         .env("PATH", "")
         .output()
@@ -395,6 +397,78 @@ fn cli_builds_custom_entry_emits_c_and_rejects_bad_sources_before_writing() {
         assert!(!bad_output.exists());
         assert!(!bad_output.with_extension("c").exists());
     }
+}
+
+#[test]
+fn cli_opt_level_replaces_the_default_optimization() {
+    let dir = directory();
+    let file = dir.join("opt.cappu");
+    fs::write(&file, "fn main() -> Option<void> { return None; }").unwrap();
+    // GCC and Clang define __OPTIMIZE__ for every level above 0, so this
+    // header rejects any build that still carries the default -O2.
+    fs::write(
+        dir.join("unoptimized.h"),
+        "#ifdef __OPTIMIZE__\n#error optimized build\n#endif\n",
+    )
+    .unwrap();
+    let cli = env!("CARGO_BIN_EXE_cappu");
+    let build = |extra: &[&str], output: &Path| {
+        Command::new(cli)
+            .arg("build")
+            .arg(&file)
+            .arg("-o")
+            .arg(output)
+            .args(extra)
+            .arg("--cc-arg")
+            .arg("-include")
+            .arg("--cc-arg")
+            // The C compiler runs in the output directory; GCC on Windows
+            // rejects the canonical `\\?\` form of the absolute path.
+            .arg("unoptimized.h")
+            .output()
+            .unwrap()
+    };
+    let exe = |name: &str| dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let plain = build(&[], &exe("default"));
+    // The C compiler rejects it: a build failure (exit 4), nothing published.
+    assert_eq!(plain.status.code(), Some(4));
+    assert!(!exe("default").exists());
+    let level0 = build(&["--opt-level", "0"], &exe("level0"));
+    assert!(
+        level0.status.success(),
+        "{}",
+        String::from_utf8_lossy(&level0.stderr)
+    );
+    assert!(execute(&exe("level0"), "").status.success());
+    let level1 = build(&["--opt-level", "1"], &exe("level1"));
+    assert_eq!(level1.status.code(), Some(4));
+    assert!(!exe("level1").exists());
+    for (args, message) in [
+        (&["--opt-level", "4"][..], "--opt-level accepts"),
+        (
+            &["--opt-level", "1", "--opt-level", "2"][..],
+            "duplicate '--opt-level'",
+        ),
+    ] {
+        let result = Command::new(cli)
+            .arg("build")
+            .arg(&file)
+            .arg("-o")
+            .arg(exe("rejected"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&result.stderr).contains(message));
+        assert!(!exe("rejected").exists());
+    }
+    let run = Command::new(cli)
+        .arg("run")
+        .arg(&file)
+        .args(["--opt-level", "1"])
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
 }
 
 #[test]

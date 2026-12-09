@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/tagged-capabilities.json'
 EMPTY = dict(seen=False, yes=False, no=False, guarded=False, count=0,
@@ -60,10 +60,10 @@ fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw)
 if vec_len(&raw)<5 || vec_get_copy(&raw,0)>1{return failure(255,252,0,empty());}
 let host=vec_get_copy(&raw,0);let mut query=0usize;let mut factor=1usize;let mut i=1usize;
 while i<5{query=query+(vec_get_copy(&raw,i) as usize)*factor;factor=factor*256;i=i+1;}
-let mut bytes=vec_new::<u8>();while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(255,7,0,empty());},}i=i+1;}
+let mut bytes=vec_new::<u8>();while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(255,7,0,empty());},};i=i+1;}
 let mut grants=vec_new::<flow::Grant>();if host==1{
-match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return failure(255,7,0,empty());},}
-match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return failure(255,7,0,empty());},}}
+match vec_try_push(&mut grants,flow::Grant{function:0,operation:1}){None=>{},Some(_)=>{return failure(255,7,0,empty());},};
+match vec_try_push(&mut grants,flow::Grant{function:1,operation:2}){None=>{},Some(_)=>{return failure(255,7,0,empty());},};}
 match text::from_bytes(bytes){Err(_)=>{return failure(255,254,0,empty());},Ok(s)=>{
 match input::analyze(s,64){Err(e)=>{return failure(e.phase,e.code,e.position.byte_offset,empty());},Ok(owner)=>{
 let mut p=owner;let ready=input::cache_paths(&mut p);let mut observation=empty();i=0;
@@ -73,8 +73,8 @@ let mut j=0usize;while j<edge.members.count{let yes=input::control_member(&p,i,t
 if yes{observation.yes_count=observation.yes_count+1;}if no{observation.no_count=observation.no_count+1;}
 if j==0{observation.yes_first=yes;observation.no_first=no;}if j+1==edge.members.count{observation.yes_last=yes;observation.no_last=no;}j=j+1;}}
 i=i+1;}
-match flow::check(p,&grants){Err(e)=>{return failure(e.phase,e.code,e.position.byte_offset,observation);},Ok(_)=>{return failure(0,0,0,observation);},}
-},}},}
+match flow::check(p,&grants){Err(e)=>{return failure(e.phase,e.code,e.position.byte_offset,observation);},Ok(_)=>{return failure(0,0,0,observation);},};
+},};},};
 }'''
 
 
@@ -99,7 +99,7 @@ def accept(recorder, compiler, cc, result):
         folder= root / (name + "-source");folder.mkdir();(folder/'main.cappu').write_text(source, encoding='utf8', newline='\n')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8');return manifest
     manifest=project('consumer',driver());target=root/('consumer.exe' if os.name=='nt' else 'consumer')
-    recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);native=isolated/target.name;shutil.copy2(target,native)
+    recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);native=isolated/target.name;shutil.copy2(target,native)
     result.update(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(native))
     cases,probes=fixtures()
     for c in cases+probes:
@@ -131,7 +131,7 @@ def accept(recorder, compiler, cc, result):
         ('foreign-data-not-contracts','import compiler::resource_contracts as c;import compiler::resource_path_state as s;fn bad(p:s::Data)->c::Contracts{return p;}fn main(){}','E2001'),
     ):
         m=project(name,source);target=m.parent/'forbidden.exe'
-        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc, *QUERY_BUILD]):
             raw=recorder.run(command,expected=1);require('error['+code+']' in raw and not target.exists() and not target.with_suffix('.c').exists(),'foreign observation owner accepted')
         result['owner_controls'].append(name)
     result.update(status='passed',capability_tag_edges_verified=True)

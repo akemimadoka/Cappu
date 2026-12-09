@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 from compiler.verify_aggregate_typing import NODE, LOCAL, CONSTRUCTOR, INITIALIZER
 from compiler.verify_types import ZERO as TYPE_ZERO
 from compiler.verify_typed import OPS, INTS, bounds
@@ -73,7 +73,7 @@ def driver():
             'fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failed(status);}'
             'match text::from_bytes(bytes){Err(_)=>{return failed(254);},Ok(source)=>{match ir::analyze(source,64){'
             'Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '+'||'.join(limits)+'{return failed(253);}'
-            'return Output{data:Some(Data{'+','.join(values)+'}),error:None};},}},}}')
+            'return Output{data:Some(Data{'+','.join(values)+'}),error:None};},}},};}')
 
 
 def fixtures():
@@ -451,7 +451,7 @@ def accept(recorder,compiler,cc,result):
     result.update(status='incomplete',aggregate_ir_verified=False,aggregate_codegen_verified=False,native_user_programs_verified=False,cases=[])
     root=recorder.directory/'ir';root.mkdir();(root/'main.cappu').write_text(driver(),encoding='utf-8',newline='\n')
     manifest=root/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8',newline='\n')
-    binary=root/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc],kind='native_build_failure')
+    binary=root/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD],kind='native_build_failure')
     standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copy2(binary,copied)
     result.update(binary_sha256=digest(copied),c_sha256=digest(binary.with_suffix('.c')))
     for case in fixtures():
@@ -475,7 +475,7 @@ def accept(recorder,compiler,cc,result):
     boundary=root/'owner-boundary';boundary.mkdir();(boundary/'main.cappu').write_text('import compiler::ir as ir;import compiler::typed as typed;fn bad(p:typed::ResolvedTypes){let _=ir::lower(p);}fn main(){}',encoding='utf-8',newline='\n')
     manifest=boundary/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8',newline='\n')
     binary=boundary/('must-not-exist.exe' if os.name=='nt' else 'must-not-exist')
-    for command in [[compiler,'check',manifest],[compiler,'build',manifest,'-o',binary,'--cc',cc]]:
+    for command in [[compiler,'check',manifest],[compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD]]:
         output=recorder.run(command,expected=1);require('E2001' in output and 'ResolvedTypes' in output and 'moves::Program' in output,'unchecked owner entered IR lowering')
         require(not binary.exists() and not binary.with_suffix('.c').exists(),'unchecked owner produced output')
     result.update(status='passed',aggregate_ir_verified=True,owner_boundary='passed')

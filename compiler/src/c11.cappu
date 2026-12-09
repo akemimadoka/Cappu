@@ -12,7 +12,7 @@ class Plan {
     first: Vec<usize>, end: Vec<usize>, slots: Vec<usize>, arguments: Vec<usize>
 }
 fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
-    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
     let mut plan = Plan {
@@ -330,5 +330,5 @@ pub fn emit(p: &typed::Program) -> result::Result<out::Buffer, Diagnostic> {
             if out::failed(&w) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 3, 0)); }
             return result::ok::<out::Buffer, Diagnostic>(w);
         },
-    }
+    };
 }

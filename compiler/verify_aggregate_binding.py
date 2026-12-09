@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_binding as scalar
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, fixtures as component_fixtures, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, fixtures as component_fixtures, position, QUERY_BUILD
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/binding.json"
 TOKEN = {"kind": 0, "start": 0, "end": 0}
@@ -93,7 +93,7 @@ def driver(aggregates):
             "fn failure(phase:u8,code:u8,position:text::Position)->Output{return Output{data:None,failure:Some(Failure{phase:phase,code:code,position:position}),blocked:false};}"
             "fn main()->Output{let zero=text::Position{byte_offset:0,line:1,column:1};let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(1,status,zero);}"
             "match text::from_bytes(bytes){Err(at)=>{return failure(1,254,at);},Ok(source)=>{match bind::" + entry + "(source){Err(e)=>{return failure(2,e.code,e.position);},Ok(program)=>{if " + "||".join(limits) + "{return failure(3,253,zero);}"
-            "let data=Data{" + ",".join(values) + "};let mut blocked=false;match typed::check(program,64){Ok(_)=>{},Err(e)=>{blocked=e.phase==1&&e.code==10&&e.position.byte_offset==0;},}return Output{data:Some(data),failure:None,blocked:blocked};},}},}}")
+            "let data=Data{" + ",".join(values) + "};let mut blocked=false;match typed::check(program,64){Ok(_)=>{},Err(e)=>{blocked=e.phase==1&&e.code==10&&e.position.byte_offset==0;},};return Output{data:Some(data),failure:None,blocked:blocked};},}},};}")
 
 
 def require(value, message):
@@ -210,7 +210,7 @@ def accept(recorder, compiler, cc, result):
         manifest = folder / "cappu.toml"
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
         binary = folder / ("query.exe" if os.name == "nt" else "query")
-        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
         copied = standalone / (mode + binary.suffix)
         shutil.copy2(binary, copied)
         queries[aggregate] = manifest, copied
@@ -232,7 +232,7 @@ def accept(recorder, compiler, cc, result):
                 special = folder / "cappu.toml"
                 special.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
                 budget_binary = folder / ("query.exe" if os.name == "nt" else "query")
-                recorder.run([compiler, "build", special, "-o", budget_binary, "--cc", cc], kind="native_build_failure")
+                recorder.run([compiler, "build", special, "-o", budget_binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
                 copied = standalone / (case["id"] + budget_binary.suffix)
                 shutil.copy2(budget_binary, copied)
                 outcomes = []

@@ -6,5 +6,5 @@ fn main() {
     match heap_reserve::<Option<Ticket +Live>>() {
         Some(slot) => { let owner = heap_init(slot, None); },
         None => {},
-    }
+    };
 }

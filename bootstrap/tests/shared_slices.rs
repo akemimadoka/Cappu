@@ -13,27 +13,27 @@ class Boxed { n: u32 }
 struct Zero { unit: void }
 fn items() -> Vec<Item> {
     let mut v = vec_new::<Item>();
-    match vec_try_push(&mut v, Item { n: 1, w: 2 }) { Some(_) => { return v; }, None => {} }
-    match vec_try_push(&mut v, Item { n: 3, w: 4 }) { Some(_) => { return v; }, None => {} }
-    match vec_try_push(&mut v, Item { n: 5, w: 6 }) { Some(_) => { return v; }, None => {} }
+    match vec_try_push(&mut v, Item { n: 1, w: 2 }) { Some(_) => { return v; }, None => {} };
+    match vec_try_push(&mut v, Item { n: 3, w: 4 }) { Some(_) => { return v; }, None => {} };
+    match vec_try_push(&mut v, Item { n: 5, w: 6 }) { Some(_) => { return v; }, None => {} };
     return v;
 }
 fn boxes() -> Vec<Boxed> {
     let mut v = vec_new::<Boxed>();
-    match vec_try_push(&mut v, Boxed { n: 4 }) { Some(_) => { return v; }, None => {} }
+    match vec_try_push(&mut v, Boxed { n: 4 }) { Some(_) => { return v; }, None => {} };
     return v;
 }
 fn zeros(count: usize) -> Vec<Zero> {
     let mut v = vec_new::<Zero>();
     let mut i = 0usize;
     while i < count {
-        match vec_try_push(&mut v, Zero { unit: () }) { Some(_) => { return v; }, None => {} }
+        match vec_try_push(&mut v, Zero { unit: () }) { Some(_) => { return v; }, None => {} };
         i = i + 1;
     }
     return v;
 }
 fn push(v: &mut Vec<Item>, n: u32) {
-    match vec_try_push(v, Item { n: n, w: 1 }) { Some(_) => {}, None => {} }
+    match vec_try_push(v, Item { n: n, w: 1 }) { Some(_) => {}, None => {} };
 }
 ";
 
@@ -147,7 +147,7 @@ fn element_views_lock_the_vector_until_their_last_use() {
         "let mut v = items(); let r = slice_get(vec_as_slice(&v), 1); push(&mut v, 3); return r.n;",
         // A sub-slice keeps the borrow just like its parent.
         "let mut v = items(); let s = slice_subslice(vec_as_slice(&v), 0, 1);
-         match vec_pop(&mut v) { Some(_) => {}, None => {} } return slice_len(s) as u32;",
+         match vec_pop(&mut v) { Some(_) => {}, None => {} }; return slice_len(s) as u32;",
         "let mut v = items(); let r = slice_get(vec_as_slice(&v), 0);
          vec_set_copy(&mut v, 0, Item { n: 9, w: 9 }); return r.n;",
         // A nested sub-slice inherits the same borrow.
@@ -338,14 +338,14 @@ fn none<T>() -> Opt<T> ensures case None {
 }
 fn main() -> u32 {
     let mut v = vec_new::<Opt<Node>>();
-    match vec_try_push(&mut v, some::<Node>(Node { n: 7 })) { Some(_) => { return 0; }, None => {} }
-    match vec_try_push(&mut v, none::<Node>()) { Some(_) => { return 0; }, None => {} }
+    match vec_try_push(&mut v, some::<Node>(Node { n: 7 })) { Some(_) => { return 0; }, None => {} };
+    match vec_try_push(&mut v, none::<Node>()) { Some(_) => { return 0; }, None => {} };
     let s = vec_as_slice(&v);
     let mut total = 0u32;
     let mut i = 0usize;
     while i < slice_len(s) {
         let r = slice_get(s, i);
-        match &*r { Some(node) => { total = total + node.n; }, None => { total = total + 100; } }
+        match &*r { Some(node) => { total = total + node.n; }, None => { total = total + 100; } };
         i = i + 1;
     }
     return total * 10 + (vec_len(&v) as u32);

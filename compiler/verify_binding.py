@@ -45,7 +45,7 @@ fn failure(phase:u8,code:u8,position:text::Position)->Output {{
     return Output{{data:None,failure:Some(Failure{{phase:phase,code:code,position:position}})}};
 }}
 fn append(bytes:&mut Vec<u8>,byte:u8)->bool {{
-    match vec_try_push(bytes,byte){{None=>{{return true;}},Some(_)=>{{return false;}},}}
+    match vec_try_push(bytes,byte){{None=>{{return true;}},Some(_)=>{{return false;}},}};
 }}
 fn inspect(program:&bind::Program,at:usize)->Observation {{
     let item=bind::binding(program,at);
@@ -71,8 +71,8 @@ fn main()->Output {{
                 if {' || '.join(checks)} {{return failure(3,253,zero);}}
                 return Output{{data:Some(Data{{{','.join(values)}}}),failure:None}};
             }},
-        }}}},
-    }}
+        }};}},
+    }};
 }}
 """
 
@@ -153,4 +153,5 @@ def check_output(case, source, output):
 
 
 def accept(recorder, binary, cc):
-    return accept_component(recorder, binary, cc, "binding", driver, check_output)
+    from compiler.verify_shared_queries import accept_queries
+    return accept_queries(recorder, binary, cc, "binding", check_output)

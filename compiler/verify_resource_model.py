@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/model.json'
 TOKEN = dict(kind=0, start=0, end=0)
@@ -58,7 +58,7 @@ def driver():
             + ''.join(helpers) + 'fn collect(p:&m::Types)->Data{return Data{' + ','.join(values) + '};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(m::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match m::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
-            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}')
+            + '||'.join(limits) + '{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def expand(raw):
@@ -137,7 +137,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
     manifest = root / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     binary = root / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied = standalone / binary.name; shutil.copy2(binary, copied)
     result.update(binary_sha256=digest(copied), c_sha256=digest(binary.with_suffix('.c')))
     for case in fixtures() if cases is None else cases:
@@ -171,7 +171,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
         target_manifest = folder / 'cappu.toml'
         target_manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
         target = folder / ('forbidden.exe' if os.name == 'nt' else 'forbidden')
-        for cmd in ([compiler, 'check', target_manifest], [compiler, 'build', target_manifest, '-o', target, '--cc', cc]):
+        for cmd in ([compiler, 'check', target_manifest], [compiler, 'build', target_manifest, '-o', target, '--cc', cc, *QUERY_BUILD]):
             output = recorder.run(cmd, expected=1)
             require('E2001' in output and ('Types' in output or 'Program' in output), 'wrong resource model owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(), 'resource model owner produced unchecked output')
@@ -184,12 +184,12 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
     compact = ('import compiler::resource_model as m;import compiler::source as text;'
                'struct Data{types:usize,fields:usize,uses:usize,ok:bool}'
                'fn fail()->Data{return Data{types:0,fields:0,uses:0,ok:false};}'
-               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return fail();},Ok(s)=>{match m::analyze(s){Err(_)=>{return fail();},Ok(p)=>{let mut ok=m::declaration_count(&p)==100;let mut i=0usize;while i<m::declaration_count(&p){let id=m::declaration_type(&p,i);let t=m::type_info(&p,id);if id!=i+7||t.base!=id||t.kind!=1||!t.copyable||!t.discardable||t.opaque||t.capabilities.count!=0{ok=false;}if i==0{if t.fields.count!=1||m::field(&p,t.fields.start).type_id!=1{ok=false;}}else{if t.fields.count!=2||m::field(&p,t.fields.start).type_id!=id-1||m::field(&p,t.fields.start+1).type_id!=id-1{ok=false;}}i=i+1;}return Data{types:m::type_count(&p),fields:m::field_count(&p),uses:m::use_count(&p),ok:ok};},}},}}')
+               'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return fail();},Ok(s)=>{match m::analyze(s){Err(_)=>{return fail();},Ok(p)=>{let mut ok=m::declaration_count(&p)==100;let mut i=0usize;while i<m::declaration_count(&p){let id=m::declaration_type(&p,i);let t=m::type_info(&p,id);if id!=i+7||t.base!=id||t.kind!=1||!t.copyable||!t.discardable||t.opaque||t.capabilities.count!=0{ok=false;}if i==0{if t.fields.count!=1||m::field(&p,t.fields.start).type_id!=1{ok=false;}}else{if t.fields.count!=2||m::field(&p,t.fields.start).type_id!=id-1||m::field(&p,t.fields.start+1).type_id!=id-1{ok=false;}}i=i+1;}return Data{types:m::type_count(&p),fields:m::field_count(&p),uses:m::use_count(&p),ok:ok};},};},};}')
     (folder / 'main.cappu').write_bytes(compact.encode())
     target_manifest = folder / 'cappu.toml'
     target_manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     binary = folder / ('dag.exe' if os.name == 'nt' else 'dag')
-    recorder.run([compiler, 'build', target_manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', target_manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied_dag = standalone / binary.name; shutil.copy2(binary, copied_dag)
     expected = protocol.returned(dict(types=107, fields=199, uses=199, ok=True))
     for command in ([compiler, 'run', target_manifest], [copied_dag]):

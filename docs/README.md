@@ -4,7 +4,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [语言设计规范](language-design.md) | 语言裁决的唯一依据，含验收场景 L1–L93 与安全命题 P1–P3 |
+| [语言设计规范](language-design.md) | 已采纳基线 v0.4.29 的 L1–L93 / P1–P3；v0.4.30 的 §2.6.1 / L94 为待采纳修订提案 |
 | [设计讨论与决策记录](design-discussions.md) | 每项决策的问题、结论、替代方案和重新讨论条件 |
 | [开发与验证路线](roadmap.md) | 优先级队列、当前基线、里程碑和证明覆盖 |
 | [并行任务与协作计划](workplan.md) | 任务拆分与依赖、车道归属、分支 / PR 与共享文件规则 |
@@ -27,11 +27,13 @@
 | [确定性清理](bootstrap/destruction.md) | 析构入口、清理顺序与 Trap 边界 |
 | [单元素堆](bootstrap/owned.md) · [连续向量与文件接口](bootstrap/vector.md) | HeapSlot / Owned、Vec、Stage 0 I/O 端点 |
 | [union 与显式变体](bootstrap/union.md) | 裸 union、有限标签不变量、标准库变体 |
-| [封闭模块](bootstrap/module-authority.md) | 项目清单、可见性与原语授权 |
+| [封闭模块](bootstrap/module-authority.md) · [模块接口读写](bootstrap/interface.md) | 项目清单、可见性与原语授权；B6 `.cappui` 读写 |
 | [C11 后端](bootstrap/native.md) | 本机代码生成与原生验收 |
 | [P1 源码投影](bootstrap/coq-projection.md) · [直接调用证明](bootstrap/call-proofs.md) | Rust 前端到 Coq 的对照范围 |
 
 ## F0 编译器（[compiler/](../compiler/)）
+
+[match 表达式结果提案与验收计划](compiler/match-expressions.md)列出 S5 / L94 的拟议结果规则、独立场景及未实现 / 未证明边界。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -43,6 +45,7 @@
 | [控制流 IR 与验收](compiler/f0-control-flow.md) | A3 的局部、分支、回边与返回分析，独立数据流核对及实际 C 执行 |
 | [聚合与布局实现及验收](compiler/f0-aggregate-layout.md) | A4a 的检查后聚合 C11、大聚合返回修复与其 Full 证据；待更新基线合入 |
 | [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、拥有签名、逐路径移动及原身份 / 能力流检查；清理 IR 与用户程序执行待接通 |
+| [清理 IR](compiler/f0-cleanup-ir.md) | A4b 检查后清理 IR 的设计与验收计划：标记、清理项与次序（草案，待实现） |
 | [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤及有序 Boundary 事件；清理执行待接通 |
 | [A4c 变体静态前端与验收](compiler/f0-variants.md) | union 布局 / 完整类型、局部带票 Checked、新建条件输出、标签声明 AST 与签名映射；匹配语义待接通 |
 | [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
@@ -50,6 +53,7 @@
 | [C 互操作与 LLVM C API](compiler/c-interop-llvm.md) | 已确认的后续顺序、接口闭包、资源包装、实际目标程序验收与分工 |
 | [模块依赖图（A5.1）](compiler/module-graph.md) | F0 纯 Cappu 清单解析、稳定规范身份与 Stage 0 差分验收（C1000–C1049） |
 | [接口产物读写与核对（A5.2）](compiler/interface-artifacts.md) | F0 纯 Cappu SHA-256、J1 v1 `.cappui` / `.cappui.check` 读写与独立核对（C1050–C1099） |
+| [真实多文件构建驱动（A5.3）](compiler/multifile-build.md) | F0 纯 Cappu 多文件检查与 C11 发射、J2 隔离暂存发布与产物保持验收（C1100–C1149） |
 | [J1 / J2 模块接口与构建契约](compiler/interfaces.md) | `.cappui` 接口产物职责、身份稳定性、叶路径边界与 J2 调度契约（草案） |
 
 ## 形式化（[formal/](../formal/)）
@@ -58,3 +62,11 @@
 | --- | --- |
 | [Coq 模型与证明范围](formal/coq-model.md) | 模块结构、推理规则、已证命题与覆盖边界 |
 | [聚合调用签名验收](formal/aggregate-signatures.md) | 原始签名导出、固定结构与裁决、生成 Coq 和函数体证明边界 |
+
+## 工具与编辑器（[tools/](../tools/)）
+
+| 文档 | 内容 |
+| --- | --- |
+| [机器可读诊断接口（JSON v1）](tools/json-diagnostics.md) | `cappu check --format json` 的版本化协议、错误分类、退出码与 UTF-8 字节位置语义（Issue #64 T1） |
+| [VS Code 轻量语言扩展](tools/vscode-editor.md) | `.cappu` 文件识别、TextMate 语法高亮、括号 / 注释 / 缩进配置及安装验收（Issue #64 T2） |
+| [最小 stdio LSP](tools/minimal-lsp.md) | 零依赖 Python 3 stdio LSP：打开 / 保存诊断、版本快照防陈旧、坐标换算与文档符号（Issue #64 T3） |

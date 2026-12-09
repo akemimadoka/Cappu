@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/domains.json"
 
@@ -83,8 +83,8 @@ fn main()->Output{
     same:d::resolved(d::intersect(d::exact(left),d::exact(right))),
     different_is_empty:d::empty(d::intersect(d::exact(first),d::exact(last))),
     parameter_id:parameter.type_id,result_id:signature.result_type,node_id:node.type_id,local_id:local.type_id}),error:0};
-  },}
- },}
+  },};
+ },};
 }
 """
 
@@ -128,7 +128,7 @@ def accept(recorder, compiler, cc, result):
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
                             + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
         binary = folder / ("query.exe" if os.name == "nt" else "query")
-        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
         copied = standalone / (name + binary.suffix)
         shutil.copy2(binary, copied)
         result["queries"].append({"name": name, "binary": copied.relative_to(recorder.directory).as_posix(),

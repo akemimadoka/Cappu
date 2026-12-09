@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 from compiler.verify_types import ZERO as TYPE_ZERO
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/typing.json"
@@ -95,7 +95,7 @@ def driver(bits):
             "match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match typed::resolve_aggregate_types(source," + str(bits) + "){"
             "Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if " + "||".join(limits) + "{return failure(253);}"
             "let mut i=0usize;while i<typed::resolved_projection_count(&p){if typed::resolved_projection(&p,i).path.count>" + str(PATH_CAP) + "{return failure(253);}i=i+1;}"
-            "return Output{data:Some(Data{" + ",".join(values) + "}),error:None};},}},}}")
+            "return Output{data:Some(Data{" + ",".join(values) + "}),error:None};},}},};}")
 
 
 def numeric(value, key=""):
@@ -260,8 +260,8 @@ fn main()->Output{
     }
    }
    return Output{data:Some(Data{valid:valid,nodes:nodes,locals:locals,projections:projections,constructors:constructors,initializers:initializers,steps:steps}),error:None};
-  },}
- },}
+  },};
+ },};
 }
 """.replace("__PAIRS__", str(pairs))
 
@@ -278,7 +278,7 @@ def scales(recorder, compiler, cc, root, standalone, cases, result):
         manifest = folder / "cappu.toml"
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
         binary = folder / ("query.exe" if os.name == "nt" else "query")
-        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
         copied = standalone / (case["id"] + binary.suffix)
         shutil.copy2(binary, copied)
         record = {"id": case["id"], "status": "incomplete", "pairs": pairs, "fuel": case["fuel"],
@@ -305,7 +305,7 @@ def owner_boundary(recorder, compiler, cc, root, result):
     manifest = folder / "cappu.toml"
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
     binary = folder / ("must-not-exist.exe" if os.name == "nt" else "must-not-exist")
-    for command in ([compiler, "check", manifest], [compiler, "build", manifest, "-o", binary, "--cc", cc]):
+    for command in ([compiler, "check", manifest], [compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD]):
         output = recorder.run(command, expected=1)
         require("E2001" in output and "ResolvedTypes" in output and "Program" in output,
                 "type-only owner was not rejected by executable backend API")
@@ -329,7 +329,7 @@ def accept(recorder, compiler, cc, result):
         manifest = folder / "cappu.toml"
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
         binary = folder / ("query.exe" if os.name == "nt" else "query")
-        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+        recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
         copied = standalone / (str(bits) + binary.suffix)
         shutil.copy2(binary, copied)
         queries[bits] = manifest, copied

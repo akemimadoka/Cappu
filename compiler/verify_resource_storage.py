@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_typing as typing
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/storage.json'
 NONE = {'None': True}
@@ -76,7 +76,7 @@ def driver(bits=64, *, wide=False):
         limits.append('!fits(&p)')
     view_helpers = ('struct PlaceView{item:r::Place,depth:usize,past_end:Option<usize>,same_self:bool,same_first:bool,same_previous:bool,' + slots + '}'
         + 'struct ScopeView{item:r::Scope,statements:usize,' + slots + '}'
-        + 'fn step(p:&r::Prepared,i:usize,s:usize)->usize{match r::place_step(p,i,s){Some(v)=>{return v;},None=>{return 0;},}}'
+        + 'fn step(p:&r::Prepared,i:usize,s:usize)->usize{match r::place_step(p,i,s){Some(v)=>{return v;},None=>{return 0;},};}'
         + 'fn get_place(p:&r::Prepared,i:usize)->PlaceView{let mut previous=0usize;if i!=0{previous=i-1;}return PlaceView{item:r::place_info(p,i),depth:r::place_depth(p,i),past_end:r::place_step(p,i,r::place_depth(p,i)),same_self:r::same_place(p,i,i),same_first:r::same_place(p,i,0),same_previous:r::same_place(p,i,previous),'
         + ','.join(f's{i}:step(p,i,{i})' for i in range(8)) + '};}'
         + 'fn statement(p:&r::Prepared,i:usize,s:usize)->usize{let block=r::scope_statements(p,i);if s<block.count{return r::link(p,block.start+s);}return 0;}'
@@ -89,7 +89,7 @@ def driver(bits=64, *, wide=False):
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'
             + str(bits) + '){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{'
             + ('if ' + '||'.join(limits) + '{return failure(253);}' if limits else '')
-            + 'return Output{data:Some(collect(&p)),error:None};},}},}}')
+            + 'return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def expand(raw):
@@ -207,7 +207,7 @@ def accept(recorder, compiler, cc, result):
         folder=root/('query'+key); folder.mkdir(); (folder/'main.cappu').write_text(driver(bits,wide=wide),encoding='utf8')
         manifest=folder/'cappu.toml'; manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
         target=folder/('query.exe' if os.name=='nt' else 'query')
-        recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
+        recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
         copied=standalone/(f'query{key}.exe' if os.name=='nt' else f'query{key}'); shutil.copy2(target,copied)
         programs[key]=(manifest,copied)
         result['query'+key]=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
@@ -255,7 +255,7 @@ def accept(recorder, compiler, cc, result):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_storage as r;'+imports+source+'fn main(){}',encoding='utf8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
         target=folder/('forbidden.exe' if os.name=='nt' else 'forbidden')
-        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(cmd,expected=1)
             require(code in out,'wrong storage owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(),'unchecked owner produced output')

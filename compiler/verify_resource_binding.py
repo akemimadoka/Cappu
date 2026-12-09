@@ -11,7 +11,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 from compiler.verify_resource_signatures import TOKEN, RANGE
 from compiler.verify_aggregate_binding import EXPR, BINDING, TARGET, SYNTAX_INIT
 
@@ -21,7 +21,7 @@ FIELD = dict(name=TOKEN,type_name=TOKEN,embedded=False,visibility=0)
 TABLES = [
     ('functions','f','resource::Function','function_count','function',8,dict(name=TOKEN,parameters=RANGE,result_use={'None':True},body=0,external=False)),
     ('parameters','p','resource::Parameter','parameter_count','parameter',16,dict(name=TOKEN,type_use=0)),
-    ('declarations','d','parser::Aggregate','declaration_count','declaration',8,dict(kind=0,name=TOKEN,fields=RANGE)),
+    ('declarations','d','parser::Aggregate','declaration_count','declaration',8,dict(kind=0,name=TOKEN,fields=RANGE,copy={'None':True})),
     ('fields','v','parser::Field','field_count','field_syntax',32,FIELD),
     ('bindings','b','common::Binding','binding_count','binding',48,BINDING),
     ('targets','t','common::Target','target_count','target',16,TARGET),
@@ -42,7 +42,7 @@ def driver():
     ex='parser::Expression{kind:0,token:None,left:0,right:0,arguments:'+rg+',origin:'+t+'}'
     field='parser::Field{name:'+t+',type_name:'+t+',embedded:false,visibility:0}'
     zeros = dict(functions='resource::Function{name:'+t+',parameters:'+rg+',result_use:None,body:0,external:false}',parameters='resource::Parameter{name:'+t+',type_use:0}',
-                 declarations='parser::Aggregate{kind:0,name:'+t+',fields:'+rg+'}',fields=field,
+                 declarations='parser::Aggregate{kind:0,name:'+t+',fields:'+rg+',copy:None}',fields=field,
                  bindings='common::Binding{expression:0,function:0,token:'+t+',kind:0,index:0}',targets='common::Target{statement:0,kind:0,index:0}',expressions=ex,
                  statements='parser::Statement{kind:0,item:None,byte_offset:0,name:None,type_name:None,then_block:None,else_block:None}',
                  constructors='r::Constructor{expression:0,declaration:0,initializers:'+rg+'}',
@@ -60,7 +60,7 @@ def driver():
             + ''.join(helpers)+'fn collect(p:&r::Bound)->Data{return Data{'+','.join(values)+'};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
-            + '||'.join(limits)+'{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}')
+            + '||'.join(limits)+'{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def expand(raw):
@@ -217,7 +217,7 @@ def accept(recorder,compiler,cc,result):
     result.update(status='incomplete',body_names_bound=False,capability_flow_verified=False,cases=[])
     root=recorder.directory/'resource-binding';root.mkdir();standalone=root/'standalone';standalone.mkdir()
     (root/'main.cappu').write_bytes(driver().encode());manifest=root/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    binary=root/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc]);copied=standalone/binary.name;shutil.copy2(binary,copied)
+    binary=root/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD]);copied=standalone/binary.name;shutil.copy2(binary,copied)
     result.update(binary_sha256=digest(copied),c_sha256=digest(binary.with_suffix('.c')))
     for case in fixtures():
         folder=root/case['id'];folder.mkdir();source=folder/'input.cappu';source.write_bytes(case['source'].encode());outputs=[]
@@ -242,7 +242,7 @@ def accept(recorder,compiler,cc,result):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_bind as r;'+imports+bad+'fn main(){}',encoding='utf-8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
         target=folder/('forbidden.exe' if os.name=='nt' else 'forbidden')
-        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(command,expected=1);require('E2001' in out and ('Bound' in out or 'Program' in out),'wrong bound owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(),'bound owner produced unchecked output')
         result['owner_controls'].append(name)
@@ -251,9 +251,9 @@ def accept(recorder,compiler,cc,result):
     chain='linear concept Live{}class Ticket{}'+''.join(f'fn f{i}()->i32{{return '+(f'f{i+1}();' if i<99 else '7;')+'}' for i in range(100))+'fn main()->i32{return f0();}'
     source.write_bytes(chain.encode())
     compact=('import compiler::resource_bind as r;import compiler::source as text;struct Data{functions:usize,bindings:usize,order_ok:bool}'
-             'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(p)=>{let mut i=0usize;let mut ok=true;while i<r::function_count(&p){let mut want=100usize;if i<100{want=99-i;}if r::dependency(&p,i)!=want{ok=false;}i=i+1;}return Data{functions:r::function_count(&p),bindings:r::binding_count(&p),order_ok:ok};},}},}}')
+             'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(p)=>{let mut i=0usize;let mut ok=true;while i<r::function_count(&p){let mut want=100usize;if i<100{want=99-i;}if r::dependency(&p,i)!=want{ok=false;}i=i+1;}return Data{functions:r::function_count(&p),bindings:r::binding_count(&p),order_ok:ok};},};},};}')
     (folder/'main.cappu').write_bytes(compact.encode());manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    target=folder/('scale.exe' if os.name=='nt' else 'scale');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);copied_scale=standalone/target.name;shutil.copy2(target,copied_scale)
+    target=folder/('scale.exe' if os.name=='nt' else 'scale');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);copied_scale=standalone/target.name;shutil.copy2(target,copied_scale)
     expected=protocol.returned(dict(functions=101,bindings=100,order_ok=True))
     for command in ([compiler,'run',manifest],[copied_scale]):
         out=recorder.run([*command,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if command==[copied_scale] else None)

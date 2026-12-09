@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_flow as union
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/original-routes.json'
 
@@ -41,7 +41,7 @@ def driver():
  let f=r::contract(p,i);let mut routes=0usize;let mut rigid=0usize;let mut j=0usize;
  while j<r::route_count(p){if r::route_info(p,j).function==i{routes=routes+1;}j=j+1;}
  j=0;while j<r::origin_count(p){let x=r::origin(p,j);if x.function==i && x.kind==1{rigid=rigid+1;}j=j+1;}
- let mut single=false;if f.inputs.count!=0{match r::leaf(p,f.inputs.start).destination{Some(_)=>{single=true;},None=>{},}}
+ let mut single=false;if f.inputs.count!=0{match r::leaf(p,f.inputs.start).destination{Some(_)=>{single=true;},None=>{},};}
  return row(routes,f.inputs.count,f.outputs.count,rigid,single);
  }
  if kind==13 && i<r::function_count(p){let f=r::contract(p,i);let mut j=0usize;let mut ordinal=0usize;
@@ -68,7 +68,7 @@ def accept(recorder, compiler, cc, result):
     ):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text(body,encoding='utf8',newline='\n')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8',newline='\n');target=folder/'forbidden.exe'
-        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             raw=recorder.run(command,expected=1);flow.require('error['+code+']' in raw and not target.exists() and not target.with_suffix('.c').exists(),'route records forged checked owner')
         result['owner_controls'].append(name)
     from compiler import verify_leaf_routes
@@ -93,7 +93,7 @@ def main(argv=None):
     finally:
         if previous is None:os.environ.pop('CC',None)
         else:os.environ['CC']=previous
-    print('Original variant output routes',report['status'],'(not conditional inputs or user cleanup/codegen)')
+    print('Original variant output routes',report['status'],'(conditional input coverage checked separately; user cleanup/codegen pending)')
     return {'passed':0,'failed':1,'incomplete':2}[report['status']]
 
 

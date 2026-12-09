@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 from compiler.verify_resource_storage import scalar_paths
 
 FUEL = 2000000000
@@ -58,10 +58,10 @@ fn failure(e:r::Diagnostic)->Output{return Output{error:Some(e),functions:0,cell
 fn observe(p:&r::Checked,f:usize)->Snapshot{
  let range=r::function_cells(p,f);let mut b=0usize;
  while b<r::boundary_count(p){let anchor=r::anchor(p,b);if anchor.function==f && anchor.kind==3{
-  let mut initialized=0u8;match r::boundary_state(p,b,range.start){Some(flag)=>{initialized=flag;},None=>{return empty();},}
+  let mut initialized=0u8;match r::boundary_state(p,b,range.start){Some(flag)=>{initialized=flag;},None=>{return empty();},};
   let mut mask=0usize;if r::member_possible(p,b,f,0){mask=1;}if r::member_possible(p,b,f,1){mask=mask+2;}
   let mut other=0usize;if f==0{other=1;}let foreign_cell=r::function_cells(p,other).start;let mut foreign=false;
-  match r::boundary_state(p,b,foreign_cell){None=>{foreign=r::presence_at(p,b,foreign_cell)==0 && r::selection_at(p,b,other)==0 && !r::member_possible(p,b,other,0);},Some(_)=>{},}
+  match r::boundary_state(p,b,foreign_cell){None=>{foreign=r::presence_at(p,b,foreign_cell)==0 && r::selection_at(p,b,other)==0 && !r::member_possible(p,b,other,0);},Some(_)=>{},};
   return Snapshot{start:range.start,count:range.count,width:r::function_extra_width(p,f),initialized:initialized,present:r::presence_at(p,b,range.start),selected:r::selection_at(p,b,f),mask:mask,foreign:foreign};
  }b=b+1;}return empty();
 }
@@ -72,8 +72,8 @@ fn main()->Output{
    let count=r::function_count(&p)-1;let mut members=0usize;let mut i=0usize;while i<r::union_count(&p){members=members+r::union_info(&p,i).members.count;i=i+1;}
    let last=r::function_cells(&p,count);
    return Output{error:None,functions:r::function_count(&p),cells:r::cell_count(&p),boundaries:r::boundary_count(&p),states:r::state_count(&p),extra_states:r::extra_state_count(&p),unions:r::union_count(&p),members:members,first:observe(&p,0),middle:observe(&p,count/2),last:observe(&p,count-1),empty:Empty{start:last.start,count:last.count,width:r::function_extra_width(&p,count)}};
-  },}
- },}
+  },};
+ },};
 }'''
 
 
@@ -88,7 +88,7 @@ def accept(recorder, compiler, cc, result):
     manifest = project/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf-8', newline='\n')
     target = project/('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
     copied = standalone/target.name
     shutil.copy2(target, copied)
     result['query'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))

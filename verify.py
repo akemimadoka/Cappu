@@ -41,6 +41,14 @@ VALID_LANES = ("a", "b", "c")
 KNOWN_TOOLS = ("cargo", "rustc", "coqc", "coqchk", "cc")
 # A change to the acceptance machinery itself re-runs every gate.
 ALWAYS_AFFECTED = ("verify.py", "tools/", ".github/")
+# Developer tooling under tools/ that does not participate in acceptance or
+# compiler builds; changes limited to these paths (and docs) skip tool gates.
+NON_ACCEPTANCE_TOOLING_PATHS = (
+    "tools/editor/",
+    "tools/lsp/",
+    "tools/tests/test_lsp.py",
+    "tools/tests/test_vscode_editor.py",
+)
 # Stage 0 sources and fixtures that the Rust-to-Coq bridges consume.
 STAGE0_PATHS = ("bootstrap/", "Cargo.toml", "Cargo.lock", ".cargo/")
 # Root documentation files that cannot affect any compiler build, test, or proof.
@@ -316,9 +324,21 @@ def path_matches(path, patterns):
                for pattern in patterns)
 
 
+def is_tooling_path(path):
+    """Whether `path` is non-acceptance developer tooling (editor/LSP and its tests)."""
+    return path_matches(path, NON_ACCEPTANCE_TOOLING_PATHS)
+
+
+def is_always_affected(path):
+    """Whether `path` belongs to the acceptance machinery itself."""
+    if is_tooling_path(path):
+        return False
+    return path_matches(path, ALWAYS_AFFECTED)
+
+
 def is_doc_path(path):
     """Whether `path` is a tracked documentation file that affects no code, test, or proof."""
-    if path_matches(path, ALWAYS_AFFECTED):
+    if is_always_affected(path):
         return False
     if path in ROOT_DOC_FILES:
         return True
@@ -333,15 +353,20 @@ def docs_only(changed):
     return bool(changed) and all(is_doc_path(path) for path in changed)
 
 
+def docs_or_tooling_only(changed):
+    """Whether `changed` only touches docs and/or non-acceptance developer tooling."""
+    return bool(changed) and all(is_doc_path(path) or is_tooling_path(path) for path in changed)
+
+
 def affected(gate, changed):
     """Whether `gate` must run when `changed` (None means unknown) files changed."""
     if changed is None:
         return True
-    if docs_only(changed):
+    if docs_or_tooling_only(changed):
         return not gate.tools
     if not gate.paths:
         return True
-    return any(path_matches(path, gate.paths + ALWAYS_AFFECTED) for path in changed)
+    return any(is_always_affected(path) or path_matches(path, gate.paths) for path in changed)
 
 
 def _command_gate(name, command, *, dependencies=(), lanes=(), tools=(),
@@ -441,6 +466,7 @@ RESOURCE_CHECK_SUITES = (
     ("contracts", "compiler.verify_resource_contracts"),
     ("moves", "compiler.verify_resource_moves"),
     ("flow", "compiler.verify_resource_flow"),
+    ("destructors", "compiler.verify_resource_destructors"),
 )
 
 
@@ -484,6 +510,30 @@ def _run_interface(ctx):
     ctx.report["f0_interface"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
 
 
+def _run_stage0_interface(ctx):
+    module = importlib.import_module("compiler.verify_interface_stage0")
+    ctx.report["stage0_interface_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["stage0_interface"] = module.accept(ctx.recorder, ctx.binary)
+
+
+def _run_tools_tests(ctx):
+    tests_dir = ctx.root / "tools" / "tests"
+    targets = sorted(
+        path.relative_to(ctx.root).as_posix()
+        for path in tests_dir.glob("test_*.py")
+        if not path.name.startswith("test_verify") and not path.name.startswith("test_coq")
+    )
+    if not targets:
+        return
+    ctx.recorder.run([sys.executable, "-m", "unittest", *targets], kind="gate_failure")
+
+
+def _run_multifile_build(ctx):
+    module = importlib.import_module("compiler.verify_multifile_build")
+    ctx.report["f0_multifile_build_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["f0_multifile_build"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
+
+
 # Single registry of all acceptance gates. Adding a gate only adds one entry here.
 GATES = (
     _command_gate(
@@ -497,6 +547,12 @@ GATES = (
         [sys.executable, "tools/check_docs.py"],
         lanes=("c",), core=True,
         description="Local Markdown link, heading anchor, and forbidden build/ reference check",
+    ),
+    Gate(
+        name="tools-tests",
+        run=_run_tools_tests,
+        lanes=("c",), core=True,
+        description="Tool-free Python unit tests for editor, LSP, and tooling helpers",
     ),
     _command_gate(
         "verifier-tests",
@@ -638,12 +694,28 @@ GATES = (
         tools=("cc",),
         description="F0 Cappu A5.2 J1 v1 interface artifact reader, emitter, and provenance verification",
     ),
+    Gate(
+        name="stage0-interface",
+        run=_run_stage0_interface,
+        dependencies=("release",),
+        lanes=("b",),
+        tools=("cargo", "rustc"),
+        description="Stage 0 B6 J1 v1 interface reader and writer on the shared A5.2 golden suite",
+    ),
     _f0_gate(
         "f0-diff",
         "tools.f0_diff",
         "f0_diff",
         lanes=("a", "c"),
         description="Stage 0 vs native F0 B02 differential verdict check",
+    ),
+    Gate(
+        name="f0-multifile-build",
+        run=_run_multifile_build,
+        dependencies=("release",),
+        lanes=("c",),
+        tools=("cc",),
+        description="F0 Cappu A5.3 multi-file build driver, C11 compilation, and J2 artifact preservation",
     ),
     _command_gate(
         "coq-projection",
@@ -671,6 +743,83 @@ GATES = (
         description="Full ResourceCore Coq proofs and closed-context coqchk audit",
     ),
 )
+
+
+_DEFAULT_GATES = GATES
+
+# Disjoint, exhaustive partition of GATES for parallel CI Full runners.
+# Each shard owns the listed gates and automatically runs their prerequisites
+# (e.g. `release` for F0 shards); validate_shards() ensures exact coverage.
+FULL_SHARDS = {
+    "core-rust-coq": (
+        "verifier-core",
+        "docs-check",
+        "tools-tests",
+        "verifier-tests",
+        "compiler-tests",
+        "rust-format",
+        "rust-clippy",
+        "rust-core-tests",
+        "rust-tests",
+        "release",
+        "native-fixtures",
+        "coq-projection",
+        "coq-aggregate",
+        "coq-core",
+    ),
+    "f0-frontend": (
+        "f0-lexer",
+        "f0-parser",
+        "f0-binding",
+        "f0-typed",
+        "f0-analysis-scale",
+        "f0-driver",
+        "f0-origins",
+        "f0-diff",
+    ),
+    "f0-codegen": (
+        "f0-c11",
+        "f0-control",
+        "f0-aggregate-c11",
+    ),
+    "f0-resources-project": (
+        "f0-resource-checks",
+        "f0-module-graph",
+        "f0-interface",
+        "stage0-interface",
+        "f0-multifile-build",
+    ),
+}
+
+
+def validate_shards(shards=FULL_SHARDS, gates=GATES):
+    if not shards:
+        raise Failure("registry_error", "FULL_SHARDS must not be empty")
+    gate_names = {gate.name for gate in gates}
+    assigned = set()
+    for shard_name, owned in shards.items():
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", shard_name):
+            raise Failure("registry_error", f"invalid shard name: {shard_name}")
+        if not owned:
+            raise Failure("registry_error", f"shard {shard_name} must own at least one gate")
+        for name in owned:
+            if name not in gate_names:
+                raise Failure("registry_error", f"shard {shard_name} references unknown gate: {name}")
+            if name in assigned:
+                raise Failure("registry_error", f"gate {name} is assigned to multiple shards")
+            assigned.add(name)
+    missing = [gate.name for gate in gates if gate.name not in assigned]
+    if missing:
+        raise Failure("registry_error", f"gates missing from FULL_SHARDS: {missing}")
+    return shards
+
+
+def shard_gates(shard_name, *, shards=FULL_SHARDS, gates=GATES):
+    validate_registry(gates)
+    validate_shards(shards, gates)
+    if shard_name not in shards:
+        raise ValueError(f"unknown shard {shard_name!r}; expected one of {list(shards)}")
+    return resolve_gates(names=shards[shard_name], gates=gates)
 
 
 def validate_registry(gates=GATES):
@@ -707,6 +856,8 @@ def validate_registry(gates=GATES):
         seen.add(gate.name)
         scoped[gate.name] = bool(gate.paths)
         uses_tools[gate.name] = bool(gate.tools)
+    if gates is _DEFAULT_GATES:
+        validate_shards(FULL_SHARDS, gates)
     return gates
 
 
@@ -769,11 +920,18 @@ def format_gates(gates=GATES):
     return "\n".join(lines)
 
 
-def overall(stages):
+def overall(stages, *, allow_all_unaffected=False):
     if any(stage["status"] == "failed" for stage in stages):
         return "failed"
     ran = [stage for stage in stages if stage["status"] != "skipped"]
-    return "passed" if ran and all(stage["status"] == "passed" for stage in ran) else "incomplete"
+    if not ran:
+        if allow_all_unaffected and stages and all(
+            stage.get("status") == "skipped" and stage.get("kind") == "unaffected"
+            for stage in stages
+        ):
+            return "passed"
+        return "incomplete"
+    return "passed" if all(stage["status"] == "passed" for stage in ran) else "incomplete"
 
 
 def _git_paths(*args):
@@ -808,7 +966,7 @@ def plan(gates, changed):
 
 
 def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, selection=None,
-              profile=None, scope=None):
+              profile=None, scope=None, shard=None):
     recorder = Recorder(directory, timeout)
     cc = os.environ.get("CC", "gcc" if os.name == "nt" else "cc")
     report = {"schema": 1, "started_utc": datetime.now(timezone.utc).isoformat(),
@@ -819,7 +977,9 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
               "complete_acceptance": False}
     if scope is not None:
         report["scope"] = scope
-    if not complete_acceptance:
+    if shard is not None:
+        report["shard"] = shard
+    if not complete_acceptance and shard is None:
         report["mode"] = "quick"
         report["complete_acceptance"] = False
         if selection is not None:
@@ -851,7 +1011,7 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
         report["versions"] = versions
         binary = ROOT / "build/stage0/release" / ("cappu.exe" if os.name == "nt" else "cappu")
         run_gate_graph(selected, skipped, recorder, report, binary, cc)
-        report["status"] = overall(report["stages"])
+        report["status"] = overall(report["stages"], allow_all_unaffected=shard is not None and scope is not None)
         changed = [name for name, before in report.get("inputs", {}).items()
                    if not (ROOT / name).is_file() or digest(ROOT / name) != before]
         if changed:
@@ -860,12 +1020,12 @@ def run_gates(directory, timeout=600, *, gates=GATES, complete_acceptance=True, 
         report.update(status="incomplete" if error.incomplete else "failed",
                       kind=error.kind, error=str(error))
     finally:
-        every_gate = (complete_acceptance and report["profile"] == "full"
+        every_gate = (complete_acceptance and shard is None and report["profile"] == "full"
                       and report["status"] == "passed"
                       and [stage["name"] for stage in report["stages"]] == [gate.name for gate in GATES])
         any_skipped = any(stage["status"] == "skipped" for stage in report["stages"])
         report["complete_acceptance"] = every_gate and not any_skipped
-        if scope is not None:
+        if scope is not None and shard is None:
             report["affected_acceptance"] = every_gate
         report["finished_utc"] = datetime.now(timezone.utc).isoformat()
         (recorder.directory / "report.json").write_text(
@@ -971,8 +1131,139 @@ def make_scope(base):
     return scope
 
 
-def verify(directory, timeout=600, *, profile="core", base=None):
+def merge_shard_reports(shard_reports, *, expected_revision=None, expected_base=None,
+                        shards=FULL_SHARDS, gates=GATES):
+    """Merge per-shard Full reports into one registry-ordered Full report.
+
+    Raises Failure if any shard is missing, duplicated, failed, incomplete,
+    dirty, mismatched in revision/scope, or fails to cover its assigned gates.
+    """
+    validate_registry(gates)
+    validate_shards(shards, gates)
+    if not isinstance(shard_reports, list) or not shard_reports:
+        raise Failure("merge_error", "no shard reports provided")
+    by_shard = {}
+    for report in shard_reports:
+        if not isinstance(report, dict):
+            raise Failure("merge_error", "shard report must be a JSON object")
+        shard_meta = report.get("shard")
+        if not isinstance(shard_meta, dict) or not isinstance(shard_meta.get("name"), str):
+            raise Failure("merge_error", "shard report missing shard.name metadata")
+        name = shard_meta["name"]
+        if name not in shards:
+            raise Failure("merge_error", f"unexpected shard {name!r}")
+        if name in by_shard:
+            raise Failure("merge_error", f"duplicate shard report for {name!r}")
+        by_shard[name] = report
+    missing_shards = [name for name in shards if name not in by_shard]
+    if missing_shards:
+        raise Failure("merge_error", f"missing shard reports: {missing_shards}", incomplete=True)
+
+    revision = expected_revision
+    base = expected_base
+    changed = None
+    scoped = None
+    owner_of = {gate_name: shard_name for shard_name, owned in shards.items() for gate_name in owned}
+    stage_by_gate = {}
+    shard_summaries = {}
+
+    for shard_name in shards:
+        report = by_shard[shard_name]
+        if report.get("schema") != 1 or report.get("profile") != "full":
+            raise Failure("merge_error", f"shard {shard_name} has invalid schema/profile")
+        if report.get("worktree") != []:
+            raise Failure("merge_error", f"shard {shard_name} ran on a dirty worktree")
+        if report.get("complete_acceptance") is not False:
+            raise Failure("merge_error", f"shard {shard_name} must not claim complete_acceptance")
+        rev = report.get("revision")
+        if not isinstance(rev, str) or not rev:
+            raise Failure("merge_error", f"shard {shard_name} missing revision")
+        if revision is None:
+            revision = rev
+        elif rev != revision:
+            raise Failure("merge_error", f"shard {shard_name} revision {rev} != {revision}")
+
+        shard_meta = report["shard"]
+        if shard_meta.get("owned_gates") != list(shards[shard_name]):
+            raise Failure("merge_error", f"shard {shard_name} owned_gates mismatch")
+
+        expected_stage_names = [g.name for g in shard_gates(shard_name, shards=shards, gates=gates)]
+        stages = report.get("stages")
+        if not isinstance(stages, list) or [s.get("name") for s in stages if isinstance(s, dict)] != expected_stage_names:
+            raise Failure("merge_error", f"shard {shard_name} stage list mismatch")
+        if report.get("status") != "passed":
+            raise Failure("merge_error", f"shard {shard_name} status is {report.get('status')!r}")
+        for stage in stages:
+            st = stage.get("status")
+            if not (st == "passed" or (st == "skipped" and stage.get("kind") == "unaffected")):
+                raise Failure("merge_error", f"shard {shard_name} gate {stage.get('name')} did not pass: {st!r}")
+
+        r_scope = report.get("scope")
+        if scoped is None:
+            scoped = r_scope is not None
+            if scoped:
+                if (not isinstance(r_scope, dict) or "error" in r_scope
+                        or not isinstance(r_scope.get("base"), str)
+                        or not isinstance(r_scope.get("changed"), list)
+                        or not all(isinstance(p, str) for p in r_scope["changed"])):
+                    raise Failure("merge_error", f"shard {shard_name} has invalid scope")
+                if base is not None and r_scope["base"] != base:
+                    raise Failure("merge_error", f"shard {shard_name} base {r_scope['base']} != {base}")
+                base = r_scope["base"]
+                changed = list(r_scope["changed"])
+            elif base is not None:
+                raise Failure("merge_error", f"shard {shard_name} missing expected scope base {base}")
+        else:
+            if scoped:
+                if (not isinstance(r_scope, dict) or "error" in r_scope
+                        or r_scope.get("base") != base or r_scope.get("changed") != changed):
+                    raise Failure("merge_error", f"shard {shard_name} scope does not match other shards")
+            elif r_scope is not None:
+                raise Failure("merge_error", f"shard {shard_name} unexpectedly scoped while others are unscoped")
+
+        for stage in stages:
+            gname = stage["name"]
+            if owner_of[gname] == shard_name:
+                stage_by_gate[gname] = {**stage, "shard": shard_name}
+        shard_summaries[shard_name] = {
+            "status": report["status"],
+            "revision": rev,
+            "owned_gates": list(shards[shard_name]),
+        }
+
+    merged_stages = [stage_by_gate[gate.name] for gate in gates]
+    skipped_names = [s["name"] for s in merged_stages if s["status"] == "skipped"]
+    merged = {
+        "schema": 1,
+        "started_utc": min(r.get("started_utc", "") for r in shard_reports),
+        "finished_utc": max(r.get("finished_utc", "") for r in shard_reports),
+        "status": overall(merged_stages),
+        "profile": "full",
+        "revision": revision,
+        "worktree": [],
+        "stages": merged_stages,
+        "shards": shard_summaries,
+        "complete_acceptance": False,
+    }
+    if scoped:
+        merged["scope"] = {"base": base, "changed": changed, "skipped": skipped_names}
+    every_gate = (merged["status"] == "passed"
+                  and [s["name"] for s in merged_stages] == [g.name for g in gates])
+    merged["complete_acceptance"] = every_gate and not skipped_names
+    if scoped:
+        merged["affected_acceptance"] = every_gate
+    return merged
+
+
+def verify(directory, timeout=600, *, profile="core", base=None, shard=None):
     scope = make_scope(base) if base is not None else None
+    if shard is not None:
+        if profile != "full":
+            raise ValueError("--shard requires --full")
+        selected = shard_gates(shard)
+        return run_gates(directory, timeout=timeout, gates=selected, complete_acceptance=False,
+                         profile="full", scope=scope,
+                         shard={"name": shard, "owned_gates": list(FULL_SHARDS[shard])})
     return run_gates(directory, timeout=timeout, gates=profile_gates(profile),
                      complete_acceptance=profile == "full", profile=profile, scope=scope)
 
@@ -986,6 +1277,8 @@ def main(argv=None):
     profiles.add_argument("--profile", choices=("core", "full"), default="core")
     profiles.add_argument("--full", dest="profile", action="store_const", const="full",
                           help="run every acceptance gate (required before merging a PR)")
+    parser.add_argument("--shard", choices=tuple(FULL_SHARDS),
+                        help="with --full, run only one named CI shard and its prerequisites")
     parser.add_argument("--changed-since", metavar="BASE",
                         help="with --full, skip path-scoped gates that no change since BASE affects")
     parser.add_argument("--plan", action="store_true",
@@ -996,11 +1289,13 @@ def main(argv=None):
         return 0
     if args.changed_since is not None and args.profile != "full":
         parser.error("--changed-since requires --full")
+    if args.shard is not None and args.profile != "full":
+        parser.error("--shard requires --full")
     if args.plan:
-        gates = profile_gates(args.profile)
+        gates = shard_gates(args.shard) if args.shard is not None else profile_gates(args.profile)
         scope = make_scope(args.changed_since) if args.changed_since is not None else None
         to_run, skipped = plan(gates, scope["changed"] if scope else None)
-        print(json.dumps({"profile": args.profile, "scope": scope,
+        print(json.dumps({"profile": args.profile, "shard": args.shard, "scope": scope,
                           "run": [gate.name for gate in to_run],
                           "skipped": [gate.name for gate in skipped],
                           "tools": required_tools(to_run, "cc")}, indent=2))
@@ -1010,11 +1305,12 @@ def main(argv=None):
     directory = args.output or ROOT / "build/verification" / uuid.uuid4().hex
     try:
         report = verify(directory.resolve(), args.timeout, profile=args.profile,
-                        base=args.changed_since)
+                        base=args.changed_since, shard=args.shard)
     except (OSError, ValueError) as error:
         print(f"verification[incomplete]: {error}", file=sys.stderr)
         return 2
-    print(f"Verification ({args.profile}) {report['status']}: {directory.resolve() / 'report.json'}", flush=True)
+    label = f"{args.profile}/{args.shard}" if args.shard else args.profile
+    print(f"Verification ({label}) {report['status']}: {directory.resolve() / 'report.json'}", flush=True)
     return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
 
 

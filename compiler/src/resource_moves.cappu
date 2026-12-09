@@ -25,10 +25,10 @@ pub class Moves { priv contracts: input::Contracts, priv data: states::Data }
 pub fn check(source:input::Contracts) -> result::Result<Moves,Diagnostic> {
     let mut p=source;
     match input::path_state(&mut p) {Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
-        Ok(data)=>{return result::ok::<Moves,Diagnostic>(Moves{contracts:p,data:data});},}
+        Ok(data)=>{return result::ok::<Moves,Diagnostic>(Moves{contracts:p,data:data});},};
 }
 pub fn analyze(source:text::Source,bits:u8) -> result::Result<Moves,Diagnostic> {
-    match input::analyze(source,bits){Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p);},}
+    match input::analyze(source,bits){Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p);},};
 }
 pub fn cell_count(p:&Moves) -> usize {return states::cell_count(&p.data);}
 pub fn match_count(p:&Moves) -> usize{return input::match_count(&p.contracts);}
@@ -65,6 +65,10 @@ pub fn contract_path(p:&Moves,i:usize) -> usize{return input::path_step(&p.contr
 pub fn consumed(p:&Moves,i:usize) -> input::Capability{return input::consumed(&p.contracts,i);}
 pub fn type_count(p:&Moves) -> usize{return input::type_count(&p.contracts);}
 pub fn type_info(p:&Moves,i:usize) -> model::Type{return input::type_info(&p.contracts,i);}
+pub fn destructor_count(p:&Moves) -> usize{return input::destructor_count(&p.contracts);}
+pub fn destructor(p:&Moves,i:usize) -> model::Destructor{return input::destructor(&p.contracts,i);}
+pub fn destructor_of(p:&Moves,type_id:usize) -> Option<usize>{return input::destructor_of(&p.contracts,type_id);}
+pub fn destructor_entry(p:&Moves,function:usize) -> bool{return input::destructor_entry(&p.contracts,function);}
 pub fn field(p:&Moves,i:usize) -> model::Field{return input::field(&p.contracts,i);}
 pub fn capability(p:&Moves,i:usize) -> usize{return input::capability(&p.contracts,i);}
 pub fn value_count(p:&Moves) -> usize{return input::value_count(&p.contracts);}
@@ -83,6 +87,7 @@ pub fn target(p:&Moves,i:usize) -> common::Target{return input::target(&p.contra
 pub fn statement(p:&Moves,i:usize) -> parser::Statement{return input::statement(&p.contracts,i);}
 pub fn member(p:&Moves,i:usize) -> usize{return input::member(&p.contracts,i);}
 pub fn source_byte(p:&Moves,i:usize) -> u8{return input::source_byte(&p.contracts,i);}
+pub fn byte_literal(p:&Moves,i:usize) -> u8{return input::byte_literal(&p.contracts,i);}
 pub fn position(p:&Moves,at:usize) -> text::Position{return input::position(&p.contracts,at);}
 // Keep all views in this owner. Place paths are typed projection paths, not
 // contract-leaf paths; use the flattened real-field accessor for storage.

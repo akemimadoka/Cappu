@@ -21,7 +21,7 @@ struct Task { kind: u8, index: usize }
 class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, error: Failure }
 pub class Bound { priv signatures: resource::Signatures, priv data: Data }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-fn push<T:Copy>(v:&mut Vec<T>, x:T)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},}}
+fn push<T:Copy>(v:&mut Vec<T>, x:T)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
 fn fail(b:&mut Binder, code:u8, at:usize)->bool{b.error=Failure{code:code,byte_offset:at};return false;}
 fn discard_name(p:&resource::Signatures,t:lex::Token)->bool{return t.end-t.start==1 && resource::source_byte(p,t.start)==95;}
 fn reserved(p:&resource::Signatures,t:lex::Token)->bool{return resource::reserved_identifier(p,t);}
@@ -77,7 +77,7 @@ fn lookup(b: &Binder, source: &resource::Signatures, function: usize, expression
     i = 0;
     while i < vec_len(&b.program.signatures) {
         let signature = vec_get_copy(&b.program.signatures, i);
-        if equal(source, signature.name, token) {
+        if !resource::destructor_entry(source, i) && equal(source, signature.name, token) {
             return Some(common::Binding { expression: expression, function: function, token: token, kind: 2, index: i });
         }
         i = i + 1;
@@ -108,7 +108,7 @@ fn name(b: &mut Binder, source: &resource::Signatures, function: usize, index: u
             return true;
         },
         None => { return fail(b, 4, token.start); },
-    }
+    };
 }
 
 fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, index: usize) -> bool {
@@ -117,7 +117,7 @@ fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, in
         match entry.token {
             Some(token) => { return name(b, source, function, index, token, false); },
             None => { return fail(b, 4, 0); },
-        }
+        };
     }
     if entry.kind == 3 {
         return task(&mut *b, 3, entry.right) && task(b, 3, entry.left);
@@ -130,7 +130,7 @@ fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, in
                 if !name(&mut *b, source, function, entry.left, token, true) { return false; }
             },
             None => { return fail(b, 5, 0); },
-        }
+        };
         let mut remaining = entry.arguments.count;
         while remaining != 0 {
             remaining = remaining - 1;
@@ -155,7 +155,7 @@ fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, in
 }
 
 fn bind_constructor(b:&mut Binder, source:&resource::Signatures, index:usize, e:parser::Expression)->bool {
-    let mut token=e.origin;match e.token{Some(t)=>{token=t;},None=>{return fail(b,12,token.start);},}
+    let mut token=e.origin;match e.token{Some(t)=>{token=t;},None=>{return fail(b,12,token.start);},};
     let mut declaration=resource::declaration_count(source);let mut i=0usize;
     while i<resource::declaration_count(source){if equal(source,resource::declaration(source,i).name,token){declaration=i;}i=i+1;}
     if declaration==resource::declaration_count(source){return fail(b,3,token.start);}
@@ -189,7 +189,7 @@ fn declare_local(b: &mut Binder, source: &resource::Signatures, index: usize) ->
             return true;
         },
         None => { return fail(b, 4, entry.byte_offset); },
-    }
+    };
 }
 
 fn assignment_target(b: &mut Binder, source: &resource::Signatures, function: usize, index: usize) -> bool {
@@ -214,12 +214,12 @@ fn assignment_target(b: &mut Binder, source: &resource::Signatures, function: us
             }
         },
         None => { return fail(b, 4, entry.byte_offset); },
-    }
+    };
 }
 
 fn place_target(b: &mut Binder, source: &resource::Signatures, function: usize, index: usize) -> bool {
     let statement = resource::statement(source, index); let mut root = 0usize;
-    match statement.then_block { Some(value) => { root = value; }, None => { return fail(b, 12, statement.byte_offset); }, }
+    match statement.then_block { Some(value) => { root = value; }, None => { return fail(b, 12, statement.byte_offset); }, };
     let mut entry = raw(&b.program, root);
     while entry.kind == 6 { root = entry.left; entry = raw(&b.program, root); }
     if entry.kind != 2 { return fail(b, 9, entry.origin.start); }
@@ -234,28 +234,28 @@ fn place_target(b: &mut Binder, source: &resource::Signatures, function: usize, 
                 }, None => { return fail(b, 4, token.start); },
             }
         }, None => { return fail(b, 12, entry.origin.start); },
-    }
+    };
 }
 
 fn statement_tasks(b: &mut Binder, source: &resource::Signatures, index: usize) -> bool {
     let entry = resource::statement(source, index);
     if entry.kind == 3 {
-        match entry.item { Some(block) => { return task(b, 1, block); }, None => { return true; }, }
+        match entry.item { Some(block) => { return task(b, 1, block); }, None => { return true; }, };
     }
     if entry.kind == 4 || entry.kind == 5 {
         if !task(&mut *b, 4, index) { return false; }
     } else if entry.kind == 6 {
         if !task(&mut *b, 6, index) { return false; }
     } else if entry.kind == 7 {
-        match entry.else_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
-        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
+        match entry.else_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, };
+        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, };
     } else if entry.kind == 8 {
-        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, }
+        match entry.then_block { Some(block) => { if !task(&mut *b, 1, block) { return false; } }, None => {}, };
     } else if entry.kind == 9 {
         if !task(&mut *b, 7, index) { return false; }
-        match entry.then_block { Some(value) => { if !task(&mut *b, 3, value) { return false; } }, None => {}, }
+        match entry.then_block { Some(value) => { if !task(&mut *b, 3, value) { return false; } }, None => {}, };
     }
-    match entry.item { Some(value) => { return task(b, 3, value); }, None => { return true; }, }
+    match entry.item { Some(value) => { return task(b, 3, value); }, None => { return true; }, };
 }
 
 fn body(b: &mut Binder, source: &resource::Signatures, function: usize) -> bool {
@@ -296,13 +296,13 @@ fn body(b: &mut Binder, source: &resource::Signatures, function: usize) -> bool 
                                     || !push(&mut b.locals, Local { name: token, kind: 5, index: identity, mutable: false }) { return fail(b, 7, token.start); }
                             }
                         }, None => {},
-                    }
+                    };
                 } else {
                     if !expression(&mut *b, source, function, work.index) { return false; }
                 }
             },
             None => { return false; },
-        }
+        };
     }
     return true;
 }
@@ -407,9 +407,9 @@ fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
 pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
     // Binding consumes the signature-local runtime arenas. Constructor and
     // protected-write proofs belong to later factories, not to Bound.
-    match build(&signatures){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok::<Bound,Diagnostic>(Bound{signatures:signatures,data:data});},}
+    match build(&signatures){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok::<Bound,Diagnostic>(Bound{signatures:signatures,data:data});},};
 }
-pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},}}
+pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
 pub fn function_count(p:&Bound)->usize{return vec_len(&p.data.signatures);}
 pub fn tagged_count(p:&Bound)->usize{return resource::tagged_count(&p.signatures);}
 pub fn tagged(p:&Bound,i:usize)->resource::Tagged{return resource::tagged(&p.signatures,i);}
@@ -438,7 +438,11 @@ pub fn initializer_count(p:&Bound)->usize{return vec_len(&p.data.initializers);}
 pub fn initializer(p:&Bound,i:usize)->Initializer{return vec_get_copy(&p.data.initializers,i);}
 pub fn field_syntax(p:&Bound,i:usize)->parser::Field{return resource::field_syntax(&p.signatures,i);}
 pub fn declaration(p:&Bound,i:usize)->parser::Aggregate{return resource::declaration(&p.signatures,i);}
+pub fn destructor_count(p:&Bound)->usize{return resource::destructor_count(&p.signatures);}
+pub fn destructor(p:&Bound,i:usize)->parser::Destructor{return resource::destructor(&p.signatures,i);}
+pub fn destructor_entry(p:&Bound,function:usize)->bool{return resource::destructor_entry(&p.signatures,function);}
 pub fn source_byte(p:&Bound,i:usize)->u8{return resource::source_byte(&p.signatures,i);}
+pub fn byte_literal(p:&Bound,i:usize)->u8{return resource::byte_literal(&p.signatures,i);}
 pub fn position(p:&Bound,i:usize)->text::Position{return resource::position(&p.signatures,i);}
 
 pub fn initializer_syntax(p:&Bound,i:usize)->parser::Initializer{return resource::initializer(&p.signatures,i);}

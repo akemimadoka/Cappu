@@ -1,0 +1,2143 @@
+{
+  "schema": 1,
+  "component": "variant-two-tagged-routes",
+  "range": "C3400-C3499",
+  "cases": [
+    {
+      "id": "C3400",
+      "name": "two-tagged-identity-retains-original-inputs",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn unpack(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn main(){}",
+      "source_sha256": "cba22e77be67c02b27e5afab39f2598ab41b57aa0147a5b4a3e93d065e27008a",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 359,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 397,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3401",
+      "name": "two-tagged-permutation-follows-declared-route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.right <- v.payload.left;return.payload.left <- v.payload.right;}{if v.tag==0{return V{tag:1,payload:U{right:v.payload.left}};}return V{tag:0,payload:U{left:v.payload.right}};}fn main(){}",
+      "source_sha256": "0a32132d7b1ca906b5e6941b6692b75563aa02969bd003019a46af5d7ca02c64",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 1,
+            "c": 358,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 0,
+            "c": 397,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3402",
+      "name": "opaque-call-result-can-forward-both-originals",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn forward(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return relay(v);}fn main(){}",
+      "source_sha256": "bf9db75b67fbbaa5e4ac39e3a844a4dfa44cef1e10d2315399211ffb8cab0fc8",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 1
+        },
+        {
+          "kind": 14,
+          "index": 5,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 5,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 5,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 358,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 396,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 485,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 523,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3403",
+      "name": "pack-relay-unpack-preserves-an-ordinary-origin",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn pack(t:T +A +B,b:bool)->V ensures ownership{return.payload.left <- t;return.payload.right <- t;}{if b{return V{tag:0,payload:U{left:t}};}return V{tag:1,payload:U{right:t}};}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{if v.tag==0{return v.payload.left;}return v.payload.right;}fn round(t:T +A +B,b:bool)->T +A +B{return unpack(relay(pack(t,b)));}fn main(){}",
+      "source_sha256": "49d7ed21d00d5f9f366eb31e9c56f464c03b441bc2abe9250babbb03c813fc98",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 358,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 396,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3404",
+      "name": "known-left-call-consumes-the-only-present-original",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn f(){let v=relay(V{tag:0,payload:U{left:issue()}});if v.tag==0{clear(v.payload.left);}else{clear(v.payload.right);}}fn main(){}",
+      "source_sha256": "97d59c6e64ab81000e442b4edee7ece9fdbbd9b172c14c92005889322ae4f481",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 358,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 396,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3405",
+      "name": "known-right-call-supports-named-matching",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn f(){let v=relay(V{tag:1,payload:U{right:issue()}});match v{Left(x)=>{clear(x);},Right(x)=>{clear(x);}};}fn main(){}",
+      "source_sha256": "8abef7e4451982abb4eb5dd3aa347879925869d7c765f64fc7f29eaa731137fc",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 390,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 428,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3406",
+      "name": "optional-identity-retains-a-conditional-original",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn main(){}",
+      "source_sha256": "7ffe35a55ecf278b6aef3c5c5a7b9b00d843205ec8a30174cab0670dd912f20b",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 359,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3407",
+      "name": "known-empty-input-keeps-the-result-tag-unknown",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
+      "source_sha256": "10258db546d57032ddf91abc2fbff81f1d9fbbaeec874f4e7fd18b6c3c7121a0",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 395,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3408",
+      "name": "known-present-call-preserves-its-payload",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let v=relay(V{tag:1,payload:U{ticket:issue()}});match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
+      "source_sha256": "0ebf1d769f509e52cda7d69389ec02327e2eb3e2cfb2abfd7b9ea00d3b0360cf",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 395,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3409",
+      "name": "known-present-route-proves-the-possible-output-case",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn round(t:T +A +B)->T +A +B{let v=relay(V{tag:1,payload:U{ticket:t}});match v{Ticket(x)=>{return x;},Empty=>{return issue();}};}fn main(){}",
+      "source_sha256": "36c982f6d0004608e41eb524ecd94d733e5f0b4d5b899f4d7a60e128a9e71198",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 395,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3410",
+      "name": "optional-opaque-caller-forwarding-keeps-absence",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn forward(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return relay(v);}fn main(){}",
+      "source_sha256": "22d8a2a3d16a4e4dfa7f8d97e611b2d07d78a8589edd03a2e979224dd81c925e",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 14,
+          "index": 5,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 5,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 359,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 450,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3411",
+      "name": "empty-input-wrapper-preserves-possible-fresh-output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn empty()->V{return relay(V{tag:0,payload:U{empty:()}});}fn main(){}",
+      "source_sha256": "a0453d50f6991b27ccda9790781c294e605dc7ed52339084afcc0830db0a49c0",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 359,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3412",
+      "name": "fresh-ticket-cannot-replace-a-routed-original",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{if v.tag==0{return V{tag:0,payload:U{left:issue()}};}return V{tag:1,payload:U{right:v.payload.right}};}fn main(){}",
+      "source_sha256": "9aa4657af0ce2bfc35d91c7ca7b322b732f7217ea50ff75262b6b19b6f0b7d69",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 450
+        }
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3413",
+      "name": "every-remaining-input-still-needs-a-route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;}{return v;}fn main(){}",
+      "source_sha256": "2bc7747f883a36ef7ed15deffa2680de94c6af94168b5ba22954c68c1d473b51",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 326
+        }
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3414",
+      "name": "duplicate-route-is-not-an-exclusive-alternative",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn main(){}",
+      "source_sha256": "9985a0977e5c5a3311a470df5f869a4b6b457dccc994ceaf45c450b1fa1e2d28",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 5,
+          "byte_offset": 396
+        }
+      },
+      "fuel": 50000000,
+      "seed_exit": 1,
+      "seed_diagnostics": [
+        "E2009"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3415",
+      "name": "conditional-routing-is-never-inferred-from-the-body",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V{return v;}fn main(){}",
+      "source_sha256": "415461d00d418fb1b078f7ae55a5e35cb26e3599d453b7252674258071ed6fda",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 326
+        }
+      },
+      "fuel": 50000000,
+      "seed_exit": 1,
+      "seed_diagnostics": [
+        "E2009"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3416",
+      "name": "ordinary-output-still-requires-all-input-cases",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.ticket;}{if v.tag==1{return v.payload.ticket;}return issue();}fn main(){}",
+      "source_sha256": "519951bebe7d916c85156b6395c74f17cafc1187b3371d3155006ac7b6e941e3",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 327
+        }
+      },
+      "fuel": 50000000,
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3417",
+      "name": "wrong-active-member-is-rejected-before-flow",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->V ensures ownership{return.payload.right <- v.payload.left;return.payload.left <- v.payload.right;}{if v.tag==0{return V{tag:1,payload:U{right:v.payload.right}};}return V{tag:0,payload:U{left:v.payload.right}};}fn main(){}",
+      "source_sha256": "85f926d1f8acec540521d2a5a351039b5ae04181cec8c26542c0bc4cc403b079",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 11,
+          "byte_offset": 481
+        }
+      },
+      "fuel": 50000000,
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3418",
+      "name": "partial-move-keeps-the-existing-active-tag",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let t=issue();let v=V{tag:1,payload:U{ticket:issue()}};let x=v.payload.ticket;clear(x);if v.tag==1{clear(t);}}fn main(){}",
+      "source_sha256": "7c627e705b55fc5df99952de6071830ade0c2a19c3168d772c8c077579983713",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 395,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3419",
+      "name": "missing-payload-does-not-imply-an-empty-tag",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let t=issue();let v=V{tag:1,payload:U{ticket:issue()}};let x=v.payload.ticket;clear(x);if v.tag==0{clear(t);}}fn main(){}",
+      "source_sha256": "ac1c9ef5411980f430cd93c09b9bd7a3e6be1d741ac2879daacb93494bbc2ef2",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 452
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3420",
+      "name": "partial-discharge-preserves-the-remaining-capability",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}union X{left:T +B,right:T +B}class W{priv tag:u8,priv payload:X,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->W ensures ownership{consume v.payload.left ~A;consume v.payload.right ~A;return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{if v.tag==0{return W{tag:0,payload:X{left:strip(v.payload.left)}};}return W{tag:1,payload:X{right:strip(v.payload.right)}};}fn main(){}",
+      "source_sha256": "10d8bda6b905a69ef0c22ef15afb3c74f9b2fc55ce2dd8b96a6fba8561f7585b",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 1
+        },
+        {
+          "kind": 15,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 13,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 13,
+          "index": 4,
+          "aux": 1
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 2,
+            "b": 2,
+            "c": 2,
+            "d": 2,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 570,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 608,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 2,
+            "c": 0,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 2,
+            "d": 4,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 2,
+            "d": 5,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3421",
+      "name": "capability-removal-still-needs-an-explicit-consumption",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}union X{left:T +B,right:T +B}class W{priv tag:u8,priv payload:X,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V)->W ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{if v.tag==0{return W{tag:0,payload:X{left:strip(v.payload.left)}};}return W{tag:1,payload:X{right:strip(v.payload.right)}};}fn main(){}",
+      "source_sha256": "47e25f2697abb8bf58e8aa763b599a4662141bed9a5c1d2f21007d96b5899c8e",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 8,
+          "byte_offset": 485
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3422",
+      "name": "one-member-output-is-not-an-optional-output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}union X{ticket:T +A +B}class W{priv tag:u8,priv payload:X,invariant(self.tag==2&&active(self.payload.ticket))}fn relay(v:V)->W ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return W{tag:2,payload:X{ticket:v.payload.ticket}};}return W{tag:2,payload:X{ticket:issue()}};}fn main(){}",
+      "source_sha256": "8028248566fa2a78db5f66a9c95bad5037262f69eb55b61b1f594e47702f2cc8",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 10,
+          "byte_offset": 437
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3423",
+      "name": "independent-parameters-cannot-share-one-output-slot",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn relay(v:V,w:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.left <- w.payload.left;return.payload.right <- v.payload.right;return.payload.right <- w.payload.right;}{return v;}fn main(){}",
+      "source_sha256": "cb173999e57ac1911ff4a93a324f7a95ba9915ee8ec26b318535d16c050a899e",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 5,
+          "byte_offset": 400
+        }
+      },
+      "seed_exit": 1,
+      "seed_diagnostics": [
+        "E2009"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3424",
+      "name": "coexisting-outputs-cannot-duplicate-one-input",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}struct S{a:T +A +B,b:T +A +B}fn relay(v:V)->S ensures ownership{return.a <- v.payload.ticket;return.b <- v.payload.ticket;}{return S{a:issue(),b:issue()};}fn main(){}",
+      "source_sha256": "02ffee268022e421ad824b97625ddff63219fdd125309ee9b2b9dd1c4cc81de4",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 7,
+          "code": 5,
+          "byte_offset": 417
+        }
+      },
+      "seed_exit": 1,
+      "seed_diagnostics": [
+        "E2009"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3425",
+      "name": "conditional-routing-does-not-authorize-a-host-primitive",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn unpack(v:V)->V ensures ownership{return.payload.left <- v.payload.left;return.payload.right <- v.payload.right;}{return v;}fn main(){}",
+      "source_sha256": "cba22e77be67c02b27e5afab39f2598ab41b57aa0147a5b4a3e93d065e27008a",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 5,
+          "byte_offset": 115
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3426",
+      "name": "seventieth-member-keeps-its-distinct-route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{m0:T +A +B,m1:T +A +B,m2:T +A +B,m3:T +A +B,m4:T +A +B,m5:T +A +B,m6:T +A +B,m7:T +A +B,m8:T +A +B,m9:T +A +B,m10:T +A +B,m11:T +A +B,m12:T +A +B,m13:T +A +B,m14:T +A +B,m15:T +A +B,m16:T +A +B,m17:T +A +B,m18:T +A +B,m19:T +A +B,m20:T +A +B,m21:T +A +B,m22:T +A +B,m23:T +A +B,m24:T +A +B,m25:T +A +B,m26:T +A +B,m27:T +A +B,m28:T +A +B,m29:T +A +B,m30:T +A +B,m31:T +A +B,m32:T +A +B,m33:T +A +B,m34:T +A +B,m35:T +A +B,m36:T +A +B,m37:T +A +B,m38:T +A +B,m39:T +A +B,m40:T +A +B,m41:T +A +B,m42:T +A +B,m43:T +A +B,m44:T +A +B,m45:T +A +B,m46:T +A +B,m47:T +A +B,m48:T +A +B,m49:T +A +B,m50:T +A +B,m51:T +A +B,m52:T +A +B,m53:T +A +B,m54:T +A +B,m55:T +A +B,m56:T +A +B,m57:T +A +B,m58:T +A +B,m59:T +A +B,m60:T +A +B,m61:T +A +B,m62:T +A +B,m63:T +A +B,m64:T +A +B,m65:T +A +B,m66:T +A +B,m67:T +A +B,m68:T +A +B,m69:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.m0))||(self.tag==1&&active(self.payload.m1))||(self.tag==2&&active(self.payload.m2))||(self.tag==3&&active(self.payload.m3))||(self.tag==4&&active(self.payload.m4))||(self.tag==5&&active(self.payload.m5))||(self.tag==6&&active(self.payload.m6))||(self.tag==7&&active(self.payload.m7))||(self.tag==8&&active(self.payload.m8))||(self.tag==9&&active(self.payload.m9))||(self.tag==10&&active(self.payload.m10))||(self.tag==11&&active(self.payload.m11))||(self.tag==12&&active(self.payload.m12))||(self.tag==13&&active(self.payload.m13))||(self.tag==14&&active(self.payload.m14))||(self.tag==15&&active(self.payload.m15))||(self.tag==16&&active(self.payload.m16))||(self.tag==17&&active(self.payload.m17))||(self.tag==18&&active(self.payload.m18))||(self.tag==19&&active(self.payload.m19))||(self.tag==20&&active(self.payload.m20))||(self.tag==21&&active(self.payload.m21))||(self.tag==22&&active(self.payload.m22))||(self.tag==23&&active(self.payload.m23))||(self.tag==24&&active(self.payload.m24))||(self.tag==25&&active(self.payload.m25))||(self.tag==26&&active(self.payload.m26))||(self.tag==27&&active(self.payload.m27))||(self.tag==28&&active(self.payload.m28))||(self.tag==29&&active(self.payload.m29))||(self.tag==30&&active(self.payload.m30))||(self.tag==31&&active(self.payload.m31))||(self.tag==32&&active(self.payload.m32))||(self.tag==33&&active(self.payload.m33))||(self.tag==34&&active(self.payload.m34))||(self.tag==35&&active(self.payload.m35))||(self.tag==36&&active(self.payload.m36))||(self.tag==37&&active(self.payload.m37))||(self.tag==38&&active(self.payload.m38))||(self.tag==39&&active(self.payload.m39))||(self.tag==40&&active(self.payload.m40))||(self.tag==41&&active(self.payload.m41))||(self.tag==42&&active(self.payload.m42))||(self.tag==43&&active(self.payload.m43))||(self.tag==44&&active(self.payload.m44))||(self.tag==45&&active(self.payload.m45))||(self.tag==46&&active(self.payload.m46))||(self.tag==47&&active(self.payload.m47))||(self.tag==48&&active(self.payload.m48))||(self.tag==49&&active(self.payload.m49))||(self.tag==50&&active(self.payload.m50))||(self.tag==51&&active(self.payload.m51))||(self.tag==52&&active(self.payload.m52))||(self.tag==53&&active(self.payload.m53))||(self.tag==54&&active(self.payload.m54))||(self.tag==55&&active(self.payload.m55))||(self.tag==56&&active(self.payload.m56))||(self.tag==57&&active(self.payload.m57))||(self.tag==58&&active(self.payload.m58))||(self.tag==59&&active(self.payload.m59))||(self.tag==60&&active(self.payload.m60))||(self.tag==61&&active(self.payload.m61))||(self.tag==62&&active(self.payload.m62))||(self.tag==63&&active(self.payload.m63))||(self.tag==64&&active(self.payload.m64))||(self.tag==65&&active(self.payload.m65))||(self.tag==66&&active(self.payload.m66))||(self.tag==67&&active(self.payload.m67))||(self.tag==68&&active(self.payload.m68))||(self.tag==69&&active(self.payload.m69)))}fn relay(v:V)->V ensures ownership{return.payload.m0 <- v.payload.m0;return.payload.m1 <- v.payload.m1;return.payload.m2 <- v.payload.m2;return.payload.m3 <- v.payload.m3;return.payload.m4 <- v.payload.m4;return.payload.m5 <- v.payload.m5;return.payload.m6 <- v.payload.m6;return.payload.m7 <- v.payload.m7;return.payload.m8 <- v.payload.m8;return.payload.m9 <- v.payload.m9;return.payload.m10 <- v.payload.m10;return.payload.m11 <- v.payload.m11;return.payload.m12 <- v.payload.m12;return.payload.m13 <- v.payload.m13;return.payload.m14 <- v.payload.m14;return.payload.m15 <- v.payload.m15;return.payload.m16 <- v.payload.m16;return.payload.m17 <- v.payload.m17;return.payload.m18 <- v.payload.m18;return.payload.m19 <- v.payload.m19;return.payload.m20 <- v.payload.m20;return.payload.m21 <- v.payload.m21;return.payload.m22 <- v.payload.m22;return.payload.m23 <- v.payload.m23;return.payload.m24 <- v.payload.m24;return.payload.m25 <- v.payload.m25;return.payload.m26 <- v.payload.m26;return.payload.m27 <- v.payload.m27;return.payload.m28 <- v.payload.m28;return.payload.m29 <- v.payload.m29;return.payload.m30 <- v.payload.m30;return.payload.m31 <- v.payload.m31;return.payload.m32 <- v.payload.m32;return.payload.m33 <- v.payload.m33;return.payload.m34 <- v.payload.m34;return.payload.m35 <- v.payload.m35;return.payload.m36 <- v.payload.m36;return.payload.m37 <- v.payload.m37;return.payload.m38 <- v.payload.m38;return.payload.m39 <- v.payload.m39;return.payload.m40 <- v.payload.m40;return.payload.m41 <- v.payload.m41;return.payload.m42 <- v.payload.m42;return.payload.m43 <- v.payload.m43;return.payload.m44 <- v.payload.m44;return.payload.m45 <- v.payload.m45;return.payload.m46 <- v.payload.m46;return.payload.m47 <- v.payload.m47;return.payload.m48 <- v.payload.m48;return.payload.m49 <- v.payload.m49;return.payload.m50 <- v.payload.m50;return.payload.m51 <- v.payload.m51;return.payload.m52 <- v.payload.m52;return.payload.m53 <- v.payload.m53;return.payload.m54 <- v.payload.m54;return.payload.m55 <- v.payload.m55;return.payload.m56 <- v.payload.m56;return.payload.m57 <- v.payload.m57;return.payload.m58 <- v.payload.m58;return.payload.m59 <- v.payload.m59;return.payload.m60 <- v.payload.m60;return.payload.m61 <- v.payload.m61;return.payload.m62 <- v.payload.m62;return.payload.m63 <- v.payload.m63;return.payload.m64 <- v.payload.m64;return.payload.m65 <- v.payload.m65;return.payload.m66 <- v.payload.m66;return.payload.m67 <- v.payload.m67;return.payload.m68 <- v.payload.m68;return.payload.m69 <- v.payload.m69;}{return v;}fn main(){}",
+      "source_sha256": "30530ad63287f723144dd2e5627c32e6a6bde32d9f5c73df189f93146bb46369",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 35
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 69
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 70,
+            "b": 70,
+            "c": 70,
+            "d": 70,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 3996,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 35,
+            "b": 35,
+            "c": 5236,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 69,
+            "b": 69,
+            "c": 6460,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/oracle frozen beforehand"
+    },
+    {
+      "id": "C3427",
+      "name": "private-empty-body-does-not-prove-an-empty-output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let t=issue();let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{clear(t);}};}fn main(){}",
+      "source_sha256": "6c205d0648d2c3025b650408e2182323ca9a3b4e825067e467431570172906df",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 452
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; normative F0 oracle frozen beforehand"
+    },
+    {
+      "id": "C3428",
+      "name": "empty-input-may-produce-a-new-routed-output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return v;}return V{tag:1,payload:U{ticket:issue()}};}fn f(){let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{}};}fn main(){}",
+      "source_sha256": "43fb01e0fd318be3567a81f4e3042036523eec91a698bcc1add1d3719f82424e",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 0
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 1,
+            "b": 1,
+            "c": 1,
+            "d": 1,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 395,
+            "d": 114,
+            "flag": true
+          }
+        ]
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; normative F0 oracle frozen beforehand"
+    },
+    {
+      "id": "C3429",
+      "name": "different-private-body-has-the-same-caller-obligation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return v;}return V{tag:1,payload:U{ticket:issue()}};}fn f(){let t=issue();let v=relay(V{tag:0,payload:U{empty:()}});match v{Ticket(x)=>{clear(x);},Empty=>{clear(t);}};}fn main(){}",
+      "source_sha256": "4cd7a6310fee03fca712680644731ef8800aaf77d6fc1052758fb0865ae539f4",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 507
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; normative F0 oracle frozen beforehand"
+    },
+    {
+      "id": "C3430",
+      "name": "empty-input-does-not-authorize-dropping-an-unknown-result",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return v;}fn f(){let v=relay(V{tag:0,payload:U{empty:()}});}fn main(){}",
+      "source_sha256": "ef244c5ab3b9b5d0f948ed993de772cb352cad2ae0e9f76db3961cf289b8bf92",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 2,
+          "byte_offset": 452
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; normative F0 oracle frozen beforehand"
+    },
+    {
+      "id": "C3431",
+      "name": "all-entry-cases-check-the-present-input-obligation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn relay(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return V{tag:1,payload:U{ticket:issue()}};}fn main(){}",
+      "source_sha256": "bdf5101e818e6209d60972bc62128da76ccbe5290a748433ba480f7d1be29ac2",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 439
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; normative F0 oracle frozen beforehand"
+    },
+    {
+      "id": "C3432",
+      "name": "entry-case-product-over-limit-is-an-explicit-scope-boundary",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}struct R{v0:V,v1:V,v2:V,v3:V,v4:V,v5:V,v6:V,v7:V,v8:V,v9:V,v10:V}fn f(p0:V,p1:V,p2:V,p3:V,p4:V,p5:V,p6:V,p7:V,p8:V,p9:V,p10:V)->R ensures ownership{return.v0.payload.ticket <- p0.payload.ticket;return.v1.payload.ticket <- p1.payload.ticket;return.v2.payload.ticket <- p2.payload.ticket;return.v3.payload.ticket <- p3.payload.ticket;return.v4.payload.ticket <- p4.payload.ticket;return.v5.payload.ticket <- p5.payload.ticket;return.v6.payload.ticket <- p6.payload.ticket;return.v7.payload.ticket <- p7.payload.ticket;return.v8.payload.ticket <- p8.payload.ticket;return.v9.payload.ticket <- p9.payload.ticket;return.v10.payload.ticket <- p10.payload.ticket;}{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4,v5:p5,v6:p6,v7:p7,v8:p8,v9:p9,v10:p10};}fn main(){}",
+      "source_sha256": "be050591b1bd867aab3e253b431e11a38dd3fb768b0cb343b887c7b313675126",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 10,
+          "byte_offset": 428
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; normative F0 oracle frozen beforehand"
+    },
+    {
+      "id": "C3433",
+      "name": "partial-tag-precision-does-not-depend-on-unused-declarations",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(){let t=issue();let v=V{tag:1,payload:U{ticket:issue()}};let x=v.payload.ticket;clear(x);if v.tag==1{clear(t);}}fn main(){}",
+      "source_sha256": "fdeb146f2ecfec0d0cbee75ce32d1570cb4b71ce16dfe7f7305fbc42fbdaa2b3",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 50000000,
+      "queries": [],
+      "expected": {
+        "queries": []
+      },
+      "seed_exit": 1,
+      "seed_diagnostics": [
+        "E3003"
+      ],
+      "reference_scope": "independent reference; static raw tag remains unchanged after payload move"
+    },
+    {
+      "id": "C3434",
+      "name": "thirty-two-entries-eight-branches-preserve-distinct-inputs",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}struct R{v0:V,v1:V,v2:V,v3:V,v4:V}fn f(p0:V,p1:V,p2:V,p3:V,p4:V,b0:bool,b1:bool,b2:bool,b3:bool)->R ensures ownership{return.v0.payload.ticket <- p0.payload.ticket;return.v1.payload.ticket <- p1.payload.ticket;return.v2.payload.ticket <- p2.payload.ticket;return.v3.payload.ticket <- p3.payload.ticket;return.v4.payload.ticket <- p4.payload.ticket;}{let mut n=0;if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if p0.tag==1&&p1.tag==1&&p2.tag==1&&p3.tag==1&&p4.tag==1{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}else{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}}fn main(){}",
+      "source_sha256": "a976e1f7147bc8885db05099ff6b4be2b817c04dfa4bca9e918fc95625979fc0",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 100000000,
+      "queries": [
+        {
+          "kind": 14,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 13,
+          "index": 4,
+          "aux": 0
+        },
+        {
+          "kind": 13,
+          "index": 4,
+          "aux": 4
+        },
+        {
+          "kind": 15,
+          "index": 4,
+          "aux": 4
+        },
+        {
+          "kind": 16,
+          "index": 4,
+          "aux": 4
+        },
+        {
+          "kind": 17,
+          "index": 4,
+          "aux": 4
+        }
+      ],
+      "expected": {
+        "queries": [
+          {
+            "found": true,
+            "a": 5,
+            "b": 5,
+            "c": 5,
+            "d": 5,
+            "flag": false
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 0,
+            "c": 3,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 4,
+            "c": 3,
+            "d": 1,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 2,
+            "c": 1,
+            "d": 0,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 4,
+            "b": 4,
+            "c": 662,
+            "d": 114,
+            "flag": true
+          },
+          {
+            "found": true,
+            "a": 0,
+            "b": 4,
+            "c": 2,
+            "d": 2,
+            "flag": false
+          }
+        ]
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/identity/fuel oracle frozen before observation",
+      "entry_scale": {
+        "parameters": 5,
+        "members": 2,
+        "combinations": 32,
+        "scalar_branches": 8,
+        "late_case": 31
+      }
+    },
+    {
+      "id": "C3435",
+      "name": "last-entry-cannot-replace-fifth-original-with-fresh",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}struct R{v0:V,v1:V,v2:V,v3:V,v4:V}fn f(p0:V,p1:V,p2:V,p3:V,p4:V,b0:bool,b1:bool,b2:bool,b3:bool)->R ensures ownership{return.v0.payload.ticket <- p0.payload.ticket;return.v1.payload.ticket <- p1.payload.ticket;return.v2.payload.ticket <- p2.payload.ticket;return.v3.payload.ticket <- p3.payload.ticket;return.v4.payload.ticket <- p4.payload.ticket;}{let mut n=0;if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if p0.tag==1&&p1.tag==1&&p2.tag==1&&p3.tag==1&&p4.tag==1{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:V{tag:1,payload:U{ticket:issue()}}};}else{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}}fn main(){}",
+      "source_sha256": "df28d1baf6e3e7296438adffe08450e61e523f949a312a9de921d1ee49f342ba",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 100000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 979
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/identity/fuel oracle frozen before observation",
+      "entry_scale": {
+        "parameters": 5,
+        "members": 2,
+        "combinations": 32,
+        "scalar_branches": 8,
+        "late_case": 31
+      }
+    },
+    {
+      "id": "C3436",
+      "name": "last-entry-cannot-swap-first-and-fifth-originals",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}struct R{v0:V,v1:V,v2:V,v3:V,v4:V}fn f(p0:V,p1:V,p2:V,p3:V,p4:V,b0:bool,b1:bool,b2:bool,b3:bool)->R ensures ownership{return.v0.payload.ticket <- p0.payload.ticket;return.v1.payload.ticket <- p1.payload.ticket;return.v2.payload.ticket <- p2.payload.ticket;return.v3.payload.ticket <- p3.payload.ticket;return.v4.payload.ticket <- p4.payload.ticket;}{let mut n=0;if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if b0{n=n+1;}else{n=n+2;}if b1{n=n+1;}else{n=n+2;}if b2{n=n+1;}else{n=n+2;}if b3{n=n+1;}else{n=n+2;}if p0.tag==1&&p1.tag==1&&p2.tag==1&&p3.tag==1&&p4.tag==1{return R{v0:p4,v1:p1,v2:p2,v3:p3,v4:p0};}else{return R{v0:p0,v1:p1,v2:p2,v3:p3,v4:p4};}}fn main(){}",
+      "source_sha256": "5300d6b066dc7380d5a4f319a1beea1096d974df5a714df9ae692651bdb6066e",
+      "bits": 64,
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "fuel": 100000000,
+      "queries": [],
+      "expected": {
+        "error": {
+          "phase": 9,
+          "code": 4,
+          "byte_offset": 979
+        }
+      },
+      "seed_exit": 2,
+      "seed_diagnostics": [
+        "E0002"
+      ],
+      "reference_scope": "independent Stage 0 classification; F0 Source/identity/fuel oracle frozen before observation",
+      "entry_scale": {
+        "parameters": 5,
+        "members": 2,
+        "combinations": 32,
+        "scalar_branches": 8,
+        "late_case": 31
+      }
+    }
+  ],
+  "probes": []
+}

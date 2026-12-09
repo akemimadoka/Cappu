@@ -12,7 +12,7 @@ import uuid
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/resource-cleanup/moves.json'
 NONE={'None':True}
@@ -29,8 +29,8 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema']==1 and data.get('component')=='resource-moves'
             and data.get('scope')=='initialization-and-moves-only','wrong move manifest scope')
     rows=data['cases']
-    require([c['id'] for c in rows]==[f'C{i}' for i in range(869,899)]
-            and len({c['name'] for c in rows})==30,'missing move fixtures')
+    require([c['id'] for c in rows]==[f'C{i}' for i in (*range(869,899),1258)]
+            and len({c['name'] for c in rows})==31,'missing move fixtures')
     for c in rows:
         require(c['bits']==64 and len(c['queries'])<=CAPACITY,'bad query capacity')
         for q in c['queries']:
@@ -58,18 +58,18 @@ fn snapshot(p:&r::Moves,raw:&Vec<u8>,q:usize)->Snapshot{
  let at=1+q*43;let kind=vec_get_copy(raw,at);let offset=u32_at(raw,at+1);
  let root_kind=vec_get_copy(raw,at+5);let root=u32_at(raw,at+6);let depth=vec_get_copy(raw,at+10) as usize;
  let mut selected:Option<usize>=None;let mut i=0usize;
- while i<r::cell_count(p){let c=r::cell(p,i);match c.parent{None=>{let pl=r::place_info(p,c.place);if pl.kind==root_kind && pl.root==root{selected=Some(i);}},Some(_)=>{},}i=i+1;}
+ while i<r::cell_count(p){let c=r::cell(p,i);match c.parent{None=>{let pl=r::place_info(p,c.place);if pl.kind==root_kind && pl.root==root{selected=Some(i);}},Some(_)=>{},};i=i+1;}
  let mut step=0usize;
  while step<depth{match selected{None=>{return empty();},Some(id)=>{selected=None;let children=r::cell(p,id).children;let field=u32_at(raw,at+11+step*4);i=0;
- while i<children.count{match r::cell(p,children.start+i).field{Some(f)=>{if f==field{selected=Some(children.start+i);}},None=>{},}i=i+1;}}}step=step+1;}
- match selected{None=>{return empty();},Some(cell)=>{i=0;while i<r::boundary_count(p){let a=r::anchor(p,i);if a.kind==kind && a.at==offset{let b=r::boundary(p,i);match r::boundary_state(p,i,cell){Some(flag)=>{return Snapshot{found:true,reachable:b.reachable,flag:flag};},None=>{return empty();},}}i=i+1;}}}
+ while i<children.count{match r::cell(p,children.start+i).field{Some(f)=>{if f==field{selected=Some(children.start+i);}},None=>{},};i=i+1;}}};step=step+1;}
+ match selected{None=>{return empty();},Some(cell)=>{i=0;while i<r::boundary_count(p){let a=r::anchor(p,i);if a.kind==kind && a.at==offset{let b=r::boundary(p,i);match r::boundary_state(p,i,cell){Some(flag)=>{return Snapshot{found:true,reachable:b.reachable,flag:flag};},None=>{return empty();},};}i=i+1;}}};
  return empty();
 }
 fn failure(code:u8)->Output{return Output{error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}}),'''+empty+'''};}
 fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(status);}
  if vec_len(&raw)<345 || vec_get_copy(&raw,0)>8{return failure(253);}let mut i=0usize;while i<(vec_get_copy(&raw,0) as usize){if vec_get_copy(&raw,1+i*43+10)>8{return failure(253);}i=i+1;}
- let mut source=vec_new::<u8>();i=345;while i<vec_len(&raw){match vec_try_push(&mut source,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},}i=i+1;}
- match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'''+str(bits)+'''){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}}
+ let mut source=vec_new::<u8>();i=345;while i<vec_len(&raw){match vec_try_push(&mut source,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(252);},};i=i+1;}
+ match text::from_bytes(source){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'''+str(bits)+'''){Err(e)=>{return Output{error:Some(e),'''+empty+'''};},Ok(p)=>{return Output{error:None,'''+values+'''};},}}};
 }'''
 
 def expected_value(case):
@@ -105,7 +105,7 @@ def accept(recorder,compiler,cc,result):
     root=recorder.directory/'resource-moves';root.mkdir();standalone=root/'standalone';standalone.mkdir()
     folder=root/'query';folder.mkdir();(folder/'main.cappu').write_bytes(driver().encode())
     manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
-    target=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
+    target=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
     copied=standalone/target.name;shutil.copy2(target,copied)
     result['query']=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
     probes=protocol.decode(FIXTURES.read_text(encoding='utf8'))['probes']
@@ -133,7 +133,7 @@ def accept(recorder,compiler,cc,result):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_moves as r;'+imports+body+'fn main(){}',encoding='utf8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
         target=folder/'forbidden.exe'
-        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             text=recorder.run(cmd,expected=1)
             require(code in text and not target.exists() and not target.with_suffix('.c').exists(),'move owner boundary failed')
         result['owner_controls'].append(name)

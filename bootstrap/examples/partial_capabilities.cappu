@@ -38,7 +38,7 @@ fn activate_batch(batch: Before) -> After
         None => {
             return After { count: batch.count, pending: None, primary: primary };
         },
-    }
+    };
 }
 
 fn main() -> After {

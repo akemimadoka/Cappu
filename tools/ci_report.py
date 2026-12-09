@@ -55,6 +55,15 @@ def validate(report, profile, revision, base=None):
     return all(not verify.affected(by_name[stage["name"]], changed) for stage in skipped)
 
 
+def load_and_merge_shards(merge_dir, revision, base):
+    """Discover shard report.json files under `merge_dir` and merge them."""
+    paths = sorted(Path(merge_dir).rglob("report.json"))
+    if not paths:
+        raise verify.Failure("merge_error", f"no shard reports found under {merge_dir}", incomplete=True)
+    reports = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+    return verify.merge_shard_reports(reports, expected_revision=revision, expected_base=base)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
@@ -62,15 +71,42 @@ def main(argv=None):
     parser.add_argument("--profile", choices=("core", "full"), required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--base", help="base revision a scoped full run was allowed to skip against")
+    parser.add_argument("--pr-head", default="", help="PR head revision when validating a PR test merge commit")
+    parser.add_argument("--event-base", default="", help="PR event base revision recorded by GitHub")
+    parser.add_argument("--merge-dir", type=Path,
+                        help="directory containing downloaded shard report.json files to merge into --report")
     args = parser.parse_args(argv)
     try:
-        report = json.loads(args.report.read_text(encoding="utf-8"))
-        valid = validate(report, args.profile, args.revision, args.base or None)
+        base = args.base or None
+        if args.merge_dir is not None:
+            if args.profile != "full":
+                raise ValueError("--merge-dir requires --profile full")
+            report = load_and_merge_shards(args.merge_dir, args.revision, base)
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        else:
+            report = json.loads(args.report.read_text(encoding="utf-8"))
+        valid = validate(report, args.profile, args.revision, base)
+        if args.profile == "full" and args.pr_head and base is None:
+            valid = False
         stages = report.get("stages", [])
         lines = [f"{args.profile} verification: **{report.get('status')}**", "",
-                 "| Gate | Result | Seconds |", "| --- | --- | --- |"]
-        lines += [f"| {stage.get('name')} | {stage.get('status')} | {stage.get('seconds', '')} |"
-                  for stage in stages]
+                 f"- Tested revision: `{args.revision}`"]
+        if args.pr_head:
+            lines.append(f"- PR head: `{args.pr_head}`")
+        if base:
+            lines.append(f"- Tested base: `{base}`")
+        if args.event_base:
+            lines.append(f"- Event base: `{args.event_base}`")
+        has_shards = any(isinstance(stage, dict) and stage.get("shard") for stage in stages)
+        if has_shards:
+            lines += ["", "| Gate | Shard | Result | Seconds |", "| --- | --- | --- | --- |"]
+            lines += [f"| {stage.get('name')} | {stage.get('shard', '')} | {stage.get('status')} | {stage.get('seconds', '')} |"
+                      for stage in stages]
+        else:
+            lines += ["", "| Gate | Result | Seconds |", "| --- | --- | --- |"]
+            lines += [f"| {stage.get('name')} | {stage.get('status')} | {stage.get('seconds', '')} |"
+                      for stage in stages]
         lines += ["", f"Exact profile and revision check: **{'passed' if valid else 'failed'}**.",
                   "Core checks are partial; only full verification can satisfy merge acceptance."]
         scope = report.get("scope")
@@ -78,7 +114,7 @@ def main(argv=None):
             lines += ["", f"Scoped against `{scope.get('base')}`: skipped "
                       + ", ".join(f"`{name}`" for name in scope["skipped"])
                       + f" ({len(scope.get('changed') or [])} changed files did not affect them)."]
-    except (OSError, ValueError, TypeError, AttributeError) as error:
+    except (OSError, ValueError, TypeError, AttributeError, verify.Failure) as error:
         valid = False
         lines = [f"{args.profile} verification has no valid complete report: {error}"]
     args.summary.write_text("\n".join(lines) + "\n", encoding="utf-8")

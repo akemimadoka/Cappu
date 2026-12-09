@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/tagged-runtime.json'
 TOKEN = dict(kind=0, start=0, end=0)
@@ -80,7 +80,7 @@ def driver():
             'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             'fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}'
             'match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},'
-            'Ok(p)=>{if '+ '||'.join(limits)+'{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},}}')
+            'Ok(p)=>{if '+ '||'.join(limits)+'{return failure(253);}return Output{data:Some(collect(&p)),error:None};},}},};}')
 
 
 def guard_driver():
@@ -91,7 +91,7 @@ fn main()->Diagnostic{let mut bytes=vec_new::<u8>();let status=io_read_input(&mu
  match text::from_bytes(bytes){Err(_)=>{return Diagnostic{phase:255,code:254,at:0};},Ok(s)=>{
  let grants=vec_new::<flow::Grant>();match flow::analyze(s,64,&grants){
  Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},
- Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},}},}}
+ Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},};},};}
 '''
 
 
@@ -149,7 +149,7 @@ def accept(recorder, compiler, cc, result):
         return manifest
     def build(name, source):
         manifest = project(name, source); target = root/(name+('.exe' if os.name == 'nt' else ''))
-        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc]); copied = isolated/target.name; shutil.copy2(target, copied)
+        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]); copied = isolated/target.name; shutil.copy2(target, copied)
         result.setdefault('emitters', []).append(dict(name=name, c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied)))
         return manifest, copied
     manifest, native = build('consumer', driver()); guard_manifest, guard = build('guard', guard_driver())

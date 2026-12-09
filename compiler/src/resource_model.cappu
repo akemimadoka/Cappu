@@ -21,10 +21,14 @@ pub struct Projection { name: lex::Token, path: parser::Range }
 pub struct Tagged { type_id: usize, tag: usize, payload: usize, payload_type: usize, cases: parser::Range, public_match: bool, at: usize }
 pub struct TagCase { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize }
 pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+// One compiler-dispatched destructor per class type. `function` is the bound
+// entry ID; its sole parameter is the receiver, a borrowed view, not an owner.
+pub struct Destructor { type_id: usize, function: usize, at: usize }
 struct Failure { code: u8, at: usize }
 class Data {
     types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, uses: Vec<usize>,
-    capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>
+    capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>,
+    destructors: Vec<Destructor>
 }
 pub class Types { priv bound: bound::Bound, priv data: Data }
 struct Edge { parent: usize, next: usize }
@@ -35,7 +39,7 @@ class Builder {
 
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
-    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, }
+    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn fail(b: &mut Builder, code: u8, at: usize) -> bool {
     b.error = Failure { code: code, at: at }; return false;
@@ -183,12 +187,12 @@ fn add_projection(b: &mut Builder, p: &bound::Bound, start: usize, name: lex::To
 
 fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
     let d = bound::declaration(p, index); let mut copyable = d.kind != 2;
-    let mut discardable = true; let mut j = 0usize;
+    let mut discardable = true; let mut fields_copy = true; let mut j = 0usize;
     while j < d.fields.count {
         let at = d.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         match resolve_use(&mut *b, p, bound::field_type_use(p, at)) {
             Some(id) => { field.type_id = id; }, None => { return false; },
-        }
+        };
         let child = vec_get_copy(&b.data.types, field.type_id);
         if field.embedded {
             if d.kind == 3 || child.kind == 2 || child.kind == 3 { return fail(b, 10, field.name.start); }
@@ -197,8 +201,14 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
         if d.kind != 2 && field.visibility != 0 { return fail(b, 4, field.name.start); }
         if d.kind != 2 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
         copyable = copyable && child.copyable; discardable = discardable && child.discardable;
+        fields_copy = fields_copy && child.copyable;
         vec_set_copy(&mut b.data.fields, at, field); j = j + 1;
     }
+    // §2.3 Copy declaration, as in the ordinary types phase (code 11).
+    match d.copy {
+        Some(keyword) => { if !fields_copy { return fail(b, 11, keyword.start); } copyable = true; },
+        None => {},
+    };
     if d.kind != 2 {
         let mut candidate = 7usize;
         while candidate < vec_len(&b.data.types) {
@@ -238,11 +248,34 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
     vec_set_copy(&mut b.data.declarations, index, id); return true;
 }
 
+// A custom destructor needs every owned field to be allow-drop on its own
+// (11); the body cannot discharge obligations. A class with a destructor
+// cannot also declare Copy (§2.3), reported at the `copy` keyword (11). Invariant-bearing classes,
+// including public by-value matches, are outside this subset (12).
+fn destructors(b: &mut Builder, p: &bound::Bound) -> bool {
+    let mut i = 0usize;
+    while i < bound::destructor_count(p) {
+        let d = bound::destructor(p, i); let id = vec_get_copy(&b.data.declarations, d.aggregate);
+        match bound::declaration(p, d.aggregate).copy { Some(k) => { return fail(b, 11, k.start); }, None => {}, };
+        if !vec_get_copy(&b.data.types, id).discardable { return fail(b, 11, d.keyword.start); }
+        let mut j = 0usize;
+        while j < bound::tagged_count(p) {
+            let t = bound::tagged(p, j);
+            if t.declaration == d.aggregate { return fail(b, 12, d.keyword.start); }
+            j = j + 1;
+        }
+        if !push(&mut b.data.destructors, Destructor { type_id: id, function: d.function, at: d.keyword.start }) { return fail(b, 7, d.keyword.start); }
+        i = i + 1;
+    }
+    return true;
+}
+
 fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data {
         types: vec_new::<Type>(), fields: vec_new::<Field>(), declarations: vec_new::<usize>(),
         uses: vec_new::<usize>(), capabilities: vec_new::<usize>(),
-        projections: vec_new::<Projection>(), paths: vec_new::<usize>()
+        projections: vec_new::<Projection>(), paths: vec_new::<usize>(),
+        destructors: vec_new::<Destructor>()
     }, pending: vec_new::<usize>(), heads: vec_new::<usize>(), edges: vec_new::<Edge>(), queue: vec_new::<usize>(),
        error: Failure { code: 0, at: 0 } };
     if !prepare(&mut b, p) { return result::err::<Data, Failure>(b.error); }
@@ -276,9 +309,10 @@ fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
         match resolve_use(&mut b, p, i) {
             Some(id) => { if !push(&mut b.data.uses, id) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } },
             None => { return result::err::<Data, Failure>(b.error); },
-        }
+        };
         i = i + 1;
     }
+    if !destructors(&mut b, p) { return result::err::<Data, Failure>(b.error); }
     return result::ok::<Data, Failure>(b.data);
 }
 
@@ -286,18 +320,25 @@ pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> {
     match build(&p) {
         Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: 4, code: e.code, position: bound::position(&p, e.at) }); },
         Ok(data) => { return result::ok::<Types, Diagnostic>(Types { bound: p, data: data }); },
-    }
+    };
 }
 pub fn analyze(source: text::Source) -> result::Result<Types, Diagnostic> {
     match bound::analyze(source) {
         Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => { return resolve(p); },
-    }
+    };
 }
 pub fn type_count(p: &Types) -> usize { return vec_len(&p.data.types); }
 pub fn type_info(p: &Types, i: usize) -> Type { return vec_get_copy(&p.data.types, i); }
 pub fn declaration_count(p: &Types) -> usize { return vec_len(&p.data.declarations); }
 pub fn declaration_type(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.declarations, i); }
+pub fn destructor_count(p: &Types) -> usize { return vec_len(&p.data.destructors); }
+pub fn destructor(p: &Types, i: usize) -> Destructor { return vec_get_copy(&p.data.destructors, i); }
+pub fn destructor_of(p: &Types, type_id: usize) -> Option<usize> { let mut i = 0usize;
+    while i < vec_len(&p.data.destructors) { if vec_get_copy(&p.data.destructors, i).type_id == type_id { return Some(i); } i = i + 1; }
+    return None;
+}
+pub fn destructor_entry(p: &Types, function: usize) -> bool { return bound::destructor_entry(&p.bound, function); }
 pub fn declaration_syntax(p: &Types, i: usize) -> parser::Aggregate { return bound::declaration(&p.bound, i); }
 pub fn field_count(p: &Types) -> usize { return vec_len(&p.data.fields); }
 pub fn field(p: &Types, i: usize) -> Field { return vec_get_copy(&p.data.fields, i); }
@@ -310,6 +351,7 @@ pub fn projection(p: &Types, i: usize) -> Projection { return vec_get_copy(&p.da
 pub fn path_count(p: &Types) -> usize { return vec_len(&p.data.paths); }
 pub fn path_step(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.paths, i); }
 pub fn source_byte(p: &Types, i: usize) -> u8 { return bound::source_byte(&p.bound, i); }
+pub fn byte_literal(p: &Types, i: usize) -> u8 { return bound::byte_literal(&p.bound, i); }
 // Public ownership clauses remain attached to the same syntax/source owner.
 pub fn ownership_count(p: &Types) -> usize { return bound::ownership_count(&p.bound); }
 pub fn ownership(p: &Types, i: usize) -> parser::Ownership { return bound::ownership(&p.bound, i); }
@@ -327,7 +369,7 @@ pub fn signature_capability(p: &Types, i: usize) -> signature::Capability { retu
 pub fn function_count(p: &Types) -> usize { return bound::function_count(&p.bound); }
 pub fn function(p: &Types, i: usize) -> common::Signature {
     let f = bound::function(&p.bound, i); let mut result_type = 0usize;
-    match f.result_use { Some(use) => { result_type = use_type(p, use); }, None => {}, }
+    match f.result_use { Some(use) => { result_type = use_type(p, use); }, None => {}, };
     return common::Signature { name: f.name, parameters: f.parameters, result_type: result_type, body: f.body };
 }
 pub fn external(p: &Types, i: usize) -> bool { return bound::function(&p.bound, i).external; }
@@ -395,7 +437,7 @@ pub fn initializer_syntax(p: &Types, i: usize) -> parser::Initializer { return b
 pub fn statement_discards(p: &Types, i: usize) -> bool {
     let s = statement(p, i);
     if s.kind != 4 && s.kind != 5 { return false; }
-    match s.name { Some(t) => { return t.end - t.start == 1 && source_byte(p, t.start) == 95; }, None => { return false; }, }
+    match s.name { Some(t) => { return t.end - t.start == 1 && source_byte(p, t.start) == 95; }, None => { return false; }, };
 }
 pub fn statement_type(p: &Types, i: usize) -> Option<usize> {
     match statement(p, i).type_name {
@@ -406,6 +448,6 @@ pub fn statement_type(p: &Types, i: usize) -> Option<usize> {
                 use = use + 1;
             }
         }, None => {},
-    }
+    };
     return None;
 }
