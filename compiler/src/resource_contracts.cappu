@@ -518,6 +518,7 @@ pub fn initializer(p: &Contracts,i:usize) -> common::Initializer { return storag
 pub fn scope_count(p: &Contracts) -> usize { return storage::scope_count(&p.prepared); }
 pub fn scope(p: &Contracts,i:usize) -> storage::Scope { return storage::scope(&p.prepared,i); }
 pub fn scope_statements(p: &Contracts,i:usize) -> parser::Range { return storage::scope_statements(&p.prepared,i); }
+pub fn scope_tail(p: &Contracts,i:usize) -> Option<usize> { return storage::scope_tail(&p.prepared,i); }
 pub fn link(p: &Contracts,i:usize) -> usize { return storage::link(&p.prepared,i); }
 pub fn link_count(p: &Contracts) -> usize { return storage::link_count(&p.prepared); }
 pub fn target_count(p: &Contracts) -> usize { return storage::target_count(&p.prepared); }

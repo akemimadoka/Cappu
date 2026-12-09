@@ -570,9 +570,9 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
     };
 }
 pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false, false); }
-// Declaration/body type views only. The resulting opaque owner records the
-// unsupported storage feature so callers cannot turn it into Prepared.
-pub fn parse_result_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false, true); }
+// Explicit result source keeps public clauses for later contract resolution.
+// This owner alone proves neither body obligations nor capability flow.
+pub fn parse_result_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, true, true); }
 // Preserve public clauses for resource_contracts. Signatures still proves only
 // declaration/type names; the returned owner is neither contract- nor body-checked.
 pub fn parse_contract_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, true, false); }

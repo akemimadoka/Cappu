@@ -106,6 +106,9 @@ pub fn from_moves(p: &old::Program) -> result::Result<Input, Failure> {
     return result::ok::<Input, Failure>(data);
 }
 pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
+    // Result tails and independent result places have no execution mapping yet.
+    // Reject before copying an incomplete old match plan from the checked owner.
+    match checked::result_feature_at(p){Some(at)=>{return result::err::<Input,Failure>(Failure{code:10,at:at});},None=>{},};
     let mut data = empty(); let mut i = 0usize;
     while i < checked::value_count(p) {
         if !push(&mut data.nodes, checked::node(p, i)) || !push(&mut data.values, checked::value(p, i).place)
