@@ -246,6 +246,15 @@ impl Ty {
     pub fn leases(&self, brand: &Brand) -> bool {
         matches!(self, Self::ArenaHandle(b) | Self::Vector(_, Some(b)) if b == brand)
     }
+    /// Whether a value of this type, or the place it borrows, uses region
+    /// `brand`'s backing storage (a handle, a region vector, or a reference
+    /// to either).
+    pub fn uses_region(&self, brand: &Brand) -> bool {
+        match self {
+            Self::SharedRef(inner) | Self::MutRef(inner) => inner.uses_region(brand),
+            _ => self.leases(brand),
+        }
+    }
     /// Collect the brands of the region-branded values in this type.
     pub fn brands(&self, out: &mut BTreeSet<Brand>) {
         match self {

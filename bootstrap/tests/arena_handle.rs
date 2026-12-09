@@ -225,6 +225,48 @@ fn the_lease_rejects_reset_destruction_and_moves_of_a_leased_arena() {
             "returned value uses its backing storage",
         ),
         (
+            "reset_live_slice",
+            "fn main() -> u32 { let a = arena_new(); let mut v = vec_new_in::<u32>(arena_handle(&a)); match vec_try_push(&mut v, 42) { Some(_) => {}, None => {} }; let s = vec_as_slice(&v); let b = arena_reset(a); return *slice_get(s, 0); }",
+            "E3006",
+            "a live borrow of 'v'",
+        ),
+        (
+            "reset_live_element",
+            "fn main() -> u32 { let a = arena_new(); let mut v = vec_new_in::<u32>(arena_handle(&a)); match vec_try_push(&mut v, 42) { Some(_) => {}, None => {} }; let e = slice_get(vec_as_slice(&v), 0); let b = arena_reset(a); return *e; }",
+            "E3006",
+            "a live borrow of 'v'",
+        ),
+        (
+            "same_call_handle",
+            "fn f<@r>(h: ArenaHandle<@r>, a: Arena<@r>) -> usize { return 1; } fn main() -> usize { let a = arena_new(); let h = arena_handle(&a); return f(h, a); }",
+            "E3006",
+            "into a call that also passes",
+        ),
+        (
+            "same_call_temporary_handle",
+            "fn f<@r>(h: ArenaHandle<@r>, a: Arena<@r>) -> usize { return 1; } fn main() -> usize { let a = arena_new(); return f(arena_handle(&a), a); }",
+            "E3006",
+            "into a call that also passes",
+        ),
+        (
+            "same_call_vector",
+            "fn g<@r>(v: Vec<u32, ArenaHandle<@r>>, a: Arena<@r>) -> usize { return 1; } fn main() -> usize { let a = arena_new(); let v = vec_new_in::<u32>(arena_handle(&a)); return g(v, a); }",
+            "E3006",
+            "into a call that also passes",
+        ),
+        (
+            "same_call_vector_reference",
+            "fn g<@r>(v: &Vec<u32, ArenaHandle<@r>>, a: Arena<@r>) -> usize { return 1; } fn main() -> usize { let a = arena_new(); let v = vec_new_in::<u32>(arena_handle(&a)); return g(&v, a); }",
+            "E3006",
+            "into a call that also passes",
+        ),
+        (
+            "same_call_slice",
+            "fn k<@r>(s: &[u32], a: Arena<@r>) -> usize { return 1; } fn main() -> usize { let a = arena_new(); let v = vec_new_in::<u32>(arena_handle(&a)); return k(vec_as_slice(&v), a); }",
+            "E3006",
+            "a live borrow of 'v'",
+        ),
+        (
             "mixed_regions",
             "fn main() -> usize { let a = arena_new(); let b = arena_new(); let mut v = vec_new_in::<u32>(arena_handle(&a)); v = vec_new_in::<u32>(arena_handle(&b)); return 0; }",
             "E2018",
@@ -280,11 +322,14 @@ fn main() -> usize {{
     let n = touch(h);
     let v = build(h);
     let m = vec_len(&v);
-    // The handle and the Copy-element vector are dead: the arena may move.
+    let s = vec_as_slice(&v);
+    let first = *slice_get(s, 0);
+    // The handle, the Copy-element vector and its slice are dead: the
+    // arena may move.
     let b = a;
     let mut w = vec_new_in::<Note>(arena_handle(&b));
     let k = fill(&mut w, 7, 8);
-    return n + m + k + vec_len(&w);
+    return n + m + k + vec_len(&w) + (first as usize) - 1;
 }}
 "
     );

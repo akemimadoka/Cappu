@@ -1088,6 +1088,25 @@ impl Checker<'_> {
                 ));
             }
         }
+        // A slice or element view of a region vector carries no brand but
+        // keeps a loan on the vector, which reads the region's chunks.
+        for reference in self.active_loans() {
+            if spared.contains(&reference.local) {
+                continue;
+            }
+            if let Some(Some(value)) = self.env.slots.get(&reference.local) {
+                if value.ty.leases(brand) {
+                    return Err(Diagnostic::error(
+                        "E3006",
+                        span,
+                        format!(
+                            "cannot {action} '{}': a live borrow of '{}' still reads its backing storage",
+                            self.locals[arena].0, self.locals[reference.local].0
+                        ),
+                    ));
+                }
+            }
+        }
         Ok(())
     }
     fn drop_value(&self, value: &ValueInfo, span: Span, name: &str) -> Result<(), Diagnostic> {
@@ -2176,6 +2195,27 @@ impl Checker<'_> {
                         crate::generics::signature(template, types, expr.span, &self.context)?;
                     &instantiated
                 };
+                // D056 unit 2b: an argument that moves a region must not share
+                // the call with a handle, region vector or view of that region;
+                // earlier arguments are already evaluated and no longer live.
+                if !self.types_only {
+                    for (index, hint) in hints.iter().enumerate() {
+                        let Some(Ty::Arena(brand)) = hint else {
+                            continue;
+                        };
+                        if hints.iter().enumerate().any(|(other, ty)| {
+                            other != index && ty.as_ref().is_some_and(|ty| ty.uses_region(brand))
+                        }) {
+                            return Err(Diagnostic::error(
+                                "E3006",
+                                expr.span,
+                                format!(
+                                    "cannot move Arena<{brand}> into a call that also passes a value using its backing storage"
+                                ),
+                            ));
+                        }
+                    }
+                }
                 let branded;
                 let signature = if signature.brands.is_empty() {
                     signature
