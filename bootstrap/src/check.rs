@@ -929,18 +929,28 @@ impl Checker<'_> {
                 args,
             } => {
                 let f = &self.signatures[*function];
-                if f.generics.is_empty() {
+                if f.generics.is_empty() && f.brands.is_empty() {
                     return Some(f.result.clone());
                 }
                 let hints: Vec<_> = args.iter().map(|a| self.hint(a)).collect();
-                let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
-                let types =
-                    crate::generics::infer(f, types, &hints, &defaults, None, expr.span).ok()?;
-                Some(
-                    crate::generics::signature(f, &types, expr.span, &self.context)
-                        .ok()?
-                        .result,
-                )
+                let instantiated;
+                let f = if f.generics.is_empty() {
+                    f
+                } else {
+                    let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
+                    let types =
+                        crate::generics::infer(f, types, &hints, &defaults, None, expr.span)
+                            .ok()?;
+                    instantiated =
+                        crate::generics::signature(f, &types, expr.span, &self.context).ok()?;
+                    &instantiated
+                };
+                if f.brands.is_empty() {
+                    return Some(f.result.clone());
+                }
+                // A nested call's result names the caller's brands, never the
+                // callee's own rigid parameters.
+                Some(Self::bind_brands(f, &hints, expr.span).ok()?.result)
             }
             ExprKind::Some(e) => Some(Ty::Option(Box::new(self.hint(e)?), Cases::SOME)),
             ExprKind::Borrow(e) => Some(Ty::SharedRef(Box::new(self.hint(e)?))),

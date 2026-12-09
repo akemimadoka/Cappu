@@ -101,6 +101,10 @@ const HELPERS: &str = r#"
 fn touch<@r>(a: &Arena<@r>) -> i32 { return 1; }
 fn same<@r>(a: &Arena<@r>, b: &Arena<@r>) -> i32 { return 2; }
 fn id<T>(x: T) -> T { return x; }
+fn pass<@p>(a: Arena<@p>) -> Arena<@p> { return a; }
+fn mix<@m>(a: Arena<@m>, b: Arena<@m>) -> i32 { return 0; }
+class PhantomClass<T> { pub x: i32 }
+struct PhantomStruct<T> { x: i32 }
 "#;
 
 #[test]
@@ -156,6 +160,29 @@ fn main() -> i32 {
     );
     // Brands are static: every Arena<@r> shares one cleanup helper.
     assert_eq!(c.matches("cp_arena_release(ctx, value").count(), 1);
+}
+
+#[test]
+fn nested_branded_calls_bind_the_caller_brands() {
+    let main = r#"
+fn pass<@p>(a: Arena<@p>) -> Arena<@p> { return a; }
+fn consume<@c>(a: Arena<@c>) -> i32 { return 3; }
+fn touch<@r>(a: &Arena<@r>) -> i32 { return 1; }
+fn view<@v>(a: &Arena<@v>) -> &Arena<@v> ensures borrows { return <- a; } { return a; }
+fn twice<@s>(a: Arena<@s>) -> i32 { return consume(pass(pass(a))); }
+fn main() -> i32 {
+    let a = arena_new();
+    let n = touch(view(&a));
+    let b = pass(pass(a));
+    return n + consume(pass(b)) + twice(arena_new());
+}
+"#;
+    let (stdout, trace, _) = parity(&[("main", main)], "arena_core_nested");
+    assert!(
+        stdout.contains("\"value\":7"),
+        "unexpected stdout: {stdout}"
+    );
+    assert!(trace.is_empty(), "unexpected heap events: {trace}");
 }
 
 #[test]
@@ -254,6 +281,30 @@ fn region_identities_cannot_be_mixed_forged_or_escape() {
         (
             "type_parameter",
             "fn main() -> i32 { let a = id(arena_new()); return 0; }",
+            "E2018",
+            "cannot instantiate a type parameter",
+        ),
+        (
+            "nested_mixed",
+            "fn main() -> i32 { let a = arena_new(); let b = arena_new(); return mix(pass(a), pass(b)); }",
+            "E2018",
+            "is bound to both",
+        ),
+        (
+            "phantom_class_undeclared",
+            "fn make() -> PhantomClass<Arena<@ghost>> { return PhantomClass::<Arena<@ghost>> { x: 4 }; }",
+            "E2018",
+            "cannot instantiate a type parameter",
+        ),
+        (
+            "phantom_class_declared",
+            "fn make<@r>(a: &Arena<@r>) -> PhantomClass<Arena<@r>> { return PhantomClass::<Arena<@r>> { x: 4 }; }",
+            "E2018",
+            "cannot instantiate a type parameter",
+        ),
+        (
+            "phantom_struct",
+            "fn f<@r>(a: &Arena<@r>, p: PhantomStruct<Arena<@r>>) -> i32 { return p.x; }",
             "E2018",
             "cannot instantiate a type parameter",
         ),

@@ -216,6 +216,15 @@ impl Context {
                 }
                 for arg in args.iter_mut() {
                     self.expand(arg, scope, span)?;
+                    // A template may not store its parameter, so an Arena
+                    // argument could vanish from the instance (D056 unit 2a).
+                    if arg.mentions_arena() {
+                        return Err(Diagnostic::error(
+                            "E2018",
+                            span,
+                            "a region owner cannot instantiate a type parameter",
+                        ));
+                    }
                 }
                 *ty = Ty::Record(self.instantiate(name, args, span)?);
             }

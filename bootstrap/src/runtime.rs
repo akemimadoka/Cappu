@@ -2968,7 +2968,7 @@ impl CheckedProgram {
             choices_used: 0,
         };
         let value = vm.execute(id, self.program.functions[id].span)?;
-        if !vm.heap_slots.is_empty() || !vm.vectors.is_empty() {
+        if !vm.heap_slots.is_empty() || !vm.vectors.is_empty() || !vm.arenas.is_empty() {
             return Err(Diagnostic::runtime(
                 "E4003",
                 Span::default(),

@@ -195,8 +195,13 @@ impl Ty {
                 | Ty::Slice(t)
                 | Ty::SharedRef(t)
                 | Ty::MutRef(t) => visit(t, seen),
+                // Phantom nominal arguments count as well as stored fields.
                 Ty::Record(record) if seen.insert(record.id) => {
                     record.fields.iter().any(|f| visit(&f.ty, seen))
+                        || record
+                            .nominal
+                            .as_ref()
+                            .is_some_and(|n| n.args.iter().any(|a| visit(a, seen)))
                 }
                 Ty::Apply(_, args) => args.iter().any(|a| visit(a, seen)),
                 _ => false,
