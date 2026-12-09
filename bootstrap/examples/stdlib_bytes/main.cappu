@@ -1,0 +1,45 @@
+import std::bytes as bytes;
+import std::format as format;
+
+fn push_all(target: &mut Vec<u8>, a: u8, b: u8, c: u8) {
+    let _ = vec_try_push(&mut *target, a);
+    let _ = vec_try_push(&mut *target, b);
+    let _ = vec_try_push(target, c);
+}
+
+// Writes `0 1234567890 ff 00ff 0abc|`, then sample bytes as C string escapes
+// and as a JSON string. Returns 7 if any append failed.
+fn main() -> u8 {
+    let mut out = bytes::new();
+    format::decimal(&mut out, 0);
+    bytes::push_byte(&mut out, 32);
+    format::decimal(&mut out, 1234567890);
+    bytes::push_byte(&mut out, 32);
+    format::hex(&mut out, 255, 0);
+    bytes::push_byte(&mut out, 32);
+    format::hex(&mut out, 255, 4);
+    bytes::push_byte(&mut out, 32);
+    format::hex(&mut out, 2748, 4);
+    bytes::push_byte(&mut out, 124);
+    let mut raw = vec_new::<u8>();
+    push_all(&mut raw, 97, 34, 92);
+    push_all(&mut raw, 10, 9, 13);
+    push_all(&mut raw, 1, 49, 63);
+    push_all(&mut raw, 127, 195, 169);
+    let mut i = 0usize;
+    while i < vec_len(&raw) {
+        format::escape_byte(&mut out, vec_get_copy(&raw, i));
+        i = i + 1;
+    }
+    bytes::push_byte(&mut out, 124);
+    format::json_string(&mut out, vec_as_slice(&raw));
+    let mut copy = bytes::new();
+    bytes::push_bytes(&mut copy, vec_as_slice(bytes::view(&out)));
+    if !bytes::failed(&copy) && bytes::len(&copy) != bytes::len(&out) {
+        return 8;
+    }
+    match bytes::finish(out) {
+        Some(data) => { return io_write_output(&data); },
+        None => { return 7; },
+    };
+}

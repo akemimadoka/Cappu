@@ -920,6 +920,56 @@ fn standard_variants_construct_and_match_across_a_package_boundary() {
 }
 
 #[test]
+fn standard_bytes_and_format_write_identical_output_in_both_backends() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/stdlib_bytes/cappu.toml");
+    let manifest = manifest.to_str().unwrap();
+    let directory = common::directory("native stdlib bytes");
+    let binary = directory.join(format!("bytes{}", std::env::consts::EXE_SUFFIX));
+    let built = cli(&["build", manifest, "-o", binary.to_str().unwrap()]);
+    assert!(built.status.success(), "{built:?}");
+    let expected: &[u8] = b"0 1234567890 ff 00ff 0abc|a\\\"\\\\\\n\\t\\r\\0011\\077\\177\\303\\251|\"a\\\"\\\\\\n\\t\\r\\u00011?\x7f\xc3\xa9\"";
+    // Budget "0" fails the first growth: finish reports it and nothing is
+    // written. The unlimited run writes every class of escape.
+    for budget in [None, Some("0")] {
+        let vm_out = directory.join(format!("vm-{}.bin", budget.unwrap_or("all")));
+        let native_out = directory.join(format!("native-{}.bin", budget.unwrap_or("all")));
+        let mut vm_args = vec!["run", manifest, "--output", vm_out.to_str().unwrap()];
+        let mut native_args = vec!["--output", native_out.to_str().unwrap()];
+        if let Some(budget) = budget {
+            vm_args.extend(["--heap-budget", budget]);
+            native_args.extend(["--heap-budget", budget]);
+        }
+        let vm = cli(&vm_args);
+        let native = Command::new(&binary)
+            .args(&native_args)
+            .current_dir(&directory)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert!(
+            vm.status.success() && native.status.success(),
+            "{vm:?} {native:?}"
+        );
+        let interpreted = String::from_utf8_lossy(&vm.stdout);
+        assert_eq!(
+            String::from_utf8_lossy(&native.stdout).trim(),
+            interpreted.trim()
+        );
+        match budget {
+            None => {
+                assert!(interpreted.contains(r#""value":0"#), "{interpreted}");
+                assert_eq!(std::fs::read(&vm_out).unwrap(), expected);
+                assert_eq!(std::fs::read(&native_out).unwrap(), expected);
+            }
+            Some(_) => {
+                assert!(interpreted.contains(r#""value":7"#), "{interpreted}");
+                assert!(!vm_out.exists() && !native_out.exists());
+            }
+        }
+    }
+}
+
+#[test]
 fn standard_option_keeps_its_nominal_identity_and_private_storage() {
     let dependency = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../stdlib/cappu.toml")

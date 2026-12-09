@@ -1,0 +1,42 @@
+// Growable byte buffer on the global allocator (RFC #120, unit 2).
+//
+// Appends never report failure one by one: the first failed allocation
+// marks the buffer, later appends are ignored, and `finish` returns None.
+// Arbitrary bytes, no UTF-8 invariant; `String` is a later unit.
+pub class Bytes { priv data: Vec<u8>, priv failed: bool }
+
+pub fn new() -> Bytes { return Bytes { data: vec_new::<u8>(), failed: false }; }
+
+pub fn push_byte(out: &mut Bytes, value: u8) {
+    if !out.failed {
+        match vec_try_push(&mut out.data, value) {
+            None => {},
+            Some(_) => { out.failed = true; },
+        };
+    }
+}
+
+pub fn push_bytes(out: &mut Bytes, source: &[u8]) {
+    let mut i = 0usize;
+    while i < slice_len(source) && !out.failed {
+        push_byte(&mut *out, *slice_get(source, i));
+        i = i + 1;
+    }
+}
+
+pub fn len(out: &Bytes) -> usize { return vec_len(&out.data); }
+
+pub fn failed(out: &Bytes) -> bool { return out.failed; }
+
+// Read-only view of the bytes appended so far, including after a failure.
+pub fn view(out: &Bytes) -> &Vec<u8>
+    ensures borrows { return <- out.data; }
+{
+    return &out.data;
+}
+
+// The appended bytes, or None if any append failed.
+pub fn finish(out: Bytes) -> Option<Vec<u8>> {
+    if out.failed { return None; }
+    return Some(out.data);
+}

@@ -1,0 +1,105 @@
+// Small text writers over `bytes::Bytes` (RFC #120, unit 3).
+import root::bytes as bytes;
+
+// Unsigned decimal, no padding.
+pub fn decimal(out: &mut bytes::Bytes, value: usize) {
+    let mut divisor = 1usize;
+    while value / divisor >= 10 { divisor = divisor * 10; }
+    while divisor != 0 {
+        bytes::push_byte(&mut *out, ((value / divisor) % 10) as u8 + 48);
+        divisor = divisor / 10;
+    }
+}
+
+// Lowercase hexadecimal with at least `width` digits, zero padded.
+pub fn hex(out: &mut bytes::Bytes, value: usize, width: usize) {
+    let digits = digits_of(value);
+    let mut pad = digits;
+    while pad < width {
+        bytes::push_byte(&mut *out, 48);
+        pad = pad + 1;
+    }
+    let mut shift = digits;
+    while shift != 0 {
+        shift = shift - 1;
+        bytes::push_byte(&mut *out, hex_digit(nibble(value, shift)));
+    }
+}
+
+fn digits_of(value: usize) -> usize {
+    let mut digits = 1usize;
+    let mut rest = value / 16;
+    while rest != 0 { digits = digits + 1; rest = rest / 16; }
+    return digits;
+}
+
+fn nibble(value: usize, index: usize) -> u8 {
+    let mut rest = value;
+    let mut i = 0usize;
+    while i < index { rest = rest / 16; i = i + 1; }
+    return (rest % 16) as u8;
+}
+
+fn hex_digit(value: u8) -> u8 {
+    if value < 10 { return value + 48; }
+    return value + 87;
+}
+
+// One byte inside a C string literal: printable ASCII other than `"`,
+// `\` and `?` is copied, `"` and `\` get a backslash, newline, tab and
+// carriage return use their short escapes, and every other byte uses a
+// three-digit octal escape. Octal escapes stop after three digits, so a
+// following digit is never absorbed, and `?` is escaped against trigraphs.
+pub fn escape_byte(out: &mut bytes::Bytes, value: u8) {
+    if value == 34 || value == 92 {
+        bytes::push_byte(&mut *out, 92);
+        bytes::push_byte(out, value);
+    } else if value == 10 {
+        backslash(out, 110);
+    } else if value == 9 {
+        backslash(out, 116);
+    } else if value == 13 {
+        backslash(out, 114);
+    } else if value >= 32 && value < 127 && value != 63 {
+        bytes::push_byte(out, value);
+    } else {
+        bytes::push_byte(&mut *out, 92);
+        bytes::push_byte(&mut *out, value / 64 + 48);
+        bytes::push_byte(&mut *out, value / 8 % 8 + 48);
+        bytes::push_byte(out, value % 8 + 48);
+    }
+}
+
+fn backslash(out: &mut bytes::Bytes, letter: u8) {
+    bytes::push_byte(&mut *out, 92);
+    bytes::push_byte(out, letter);
+}
+
+// A complete JSON string for bytes that are taken as UTF-8: `"` and `\`
+// are escaped, control bytes below 0x20 use `\n`, `\t`, `\r` or `\u00XX`,
+// and every other byte is copied unchanged.
+pub fn json_string(out: &mut bytes::Bytes, source: &[u8]) {
+    bytes::push_byte(&mut *out, 34);
+    let mut i = 0usize;
+    while i < slice_len(source) {
+        let value = *slice_get(source, i);
+        if value == 34 || value == 92 {
+            backslash(&mut *out, value);
+        } else if value == 10 {
+            backslash(&mut *out, 110);
+        } else if value == 9 {
+            backslash(&mut *out, 116);
+        } else if value == 13 {
+            backslash(&mut *out, 114);
+        } else if value < 32 {
+            backslash(&mut *out, 117);
+            bytes::push_byte(&mut *out, 48);
+            bytes::push_byte(&mut *out, 48);
+            hex(&mut *out, value as usize, 2);
+        } else {
+            bytes::push_byte(&mut *out, value);
+        }
+        i = i + 1;
+    }
+    bytes::push_byte(out, 34);
+}
