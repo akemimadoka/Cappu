@@ -1469,7 +1469,13 @@ fn materialize_expr_ty(st: &mut State, v: ExprVal, target_ty: u8) -> Option<Expr
         if target_ty == 4 && v.int_val > 4294967295usize { return None; }
         let cs = vec_len(&st.cpool);
         if !push_u8(&mut st.cpool, 40) || !push_u8(&mut st.cpool, 40) || !put_c_type(&mut st.cpool, target_ty)
-            || !push_u8(&mut st.cpool, 41) || !put_uint(&mut st.cpool, v.int_val) || !push_u8(&mut st.cpool, 41) {
+            || !push_u8(&mut st.cpool, 41) || !put_uint(&mut st.cpool, v.int_val) {
+            return None;
+        }
+        if target_ty == 5 && (!push_u8(&mut st.cpool, 85) || !push_u8(&mut st.cpool, 76) || !push_u8(&mut st.cpool, 76)) {
+            return None;
+        }
+        if !push_u8(&mut st.cpool, 41) {
             return None;
         }
         return Some(ExprVal { ty: target_ty, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: v.int_val, const_bool: 0 });
@@ -1590,8 +1596,9 @@ fn parse_int_literal(src: &text::Source, t: lex::Token) -> Option<ExprVal> {
     while i < digits_end {
         let b = text::byte_at(src, i);
         if b < 48 || b > 57 { return None; }
-        if acc > 200000000 { return None; }
-        acc = acc * 10 + ((b - 48) as usize);
+        let d = (b - 48) as usize;
+        if acc > 1844674407370955161usize || (acc == 1844674407370955161usize && d > 5) { return None; }
+        acc = acc * 10 + d;
         i = i + 1;
     }
     return Some(ExprVal { ty: ty, c_s: empty_sl(), int_val: acc, const_bool: 0 });
