@@ -115,7 +115,7 @@ impl Cleanup {
                 self.roots.insert(record.id, result.clone());
                 return result;
             }
-            Ty::Record(_) | Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(_) => true,
+            Ty::Record(_) | Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(_) | Ty::Arena(_) => true,
             Ty::Option(inner, _) => needs_cleanup(inner),
             _ => false,
         };
@@ -244,7 +244,11 @@ impl Emitter<'_> {
     }
 
     fn drop_helper(&mut self, ty: &Ty) -> usize {
-        let ty = ty.widened();
+        // Brands are static; every region owner shares one cleanup helper.
+        let ty = match ty {
+            Ty::Arena(_) => Ty::Arena(crate::syntax::Brand::Param(String::new())),
+            _ => ty.widened(),
+        };
         if let Some(id) = self
             .cleanup
             .helpers
@@ -345,6 +349,8 @@ impl Emitter<'_> {
                 body.push_str("cp_heap_release(ctx, *value, line, column);\n");
             }
             Ty::HeapSlot(_) => body.push_str("cp_heap_release(ctx, *value, line, column);\n"),
+            // Destroying a region frees its whole chunk list (D056 unit 2a).
+            Ty::Arena(_) => body.push_str("cp_arena_release(ctx, value, line, column);\n"),
             _ => unreachable!("type requiring cleanup"),
         }
         self.cleanup.helpers[id].1 = body;

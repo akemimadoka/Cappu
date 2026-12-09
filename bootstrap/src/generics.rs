@@ -273,6 +273,7 @@ pub fn signature(
         public: function.public,
         destructor: function.destructor.clone(),
         generics: Vec::new(),
+        brands: function.brands.clone(),
         name: function.name.clone(),
         params: function.params.clone(),
         ownership: function.ownership.clone(),

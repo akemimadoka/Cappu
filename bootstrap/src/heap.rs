@@ -22,7 +22,7 @@ pub(crate) fn validate_item(item: &Ty, span: Span) -> Result<(), Diagnostic> {
 pub(crate) fn owns_heap(ty: &Ty) -> bool {
     fn contains_owner(ty: &Ty, visited: &mut BTreeSet<usize>) -> bool {
         match ty {
-            Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(_) | Ty::Block => true,
+            Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(_) | Ty::Block | Ty::Arena(_) => true,
             Ty::Option(inner, _) => contains_owner(inner, visited),
             Ty::Record(record) if visited.insert(record.id) => {
                 record.fields.iter().any(|f| contains_owner(&f.ty, visited))

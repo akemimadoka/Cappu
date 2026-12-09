@@ -13,6 +13,10 @@ pub enum Op {
     BlockDealloc,
     BlockSize,
     BlockAlign,
+    /// `arena_new() -> Arena<@fresh>` (D056 unit 2a).
+    ArenaNew,
+    /// `arena_reset(Arena<@r>) -> Arena<@fresh>`: consumes the old identity.
+    ArenaReset,
 }
 
 impl Op {
@@ -25,6 +29,8 @@ impl Op {
             "block_dealloc" => Some(Self::BlockDealloc),
             "block_size" => Some(Self::BlockSize),
             "block_align" => Some(Self::BlockAlign),
+            "arena_new" => Some(Self::ArenaNew),
+            "arena_reset" => Some(Self::ArenaReset),
             _ => None,
         }
     }
@@ -38,20 +44,28 @@ impl Op {
             Self::BlockDealloc => "block_dealloc",
             Self::BlockSize => "block_size",
             Self::BlockAlign => "block_align",
+            Self::ArenaNew => "arena_new",
+            Self::ArenaReset => "arena_reset",
         }
     }
 
     pub fn arity(self) -> usize {
         match self {
-            Self::Global => 0,
-            Self::BlockDealloc | Self::BlockSize | Self::BlockAlign => 1,
+            Self::Global | Self::ArenaNew => 0,
+            Self::BlockDealloc | Self::BlockSize | Self::BlockAlign | Self::ArenaReset => 1,
             Self::LayoutValid => 2,
             Self::BlockAlloc | Self::BlockTryGrow => 3,
         }
     }
 
-    pub fn result(self) -> Ty {
+    /// The result type. A region constructor opens a fresh brand named by
+    /// its source site, so one site always yields the same static identity.
+    pub fn result(self, site: crate::syntax::Span) -> Ty {
         match self {
+            Self::ArenaNew | Self::ArenaReset => Ty::Arena(crate::syntax::Brand::Fresh {
+                line: site.line,
+                column: site.column,
+            }),
             Self::Global => Ty::GlobalAlloc,
             Self::LayoutValid => Ty::Bool,
             Self::BlockAlloc => Ty::Option(Box::new(Ty::Block), Cases::BOTH),

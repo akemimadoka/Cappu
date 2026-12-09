@@ -123,6 +123,27 @@ impl Context {
                 crate::vector::validate(t, span)?;
             }
             Ty::Apply(name, args)
+                if name == "Arena"
+                    && !scope.contains_key(name)
+                    && !self.declarations.contains_key(name) =>
+            {
+                let [Ty::BrandArg(brand)] = args.as_slice() else {
+                    return Err(Diagnostic::error(
+                        "E2018",
+                        span,
+                        "Arena requires exactly one region brand argument `@r`",
+                    ));
+                };
+                *ty = Ty::Arena(crate::syntax::Brand::Param(brand.clone()));
+            }
+            Ty::BrandArg(_) => {
+                return Err(Diagnostic::error(
+                    "E2018",
+                    span,
+                    "a region brand argument is only accepted by Arena<@r>",
+                ));
+            }
+            Ty::Apply(name, args)
                 if name == "HeapSlot"
                     || (matches!(name.as_str(), "Owned" | "Vec" | "Block")
                         && !scope.contains_key(name)

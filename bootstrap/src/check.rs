@@ -28,6 +28,8 @@ struct Place {
 
 struct Checker<'a> {
     module_lines: &'a [usize],
+    /// The checked function's rigid `<@r>` brand parameters (D056 unit 2a).
+    brands: &'a [String],
     signatures: &'a [Function],
     result_members: &'a [Option<usize>],
     context: crate::records::SharedContext,
@@ -869,7 +871,7 @@ impl Checker<'_> {
                 };
                 Some(op.result(&item))
             }
-            ExprKind::Alloc { op, .. } => Some(op.result()),
+            ExprKind::Alloc { op, .. } => Some(op.result(expr.span)),
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
             ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
                 Ty::HeapSlot(item) => Some(Ty::Owned(item)),
@@ -1003,6 +1005,16 @@ impl Checker<'_> {
     ) -> Result<ValueInfo, Diagnostic> {
         if let Some(expected) = expected {
             if !value.ty.fits(expected) {
+                if value.ty.mentions_arena() || expected.mentions_arena() {
+                    return Err(Diagnostic::error(
+                        "E2018",
+                        span,
+                        format!(
+                            "expected {expected}, found {}: distinct region identities cannot replace each other",
+                            value.ty
+                        ),
+                    ));
+                }
                 let (mut wanted, mut found) = (expected.to_string(), value.ty.to_string());
                 // Transparent template instances share a name; show the shapes.
                 if wanted == found {
@@ -1131,7 +1143,18 @@ impl Checker<'_> {
         use crate::alloc::Op;
         let before = self.loans.len();
         match op {
-            Op::Global => {}
+            Op::Global | Op::ArenaNew => {}
+            Op::ArenaReset => {
+                let hint = self.hint(&args[0]);
+                let target = self.expr(&mut args[0], hint.as_ref())?;
+                if !matches!(target.ty, Ty::Arena(_)) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "arena_reset requires an owned Arena<@r>",
+                    ));
+                }
+            }
             Op::LayoutValid => {
                 self.expr(&mut args[0], Some(&Ty::Int(IntTy::Usize)))?;
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
@@ -1172,7 +1195,7 @@ impl Checker<'_> {
             }
         }
         self.loans.truncate(before);
-        Ok(ValueInfo::new(op.result()))
+        Ok(ValueInfo::new(op.result(span)))
     }
 
     fn vector_operation(
@@ -1309,7 +1332,78 @@ impl Checker<'_> {
     }
 
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
-        self.expr_with_cleanup(expr, expected, false)
+        let value = self.expr_with_cleanup(expr, expected, false)?;
+        if value.ty.arena_nested() {
+            return Err(Diagnostic::error(
+                "E2018",
+                expr.span,
+                format!(
+                    "{} would hide a region brand outside its binding scope",
+                    value.ty
+                ),
+            ));
+        }
+        Ok(value)
+    }
+    /// Bind each `<@r>` of a callee from the argument types, then substitute
+    /// the bound brands into its parameters and result (D056 unit 2a).
+    fn bind_brands(
+        signature: &Function,
+        hints: &[Option<Ty>],
+        span: Span,
+    ) -> Result<Function, Diagnostic> {
+        fn unify(
+            param: &Ty,
+            actual: Option<&Ty>,
+            bound: &mut BTreeMap<String, Brand>,
+            span: Span,
+        ) -> Result<(), Diagnostic> {
+            match (param, actual) {
+                (Ty::Arena(Brand::Param(name)), Some(Ty::Arena(brand))) => {
+                    if let Some(previous) = bound.insert(name.clone(), brand.clone()) {
+                        if previous != *brand {
+                            return Err(Diagnostic::error(
+                                "E2018",
+                                span,
+                                format!(
+                                    "region brand @{name} is bound to both {previous} and {brand}"
+                                ),
+                            ));
+                        }
+                    }
+                    Ok(())
+                }
+                (
+                    Ty::SharedRef(param) | Ty::MutRef(param),
+                    Some(Ty::SharedRef(actual) | Ty::MutRef(actual)),
+                ) => unify(param, Some(actual), bound, span),
+                _ => Ok(()),
+            }
+        }
+        let mut bound = BTreeMap::new();
+        for (param, hint) in signature.params.iter().zip(hints) {
+            unify(&param.ty, hint.as_ref(), &mut bound, span)?;
+        }
+        if let Some(missing) = signature.brands.iter().find(|b| !bound.contains_key(*b)) {
+            return Err(Diagnostic::error(
+                "E2018",
+                span,
+                format!(
+                    "cannot infer region brand @{missing} of '{}'",
+                    signature.name
+                ),
+            ));
+        }
+        let mut result = Function {
+            body: None,
+            ..signature.clone()
+        };
+        for param in &mut result.params {
+            param.ty = param.ty.with_brands(&bound);
+        }
+        result.result = result.result.with_brands(&bound);
+        result.brands.clear();
+        Ok(result)
     }
 
     fn expr_with_cleanup(
@@ -1933,10 +2027,34 @@ impl Checker<'_> {
                 let signature = if template.generics.is_empty() {
                     template
                 } else {
+                    if inferred.iter().any(Ty::mentions_arena) {
+                        return Err(Diagnostic::error(
+                            "E2018",
+                            expr.span,
+                            "a region owner cannot instantiate a type parameter",
+                        ));
+                    }
                     *types = inferred;
                     instantiated =
                         crate::generics::signature(template, types, expr.span, &self.context)?;
                     &instantiated
+                };
+                let branded;
+                let signature = if signature.brands.is_empty() {
+                    signature
+                } else {
+                    branded = match Self::bind_brands(signature, &hints, expr.span) {
+                        Ok(branded) => branded,
+                        Err(error) => {
+                            // A moved or invalid argument has no hint; report
+                            // its own error before the missing brand.
+                            for arg in args.iter_mut() {
+                                self.expr(arg, None)?;
+                            }
+                            return Err(error);
+                        }
+                    };
+                    &branded
                 };
                 if signature.params.len() != args.len() {
                     return Err(Diagnostic::error(
@@ -2383,6 +2501,20 @@ impl Checker<'_> {
                 value,
                 mutable,
             } => {
+                if let Some(annotation) = annotation {
+                    let mut brands = BTreeSet::new();
+                    annotation.brands(&mut brands);
+                    if let Some(Brand::Param(name)) = brands
+                        .iter()
+                        .find(|b| !matches!(b, Brand::Param(n) if self.brands.contains(n)))
+                    {
+                        return Err(Diagnostic::error(
+                            "E2018",
+                            stmt.span,
+                            format!("undeclared region brand @{name}"),
+                        ));
+                    }
+                }
                 let mut value = self.expr(value, annotation.as_ref())?;
                 if value.ty.contains_reference()
                     && (!matches!(value.ty, Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_))
@@ -2731,6 +2863,40 @@ impl Checker<'_> {
 
 /// Whether evaluating `expr` leaves every storage state unchanged, so a
 /// condition may be refined after it has been evaluated as a whole.
+/// D056 unit 2a / §3.2 ①: a caller must not choose a region identity. Every
+/// brand in a signature is declared, and a result brand comes from a parameter.
+fn check_brand_signature(function: &Function) -> Result<(), Diagnostic> {
+    let mut inputs = BTreeSet::new();
+    for param in &function.params {
+        param.ty.brands(&mut inputs);
+    }
+    let mut outputs = BTreeSet::new();
+    function.result.brands(&mut outputs);
+    for brand in inputs.iter().chain(&outputs) {
+        let Brand::Param(name) = brand else {
+            unreachable!("signatures name only rigid brands")
+        };
+        if !function.brands.contains(name) {
+            return Err(Diagnostic::error(
+                "E2018",
+                function.span,
+                format!("undeclared region brand @{name} in '{}'", function.name),
+            ));
+        }
+    }
+    if let Some(forged) = outputs.difference(&inputs).next() {
+        return Err(Diagnostic::error(
+            "E2018",
+            function.span,
+            format!(
+                "'{}' cannot let its caller choose region brand {forged}; a new region comes from arena_new()",
+                function.name
+            ),
+        ));
+    }
+    Ok(())
+}
+
 fn side_effect_free(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Boolean(_) | ExprKind::Integer { .. } | ExprKind::Unit => true,
@@ -2780,6 +2946,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         for param in &function.params {
             crate::destruction::check_cleanup_shape(&param.ty, false, param.span)?;
         }
+        check_brand_signature(function)?;
         let Some(body) = &mut function.body else {
             continue;
         };
@@ -2846,6 +3013,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         }
         let mut checker = Checker {
             module_lines: &program.module_lines,
+            brands: &function.brands,
             signatures: &signatures,
             result_members: &result_members,
             context: program.records.clone(),

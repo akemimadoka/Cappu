@@ -152,6 +152,8 @@ impl Emitter<'_> {
                     }
                 }
             }
+            // An arena descriptor is any chunk list the runtime built.
+            Ty::Arena(_) => {}
             Ty::Block => body.push_str(
                 "if (!value.data || !cp_layout_valid(value.size, value.align)) cp_fail(ctx, line, column, \"E4003\", \"invalid block descriptor\");\n",
             ),
@@ -363,6 +365,13 @@ impl Emitter<'_> {
         let location = format!("{}, {}", span.line, span.column);
         match op {
             Op::Global => None,
+            Op::ArenaNew => Some(self.temporary(ty, "{0}")),
+            Op::ArenaReset => {
+                let old = self.expression(&args[0]).unwrap();
+                let old = self.temporary(ty, &old);
+                self.line(format!("cp_arena_release(ctx, &{old}, {location});"));
+                Some(self.temporary(ty, "{0}"))
+            }
             Op::LayoutValid => {
                 let size = self.expression(&args[0]).unwrap();
                 let align = self.expression(&args[1]).unwrap();
