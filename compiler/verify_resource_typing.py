@@ -83,8 +83,8 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1 and data.get('component') == 'resource-typing'
             and data.get('scope') == 'types-only', 'invalid resource typing manifest')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(752, 785)]
-            and len({c['name'] for c in cases}) == 33, 'missing resource typing cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in (*range(752, 785), 1259)]
+            and len({c['name'] for c in cases}) == 34, 'missing resource typing cases')
     require(sum('data' in c['expected'] for c in cases) == 13, 'incomplete body type controls')
     return cases
 
@@ -170,8 +170,9 @@ def accept(recorder, compiler, cc, result):
         copied = standalone / (f'query{bits}.exe' if os.name == 'nt' else f'query{bits}')
         shutil.copy2(target, copied); programs[bits] = (manifest, copied)
         result[f'query{bits}'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))
-    for case in [*fixtures(), *protocol.decode(OVERLAP.read_text(encoding='utf-8'))['cases']]:
-        is_new = case['id'].startswith('C7'); folder = root / case['id']; folder.mkdir()
+    own = fixtures(); own_ids = {c['id'] for c in own}
+    for case in [*own, *protocol.decode(OVERLAP.read_text(encoding='utf-8'))['cases']]:
+        is_new = case['id'] in own_ids; folder = root / case['id']; folder.mkdir()
         source = folder / 'input.cappu'; source.write_bytes(case['source'].encode())
         manifest, copied = programs[case['bits']]; outputs = []
         for mode in ('vm', 'native'):

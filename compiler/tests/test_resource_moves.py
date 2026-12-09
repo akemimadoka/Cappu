@@ -8,7 +8,7 @@ from compiler import verify_resource_moves as v
 class ResourceMoveTests(unittest.TestCase):
     def test_fixed_source_oracles_and_positions(self):
         rows=v.fixtures()
-        self.assertEqual(len(rows),30)
+        self.assertEqual(len(rows),31)
         self.assertEqual(sum('error' in c['expected'] for c in rows),9)
         for c in rows:
             self.assertEqual(v.check(c,json.dumps(v.protocol.returned(v.expected_value(c)))),v.expected_value(c))

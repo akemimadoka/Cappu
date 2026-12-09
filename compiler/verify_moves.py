@@ -42,7 +42,7 @@ def fixtures():
     require(data["schema"] == 1 and type(data["schema"]) is int
             and data["component"] == "aggregate-moves" and data["scope"] == "whole-value-moves", "invalid move manifest")
     cases = data["cases"]
-    require([c["id"] for c in cases] == [f"C{i}" for i in range(522, 555)]
+    require([c["id"] for c in cases] == [f"C{i}" for i in (*range(522, 555), *range(1252, 1256))]
             and len({c["name"] for c in cases}) == len(cases), "missing or repeated move cases")
     require(all(c["seed_decision"] in {"accepted", "invalid", "unsupported"} for c in cases), "invalid seed decision category")
     return cases

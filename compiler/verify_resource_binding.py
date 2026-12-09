@@ -21,7 +21,7 @@ FIELD = dict(name=TOKEN,type_name=TOKEN,embedded=False,visibility=0)
 TABLES = [
     ('functions','f','resource::Function','function_count','function',8,dict(name=TOKEN,parameters=RANGE,result_use={'None':True},body=0,external=False)),
     ('parameters','p','resource::Parameter','parameter_count','parameter',16,dict(name=TOKEN,type_use=0)),
-    ('declarations','d','parser::Aggregate','declaration_count','declaration',8,dict(kind=0,name=TOKEN,fields=RANGE)),
+    ('declarations','d','parser::Aggregate','declaration_count','declaration',8,dict(kind=0,name=TOKEN,fields=RANGE,copy={'None':True})),
     ('fields','v','parser::Field','field_count','field_syntax',32,FIELD),
     ('bindings','b','common::Binding','binding_count','binding',48,BINDING),
     ('targets','t','common::Target','target_count','target',16,TARGET),
@@ -42,7 +42,7 @@ def driver():
     ex='parser::Expression{kind:0,token:None,left:0,right:0,arguments:'+rg+',origin:'+t+'}'
     field='parser::Field{name:'+t+',type_name:'+t+',embedded:false,visibility:0}'
     zeros = dict(functions='resource::Function{name:'+t+',parameters:'+rg+',result_use:None,body:0,external:false}',parameters='resource::Parameter{name:'+t+',type_use:0}',
-                 declarations='parser::Aggregate{kind:0,name:'+t+',fields:'+rg+'}',fields=field,
+                 declarations='parser::Aggregate{kind:0,name:'+t+',fields:'+rg+',copy:None}',fields=field,
                  bindings='common::Binding{expression:0,function:0,token:'+t+',kind:0,index:0}',targets='common::Target{statement:0,kind:0,index:0}',expressions=ex,
                  statements='parser::Statement{kind:0,item:None,byte_offset:0,name:None,type_name:None,then_block:None,else_block:None}',
                  constructors='r::Constructor{expression:0,declaration:0,initializers:'+rg+'}',
