@@ -1,0 +1,847 @@
+{
+  "schema": 1,
+  "component": "match-result-types",
+  "scope": "ordinary-types-and-normal-completion-not-ownership-or-execution",
+  "cases": [
+    {
+      "id": "C3800",
+      "name": "let annotation constrains arm arithmetic",
+      "language_cases": [
+        "ME01"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1+2,Right(_)=>4};return x;}",
+      "source_sha256": "cbc224b53ec1783a22d0a97e99618ae03c2d092a76c528d684eb12ebf2f8f9a7",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 212,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 203,
+            "type_id": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3801",
+      "name": "function return constrains arm values",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>1,Right(_)=>2};}",
+      "source_sha256": "1d815643943a59a2e43cbcaabf3fff7b72bfea172458242e9c2e940fb452e2da",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 210,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3802",
+      "name": "parameter constrains match result",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(x:u8)->u8{return x;}fn f(v:V)->u8{return take(match v{Left(_)=>1,Right(_)=>2});}",
+      "source_sha256": "dda08d8bd648839db7d8b0c7066e0465b08c433a08794a79ce7285cd811e24d7",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 243,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3803",
+      "name": "assignment target constrains match result",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let mut x:u8=0;x=match v{Left(_)=>1,Right(_)=>2};return x;}",
+      "source_sha256": "0616083fad5a6cdf58ca08bb4308ce6b3ec23a43644a67105f53ec839d5dbcca",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 220,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 203,
+            "type_id": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3804",
+      "name": "outer arithmetic propagates u8 context",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return 5+match v{Left(_)=>1,Right(_)=>2};}",
+      "source_sha256": "a45e42cda4e08b405bc2d43fd09559c7037607ea61015db2721e0ff064620c83",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 212,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3805",
+      "name": "nested match shares expected type",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>match w{Left(_)=>1,Right(_)=>2},Right(_)=>3};}",
+      "source_sha256": "3136300964268eda43db14321e0c03452134821af85ba1c33678e0265e332d27",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 214,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          },
+          {
+            "keyword_byte_offset": 231,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3806",
+      "name": "bool cannot satisfy u8 result",
+      "language_cases": [
+        "ME03"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1,Right(_)=>false};return x;}",
+      "source_sha256": "1404812065e53306f83c950506735ab74883112bc5727c72e5b506c1211e8348",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 231
+        }
+      }
+    },
+    {
+      "id": "C3807",
+      "name": "normal void differs from a returning arm",
+      "language_cases": [
+        "ME03"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{},Right(_)=>1};}",
+      "source_sha256": "ef7c91d93eb86549a9fb4b1854f027a32b966bde39a443d1a15855b4b11e6a05",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 218
+        }
+      }
+    },
+    {
+      "id": "C3808",
+      "name": "returning arm supplies no match value",
+      "language_cases": [
+        "ME05"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;},Right(_)=>2};}",
+      "source_sha256": "720824c9422890ddf3d33c78e0b0a3e77e7cd8652aec51519240490c4b9fbf21",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 210,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3809",
+      "name": "all returning arms with explicit result context",
+      "language_cases": [
+        "ME06"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return x;}",
+      "source_sha256": "530e1409331a115d741c68dac45295c68685070340a643e03824ad6a75e9a4ae",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 212,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": false
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 203,
+            "type_id": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3810",
+      "name": "no returning value cannot infer named local",
+      "language_cases": [
+        "ME06"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return 0;}",
+      "source_sha256": "97b3ee055fbb83ffdf5d755b1ca8c207ba9731bbe80c3a2a81b9075e568faf80",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 9,
+          "byte_offset": 203
+        }
+      }
+    },
+    {
+      "id": "C3811",
+      "name": "independent all-return match has no invented result type",
+      "language_cases": [
+        "ME06"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
+      "source_sha256": "43ed74175916c7f48ad59f7b929193f6fdf416335789163b3d738c7c706140a8",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 203,
+            "receiver_type": 8,
+            "result_type": null,
+            "normal": false
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3812",
+      "name": "block tail is bound before leaving arm scope",
+      "language_cases": [
+        "ME07"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{let inner:u8=3;inner},Right(_)=>2};}",
+      "source_sha256": "e534d522ef379a666720a23e5764c0d7f136236289b11ded094337c6a0c3cddc",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 210,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 228,
+            "type_id": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3813",
+      "name": "terminated arm expressions produce void",
+      "language_cases": [
+        "ME07"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{1;},Right(_)=>{2;}};}",
+      "source_sha256": "75fe8d207f0dcfe8c23c641944c2ad2fa9b5c804b31756f0b5321421c362ddfc",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 199,
+            "receiver_type": 8,
+            "result_type": 0,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3814",
+      "name": "empty arm blocks produce void",
+      "language_cases": [
+        "ME07"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
+      "source_sha256": "5f8bc22d30a31fb25401851dd6662056f1897d0fef92e1a335b7ad207780086d",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 199,
+            "receiver_type": 8,
+            "result_type": 0,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3815",
+      "name": "dead tail after return is not a normal result",
+      "language_cases": [
+        "ME05",
+        "ME07"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
+      "source_sha256": "76206f524b1e20b40c096a5bacf6e2632c60881b8c7f4bcd4f848bb9cd8a9962",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 210,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3816",
+      "name": "dead tail still undergoes name checking",
+      "language_cases": [
+        "ME04"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;missing},Right(_)=>2};}",
+      "source_sha256": "46c7e580ca423082fcc5368c780d93a3a2bef4d9bca3c1bc4e9d84ff3dc0039f",
+      "expected": {
+        "error": {
+          "phase": 3,
+          "code": 4,
+          "byte_offset": 237
+        }
+      }
+    },
+    {
+      "id": "C3817",
+      "name": "known returning control flow excludes arm tail",
+      "language_cases": [
+        "ME05"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{if true{return 5;}3},Right(_)=>2};}",
+      "source_sha256": "4774cff83a428388ca9cbaec09785e76f9d4b7dce525fe9c9a1ae84293b73fbd",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 210,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3818",
+      "name": "arm return still checks function result type",
+      "language_cases": [
+        "ME05"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return false;},Right(_)=>2};}",
+      "source_sha256": "735e24b0790339db216f47a5a8c6e2327919d124a5756548b5945f08c8dd884f",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 4,
+          "byte_offset": 228
+        }
+      }
+    },
+    {
+      "id": "C3819",
+      "name": "result context checks literal range",
+      "language_cases": [
+        "ME01"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>256,Right(_)=>2};}",
+      "source_sha256": "e446d772a1534a38f9f41b7072046873a3cce0e3a5340e9eb20e631125842c6f",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 5,
+          "byte_offset": 227
+        }
+      }
+    },
+    {
+      "id": "C3820",
+      "name": "byte literal keeps its fixed u8 type",
+      "language_cases": [
+        "ME03"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{return match v{Left(_)=>b'a',Right(_)=>2};}",
+      "source_sha256": "bf44e2372b1fbb4ea8f41f8739f89ae0733ab084c9c8c99dde203bad66d4b0de",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 219
+        }
+      }
+    },
+    {
+      "id": "C3821",
+      "name": "unannotated numeric arms use existing i32 default",
+      "language_cases": [
+        "ME01"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=match v{Left(_)=>1+2,Right(_)=>4};return x;}",
+      "source_sha256": "9e411ca5eb788c116d08dfb38b1be6d5969593c4e056766d954f76f94644f645",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 210,
+            "receiver_type": 8,
+            "result_type": 1,
+            "normal": true
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 204,
+            "type_id": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3822",
+      "name": "concrete numeric types do not widen implicitly",
+      "language_cases": [
+        "ME03"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn num()->i32{return 2;}fn f(v:V){let x=match v{Left(_)=>b'a',Right(_)=>num()};}",
+      "source_sha256": "d2f0e46e6b7d8fea8da547d6172773a428c21d25c0ed8234d4852f83618384f8",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 251
+        }
+      }
+    },
+    {
+      "id": "C3823",
+      "name": "void normal arm and void function return arm",
+      "language_cases": [
+        "ME05"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{return;},Right(_)=>{}};}",
+      "source_sha256": "994f78dc1bd2058c13ca1fff4026e509e2c91628762d4dfd47aa61fd2a7cd1df",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 199,
+            "receiver_type": 8,
+            "result_type": 0,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3824",
+      "name": "nested match tail retains expression result",
+      "language_cases": [
+        "ME07"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>1,Right(_)=>2}},Right(_)=>3};}",
+      "source_sha256": "f1a793a62d935f4b8ff8d4ba6fad15a00a230406f9399ee228e84f32c19d7dbd",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 214,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          },
+          {
+            "keyword_byte_offset": 232,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3825",
+      "name": "match result supplies a later match operand",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,a:V,b:V)->i32{return match (match v{Left(_)=>a,Right(_)=>b}){Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "09eedc78792ab6b68c396e89f43bc2a4a86ea9005cdf3588ee48622ad74c8988",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 219,
+            "receiver_type": 8,
+            "result_type": 1,
+            "normal": true
+          },
+          {
+            "keyword_byte_offset": 226,
+            "receiver_type": 8,
+            "result_type": 8,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3826",
+      "name": "same transparent aggregate result type",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Pair{x:u8}fn f(v:V)->Pair{return match v{Left(_)=>Pair{x:1},Right(_)=>Pair{x:2}};}",
+      "source_sha256": "ef9dd76fe3968b4f80325e6ff625f172162833f52af6adbe380e28c996bc34f5",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 229,
+            "receiver_type": 9,
+            "result_type": 8,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3827",
+      "name": "equal-shaped transparent struct results unify",
+      "language_cases": [
+        "ME02",
+        "ME03"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct A{x:u8}struct B{x:u8}fn f(v:V){let x=match v{Left(_)=>A{x:1},Right(_)=>B{x:2}};}",
+      "source_sha256": "c5c71daf9a4fbf42e605425392daf84776806104f1d28466345a14a0c1e0a6ff",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 233,
+            "receiver_type": 9,
+            "result_type": 8,
+            "normal": true
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 227,
+            "type_id": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3828",
+      "name": "no normal result propagates through arithmetic",
+      "language_cases": [
+        "ME02",
+        "ME06"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=0+match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
+      "source_sha256": "0a7e75f930d658abe1a3c75a4d1a8268644f8f3f2db93f2c0fe05e02393ce817",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 214,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": false
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 203,
+            "type_id": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3829",
+      "name": "match result supplies a condition",
+      "language_cases": [
+        "ME02"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if match v{Left(_)=>true,Right(_)=>false}{return 1;}return 2;}",
+      "source_sha256": "ea2441bde69895730ce92fa8da184c8f4c8874e15db46bf7bd18a6bb7e57c7bd",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 207,
+            "receiver_type": 8,
+            "result_type": 2,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3830",
+      "name": "short circuit skips an all-return right operand",
+      "language_cases": [
+        "ME25"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if false&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}return 4;}",
+      "source_sha256": "7df42694b040b22849f5afa9b298e4440b2ce3838c163271337d96989c368cfc",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 214,
+            "receiver_type": 8,
+            "result_type": 2,
+            "normal": false
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3831",
+      "name": "evaluated and right operand removes normal successor",
+      "language_cases": [
+        "ME25"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if true&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}}",
+      "source_sha256": "6184c0e8341f18405b5662db60f9875523117e995ee6b4a4ed308cbe76021758",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 213,
+            "receiver_type": 8,
+            "result_type": 2,
+            "normal": false
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3832",
+      "name": "evaluated or right operand removes normal successor",
+      "language_cases": [
+        "ME25"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if false||match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}}",
+      "source_sha256": "1e3c5ccb2a66d7f0eacfd26d6647b85b74c4dc164e2702f9eef0d78ad2108046",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 214,
+            "receiver_type": 8,
+            "result_type": 2,
+            "normal": false
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3833",
+      "name": "unevaluated return cannot satisfy function return",
+      "language_cases": [
+        "ME25"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=true||match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
+      "source_sha256": "6630f4914ef668122e7c185f93fa37ab65c7253fe11b6b9368b3be204da5cc5d",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 3,
+          "byte_offset": 192
+        }
+      }
+    },
+    {
+      "id": "C3834",
+      "name": "call argument return removes whole call successor",
+      "language_cases": [
+        "ME22"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{let x:u8=take(match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},255);}",
+      "source_sha256": "a2540c554c0839886a53546bad96211f4e6f7309883889c54c0600438aad482d",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 250,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": false
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 236,
+            "type_id": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3835",
+      "name": "unevaluated later argument still has ordinary type checks",
+      "language_cases": [
+        "ME22",
+        "ME25"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{let x:u8=take(match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},256);}",
+      "source_sha256": "2af561459998a29c357d520ae0ef0fa3d7c727a295fbd5654f87c44939bec834",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 5,
+          "byte_offset": 302
+        }
+      }
+    },
+    {
+      "id": "C3836",
+      "name": "partial constructor return removes normal successor",
+      "language_cases": [
+        "ME24"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Pair{a:u8,b:u8}fn f(v:V)->u8{let p:Pair=Pair{a:match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},b:7};}",
+      "source_sha256": "fcdc7b0407b525f772170a12e54c36286d68cd537ab89616020bc16431de0788",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 243,
+            "receiver_type": 9,
+            "result_type": 3,
+            "normal": false
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 225,
+            "type_id": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3837",
+      "name": "arm-local literal defaults before enclosing let inference",
+      "language_cases": [
+        "ME01"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=match v{Left(_)=>{let inner=3;inner},Right(_)=>4};return x;}",
+      "source_sha256": "9c5d566e627abd0702ce5ca5e2b322e74c0a560fb21130d870d155972d3a17dd",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 210,
+            "receiver_type": 8,
+            "result_type": 1,
+            "normal": true
+          }
+        ],
+        "locals": [
+          {
+            "declaration_byte_offset": 204,
+            "type_id": 1
+          },
+          {
+            "declaration_byte_offset": 228,
+            "type_id": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3838",
+      "name": "equal-shaped nominal class results stay distinct",
+      "language_cases": [
+        "ME03"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class A{x:u8}class B{x:u8}fn f(v:V){let x=match v{Left(_)=>A{x:1},Right(_)=>B{x:2}};}",
+      "source_sha256": "283ef9ecb743c024756eca712d76932a350646868b50e96f0d1542a4dee3fb57",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 255
+        }
+      }
+    },
+    {
+      "id": "C3839",
+      "name": "resolved exhaustive inner match excludes trailing wildcard from normal flow",
+      "language_cases": [
+        "ME04",
+        "ME05",
+        "ME07"
+      ],
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>{return 1;},Right(_)=>{return 2;},_=>{}};true},Right(_)=>3};}",
+      "source_sha256": "6112aaa963d2e156cb48468879e2ed406f4aa05b37058409a1a3a86b37a353a0",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 214,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          },
+          {
+            "keyword_byte_offset": 232,
+            "receiver_type": 8,
+            "result_type": 0,
+            "normal": false
+          }
+        ],
+        "locals": []
+      }
+    }
+  ]
+}

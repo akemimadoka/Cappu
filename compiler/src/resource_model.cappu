@@ -328,6 +328,12 @@ pub fn analyze(source: text::Source) -> result::Result<Types, Diagnostic> {
         Ok(p) => { return resolve(p); },
     };
 }
+pub fn analyze_results(source: text::Source) -> result::Result<Types, Diagnostic> {
+    match bound::analyze_results(source) {
+        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { return resolve(p); },
+    };
+}
 pub fn type_count(p: &Types) -> usize { return vec_len(&p.data.types); }
 pub fn type_info(p: &Types, i: usize) -> Type { return vec_get_copy(&p.data.types, i); }
 pub fn declaration_count(p: &Types) -> usize { return vec_len(&p.data.declarations); }
@@ -391,6 +397,8 @@ pub fn expression_count(p: &Types) -> usize { return bound::expression_count(&p.
 pub fn expression_at(p: &Types, i: usize) -> parser::Expression { return bound::expression_at(&p.bound, i); }
 pub fn block_count(p: &Types) -> usize { return bound::block_count(&p.bound); }
 pub fn block(p: &Types, i: usize) -> parser::Range { return bound::block(&p.bound, i); }
+pub fn block_tail(p: &Types, i: usize) -> Option<usize> { return bound::block_tail(&p.bound, i); }
+pub fn result_feature_at(p: &Types) -> Option<usize> { return bound::result_feature_at(&p.bound); }
 pub fn link(p: &Types, i: usize) -> usize { return bound::link(&p.bound, i); }
 pub fn link_count(p: &Types) -> usize { return bound::link_count(&p.bound); }
 pub fn statement_count(p: &Types) -> usize { return bound::statement_count(&p.bound); }

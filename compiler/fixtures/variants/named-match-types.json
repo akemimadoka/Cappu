@@ -746,11 +746,111 @@
       "source_sha256": "d2659a013cf05b57ba546b0d52bd76fb76bb83b40923745f2b878952b2a4dcaf",
       "fuel": 50000000,
       "expected": {
-        "error": {
-          "phase": 2,
-          "code": 10,
-          "byte_offset": 415
+        "data": {
+          "matches": [
+            [
+              395,
+              401,
+              10,
+              228,
+              240
+            ],
+            [
+              415,
+              421,
+              8,
+              40,
+              52
+            ]
+          ],
+          "arms": [
+            [
+              403,
+              198,
+              410,
+              true
+            ],
+            [
+              423,
+              8,
+              428,
+              true
+            ],
+            [
+              444,
+              17,
+              450,
+              true
+            ],
+            [
+              468,
+              205,
+              474,
+              true
+            ]
+          ],
+          "payloads": [
+            [
+              410,
+              383,
+              8
+            ],
+            [
+              428,
+              383,
+              1
+            ],
+            [
+              450,
+              383,
+              1
+            ],
+            [
+              474,
+              383,
+              1
+            ]
+          ],
+          "reads": [
+            [
+              421,
+              410,
+              8
+            ],
+            [
+              440,
+              428,
+              1
+            ],
+            [
+              462,
+              450,
+              1
+            ],
+            [
+              486,
+              474,
+              1
+            ]
+          ],
+          "locals": [],
+          "projections": []
         }
+      },
+      "checked_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 415
+      },
+      "prepared_guard": {
+        "phase": 6,
+        "code": 10,
+        "at": 415
+      },
+      "signature_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 415
       }
     },
     {
@@ -3465,58 +3565,241 @@
     },
     {
       "id": "C2942",
-      "name": "inline result awaits normative result rules",
+      "name": "inline scalar match result has ordinary types only",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>x,Right(y)=>y};}",
       "source_sha256": "4b9625902df1dc7ce0b77b2a4f9536c8578631d5239786d8b933b97a7833f847",
       "fuel": 50000000,
       "expected": {
-        "error": {
-          "phase": 2,
-          "code": 10,
-          "byte_offset": 199
+        "data": {
+          "matches": [
+            [
+              199,
+              205,
+              8,
+              40,
+              52
+            ]
+          ],
+          "arms": [
+            [
+              207,
+              8,
+              212,
+              true
+            ],
+            [
+              218,
+              17,
+              224,
+              true
+            ]
+          ],
+          "payloads": [
+            [
+              212,
+              192,
+              1
+            ],
+            [
+              224,
+              192,
+              1
+            ]
+          ],
+          "reads": [
+            [
+              216,
+              212,
+              1
+            ],
+            [
+              228,
+              224,
+              1
+            ]
+          ],
+          "locals": [],
+          "projections": []
         }
+      },
+      "signature_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 199
+      },
+      "prepared_guard": {
+        "phase": 6,
+        "code": 10,
+        "at": 199
+      },
+      "checked_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 199
       }
     },
     {
       "id": "C2943",
-      "name": "block tail awaits normative result rules",
+      "name": "block-tail scalar match result has ordinary types only",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{x},Right(y)=>{y}};}",
       "source_sha256": "be0b80ac9f3e4f17ac2cf3cb44c806ab53f2aac5f6248a3defc41fb5390103f8",
       "fuel": 50000000,
       "expected": {
-        "error": {
-          "phase": 2,
-          "code": 10,
-          "byte_offset": 199
+        "data": {
+          "matches": [
+            [
+              199,
+              205,
+              8,
+              40,
+              52
+            ]
+          ],
+          "arms": [
+            [
+              207,
+              8,
+              212,
+              true
+            ],
+            [
+              220,
+              17,
+              226,
+              true
+            ]
+          ],
+          "payloads": [
+            [
+              212,
+              192,
+              1
+            ],
+            [
+              226,
+              192,
+              1
+            ]
+          ],
+          "reads": [
+            [
+              217,
+              212,
+              1
+            ],
+            [
+              231,
+              226,
+              1
+            ]
+          ],
+          "locals": [],
+          "projections": []
         }
+      },
+      "signature_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 199
+      },
+      "prepared_guard": {
+        "phase": 6,
+        "code": 10,
+        "at": 199
+      },
+      "checked_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 199
       }
     },
     {
       "id": "C2944",
-      "name": "initializer result awaits normative result rules",
+      "name": "uncontextualized all-return result needs a local annotation",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){let z=match v{Left(x)=>{return;},Right(y)=>{return;}};}",
       "source_sha256": "184e9b28d1ea522e70c6eef022cc751e786bdec5f3b651b279e1330e19702c90",
       "fuel": 50000000,
       "expected": {
         "error": {
-          "phase": 2,
-          "code": 10,
-          "byte_offset": 205
+          "phase": 5,
+          "code": 9,
+          "byte_offset": 199
         }
       }
     },
     {
       "id": "C2945",
-      "name": "return result awaits normative result rules",
+      "name": "function return constrains the scalar match result",
       "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{return match v{Left(x)=>x,Right(y)=>y};}",
       "source_sha256": "7154a32002fb209cefcacd3abc3edaf7af69c3a41fb079369fcaeb1588967c51",
       "fuel": 50000000,
       "expected": {
-        "error": {
-          "phase": 2,
-          "code": 10,
-          "byte_offset": 211
+        "data": {
+          "matches": [
+            [
+              211,
+              217,
+              8,
+              40,
+              52
+            ]
+          ],
+          "arms": [
+            [
+              219,
+              8,
+              224,
+              true
+            ],
+            [
+              230,
+              17,
+              236,
+              true
+            ]
+          ],
+          "payloads": [
+            [
+              224,
+              192,
+              1
+            ],
+            [
+              236,
+              192,
+              1
+            ]
+          ],
+          "reads": [
+            [
+              228,
+              224,
+              1
+            ],
+            [
+              240,
+              236,
+              1
+            ]
+          ],
+          "locals": [],
+          "projections": []
         }
+      },
+      "signature_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 211
+      },
+      "prepared_guard": {
+        "phase": 6,
+        "code": 10,
+        "at": 211
+      },
+      "checked_guard": {
+        "phase": 2,
+        "code": 10,
+        "at": 211
       }
     },
     {
