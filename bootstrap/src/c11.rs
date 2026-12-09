@@ -152,6 +152,9 @@ impl Emitter<'_> {
                     }
                 }
             }
+            Ty::Block => body.push_str(
+                "if (!value.data || !cp_layout_valid(value.size, value.align)) cp_fail(ctx, line, column, \"E4003\", \"invalid block descriptor\");\n",
+            ),
             _ => unreachable!(),
         }
         if body.is_empty() {
@@ -349,6 +352,63 @@ impl Emitter<'_> {
         name
     }
 
+    fn alloc_operation(
+        &mut self,
+        op: crate::alloc::Op,
+        args: &[Expr],
+        ty: &Ty,
+        span: Span,
+    ) -> Option<String> {
+        use crate::alloc::Op;
+        let location = format!("{}, {}", span.line, span.column);
+        match op {
+            Op::Global => None,
+            Op::LayoutValid => {
+                let size = self.expression(&args[0]).unwrap();
+                let align = self.expression(&args[1]).unwrap();
+                Some(self.temporary(ty, &format!("(cp_layout_valid({size}, {align}) != 0)")))
+            }
+            Op::BlockAlloc => {
+                let _ = self.expression(&args[0]);
+                let size = self.expression(&args[1]).unwrap();
+                let align = self.expression(&args[2]).unwrap();
+                let option_ty = self.types.name(ty);
+                let out = format!("cp_blk{}", self.temporary);
+                self.temporary += 1;
+                let res = format!("cp_blk_opt{}", self.temporary);
+                self.temporary += 1;
+                self.line(format!("cp_block {out} = {{0}};"));
+                self.line(format!("{option_ty} {res} = {{0}};"));
+                self.line(format!(
+                    "if (cp_block_alloc(ctx, {size}, {align}, &{out}) == 0) {{ {res}.tag = 1; {res}.payload.some = {out}; }}"
+                ));
+                Some(res)
+            }
+            Op::BlockTryGrow => {
+                let blk = self.expression(&args[0]).unwrap();
+                let new_size = self.expression(&args[1]).unwrap();
+                let new_align = self.expression(&args[2]).unwrap();
+                Some(self.temporary(
+                    ty,
+                    &format!("cp_block_try_grow(ctx, {blk}, {new_size}, {new_align}, {location})"),
+                ))
+            }
+            Op::BlockDealloc => {
+                let blk = self.expression(&args[0]).unwrap();
+                self.line(format!("cp_block_dealloc(ctx, {blk}, {location});"));
+                None
+            }
+            Op::BlockSize => {
+                let blk = self.expression(&args[0]).unwrap();
+                Some(self.temporary(ty, &format!("({blk})->size")))
+            }
+            Op::BlockAlign => {
+                let blk = self.expression(&args[0]).unwrap();
+                Some(self.temporary(ty, &format!("({blk})->align")))
+            }
+        }
+    }
+
     fn vector_operation(
         &mut self,
         op: crate::vector::Op,
@@ -471,6 +531,7 @@ impl Emitter<'_> {
         self.tick(expr.span);
         match &expr.kind {
             ExprKind::Vector { op, args, .. } => self.vector_operation(*op, args, ty, expr.span),
+            ExprKind::Alloc { op, args } => self.alloc_operation(*op, args, ty, expr.span),
             ExprKind::HeapReserve(item) => {
                 let layout = crate::layout::Layout::of(item).expect("checked heap element layout");
                 let size = layout.size;

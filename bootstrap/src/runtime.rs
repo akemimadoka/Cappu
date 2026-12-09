@@ -101,6 +101,7 @@ pub enum Value {
     HeapSlot(usize),
     HeapOwned(usize),
     Vector(usize),
+    Block(usize),
 }
 
 impl Value {
@@ -185,7 +186,11 @@ impl Value {
             Self::Slice { .. } => true,
             Self::Some(value) => value.copyable(),
             Self::Union { member, .. } => member.as_ref().as_ref().is_some_and(Self::copyable),
-            Self::Resource(_) | Self::HeapSlot(_) | Self::HeapOwned(_) | Self::Vector(_) => false,
+            Self::Resource(_)
+            | Self::HeapSlot(_)
+            | Self::HeapOwned(_)
+            | Self::Vector(_)
+            | Self::Block(_) => false,
         }
     }
 }
@@ -251,7 +256,7 @@ impl Outcome {
                 Value::Union { .. } => {
                     unreachable!("untagged unions cannot escape the entry result")
                 }
-                Value::HeapSlot(_) | Value::HeapOwned(_) | Value::Vector(_) => {
+                Value::HeapSlot(_) | Value::HeapOwned(_) | Value::Vector(_) | Value::Block(_) => {
                     unreachable!("private heap owners cannot escape the entry result")
                 }
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
@@ -290,6 +295,12 @@ impl Outcome {
     }
 }
 
+struct RuntimeBlock {
+    allocation: Option<crate::heap::Allocation>,
+    size: usize,
+    align: usize,
+}
+
 struct Vm<'a> {
     exit_status: u8,
     checked: &'a CheckedProgram,
@@ -299,6 +310,7 @@ struct Vm<'a> {
     io: IoOptions,
     heap_slots: BTreeMap<usize, ReservedSlot>,
     vectors: BTreeMap<usize, VectorState>,
+    blocks: BTreeMap<usize, RuntimeBlock>,
     next_heap_id: usize,
     issued: Vec<Resource>,
     active: Vec<BTreeSet<String>>,
@@ -350,6 +362,7 @@ enum Task<'a> {
     },
     Replace(Span),
     Vector(crate::vector::Op, &'a Ty, Span),
+    Alloc(crate::alloc::Op, Span),
     VectorRelease(Option<crate::heap::Allocation>),
     HeapInit(&'a Ty, Span),
     HeapTake(&'a Ty, Span),
@@ -703,6 +716,158 @@ impl<'a> Vm<'a> {
             3
         } else {
             0
+        }
+    }
+
+    fn alloc_operation(
+        &mut self,
+        op: crate::alloc::Op,
+        span: Span,
+        frames: &[Frame],
+        values: &mut Vec<Value>,
+    ) -> Result<Value, Diagnostic> {
+        use crate::alloc::Op;
+        match op {
+            Op::Global => Ok(Value::Unit),
+            Op::LayoutValid => {
+                let align = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize align"),
+                };
+                let size = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize size"),
+                };
+                Ok(Value::Boolean(crate::alloc::layout_valid(size, align)))
+            }
+            Op::BlockAlloc => {
+                let align = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize align"),
+                };
+                let size = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize size"),
+                };
+                let _handle = values.pop().unwrap();
+                if !crate::alloc::layout_valid(size, align) {
+                    return Ok(Value::None);
+                }
+                let allocation = if size == 0 {
+                    None
+                } else {
+                    let layout = crate::layout::Layout::scalar(size, align);
+                    let Some(alloc) = self.allocate(&layout) else {
+                        return Ok(Value::None);
+                    };
+                    Some(alloc)
+                };
+                let id = self.storage_id(span)?;
+                self.blocks.insert(
+                    id,
+                    RuntimeBlock {
+                        allocation,
+                        size,
+                        align,
+                    },
+                );
+                Ok(Value::Some(Box::new(Value::Block(id))))
+            }
+            Op::BlockTryGrow => {
+                let new_align = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize align"),
+                };
+                let new_size = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize size"),
+                };
+                let owner = values.pop().unwrap();
+                if !matches!(&owner, Value::Reference { mutable: true, .. }) {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "block_try_grow requires an exclusive reference",
+                    ));
+                }
+                let Some(&Value::Block(id)) = self.reference(&owner, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid block reference",
+                    ));
+                };
+                if !crate::alloc::layout_valid(new_size, new_align) {
+                    return Ok(Value::Integer(2, IntTy::U8));
+                }
+                let old_size = self
+                    .blocks
+                    .get(&id)
+                    .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid block owner"))?
+                    .size;
+                if old_size == 0 && new_size == 0 {
+                    self.blocks.get_mut(&id).unwrap().align = new_align;
+                    return Ok(Value::Integer(0, IntTy::U8));
+                }
+                if new_size == 0 {
+                    let old_alloc = self.blocks.get_mut(&id).unwrap().allocation.take();
+                    self.release_allocation(old_alloc);
+                    let blk = self.blocks.get_mut(&id).unwrap();
+                    blk.size = 0;
+                    blk.align = new_align;
+                    return Ok(Value::Integer(0, IntTy::U8));
+                }
+                let layout = crate::layout::Layout::scalar(new_size, new_align);
+                let Some(new_alloc) = self.allocate(&layout) else {
+                    return Ok(Value::Integer(1, IntTy::U8));
+                };
+                let old_alloc = self
+                    .blocks
+                    .get_mut(&id)
+                    .unwrap()
+                    .allocation
+                    .replace(new_alloc);
+                if old_size > 0 {
+                    self.release_allocation(old_alloc);
+                }
+                let blk = self.blocks.get_mut(&id).unwrap();
+                blk.size = new_size;
+                blk.align = new_align;
+                Ok(Value::Integer(0, IntTy::U8))
+            }
+            Op::BlockDealloc => {
+                let Value::Block(id) = values.pop().unwrap() else {
+                    return Err(Diagnostic::runtime("E4003", span, "invalid block value"));
+                };
+                let blk = self
+                    .blocks
+                    .remove(&id)
+                    .ok_or_else(|| Diagnostic::runtime("E4003", span, "double block dealloc"))?;
+                if blk.size > 0 {
+                    self.release_allocation(blk.allocation);
+                }
+                Ok(Value::Unit)
+            }
+            Op::BlockSize | Op::BlockAlign => {
+                let owner = values.pop().unwrap();
+                let Some(&Value::Block(id)) = self.reference(&owner, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid block reference",
+                    ));
+                };
+                let blk = self
+                    .blocks
+                    .get(&id)
+                    .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid block owner"))?;
+                let field = if op == Op::BlockSize {
+                    blk.size
+                } else {
+                    blk.align
+                };
+                Ok(Value::Integer(field as i128, IntTy::Usize))
+            }
         }
     }
 
@@ -1110,6 +1275,8 @@ impl<'a> Vm<'a> {
                         && start.checked_add(*len).is_some_and(|end| end <= v.elements.len())
                 }))
             }
+            (Value::Unit, Ty::GlobalAlloc) => true,
+            (Value::Block(id), Ty::Block) => self.blocks.contains_key(id),
             (Value::Vector(id), Ty::Vector(item)) => self
                 .vectors
                 .get(id)
@@ -1327,6 +1494,10 @@ impl<'a> Vm<'a> {
                                 })
                             };
                             tasks.push(Task::Vector(*op, item, expr.span));
+                            tasks.extend(args.iter().rev().map(Task::Eval));
+                        }
+                        ExprKind::Alloc { op, args } => {
+                            tasks.push(Task::Alloc(*op, expr.span));
                             tasks.extend(args.iter().rev().map(Task::Eval));
                         }
                         ExprKind::HeapReserve(item) => {
@@ -1722,6 +1893,10 @@ impl<'a> Vm<'a> {
                 }),
                 Task::Vector(op, item, span) => {
                     let result = self.vector_operation(op, item, span, &frames, &mut values)?;
+                    values.push(result);
+                }
+                Task::Alloc(op, span) => {
+                    let result = self.alloc_operation(op, span, &frames, &mut values)?;
                     values.push(result);
                 }
                 Task::VectorRelease(allocation) => self.release_allocation(allocation),
@@ -2537,6 +2712,7 @@ impl CheckedProgram {
             io,
             heap_slots: BTreeMap::new(),
             vectors: BTreeMap::new(),
+            blocks: BTreeMap::new(),
             next_heap_id: 0,
             issued: Vec::new(),
             active: Vec::new(),

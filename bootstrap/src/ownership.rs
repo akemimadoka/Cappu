@@ -184,6 +184,7 @@ pub(crate) fn leaves(
             }
             out.push((path.clone(), ty.clone()));
         }
+        Ty::Block => {}
         Ty::Option(inner, _) => {
             path.push(Step::Some);
             leaves(inner, path, out, span)?;

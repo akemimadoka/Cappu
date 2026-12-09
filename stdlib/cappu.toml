@@ -2,6 +2,7 @@
 name = "cappu-stdlib"
 
 [modules]
+alloc = "alloc.cappu"
 bytes = "bytes.cappu"
 either = "either.cappu"
 option = "option.cappu"

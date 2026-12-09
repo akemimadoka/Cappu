@@ -25,6 +25,8 @@ fn coq_ty(ty: &Ty) -> String {
         Ty::Vector(_)
         | Ty::HeapSlot(_)
         | Ty::Owned(_)
+        | Ty::GlobalAlloc
+        | Ty::Block
         | Ty::Bool
         | Ty::Int(_)
         | Ty::Record(_)
@@ -50,6 +52,7 @@ impl Shapes<'_> {
     fn expr(&self, expr: &Expr, hint: Option<&Ty>) -> Result<Ty, Diagnostic> {
         let ty = match &expr.kind {
             ExprKind::Vector { .. }
+            | ExprKind::Alloc { .. }
             | ExprKind::HeapReserve(_)
             | ExprKind::HeapInit { .. }
             | ExprKind::HeapTake(_)
@@ -488,6 +491,7 @@ impl Lower<'_> {
                 },
                 Task::Eval(expr, frame) => match expr.kind {
                     ExprKind::Vector { .. }
+                    | ExprKind::Alloc { .. }
                     | ExprKind::HeapReserve(_)
                     | ExprKind::HeapInit { .. }
                     | ExprKind::HeapTake(_)
@@ -710,7 +714,7 @@ fn resource_profile(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Record(_) => return Err(outside(span, "record types are outside this projection")),
-        Ty::Vector(_) | Ty::HeapSlot(_) | Ty::Owned(_) => {
+        Ty::Vector(_) | Ty::HeapSlot(_) | Ty::Owned(_) | Ty::GlobalAlloc | Ty::Block => {
             return Err(outside(span, "heap storage is outside this projection"))
         }
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),

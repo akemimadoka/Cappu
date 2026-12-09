@@ -61,7 +61,7 @@
 | [D053](#d053) | 扁平 `import` 语法：省略 `as` 默认末段名与单层按名导入 | 已采纳 v0.4.29，Stage 0 已接通（B8），F0 待做 | §2.9.1、L93、S4 |
 | [D054](#d054) | match 作为表达式：共同结果、无正常出口与清理 | v0.4.30 修订提案，待双审和用户确认，尚未采纳 | §2.6.1 草案、L94 计划、S5、A4c |
 | [D055](#d055) | C 风格 `enum` 与带载荷变体宏 `variant!` 的拆分 | 建议，尚未冻结；`variant!` 依赖宏 RFC [#63](https://github.com/akemimadoka/Cappu/issues/63) | §2.6、§5.3、§8、R3-L3 |
-| [D056](#d056) | 显式分配器句柄、线性拥有块 `Block<A>` 与默认 `Global` 来源 | v0.4.31 修订提案（RFC [#68](https://github.com/akemimadoka/Cappu/issues/68) v3 三车道已收敛，待用户确认采纳） | §3.7 草案、L95 提案 |
+| [D056](#d056) | 显式分配器句柄、线性拥有块 `Block<A>` 与默认 `Global` 来源 | 已采纳 v0.4.31（Stage 0 单元 1 已实现 `Global` 与 `Block<Global>`；`ArenaHandle<@r>` 留作单元 2） | §3.7、L95、[Stage 0 分配器](bootstrap/allocator.md) |
 
 ## D001
 
@@ -873,7 +873,7 @@ v0.4.15 要求每条导入必须显式书写 `as alias`，并强制所有跨模�
 
 **显式分配器句柄、公开线性拥有块 `Block<A>` 与默认 `Global` 来源**
 
-状态：**v0.4.31 修订提案，待用户确认采纳**（三车道已就 [RFC #68](https://github.com/akemimadoka/Cappu/issues/68) v3 方向收敛，尚未正式采纳为语言规范；对应 §3.7 草案与 L95 提案，实现待用户确认采纳后分单元落地，不扩大当前 F0 主线 P0 范围）。
+状态：**已采纳 v0.4.31**（用户已确认采纳 [RFC #68](https://github.com/akemimadoka/Cappu/issues/68#issuecomment-7550231142) v3；对应规范 §3.7 与 L95，Stage 0 单元 1 已实现 `Global` 与 `Block<Global>`，`ArenaHandle<@r>` 留作单元 2，不扩大当前 F0 主线 P0 范围）。
 
 问题：Cappu 需要在不破坏显式所有权、确定性析构与低开销内存布局的前提下，支持默认全局堆容器（`Vec<T>`、`Owned<T>`）以及自定义分配器（如 `Arena<@r>`、池分配器与按需动态擦除分配器）。同时必须保证：不给业务函数签名强加分配效应染色、不允许同类型不同分配器实例错配释放、不把裸 `ptr + Layout` 暴露给安全代码，且在 `Global` 场景下保持与单分配器版本相同的内部 ABI 体积。
 

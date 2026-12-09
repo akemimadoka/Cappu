@@ -866,6 +866,7 @@ impl Checker<'_> {
                 };
                 Some(op.result(&item))
             }
+            ExprKind::Alloc { op, .. } => Some(op.result()),
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
             ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
                 Ty::HeapSlot(item) => Some(Ty::Owned(item)),
@@ -1118,6 +1119,59 @@ impl Checker<'_> {
             _ => Ok(None),
         }
     }
+    fn alloc_operation(
+        &mut self,
+        op: crate::alloc::Op,
+        args: &mut [Expr],
+        span: Span,
+    ) -> Result<ValueInfo, Diagnostic> {
+        use crate::alloc::Op;
+        let before = self.loans.len();
+        match op {
+            Op::Global => {}
+            Op::LayoutValid => {
+                self.expr(&mut args[0], Some(&Ty::Int(IntTy::Usize)))?;
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::BlockAlloc => {
+                self.expr(&mut args[0], Some(&Ty::GlobalAlloc))?;
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+                self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::BlockTryGrow => {
+                let target = self.expr(&mut args[0], Some(&Ty::MutRef(Box::new(Ty::Block))))?;
+                if !matches!(target.ty, Ty::MutRef(ref inner) if **inner == Ty::Block) {
+                    return Err(Diagnostic::error(
+                        "E2007",
+                        span,
+                        "block_try_grow requires &mut Block<Global>",
+                    ));
+                }
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+                self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::BlockDealloc => {
+                self.expr(&mut args[0], Some(&Ty::Block))?;
+            }
+            Op::BlockSize | Op::BlockAlign => {
+                let hint = Some(Ty::SharedRef(Box::new(Ty::Block)));
+                let target = self.expr(&mut args[0], hint.as_ref())?;
+                if !matches!(
+                    target.ty,
+                    Ty::SharedRef(ref inner) | Ty::MutRef(ref inner) if **inner == Ty::Block
+                ) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        format!("{} requires &Block<Global>", op.name()),
+                    ));
+                }
+            }
+        }
+        self.loans.truncate(before);
+        Ok(ValueInfo::new(op.result()))
+    }
+
     fn vector_operation(
         &mut self,
         op: crate::vector::Op,
@@ -1301,6 +1355,7 @@ impl Checker<'_> {
             ExprKind::Vector { op, element, args } => {
                 self.vector_operation(*op, element.as_deref(), args, expr.span)?
             }
+            ExprKind::Alloc { op, args } => self.alloc_operation(*op, args, expr.span)?,
             ExprKind::HeapReserve(item) => {
                 crate::heap::validate_item(item, expr.span)?;
                 ValueInfo::new(crate::heap::reserve_type(item))
