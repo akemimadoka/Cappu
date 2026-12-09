@@ -96,6 +96,20 @@ void cp_heap_release(cp_context *ctx, void *address, size_t line, size_t column)
 
 typedef struct { void *data; size_t len, cap; } cp_vector;
 typedef struct { void *data; size_t size, align; } cp_block;
+/* D056 unit 2a: an inline region owner. Its chunks form a singly linked list,
+ * newest first, each chunk starting with the next pointer. */
+typedef struct { void *chunks; } cp_arena;
+
+/* Destroying or resetting a region frees every chunk, newest first. */
+void cp_arena_release(cp_context *ctx, cp_arena *arena, size_t line, size_t column) {
+    void *chunk = arena->chunks;
+    arena->chunks = NULL;
+    while (chunk) {
+        void *next = *(void **)chunk;
+        cp_heap_release(ctx, chunk, line, column);
+        chunk = next;
+    }
+}
 
 int cp_layout_valid(size_t size, size_t align) {
     return align >= 1 && (align & (align - 1)) == 0 &&

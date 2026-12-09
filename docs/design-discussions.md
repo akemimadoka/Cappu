@@ -61,7 +61,7 @@
 | [D053](#d053) | 扁平 `import` 语法：省略 `as` 默认末段名与单层按名导入 | 已采纳 v0.4.29，Stage 0 已接通（B8），F0 待做 | §2.9.1、L93、S4 |
 | [D054](#d054) | match 作为表达式：共同结果、无正常出口与清理 | v0.4.30 修订提案，待双审和用户确认，尚未采纳 | §2.6.1 草案、L94 计划、S5、A4c |
 | [D055](#d055) | C 风格 `enum` 与带载荷变体宏 `variant!` 的拆分 | 建议，尚未冻结；`variant!` 依赖宏 RFC [#63](https://github.com/akemimadoka/Cappu/issues/63) | §2.6、§5.3、§8、R3-L3 |
-| [D056](#d056) | 显式分配器句柄、线性拥有块 `Block<A>` 与默认 `Global` 来源 | 已采纳 v0.4.31（Stage 0 单元 1 已实现 `Global` 与 `Block<Global>`；`ArenaHandle<@r>` 留作单元 2） | §3.7、L95、[Stage 0 分配器](bootstrap/allocator.md) |
+| [D056](#d056) | 显式分配器句柄、线性拥有块 `Block<A>` 与默认 `Global` 来源 | 已采纳 v0.4.31（Stage 0 单元 1 已实现 `Global` 与 `Block<Global>`；单元 2a 已实现 `Arena<@r>` 区域核心，`ArenaHandle<@r>` 租约留作单元 2b） | §3.7、L95、[Stage 0 分配器](bootstrap/allocator.md) |
 
 ## D001
 

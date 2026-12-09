@@ -6,6 +6,13 @@ pub(crate) fn validate_ty(
     types: &BTreeMap<String, DeclKind>,
     span: Span,
 ) -> Result<(), Diagnostic> {
+    if ty.arena_nested() {
+        return Err(Diagnostic::error(
+            "E2018",
+            span,
+            "Arena<@r> is only accepted directly or behind one reference in a local, parameter or result",
+        ));
+    }
     validate_ty_once(ty, types, span, &mut BTreeSet::new())
 }
 
@@ -16,8 +23,8 @@ fn validate_ty_once(
     visited: &mut BTreeSet<usize>,
 ) -> Result<(), Diagnostic> {
     match ty {
-        Ty::Apply(_, _) => unreachable!("unexpanded type application"),
-        Ty::Unit | Ty::Bool | Ty::Int(_) | Ty::GlobalAlloc | Ty::Block => Ok(()),
+        Ty::Apply(_, _) | Ty::BrandArg(_) => unreachable!("unexpanded type application"),
+        Ty::Unit | Ty::Bool | Ty::Int(_) | Ty::GlobalAlloc | Ty::Block | Ty::Arena(_) => Ok(()),
         Ty::SharedRef(inner) | Ty::MutRef(inner) => {
             validate_ty_once(inner, types, span, visited)?;
             if inner.contains_reference() || !inner.has_storage() {
@@ -41,6 +48,13 @@ fn validate_ty_once(
                 return Ok(());
             }
             for field in &record.fields {
+                if field.ty.mentions_arena() {
+                    return Err(Diagnostic::error(
+                        "E2018",
+                        field.span,
+                        "a region owner cannot be stored in a field; its brand would escape the binding scope",
+                    ));
+                }
                 validate_ty_once(&field.ty, types, field.span, visited)?;
             }
             Ok(())

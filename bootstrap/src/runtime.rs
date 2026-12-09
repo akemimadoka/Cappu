@@ -103,6 +103,8 @@ pub enum Value {
     HeapOwned(usize),
     Vector(usize),
     Block(usize),
+    /// An inline region owner; the VM keeps its chunk list by id.
+    Arena(usize),
 }
 
 impl Value {
@@ -191,7 +193,8 @@ impl Value {
             | Self::HeapSlot(_)
             | Self::HeapOwned(_)
             | Self::Vector(_)
-            | Self::Block(_) => false,
+            | Self::Block(_)
+            | Self::Arena(_) => false,
         }
     }
 }
@@ -257,7 +260,11 @@ impl Outcome {
                 Value::Union { .. } => {
                     unreachable!("untagged unions cannot escape the entry result")
                 }
-                Value::HeapSlot(_) | Value::HeapOwned(_) | Value::Vector(_) | Value::Block(_) => {
+                Value::HeapSlot(_)
+                | Value::HeapOwned(_)
+                | Value::Vector(_)
+                | Value::Block(_)
+                | Value::Arena(_) => {
                     unreachable!("private heap owners cannot escape the entry result")
                 }
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
@@ -312,6 +319,8 @@ struct Vm<'a> {
     heap_slots: BTreeMap<usize, ReservedSlot>,
     vectors: BTreeMap<usize, VectorState>,
     blocks: BTreeMap<usize, RuntimeBlock>,
+    /// Live regions and the backing chunks each one owns, oldest first.
+    arenas: BTreeMap<usize, Vec<crate::heap::Allocation>>,
     next_heap_id: usize,
     issued: Vec<Resource>,
     active: Vec<BTreeSet<String>>,
@@ -601,6 +610,19 @@ impl<'a> Vm<'a> {
         allocation
     }
 
+    /// Destroying or resetting a region frees every chunk it owns, newest
+    /// first; values placed in it run no destructors (§3.2).
+    fn release_arena(&mut self, id: usize, span: Span) -> Result<(), Diagnostic> {
+        let chunks = self
+            .arenas
+            .remove(&id)
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid arena release"))?;
+        for chunk in chunks.into_iter().rev() {
+            self.release_allocation(Some(chunk));
+        }
+        Ok(())
+    }
+
     fn release_allocation(&mut self, allocation: Option<crate::heap::Allocation>) {
         let physical = allocation.is_some();
         drop(allocation);
@@ -875,6 +897,20 @@ impl<'a> Vm<'a> {
         use crate::alloc::Op;
         match op {
             Op::Global => Ok(Value::Unit),
+            Op::ArenaNew => {
+                let id = self.storage_id(span)?;
+                self.arenas.insert(id, Vec::new());
+                Ok(Value::Arena(id))
+            }
+            Op::ArenaReset => {
+                let Value::Arena(old) = values.pop().unwrap() else {
+                    unreachable!("checked arena")
+                };
+                self.release_arena(old, span)?;
+                let id = self.storage_id(span)?;
+                self.arenas.insert(id, Vec::new());
+                Ok(Value::Arena(id))
+            }
             Op::LayoutValid => {
                 let align = match values.pop().unwrap() {
                     Value::Integer(v, IntTy::Usize) => v as usize,
@@ -1480,6 +1516,7 @@ impl<'a> Vm<'a> {
             }
             (Value::Unit, Ty::GlobalAlloc) => true,
             (Value::Block(id), Ty::Block) => self.blocks.contains_key(id),
+            (Value::Arena(id), Ty::Arena(_)) => self.arenas.contains_key(id),
             (Value::Vector(id), Ty::Vector(item)) => self
                 .vectors
                 .get(id)
@@ -2204,6 +2241,7 @@ impl<'a> Vm<'a> {
                     (Ty::HeapSlot(item), Value::HeapSlot(id)) => {
                         self.release_heap(id, item, span)?
                     }
+                    (Ty::Arena(_), Value::Arena(id)) => self.release_arena(id, span)?,
                     (Ty::Record(record), Value::Union { active, member }) if record.is_union => {
                         if let Some(value) = *member {
                             tasks.push(Task::DropValue {
@@ -2919,6 +2957,7 @@ impl CheckedProgram {
             heap_slots: BTreeMap::new(),
             vectors: BTreeMap::new(),
             blocks: BTreeMap::new(),
+            arenas: BTreeMap::new(),
             next_heap_id: 0,
             issued: Vec::new(),
             active: Vec::new(),
@@ -2929,7 +2968,7 @@ impl CheckedProgram {
             choices_used: 0,
         };
         let value = vm.execute(id, self.program.functions[id].span)?;
-        if !vm.heap_slots.is_empty() || !vm.vectors.is_empty() {
+        if !vm.heap_slots.is_empty() || !vm.vectors.is_empty() || !vm.arenas.is_empty() {
             return Err(Diagnostic::runtime(
                 "E4003",
                 Span::default(),

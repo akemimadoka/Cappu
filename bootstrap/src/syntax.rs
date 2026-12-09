@@ -39,6 +39,25 @@ impl Cases {
     }
 }
 
+/// D056 unit 2a / §3.2: a rigid region brand. `Param` is a function's
+/// `<@r>` parameter, rigid inside its body. `Fresh` is the anonymous
+/// identity opened at the source site of `arena_new()` / `arena_reset(..)`;
+/// it cannot be named, so values carrying it cannot leave the binding scope.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Brand {
+    Param(String),
+    Fresh { line: usize, column: usize },
+}
+
+impl std::fmt::Display for Brand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Param(name) => write!(f, "@{name}"),
+            Self::Fresh { line, column } => write!(f, "@<fresh {line}:{column}>"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ty {
     Unit,
@@ -55,8 +74,12 @@ pub enum Ty {
     Vector(Box<Ty>),
     GlobalAlloc,
     Block,
+    /// `Arena<@r>`: an inline region owner (D056 unit 2a).
+    Arena(Brand),
     Option(Box<Ty>, Cases),
     Apply(String, Vec<Ty>),
+    /// A parsed `@r` type argument; only `Arena<@r>` accepts it.
+    BrandArg(String),
 }
 
 impl Ty {
@@ -110,11 +133,12 @@ impl Ty {
             | Self::GlobalAlloc => true,
             Self::HeapSlot(_) => true,
             Self::Block => false,
+            Self::Arena(_) => true,
             Self::Owned(inner) | Self::Vector(inner) => inner.droppable(),
             Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
-            Self::Apply(_, _) => unreachable!("unexpanded type application"),
+            Self::Apply(_, _) | Self::BrandArg(_) => unreachable!("unexpanded type application"),
         }
     }
     pub fn has_linear(&self) -> bool {
@@ -128,11 +152,12 @@ impl Ty {
             | Self::GlobalAlloc => false,
             Self::HeapSlot(_) => false,
             Self::Block => true,
+            Self::Arena(_) => false,
             Self::Owned(inner) | Self::Vector(inner) => inner.has_linear(),
             Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
-            Self::Apply(_, _) => unreachable!("unexpanded type application"),
+            Self::Apply(_, _) | Self::BrandArg(_) => unreachable!("unexpanded type application"),
         }
     }
     pub fn same_shape(&self, other: &Self) -> bool {
@@ -142,6 +167,8 @@ impl Ty {
             | (Self::GlobalAlloc, Self::GlobalAlloc)
             | (Self::Block, Self::Block) => true,
             (Self::Int(a), Self::Int(b)) => a == b,
+            (Self::Arena(a), Self::Arena(b)) => a == b,
+            (Self::BrandArg(a), Self::BrandArg(b)) => a == b,
             (Self::Record(a), Self::Record(b)) => a.id == b.id,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
             (Self::SharedRef(a), Self::SharedRef(b)) => a.same_shape(b),
@@ -154,6 +181,65 @@ impl Ty {
             | (Self::Vector(a), Self::Vector(b)) => a.same_shape(b),
             (Self::Apply(a, aa), Self::Apply(b, ba)) => a == b && aa == ba,
             _ => false,
+        }
+    }
+    /// Whether an `Arena<@r>` occurs anywhere in this type (D056 unit 2a).
+    pub fn mentions_arena(&self) -> bool {
+        fn visit(ty: &Ty, seen: &mut BTreeSet<usize>) -> bool {
+            match ty {
+                Ty::Arena(_) => true,
+                Ty::Option(t, _)
+                | Ty::HeapSlot(t)
+                | Ty::Owned(t)
+                | Ty::Vector(t)
+                | Ty::Slice(t)
+                | Ty::SharedRef(t)
+                | Ty::MutRef(t) => visit(t, seen),
+                // Phantom nominal arguments count as well as stored fields.
+                Ty::Record(record) if seen.insert(record.id) => {
+                    record.fields.iter().any(|f| visit(&f.ty, seen))
+                        || record
+                            .nominal
+                            .as_ref()
+                            .is_some_and(|n| n.args.iter().any(|a| visit(a, seen)))
+                }
+                Ty::Apply(_, args) => args.iter().any(|a| visit(a, seen)),
+                _ => false,
+            }
+        }
+        visit(self, &mut BTreeSet::new())
+    }
+    /// Stage 0 keeps a region owner directly in a local, parameter or result,
+    /// optionally behind one reference. Any other position could hide its
+    /// brand from the binding scope, so it is rejected (D056 unit 2a).
+    pub fn arena_nested(&self) -> bool {
+        match self {
+            Self::Arena(_) => false,
+            Self::SharedRef(inner) | Self::MutRef(inner) if matches!(**inner, Self::Arena(_)) => {
+                false
+            }
+            _ => self.mentions_arena(),
+        }
+    }
+    /// Collect the brands of the region owners in this type.
+    pub fn brands(&self, out: &mut BTreeSet<Brand>) {
+        match self {
+            Self::Arena(brand) => {
+                out.insert(brand.clone());
+            }
+            Self::SharedRef(t) | Self::MutRef(t) => t.brands(out),
+            _ => {}
+        }
+    }
+    /// Replace rigid brand parameters by the brands bound at a call site.
+    pub fn with_brands(&self, map: &BTreeMap<String, Brand>) -> Self {
+        match self {
+            Self::Arena(Brand::Param(name)) => {
+                Self::Arena(map.get(name).cloned().unwrap_or(Brand::Param(name.clone())))
+            }
+            Self::SharedRef(t) => Self::SharedRef(Box::new(t.with_brands(map))),
+            Self::MutRef(t) => Self::MutRef(Box::new(t.with_brands(map))),
+            _ => self.clone(),
         }
     }
     pub fn fits(&self, expected: &Self) -> bool {
@@ -229,6 +315,8 @@ impl std::fmt::Display for Ty {
             Self::Vector(t) => write!(f, "Vec<{t}>"),
             Self::GlobalAlloc => write!(f, "Global"),
             Self::Block => write!(f, "Block<Global>"),
+            Self::Arena(brand) => write!(f, "Arena<{brand}>"),
+            Self::BrandArg(name) => write!(f, "@{name}"),
             Self::Apply(name, args) => {
                 write!(f, "{name}<")?;
                 for (i, arg) in args.iter().enumerate() {
@@ -399,6 +487,8 @@ pub struct Function {
     pub trusted: bool,
     pub destructor: Option<String>,
     pub generics: Vec<GenericParam>,
+    /// Rigid region brand parameters `<@r>` (D056 unit 2a), in order.
+    pub brands: Vec<String>,
     pub name: String,
     pub params: Vec<Param>,
     pub ownership: Option<Vec<crate::ownership::Clause>>,
@@ -826,7 +916,15 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
             });
             continue;
         }
-        if b.is_ascii_alphanumeric() || b == b'_' {
+        if b.is_ascii_alphanumeric()
+            || b == b'_'
+            || (b == b'@'
+                && bytes
+                    .get(at + 1)
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_'))
+        {
+            // `@r` is one region-brand token (D056 unit 2a).
+            at += usize::from(b == b'@');
             while at < bytes.len() && (bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_') {
                 at += 1;
             }
@@ -1159,6 +1257,12 @@ impl Parser {
             ));
         }
         let mut consumed = BTreeSet::new();
+        if let Some(brand) = self.token().text.strip_prefix('@') {
+            let ty = Ty::BrandArg(brand.to_owned());
+            self.at += 1;
+            self.depth -= 1;
+            return Ok((ty, consumed));
+        }
         let ty = if self.take("&") {
             let mutable = self.take("mut");
             if self.is("(") || self.is(".") {
@@ -1878,12 +1982,26 @@ impl Parser {
             Ok(ExprKind::Name(name))
         }
     }
+    /// Type declarations take type parameters only; region brands on records
+    /// belong to a later region subset (D056 unit 2a).
+    fn type_generic_params(&mut self, span: Span) -> Result<Vec<GenericParam>, Diagnostic> {
+        let (generics, brands) = self.generic_params(false, span)?;
+        if !brands.is_empty() {
+            return Err(Diagnostic::error(
+                "E2018",
+                span,
+                "region brand parameters are only accepted on functions",
+            ));
+        }
+        Ok(generics)
+    }
     fn generic_params(
         &mut self,
         external: bool,
         span: Span,
-    ) -> Result<Vec<GenericParam>, Diagnostic> {
+    ) -> Result<(Vec<GenericParam>, Vec<String>), Diagnostic> {
         let mut generics = Vec::new();
+        let mut brands: Vec<String> = Vec::new();
         if self.take("<") {
             if external {
                 return Err(Diagnostic::unsupported(
@@ -1901,6 +2019,22 @@ impl Parser {
                         parameter_span,
                         "value parameters belong to the later R11 subset",
                     ));
+                }
+                if let Some(brand) = self.token().text.strip_prefix('@') {
+                    let brand = brand.to_owned();
+                    if brands.contains(&brand) {
+                        return Err(Diagnostic::error(
+                            "E1001",
+                            parameter_span,
+                            "duplicate region brand parameter",
+                        ));
+                    }
+                    self.at += 1;
+                    brands.push(brand);
+                    if !self.take(",") || self.is(">") {
+                        break;
+                    }
+                    continue;
                 }
                 let parameter = self.name()?;
                 if generics.iter().any(|p: &GenericParam| p.name == parameter) {
@@ -1944,7 +2078,7 @@ impl Parser {
             }
             self.expect(">")?;
         }
-        Ok(generics)
+        Ok((generics, brands))
     }
     fn destructor(&mut self) -> Result<ParsedDestructor, Diagnostic> {
         let span = self.token().span;
@@ -2217,7 +2351,7 @@ impl Parser {
                     DeclKind::Struct
                 };
                 let name = self.name()?;
-                let generics = self.generic_params(false, span)?;
+                let generics = self.type_generic_params(span)?;
                 let fields = self.fields(false)?.fields;
                 self.take(";");
                 program.types.push(TypeDecl {
@@ -2248,7 +2382,7 @@ impl Parser {
                     self.name()?
                 };
                 let generics = if kind == DeclKind::Class {
-                    self.generic_params(false, span)?
+                    self.type_generic_params(span)?
                 } else {
                     if self.is("<") {
                         return Err(Diagnostic::unsupported(
@@ -2356,6 +2490,7 @@ impl Parser {
                         trusted: false,
                         destructor: Some(name.clone()),
                         generics: effective,
+                        brands: Vec::new(),
                         name: format!("$drop{}{}", "$", name),
                         params: vec![Param {
                             name: "self".into(),
@@ -2412,7 +2547,7 @@ impl Parser {
             let external = self.take("extern");
             self.expect("fn")?;
             let name = self.name()?;
-            let generics = self.generic_params(external, span)?;
+            let (generics, brands) = self.generic_params(external, span)?;
             self.expect("(")?;
             let mut params = Vec::new();
             if !self.is(")") {
@@ -2525,6 +2660,7 @@ impl Parser {
                 trusted,
                 destructor: None,
                 generics,
+                brands,
                 name,
                 params,
                 ownership,

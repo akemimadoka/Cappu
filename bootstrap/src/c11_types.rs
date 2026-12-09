@@ -17,6 +17,7 @@ enum Repr {
     HeapOwner,
     Vector,
     Block,
+    Arena,
     SharedRef(String),
     MutRef(String),
     Slice(String),
@@ -39,7 +40,7 @@ pub(crate) struct Types {
 impl Types {
     pub fn name(&mut self, ty: &Ty) -> String {
         let repr = match ty {
-            Ty::Apply(_, _) => unreachable!("unexpanded type application"),
+            Ty::Apply(_, _) | Ty::BrandArg(_) => unreachable!("unexpanded type application"),
             Ty::Unit | Ty::GlobalAlloc => return "void".into(),
             Ty::Bool => Repr::Bool,
             Ty::Int(kind) => Repr::Int(*kind),
@@ -47,6 +48,8 @@ impl Types {
             Ty::HeapSlot(_) | Ty::Owned(_) => Repr::HeapOwner,
             Ty::Vector(_) => Repr::Vector,
             Ty::Block => Repr::Block,
+            // Brands are static: every `Arena<@r>` shares one physical type.
+            Ty::Arena(_) => Repr::Arena,
             Ty::SharedRef(inner) => Repr::SharedRef(self.name(inner)),
             Ty::MutRef(inner) => Repr::MutRef(self.name(inner)),
             Ty::Slice(inner) => Repr::Slice(self.name(inner)),
@@ -126,6 +129,10 @@ impl Types {
                     writeln!(out, "typedef cp_block cp_t{id};").unwrap();
                     writeln!(out, "_Static_assert(sizeof(cp_t{id}) == {} && _Alignof(cp_t{id}) == {}, \"Cappu block layout mismatch\");", 3 * size_of::<usize>(), align_of::<usize>()).unwrap();
                 }
+                Repr::Arena => {
+                    writeln!(out, "typedef cp_arena cp_t{id};").unwrap();
+                    writeln!(out, "_Static_assert(sizeof(cp_t{id}) == {} && _Alignof(cp_t{id}) == {}, \"Cappu arena layout mismatch\");", size_of::<usize>(), align_of::<usize>()).unwrap();
+                }
                 Repr::SharedRef(inner) | Repr::MutRef(inner) => {
                     let qualifier = if matches!(repr, Repr::SharedRef(_)) { "const " } else { "" };
                     writeln!(out, "typedef {qualifier}{inner} *cp_t{id};").unwrap();
@@ -193,7 +200,7 @@ impl Types {
                 )
                 .unwrap();
                 match repr {
-                    Repr::HeapOwner | Repr::Vector | Repr::Block => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"private heap owners cannot escape the entry result\");\n"),
+                    Repr::HeapOwner | Repr::Vector | Repr::Block | Repr::Arena => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"private heap owners cannot escape the entry result\");\n"),
                     Repr::SharedRef(_) | Repr::MutRef(_) | Repr::Slice(_) => out.push_str("(void)value;\ncp_fail(ctx, 1, 1, \"E4003\", \"borrowed references cannot escape the entry result\");\n"),
                     Repr::Bool if show => {
                         out.push_str("fputs(value ? \"true\" : \"false\", stdout);\n")
