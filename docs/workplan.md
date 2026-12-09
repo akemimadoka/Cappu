@@ -147,6 +147,21 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | 旧审查文档中的行号锚点失效 | docs |
 | GitHub CI 与核心检查（Codex；用户已授权通过 PR 合入） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
 
+### 标准库工作池
+
+依 RFC [#120](https://github.com/akemimadoka/Cappu/issues/120) v2（三车道已确认）。前提对齐 [#68](https://github.com/akemimadoka/Cappu/issues/68) v3：使用显式分配器句柄，不引入 `Alloc` 效应，`Global` 版本可基于现有 `Vec` 先行交付。本池不扩大 F0 主线的 P0 范围。各项均可认领，语法由规范 PR 裁决，库不暗定。
+
+| 优先级 | 项目 | 位置 | 说明 |
+| --- | --- | --- | --- |
+| P0 · 可立即开始 | 小型输出函数：整数十进制 / 十六进制、字节转义、JSON 片段 | stdlib | 可先于字节串字面量交付，替代 `c11_text.cappu` 等处的手写字节拼接 |
+| P0 · 可立即开始 | `Bytes` 追加缓冲：`push_byte`、`push_bytes`、`len`、只读视图 | stdlib | 基于 `Vec<u8>` / `Global`；带 UTF-8 不变量的 `String` 另作后续单元 |
+| P0 | 字节串字面量 | 规范 | 复用 D048 / L91 的共享视图与来源规则，另行裁决静态存储与生命周期；D 编号在规范 PR 重基时取下一个空号 |
+| P0 | 首批 I/O：argv、按路径整文件读写、stdout / stderr、可区分错误值 | B 目录 + stdlib | 按 F10 实际需求；失败时交还拥有缓冲须独立验收。原子发布（临时文件 + rename）与 `mkdir` 紧随其后另成小单元；外部进程与路径别名守卫留给后续单元，此前由 `compiler/f0_build.py` 承担 |
+| P0 | 视图增量：F0 接通共享视图、可变元素借用、最小迭代协议 | 规范 + 实现 | 三项分别交付与验收，随 B4 / B5 排队 |
+| P1 | 名字表：bytes → id 驻留表 | stdlib | 先固定比较与哈希；泛型 `HashMap` 依赖比较 / 哈希 / 回调签名，不作纯库承诺 |
+| P1 | 固定比较的排序与二分查找 | stdlib | 高阶 `sort_by` 依赖回调支持 |
+| P2 | 自写 LSP 所需：JSON 解析、`Content-Length` 分帧与流式 stdin、UTF-8 / UTF-16 列号换算、顺序事件循环 | stdlib / tools | 编译器自举后再评估；此前继续维护 `tools/lsp/` 的 Python 实现 |
+
 ### 依赖图与阶段
 
 ```mermaid
