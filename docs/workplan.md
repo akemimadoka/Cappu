@@ -137,15 +137,31 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 
 | 项目 | 位置 |
 | --- | --- |
-| R3-F6：模板类型不匹配的诊断（“expected Cell, found Cell”） | B 目录 |
-| R3-F7：标签判断与复合条件，规范与实现统一 | B 目录 + 规范 |
-| R3-F8：转换诊断的消息 | B 目录 |
-| R3-F10：`io_set_exit` 与诊断退出码重叠 | A / B |
-| R3-F11：嵌套循环重检的指数开销 | B 目录 |
-| R3G-L3：`has_private_field` 不递归遍历堆与引用 | B 目录 |
-| 覆写线性 Option 时报 E0002 而非 E3002 | B 目录 |
-| 旧审查文档中的行号锚点失效 | docs |
+| R3-F6：模板类型不匹配的诊断（“expected Cell, found Cell”）。**已完成**，见 [review 跟进](review-followups.md) | B 目录 |
+| R3-F7：标签判断与复合条件，规范与实现统一。**已完成**：Stage 0 对齐 F0 的 `!` / `&&` / `\|\|` 组合与 `while` 收窄，规范文字不变 | B 目录 + 规范 |
+| R3-F8：转换诊断的消息。**已完成**，同 R3-F6 | B 目录 |
+| R3-F10：`io_set_exit` 与诊断退出码重叠。**已完成**（[#32](https://github.com/akemimadoka/Cappu/pull/32)） | A / B |
+| R3-F11：嵌套循环重检的指数开销。**已完成**（[#12](https://github.com/akemimadoka/Cappu/pull/12)） | B 目录 |
+| R3G-L3：`has_private_field` 不递归遍历堆与引用。**已完成**（`3e09e15`） | B 目录 |
+| 覆写线性 Option 时报 E0002 而非 E3002。**已完成**（`4ff7d26`） | B 目录 |
+| 旧审查文档中的行号锚点失效。**已完成**（`8c000aa`） | docs |
 | GitHub CI 与核心检查（Codex；用户已授权通过 PR 合入） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
+
+### 标准库工作池
+
+依 RFC [#120](https://github.com/akemimadoka/Cappu/issues/120) v2（三车道已确认）。前提对齐 [#68](https://github.com/akemimadoka/Cappu/issues/68) v3：使用显式分配器句柄，不引入 `Alloc` 效应，`Global` 版本可基于现有 `Vec` 先行交付。本池不扩大 F0 主线的 P0 范围。各项均可认领，语法由规范 PR 裁决，库不暗定。
+
+| 优先级 | 项目 | 位置 | 说明 |
+| --- | --- | --- | --- |
+| P0 · 可立即开始 | 小型输出函数：整数十进制 / 十六进制、字节转义、JSON 片段 | stdlib | 可先于字节串字面量交付，替代 `c11_text.cappu` 等处的手写字节拼接 |
+| P0 · 可立即开始 | `Bytes` 追加缓冲：`push_byte`、`push_bytes`、`len`、只读视图 | stdlib | 基于 `Vec<u8>` / `Global`；带 UTF-8 不变量的 `String` 另作后续单元 |
+| P0 | 字节串字面量 | 规范 | 复用 D048 / L91 的共享视图与来源规则，另行裁决静态存储与生命周期；D 编号在规范 PR 重基时取下一个空号 |
+| P0 | 首批 I/O：argv、按路径整文件读写、stdout / stderr、可区分错误值 | B 目录 + stdlib | 按 F10 实际需求；失败时交还拥有缓冲须独立验收。原子发布（临时文件 + rename）与 `mkdir` 紧随其后另成小单元；外部进程与路径别名守卫留给后续单元，此前由 `compiler/f0_build.py` 承担 |
+| P0 | 视图增量：F0 接通共享视图、可变元素借用、最小迭代协议 | 规范 + 实现 | 三项分别交付与验收，随 B4 / B5 排队 |
+| P0 | 分配器句柄落地（[D056](design-discussions.md#d056) / L95 提案）：① `Global` ZST + 线性 `Block<A>` + `Owned/Vec<T, A = Global>`；② `ArenaHandle<@r>` 后备存储租约 | B 目录 + stdlib | 规范提案经用户确认采纳并合入后分两单元实现，不扩大当前 F0 主线 P0；`split`/`merge` 协议另行冻结 |
+| P1 | 名字表：bytes → id 驻留表 | stdlib | 先固定比较与哈希；泛型 `HashMap` 依赖比较 / 哈希 / 回调签名，不作纯库承诺 |
+| P1 | 固定比较的排序与二分查找 | stdlib | 高阶 `sort_by` 依赖回调支持 |
+| P2 | 自写 LSP 所需：JSON 解析、`Content-Length` 分帧与流式 stdin、UTF-8 / UTF-16 列号换算、顺序事件循环 | stdlib / tools | 编译器自举后再评估；此前继续维护 `tools/lsp/` 的 Python 实现 |
 
 ### 依赖图与阶段
 

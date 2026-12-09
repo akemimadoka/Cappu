@@ -2,7 +2,7 @@ use crate::{
     borrow::Reference,
     liveness::{self, Liveness},
     ownership::{case_member, Destination, Path, Step},
-    scalar::{IntTy, UnaryOp},
+    scalar::{BinaryOp, IntTy, UnaryOp},
     syntax::*,
     value_info::ValueInfo,
     visibility::{self, Access},
@@ -134,48 +134,154 @@ impl Checker<'_> {
         }
     }
 
-    fn refine_tag(&mut self, condition: &Expr, truth: bool) {
+    /// Narrows the tagged payload for one outcome of a whole-condition tag
+    /// test. Returns false when that outcome is impossible: the object is
+    /// closed and fully initialized and the test rules out every member it
+    /// can still hold (F0 uses the same rule; a partial or moved object never
+    /// reaches this check because `stored` fails).
+    fn refine_tag(&mut self, condition: &Expr, truth: bool) -> bool {
         let Some((tag, value, equal)) = crate::tagged::test(condition) else {
-            return;
+            return true;
         };
         let (local, path, indirect) = match &tag.kind {
             ExprKind::ReadPlace { local, path, .. } => (*local, path, false),
             ExprKind::ReadRef { local, path, .. } => (*local, path, true),
-            _ => return,
+            _ => return true,
         };
         if path.is_empty() {
-            return;
+            return true;
         }
         let mut parent = self.canonical(local, path, indirect);
         let Some(Step::Field(tag_index)) = parent.path.pop() else {
-            return;
+            return true;
         };
         let Ok(object) = self.stored(&parent, tag.span) else {
-            return;
+            return true;
         };
         let Ty::Record(record) = &object.ty else {
-            return;
+            return true;
         };
         let Some(rule) = record
             .invariant
             .as_ref()
             .filter(|rule| rule.tag == tag_index)
         else {
-            return;
+            return true;
         };
         let selected = rule.members.get(&value).copied();
         let matches_branch = |member| (Some(member) == selected) == (equal == truth);
         let Some(original_payload) = object.projected(&[rule.payload]) else {
-            return;
+            return true;
         };
+        if original_payload.union_excludes_all(matches_branch) {
+            return false;
+        }
         let Some(payload) = original_payload.restrict_union(matches_branch) else {
-            return;
+            return true;
         };
         parent.path.push(Step::Field(rule.payload));
         self.stored_root_mut(&parent)
             .expect("refined storage")
             .set_owned(&parent.path, payload.clone(), true);
         self.note_absent_tagged(&original_payload, &payload);
+        true
+    }
+
+    /// The normal-true and normal-false states of a branch condition (§2.6,
+    /// D031); `None` marks a result that no evaluation can produce. Tag
+    /// tests may be combined with `!`, `&&` and `||`: `&&` refines its right
+    /// operand on the left's true state, `||` on the left's false state, and
+    /// the other result joins the reachable paths, as in F0. Stage 0 refines
+    /// after evaluating the whole condition, so compound conditions are
+    /// split only when no operand can move or write storage; otherwise only
+    /// a whole-condition tag test refines.
+    fn branch_states(&mut self, condition: &Expr, span: Span) -> (Option<Env>, Option<Env>) {
+        let base = self.env.clone();
+        let split = if side_effect_free(condition) {
+            self.split_condition(condition, base.clone(), span)
+                .ok()
+                .filter(|(truthy, falsy)| truthy.is_some() || falsy.is_some())
+        } else {
+            None
+        };
+        let states = split.unwrap_or_else(|| {
+            let mut refined = |truth| {
+                self.env = base.clone();
+                let _ = self.refine_tag(condition, truth);
+                Some(std::mem::replace(&mut self.env, base.clone()))
+            };
+            (refined(true), refined(false))
+        });
+        self.env = base;
+        states
+    }
+
+    fn split_condition(
+        &mut self,
+        condition: &Expr,
+        env: Env,
+        span: Span,
+    ) -> Result<(Option<Env>, Option<Env>), Diagnostic> {
+        match &condition.kind {
+            ExprKind::Unary {
+                op: UnaryOp::Not,
+                value,
+            } => {
+                let (truthy, falsy) = self.split_condition(value, env, span)?;
+                Ok((falsy, truthy))
+            }
+            ExprKind::Binary {
+                op: BinaryOp::And,
+                left,
+                right,
+            } => {
+                let (left_true, left_false) = self.split_condition(left, env, span)?;
+                let (truthy, right_false) = match left_true {
+                    Some(env) => self.split_condition(right, env, span)?,
+                    None => (None, None),
+                };
+                Ok((truthy, self.join_reachable(left_false, right_false, span)?))
+            }
+            ExprKind::Binary {
+                op: BinaryOp::Or,
+                left,
+                right,
+            } => {
+                let (left_true, left_false) = self.split_condition(left, env, span)?;
+                let (right_true, falsy) = match left_false {
+                    Some(env) => self.split_condition(right, env, span)?,
+                    None => (None, None),
+                };
+                Ok((self.join_reachable(left_true, right_true, span)?, falsy))
+            }
+            _ => match known_bool(condition) {
+                Some(true) => Ok((Some(env), None)),
+                Some(false) => Ok((None, Some(env))),
+                None => {
+                    self.env = env.clone();
+                    let true_reachable = self.refine_tag(condition, true);
+                    let truthy = std::mem::replace(&mut self.env, env);
+                    let false_reachable = self.refine_tag(condition, false);
+                    let falsy = self.env.clone();
+                    Ok((
+                        true_reachable.then_some(truthy),
+                        false_reachable.then_some(falsy),
+                    ))
+                }
+            },
+        }
+    }
+
+    fn join_reachable(
+        &self,
+        a: Option<Env>,
+        b: Option<Env>,
+        span: Span,
+    ) -> Result<Option<Env>, Diagnostic> {
+        Ok(match (a, b) {
+            (Some(a), Some(b)) => Some(self.join(a, b, span)?),
+            (a, b) => a.or(b),
+        })
     }
 
     fn note_absent_tagged(&mut self, before: &ValueInfo, selected: &ValueInfo) {
@@ -2333,12 +2439,25 @@ impl Checker<'_> {
                 if let Some(truth) = known_bool(condition) {
                     return self.block(if truth { then_body } else { else_body });
                 }
-                let original = self.env.clone();
-                self.refine_tag(condition, true);
+                let (then_entry, else_entry) = self.branch_states(condition, stmt.span);
+                // A side a constant operand rules out is skipped, as for a
+                // whole constant condition above.
+                let (then_entry, else_entry) = match (then_entry, else_entry) {
+                    (Some(then_entry), Some(else_entry)) => (then_entry, else_entry),
+                    (Some(then_entry), None) => {
+                        self.env = then_entry;
+                        return self.block(then_body);
+                    }
+                    (None, Some(else_entry)) => {
+                        self.env = else_entry;
+                        return self.block(else_body);
+                    }
+                    (None, None) => unreachable!("branch_states keeps one result"),
+                };
+                self.env = then_entry;
                 let then_normal = self.block(then_body)?;
                 let then_env = self.env.clone();
-                self.env = original;
-                self.refine_tag(condition, false);
+                self.env = else_entry;
                 let else_normal = self.block(else_body)?;
                 match (then_normal, else_normal) {
                     (true, true) => self.env = self.join(then_env, self.env.clone(), stmt.span)?,
@@ -2358,11 +2477,16 @@ impl Checker<'_> {
                         self.env = header;
                         return Ok(true);
                     }
-                    let after_condition = self.env.clone();
                     let truth = known_bool(condition);
                     if truth == Some(false) {
                         return Ok(true);
                     }
+                    let (body_entry, after_condition) = self.branch_states(condition, stmt.span);
+                    let Some(body_entry) = body_entry else {
+                        self.env = after_condition.expect("branch_states keeps one result");
+                        return Ok(true);
+                    };
+                    self.env = body_entry;
                     let body_normal = self.block(body)?;
                     if body_normal {
                         if self.env.consumed != header.consumed || self.env.absent != header.absent
@@ -2383,6 +2507,9 @@ impl Checker<'_> {
                         }
                     }
                     self.loop_starts.insert(point, (entry, header));
+                    let Some(after_condition) = after_condition else {
+                        return Ok(false);
+                    };
                     self.env = after_condition;
                     if truth == Some(true) {
                         return Ok(false);
@@ -2515,6 +2642,20 @@ impl Checker<'_> {
             }
         }
         Ok(true)
+    }
+}
+
+/// Whether evaluating `expr` leaves every storage state unchanged, so a
+/// condition may be refined after it has been evaluated as a whole.
+fn side_effect_free(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Boolean(_) | ExprKind::Integer { .. } | ExprKind::Unit => true,
+        ExprKind::ReadPlace { copy, .. } => *copy,
+        ExprKind::ReadRef { .. } => true,
+        ExprKind::Read { copy, .. } => *copy == Some(true),
+        ExprKind::Unary { value, .. } => side_effect_free(value),
+        ExprKind::Binary { left, right, .. } => side_effect_free(left) && side_effect_free(right),
+        _ => false,
     }
 }
 

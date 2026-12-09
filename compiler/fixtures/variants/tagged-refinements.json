@@ -803,8 +803,8 @@
           "at": 193
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-unreachable-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1169,8 +1169,8 @@
           "at": 176
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-composition-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1225,8 +1225,8 @@
           "at": 204
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-composition-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1384,8 +1384,8 @@
           "at": 228
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-composition-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1423,8 +1423,8 @@
           "at": 238
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-composition-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1495,8 +1495,8 @@
           "at": 187
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-composition-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1542,8 +1542,8 @@
           "at": 205
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-composition-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1670,8 +1670,8 @@
           "at": 196
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-loop-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -1726,8 +1726,8 @@
           "at": 233
         }
       ],
-      "seed_exit": 1,
-      "scope": "reference-loop-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": false,
       "expected": {
         "state": {
@@ -2015,8 +2015,8 @@
           "at": 338
         }
       ],
-      "seed_exit": 1,
-      "scope": "implemented-seed-conservative-E3002",
+      "seed_exit": 0,
+      "scope": "implemented",
       "host": true,
       "expected": {
         "state": {
@@ -2203,8 +2203,8 @@
         }
       ],
       "host": false,
-      "seed_exit": 1,
-      "scope": "reference-composition-gap",
+      "seed_exit": 0,
+      "scope": "implemented",
       "expected": {
         "state": {
           "selected": 2,
