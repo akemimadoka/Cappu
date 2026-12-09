@@ -309,6 +309,24 @@ fn region_identities_cannot_be_mixed_forged_or_escape() {
             "cannot instantiate a type parameter",
         ),
         (
+            "phantom_struct_construct_undeclared",
+            "fn main() -> i32 { let p = PhantomStruct::<Arena<@ghost>> { x: 4 }; return p.x; }",
+            "E2018",
+            "cannot instantiate a type parameter",
+        ),
+        (
+            "phantom_struct_construct_declared",
+            "fn f<@r>(a: &Arena<@r>) -> i32 { let p = PhantomStruct::<Arena<@r>> { x: 4 }; return p.x; }",
+            "E2018",
+            "cannot instantiate a type parameter",
+        ),
+        (
+            "phantom_class_construct",
+            "fn main() -> i32 { let p = PhantomClass::<Arena<@ghost>> { x: 4 }; return p.x; }",
+            "E2018",
+            "cannot instantiate a type parameter",
+        ),
+        (
             "non_brand_argument",
             "fn f(a: Arena<i32>) -> i32 { return 1; }",
             "E2018",
