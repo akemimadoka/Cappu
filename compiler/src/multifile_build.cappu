@@ -62,6 +62,15 @@ struct ImpEdge {
     target_mod: usize,
 }
 
+struct ItemImpEdge {
+    mod_idx: usize,
+    local_s: Slice,
+    target_mod: usize,
+    orig_s: Slice,
+    target_fn: usize,
+    resolved: bool,
+}
+
 struct ParamRec {
     name_s: Slice,
     ty: u8, // 1=bool, 2=i32, 3=u8, 4=u32, 5=usize, 6=void
@@ -129,6 +138,7 @@ class State {
     deps: Vec<DepEdge>,
     mods: Vec<ModRec>,
     imps: Vec<ImpEdge>,
+    item_imps: Vec<ItemImpEdge>,
     order: Vec<usize>,
     fns: Vec<FnRec>,
     params: Vec<ParamRec>,
@@ -157,6 +167,9 @@ fn push_pkg(v: &mut Vec<PkgRec>, x: PkgRec) -> bool {
     match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_dep(v: &mut Vec<DepEdge>, x: DepEdge) -> bool {
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
+}
+fn push_item_imp(v: &mut Vec<ItemImpEdge>, x: ItemImpEdge) -> bool {
     match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
 fn push_mod(v: &mut Vec<ModRec>, x: ModRec) -> bool {
@@ -721,6 +734,41 @@ fn parse_graph_order_and_imports(st: &mut State, gjson: &Vec<u8>) -> bool {
         match find_mod_by_canon(st, s_to) { Some(id) => { t_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } };
         if !push_imp(&mut st.imps, ImpEdge { mod_idx: f_idx, alias_s: s_alias, target_mod: t_idx }) { return fail(st, 1, 99, 0, 0); }
     }
+
+    // Optional "\"item_imports\":[" when flat named item imports are present.
+    let mut k_item = vec_new::<u8>();
+    if !push_u8(&mut k_item, 34) || !push_u8(&mut k_item, 105) || !push_u8(&mut k_item, 116) || !push_u8(&mut k_item, 101) || !push_u8(&mut k_item, 109)
+        || !push_u8(&mut k_item, 95)
+        || !push_u8(&mut k_item, 105) || !push_u8(&mut k_item, 109) || !push_u8(&mut k_item, 112) || !push_u8(&mut k_item, 111) || !push_u8(&mut k_item, 114) || !push_u8(&mut k_item, 116) || !push_u8(&mut k_item, 115)
+        || !push_u8(&mut k_item, 34) || !push_u8(&mut k_item, 58) || !push_u8(&mut k_item, 91) {
+        return fail(st, 1, 99, 0, 0);
+    }
+    match find_key_pos(gjson, &k_item) {
+        None => {},
+        Some(p) => {
+            at = p;
+            while at < limit && vec_get_copy(gjson, at) != 93 {
+                if vec_get_copy(gjson, at) == 44 { at = at + 1; }
+                if vec_get_copy(gjson, at) != 91 { return fail(st, 1, 3, 0, 0); }
+                at = at + 1;
+                let mut s_from = empty_sl(); let mut s_local = empty_sl(); let mut s_to = empty_sl(); let mut s_orig = empty_sl();
+                match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_from = s; }, None => { return fail(st, 1, 3, 0, 0); } };
+                at = at + (s_from.end - s_from.start) + 3;
+                match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_local = s; }, None => { return fail(st, 1, 3, 0, 0); } };
+                at = at + (s_local.end - s_local.start) + 3;
+                match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_to = s; }, None => { return fail(st, 1, 3, 0, 0); } };
+                at = at + (s_to.end - s_to.start) + 3;
+                match scan_json_str_from(gjson, at, limit, &mut st.pool) { Some(s) => { s_orig = s; }, None => { return fail(st, 1, 3, 0, 0); } };
+                at = at + (s_orig.end - s_orig.start) + 3;
+                let mut f_idx = 0usize; let mut t_idx = 0usize;
+                match find_mod_by_canon(st, s_from) { Some(id) => { f_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } };
+                match find_mod_by_canon(st, s_to) { Some(id) => { t_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } };
+                if !push_item_imp(&mut st.item_imps, ItemImpEdge {
+                    mod_idx: f_idx, local_s: s_local, target_mod: t_idx, orig_s: s_orig, target_fn: 0, resolved: false,
+                }) { return fail(st, 1, 99, 0, 0); }
+            }
+        },
+    };
     return true;
 }
 
@@ -940,6 +988,22 @@ fn collect_sorted_mod_deps(st: &State, mod_idx: usize, out_targets: &mut Vec<usi
         }
         i = i + 1;
     }
+    i = 0;
+    while i < vec_len(&st.item_imps) {
+        let imp = vec_get_copy(&st.item_imps, i);
+        if imp.mod_idx == mod_idx {
+            let mut exists = false;
+            let mut j = 0usize;
+            while j < vec_len(out_targets) {
+                if vec_get_copy(out_targets, j) == imp.target_mod { exists = true; }
+                j = j + 1;
+            }
+            if !exists {
+                if !push_usize(out_targets, imp.target_mod) { return false; }
+            }
+        }
+        i = i + 1;
+    }
     let mut si = 1usize;
     while si < vec_len(out_targets) {
         let km = vec_get_copy(out_targets, si);
@@ -995,7 +1059,10 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
         Err(pos) => { return fail(st, 1, 10, pos.line, pos.column); },
         Ok(src) => {
             match lex::tokenize(&src) {
-                Err(d) => { return fail(st, 1, 11, d.position.line, d.position.column); },
+                Err(d) => {
+                    if d.code == 3 { return fail(st, 1, 99, 0, 0); }
+                    return fail(st, 1, 11, d.position.line, d.position.column);
+                },
                 Ok(tokens) => {
                     let count = lex::count(&tokens);
                     let mut i = 0usize;
@@ -1119,6 +1186,54 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
     };
 
     let fn_count = vec_len(&st.fns) - fn_start;
+
+    // Validate and resolve flat item imports for mod_idx (targets are already parsed in topological order).
+    let mut i_imp = 0usize;
+    while i_imp < vec_len(&st.item_imps) {
+        let mut edge = vec_get_copy(&st.item_imps, i_imp);
+        if edge.mod_idx == mod_idx {
+            if is_builtin_op_name(&st.pool, edge.local_s) {
+                return fail(st, 1001, 16, 1, 1);
+            }
+            // Reject collision with local top-level function in mod_idx.
+            let mut lfi = 0usize;
+            while lfi < fn_count {
+                if pool_eq(&st.pool, vec_get_copy(&st.fns, fn_start + lfi).name_s, edge.local_s) {
+                    return fail(st, 1001, 15, 1, 1);
+                }
+                lfi = lfi + 1;
+            }
+            // Resolve orig_s strictly against target_mod's pub functions.
+            let tm = vec_get_copy(&st.mods, edge.target_mod);
+            let mut found_pub = false;
+            let mut found_priv = false;
+            let mut target_fn = 0usize;
+            let mut tfi = 0usize;
+            while tfi < tm.fn_count {
+                let f_idx = tm.fn_start + tfi;
+                let fr = vec_get_copy(&st.fns, f_idx);
+                if pool_eq(&st.pool, fr.name_s, edge.orig_s) {
+                    if fr.is_pub {
+                        found_pub = true;
+                        target_fn = f_idx;
+                    } else {
+                        found_priv = true;
+                    }
+                }
+                tfi = tfi + 1;
+            }
+            if !found_pub {
+                if found_priv {
+                    return fail(st, 1012, 17, 1, 1);
+                }
+                return fail(st, 1002, 18, 1, 1);
+            }
+            edge.target_fn = target_fn;
+            edge.resolved = true;
+            vec_set_copy(&mut st.item_imps, i_imp, edge);
+        }
+        i_imp = i_imp + 1;
+    }
 
     // Emit canonical J1 v1 .cappui for mod_idx (sorted deps, sorted pub fn exports)
     let mut dep_mods = vec_new::<usize>();
@@ -1249,6 +1364,46 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
 
 // ---------- Step 3: Iterative Expression & Statement Checker + C11 Emitter ----------
 
+fn sl_eq_bytes_4(pool: &Vec<u8>, s: Slice, a: u8, b: u8, c: u8, d: u8) -> bool {
+    return s.end - s.start == 4
+        && vec_get_copy(pool, s.start) == a && vec_get_copy(pool, s.start + 1) == b
+        && vec_get_copy(pool, s.start + 2) == c && vec_get_copy(pool, s.start + 3) == d;
+}
+
+fn sl_starts_with_4(pool: &Vec<u8>, s: Slice, a: u8, b: u8, c: u8, d: u8) -> bool {
+    return s.end - s.start >= 4
+        && vec_get_copy(pool, s.start) == a && vec_get_copy(pool, s.start + 1) == b
+        && vec_get_copy(pool, s.start + 2) == c && vec_get_copy(pool, s.start + 3) == d;
+}
+
+fn is_builtin_op_name(pool: &Vec<u8>, s: Slice) -> bool {
+    let n = s.end - s.start;
+    if sl_eq_bytes_4(pool, s, 100, 114, 111, 112) { return true; } // drop
+    // vec_new, vec_try_push, vec_pop, vec_len, vec_get_copy, vec_set_copy, vec_as_slice
+    if sl_starts_with_4(pool, s, 118, 101, 99, 95) {
+        if n == 7 && vec_get_copy(pool, s.start + 4) == 110 && vec_get_copy(pool, s.start + 5) == 101 && vec_get_copy(pool, s.start + 6) == 119 { return true; } // vec_new
+        if n == 7 && vec_get_copy(pool, s.start + 4) == 112 && vec_get_copy(pool, s.start + 5) == 111 && vec_get_copy(pool, s.start + 6) == 112 { return true; } // vec_pop
+        if n == 7 && vec_get_copy(pool, s.start + 4) == 108 && vec_get_copy(pool, s.start + 5) == 101 && vec_get_copy(pool, s.start + 6) == 110 { return true; } // vec_len
+        if n == 12 && vec_get_copy(pool, s.start + 4) == 116 && vec_get_copy(pool, s.start + 5) == 114 && vec_get_copy(pool, s.start + 6) == 121 && vec_get_copy(pool, s.start + 7) == 95 && vec_get_copy(pool, s.start + 8) == 112 && vec_get_copy(pool, s.start + 9) == 117 && vec_get_copy(pool, s.start + 10) == 115 && vec_get_copy(pool, s.start + 11) == 104 { return true; } // vec_try_push
+        if n == 12 && vec_get_copy(pool, s.start + 4) == 103 && vec_get_copy(pool, s.start + 5) == 101 && vec_get_copy(pool, s.start + 6) == 116 && vec_get_copy(pool, s.start + 7) == 95 && vec_get_copy(pool, s.start + 8) == 99 && vec_get_copy(pool, s.start + 9) == 111 && vec_get_copy(pool, s.start + 10) == 112 && vec_get_copy(pool, s.start + 11) == 121 { return true; } // vec_get_copy
+        if n == 12 && vec_get_copy(pool, s.start + 4) == 115 && vec_get_copy(pool, s.start + 5) == 101 && vec_get_copy(pool, s.start + 6) == 116 && vec_get_copy(pool, s.start + 7) == 95 && vec_get_copy(pool, s.start + 8) == 99 && vec_get_copy(pool, s.start + 9) == 111 && vec_get_copy(pool, s.start + 10) == 112 && vec_get_copy(pool, s.start + 11) == 121 { return true; } // vec_set_copy
+        if n == 12 && vec_get_copy(pool, s.start + 4) == 97 && vec_get_copy(pool, s.start + 5) == 115 && vec_get_copy(pool, s.start + 6) == 95 && vec_get_copy(pool, s.start + 7) == 115 && vec_get_copy(pool, s.start + 8) == 108 && vec_get_copy(pool, s.start + 9) == 105 && vec_get_copy(pool, s.start + 10) == 99 && vec_get_copy(pool, s.start + 11) == 101 { return true; } // vec_as_slice
+    }
+    // slice_len, slice_get, slice_subslice
+    if n >= 9 && vec_get_copy(pool, s.start) == 115 && vec_get_copy(pool, s.start + 1) == 108 && vec_get_copy(pool, s.start + 2) == 105 && vec_get_copy(pool, s.start + 3) == 99 && vec_get_copy(pool, s.start + 4) == 101 && vec_get_copy(pool, s.start + 5) == 95 {
+        if n == 9 && vec_get_copy(pool, s.start + 6) == 108 && vec_get_copy(pool, s.start + 7) == 101 && vec_get_copy(pool, s.start + 8) == 110 { return true; } // slice_len
+        if n == 9 && vec_get_copy(pool, s.start + 6) == 103 && vec_get_copy(pool, s.start + 7) == 101 && vec_get_copy(pool, s.start + 8) == 116 { return true; } // slice_get
+        if n == 14 && vec_get_copy(pool, s.start + 6) == 115 && vec_get_copy(pool, s.start + 7) == 117 && vec_get_copy(pool, s.start + 8) == 98 && vec_get_copy(pool, s.start + 9) == 115 && vec_get_copy(pool, s.start + 10) == 108 && vec_get_copy(pool, s.start + 11) == 105 && vec_get_copy(pool, s.start + 12) == 99 && vec_get_copy(pool, s.start + 13) == 101 { return true; } // slice_subslice
+    }
+    // io_read_input, io_write_output, io_set_exit
+    if n >= 11 && vec_get_copy(pool, s.start) == 105 && vec_get_copy(pool, s.start + 1) == 111 && vec_get_copy(pool, s.start + 2) == 95 {
+        if n == 11 && vec_get_copy(pool, s.start + 3) == 115 && vec_get_copy(pool, s.start + 4) == 101 && vec_get_copy(pool, s.start + 5) == 116 && vec_get_copy(pool, s.start + 6) == 95 && vec_get_copy(pool, s.start + 7) == 101 && vec_get_copy(pool, s.start + 8) == 120 && vec_get_copy(pool, s.start + 9) == 105 && vec_get_copy(pool, s.start + 10) == 116 { return true; } // io_set_exit
+        if n == 13 && vec_get_copy(pool, s.start + 3) == 114 && vec_get_copy(pool, s.start + 4) == 101 && vec_get_copy(pool, s.start + 5) == 97 && vec_get_copy(pool, s.start + 6) == 100 && vec_get_copy(pool, s.start + 7) == 95 && vec_get_copy(pool, s.start + 8) == 105 && vec_get_copy(pool, s.start + 9) == 110 && vec_get_copy(pool, s.start + 10) == 112 && vec_get_copy(pool, s.start + 11) == 117 && vec_get_copy(pool, s.start + 12) == 116 { return true; } // io_read_input
+        if n == 15 && vec_get_copy(pool, s.start + 3) == 119 && vec_get_copy(pool, s.start + 4) == 114 && vec_get_copy(pool, s.start + 5) == 105 && vec_get_copy(pool, s.start + 6) == 116 && vec_get_copy(pool, s.start + 7) == 101 && vec_get_copy(pool, s.start + 8) == 95 && vec_get_copy(pool, s.start + 9) == 111 && vec_get_copy(pool, s.start + 10) == 117 && vec_get_copy(pool, s.start + 11) == 116 && vec_get_copy(pool, s.start + 12) == 112 && vec_get_copy(pool, s.start + 13) == 117 && vec_get_copy(pool, s.start + 14) == 116 { return true; } // io_write_output
+    }
+    return false;
+}
+
 fn resolve_local_fn(st: &State, mod_idx: usize, name_s: Slice) -> Option<usize> {
     let m = vec_get_copy(&st.mods, mod_idx);
     let mut i = 0usize;
@@ -1256,6 +1411,14 @@ fn resolve_local_fn(st: &State, mod_idx: usize, name_s: Slice) -> Option<usize> 
         let f_idx = m.fn_start + i;
         if pool_eq(&st.pool, vec_get_copy(&st.fns, f_idx).name_s, name_s) { return Some(f_idx); }
         i = i + 1;
+    }
+    let mut j = 0usize;
+    while j < vec_len(&st.item_imps) {
+        let edge = vec_get_copy(&st.item_imps, j);
+        if edge.mod_idx == mod_idx && edge.resolved && pool_eq(&st.pool, edge.local_s, name_s) {
+            return Some(edge.target_fn);
+        }
+        j = j + 1;
     }
     return None;
 }
@@ -1309,7 +1472,13 @@ fn materialize_expr_ty(st: &mut State, v: ExprVal, target_ty: u8) -> Option<Expr
         if target_ty == 4 && v.int_val > 4294967295usize { return None; }
         let cs = vec_len(&st.cpool);
         if !push_u8(&mut st.cpool, 40) || !push_u8(&mut st.cpool, 40) || !put_c_type(&mut st.cpool, target_ty)
-            || !push_u8(&mut st.cpool, 41) || !put_uint(&mut st.cpool, v.int_val) || !push_u8(&mut st.cpool, 41) {
+            || !push_u8(&mut st.cpool, 41) || !put_uint(&mut st.cpool, v.int_val) {
+            return None;
+        }
+        if target_ty == 5 && (!push_u8(&mut st.cpool, 85) || !push_u8(&mut st.cpool, 76) || !push_u8(&mut st.cpool, 76)) {
+            return None;
+        }
+        if !push_u8(&mut st.cpool, 41) {
             return None;
         }
         return Some(ExprVal { ty: target_ty, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: v.int_val, const_bool: 0 });
@@ -1430,8 +1599,9 @@ fn parse_int_literal(src: &text::Source, t: lex::Token) -> Option<ExprVal> {
     while i < digits_end {
         let b = text::byte_at(src, i);
         if b < 48 || b > 57 { return None; }
-        if acc > 200000000 { return None; }
-        acc = acc * 10 + ((b - 48) as usize);
+        let d = (b - 48) as usize;
+        if acc > 1844674407370955161usize || (acc == 1844674407370955161usize && d > 5) { return None; }
+        acc = acc * 10 + d;
         i = i + 1;
     }
     return Some(ExprVal { ty: ty, c_s: empty_sl(), int_val: acc, const_bool: 0 });
@@ -2203,7 +2373,10 @@ fn emit_all_c_code(st: &mut State) -> bool {
             Err(p) => { return fail(st, 1, 10, p.line, p.column); },
             Ok(src) => {
                 match lex::tokenize(&src) {
-                    Err(d) => { return fail(st, 1, 11, d.position.line, d.position.column); },
+                    Err(d) => {
+                        if d.code == 3 { return fail(st, 1, 99, 0, 0); }
+                        return fail(st, 1, 11, d.position.line, d.position.column);
+                    },
                     Ok(tokens) => {
                         let mut fi = 0usize;
                         while fi < m.fn_count {
@@ -2323,6 +2496,7 @@ pub fn run_build_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         deps: vec_new::<DepEdge>(),
         mods: vec_new::<ModRec>(),
         imps: vec_new::<ImpEdge>(),
+        item_imps: vec_new::<ItemImpEdge>(),
         order: vec_new::<usize>(),
         fns: vec_new::<FnRec>(),
         params: vec_new::<ParamRec>(),
@@ -2353,7 +2527,11 @@ pub fn run_build_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
     let mut gjson = vec_new::<u8>();
     let g_res = graph::run_bundle(proj_copy, &mut gjson);
     if !g_res.ok {
-        fail(&mut st, g_res.code, g_res.reason, g_res.line, g_res.column);
+        if g_res.code == 1 && g_res.reason == 18 {
+            fail(&mut st, 1, 99, 0, 0);
+        } else {
+            fail(&mut st, g_res.code, g_res.reason, g_res.line, g_res.column);
+        }
         emit_err_json(&st, output);
         return outcome_err(&st);
     }

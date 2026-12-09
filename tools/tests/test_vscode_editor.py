@@ -1,8 +1,13 @@
 """Automated validation for the minimal Cappu VS Code extension (Issue #64 T2)."""
 
 import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -157,6 +162,281 @@ class VsCodeEditorTests(unittest.TestCase):
         op_pat = re.compile(repo["operators"]["patterns"][0]["match"])
         for op in ("->", "<-", "=>", "::", "+%", "-%", "*%", "&&", "||", "==", "!=", "<=", ">="):
             self.assertIsNotNone(op_pat.fullmatch(op), f"operator {op!r} failed")
+
+    def test_lsp_client_manifest_and_node_integration(self):
+        pkg = json.loads((EXT_DIR / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(pkg.get("main"), "./extension.js")
+        self.assertIn("onLanguage:cappu", pkg.get("activationEvents", []))
+
+        ext_js = (EXT_DIR / "extension.js").resolve()
+        client_js = (EXT_DIR / "lsp_client.js").resolve()
+        self.assertTrue(ext_js.is_file(), f"missing {ext_js}")
+        self.assertTrue(client_js.is_file(), f"missing {client_js}")
+
+        props = pkg["contributes"]["configuration"]["properties"]
+        for key in ("cappu.lsp.enabled", "cappu.lsp.pythonPath", "cappu.lsp.serverPath", "cappu.lsp.cappuPath"):
+            self.assertIn(key, props)
+        commands = {c["command"] for c in pkg["contributes"]["commands"]}
+        self.assertIn("cappu.restartServer", commands)
+
+        node = shutil.which("node")
+        if node is None:
+            return
+
+        for script in (client_js, ext_js):
+            check = subprocess.run([node, "--check", str(script)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(check.returncode, 0, f"node --check failed for {script}: {check.stderr}")
+
+        # End-to-end Node.js CappuLspClient <-> real tools/lsp/cappu_lsp.py stdio test.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            # Create a tiny fake cappu CLI that returns T1 JSON v1 diagnostics based on file contents.
+            fake_cappu_py = tmp_path / "fake_cappu.py"
+            fake_cappu_py.write_text(
+                "import json, pathlib, sys\n"
+                "target = pathlib.Path(sys.argv[2])\n"
+                "text = target.read_bytes().decode('utf-8')\n"
+                "if 'return true;' in text:\n"
+                "    off = text.encode('utf-8').index(b'true')\n"
+                "    rep = {'schema_version': 1, 'status': 'error', 'category': 'invalid_program',\n"
+                "           'exit_code': 1, 'diagnostics': [{'severity': 'error', 'category': 'invalid_program',\n"
+                "           'code': 'E2001', 'message': 'expected u32, found bool', 'file': str(target),\n"
+                "           'span': {'byte_start': off, 'byte_end': off + 4, 'line': 2, 'column': 12}}]}\n"
+                "    print(json.dumps(rep))\n"
+                "    raise SystemExit(1)\n"
+                "print(json.dumps({'schema_version': 1, 'status': 'ok', 'category': 'ok', 'exit_code': 0, 'diagnostics': []}))\n"
+                "raise SystemExit(0)\n",
+                encoding="utf-8",
+            )
+            if os.name == "nt":
+                fake_bin = tmp_path / "fake-cappu.cmd"
+                fake_bin.write_text(f'@"{sys.executable}" "{fake_cappu_py}" %*\r\n', encoding="utf-8")
+            else:
+                fake_bin = tmp_path / "fake-cappu.sh"
+                fake_bin.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake_cappu_py}" "$@"\n', encoding="utf-8")
+                fake_bin.chmod(0o755)
+
+            main_cappu = tmp_path / "main.cappu"
+            bad_src = "fn main() -> u32 {\n    return true;\n}\n"
+            good_src = "fn main() -> u32 {\n    return 7u32;\n}\n"
+            main_cappu.write_bytes(bad_src.encode("utf-8"))
+
+            driver_js = tmp_path / "run_client_test.js"
+            driver_js.write_text(
+                '"use strict";\n'
+                'const assert = require("assert");\n'
+                'const fs = require("fs");\n'
+                'const path = require("path");\n'
+                'const { pathToFileURL } = require("url");\n'
+                'const { CappuLspClient, JsonRpcFramer, encodeMessage, resolveServerScript } = require(process.env.CLIENT_JS);\n'
+                '\n'
+                '(async () => {\n'
+                '  // 1. Test JsonRpcFramer with split multibyte UTF-8 chunks.\n'
+                '  const framed = [];\n'
+                '  const framer = new JsonRpcFramer((m) => framed.push(m), (e) => { throw e; });\n'
+                '  const raw = Buffer.concat([encodeMessage({ a: "中文🚀" }), encodeMessage({ b: 2 })]);\n'
+                '  framer.push(raw.slice(0, 10));\n'
+                '  framer.push(raw.slice(10, 25));\n'
+                '  framer.push(raw.slice(25));\n'
+                '  assert.deepStrictEqual(framed, [{ a: "中文🚀" }, { b: 2 }]);\n'
+                '\n'
+                '  // 2. Auto-resolve server script from extension directory.\n'
+                '  const serverPath = resolveServerScript(process.env.EXT_DIR, "");\n'
+                '  assert.ok(fs.existsSync(serverPath), "server script must resolve");\n'
+                '\n'
+                '  // 3. End-to-end CappuLspClient <-> real tools/lsp/cappu_lsp.py.\n'
+                '  const diagQueue = [];\n'
+                '  let waiter = null;\n'
+                '  function nextDiag(timeoutMs = 10000) {\n'
+                '    if (diagQueue.length > 0) return Promise.resolve(diagQueue.shift());\n'
+                '    return new Promise((resolve, reject) => {\n'
+                '      const t = setTimeout(() => { waiter = null; reject(new Error("diag timeout")); }, timeoutMs);\n'
+                '      waiter = (item) => { clearTimeout(t); waiter = null; resolve(item); };\n'
+                '    });\n'
+                '  }\n'
+                '  const client = new CappuLspClient({\n'
+                '    pythonPath: process.env.PYTHON_EXE,\n'
+                '    serverPath,\n'
+                '    cappuPath: process.env.FAKE_CAPPU,\n'
+                '    onDiagnostics: (uri, diagnostics, version) => {\n'
+                '      const item = { uri, diagnostics, version };\n'
+                '      if (waiter) waiter(item); else diagQueue.push(item);\n'
+                '    },\n'
+                '  });\n'
+                '  const init = await client.start(pathToFileURL(process.env.TMP_DIR).toString());\n'
+                '  assert.ok(init && init.capabilities && init.capabilities.documentSymbolProvider);\n'
+                '\n'
+                '  const uri = pathToFileURL(process.env.MAIN_CAPPU).toString();\n'
+                '  const badSrc = process.env.BAD_SRC;\n'
+                '  const goodSrc = process.env.GOOD_SRC;\n'
+                '  client.didOpen(uri, 1, badSrc);\n'
+                '  const d1 = await nextDiag();\n'
+                '  assert.strictEqual(d1.diagnostics.length, 1);\n'
+                '  assert.strictEqual(d1.diagnostics[0].code, "E2001");\n'
+                '\n'
+                '  const syms = await client.documentSymbols(uri);\n'
+                '  assert.deepStrictEqual(syms.map((s) => s.name), ["main"]);\n'
+                '\n'
+                '  // Stale didSave after newer didChange must NOT publish stale diagnostics.\n'
+                '  client.didChange(uri, 2, goodSrc);\n'
+                '  client.didSave(uri, badSrc);\n'
+                '  await new Promise((r) => setTimeout(r, 300));\n'
+                '  assert.strictEqual(diagQueue.length, 0);\n'
+                '\n'
+                '  // Write v2 to disk and save -> diagnostics cleared.\n'
+                '  fs.writeFileSync(process.env.MAIN_CAPPU, goodSrc, "utf8");\n'
+                '  client.didSave(uri, goodSrc);\n'
+                '  const d2 = await nextDiag();\n'
+                '  assert.deepStrictEqual(d2.diagnostics, []);\n'
+                '\n'
+                '  await client.stop();\n'
+                '  assert.strictEqual(client.isRunning, false);\n'
+                '})().catch((err) => { console.error(err); process.exit(1); });\n',
+                encoding="utf-8",
+            )
+            env = {
+                **os.environ,
+                "CLIENT_JS": str(client_js),
+                "EXT_DIR": str(EXT_DIR),
+                "PYTHON_EXE": sys.executable,
+                "FAKE_CAPPU": str(fake_bin),
+                "TMP_DIR": str(tmp_path),
+                "MAIN_CAPPU": str(main_cappu),
+                "BAD_SRC": bad_src,
+                "GOOD_SRC": good_src,
+            }
+            res = subprocess.run([node, str(driver_js)], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(res.returncode, 0, f"Node LSP integration test failed:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}")
+
+            # 4. Extension-level lifecycle race tests directly executing real extension.js.
+            lifecycle_js = tmp_path / "run_extension_lifecycle_test.js"
+            lifecycle_js.write_text(
+                '"use strict";\n'
+                'const assert = require("assert");\n'
+                'const Module = require("module");\n'
+                'const path = require("path");\n'
+                '\n'
+                'const clients = [];\n'
+                'let enabled = true;\n'
+                'let restartCmd = null;\n'
+                'let configListener = null;\n'
+                'let symbolProvider = null;\n'
+                'const diagMap = new Map();\n'
+                '\n'
+                'class FakeClient {\n'
+                '  constructor(opts) {\n'
+                '    this.opts = opts;\n'
+                '    this.stopCount = 0;\n'
+                '    this.running = false;\n'
+                '    this._resolveStart = null;\n'
+                '    clients.push(this);\n'
+                '  }\n'
+                '  start() {\n'
+                '    this.running = true;\n'
+                '    return new Promise((resolve) => { this._resolveStart = resolve; });\n'
+                '  }\n'
+                '  finishStart() { if (this._resolveStart) { const r = this._resolveStart; this._resolveStart = null; r({}); } }\n'
+                '  didOpen() {}\n'
+                '  didChange() {}\n'
+                '  didSave() {}\n'
+                '  didClose() {}\n'
+                '  async documentSymbols() { return [{ name: "from_client", kind: 12, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } }]; }\n'
+                '  async stop() { this.stopCount += 1; this.running = false; }\n'
+                '}\n'
+                '\n'
+                'const fakeVscode = {\n'
+                '  Range: class { constructor(s, e) { this.start = s; this.end = e; } },\n'
+                '  Position: class { constructor(l, c) { this.line = l; this.character = c; } },\n'
+                '  Diagnostic: class { constructor(r, m, s) { this.range = r; this.message = m; this.severity = s; } },\n'
+                '  DocumentSymbol: class { constructor(n, d, k, r, s) { this.name = n; this.detail = d; this.kind = k; this.range = r; this.selectionRange = s; } },\n'
+                '  DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },\n'
+                '  SymbolKind: { Class: 4, Enum: 9, Interface: 10, Function: 11, Struct: 22 },\n'
+                '  Uri: { parse: (s) => ({ toString: () => s, fsPath: s, scheme: "file" }) },\n'
+                '  window: {\n'
+                '    createOutputChannel: () => ({ appendLine: () => {}, dispose: () => {} }),\n'
+                '    showErrorMessage: () => {},\n'
+                '    showWarningMessage: () => {},\n'
+                '  },\n'
+                '  languages: {\n'
+                '    createDiagnosticCollection: () => ({\n'
+                '      set: (uri, d) => diagMap.set(uri.toString(), d),\n'
+                '      delete: (uri) => diagMap.delete(uri.toString()),\n'
+                '      clear: () => diagMap.clear(),\n'
+                '      dispose: () => {},\n'
+                '    }),\n'
+                '    registerDocumentSymbolProvider: (_sel, prov) => { symbolProvider = prov; return { dispose: () => {} }; },\n'
+                '  },\n'
+                '  workspace: {\n'
+                '    workspaceFolders: [],\n'
+                '    textDocuments: [],\n'
+                '    getConfiguration: () => ({ get: (k, def) => (k === "enabled" ? enabled : def) }),\n'
+                '    onDidOpenTextDocument: () => ({ dispose: () => {} }),\n'
+                '    onDidChangeTextDocument: () => ({ dispose: () => {} }),\n'
+                '    onDidSaveTextDocument: () => ({ dispose: () => {} }),\n'
+                '    onDidCloseTextDocument: () => ({ dispose: () => {} }),\n'
+                '    onDidChangeConfiguration: (fn) => { configListener = fn; return { dispose: () => {} }; },\n'
+                '  },\n'
+                '  commands: {\n'
+                '    registerCommand: (id, fn) => { if (id === "cappu.restartServer") restartCmd = fn; return { dispose: () => {} }; },\n'
+                '  },\n'
+                '};\n'
+                '\n'
+                'const origLoad = Module._load;\n'
+                'Module._load = function (request, parent, isMain) {\n'
+                '  if (request === "vscode") return fakeVscode;\n'
+                '  if (request === "./lsp_client") {\n'
+                '    return { CappuLspClient: FakeClient, defaultPythonCommand: () => "python", resolveServerScript: () => "fake_lsp.py" };\n'
+                '  }\n'
+                '  return origLoad.call(this, request, parent, isMain);\n'
+                '};\n'
+                '\n'
+                'const ext = require(path.join(process.env.EXT_DIR, "extension.js"));\n'
+                'const flush = () => new Promise((r) => setImmediate(r));\n'
+                '\n'
+                '(async () => {\n'
+                '  // Race 1: Restart while first initialize is pending; second finishes first, first finishes late.\n'
+                '  ext.activate({ extensionPath: process.env.EXT_DIR, subscriptions: [] });\n'
+                '  await flush();\n'
+                '  assert.strictEqual(clients.length, 1);\n'
+                '  const c1 = clients[0];\n'
+                '  const restartP = restartCmd();\n'
+                '  await flush();\n'
+                '  assert.strictEqual(clients.length, 2);\n'
+                '  const c2 = clients[1];\n'
+                '  assert.ok(c1.stopCount >= 1, "c1 must be stopped on restart during initialize");\n'
+                '  c2.finishStart();\n'
+                '  await restartP;\n'
+                '  c1.finishStart();\n'
+                '  await flush();\n'
+                '  // Stale c1 diagnostics must be ignored; c2 diagnostics must be applied.\n'
+                '  c1.opts.onDiagnostics("file:///a.cappu", [{ message: "stale" }], 1);\n'
+                '  assert.strictEqual(diagMap.has("file:///a.cappu"), false);\n'
+                '  c2.opts.onDiagnostics("file:///a.cappu", [{ message: "fresh" }], 1);\n'
+                '  assert.strictEqual(diagMap.get("file:///a.cappu")[0].message, "fresh");\n'
+                '  await ext.deactivate();\n'
+                '  assert.strictEqual(c1.running, false);\n'
+                '  assert.strictEqual(c2.running, false);\n'
+                '  assert.ok(c2.stopCount >= 1);\n'
+                '\n'
+                '  // Race 2: Disable (enabled=false) while initialize is pending -> late resolve must stop & not activate.\n'
+                '  enabled = true;\n'
+                '  ext.activate({ extensionPath: process.env.EXT_DIR, subscriptions: [] });\n'
+                '  await flush();\n'
+                '  const c3 = clients[2];\n'
+                '  enabled = false;\n'
+                '  configListener({ affectsConfiguration: (k) => k === "cappu.lsp" });\n'
+                '  await flush();\n'
+                '  c3.finishStart();\n'
+                '  await flush();\n'
+                '  assert.strictEqual(c3.running, false);\n'
+                '  assert.ok(c3.stopCount >= 1);\n'
+                '  const syms = await symbolProvider.provideDocumentSymbols({ uri: fakeVscode.Uri.parse("file:///a.cappu") });\n'
+                '  assert.deepStrictEqual(syms, []);\n'
+                '})().catch((err) => { console.error(err); process.exit(1); });\n',
+                encoding="utf-8",
+            )
+            res2 = subprocess.run([node, str(lifecycle_js)], env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(res2.returncode, 0, f"Extension lifecycle test failed:\nSTDOUT:\n{res2.stdout}\nSTDERR:\n{res2.stderr}")
 
 
 if __name__ == "__main__":

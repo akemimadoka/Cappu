@@ -278,7 +278,7 @@ fn add_projection(b: &mut Builder, source: &text::Source, start: usize, name: le
 
 fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usize) -> bool {
     let entry = parser::aggregate(ast, index); let mut size = 0usize; let mut alignment = 1usize;
-    let mut copyable = entry.kind != 2; let mut j = 0usize;
+    let mut copyable = entry.kind != 2; let mut fields_copy = true; let mut j = 0usize;
     while j < entry.fields.count {
         let at = entry.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         let target = vec_get_copy(&b.targets, at); let mut id = target;
@@ -307,9 +307,15 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
         field.type_id = id;
         if entry.kind != 2 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
         vec_set_copy(&mut b.data.fields, at, field);
-        copyable = copyable && child.copyable;
+        copyable = copyable && child.copyable; fields_copy = fields_copy && child.copyable;
         j = j + 1;
     }
+    // §2.3: a class is Copy only by declaration, checked once here; every
+    // field must be Copy. Code 11 marks an invalid Copy declaration.
+    match entry.copy {
+        Some(keyword) => { if !fields_copy { return fail(b, 11, keyword.start); } copyable = true; },
+        None => {},
+    };
     match aligned(size, alignment) { Some(value) => { size = value; }, None => { return fail(b, 5, entry.name.start); }, };
     if entry.kind != 2 {
         let mut candidate = 7usize;

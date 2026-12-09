@@ -27,7 +27,7 @@
 | [确定性清理](bootstrap/destruction.md) | 析构入口、清理顺序与 Trap 边界 |
 | [单元素堆](bootstrap/owned.md) · [连续向量与文件接口](bootstrap/vector.md) | HeapSlot / Owned、Vec、Stage 0 I/O 端点 |
 | [union 与显式变体](bootstrap/union.md) | 裸 union、有限标签不变量、标准库变体 |
-| [封闭模块](bootstrap/module-authority.md) | 项目清单、可见性与原语授权 |
+| [封闭模块](bootstrap/module-authority.md) · [模块接口读写](bootstrap/interface.md) | 项目清单、可见性与原语授权；B6 `.cappui` 读写 |
 | [C11 后端](bootstrap/native.md) | 本机代码生成与原生验收 |
 | [P1 源码投影](bootstrap/coq-projection.md) · [直接调用证明](bootstrap/call-proofs.md) | Rust 前端到 Coq 的对照范围 |
 
@@ -69,3 +69,4 @@
 | --- | --- |
 | [机器可读诊断接口（JSON v1）](tools/json-diagnostics.md) | `cappu check --format json` 的版本化协议、错误分类、退出码与 UTF-8 字节位置语义（Issue #64 T1） |
 | [VS Code 轻量语言扩展](tools/vscode-editor.md) | `.cappu` 文件识别、TextMate 语法高亮、括号 / 注释 / 缩进配置及安装验收（Issue #64 T2） |
+| [最小 stdio LSP](tools/minimal-lsp.md) | 零依赖 Python 3 stdio LSP：打开 / 保存诊断、版本快照防陈旧、坐标换算与文档符号（Issue #64 T3） |

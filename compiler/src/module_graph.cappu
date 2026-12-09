@@ -73,6 +73,9 @@ struct ImpRec {
     path_end: usize,
     alias_start: usize,
     alias_end: usize,
+    is_item: bool,
+    orig_start: usize,
+    orig_end: usize,
     target_mod: usize,
     resolved: bool,
     line: usize,
@@ -959,6 +962,14 @@ fn is_rbrace(source: &text::Source, tok: lex::Token) -> bool {
     return tok.kind == 3 && tok.end - tok.start == 1 && text::byte_at(source, tok.start) == 125;
 }
 
+fn is_comma(source: &text::Source, tok: lex::Token) -> bool {
+    return tok.kind == 3 && tok.end - tok.start == 1 && text::byte_at(source, tok.start) == 44;
+}
+
+fn is_self_word(source: &text::Source, tok: lex::Token) -> bool {
+    return tok.kind == 1 && tok_eq_4(source, tok, 115, 101, 108, 102);
+}
+
 fn copy_tok_to_pool(pool: &mut Vec<u8>, source: &text::Source, tok: lex::Token) -> Option<usize> {
     let start = vec_len(pool);
     let mut i = tok.start;
@@ -1014,6 +1025,9 @@ fn parse_module_imports(g: &mut Graph, mod_idx: usize) -> bool {
         Ok(src) => {
             match lex::tokenize(&src) {
                 Err(diag) => {
+                    if diag.code == 3 {
+                        return fail_plain(g, 1, 18);
+                    }
                     return fail_at(g, 1, 12, diag.position.line, diag.position.column, mr.canon_start, mr.canon_end);
                 },
                 Ok(tokens) => {
@@ -1067,68 +1081,161 @@ fn parse_module_imports(g: &mut Graph, mod_idx: usize) -> bool {
                                 Some(s) => { p_start = s; },
                                 None => { return fail_plain(g, 1, 18); },
                             };
+                            let mut last_seg = first_seg;
+                            let mut has_item_list = false;
                             ti = ti + 1;
-                            while ti + 1 < total && is_colon(&src, lex::get(&tokens, ti)) && is_colon(&src, lex::get(&tokens, ti + 1)) {
+                            while !has_item_list && ti + 1 < total && is_colon(&src, lex::get(&tokens, ti)) && is_colon(&src, lex::get(&tokens, ti + 1)) {
                                 ti = ti + 2;
                                 if ti >= total {
                                     return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
                                 }
                                 let seg = lex::get(&tokens, ti);
-                                if is_reserved_name(&src, seg) {
-                                    let p = text::position(&src, seg.start);
-                                    return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                                if is_lbrace(&src, seg) {
+                                    has_item_list = true;
+                                    ti = ti + 1;
+                                } else {
+                                    if is_reserved_name(&src, seg) {
+                                        let p = text::position(&src, seg.start);
+                                        return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                                    }
+                                    if !push_u8(&mut g.pool, 58) || !push_u8(&mut g.pool, 58) {
+                                        return fail_plain(g, 1, 18);
+                                    }
+                                    match copy_tok_to_pool(&mut g.pool, &src, seg) {
+                                        Some(_) => {},
+                                        None => { return fail_plain(g, 1, 18); },
+                                    };
+                                    last_seg = seg;
+                                    ti = ti + 1;
                                 }
-                                if !push_u8(&mut g.pool, 58) || !push_u8(&mut g.pool, 58) {
-                                    return fail_plain(g, 1, 18);
-                                }
-                                match copy_tok_to_pool(&mut g.pool, &src, seg) {
-                                    Some(_) => {},
-                                    None => { return fail_plain(g, 1, 18); },
-                                };
-                                ti = ti + 1;
                             }
                             let p_end = vec_len(&g.pool);
 
-                            // Expect `as <alias>;`
-                            if ti >= total || !tok_eq_2(&src, lex::get(&tokens, ti), 97, 115) {
-                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                            if has_item_list {
+                                // D053 single-layer flat item list: `import origin::seg(::seg)*::{item [as local] (, ...)* [,]};`
+                                if ti >= total || is_rbrace(&src, lex::get(&tokens, ti)) {
+                                    return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                                }
+                                let mut list_done = false;
+                                while !list_done {
+                                    if ti >= total {
+                                        return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                                    }
+                                    let item_tok = lex::get(&tokens, ti);
+                                    if is_reserved_name(&src, item_tok) || is_self_word(&src, item_tok) {
+                                        let p = text::position(&src, item_tok.start);
+                                        return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                                    }
+                                    ti = ti + 1;
+                                    let mut local_tok = item_tok;
+                                    if ti < total && tok_eq_2(&src, lex::get(&tokens, ti), 97, 115) {
+                                        ti = ti + 1;
+                                        if ti >= total {
+                                            return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                                        }
+                                        local_tok = lex::get(&tokens, ti);
+                                        if is_reserved_name(&src, local_tok) || is_self_word(&src, local_tok) {
+                                            let p = text::position(&src, local_tok.start);
+                                            return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                                        }
+                                        ti = ti + 1;
+                                    }
+                                    let mut orig_s = 0usize;
+                                    match copy_tok_to_pool(&mut g.pool, &src, item_tok) {
+                                        Some(s) => { orig_s = s; },
+                                        None => { return fail_plain(g, 1, 18); },
+                                    };
+                                    let orig_e = vec_len(&g.pool);
+                                    let mut a_start = 0usize;
+                                    match copy_tok_to_pool(&mut g.pool, &src, local_tok) {
+                                        Some(s) => { a_start = s; },
+                                        None => { return fail_plain(g, 1, 18); },
+                                    };
+                                    let a_end = vec_len(&g.pool);
+                                    if !push_imp(&mut g.imps, ImpRec {
+                                        mod_idx: mod_idx,
+                                        origin_start: o_start,
+                                        origin_end: o_end,
+                                        path_start: p_start,
+                                        path_end: p_end,
+                                        alias_start: a_start,
+                                        alias_end: a_end,
+                                        is_item: true,
+                                        orig_start: orig_s,
+                                        orig_end: orig_e,
+                                        target_mod: 0,
+                                        resolved: false,
+                                        line: imp_pos.line,
+                                        column: imp_pos.column,
+                                    }) {
+                                        return fail_plain(g, 1, 18);
+                                    }
+                                    imp_count = imp_count + 1;
+
+                                    if ti < total && is_comma(&src, lex::get(&tokens, ti)) {
+                                        ti = ti + 1;
+                                        if ti < total && is_rbrace(&src, lex::get(&tokens, ti)) {
+                                            ti = ti + 1;
+                                            list_done = true;
+                                        }
+                                    } else if ti < total && is_rbrace(&src, lex::get(&tokens, ti)) {
+                                        ti = ti + 1;
+                                        list_done = true;
+                                    } else {
+                                        let mut p = imp_pos;
+                                        if ti < total { p = text::position(&src, lex::get(&tokens, ti).start); }
+                                        return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                                    }
+                                }
+                                if ti >= total || !is_semicolon(&src, lex::get(&tokens, ti)) {
+                                    return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                                }
+                                ti = ti + 1;
+                            } else {
+                                // Module import: `import origin::seg(::seg)* [as <alias>];`
+                                let mut alias_tok = last_seg;
+                                if ti < total && tok_eq_2(&src, lex::get(&tokens, ti), 97, 115) {
+                                    ti = ti + 1;
+                                    if ti >= total {
+                                        return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                                    }
+                                    alias_tok = lex::get(&tokens, ti);
+                                    if is_reserved_name(&src, alias_tok) {
+                                        let p = text::position(&src, alias_tok.start);
+                                        return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
+                                    }
+                                    ti = ti + 1;
+                                }
+                                if ti >= total || !is_semicolon(&src, lex::get(&tokens, ti)) {
+                                    return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
+                                }
+                                ti = ti + 1;
+                                let mut a_start = 0usize;
+                                match copy_tok_to_pool(&mut g.pool, &src, alias_tok) {
+                                    Some(s) => { a_start = s; },
+                                    None => { return fail_plain(g, 1, 18); },
+                                };
+                                let a_end = vec_len(&g.pool);
+                                if !push_imp(&mut g.imps, ImpRec {
+                                    mod_idx: mod_idx,
+                                    origin_start: o_start,
+                                    origin_end: o_end,
+                                    path_start: p_start,
+                                    path_end: p_end,
+                                    alias_start: a_start,
+                                    alias_end: a_end,
+                                    is_item: false,
+                                    orig_start: 0,
+                                    orig_end: 0,
+                                    target_mod: 0,
+                                    resolved: false,
+                                    line: imp_pos.line,
+                                    column: imp_pos.column,
+                                }) {
+                                    return fail_plain(g, 1, 18);
+                                }
+                                imp_count = imp_count + 1;
                             }
-                            ti = ti + 1;
-                            if ti >= total {
-                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
-                            }
-                            let alias_tok = lex::get(&tokens, ti);
-                            if is_reserved_name(&src, alias_tok) {
-                                let p = text::position(&src, alias_tok.start);
-                                return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
-                            }
-                            ti = ti + 1;
-                            if ti >= total || !is_semicolon(&src, lex::get(&tokens, ti)) {
-                                return fail_at(g, 1, 12, imp_pos.line, imp_pos.column, mr.canon_start, mr.canon_end);
-                            }
-                            ti = ti + 1;
-                            let mut a_start = 0usize;
-                            match copy_tok_to_pool(&mut g.pool, &src, alias_tok) {
-                                Some(s) => { a_start = s; },
-                                None => { return fail_plain(g, 1, 18); },
-                            };
-                            let a_end = vec_len(&g.pool);
-                            if !push_imp(&mut g.imps, ImpRec {
-                                mod_idx: mod_idx,
-                                origin_start: o_start,
-                                origin_end: o_end,
-                                path_start: p_start,
-                                path_end: p_end,
-                                alias_start: a_start,
-                                alias_end: a_end,
-                                target_mod: 0,
-                                resolved: false,
-                                line: imp_pos.line,
-                                column: imp_pos.column,
-                            }) {
-                                return fail_plain(g, 1, 18);
-                            }
-                            imp_count = imp_count + 1;
                         } else {
                             ti = ti + 1;
                         }
@@ -1204,12 +1311,15 @@ fn resolve_imports(g: &mut Graph, canon_order: &Vec<usize>) -> bool {
                 return fail_at(g, 1011, 14, imp.line, imp.column, mr.canon_start, mr.canon_end);
             }
 
-            // Check duplicate import alias within the same module.
+            // Check duplicate import alias within the same module (module aliases and item imports are separate namespaces).
             let mut prev_ii = 0usize;
             while prev_ii < ii {
                 let prev_imp = vec_get_copy(&g.imps, mr.imp_start + prev_ii);
-                if pool_eq(&g.pool, prev_imp.alias_start, prev_imp.alias_end, imp.alias_start, imp.alias_end) {
-                    return fail_at(g, 1011, 15, imp.line, imp.column, mr.canon_start, mr.canon_end);
+                if prev_imp.is_item == imp.is_item
+                    && pool_eq(&g.pool, prev_imp.alias_start, prev_imp.alias_end, imp.alias_start, imp.alias_end) {
+                    let mut dup_code = 1011u32;
+                    if imp.is_item { dup_code = 1001u32; }
+                    return fail_at(g, dup_code, 15, imp.line, imp.column, mr.canon_start, mr.canon_end);
                 }
                 prev_ii = prev_ii + 1;
             }
@@ -1358,18 +1468,14 @@ fn put_json_pool_str(out: &mut Vec<u8>, pool: &Vec<u8>, start: usize, end: usize
 }
 
 fn put_code_str(out: &mut Vec<u8>, code: u32) -> bool {
-    // "E1010", "E1011", "E0002", "E0001"
-    if !put_byte(out, 34) || !put_byte(out, 69) { return false; }
-    if code == 1010 {
-        return put_byte(out, 49) && put_byte(out, 48) && put_byte(out, 49) && put_byte(out, 48) && put_byte(out, 34);
-    }
-    if code == 1011 {
-        return put_byte(out, 49) && put_byte(out, 48) && put_byte(out, 49) && put_byte(out, 49) && put_byte(out, 34);
-    }
-    if code == 2 {
-        return put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 50) && put_byte(out, 34);
-    }
-    return put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 48) && put_byte(out, 49) && put_byte(out, 34);
+    let d3 = (code / 1000u32) % 10u32;
+    let d2 = (code / 100u32) % 10u32;
+    let d1 = (code / 10u32) % 10u32;
+    let d0 = code % 10u32;
+    return put_byte(out, 34) && put_byte(out, 69)
+        && put_byte(out, (48u32 + d3) as u8) && put_byte(out, (48u32 + d2) as u8)
+        && put_byte(out, (48u32 + d1) as u8) && put_byte(out, (48u32 + d0) as u8)
+        && put_byte(out, 34);
 }
 
 fn emit_ok_json(g: &Graph, canon_mods: &Vec<usize>, topo_mods: &Vec<usize>, out: &mut Vec<u8>) -> bool {
@@ -1463,7 +1569,10 @@ fn emit_ok_json(g: &Graph, canon_mods: &Vec<usize>, topo_mods: &Vec<usize>, out:
         let mut local_imps = vec_new::<usize>();
         let mut k = 0usize;
         while k < mr.imp_count {
-            if !push_usize(&mut local_imps, mr.imp_start + k) { return false; }
+            let imp_k = vec_get_copy(&g.imps, mr.imp_start + k);
+            if !imp_k.is_item {
+                if !push_usize(&mut local_imps, mr.imp_start + k) { return false; }
+            }
             k = k + 1;
         }
         // Insertion sort local_imps by alias bytes.
@@ -1504,6 +1613,81 @@ fn emit_ok_json(g: &Graph, canon_mods: &Vec<usize>, topo_mods: &Vec<usize>, out:
             k = k + 1;
         }
         i = i + 1;
+    }
+
+    // Optional ],"item_imports":[ when any flat item import exists.
+    let mut has_any_item = false;
+    let total_imps = vec_len(&g.imps);
+    i = 0;
+    while i < total_imps && !has_any_item {
+        if vec_get_copy(&g.imps, i).is_item {
+            has_any_item = true;
+        }
+        i = i + 1;
+    }
+    if has_any_item {
+        // ],"item_imports":[
+        if !put_byte(out, 93) || !put_byte(out, 44) || !put_byte(out, 34)
+            || !put_byte(out, 105) || !put_byte(out, 116) || !put_byte(out, 101) || !put_byte(out, 109)
+            || !put_byte(out, 95)
+            || !put_byte(out, 105) || !put_byte(out, 109) || !put_byte(out, 112) || !put_byte(out, 111) || !put_byte(out, 114) || !put_byte(out, 116) || !put_byte(out, 115)
+            || !put_byte(out, 34) || !put_byte(out, 58) || !put_byte(out, 91) {
+            return false;
+        }
+        let mut emitted_item = false;
+        i = 0;
+        while i < mod_count {
+            let m_idx = vec_get_copy(canon_mods, i);
+            let mr = vec_get_copy(&g.mods, m_idx);
+            let mut local_items = vec_new::<usize>();
+            let mut k = 0usize;
+            while k < mr.imp_count {
+                let imp_k = vec_get_copy(&g.imps, mr.imp_start + k);
+                if imp_k.is_item {
+                    if !push_usize(&mut local_items, mr.imp_start + k) { return false; }
+                }
+                k = k + 1;
+            }
+            let mut si = 1usize;
+            while si < vec_len(&local_items) {
+                let key = vec_get_copy(&local_items, si);
+                let kr = vec_get_copy(&g.imps, key);
+                let mut sj = si;
+                let mut moving = true;
+                while sj > 0 && moving {
+                    let prev = vec_get_copy(&local_items, sj - 1);
+                    let pr = vec_get_copy(&g.imps, prev);
+                    if pool_cmp(&g.pool, kr.alias_start, kr.alias_end, pr.alias_start, pr.alias_end) == 0 {
+                        vec_set_copy(&mut local_items, sj, prev);
+                        sj = sj - 1;
+                    } else {
+                        moving = false;
+                    }
+                }
+                vec_set_copy(&mut local_items, sj, key);
+                si = si + 1;
+            }
+            k = 0;
+            while k < vec_len(&local_items) {
+                if emitted_item && !put_byte(out, 44) { return false; }
+                emitted_item = true;
+                let imp = vec_get_copy(&g.imps, vec_get_copy(&local_items, k));
+                let tgt = vec_get_copy(&g.mods, imp.target_mod);
+                if !put_byte(out, 91)
+                    || !put_json_pool_str(out, &g.pool, mr.canon_start, mr.canon_end)
+                    || !put_byte(out, 44)
+                    || !put_json_pool_str(out, &g.pool, imp.alias_start, imp.alias_end)
+                    || !put_byte(out, 44)
+                    || !put_json_pool_str(out, &g.pool, tgt.canon_start, tgt.canon_end)
+                    || !put_byte(out, 44)
+                    || !put_json_pool_str(out, &g.pool, imp.orig_start, imp.orig_end)
+                    || !put_byte(out, 93) {
+                    return false;
+                }
+                k = k + 1;
+            }
+            i = i + 1;
+        }
     }
 
     // ]}\n

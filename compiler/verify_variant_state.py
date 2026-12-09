@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_resource_moves as moves
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/state.json'
 EMPTY = dict(found=False, reachable=False, initialized=0, present=0, selection=0, members=0)
@@ -135,7 +135,7 @@ def accept(recorder, compiler, cc, result):
     manifest = project / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8', newline='\n')
     binary = project / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied = isolated / binary.name
     shutil.copy2(binary, copied)
     result['query'] = dict(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(copied))
@@ -177,7 +177,7 @@ def accept(recorder, compiler, cc, result):
     m = wide / 'cappu.toml'
     m.write_text(manifest.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
     b = wide / ('wide.exe' if os.name == 'nt' else 'wide')
-    recorder.run([compiler, 'build', m, '-o', b, '--cc', cc])
+    recorder.run([compiler, 'build', m, '-o', b, '--cc', cc, *QUERY_BUILD])
     standalone = isolated / b.name
     shutil.copy2(b, standalone)
     result['wide_query'] = dict(c_sha256=digest(b.with_suffix('.c')), binary_sha256=digest(standalone))

@@ -126,6 +126,8 @@ class State {
     p_deps: Vec<DepEntry>,
     exports: Vec<FnExport>,
     param_tys: Vec<u8>,
+    imp_mods: Vec<Slice>,
+    imp_items: Vec<Slice>,
     // Error tracking
     failed: bool,
     cat: u8,
@@ -133,6 +135,19 @@ class State {
     reason: u8,
     err_line: usize,
     err_col: usize,
+}
+
+fn push_slice(v: &mut Vec<Slice>, sl: Slice) -> bool {
+    match vec_try_push(v, sl) { Some(_) => { return false; }, None => { return true; } };
+}
+
+fn has_slice(pool: &Vec<u8>, list: &Vec<Slice>, needle: Slice) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(list) {
+        if pool_eq(pool, vec_get_copy(list, i), needle) { return true; }
+        i = i + 1;
+    }
+    return false;
 }
 
 fn empty_slice() -> Slice {
@@ -2129,8 +2144,13 @@ fn check_expr_until(
                 let mut name_s = empty_slice();
                 match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { name_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } };
                 if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 58) && tok_is_byte(src, lex::get(tokens, i + 2), 58) {
-                    // Qualified path/call (alias::item) requires external .cappui table; unsupported in single-module EMIT.
-                    let _ = fail_unsup(st, 10, pos.line, pos.column);
+                    // Qualified path/call (alias::item): declared alias requires external .cappui (unsupported);
+                    // undeclared alias is a semantic error (E1011 / semantic_mismatch), matching Stage 0.
+                    if has_slice(&st.pool, &st.imp_mods, name_s) {
+                        let _ = fail_unsup(st, 10, pos.line, pos.column);
+                    } else {
+                        let _ = fail_sem(st, 24, pos.line, pos.column);
+                    }
                     return fail_e;
                 } else if i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 40) {
                     // Lexical shadowing: a local/parameter of the same name shadows any module function and is not callable!
@@ -2142,7 +2162,14 @@ fn check_expr_until(
                     let mut callee_idx = 0usize;
                     match resolve_mod_fn(&st.pool, mod_fns, name_s) {
                         Some(fi) => { callee_idx = fi; },
-                        None => { let _ = fail_sem(st, 24, pos.line, pos.column); return fail_e; },
+                        None => {
+                            if has_slice(&st.pool, &st.imp_items, name_s) {
+                                let _ = fail_unsup(st, 10, pos.line, pos.column);
+                            } else {
+                                let _ = fail_sem(st, 24, pos.line, pos.column);
+                            }
+                            return fail_e;
+                        },
                     };
                     let cf = vec_get_copy(mod_fns, callee_idx);
                     if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 2), 41) {
@@ -2436,7 +2463,12 @@ fn check_fn_body(
 }
 
 fn extract_scalar_v1_from_source(st: &mut State) -> bool {
-    if !is_canonical_ascii_str(&st.pool, st.exp_pkg)
+    if st.exp_spec.end == st.exp_spec.start
+        || st.exp_target.abi_s.end == st.exp_target.abi_s.start
+        || st.exp_target.endian_s.end == st.exp_target.endian_s.start
+        || st.exp_target.layout_s.end == st.exp_target.layout_s.start
+        || st.exp_trust.end == st.exp_trust.start
+        || !is_canonical_ascii_str(&st.pool, st.exp_pkg)
         || !is_canonical_ascii_str(&st.pool, st.exp_mod)
         || !is_canonical_ascii_str(&st.pool, st.exp_spec)
         || !is_canonical_ascii_str(&st.pool, st.exp_target.abi_s)
@@ -2477,20 +2509,77 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                         let t0 = lex::get(&tokens, i);
                         let pos0 = text::position(&src, t0.start);
                         if t0.kind == 1 && tok_eq_6(&src, t0, 105, 109, 112, 111, 114, 116) {
-                            // import seg (:: seg)* [as alias];
+                            // import seg (:: seg)* [as alias] ;
+                            // import seg (:: seg)* :: { item [as local] (, item [as local])* [,] } ;
                             i = i + 1;
                             if i >= count || lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                            let mut last_seg = lex::get(&tokens, i);
                             i = i + 1;
-                            while i + 2 < count && tok_is_byte(&src, lex::get(&tokens, i), 58)
+                            let mut item_list = false;
+                            while !item_list && i + 2 < count && tok_is_byte(&src, lex::get(&tokens, i), 58)
                                 && tok_is_byte(&src, lex::get(&tokens, i + 1), 58) {
                                 i = i + 2;
-                                if lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
-                                i = i + 1;
+                                if tok_is_byte(&src, lex::get(&tokens, i), 123) {
+                                    item_list = true;
+                                    i = i + 1;
+                                } else {
+                                    let seg = lex::get(&tokens, i);
+                                    if seg.kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                    last_seg = seg;
+                                    i = i + 1;
+                                }
                             }
-                            if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_2(&src, lex::get(&tokens, i), 97, 115) {
-                                i = i + 1;
-                                if i >= count || lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
-                                i = i + 1;
+                            if item_list {
+                                if i >= count || tok_is_byte(&src, lex::get(&tokens, i), 125) { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                let mut done_it = false;
+                                while i < count && !done_it {
+                                    let itok = lex::get(&tokens, i);
+                                    if itok.kind != 1 || is_reserved_tok(&src, itok) || tok_eq_4(&src, itok, 115, 101, 108, 102) {
+                                        return fail_fmt(st, 22, pos0.line, pos0.column);
+                                    }
+                                    let mut local_tok = itok;
+                                    i = i + 1;
+                                    if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_2(&src, lex::get(&tokens, i), 97, 115) {
+                                        i = i + 1;
+                                        if i >= count { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                        let ltok = lex::get(&tokens, i);
+                                        if ltok.kind != 1 || is_reserved_tok(&src, ltok) || tok_eq_4(&src, ltok, 115, 101, 108, 102) {
+                                            return fail_fmt(st, 22, pos0.line, pos0.column);
+                                        }
+                                        local_tok = ltok;
+                                        i = i + 1;
+                                    }
+                                    match copy_tok_to_pool(&mut *st, &src, local_tok) {
+                                        Some(sl) => { if !push_slice(&mut st.imp_items, sl) { return fail_fmt(st, 99, 0, 0); } },
+                                        None => { return fail_fmt(st, 99, 0, 0); },
+                                    };
+                                    if i >= count { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                    if tok_is_byte(&src, lex::get(&tokens, i), 44) {
+                                        i = i + 1;
+                                        if i < count && tok_is_byte(&src, lex::get(&tokens, i), 125) {
+                                            i = i + 1;
+                                            done_it = true;
+                                        }
+                                    } else if tok_is_byte(&src, lex::get(&tokens, i), 125) {
+                                        i = i + 1;
+                                        done_it = true;
+                                    } else {
+                                        return fail_fmt(st, 22, pos0.line, pos0.column);
+                                    }
+                                }
+                                if !done_it { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                            } else {
+                                let mut alias_tok = last_seg;
+                                if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_2(&src, lex::get(&tokens, i), 97, 115) {
+                                    i = i + 1;
+                                    if i >= count || lex::get(&tokens, i).kind != 1 { return fail_fmt(st, 22, pos0.line, pos0.column); }
+                                    alias_tok = lex::get(&tokens, i);
+                                    i = i + 1;
+                                }
+                                match copy_tok_to_pool(&mut *st, &src, alias_tok) {
+                                    Some(sl) => { if !push_slice(&mut st.imp_mods, sl) { return fail_fmt(st, 99, 0, 0); } },
+                                    None => { return fail_fmt(st, 99, 0, 0); },
+                                };
                             }
                             if i >= count || !tok_is_byte(&src, lex::get(&tokens, i), 59) { return fail_fmt(st, 22, pos0.line, pos0.column); }
                             i = i + 1;
@@ -2977,6 +3066,8 @@ pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         p_deps: vec_new::<DepEntry>(),
         exports: vec_new::<FnExport>(),
         param_tys: vec_new::<u8>(),
+        imp_mods: vec_new::<Slice>(),
+        imp_items: vec_new::<Slice>(),
         failed: false,
         cat: 0,
         code: 0,

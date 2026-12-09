@@ -1,0 +1,406 @@
+// Append-only arbitrary byte buffer (`Bytes`) and small byte-output helpers
+// (RFC #120 P0: decimal/hex integer formatting, byte escaping, JSON fragments).
+// Backed by `Vec<u8>` on the default `Global` allocator; does not enforce UTF-8.
+
+pub class Bytes {
+    priv data: Vec<u8>,
+}
+
+pub fn new() -> Bytes {
+    return Bytes { data: vec_new::<u8>() };
+}
+
+pub fn from_vec(data: Vec<u8>) -> Bytes {
+    return Bytes { data: data };
+}
+
+pub fn into_vec(b: Bytes) -> Vec<u8> {
+    return b.data;
+}
+
+// Read-only view of the underlying byte vector; callers may take `vec_as_slice(view(&b))`.
+pub fn view(b: &Bytes) -> &Vec<u8>
+    ensures borrows { return <- b.data; }
+{
+    return &b.data;
+}
+
+pub fn len(b: &Bytes) -> usize {
+    return vec_len(&b.data);
+}
+
+pub fn is_empty(b: &Bytes) -> bool {
+    return vec_len(&b.data) == 0;
+}
+
+pub fn get(b: &Bytes, index: usize) -> Option<u8> {
+    if index >= vec_len(&b.data) {
+        return Option.None;
+    }
+    return Option.Some(vec_get_copy(&b.data, index));
+}
+
+pub fn get_copy(b: &Bytes, index: usize) -> u8 {
+    return vec_get_copy(&b.data, index);
+}
+
+pub fn eq_bytes(a: &Bytes, b: &Bytes) -> bool {
+    let n = vec_len(&a.data);
+    if n != vec_len(&b.data) {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < n {
+        if vec_get_copy(&a.data, i) != vec_get_copy(&b.data, i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn eq_slice(b: &Bytes, other: &[u8]) -> bool {
+    let n = vec_len(&b.data);
+    if n != slice_len(other) {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < n {
+        if vec_get_copy(&b.data, i) != *slice_get(other, i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn rollback(b: &mut Bytes, target_len: usize) {
+    while vec_len(&b.data) > target_len {
+        match vec_pop(&mut b.data) {
+            Some(_) => {},
+            None => { return; },
+        };
+    }
+}
+
+pub fn clear(b: &mut Bytes) {
+    rollback(b, 0);
+}
+
+pub fn push_byte(b: &mut Bytes, byte: u8) -> bool {
+    match vec_try_push(&mut b.data, byte) {
+        Some(_) => { return false; },
+        None => { return true; },
+    };
+}
+
+pub fn push_slice(b: &mut Bytes, src: &[u8]) -> bool {
+    let saved = vec_len(&b.data);
+    let n = slice_len(src);
+    let mut i = 0usize;
+    while i < n {
+        if !push_byte(b, *slice_get(src, i)) {
+            rollback(b, saved);
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn push_bytes(b: &mut Bytes, other: &Bytes) -> bool {
+    let saved = vec_len(&b.data);
+    let n = vec_len(&other.data);
+    let mut i = 0usize;
+    while i < n {
+        if !push_byte(b, vec_get_copy(&other.data, i)) {
+            rollback(b, saved);
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn push_range(b: &mut Bytes, other: &Bytes, start: usize, end: usize) -> bool {
+    let limit = vec_len(&other.data);
+    if start > end || end > limit {
+        return false;
+    }
+    let saved = vec_len(&b.data);
+    let mut i = start;
+    while i < end {
+        if !push_byte(b, vec_get_copy(&other.data, i)) {
+            rollback(b, saved);
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn hex_digit(nibble: u8) -> u8 {
+    if nibble < 10 {
+        return b'0' + nibble;
+    }
+    return b'a' + (nibble - 10);
+}
+
+pub fn push_u8_hex(b: &mut Bytes, value: u8) -> bool {
+    let saved = vec_len(&b.data);
+    if !push_byte(b, hex_digit(value / 16)) || !push_byte(b, hex_digit(value % 16)) {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+pub fn push_usize_dec(b: &mut Bytes, value: usize) -> bool {
+    if value == 0 {
+        return push_byte(b, b'0');
+    }
+    let saved = vec_len(&b.data);
+    let mut div = 1usize;
+    while value / div >= 10 {
+        div = div * 10;
+    }
+    let mut rem = value;
+    while div > 0 {
+        let digit = (rem / div) as u8;
+        if !push_byte(b, b'0' + digit) {
+            rollback(b, saved);
+            return false;
+        }
+        rem = rem % div;
+        div = div / 10;
+    }
+    return true;
+}
+
+pub fn push_u32_dec(b: &mut Bytes, value: u32) -> bool {
+    return push_usize_dec(b, value as usize);
+}
+
+pub fn push_i32_dec(b: &mut Bytes, value: i32) -> bool {
+    if value >= 0 {
+        return push_usize_dec(b, value as usize);
+    }
+    let saved = vec_len(&b.data);
+    if !push_byte(b, b'-') {
+        return false;
+    }
+    // Avoid signed overflow on i32::MIN (-2147483648):
+    // -(value + 1) fits in 0..=2147483647, then add 1 in usize.
+    let mag = ((-(value + 1)) as usize) + 1;
+    if !push_usize_dec(b, mag) {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+pub fn push_usize_hex(b: &mut Bytes, value: usize) -> bool {
+    if value == 0 {
+        return push_byte(b, b'0');
+    }
+    let saved = vec_len(&b.data);
+    let mut div = 1usize;
+    while value / div >= 16 {
+        div = div * 16;
+    }
+    let mut rem = value;
+    while div > 0 {
+        let nibble = (rem / div) as u8;
+        if !push_byte(b, hex_digit(nibble)) {
+            rollback(b, saved);
+            return false;
+        }
+        rem = rem % div;
+        div = div / 16;
+    }
+    return true;
+}
+
+pub fn push_u32_hex(b: &mut Bytes, value: u32) -> bool {
+    return push_usize_hex(b, value as usize);
+}
+
+pub fn push_usize_hex_padded(b: &mut Bytes, value: usize, width: usize) -> bool {
+    let saved = vec_len(&b.data);
+    let mut digits = 1usize;
+    let mut rest = value / 16;
+    while rest > 0 {
+        digits = digits + 1;
+        rest = rest / 16;
+    }
+    let mut pad = digits;
+    while pad < width {
+        if !push_byte(b, b'0') {
+            rollback(b, saved);
+            return false;
+        }
+        pad = pad + 1;
+    }
+    if !push_usize_hex(b, value) {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+// Escape one byte for embedding inside a C11 string literal: printable ASCII
+// other than `"`, `\`, `'`, and `?` is copied verbatim; `"`, `\`, `'`, `\n`,
+// `\r`, and `\t` use their short escapes; all other bytes (including NUL and
+// `?` to avoid C trigraphs) use a fixed 3-digit octal escape `\ooo`, which
+// never absorbs a following digit or hex character.
+pub fn push_escaped_byte(b: &mut Bytes, byte: u8) -> bool {
+    let saved = vec_len(&b.data);
+    if byte == b'\\' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'\\') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'"' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'"') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\'' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'\'') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\n' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'n') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\r' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'r') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\t' {
+        if !push_byte(b, b'\\') || !push_byte(b, b't') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte >= 32 && byte <= 126 && byte != b'?' {
+        return push_byte(b, byte);
+    }
+    if !push_byte(b, b'\\')
+        || !push_byte(b, b'0' + (byte / 64))
+        || !push_byte(b, b'0' + ((byte / 8) % 8))
+        || !push_byte(b, b'0' + (byte % 8))
+    {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+fn push_json_escaped_byte(b: &mut Bytes, byte: u8) -> bool {
+    let saved = vec_len(&b.data);
+    if byte == b'"' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'"') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\\' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'\\') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == 8 {
+        if !push_byte(b, b'\\') || !push_byte(b, b'b') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == 12 {
+        if !push_byte(b, b'\\') || !push_byte(b, b'f') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\n' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'n') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\r' {
+        if !push_byte(b, b'\\') || !push_byte(b, b'r') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte == b'\t' {
+        if !push_byte(b, b'\\') || !push_byte(b, b't') { rollback(b, saved); return false; }
+        return true;
+    }
+    if byte < 32 {
+        if !push_byte(b, b'\\') || !push_byte(b, b'u') || !push_byte(b, b'0') || !push_byte(b, b'0')
+            || !push_u8_hex(b, byte)
+        {
+            rollback(b, saved);
+            return false;
+        }
+        return true;
+    }
+    return push_byte(b, byte);
+}
+
+pub fn push_json_slice(b: &mut Bytes, raw: &[u8]) -> bool {
+    let saved = vec_len(&b.data);
+    if !push_byte(b, b'"') {
+        return false;
+    }
+    let n = slice_len(raw);
+    let mut i = 0usize;
+    while i < n {
+        if !push_json_escaped_byte(b, *slice_get(raw, i)) {
+            rollback(b, saved);
+            return false;
+        }
+        i = i + 1;
+    }
+    if !push_byte(b, b'"') {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+pub fn push_json_bytes(b: &mut Bytes, raw: &Bytes) -> bool {
+    let saved = vec_len(&b.data);
+    if !push_byte(b, b'"') {
+        return false;
+    }
+    let n = vec_len(&raw.data);
+    let mut i = 0usize;
+    while i < n {
+        if !push_json_escaped_byte(b, vec_get_copy(&raw.data, i)) {
+            rollback(b, saved);
+            return false;
+        }
+        i = i + 1;
+    }
+    if !push_byte(b, b'"') {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+pub fn push_json_bool(b: &mut Bytes, value: bool) -> bool {
+    let saved = vec_len(&b.data);
+    if value {
+        if !push_byte(b, b't') || !push_byte(b, b'r') || !push_byte(b, b'u') || !push_byte(b, b'e') {
+            rollback(b, saved);
+            return false;
+        }
+        return true;
+    }
+    if !push_byte(b, b'f') || !push_byte(b, b'a') || !push_byte(b, b'l') || !push_byte(b, b's') || !push_byte(b, b'e') {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+pub fn push_json_u32(b: &mut Bytes, value: u32) -> bool {
+    return push_u32_dec(b, value);
+}
+
+pub fn push_json_i32(b: &mut Bytes, value: i32) -> bool {
+    return push_i32_dec(b, value);
+}
+
+pub fn push_json_usize(b: &mut Bytes, value: usize) -> bool {
+    return push_usize_dec(b, value);
+}

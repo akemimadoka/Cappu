@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, build_all
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, build_all, QUERY_BUILD
 
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "analysis-scale" / "cases.json"
 REQUIRED = {"context-1000", "context-1024", "context-2048", "functions-256", "chain-128", "chain-256",
@@ -163,7 +163,7 @@ def accept(recorder, binary, cc):
                             + json.dumps(COMPILER_MANIFEST.as_posix(), ensure_ascii=False)+"\n", encoding="utf-8")
         artifact = directory / ("scale-driver.exe" if os.name == "nt" else "scale-driver")
         prepared.append((case, directory, input_file, control_exit, manifest, artifact))
-    build_all(recorder, [([binary, "build", manifest, "-o", artifact, "--cc", cc], {"kind": "native_build_failure"})
+    build_all(recorder, [([binary, "build", manifest, "-o", artifact, "--cc", cc, *QUERY_BUILD], {"kind": "native_build_failure"})
                          for _, _, _, _, manifest, artifact in prepared])
     records = []
     for case, directory, input_file, control_exit, manifest, artifact in prepared:

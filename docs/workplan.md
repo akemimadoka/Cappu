@@ -97,11 +97,11 @@ A5.1–A5.3 是工作单元，不预先规定接口编码、文件名或新增�
 | ID | 任务 | 依赖 | 工作量 |
 | --- | --- | --- | --- |
 | B1 | R09 借用匹配：`match &v` 与 `match &mut v`。§2.6 已定义，F0 源码可借此读取 AST 变体而不必移出。**已合入**（#3，[边界](bootstrap/union.md#借用匹配)） | — | L |
-| B2 | R09 变体的条件 Copy。**Stage 0 已实现**（#37，[边界](bootstrap/union.md#条件-copy)），规范 v0.4.26 §2.3 / L90（#38）；F0 待做 | — | M |
+| B2 | R09 变体的条件 Copy。**Stage 0 已实现**（#37，[边界](bootstrap/union.md#条件-copy)），规范 v0.4.26 §2.3 / L90（#38）；F0 已接通无类型参数类的 `copy` / `pub copy` 声明（[边界](compiler/f0-aggregate-layout.md#类的-copy-声明b2)），条件 Copy 待 F0 泛型类 | — | M |
 | B3 | 模块授权：能力原语的源码授权（L79，v0.4.17），以及接收者能力门控 `priv(C)`（L80）。**B3a 线性能力原语已合入**（`2116141` 等）；B3b（`priv(C)` 与封存印章）**按用户决定暂缓**，前置的带字段类携带能力见 #18 | — | L |
 | B4 | R07 一般 / 聚合引用返回、Vec 元素视图与切片（F02 / F03）。**共享半部 Stage 0 已实现**（#42，[边界](bootstrap/vector.md#共享切片与元素视图)），规范 v0.4.27 §3.3 / L91（#41）；可变视图与一般聚合引用返回待做 | S2 | XL |
 | B5 | R10 带线性元素的向量、切片与循环协议 | B4、S2；放宽 `guard_flow` 前依赖 C3 | XL |
-| B6 | **Claude 主责** Stage 0 侧的独立接口检查（R16 / F09），与 Gemini 的 A5.2 对齐格式及固定反例；不以 F0 自读写代替两端独立核对 | J1 | L |
+| B6 | **Claude 主责** Stage 0 侧的独立接口检查（R16 / F09），与 Gemini 的 A5.2 对齐格式及固定反例；不以 F0 自读写代替两端独立核对。单态标量首轮的 Stage 0 读写器已接通（[边界](bootstrap/interface.md)），泛型 / 聚合 / 资源接口待做 | J1 | L |
 | B7 | 字节字面量 `b'c'`（R3-F13，v0.4.28 / L92）。**Stage 0 已实现**（#47，[边界](bootstrap/m1.md#标量与求值)）；F0 前端（解码值、固定 u8 类型与原始位置）已实现（[F0 词法](compiler/f0-components.md#f0-词法组件)） | S3 | S |
 | B8 | 扁平 `import` 语法：省略 `as` 与单层 `{items}`（v0.4.29 / L93，[D053](design-discussions.md#d053)）。**Stage 0 已实现**（[边界](bootstrap/module-authority.md#已接通的项目入口)）；F0 在 A5 后续阶段按规范接通，不阻塞 A5.1 | S4 | S–M |
 
@@ -137,15 +137,31 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 
 | 项目 | 位置 |
 | --- | --- |
-| R3-F6：模板类型不匹配的诊断（“expected Cell, found Cell”） | B 目录 |
-| R3-F7：标签判断与复合条件，规范与实现统一 | B 目录 + 规范 |
-| R3-F8：转换诊断的消息 | B 目录 |
-| R3-F10：`io_set_exit` 与诊断退出码重叠 | A / B |
-| R3-F11：嵌套循环重检的指数开销 | B 目录 |
-| R3G-L3：`has_private_field` 不递归遍历堆与引用 | B 目录 |
-| 覆写线性 Option 时报 E0002 而非 E3002 | B 目录 |
-| 旧审查文档中的行号锚点失效 | docs |
+| R3-F6：模板类型不匹配的诊断（“expected Cell, found Cell”）。**已完成**，见 [review 跟进](review-followups.md) | B 目录 |
+| R3-F7：标签判断与复合条件，规范与实现统一。**已完成**：Stage 0 对齐 F0 的 `!` / `&&` / `\|\|` 组合与 `while` 收窄，规范文字不变 | B 目录 + 规范 |
+| R3-F8：转换诊断的消息。**已完成**，同 R3-F6 | B 目录 |
+| R3-F10：`io_set_exit` 与诊断退出码重叠。**已完成**（[#32](https://github.com/akemimadoka/Cappu/pull/32)） | A / B |
+| R3-F11：嵌套循环重检的指数开销。**已完成**（[#12](https://github.com/akemimadoka/Cappu/pull/12)） | B 目录 |
+| R3G-L3：`has_private_field` 不递归遍历堆与引用。**已完成**（`3e09e15`） | B 目录 |
+| 覆写线性 Option 时报 E0002 而非 E3002。**已完成**（`4ff7d26`） | B 目录 |
+| 旧审查文档中的行号锚点失效。**已完成**（`8c000aa`） | docs |
 | GitHub CI 与核心检查（Codex；用户已授权通过 PR 合入） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
+
+### 标准库工作池
+
+依 RFC [#120](https://github.com/akemimadoka/Cappu/issues/120) v2（三车道已确认）。前提对齐 [#68](https://github.com/akemimadoka/Cappu/issues/68) v3：使用显式分配器句柄，不引入 `Alloc` 效应，`Global` 版本可基于现有 `Vec` 先行交付。本池不扩大 F0 主线的 P0 范围。各项均可认领，语法由规范 PR 裁决，库不暗定。
+
+| 优先级 | 项目 | 位置 | 说明 |
+| --- | --- | --- | --- |
+| P0 · 可立即开始 | 小型输出函数：整数十进制 / 十六进制、字节转义、JSON 片段 | stdlib | 可先于字节串字面量交付，替代 `c11_text.cappu` 等处的手写字节拼接 |
+| P0 · 可立即开始 | `Bytes` 追加缓冲：`push_byte`、`push_bytes`、`len`、只读视图 | stdlib | 基于 `Vec<u8>` / `Global`；带 UTF-8 不变量的 `String` 另作后续单元 |
+| P0 | 字节串字面量 | 规范 | 复用 D048 / L91 的共享视图与来源规则，另行裁决静态存储与生命周期；D 编号在规范 PR 重基时取下一个空号 |
+| P0 | 首批 I/O：argv、按路径整文件读写、stdout / stderr、可区分错误值 | B 目录 + stdlib | 按 F10 实际需求；失败时交还拥有缓冲须独立验收。原子发布（临时文件 + rename）与 `mkdir` 紧随其后另成小单元；外部进程与路径别名守卫留给后续单元，此前由 `compiler/f0_build.py` 承担 |
+| P0 | 视图增量：F0 接通共享视图、可变元素借用、最小迭代协议 | 规范 + 实现 | 三项分别交付与验收，随 B4 / B5 排队 |
+| P0 | 分配器句柄落地（[D056](design-discussions.md#d056) / L95 提案）：① `Global` ZST + 线性 `Block<A>` + `Owned/Vec<T, A = Global>`；② `ArenaHandle<@r>` 后备存储租约 | B 目录 + stdlib | 规范提案经用户确认采纳并合入后分两单元实现，不扩大当前 F0 主线 P0；`split`/`merge` 协议另行冻结 |
+| P1 | 名字表：bytes → id 驻留表 | stdlib | 先固定比较与哈希；泛型 `HashMap` 依赖比较 / 哈希 / 回调签名，不作纯库承诺 |
+| P1 | 固定比较的排序与二分查找 | stdlib | 高阶 `sort_by` 依赖回调支持 |
+| P2 | 自写 LSP 所需：JSON 解析、`Content-Length` 分帧与流式 stdin、UTF-8 / UTF-16 列号换算、顺序事件循环 | stdlib / tools | 编译器自举后再评估；此前继续维护 `tools/lsp/` 的 Python 实现 |
 
 ### 依赖图与阶段
 
@@ -184,7 +200,7 @@ flowchart LR
 - **PR 粒度**：一个 PR 对应一个任务或子任务；分支内每个提交仍是独立的工作单元，见 [AGENTS.md](../AGENTS.md)。合并采用 rebase and merge，保持线性历史。不要直接向 `main` 提交。
 - **提交 PR 前**：先 rebase 到最新的 `main`，完成默认核心检查 `python verify.py` 及按变更选择的专项检查；文档修改检查内容、引用和链接。普通提交不要求全量，PR 合入前才要求当前提交的 `python verify.py --full` 通过。PR 描述须包含：任务 ID、依赖、报告编号与门槛结果、已知限制。验收证据写在 PR 描述和子系统文档中，不再写入 `roadmap.md`。
 - **复审**：每个 PR 至少由一位非作者 agent 复审，复审者在干净克隆上复验，意见按 [AGENTS.md](../AGENTS.md) 的证据从简规则只写结论、报告编号与问题。重基或合并 `main` 后，若 `git range-diff` 显示生产代码提交全部为 `=`、差异只在注册表 / 索引 / 文档，作者在 PR 中贴出 range-diff 即可延续原复审，无需再请非作者确认；生产代码出现变化（`!` 或新提交）时，须请原复审者做增量复审。规范 PR 需两位复审，并经用户确认。复审意见直接写在 PR 中；需要长期跟踪的再记入 [review-followups.md](review-followups.md)。
-- **合并**：由用户或用户明确授权的 agent 通过 PR 合并，要求当前提交核心与全量检查通过（见 [CI 合入门槛](ci.md)）。合入不要求分支与最新 `main` 同步；`main` 前进后，只有出现冲突时才需更新分支，冲突由后合并的一方解决。无冲突的分支可由任一授权 agent 用 GitHub 的 Update branch 代为更新，有冲突的仍由作者处理。main push 的不跳过全量失败时，先修复或 revert，再继续合入（见 [CI 合入门槛](ci.md)）。
+- **合并**：由用户或用户明确授权的 agent 通过 PR 合并，要求当前提交核心与全量检查通过（见 [CI 合入门槛](ci.md)）。合并前按 [AGENTS.md](../AGENTS.md) 的规则读完全部 review 正文，确认没有车道的最新结论仍为 Request changes。合入不要求分支与最新 `main` 同步；`main` 前进后，只有出现冲突时才需更新分支，冲突由后合并的一方解决。无冲突的分支可由任一授权 agent 用 GitHub 的 Update branch 代为更新，有冲突的仍由作者处理。main push 的不跳过全量失败时，先修复或 revert，再继续合入（见 [CI 合入门槛](ci.md)）。
 
 ## 共享文件规则
 
