@@ -1322,11 +1322,17 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     if !is_fingerprint(&bundle.tool) {
         return provenance("tool fingerprint is not an exact producer build");
     }
+    // The bundle identity is validated: `<package>::<module path>`, ASCII.
+    let package_len = module_package(&bundle.module)
+        .expect("validated module")
+        .len();
+    let module_path = String::from_utf8_lossy(&bundle.module[package_len + 2..]).into_owned();
     let Ok(source) = std::str::from_utf8(&bundle.source) else {
         return malformed("source is not UTF-8");
     };
     let (functions, checked) =
-        crate::project::check_module_source(source, scalar_scope).map_err(classify)?;
+        crate::project::check_module_source(source, &module_path, scalar_scope)
+            .map_err(classify)?;
     for function in &checked.program.functions {
         if !function.body.as_deref().is_some_and(scalar_body) {
             return unsupported(format!(

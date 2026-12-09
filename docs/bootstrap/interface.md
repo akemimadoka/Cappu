@@ -17,7 +17,7 @@ Stage 0 侧的 J1 v1（`scalar-v1`）`.cappui` / `.cappui.check` 读写与核对
 EMIT 不复用 F0 的标量子集检查器，而是走完整的 Stage 0 前端：
 
 1. 上下文字符串须为非空可打印 ASCII（`spec`、目标三元串与信任绑定须非空），工具指纹须为精确构建指纹，否则分别报格式损坏和来源不匹配。
-2. 源码以项目模式解析为 `root::target`。每个导入的模块用空桩代替：scalar-v1 不读取依赖接口，导入可以存在，但使用任何导入项都报范围不支持，而不是“名字不存在”。未声明的别名仍是语义错误。
+2. 源码以项目模式解析，按请求的模块身份（如 `root::caller`）注册在本包内，`root::` 导入因此与真实工程一样指向本包的其他模块。每个导入的模块用空桩代替：scalar-v1 不读取依赖接口，导入可以存在，但使用任何导入项都报范围不支持，而不是“名字不存在”。未声明的别名仍是语义错误。
 3. 解析后、检查前，签名须在 scalar-v1 内：不能有类型声明，函数不能带泛型、受信原语、析构、所有权 / 借用契约或返回成员，参数与返回只能是 `bool` / `i32` / `u8` / `u32` / `usize`（返回另可为 `void`）。
 4. 名称解析与类型检查使用 `check_program`。之后再检查每个函数体：只允许标量字面量、局部读写、运算符、`if` / `while` / `return` / 块和本模块函数调用，且每个已定型表达式都是标量。会分配、借用或使用其他值的函数体报范围不支持，避免用空的 `effects` / `ownership` 摘要掩盖它们。
 
@@ -31,7 +31,7 @@ EMIT 不复用 F0 的标量子集检查器，而是走完整的 Stage 0 前端�
 
 ## 验收
 
-`stage0-interface` 门槛（[verify_interface_stage0.py](../../compiler/verify_interface_stage0.py)）在共用的 C1300–C1342 黄金夹具上运行 Stage 0：EMIT 正例逐字节对照黄金 `.cappui` / `.cappui.check` 并经独立参考校验器复核，再由 Stage 0 读回；私有函数体变化后的旧检查记录须报来源不匹配；反例核对类别与错误码。另含损坏包头、BOM、CRLF 三项控制，以及非标量私有签名、分配函数体、泛型、类型声明、依赖项使用 / 导入、未声明别名和空 `spec` 八项范围探针。F0 由 `f0-interface` 门槛对照同一组黄金字节，两端因此逐字节一致。
+`stage0-interface` 门槛（[verify_interface_stage0.py](../../compiler/verify_interface_stage0.py)）在共用的 C1300–C1342 黄金夹具上运行 Stage 0：EMIT 正例逐字节对照黄金 `.cappui` / `.cappui.check` 并经独立参考校验器复核，再由 Stage 0 读回；私有函数体变化后的旧检查记录须报来源不匹配；反例核对类别与错误码。另含损坏包头、BOM、CRLF 三项控制；非标量私有签名、分配函数体、泛型、类型声明、依赖项使用 / 导入、未声明别名和空 `spec` 八项范围探针；以及三项工程对照（未使用的同包导入、自导入、嵌套模块路径），同一源码的 EMIT 结论须与真实多模块工程 `cappu check` 一致。F0 由 `f0-interface` 门槛对照同一组黄金字节，两端因此逐字节一致。
 
 ```powershell
 python compiler/verify_interface_stage0.py --cappu build/stage0/release/cappu.exe

@@ -50,6 +50,17 @@ PROBES = (
     ("probe-empty-spec", "pub fn f() -> i32 { return 1; }\n", "malformed_format", {"spec": ""}),
 )
 
+# EMIT checks the module under its requested identity: the same source must be
+# accepted or rejected as in a real project where every imported module exists.
+PROJECT_PROBES = (
+    ("project-unused-sibling-import", "caller",
+     "import root::target as dep;\npub fn f() -> i32 { return 1; }\n", None),
+    ("project-self-import", "caller",
+     "import root::caller as me;\npub fn f() -> i32 { return 1; }\n", "semantic_mismatch"),
+    ("project-nested-module", "lib::util",
+     "import root::target as dep;\npub fn g(x: u8) -> u8 { return x; }\n", None),
+)
+
 
 def expected_exit(category):
     return 2 if category == "unsupported_feature" else 1
@@ -150,7 +161,28 @@ def accept(recorder, binary):
     for name, source, category, overrides in PROBES:
         bundle = build_bundle("emit", {**c1300["context"], **overrides}, source=source)
         _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
-    return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES)}
+    for name, path, source, category in PROJECT_PROBES:
+        context = {**c1300["context"], "module": f"root::{path}"}
+        payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
+                       0 if category is None else expected_exit(category))
+        if category is None:
+            if payload.get("status") != "ok":
+                raise LexerFailure("outcome_mismatch", f"{name}: expected an emitted interface: {payload}")
+        else:
+            _expect_error(payload, category, name)
+        project = root / f"{name}-project"
+        file = path.replace("::", "_") + ".cappu"
+        (project).mkdir()
+        (project / file).write_text(source, encoding="utf-8", newline="\n")
+        (project / "target.cappu").write_text("pub fn stub() {}\n", encoding="utf-8", newline="\n")
+        (project / "main.cappu").write_text("fn main() {}\n", encoding="utf-8", newline="\n")
+        (project / "cappu.toml").write_text(
+            f'[modules]\nmain = "main.cappu"\ntarget = "target.cappu"\n"{path}" = "{file}"\n',
+            encoding="utf-8", newline="\n")
+        recorder.run([binary, "check", project / "cappu.toml"], expected=0 if category is None else 1,
+                     kind="decision_mismatch")
+    return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES),
+            "project_probes": len(PROJECT_PROBES)}
 
 
 def main(argv=None):

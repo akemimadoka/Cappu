@@ -610,7 +610,8 @@ impl Scopes {
     }
 }
 
-/// B6: check one in-memory module as `root::target`, for interface export.
+/// B6: check one in-memory module of its own package at `module_path` (the
+/// requested identity without the package), for interface export.
 ///
 /// `scope` sees the parsed module before name resolution and may reject
 /// declarations outside the interface subset. Each imported module becomes an
@@ -619,13 +620,15 @@ impl Scopes {
 /// (source names) and the checked program, whose functions keep that order.
 pub(crate) fn check_module_source(
     source: &str,
+    module_path: &str,
     scope: impl FnOnce(&Program) -> Result<(), Diagnostic> + Send,
 ) -> Result<(Vec<Function>, CheckedProgram), Diagnostic> {
-    crate::compiler_stack::run(|| check_module_inner(source, scope))
+    crate::compiler_stack::run(|| check_module_inner(source, module_path, scope))
 }
 
 fn check_module_inner(
     source: &str,
+    module_path: &str,
     scope: impl FnOnce(&Program) -> Result<(), Diagnostic> + Send,
 ) -> Result<(Vec<Function>, CheckedProgram), Diagnostic> {
     let mut loader = Loader::default();
@@ -644,10 +647,11 @@ fn check_module_inner(
         text: source.to_owned(),
         first_line,
     });
-    loader.packages[0].modules.insert("target".into(), 0);
+    // `root::` in an import names the importing module's own package.
+    loader.packages[0].modules.insert(module_path.to_owned(), 0);
     loader.modules.push(Module {
         package: 0,
-        path: "target".into(),
+        path: module_path.to_owned(),
         program,
     });
     for (alias, module) in imports {
