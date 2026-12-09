@@ -15,7 +15,7 @@ from compiler import verify_aggregate_parser as aggregate
 from compiler import verify_resource_parser as resource
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_c11, verify_aggregate_c11
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / "compiler/fixtures/variants/parser.json"
 
@@ -95,7 +95,7 @@ def accept(recorder, compiler, cc, result):
     suffix = ".exe" if os.name == "nt" else ""
     def build(name, manifest):
         target = root / (name + suffix)
-        recorder.run([compiler, "build", manifest, "-o", target, "--cc", cc], kind="native_build_failure")
+        recorder.run([compiler, "build", manifest, "-o", target, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
         copied = isolated / target.name; shutil.copy2(target, copied)
         result[name] = dict(binary=copied.relative_to(recorder.directory).as_posix(), binary_sha256=digest(copied),
                             c=target.with_suffix(".c").relative_to(recorder.directory).as_posix(), c_sha256=digest(target.with_suffix(".c")))

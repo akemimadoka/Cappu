@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/tagged-constructors.json'
 NONE = {'None': True}
@@ -121,7 +121,7 @@ def accept(recorder, compiler, cc, result):
         folder = root / (name + "-source"); folder.mkdir(); (folder/'main.cappu').write_text(source, encoding='utf8', newline='\n'); manifest = folder/'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8'); return manifest
     manifest = project('consumer', driver()); target = root/('consumer.exe' if os.name == 'nt' else 'consumer')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc]); native = isolated/target.name; shutil.copy2(target, native)
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]); native = isolated/target.name; shutil.copy2(target, native)
     result['emitter'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(native))
     cases, probes = fixtures()
     for case in cases+probes:
@@ -147,7 +147,7 @@ def accept(recorder, compiler, cc, result):
         ('canonical-record-not-owner', 'fn bad(t:m::Tagged)->m::Types{return t;}', 'E2001'),
         ('prepared-storage-private', 'fn bad(p:&r::Prepared){let _=p.body;}', 'E1012')):
         control = project(name, 'import compiler::resource_model as m;import compiler::resource_storage as r;'+body+'fn main(){}'); forbidden = control.parent/'forbidden.exe'
-        for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', forbidden, '--cc', cc]):
+        for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', forbidden, '--cc', cc, *QUERY_BUILD]):
             out = recorder.run(command, expected=1)
             require('error['+code+']' in out and not forbidden.exists() and not forbidden.with_suffix('.c').exists(), 'constructor metadata forged an owner')
         result['owner_controls'].append(name)

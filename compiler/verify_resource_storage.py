@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_typing as typing
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/storage.json'
 NONE = {'None': True}
@@ -207,7 +207,7 @@ def accept(recorder, compiler, cc, result):
         folder=root/('query'+key); folder.mkdir(); (folder/'main.cappu').write_text(driver(bits,wide=wide),encoding='utf8')
         manifest=folder/'cappu.toml'; manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
         target=folder/('query.exe' if os.name=='nt' else 'query')
-        recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
+        recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
         copied=standalone/(f'query{key}.exe' if os.name=='nt' else f'query{key}'); shutil.copy2(target,copied)
         programs[key]=(manifest,copied)
         result['query'+key]=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
@@ -255,7 +255,7 @@ def accept(recorder, compiler, cc, result):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_storage as r;'+imports+source+'fn main(){}',encoding='utf8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
         target=folder/('forbidden.exe' if os.name=='nt' else 'forbidden')
-        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(cmd,expected=1)
             require(code in out,'wrong storage owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(),'unchecked owner produced output')

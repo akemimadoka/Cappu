@@ -14,7 +14,7 @@ from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_flow as union
 from compiler import verify_variant_inputs as inputs
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/two-tagged-routes.json'
 
@@ -63,7 +63,7 @@ def accept(recorder, compiler, cc, result):
                             encoding='utf-8', newline='\n')
         target = folder / 'forbidden.exe'
         for command in ([compiler, 'check', manifest],
-                        [compiler, 'build', manifest, '-o', target, '--cc', cc]):
+                        [compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]):
             raw = recorder.run(command, expected=1)
             flow.require('error[' + code + ']' in raw and not target.exists()
                          and not target.with_suffix('.c').exists(), 'forged Checked route owner')

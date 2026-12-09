@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/evaluation-plan.json'
 MATCH_FIXTURES = ROOT / 'compiler/fixtures/variants/match-plan.json'
@@ -337,7 +337,7 @@ def owner_controls(recorder, compiler, cc, root, manifest):
         folder = root/name; folder.mkdir()
         (folder/'main.cappu').write_text('import compiler::resource_plan as plan;import compiler::resource_flow as r;'+body+'fn main(){}', encoding='utf-8')
         m = folder/'cappu.toml';m.write_bytes(manifest.read_bytes());target=folder/'forbidden.exe'
-        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(command,expected=1)
             require('error['+code+']' in out and not target.exists() and not target.with_suffix('.c').exists(), name+': invalid owner produced output')
     return [name for name,_,_ in cases]
@@ -351,7 +351,7 @@ def accept(recorder, compiler, cc, result):
     (project/'main.cappu').write_text(driver(),encoding='utf-8',newline='\n')
     manifest=project/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    target=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
+    target=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/target.name;shutil.copy2(target,copied)
     result['consumer']=dict(binary_sha256=digest(copied),c_sha256=digest(target.with_suffix('.c')))
     for case in [*fixtures(),*match_fixtures()]:

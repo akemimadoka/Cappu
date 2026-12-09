@@ -2,7 +2,7 @@ use cappu_bootstrap::{
     compile,
     diagnostics_json::{display_path, CheckMode, CheckReport},
     emit_agg_call_coq, emit_call_coq, emit_coq, match_statement_ends,
-    native::BuildConfig,
+    native::{self, BuildConfig},
     project::compile_project,
     runtime::{Config, HeapOptions, HostOp, IoOptions},
     Category, Diagnostic,
@@ -106,6 +106,7 @@ fn run() -> Result<ExitCode, String> {
     let mut native = BuildConfig::default();
     let mut output = None;
     let mut check_format: Option<CheckFormat> = None;
+    let mut opt_level_seen = false;
     let mut at = 2;
     while at < args.len() {
         if ![
@@ -137,7 +138,7 @@ fn run() -> Result<ExitCode, String> {
             "--choices" | "--fuel" | "--heap-budget" | "--trace-heap" | "--input" | "--output" => {
                 command == "run"
             }
-            "-o" | "--cc" | "--cc-arg" => command == "build",
+            "-o" | "--cc" | "--opt-level" | "--cc-arg" => command == "build",
             _ => false,
         };
         if !allowed {
@@ -159,6 +160,14 @@ fn run() -> Result<ExitCode, String> {
             "--output" => io.output = Some(PathBuf::from(value)),
             "-o" => output = Some(PathBuf::from(value)),
             "--cc" => native.cc = value.into(),
+            "--opt-level" => {
+                if opt_level_seen {
+                    return Err("duplicate '--opt-level' option".into());
+                }
+                opt_level_seen = true;
+                native.opt_level =
+                    native::opt_level(value).ok_or("--opt-level accepts 0, 1, 2, 3 or s")?;
+            }
             "--cc-arg" => native.cc_args.push(value.into()),
             "--choices" => {
                 config.choices = value
