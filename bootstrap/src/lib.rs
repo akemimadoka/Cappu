@@ -11,6 +11,7 @@ mod destruction;
 pub mod diagnostics_json;
 mod generics;
 mod heap;
+pub mod interface;
 mod ir;
 mod layout;
 mod liveness;

@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_c11, verify_control_ir as ir, verify_control_reference as reference
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position, QUERY_BUILD
 
 FIXTURES = reference.FIXTURES
 DIAGNOSTICS = FIXTURES.with_name("diagnostics.json")
@@ -148,7 +148,7 @@ def accept(recorder, compiler, cc, result):
     isolated.mkdir()
     suffix = ".exe" if os.name == "nt" else ""
     emitter = root / ("emitter" + suffix)
-    recorder.run([compiler, "build", verify_c11.DRIVER, "-o", emitter, "--cc", cc], kind="native_build_failure")
+    recorder.run([compiler, "build", verify_c11.DRIVER, "-o", emitter, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
     query_root = root / "query"
     query_root.mkdir()
     (query_root / "main.cappu").write_text(ir.driver(), encoding="utf-8", newline="\n")
@@ -156,7 +156,7 @@ def accept(recorder, compiler, cc, result):
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
                         + json.dumps(COMPILER_MANIFEST.as_posix()) + "\n", encoding="utf-8")
     checker = query_root / ("query" + suffix)
-    recorder.run([compiler, "build", manifest, "-o", checker, "--cc", cc], kind="native_build_failure")
+    recorder.run([compiler, "build", manifest, "-o", checker, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
     for label, binary in (("emitter", emitter), ("query", checker)):
         copied = isolated / binary.name
         shutil.copy2(binary, copied)

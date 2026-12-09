@@ -400,6 +400,78 @@ fn cli_builds_custom_entry_emits_c_and_rejects_bad_sources_before_writing() {
 }
 
 #[test]
+fn cli_opt_level_replaces_the_default_optimization() {
+    let dir = directory();
+    let file = dir.join("opt.cappu");
+    fs::write(&file, "fn main() -> Option<void> { return None; }").unwrap();
+    // GCC and Clang define __OPTIMIZE__ for every level above 0, so this
+    // header rejects any build that still carries the default -O2.
+    fs::write(
+        dir.join("unoptimized.h"),
+        "#ifdef __OPTIMIZE__\n#error optimized build\n#endif\n",
+    )
+    .unwrap();
+    let cli = env!("CARGO_BIN_EXE_cappu");
+    let build = |extra: &[&str], output: &Path| {
+        Command::new(cli)
+            .arg("build")
+            .arg(&file)
+            .arg("-o")
+            .arg(output)
+            .args(extra)
+            .arg("--cc-arg")
+            .arg("-include")
+            .arg("--cc-arg")
+            // The C compiler runs in the output directory; GCC on Windows
+            // rejects the canonical `\\?\` form of the absolute path.
+            .arg("unoptimized.h")
+            .output()
+            .unwrap()
+    };
+    let exe = |name: &str| dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let plain = build(&[], &exe("default"));
+    // The C compiler rejects it: a build failure (exit 4), nothing published.
+    assert_eq!(plain.status.code(), Some(4));
+    assert!(!exe("default").exists());
+    let level0 = build(&["--opt-level", "0"], &exe("level0"));
+    assert!(
+        level0.status.success(),
+        "{}",
+        String::from_utf8_lossy(&level0.stderr)
+    );
+    assert!(execute(&exe("level0"), "").status.success());
+    let level1 = build(&["--opt-level", "1"], &exe("level1"));
+    assert_eq!(level1.status.code(), Some(4));
+    assert!(!exe("level1").exists());
+    for (args, message) in [
+        (&["--opt-level", "4"][..], "--opt-level accepts"),
+        (
+            &["--opt-level", "1", "--opt-level", "2"][..],
+            "duplicate '--opt-level'",
+        ),
+    ] {
+        let result = Command::new(cli)
+            .arg("build")
+            .arg(&file)
+            .arg("-o")
+            .arg(exe("rejected"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&result.stderr).contains(message));
+        assert!(!exe("rejected").exists());
+    }
+    let run = Command::new(cli)
+        .arg("run")
+        .arg(&file)
+        .args(["--opt-level", "1"])
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(2));
+}
+
+#[test]
 fn native_pipeline_acceptance_covers_all_four_traces() {
     parity(
         include_str!("../examples/native_pipeline.cappu"),

@@ -1555,6 +1555,19 @@
           ]
         }
       }
+    },
+    {
+      "id": "C1259",
+      "name": "copy-class-with-owned-field-is-rejected",
+      "source": "class B{x:i32}class A{b:B,copy}fn main(){}",
+      "bits": 64,
+      "expected": {
+        "error": {
+          "phase": 4,
+          "code": 11,
+          "byte_offset": 26
+        }
+      }
     }
   ]
 }

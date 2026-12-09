@@ -106,6 +106,8 @@ pub fn from_moves(p: &old::Program) -> result::Result<Input, Failure> {
     return result::ok::<Input, Failure>(data);
 }
 pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
+    // Destructor bodies need the cleanup schedule; never plan around them.
+    if checked::destructor_count(p) != 0 { return result::err::<Input, Failure>(Failure { code: 11, at: checked::destructor(p, 0).at }); }
     let mut data = empty(); let mut i = 0usize;
     while i < checked::value_count(p) {
         if !push(&mut data.nodes, checked::node(p, i)) || !push(&mut data.values, checked::value(p, i).place)

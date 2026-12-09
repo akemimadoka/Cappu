@@ -999,6 +999,11 @@ pub fn contract_path(p:&Checked,i:usize) -> usize{return moves::contract_path(&p
 pub fn discharged(p:&Checked,i:usize) -> input::Capability{return moves::consumed(&p.moved,i);}
 pub fn type_count(p:&Checked) -> usize{return moves::type_count(&p.moved);}
 pub fn type_info(p:&Checked,i:usize) -> model::Type{return moves::type_info(&p.moved,i);}
+// Destructor entries are compiler-dispatched: no source call edge reaches them.
+pub fn destructor_count(p:&Checked) -> usize{return moves::destructor_count(&p.moved);}
+pub fn destructor(p:&Checked,i:usize) -> model::Destructor{return moves::destructor(&p.moved,i);}
+pub fn destructor_of(p:&Checked,type_id:usize) -> Option<usize>{return moves::destructor_of(&p.moved,type_id);}
+pub fn destructor_entry(p:&Checked,function:usize) -> bool{return moves::destructor_entry(&p.moved,function);}
 pub fn field(p:&Checked,i:usize) -> model::Field{return moves::field(&p.moved,i);}
 pub fn capability(p:&Checked,i:usize) -> usize{return moves::capability(&p.moved,i);}
 pub fn value_count(p:&Checked) -> usize{return moves::value_count(&p.moved);}

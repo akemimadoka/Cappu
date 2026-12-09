@@ -410,6 +410,10 @@ pub fn local_count(p: &Prepared) -> usize { return typed::local_count(&p.body); 
 pub fn local(p: &Prepared, i: usize) -> typed::Local { return typed::local(&p.body, i); }
 pub fn type_count(p: &Prepared) -> usize { return typed::type_count(&p.body); }
 pub fn type_info(p: &Prepared, i: usize) -> model::Type { return typed::type_info(&p.body, i); }
+pub fn destructor_count(p: &Prepared) -> usize { return typed::destructor_count(&p.body); }
+pub fn destructor(p: &Prepared, i: usize) -> model::Destructor { return typed::destructor(&p.body, i); }
+pub fn destructor_of(p: &Prepared, type_id: usize) -> Option<usize> { return typed::destructor_of(&p.body, type_id); }
+pub fn destructor_entry(p: &Prepared, function: usize) -> bool { return typed::destructor_entry(&p.body, function); }
 pub fn tagged_count(p: &Prepared) -> usize { return typed::tagged_count(&p.body); }
 pub fn tagged(p: &Prepared, i: usize) -> model::Tagged { return typed::tagged(&p.body, i); }
 pub fn tag_case_count(p: &Prepared) -> usize { return typed::tag_case_count(&p.body); }

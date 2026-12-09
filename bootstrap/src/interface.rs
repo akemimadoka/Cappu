@@ -1,0 +1,1454 @@
+//! B6: Stage 0 reader and writer for J1 v1 (`scalar-v1`) module interfaces.
+//!
+//! This is an implementation independent of the F0 A5.2 one
+//! (`compiler/src/interface.cappu`). Both read the same
+//! `CAPPU-INTERFACE-BUNDLE 1` input; for every input they must agree on the
+//! rejection category, and on success emit byte-identical `.cappui` and
+//! `.cappui.check` records. The format is fixed in `docs/compiler/interfaces.md`.
+//!
+//! EMIT checks the module with the full Stage 0 frontend (project-mode parse,
+//! name resolution and type checking), not with the F0 subset checker.
+use crate::{
+    syntax::{ExprKind, Function, Program, StmtKind, Ty},
+    Category, Diagnostic, IntTy,
+};
+
+/// The four rejection classes of the J1 contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rejection {
+    Malformed,
+    Unsupported,
+    Semantic,
+    Provenance,
+}
+
+impl Rejection {
+    pub fn category(self) -> &'static str {
+        match self {
+            Self::Malformed => "malformed_format",
+            Self::Unsupported => "unsupported_feature",
+            Self::Semantic => "semantic_mismatch",
+            Self::Provenance => "provenance_mismatch",
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Malformed => "E0001",
+            Self::Unsupported => "E0002",
+            Self::Semantic => "E1012",
+            Self::Provenance => "E1013",
+        }
+    }
+
+    fn exit_code(self) -> u8 {
+        match self {
+            Self::Unsupported => 2,
+            _ => 1,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Failure {
+    kind: Rejection,
+    message: String,
+}
+
+type Res<T> = Result<T, Failure>;
+
+fn reject<T>(kind: Rejection, message: impl Into<String>) -> Res<T> {
+    Err(Failure {
+        kind,
+        message: message.into(),
+    })
+}
+
+fn malformed<T>(message: impl Into<String>) -> Res<T> {
+    reject(Rejection::Malformed, message)
+}
+
+fn unsupported<T>(message: impl Into<String>) -> Res<T> {
+    reject(Rejection::Unsupported, message)
+}
+
+fn semantic<T>(message: impl Into<String>) -> Res<T> {
+    reject(Rejection::Semantic, message)
+}
+
+fn provenance<T>(message: impl Into<String>) -> Res<T> {
+    reject(Rejection::Provenance, message)
+}
+
+/// The driver result: process exit code and the canonical JSON report.
+pub struct Outcome {
+    pub exit: u8,
+    pub json: Vec<u8>,
+}
+
+/// Run one `CAPPU-INTERFACE-BUNDLE 1` request.
+pub fn run_bundle(raw: &[u8]) -> Outcome {
+    match run(raw) {
+        Ok(json) => Outcome { exit: 0, json },
+        Err(failure) => {
+            let mut out = Vec::new();
+            out.extend_from_slice(b"{\"category\":");
+            put_str(&mut out, failure.kind.category().as_bytes());
+            out.extend_from_slice(b",\"code\":");
+            put_str(&mut out, failure.kind.code().as_bytes());
+            out.extend_from_slice(b",\"message\":");
+            put_str(&mut out, &printable(&failure.message));
+            out.extend_from_slice(b",\"status\":\"error\"}\n");
+            Outcome {
+                exit: failure.kind.exit_code(),
+                json: out,
+            }
+        }
+    }
+}
+
+fn printable(text: &str) -> Vec<u8> {
+    text.bytes()
+        .map(|b| if (0x20..=0x7e).contains(&b) { b } else { b'?' })
+        .collect()
+}
+
+fn run(raw: &[u8]) -> Res<Vec<u8>> {
+    let bundle = Bundle::read(raw)?;
+    match bundle.mode {
+        Mode::Emit => emit(&bundle),
+        Mode::Check => check(&bundle),
+    }
+}
+
+// ---------- SHA-256 (FIPS 180-4) ----------
+
+const K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+/// Lowercase hexadecimal SHA-256 of `data`.
+pub fn sha256_hex(data: &[u8]) -> String {
+    let mut h: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let mut message = data.to_vec();
+    let bits = (data.len() as u64).wrapping_mul(8);
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&bits.to_be_bytes());
+    for chunk in message.as_chunks::<64>().0 {
+        let mut w = [0u32; 64];
+        for (i, word) in chunk.as_chunks::<4>().0.iter().enumerate() {
+            w[i] = u32::from_be_bytes(*word);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (slot, value) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *slot = slot.wrapping_add(value);
+        }
+    }
+    h.iter().map(|word| format!("{word:08x}")).collect()
+}
+
+// ---------- Identity and string domains ----------
+
+fn is_ident(s: &[u8]) -> bool {
+    match s.split_first() {
+        Some((first, rest)) => {
+            s != b"_"
+                && (first.is_ascii_alphabetic() || *first == b'_')
+                && rest.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        }
+        None => false,
+    }
+}
+
+/// `root` or `dep:<alias>(/<alias>)*`.
+fn is_package(s: &[u8]) -> bool {
+    s == b"root"
+        || s.strip_prefix(b"dep:")
+            .is_some_and(|aliases| aliases.split(|b| *b == b'/').all(is_ident))
+}
+
+fn split_double_colon(s: &[u8]) -> Vec<&[u8]> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut at = 0;
+    while at + 1 < s.len() {
+        if s[at] == b':' && s[at + 1] == b':' {
+            parts.push(&s[start..at]);
+            at += 2;
+            start = at;
+        } else {
+            at += 1;
+        }
+    }
+    parts.push(&s[start..]);
+    parts
+}
+
+/// `<package>::<segment>(::<segment>)*`; returns the package part.
+fn module_package(s: &[u8]) -> Option<&[u8]> {
+    let parts = split_double_colon(s);
+    let (package, path) = parts.split_first()?;
+    (is_package(package) && !path.is_empty() && path.iter().all(|seg| is_ident(seg)))
+        .then_some(*package)
+}
+
+fn is_module(s: &[u8]) -> bool {
+    module_package(s).is_some()
+}
+
+fn is_sha(s: &[u8]) -> bool {
+    s.len() == 64
+        && s.iter()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+}
+
+fn is_printable(s: &[u8]) -> bool {
+    s.iter().all(|b| (0x20..=0x7e).contains(b))
+}
+
+/// An exact producer fingerprint such as `stage0@<sha>`: visible ASCII with a
+/// first `@` or `:` that has non-empty text on both sides.
+fn is_fingerprint(s: &[u8]) -> bool {
+    s.len() >= 3
+        && s.iter().all(|b| (0x21..=0x7e).contains(b))
+        && s.iter()
+            .position(|b| *b == b'@' || *b == b':')
+            .is_some_and(|at| at > 0 && at + 1 < s.len())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Scalar {
+    Bool,
+    I32,
+    U8,
+    U32,
+    Usize,
+    Void,
+}
+
+impl Scalar {
+    fn parse(s: &[u8], allow_void: bool) -> Option<Self> {
+        Some(match s {
+            b"bool" => Self::Bool,
+            b"i32" => Self::I32,
+            b"u8" => Self::U8,
+            b"u32" => Self::U32,
+            b"usize" => Self::Usize,
+            b"void" if allow_void => Self::Void,
+            _ => return None,
+        })
+    }
+
+    fn from_ty(ty: &Ty, allow_void: bool) -> Option<Self> {
+        Some(match ty {
+            Ty::Bool => Self::Bool,
+            Ty::Int(IntTy::I32) => Self::I32,
+            Ty::Int(IntTy::U8) => Self::U8,
+            Ty::Int(IntTy::U32) => Self::U32,
+            Ty::Int(IntTy::Usize) => Self::Usize,
+            Ty::Unit if allow_void => Self::Void,
+            _ => return None,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Bool => "bool",
+            Self::I32 => "i32",
+            Self::U8 => "u8",
+            Self::U32 => "u32",
+            Self::Usize => "usize",
+            Self::Void => "void",
+        }
+    }
+}
+
+// ---------- Bundle input ----------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Emit,
+    Check,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Target {
+    abi: Vec<u8>,
+    endian: Vec<u8>,
+    layout: Vec<u8>,
+    ptr_bits: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Dep {
+    module: Vec<u8>,
+    sha256: Vec<u8>,
+}
+
+struct Bundle {
+    mode: Mode,
+    package: Vec<u8>,
+    module: Vec<u8>,
+    spec: Vec<u8>,
+    target: Target,
+    graph: Vec<u8>,
+    tool: Vec<u8>,
+    trust: Vec<u8>,
+    manifest: Vec<u8>,
+    deps: Vec<Dep>,
+    source: Vec<u8>,
+    source_sha: Vec<u8>,
+    interface: Vec<u8>,
+    /// `None` when the request explicitly carries no check record.
+    check: Option<Vec<u8>>,
+}
+
+struct Reader<'a> {
+    raw: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn line(&mut self) -> Res<&'a [u8]> {
+        let rest = &self.raw[self.at..];
+        let Some(end) = rest.iter().position(|b| *b == b'\n') else {
+            return malformed("bundle line without LF");
+        };
+        self.at += end + 1;
+        Ok(&rest[..end])
+    }
+
+    /// `len` payload bytes followed by one LF.
+    fn block(&mut self, len: usize) -> Res<Vec<u8>> {
+        let end = self.at.checked_add(len).filter(|end| *end < self.raw.len());
+        let Some(end) = end.filter(|end| self.raw[*end] == b'\n') else {
+            return malformed("bundle payload length does not match");
+        };
+        let payload = self.raw[self.at..end].to_vec();
+        self.at = end + 1;
+        Ok(payload)
+    }
+}
+
+fn number(field: &[u8]) -> Res<usize> {
+    if field.is_empty() || field.len() > 9 || !field.iter().all(u8::is_ascii_digit) {
+        return malformed("bundle length is not a decimal number");
+    }
+    Ok(field.iter().fold(0, |n, b| n * 10 + usize::from(b - b'0')))
+}
+
+fn set_once<T>(slot: &mut Option<T>, value: T) -> Res<()> {
+    if slot.replace(value).is_some() {
+        return malformed("repeated bundle field");
+    }
+    Ok(())
+}
+
+impl Bundle {
+    fn read(raw: &[u8]) -> Res<Self> {
+        let mut reader = Reader { raw, at: 0 };
+        if reader.line()? != b"CAPPU-INTERFACE-BUNDLE 1" {
+            return malformed("unknown bundle header");
+        }
+        let mut mode = None;
+        let (mut package, mut module, mut spec, mut target) = (None, None, None, None);
+        let (mut graph, mut tool, mut trust, mut manifest) = (None, None, None, None);
+        let (mut source, mut source_sha, mut interface, mut check) = (None, None, None, None);
+        let mut deps = Vec::new();
+        loop {
+            let line = reader.line()?;
+            let fields: Vec<&[u8]> = line.split(|b| *b == b' ').collect();
+            match fields.as_slice() {
+                [b"END"] => break,
+                [b"MODE", value] => {
+                    let value = match *value {
+                        b"EMIT" => Mode::Emit,
+                        b"CHECK" => Mode::Check,
+                        _ => return malformed("unknown bundle mode"),
+                    };
+                    set_once(&mut mode, value)?;
+                }
+                [b"EXPECT_TARGET", abi, endian, layout, ptr_bits] => {
+                    let lengths = [number(abi)?, number(endian)?, number(layout)?];
+                    let ptr_bits = number(ptr_bits)? as u64;
+                    let value = Target {
+                        abi: reader.block(lengths[0])?,
+                        endian: reader.block(lengths[1])?,
+                        layout: reader.block(lengths[2])?,
+                        ptr_bits,
+                    };
+                    set_once(&mut target, value)?;
+                }
+                [b"EXPECT_DEP", module_len, sha_len] => {
+                    let (module_len, sha_len) = (number(module_len)?, number(sha_len)?);
+                    let dep = Dep {
+                        module: reader.block(module_len)?,
+                        sha256: reader.block(sha_len)?,
+                    };
+                    if !is_module(&dep.module) || !is_sha(&dep.sha256) {
+                        return malformed("invalid expected dependency");
+                    }
+                    deps.push(dep);
+                }
+                [b"CHECK_RECORD", present, len] => {
+                    let len = number(len)?;
+                    let value = match *present {
+                        b"1" => Some(reader.block(len)?),
+                        b"0" if len == 0 => {
+                            reader.block(0)?;
+                            None
+                        }
+                        _ => return malformed("invalid CHECK_RECORD presence"),
+                    };
+                    set_once(&mut check, value)?;
+                }
+                [tag, len] => {
+                    let slot = match *tag {
+                        b"EXPECT_PKG" => &mut package,
+                        b"EXPECT_MOD" => &mut module,
+                        b"EXPECT_SPEC" => &mut spec,
+                        b"EXPECT_GRAPH" => &mut graph,
+                        b"EXPECT_TOOL" => &mut tool,
+                        b"EXPECT_TRUST" => &mut trust,
+                        b"EXPECT_MANIFEST_SHA" => &mut manifest,
+                        b"EXPECT_SOURCE_SHA" => &mut source_sha,
+                        b"SOURCE" => &mut source,
+                        b"INTERFACE" => &mut interface,
+                        _ => return malformed("unknown bundle field"),
+                    };
+                    let len = number(len)?;
+                    let value = reader.block(len)?;
+                    set_once(slot, value)?;
+                }
+                _ => return malformed("unknown bundle line"),
+            }
+        }
+        if reader.at != raw.len() {
+            return malformed("trailing bytes after END");
+        }
+        let Some(mode) = mode else {
+            return malformed("bundle mode missing");
+        };
+        let (Some(package), Some(module), Some(spec), Some(target)) =
+            (package, module, spec, target)
+        else {
+            return malformed("bundle identity fields missing");
+        };
+        let (Some(graph), Some(tool), Some(trust), Some(manifest)) = (graph, tool, trust, manifest)
+        else {
+            return malformed("bundle provenance fields missing");
+        };
+        let (source, source_sha, interface, check) = match mode {
+            Mode::Emit => match (source, source_sha, interface, check) {
+                (Some(source), None, None, None) => (source, Vec::new(), Vec::new(), None),
+                _ => return malformed("EMIT takes exactly SOURCE"),
+            },
+            Mode::Check => match (source, source_sha, interface, check) {
+                (None, Some(sha), Some(interface), Some(check)) => {
+                    if !is_sha(&sha) {
+                        return malformed("invalid expected source digest");
+                    }
+                    (Vec::new(), sha, interface, check)
+                }
+                _ => return malformed("CHECK takes EXPECT_SOURCE_SHA, INTERFACE and CHECK_RECORD"),
+            },
+        };
+        if !is_package(&package)
+            || module_package(&module) != Some(package.as_slice())
+            || !is_sha(&graph)
+            || !is_sha(&manifest)
+        {
+            return malformed("invalid expected identity or digest");
+        }
+        deps.sort_by(|a, b| a.module.cmp(&b.module));
+        if deps.windows(2).any(|pair| pair[0].module == pair[1].module) {
+            return malformed("repeated expected dependency");
+        }
+        Ok(Self {
+            mode,
+            package,
+            module,
+            spec,
+            target,
+            graph,
+            tool,
+            trust,
+            manifest,
+            deps,
+            source,
+            source_sha,
+            interface,
+            check,
+        })
+    }
+}
+
+// ---------- Strict canonical compact JSON ----------
+
+#[derive(Debug, PartialEq)]
+enum Json {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Str(Vec<u8>),
+    Arr(Vec<Json>),
+    /// Keys are unique and strictly ascending by byte value.
+    Obj(Vec<(Vec<u8>, Json)>),
+}
+
+struct JsonParser<'a> {
+    s: &'a [u8],
+    at: usize,
+    depth: usize,
+}
+
+/// Parse one JSON value spanning all of `s`, with no whitespace, keys in
+/// strictly ascending byte order, only printable-ASCII strings with the `\"`
+/// and `\\` escapes, and canonical decimal integers.
+fn parse_json(s: &[u8]) -> Option<Json> {
+    let mut parser = JsonParser { s, at: 0, depth: 0 };
+    let value = parser.value()?;
+    (parser.at == s.len()).then_some(value)
+}
+
+impl JsonParser<'_> {
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.at).copied()
+    }
+
+    fn eat(&mut self, byte: u8) -> bool {
+        let found = self.peek() == Some(byte);
+        if found {
+            self.at += 1;
+        }
+        found
+    }
+
+    fn literal(&mut self, text: &[u8], value: Json) -> Option<Json> {
+        self.s[self.at..].starts_with(text).then(|| {
+            self.at += text.len();
+            value
+        })
+    }
+
+    fn value(&mut self) -> Option<Json> {
+        match self.peek()? {
+            b'{' => self.nested(Self::object),
+            b'[' => self.nested(Self::array),
+            b'"' => self.string().map(Json::Str),
+            b'-' | b'0'..=b'9' => self.integer().map(Json::Int),
+            b't' => self.literal(b"true", Json::Bool(true)),
+            b'f' => self.literal(b"false", Json::Bool(false)),
+            b'n' => self.literal(b"null", Json::Null),
+            _ => None,
+        }
+    }
+
+    fn nested(&mut self, parse: fn(&mut Self) -> Option<Json>) -> Option<Json> {
+        self.depth += 1;
+        if self.depth > 16 {
+            return None;
+        }
+        let value = parse(self);
+        self.depth -= 1;
+        value
+    }
+
+    fn object(&mut self) -> Option<Json> {
+        self.at += 1;
+        let mut fields: Vec<(Vec<u8>, Json)> = Vec::new();
+        if self.eat(b'}') {
+            return Some(Json::Obj(fields));
+        }
+        loop {
+            let key = self.string()?;
+            if fields.last().is_some_and(|(previous, _)| *previous >= key) {
+                return None;
+            }
+            if !self.eat(b':') {
+                return None;
+            }
+            let value = self.value()?;
+            fields.push((key, value));
+            if self.eat(b'}') {
+                return Some(Json::Obj(fields));
+            }
+            if !self.eat(b',') {
+                return None;
+            }
+        }
+    }
+
+    fn array(&mut self) -> Option<Json> {
+        self.at += 1;
+        let mut items = Vec::new();
+        if self.eat(b']') {
+            return Some(Json::Arr(items));
+        }
+        loop {
+            items.push(self.value()?);
+            if self.eat(b']') {
+                return Some(Json::Arr(items));
+            }
+            if !self.eat(b',') {
+                return None;
+            }
+        }
+    }
+
+    fn string(&mut self) -> Option<Vec<u8>> {
+        if !self.eat(b'"') {
+            return None;
+        }
+        let mut out = Vec::new();
+        loop {
+            let b = self.peek()?;
+            self.at += 1;
+            match b {
+                b'"' => return Some(out),
+                b'\\' => {
+                    let escaped = self.peek()?;
+                    if escaped != b'"' && escaped != b'\\' {
+                        return None;
+                    }
+                    self.at += 1;
+                    out.push(escaped);
+                }
+                0x20..=0x7e => out.push(b),
+                _ => return None,
+            }
+        }
+    }
+
+    fn integer(&mut self) -> Option<i64> {
+        let negative = self.eat(b'-');
+        let start = self.at;
+        while self.peek().is_some_and(|b| b.is_ascii_digit()) {
+            self.at += 1;
+        }
+        let digits = &self.s[start..self.at];
+        let canonical = match digits {
+            [] => false,
+            [b'0'] => !negative,
+            [first, ..] => *first != b'0' && digits.len() <= 18,
+        };
+        if !canonical || matches!(self.peek(), Some(b'.' | b'e' | b'E')) {
+            return None;
+        }
+        let magnitude = digits
+            .iter()
+            .fold(0i64, |n, b| n * 10 + i64::from(b - b'0'));
+        Some(if negative { -magnitude } else { magnitude })
+    }
+}
+
+/// The values of an object whose keys are exactly `keys` (already sorted).
+fn fields<'j>(json: &'j Json, keys: &[&str]) -> Option<Vec<&'j Json>> {
+    let Json::Obj(fields) = json else {
+        return None;
+    };
+    (fields.len() == keys.len()
+        && fields
+            .iter()
+            .zip(keys)
+            .all(|((key, _), expected)| key == expected.as_bytes()))
+    .then(|| fields.iter().map(|(_, value)| value).collect())
+}
+
+fn field<'j>(json: &'j Json, key: &str) -> Option<&'j Json> {
+    let Json::Obj(fields) = json else {
+        return None;
+    };
+    fields
+        .iter()
+        .find(|(name, _)| name == key.as_bytes())
+        .map(|(_, value)| value)
+}
+
+fn string(json: &Json) -> Option<&[u8]> {
+    match json {
+        Json::Str(s) => Some(s),
+        _ => None,
+    }
+}
+
+fn digest(json: &Json) -> Option<&[u8]> {
+    string(json).filter(|s| is_sha(s))
+}
+
+fn nonempty_string(json: &Json) -> Option<&[u8]> {
+    string(json).filter(|s| !s.is_empty())
+}
+
+fn target(json: &Json) -> Option<Target> {
+    let [abi, endian, layout, ptr_bits] = fields(json, &["abi", "endian", "layout", "ptr_bits"])?
+        .try_into()
+        .ok()?;
+    let Json::Int(ptr_bits) = ptr_bits else {
+        return None;
+    };
+    Some(Target {
+        abi: nonempty_string(abi)?.to_vec(),
+        endian: nonempty_string(endian)?.to_vec(),
+        layout: nonempty_string(layout)?.to_vec(),
+        ptr_bits: u64::try_from(*ptr_bits).ok().filter(|bits| *bits > 0)?,
+    })
+}
+
+/// A `deps` array: valid modules and digests, strictly ascending by module.
+fn deps(json: &Json) -> Option<Vec<Dep>> {
+    let Json::Arr(items) = json else {
+        return None;
+    };
+    let mut deps: Vec<Dep> = Vec::new();
+    for item in items {
+        let [module, sha256] = fields(item, &["module", "sha256"])?.try_into().ok()?;
+        let dep = Dep {
+            module: string(module).filter(|m| is_module(m))?.to_vec(),
+            sha256: string(sha256).filter(|s| is_sha(s))?.to_vec(),
+        };
+        if deps
+            .last()
+            .is_some_and(|previous| previous.module >= dep.module)
+        {
+            return None;
+        }
+        deps.push(dep);
+    }
+    Some(deps)
+}
+
+/// An empty summary array; a non-empty one is outside `scalar-v1`.
+fn empty_summary(json: &Json, line: usize, name: &str) -> Res<()> {
+    match json {
+        Json::Arr(items) if items.is_empty() => Ok(()),
+        Json::Arr(_) => unsupported(format!(
+            "line {line}: non-empty '{name}' is outside scalar-v1"
+        )),
+        _ => malformed(format!("line {line}: '{name}' must be an array")),
+    }
+}
+
+// ---------- The interface model and its canonical bytes ----------
+
+struct Export {
+    name: Vec<u8>,
+    params: Vec<Scalar>,
+    ret: Scalar,
+}
+
+struct Interface {
+    package: Vec<u8>,
+    module: Vec<u8>,
+    spec: Vec<u8>,
+    target: Target,
+    deps: Vec<Dep>,
+    exports: Vec<Export>,
+}
+
+fn put_str(out: &mut Vec<u8>, s: &[u8]) {
+    out.push(b'"');
+    for &b in s {
+        match b {
+            b'"' | b'\\' => out.extend_from_slice(&[b'\\', b]),
+            b'\n' => out.extend_from_slice(b"\\n"),
+            b'\r' => out.extend_from_slice(b"\\r"),
+            b'\t' => out.extend_from_slice(b"\\t"),
+            _ => out.push(b),
+        }
+    }
+    out.push(b'"');
+}
+
+fn put_target(out: &mut Vec<u8>, target: &Target) {
+    out.extend_from_slice(b"{\"abi\":");
+    put_str(out, &target.abi);
+    out.extend_from_slice(b",\"endian\":");
+    put_str(out, &target.endian);
+    out.extend_from_slice(b",\"layout\":");
+    put_str(out, &target.layout);
+    out.extend_from_slice(format!(",\"ptr_bits\":{}}}", target.ptr_bits).as_bytes());
+}
+
+fn put_deps(out: &mut Vec<u8>, deps: &[Dep]) {
+    out.push(b'[');
+    for (i, dep) in deps.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(b"{\"module\":");
+        put_str(out, &dep.module);
+        out.extend_from_slice(b",\"sha256\":");
+        put_str(out, &dep.sha256);
+        out.push(b'}');
+    }
+    out.push(b']');
+}
+
+impl Interface {
+    fn canonical(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(b"{\"deps\":");
+        put_deps(&mut out, &self.deps);
+        out.extend_from_slice(
+            b",\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":",
+        );
+        put_str(&mut out, &self.module);
+        out.extend_from_slice(b",\"package\":");
+        put_str(&mut out, &self.package);
+        out.extend_from_slice(b",\"spec\":");
+        put_str(&mut out, &self.spec);
+        out.extend_from_slice(b",\"target\":");
+        put_target(&mut out, &self.target);
+        out.extend_from_slice(b"}\n");
+        for export in &self.exports {
+            out.extend_from_slice(b"{\"effects\":[],\"kind\":\"fn\",\"name\":");
+            put_str(&mut out, &export.name);
+            out.extend_from_slice(b",\"ownership\":[],\"params\":[");
+            for (i, param) in export.params.iter().enumerate() {
+                if i > 0 {
+                    out.push(b',');
+                }
+                put_str(&mut out, param.name().as_bytes());
+            }
+            out.extend_from_slice(b"],\"reads\":[],\"ret\":");
+            put_str(&mut out, export.ret.name().as_bytes());
+            out.extend_from_slice(b",\"visibility\":\"pub\",\"writes\":[]}\n");
+        }
+        out
+    }
+
+    /// Parse `.cappui` bytes; the first line is the header.
+    fn read(bytes: &[u8]) -> Res<Self> {
+        if bytes.is_empty() || bytes.starts_with(b"\xef\xbb\xbf") {
+            return malformed("interface is empty or starts with a BOM");
+        }
+        if std::str::from_utf8(bytes).is_err() {
+            return malformed("interface is not UTF-8");
+        }
+        let Some(body) = bytes.strip_suffix(b"\n") else {
+            return malformed("interface must end with LF");
+        };
+        if bytes.contains(&b'\r') {
+            return malformed("interface contains CR");
+        }
+        let mut lines = body.split(|b| *b == b'\n');
+        let header = lines.next().expect("split yields one line");
+        let mut interface = Self::read_header(header)?;
+        for (index, line) in lines.enumerate() {
+            let export = read_export(line, index + 2, interface.exports.last())?;
+            interface.exports.push(export);
+        }
+        Ok(interface)
+    }
+
+    fn read_header(line: &[u8]) -> Res<Self> {
+        if line.is_empty() {
+            return malformed("line 1: empty line");
+        }
+        let Some(json) = parse_json(line) else {
+            return malformed("line 1: not canonical compact JSON");
+        };
+        if field(&json, "kind").and_then(string) != Some(b"header") {
+            return malformed("line 1: the first record must be the header");
+        }
+        // Version and features gate the remaining field shapes.
+        let Some(Json::Int(format)) = field(&json, "format") else {
+            return malformed("line 1: 'format' must be an integer");
+        };
+        let Some(Json::Arr(features)) = field(&json, "features") else {
+            return malformed("line 1: 'features' must be an array");
+        };
+        let Some(features) = features.iter().map(string).collect::<Option<Vec<_>>>() else {
+            return malformed("line 1: 'features' must hold strings");
+        };
+        if *format != 1 {
+            return unsupported(format!("unsupported interface format {format}"));
+        }
+        if features != [b"scalar-v1"] {
+            return unsupported("required features other than [\"scalar-v1\"]");
+        }
+        let keys = [
+            "deps", "features", "format", "kind", "module", "package", "spec", "target",
+        ];
+        let Some([dep_list, _, _, _, module, package, spec, target_json]) =
+            fields(&json, &keys).and_then(|values| <[&Json; 8]>::try_from(values).ok())
+        else {
+            return malformed("line 1: header fields differ from scalar-v1");
+        };
+        let (Some(module), Some(package)) = (string(module), string(package)) else {
+            return malformed("line 1: module and package must be strings");
+        };
+        if !is_package(package) || module_package(module) != Some(package) {
+            return malformed("line 1: invalid canonical package or module identity");
+        }
+        let Some(spec) = nonempty_string(spec) else {
+            return malformed("line 1: 'spec' must be a non-empty string");
+        };
+        let Some(target) = target(target_json) else {
+            return malformed("line 1: invalid target");
+        };
+        let Some(deps) = deps(dep_list) else {
+            return malformed("line 1: invalid or unsorted deps");
+        };
+        Ok(Self {
+            package: package.to_vec(),
+            module: module.to_vec(),
+            spec: spec.to_vec(),
+            target,
+            deps,
+            exports: Vec::new(),
+        })
+    }
+}
+
+fn read_export(line: &[u8], number: usize, previous: Option<&Export>) -> Res<Export> {
+    if line.is_empty() {
+        return malformed(format!("line {number}: empty line"));
+    }
+    let Some(json) = parse_json(line) else {
+        return malformed(format!("line {number}: not canonical compact JSON"));
+    };
+    let Some(kind) = field(&json, "kind").and_then(string) else {
+        return malformed(format!("line {number}: record without a kind"));
+    };
+    if kind == b"header" {
+        return malformed(format!("line {number}: repeated header"));
+    }
+    if kind != b"fn" {
+        if is_ident(kind) {
+            return unsupported(format!(
+                "line {number}: record kind '{}' is outside scalar-v1",
+                String::from_utf8_lossy(kind)
+            ));
+        }
+        return malformed(format!("line {number}: invalid record kind"));
+    }
+    let keys = [
+        "effects",
+        "kind",
+        "name",
+        "ownership",
+        "params",
+        "reads",
+        "ret",
+        "visibility",
+        "writes",
+    ];
+    let Some([effects, _, name, ownership, params, reads, ret, visibility, writes]) =
+        fields(&json, &keys).and_then(|values| <[&Json; 9]>::try_from(values).ok())
+    else {
+        return malformed(format!("line {number}: fn fields differ from scalar-v1"));
+    };
+    let Some(name) = string(name).filter(|name| is_ident(name)) else {
+        return malformed(format!("line {number}: invalid fn name"));
+    };
+    if previous.is_some_and(|previous| previous.name.as_slice() >= name) {
+        return malformed(format!("line {number}: fn records not strictly sorted"));
+    }
+    let Json::Arr(params) = params else {
+        return malformed(format!("line {number}: 'params' must be an array"));
+    };
+    let Some(params) = params
+        .iter()
+        .map(nonempty_string)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return malformed(format!("line {number}: parameter types must be strings"));
+    };
+    let Some(ret) = nonempty_string(ret) else {
+        return malformed(format!("line {number}: 'ret' must be a non-empty string"));
+    };
+    if string(visibility) != Some(b"pub") {
+        return malformed(format!("line {number}: visibility must be \"pub\""));
+    }
+    for (value, name) in [
+        (effects, "effects"),
+        (ownership, "ownership"),
+        (reads, "reads"),
+        (writes, "writes"),
+    ] {
+        empty_summary(value, number, name)?;
+    }
+    let Some(params) = params
+        .iter()
+        .map(|param| Scalar::parse(param, false))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return unsupported(format!("line {number}: non-scalar parameter type"));
+    };
+    let Some(ret) = Scalar::parse(ret, true) else {
+        return unsupported(format!("line {number}: non-scalar return type"));
+    };
+    Ok(Export {
+        name: name.to_vec(),
+        params,
+        ret,
+    })
+}
+
+// ---------- The production check record ----------
+
+struct CheckRecord<'b> {
+    bundle: &'b Bundle,
+    interface_sha256: String,
+    source_sha256: String,
+}
+
+impl CheckRecord<'_> {
+    fn canonical(&self) -> Vec<u8> {
+        let bundle = self.bundle;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"{\"deps\":");
+        put_deps(&mut out, &bundle.deps);
+        out.extend_from_slice(b",\"format\":1,\"graph_digest\":");
+        put_str(&mut out, &bundle.graph);
+        out.extend_from_slice(b",\"interface_sha256\":");
+        put_str(&mut out, self.interface_sha256.as_bytes());
+        out.extend_from_slice(b",\"kind\":\"check\",\"manifest_sha256\":");
+        put_str(&mut out, &bundle.manifest);
+        out.extend_from_slice(b",\"module\":");
+        put_str(&mut out, &bundle.module);
+        out.extend_from_slice(b",\"package\":");
+        put_str(&mut out, &bundle.package);
+        out.extend_from_slice(b",\"source_sha256\":");
+        put_str(&mut out, self.source_sha256.as_bytes());
+        out.extend_from_slice(b",\"target\":");
+        put_target(&mut out, &bundle.target);
+        out.extend_from_slice(b",\"tool_fingerprint\":");
+        put_str(&mut out, &bundle.tool);
+        out.extend_from_slice(b",\"trust_binding\":");
+        put_str(&mut out, &bundle.trust);
+        out.extend_from_slice(b"}\n");
+        out
+    }
+}
+
+/// Validate the companion `.cappui.check` against the bundle's expectations.
+fn validate_check_record(bundle: &Bundle, interface_sha256: &str) -> Res<()> {
+    let Some(record) = &bundle.check else {
+        return provenance("interface has no .cappui.check production record");
+    };
+    let Some(line) = record.strip_suffix(b"\n") else {
+        return provenance("check record must be one LF-terminated line");
+    };
+    if line.contains(&b'\n') || line.starts_with(b"\xef\xbb\xbf") {
+        return provenance("check record must be one line without a BOM");
+    }
+    let keys = [
+        "deps",
+        "format",
+        "graph_digest",
+        "interface_sha256",
+        "kind",
+        "manifest_sha256",
+        "module",
+        "package",
+        "source_sha256",
+        "target",
+        "tool_fingerprint",
+        "trust_binding",
+    ];
+    let json = parse_json(line);
+    let Some(
+        [dep_list, format, graph, iface, kind, manifest, module, package, source, target_json, tool, trust],
+    ) = json
+        .as_ref()
+        .and_then(|json| fields(json, &keys))
+        .and_then(|values| <[&Json; 12]>::try_from(values).ok())
+    else {
+        return provenance("check record is not a canonical scalar-v1 record");
+    };
+    let shape = (|| {
+        Some((
+            deps(dep_list)?,
+            (*format == Json::Int(1)).then_some(())?,
+            digest(graph)?,
+            digest(iface)?,
+            (string(kind)? == b"check").then_some(())?,
+            digest(manifest)?,
+            string(module)?,
+            string(package)?,
+            digest(source)?,
+            target(target_json)?,
+            string(tool)?,
+            nonempty_string(trust)?,
+        ))
+    })();
+    let Some((deps, (), graph, iface, (), manifest, module, package, source, target, tool, trust)) =
+        shape
+    else {
+        return provenance("check record fields have invalid values");
+    };
+    if iface != interface_sha256.as_bytes() {
+        return provenance("interface bytes do not match the recorded interface_sha256");
+    }
+    if graph != bundle.graph {
+        return provenance("module graph digest changed");
+    }
+    if !is_fingerprint(tool) || tool != bundle.tool {
+        return provenance("tool fingerprint is not the expected exact producer");
+    }
+    if package != bundle.package || module != bundle.module {
+        return provenance("check record identity differs from the build graph node");
+    }
+    if target != bundle.target {
+        return provenance("check record target differs");
+    }
+    if deps != bundle.deps {
+        return provenance("check record dependency hashes differ");
+    }
+    if manifest != bundle.manifest || trust != bundle.trust {
+        return provenance("check record manifest digest or trust binding differs");
+    }
+    if source != bundle.source_sha {
+        return provenance("source digest differs from the checked source");
+    }
+    Ok(())
+}
+
+// ---------- MODE CHECK ----------
+
+fn check(bundle: &Bundle) -> Res<Vec<u8>> {
+    let interface = Interface::read(&bundle.interface)?;
+    if interface.target != bundle.target {
+        return semantic("interface target differs from the build target");
+    }
+    if interface.package != bundle.package || interface.module != bundle.module {
+        return semantic("interface identity differs from the build graph node");
+    }
+    if interface.spec != bundle.spec {
+        return semantic("interface spec version differs");
+    }
+    if interface.deps != bundle.deps {
+        return semantic("interface dependency hashes differ from the consumed ones");
+    }
+    let interface_sha256 = sha256_hex(&bundle.interface);
+    validate_check_record(bundle, &interface_sha256)?;
+    let canonical = interface.canonical();
+    if canonical != bundle.interface {
+        return malformed("interface bytes are not canonical");
+    }
+    let mut out = Vec::new();
+    out.extend_from_slice(b"{\"canonical_cappui\":");
+    put_str(&mut out, &canonical);
+    out.extend_from_slice(
+        format!(
+            ",\"deps\":{},\"exports\":{},\"interface_sha256\":",
+            interface.deps.len(),
+            interface.exports.len()
+        )
+        .as_bytes(),
+    );
+    put_str(&mut out, interface_sha256.as_bytes());
+    out.extend_from_slice(b",\"mode\":\"check\",\"status\":\"ok\"}\n");
+    Ok(out)
+}
+
+// ---------- MODE EMIT ----------
+
+fn classify(diagnostic: Diagnostic) -> Failure {
+    // Import targets are empty stubs: dependency interfaces are not read in
+    // scalar-v1, so a missing imported item is outside the subset, not absent.
+    let dependency_item =
+        diagnostic.code == "E1002" && diagnostic.message.starts_with("unknown imported item");
+    let kind = match (diagnostic.category, diagnostic.code) {
+        _ if dependency_item => Rejection::Unsupported,
+        (_, "E0001") => Rejection::Malformed,
+        (Category::Unsupported, _) => Rejection::Unsupported,
+        (Category::InvalidProgram, _) => Rejection::Semantic,
+        (Category::Runtime | Category::Build, _) => Rejection::Unsupported,
+    };
+    Failure {
+        kind,
+        message: format!(
+            "{}:{}: {}: {}",
+            diagnostic.span.line.saturating_sub(1),
+            diagnostic.span.column,
+            diagnostic.code,
+            diagnostic.message
+        ),
+    }
+}
+
+/// Signatures outside `scalar-v1` cannot be summarized by empty records.
+fn scalar_scope(program: &Program) -> Result<(), Diagnostic> {
+    if let Some(declaration) = program.types.first() {
+        return Err(Diagnostic::unsupported(
+            declaration.span,
+            "type declarations are outside scalar-v1",
+        ));
+    }
+    for function in &program.functions {
+        let outside = function.trusted
+            || function.body.is_none()
+            || function.destructor.is_some()
+            || !function.generics.is_empty()
+            || function.ownership.is_some()
+            || !function.contract.is_empty()
+            || function.borrow_return.is_some()
+            || function.borrow_contract.is_some()
+            || function.return_case.is_some()
+            || Scalar::from_ty(&function.result, true).is_none()
+            || function.params.iter().any(|param| {
+                !param.consumed.is_empty() || Scalar::from_ty(&param.ty, false).is_none()
+            });
+        if outside {
+            return Err(Diagnostic::unsupported(
+                function.span,
+                format!("function '{}' is outside scalar-v1", function.name),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// After checking, every body may use only scalar values, locals, operators,
+/// control flow and calls of this module's functions; anything else could
+/// carry effects or ownership that an empty summary would hide.
+fn scalar_body(block: &[crate::syntax::Stmt]) -> bool {
+    block.iter().all(|stmt| match &stmt.kind {
+        StmtKind::Let {
+            annotation, value, ..
+        } => {
+            annotation
+                .as_ref()
+                .is_none_or(|ty| Scalar::from_ty(ty, true).is_some())
+                && scalar_expr(value)
+        }
+        StmtKind::Eval(value) | StmtKind::Return(value) => scalar_expr(value),
+        StmtKind::Assign { value, .. } | StmtKind::AssignName { value, .. } => scalar_expr(value),
+        StmtKind::If {
+            condition,
+            then_body,
+            else_body,
+        } => scalar_expr(condition) && scalar_body(then_body) && scalar_body(else_body),
+        StmtKind::While { condition, body } => scalar_expr(condition) && scalar_body(body),
+        StmtKind::Block(body) => scalar_body(body),
+        _ => false,
+    })
+}
+
+fn scalar_expr(expr: &crate::syntax::Expr) -> bool {
+    let typed = expr
+        .checked_ty
+        .as_ref()
+        .is_none_or(|ty| Scalar::from_ty(ty, true).is_some());
+    typed
+        && match &expr.kind {
+            ExprKind::Unit
+            | ExprKind::Boolean(_)
+            | ExprKind::Integer { .. }
+            | ExprKind::Read { .. } => true,
+            ExprKind::Unary { value, .. } => scalar_expr(value),
+            ExprKind::Binary { left, right, .. } => scalar_expr(left) && scalar_expr(right),
+            ExprKind::Call { types, args, .. } => types.is_empty() && args.iter().all(scalar_expr),
+            _ => false,
+        }
+}
+
+fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
+    let strings = [
+        &bundle.package,
+        &bundle.module,
+        &bundle.spec,
+        &bundle.target.abi,
+        &bundle.target.endian,
+        &bundle.target.layout,
+        &bundle.trust,
+    ];
+    if !strings.iter().all(|s| is_printable(s))
+        || !bundle
+            .deps
+            .iter()
+            .all(|dep| is_printable(&dep.module) && is_printable(&dep.sha256))
+    {
+        return malformed("interface strings must be printable ASCII");
+    }
+    if [
+        &bundle.spec,
+        &bundle.target.abi,
+        &bundle.target.endian,
+        &bundle.target.layout,
+    ]
+    .iter()
+    .any(|s| s.is_empty())
+        || bundle.target.ptr_bits == 0
+        || bundle.trust.is_empty()
+    {
+        return malformed("spec, target and trust binding must be non-empty");
+    }
+    if !is_fingerprint(&bundle.tool) {
+        return provenance("tool fingerprint is not an exact producer build");
+    }
+    // The bundle identity is validated: `<package>::<module path>`, ASCII.
+    let package_len = module_package(&bundle.module)
+        .expect("validated module")
+        .len();
+    let module_path = String::from_utf8_lossy(&bundle.module[package_len + 2..]).into_owned();
+    let Ok(source) = std::str::from_utf8(&bundle.source) else {
+        return malformed("source is not UTF-8");
+    };
+    let (functions, checked) =
+        crate::project::check_module_source(source, &module_path, scalar_scope)
+            .map_err(classify)?;
+    for function in &checked.program.functions {
+        if !function.body.as_deref().is_some_and(scalar_body) {
+            return unsupported(format!(
+                "a body of '{}' uses values outside scalar-v1",
+                function.name.rsplit("::").next().unwrap_or(&function.name)
+            ));
+        }
+    }
+    let mut exports: Vec<Export> = functions
+        .iter()
+        .filter(|function: &&Function| function.public)
+        .map(|function| Export {
+            name: function.name.as_bytes().to_vec(),
+            params: function
+                .params
+                .iter()
+                .map(|param| Scalar::from_ty(&param.ty, false).expect("scalar scope"))
+                .collect(),
+            ret: Scalar::from_ty(&function.result, true).expect("scalar scope"),
+        })
+        .collect();
+    exports.sort_by(|a, b| a.name.cmp(&b.name));
+    let interface = Interface {
+        package: bundle.package.clone(),
+        module: bundle.module.clone(),
+        spec: bundle.spec.clone(),
+        target: bundle.target.clone(),
+        deps: bundle.deps.clone(),
+        exports,
+    };
+    let cappui = interface.canonical();
+    let record = CheckRecord {
+        bundle,
+        interface_sha256: sha256_hex(&cappui),
+        source_sha256: sha256_hex(&bundle.source),
+    };
+    let check_bytes = record.canonical();
+    let mut out = Vec::new();
+    out.extend_from_slice(b"{\"cappui\":");
+    put_str(&mut out, &cappui);
+    out.extend_from_slice(b",\"check\":");
+    put_str(&mut out, &check_bytes);
+    out.extend_from_slice(
+        format!(
+            ",\"deps\":{},\"exports\":{},\"interface_sha256\":",
+            interface.deps.len(),
+            interface.exports.len()
+        )
+        .as_bytes(),
+    );
+    put_str(&mut out, record.interface_sha256.as_bytes());
+    out.extend_from_slice(b",\"mode\":\"emit\",\"source_sha256\":");
+    put_str(&mut out, record.source_sha256.as_bytes());
+    out.extend_from_slice(b",\"status\":\"ok\"}\n");
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_matches_fips_vectors() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        // The J1 fixed manifest sample.
+        assert_eq!(
+            sha256_hex(b"[modules]\nmain = \"main.cappu\"\n"),
+            "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1"
+        );
+    }
+
+    #[test]
+    fn json_is_strict_and_canonical() {
+        assert!(parse_json(b"{\"a\":1,\"b\":[true,null,\"x\\\"\"]}").is_some());
+        for bad in [
+            &b"{\"b\":1,\"a\":2}"[..],
+            b"{\"a\":1,\"a\":2}",
+            b"{\"a\": 1}",
+            b"{\"a\":-0}",
+            b"{\"a\":01}",
+            b"{\"a\":1.0}",
+            b"{\"a\":1e3}",
+            b"{\"a\":\"\\n\"}",
+            b"{\"a\":\"\\/\"}",
+            b"{\"a\":\"\x01\"}",
+            b"{\"a\":1}x",
+        ] {
+            assert!(
+                parse_json(bad).is_none(),
+                "{}",
+                String::from_utf8_lossy(bad)
+            );
+        }
+    }
+
+    #[test]
+    fn identities_follow_the_build_graph_grammar() {
+        assert!(is_module(b"root::main"));
+        assert!(is_module(b"dep:a/b::core::util"));
+        assert!(!is_module(b"$p0::main"));
+        assert!(!is_module(b"root::"));
+        assert!(!is_module(b"root:main"));
+        assert!(!is_package(b"dep:"));
+        assert!(is_fingerprint(b"stage0@abc"));
+        assert!(!is_fingerprint(b"stage0"));
+        assert!(!is_fingerprint(b"@abc"));
+    }
+}
