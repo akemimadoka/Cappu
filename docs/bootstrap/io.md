@@ -1,0 +1,40 @@
+# Stage 0 首批 I/O 原语与 `std::io`
+
+本文记录 RFC #120 P0 第 5 项（首批 I/O）在 Stage 0（`bootstrap/`）与标准库（`stdlib/io.cappu`）中的支持范围、失败契约与边界。
+
+## 命令行参数（`argv`）
+
+- `cappu run <file.cappu> [runtime-options...] -- [arg...]` 与原生可执行文件 `program [runtime-options...] -- [arg...]` 均通过 `--` 分隔运行时选项与程序参数。
+- `--` 之后的参数原样作为程序参数（不含可执行文件自身路径），保证 VM 与 C11 原生程序观测到完全一致的 `arg_count` 与字节内容。未提供 `--` 时程序参数列表为空。
+
+## Stage 0 原语
+
+| 原语 | 签名 | 行为与失败保持 |
+| --- | --- | --- |
+| `io_arg_count()` | `() -> usize` | 返回 `--` 后的程序参数个数。 |
+| `io_arg_read(&mut target, index)` | `(&mut Vec<u8>, usize) -> u8` | 将第 `index` 个参数字节读入暂存缓冲并原子替换 `target`；越界返回 `8`、OOM 返回 `4`，失败时保持 `target` 不变。 |
+| `io_read_file(&mut target, &path)` | `(&mut Vec<u8>, &Vec<u8>) -> u8` | 按 UTF-8 路径读取整个文件并原子替换 `target`；路径为空/含 NUL/非法 UTF-8 返回 `5`，目录返回 `6`，OOM 返回 `4`，失败时保持 `target` 不变。 |
+| `io_write_file(&data, &path)` | `(&Vec<u8>, &Vec<u8>) -> u8` | 以 `create_new`（`O_CREAT \| O_EXCL` / `"wbx"`）语义按路径新建并写出整文件；若目标文件已存在返回 `3` 且逐字节保留既有文件。 |
+| `io_write_stdout(&data)` / `io_write_stderr(&data)` | `(&Vec<u8>) -> u8` | 向 `stdout` / `stderr` 写出原始字节并立即 flush（Windows 原生后端临时切为 `_O_BINARY` 避免 `\n` 转义，与 Rust VM 对齐）。 |
+
+## 状态码与 `std::io::IoError`
+
+| 状态码 | `IoError` 分支 | 含义 |
+| --- | --- | --- |
+| `0` | （成功） | 操作完成 |
+| `1` | `NotFound` | 文件或父目录不存在 |
+| `2` | `PermissionDenied` | 权限不足 |
+| `3` | `AlreadyExists` | 目标文件已存在（保留原文件） |
+| `4` | `OutOfMemory` | 堆预算或内存分配不足（保留原缓冲） |
+| `5` | `InvalidPath` | 路径为空、含 NUL 字节或非有效 UTF-8 |
+| `6` | `IsDirectory` | 目标路径为目录 |
+| `7` | `IoFailure` | 其他 OS 读写或 flush 失败 |
+| `8` | `OutOfBounds` | 参数下标越界 |
+
+`stdlib/io.cappu` 提供借用版本（返回 `Result<T, IoError>`）与拥有缓冲版本（`arg_into`、`read_file_into`、`write_file_owned`、`write_stdout_owned`、`write_stderr_owned`，失败时通过 `BufferError { kind, buffer }` 交还调用方传入的 `Vec<u8>`）。
+
+## 边界与后续单元
+
+- 本单元不改变现有 `io_read_input` / `io_write_output` / `io_set_exit` 与 `compiler/` 调用点。
+- 同目录临时文件 + 原子 `rename`、`mkdir`、开放式文件句柄、流式 `stdin`、外部进程调用及路径别名守卫留给后续单元。
+- 专项验收见 `bootstrap/tests/stdlib_io.rs`（VM 与 C11 原生对照）。

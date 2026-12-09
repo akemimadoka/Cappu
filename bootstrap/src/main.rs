@@ -21,7 +21,7 @@ Usage: cappu check <file.cappu | cappu.toml> [--format text|json]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
        cappu emit-coq-aggregates <file.cappu>\n\
-       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]\n\
+       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path] [-- arg...]\n\
        cappu interface <bundle>";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,6 +118,13 @@ fn run() -> Result<ExitCode, String> {
     let mut opt_level_seen = false;
     let mut at = 2;
     while at < args.len() {
+        if command == "run" && args[at] == "--" {
+            io.args = args[at + 1..]
+                .iter()
+                .map(|arg| arg.as_bytes().to_vec())
+                .collect();
+            break;
+        }
         if ![
             "check",
             "run",

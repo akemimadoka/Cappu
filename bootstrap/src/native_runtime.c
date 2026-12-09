@@ -5,9 +5,12 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include <errno.h>
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#include <sys/stat.h>
+#else
 #include <sys/stat.h>
 #endif
 
@@ -24,6 +27,8 @@ typedef struct {
     const char *source;
     const char *choices;
     const char *input_path, *output_path;
+    char **prog_argv;
+    int prog_argc;
     size_t choices_used, fuel, cleanup_depth, call_depth;
     size_t heap_live, heap_budget;
     int heap_limited, trace_heap;
@@ -249,6 +254,180 @@ uint8_t cp_write_output(cp_context *ctx, const cp_vector *source) {
     return status;
 }
 
+static int cp_valid_utf8(const uint8_t *bytes, size_t len) {
+    size_t i = 0;
+    while (i < len) {
+        uint8_t b0 = bytes[i];
+        if (b0 < 0x80) {
+            ++i;
+        } else if ((b0 & 0xE0) == 0xC0) {
+            if (i + 1 >= len) return 0;
+            uint8_t b1 = bytes[i + 1];
+            if ((b1 & 0xC0) != 0x80 || b0 < 0xC2) return 0;
+            i += 2;
+        } else if ((b0 & 0xF0) == 0xE0) {
+            if (i + 2 >= len) return 0;
+            uint8_t b1 = bytes[i + 1], b2 = bytes[i + 2];
+            if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80) return 0;
+            if (b0 == 0xE0 && b1 < 0xA0) return 0;
+            if (b0 == 0xED && b1 >= 0xA0) return 0;
+            i += 3;
+        } else if ((b0 & 0xF8) == 0xF0) {
+            if (i + 3 >= len) return 0;
+            uint8_t b1 = bytes[i + 1], b2 = bytes[i + 2], b3 = bytes[i + 3];
+            if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80) return 0;
+            if (b0 == 0xF0 && b1 < 0x90) return 0;
+            if (b0 > 0xF4 || (b0 == 0xF4 && b1 >= 0x90)) return 0;
+            i += 4;
+        } else {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static char *cp_copy_path_cstr(const cp_vector *path) {
+    if (path->len == 0) return NULL;
+    const uint8_t *bytes = (const uint8_t *)path->data;
+    for (size_t i = 0; i < path->len; ++i) {
+        if (bytes[i] == 0) return NULL;
+    }
+    if (!cp_valid_utf8(bytes, path->len)) return NULL;
+    if (path->len == SIZE_MAX) return NULL;
+    char *cstr = (char *)malloc(path->len + 1);
+    if (!cstr) return NULL;
+    memcpy(cstr, bytes, path->len);
+    cstr[path->len] = '\0';
+    return cstr;
+}
+
+static int cp_path_is_dir(const char *path) {
+#ifdef _WIN32
+    struct _stat st;
+    if (_stat(path, &st) != 0) return 0;
+    return (st.st_mode & _S_IFDIR) != 0;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+    return S_ISDIR(st.st_mode);
+#endif
+}
+
+static uint8_t cp_errno_status(int err, const char *path) {
+    if (cp_path_is_dir(path)) return 6;
+    if (err == ENOENT) return 1;
+    if (err == EACCES || err == EPERM) return 2;
+    if (err == EEXIST) return 3;
+    if (err == EISDIR) return 6;
+    return 7;
+}
+
+size_t cp_arg_count(cp_context *ctx) {
+    return ctx->prog_argc > 0 ? (size_t)ctx->prog_argc : 0;
+}
+
+uint8_t cp_arg_read(cp_context *ctx, cp_vector *target, size_t index,
+                    size_t line, size_t column) {
+    if (ctx->prog_argc <= 0 || index >= (size_t)ctx->prog_argc) return 8;
+    const char *arg = ctx->prog_argv[index];
+    size_t len = strlen(arg);
+    cp_vector pending = {0};
+    uint8_t status = 0;
+    for (size_t i = 0; i < len; ++i) {
+        if (!cp_vec_grow(ctx, &pending, 1, 1, line, column)) {
+            status = 4;
+            break;
+        }
+        ((uint8_t *)pending.data)[pending.len++] = (uint8_t)arg[i];
+    }
+    if (status == 0) {
+        if (target->data) cp_heap_release(ctx, target->data, line, column);
+        *target = pending;
+    } else if (pending.data) {
+        cp_heap_release(ctx, pending.data, line, column);
+    }
+    return status;
+}
+
+uint8_t cp_read_file(cp_context *ctx, cp_vector *target, const cp_vector *path,
+                     size_t line, size_t column) {
+    char *cpath = cp_copy_path_cstr(path);
+    if (!cpath) return 5;
+    if (cp_path_is_dir(cpath)) {
+        free(cpath);
+        return 6;
+    }
+    errno = 0;
+    FILE *input = fopen(cpath, "rb");
+    if (!input) {
+        uint8_t status = cp_errno_status(errno, cpath);
+        free(cpath);
+        return status;
+    }
+    free(cpath);
+    cp_vector pending = {0};
+    uint8_t status = 0;
+    int byte;
+    while ((byte = fgetc(input)) != EOF) {
+        if (!cp_vec_grow(ctx, &pending, 1, 1, line, column)) {
+            status = 4;
+            break;
+        }
+        ((uint8_t *)pending.data)[pending.len++] = (uint8_t)byte;
+    }
+    if (status == 0 && ferror(input)) status = 7;
+    if (fclose(input) != 0 && status == 0) status = 7;
+    if (status == 0) {
+        if (target->data) cp_heap_release(ctx, target->data, line, column);
+        *target = pending;
+    } else if (pending.data) {
+        cp_heap_release(ctx, pending.data, line, column);
+    }
+    return status;
+}
+
+uint8_t cp_write_file(const cp_vector *source, const cp_vector *path) {
+    char *cpath = cp_copy_path_cstr(path);
+    if (!cpath) return 5;
+    errno = 0;
+    FILE *output = cp_create_output(cpath);
+    if (!output) {
+        uint8_t status = cp_errno_status(errno, cpath);
+        free(cpath);
+        return status;
+    }
+    free(cpath);
+    uint8_t status = 0;
+    if (source->len && fwrite(source->data, 1, source->len, output) != source->len)
+        status = 7;
+    if (fclose(output) != 0) status = 7;
+    return status;
+}
+
+static uint8_t cp_write_stream(FILE *stream, const cp_vector *source) {
+    uint8_t status = 0;
+#ifdef _WIN32
+    fflush(stream);
+    int fd = _fileno(stream);
+    int prev_mode = (fd >= 0) ? _setmode(fd, _O_BINARY) : -1;
+#endif
+    if (source->len && fwrite(source->data, 1, source->len, stream) != source->len)
+        status = 7;
+    if (fflush(stream) != 0) status = 7;
+#ifdef _WIN32
+    if (prev_mode != -1) _setmode(fd, prev_mode);
+#endif
+    return status;
+}
+
+uint8_t cp_write_stdout(const cp_vector *source) {
+    return cp_write_stream(stdout, source);
+}
+
+uint8_t cp_write_stderr(const cp_vector *source) {
+    return cp_write_stream(stderr, source);
+}
+
 int cp_choice(cp_context *ctx, size_t line, size_t column) {
     char choice = ctx->choices[ctx->choices_used];
     if (!choice) cp_fail(ctx, line, column, "E4002",
@@ -412,12 +591,17 @@ void cp_outcome_tail(cp_context *ctx) {
 }
 
 _Noreturn void cp_usage(const char *message) {
-    fprintf(stderr, "cappu native: %s\nUsage: program [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]\n", message);
+    fprintf(stderr, "cappu native: %s\nUsage: program [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path] [-- arg...]\n", message);
     exit(2);
 }
 
 void cp_arguments(cp_context *ctx, int argc, char **argv) {
     for (int i = 1; i < argc; i += 2) {
+        if (strcmp(argv[i], "--") == 0) {
+            ctx->prog_argv = argv + i + 1;
+            ctx->prog_argc = argc - (i + 1);
+            return;
+        }
         if (i + 1 >= argc) cp_usage("missing option value");
         const char *value = argv[i + 1];
         if (strcmp(argv[i], "--choices") == 0) {

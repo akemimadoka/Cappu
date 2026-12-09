@@ -20,6 +20,12 @@ pub enum Op {
     ReadInput,
     WriteOutput,
     SetExit,
+    ArgCount,
+    ArgRead,
+    ReadFile,
+    WriteFile,
+    WriteStdout,
+    WriteStderr,
 }
 
 impl Op {
@@ -38,6 +44,12 @@ impl Op {
             "io_read_input" => Some(Self::ReadInput),
             "io_write_output" => Some(Self::WriteOutput),
             "io_set_exit" => Some(Self::SetExit),
+            "io_arg_count" => Some(Self::ArgCount),
+            "io_arg_read" => Some(Self::ArgRead),
+            "io_read_file" => Some(Self::ReadFile),
+            "io_write_file" => Some(Self::WriteFile),
+            "io_write_stdout" => Some(Self::WriteStdout),
+            "io_write_stderr" => Some(Self::WriteStderr),
             _ => None,
         }
     }
@@ -57,13 +69,24 @@ impl Op {
             Self::ReadInput => "io_read_input",
             Self::WriteOutput => "io_write_output",
             Self::SetExit => "io_set_exit",
+            Self::ArgCount => "io_arg_count",
+            Self::ArgRead => "io_arg_read",
+            Self::ReadFile => "io_read_file",
+            Self::WriteFile => "io_write_file",
+            Self::WriteStdout => "io_write_stdout",
+            Self::WriteStderr => "io_write_stderr",
         }
     }
 
     pub fn arity(self) -> usize {
         match self {
-            Self::New => 0,
-            Self::TryPush | Self::GetCopy | Self::SliceGet => 2,
+            Self::New | Self::ArgCount => 0,
+            Self::TryPush
+            | Self::GetCopy
+            | Self::SliceGet
+            | Self::ArgRead
+            | Self::ReadFile
+            | Self::WriteFile => 2,
             Self::SetCopy | Self::SliceRange => 3,
             Self::Pop
             | Self::Len
@@ -71,6 +94,8 @@ impl Op {
             | Self::SliceLen
             | Self::ReadInput
             | Self::WriteOutput
+            | Self::WriteStdout
+            | Self::WriteStderr
             | Self::SetExit => 1,
         }
     }
@@ -78,7 +103,12 @@ impl Op {
     pub fn exclusive(self) -> bool {
         matches!(
             self,
-            Self::TryPush | Self::Pop | Self::SetCopy | Self::ReadInput
+            Self::TryPush
+                | Self::Pop
+                | Self::SetCopy
+                | Self::ReadInput
+                | Self::ArgRead
+                | Self::ReadFile
         )
     }
 
@@ -97,7 +127,14 @@ impl Op {
             Self::AsSlice | Self::SliceRange => Ty::Slice(Box::new(item.clone())),
             Self::SliceLen => Ty::Int(IntTy::Usize),
             Self::SliceGet => Ty::SharedRef(Box::new(item.clone())),
-            Self::ReadInput | Self::WriteOutput => Ty::Int(IntTy::U8),
+            Self::ReadInput
+            | Self::WriteOutput
+            | Self::ArgRead
+            | Self::ReadFile
+            | Self::WriteFile
+            | Self::WriteStdout
+            | Self::WriteStderr => Ty::Int(IntTy::U8),
+            Self::ArgCount => Ty::Int(IntTy::Usize),
             Self::SetCopy | Self::SetExit => Ty::Unit,
         }
     }

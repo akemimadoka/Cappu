@@ -26,6 +26,7 @@ fn number(value: option::Option<u32>) -> result::Result<u32, bool> {
 | [option](option.cappu) | `option::Option<T>` | `some`、`none`、共享查询 `is_some`。拥有匹配用 `Some(value)` 与 `None`。 |
 | [either](either.cappu) | `either::Either<L, R>` | `left`、`right`。拥有匹配用 `Left(value)` 与 `Right(value)`。 |
 | [intern](intern.cappu) | `intern::Interner` | RFC #120 P1 名字表（bytes → `usize` 驻留表，基于 `Vec` / `Global`）：`new`、`len` / `is_empty`、`intern_slice` / `intern_bytes`、`lookup_slice` / `lookup_bytes`、`entry_start` / `entry_len` / `pool_view`（零拷贝只读视图）、`eq_slice`、`copy_to_bytes`；OOM 时原子回滚并返回 `Option.None`。 |
+| [io](io.cappu) | `io::IoError`、`io::BufferError` | RFC #120 首批 I/O：`arg_count` / `arg` / `arg_into`（`--` 后的程序参数）、按路径整文件读写 `read_file` / `read_file_into` / `write_file` / `write_file_owned`（`create_new` 语义，失败保留已有文件并通过 `BufferError` 交还拥有缓冲）、`write_stdout` / `write_stderr`（含拥有缓冲变体）、`set_exit` 与可区分 `IoError`。 |
 | [result](result.cappu) | `result::Result<T, E>` | `ok`、`err`、`try_own`。拥有匹配用 `Ok(value)` 与 `Err(value)`。 |
 | [sort](sort.cappu) | — | RFC #120 P1 固定比较原地排序与二分查找（无堆分配、非递归迭代堆排序，最坏 $O(n \log n)$）：`sort_u32` / `sort_usize` / `sort_i32`、`is_sorted_*`、`lower_bound_*`、`binary_search_*`（命中返回 `Ok(index)`，未命中返回 `Err(insert_pos)`）。 |
 
