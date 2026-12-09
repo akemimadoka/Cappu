@@ -1025,6 +1025,9 @@ fn parse_module_imports(g: &mut Graph, mod_idx: usize) -> bool {
         Ok(src) => {
             match lex::tokenize(&src) {
                 Err(diag) => {
+                    if diag.code == 3 {
+                        return fail_plain(g, 1, 18);
+                    }
                     return fail_at(g, 1, 12, diag.position.line, diag.position.column, mr.canon_start, mr.canon_end);
                 },
                 Ok(tokens) => {

@@ -489,11 +489,9 @@
           }
         ]
       },
-      "seed_exit": 1,
-      "seed_diagnostics": [
-        "E3013"
-      ],
-      "reference_scope": "reference differs; exact F0 oracle retained"
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "reference_scope": "same source decision"
     },
     {
       "id": "C2605",
@@ -1083,11 +1081,9 @@
           }
         ]
       },
-      "seed_exit": 1,
-      "seed_diagnostics": [
-        "E3013"
-      ],
-      "reference_scope": "reference differs; exact F0 oracle retained"
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "reference_scope": "same source decision"
     },
     {
       "id": "C2611",
@@ -1183,11 +1179,9 @@
           }
         ]
       },
-      "seed_exit": 1,
-      "seed_diagnostics": [
-        "E3013"
-      ],
-      "reference_scope": "reference differs; exact F0 oracle retained"
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "reference_scope": "same source decision"
     },
     {
       "id": "C2612",
@@ -1283,11 +1277,9 @@
           }
         ]
       },
-      "seed_exit": 1,
-      "seed_diagnostics": [
-        "E3013"
-      ],
-      "reference_scope": "reference differs; exact F0 oracle retained"
+      "seed_exit": 0,
+      "seed_diagnostics": [],
+      "reference_scope": "same source decision"
     },
     {
       "id": "C2613",

@@ -21,6 +21,8 @@ fn number(value: option::Option<u32>) -> result::Result<u32, bool> {
 
 | 模块 | 类型 | 入口与匹配成员 |
 | --- | --- | --- |
+| [alloc](alloc.cappu) | `Layout`、`GrowFailure`、`Global`、`Block<Global>` | D056 / §3.7 默认全局分配器句柄（0 字节 ZST `Global`）与公开线性拥有块 `Block<Global>`：`global`、`layout` / `layout_valid`、`alloc`、`grow`（失败经 `GrowFailure` 归还原块与错误码 `1=OutOfMemory` / `2=InvalidLayout`）、`dealloc`、`size` / `align`。 |
+| [bytes](bytes.cappu) | `bytes::Bytes` | 基于 `Vec<u8>`（`Global`）的任意字节追加缓冲（不强制 UTF-8）：`new` / `from_vec` / `into_vec` / `view`（`ensures borrows` 返回 `&Vec<u8>`，可直接 `vec_as_slice`）、`len` / `is_empty` / `get` / `get_copy`、`eq_bytes` / `eq_slice`、`push_byte` / `push_slice` / `push_bytes` / `push_range` / `clear`，以及整数十进制/十六进制（含零填充）格式化、C11 安全三位八进制字节转义与 JSON 片段写出（多字节写出遇 OOM 自动回滚至原长度并返回 `false`）。 |
 | [option](option.cappu) | `option::Option<T>` | `some`、`none`、共享查询 `is_some`。拥有匹配用 `Some(value)` 与 `None`。 |
 | [either](either.cappu) | `either::Either<L, R>` | `left`、`right`。拥有匹配用 `Left(value)` 与 `Right(value)`。 |
 | [result](result.cappu) | `result::Result<T, E>` | `ok`、`err`、`try_own`。拥有匹配用 `Ok(value)` 与 `Err(value)`。 |

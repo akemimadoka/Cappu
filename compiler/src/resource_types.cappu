@@ -27,11 +27,11 @@ class Runtime {
     syntax_expressions: usize, expressions: Vec<parser::Expression>, sources: Vec<usize>,
     blocks: Vec<parser::Range>, statements: Vec<parser::Statement>,
     links: Vec<usize>, initializers: Vec<parser::Initializer>,
-    matches: Vec<parser::MatchExpression>
+    matches: Vec<parser::MatchExpression>, block_tails: Vec<Option<usize>>
 }
 class Data {
     expressions: Vec<parser::Expression>, uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
-    fields: Vec<usize>, annotations: Vec<Annotation>, tagged: Vec<Tagged>, tag_cases: Vec<TagCase>, runtime: Runtime
+    fields: Vec<usize>, annotations: Vec<Annotation>, tagged: Vec<Tagged>, tag_cases: Vec<TagCase>, result_feature_at: Option<usize>, runtime: Runtime
 }
 pub class Signatures { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
 class Builder { data: Data, error: Failure }
@@ -450,7 +450,17 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
     i = 0;
     while i < parser::block_count(ast) {
         let span = parser::block(ast, i);
-        if !push(&mut b.data.runtime.blocks, parser::Range { start: vec_get_copy(&offsets, span.start), count: span.count }) { return fail(b, 2, 7, 0); }
+        if !push(&mut b.data.runtime.blocks, parser::Range { start: vec_get_copy(&offsets, span.start), count: span.count })
+            || !push(&mut b.data.runtime.block_tails, None) { return fail(b, 2, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::block_result_count(ast) {
+        let tail = parser::block_result(ast, i);
+        match runtime_id(b, &mapping, tail.value, 0) {
+            Some(value) => { vec_set_copy(&mut b.data.runtime.block_tails, tail.block, Some(value)); },
+            None => { return false; },
+        };
         i = i + 1;
     }
     i = 0;
@@ -481,10 +491,9 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
     b.data.expressions = vec_new::<parser::Expression>(); return true;
 }
 
-// The existing block-arm subset can now enter ordinary name/type checking.
-// Produced values and borrowed operands need the separately reviewed result /
-// ownership rules. Keep their expression syntax, and close them explicitly.
-fn match_boundary(ast: &parser::Ast) -> Option<usize> {
+// Keep the value-feature boundary for owners whose storage/contract rules do
+// not yet support result slots. The ordinary BodyTypes parser opts in below.
+fn match_value_boundary(ast: &parser::Ast) -> Option<usize> {
     if parser::match_count(ast) == 0 { return None; }
     let mut roots = vec_new::<bool>(); let mut i = 0usize;
     while i < parser::expression_count(ast) {
@@ -502,20 +511,34 @@ fn match_boundary(ast: &parser::Ast) -> Option<usize> {
     while i < parser::match_count(ast) {
         let m = parser::match_info(ast, i);
         if !vec_get_copy(&roots, m.expression) { return Some(m.keyword.start); }
-        match m.borrow { Some(_) => { return Some(m.keyword.start); }, None => {}, };
         i = i + 1;
     }
     if parser::block_result_count(ast) != 0 { return Some(parser::match_info(ast, 0).keyword.start); }
     return None;
 }
+fn match_borrow_boundary(ast: &parser::Ast) -> Option<usize> {
+    let mut i = 0usize;
+    while i < parser::match_count(ast) {
+        let m = parser::match_info(ast, i);
+        match m.borrow { Some(_) => { return Some(m.keyword.start); }, None => {}, };
+        i = i + 1;
+    }
+    return None;
+}
 
-fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatures, Diagnostic> {
+fn read_source(source: text::Source, contracts: bool, values: bool) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
-            match match_boundary(&ast) {
+            match match_borrow_boundary(&ast) {
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
+            let result_feature_at = match_value_boundary(&ast);
+            // Ordinary result types are inspectable before ownership/cleanup
+            // supports result slots. The contract source factory stays closed.
+            if !values { match result_feature_at {
+                Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+            }; }
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
             if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
@@ -524,10 +547,10 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
             let mut ast = ast;
             let mut b = Builder { data: Data { expressions: vec_new::<parser::Expression>(), uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
                 parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>(),
-                tagged:vec_new::<Tagged>(),tag_cases:vec_new::<TagCase>(), runtime: Runtime {
+                tagged:vec_new::<Tagged>(),tag_cases:vec_new::<TagCase>(), result_feature_at: result_feature_at, runtime: Runtime {
                     syntax_expressions: 0, expressions: vec_new::<parser::Expression>(), sources: vec_new::<usize>(),
                     blocks: vec_new::<parser::Range>(), statements: vec_new::<parser::Statement>(), links: vec_new::<usize>(), initializers: vec_new::<parser::Initializer>(),
-                    matches: vec_new::<parser::MatchExpression>() } },
+                    matches: vec_new::<parser::MatchExpression>(), block_tails: vec_new::<Option<usize>>() } },
                 error: Failure { phase: 0, code: 0, at: 0 } };
             if !build(&mut b, &source, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
@@ -546,10 +569,13 @@ fn read_source(source: text::Source, contracts: bool) -> result::Result<Signatur
         },
     };
 }
-pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false); }
+pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false, false); }
+// Declaration/body type views only. The resulting opaque owner records the
+// unsupported storage feature so callers cannot turn it into Prepared.
+pub fn parse_result_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false, true); }
 // Preserve public clauses for resource_contracts. Signatures still proves only
 // declaration/type names; the returned owner is neither contract- nor body-checked.
-pub fn parse_contract_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, true); }
+pub fn parse_contract_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, true, false); }
 pub fn use_count(p: &Signatures) -> usize { return vec_len(&p.data.uses); }
 pub fn type_use(p: &Signatures, i: usize) -> TypeUse { return vec_get_copy(&p.data.uses, i); }
 pub fn capability_count(p: &Signatures) -> usize { return vec_len(&p.data.capabilities); }
@@ -597,6 +623,10 @@ pub fn expression_at(p: &Signatures, i: usize) -> parser::Expression {
 }
 pub fn reserved_identifier(p: &Signatures, t: lex::Token) -> bool { return types::reserved_identifier(&p.source, t); }
 pub fn block_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.blocks); }
+// A tail value uses this owner's compact runtime expression identity. It is
+// read while the block's locals and selected payload are still in scope.
+pub fn block_tail(p: &Signatures, i: usize) -> Option<usize> { return vec_get_copy(&p.data.runtime.block_tails, i); }
+pub fn result_feature_at(p: &Signatures) -> Option<usize> { return p.data.result_feature_at; }
 pub fn match_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.matches); }
 pub fn match_info(p: &Signatures, i: usize) -> parser::MatchExpression { return vec_get_copy(&p.data.runtime.matches, i); }
 pub fn match_arm_count(p: &Signatures) -> usize { return parser::match_arm_count(&p.ast); }

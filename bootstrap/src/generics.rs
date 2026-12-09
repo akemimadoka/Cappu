@@ -368,6 +368,11 @@ fn expr_types(
                 expr_types(argument, map, context)?;
             }
         }
+        ExprKind::Alloc { args, .. } => {
+            for argument in args {
+                expr_types(argument, map, context)?;
+            }
+        }
         ExprKind::Call { types, args, .. } => {
             for ty in types {
                 *ty = crate::records::substitute(ty, map, context, Span::default())?;
@@ -529,7 +534,7 @@ impl Instances<'_> {
             self.cleanup_type(ty, expr.span)?;
         }
         match &mut expr.kind {
-            ExprKind::Vector { args, .. } => {
+            ExprKind::Vector { args, .. } | ExprKind::Alloc { args, .. } => {
                 for argument in args {
                     self.expr(argument)?;
                 }

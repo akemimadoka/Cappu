@@ -17,7 +17,7 @@ fn validate_ty_once(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Apply(_, _) => unreachable!("unexpanded type application"),
-        Ty::Unit | Ty::Bool | Ty::Int(_) => Ok(()),
+        Ty::Unit | Ty::Bool | Ty::Int(_) | Ty::GlobalAlloc | Ty::Block => Ok(()),
         Ty::SharedRef(inner) | Ty::MutRef(inner) => {
             validate_ty_once(inner, types, span, visited)?;
             if inner.contains_reference() || !inner.has_storage() {
@@ -186,6 +186,25 @@ impl Resolver<'_> {
                     modules.function(name, expr.span)?;
                 }
                 if let Some(op) =
+                    crate::alloc::Op::by_name(name).filter(|_| !self.functions.contains_key(name))
+                {
+                    if !types.is_empty() || args.len() != op.arity() {
+                        return Err(Diagnostic::error(
+                            "E2012",
+                            expr.span,
+                            format!("invalid type or value argument count for {name}"),
+                        ));
+                    }
+                    for arg in args.iter_mut() {
+                        self.expr(arg)?;
+                    }
+                    expr.kind = ExprKind::Alloc {
+                        op,
+                        args: std::mem::take(args),
+                    };
+                    return Ok(());
+                }
+                if let Some(op) =
                     crate::vector::Op::by_name(name).filter(|_| !self.functions.contains_key(name))
                 {
                     if types.len() != usize::from(op == crate::vector::Op::New)
@@ -314,6 +333,7 @@ impl Resolver<'_> {
             ExprKind::Read { .. }
             | ExprKind::Replace { .. }
             | ExprKind::Vector { .. }
+            | ExprKind::Alloc { .. }
             | ExprKind::HeapReserve(_)
             | ExprKind::HeapInit { .. }
             | ExprKind::HeapTake(_)
@@ -439,7 +459,8 @@ fn visit(
 /// Built-in call names that an unqualified call resolves to when no
 /// function of that name is declared. Item imports may not rebind them.
 pub(crate) fn builtin_call(name: &str) -> bool {
-    crate::vector::Op::by_name(name).is_some()
+    crate::alloc::Op::by_name(name).is_some()
+        || crate::vector::Op::by_name(name).is_some()
         || matches!(
             name,
             "heap_reserve"

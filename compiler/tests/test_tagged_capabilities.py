@@ -12,7 +12,7 @@ class TaggedCapabilitiesTests(unittest.TestCase):
         self.assertEqual((current['yes'], current['no'], current['yes_count']), (True, False, 1))
         self.assertEqual((empty['yes'], empty['no'], empty['no_first']), (False, True, True))
         self.assertEqual((unknown['yes'], unknown['no'], unknown['yes_last'], unknown['no_first']), (True, True, True, True))
-        self.assertEqual(cases[0]['seed_diagnostics'], ['E3002'])
+        self.assertEqual(cases[0]['seed_diagnostics'], [])
         self.assertEqual(cases[5]['seed_exit'], 0)
 
     def test_leaks_double_moves_authorization_and_overwrite_remain_rejected(self):

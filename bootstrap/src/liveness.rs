@@ -42,7 +42,8 @@ impl Liveness {
             }
             ExprKind::Call { args, .. }
             | ExprKind::CallName { args, .. }
-            | ExprKind::Vector { args, .. } => {
+            | ExprKind::Vector { args, .. }
+            | ExprKind::Alloc { args, .. } => {
                 for arg in args.iter().rev() {
                     before = self.expr(arg, before);
                 }

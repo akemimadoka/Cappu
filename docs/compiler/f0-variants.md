@@ -35,9 +35,21 @@
 
 [C2800–C2866](../../compiler/fixtures/variants/named-match-parser.json)包括 43 份正常语法和 17 份错误语法。独立预期覆盖按值 / 共享 / 独占模式、具名 / 限定 / 通配 / 丢弃模式、嵌套与不同函数、else-if / 循环、UTF-8 / CRLF、一次调用操作数、公开声明表共存、表达式位置及块尾值，以及 70 层嵌套和 70 个同层 match 的最高身份索引。空 match、重复成员名和未解析类型等仍可作为语法输入；解析成功不授予穷尽性、成员访问或资源转移证明。
 
-严格分号整合单元补齐 ME30–ME33、ME35–ME37 的 F0 解析边界：match 使用普通二元 / 后缀解析，表达式语句必须以 `;` 结束；只有值臂块保留尾值。固定 AST、运算 token 的确切区间和分组后的来源位置，区分继续运算与新语句。前缀 `*` / `&` 目前只保留语法，C2870–C2871 在普通及资源类型入口显式报告范围不支持，不生成引用执行或误作标量取负。C2806 / C2912 的内部 match 仍是既有臂尾值，迁移不把它们改成表达式语句；C2912 仍按原结果语义边界报告不支持。迁移复核可运行 [只读审核器](../../compiler/audit_match_migration.py)，传入迁移前 `--base`、带旧语法定位器的 `--cappu` 和 build/ 下的 `--output`；它核对旧 Source、插入位置及各表明确标注的字节列，类型 / 能力身份、标签值和初始化状态保持。本单元不表示产值 match、一般引用或清理执行已完成；规范采纳与原子整合门槛见 [#69](https://github.com/akemimadoka/Cappu/pull/69)。
+严格分号整合单元补齐 ME30–ME33、ME35–ME37 的 F0 解析边界：match 使用普通二元 / 后缀解析，表达式语句必须以 `;` 结束；只有值臂块保留尾值。固定 AST、运算 token 的确切区间和分组后的来源位置，区分继续运算与新语句。前缀 `*` / `&` 目前只保留语法，C2870–C2871 在普通及资源类型入口显式报告范围不支持，不生成引用执行或误作标量取负。C2806 / C2912 的内部 match 保留为臂尾值；C2912 后由下节的普通结果类型单元接通，最终 Checked 仍关闭。[只读迁移审核器](../../compiler/audit_match_migration.py)用于 #84 的冻结迁移快照，传入迁移前 `--base`、带旧语法定位器的 `--cappu` 和 build/ 下的 `--output`；它只接受 Source、插入位置及明确的字节列变化，不适用于已按新语义升级先验的结果类型快照。严格分号整合自身不表示产值类型、一般引用或清理执行已完成；规范采纳与原子整合门槛见 [#69](https://github.com/akemimadoka/Cappu/pull/69)。
 
-产值语义仍须补齐类型上下文、正常分支结果合流、无正常返回分支、结果的原身份 / 借用来源，以及臂局部清理前的结果预留。语法不将尚未采纳的完整表达式规则视为已定义规则。后续普通匹配检查沿用此表达式 AST，范围见下节；产值上下文、带结果的臂和借用匹配仍由 `resource_types` 以 phase2/code10 显式关闭，这些范围的最终 Checked 仍不产生。普通入口按资源扩展边界关闭。[语法专项](../../compiler/verify_named_match_parser.py)经原资源 parser 专项强制调用，不新增重复 Full 门槛。用户 match 执行与清理仍由 B 车道后续消费经验证的表达式 / 分支接口。
+用户已采纳的 [#69](https://github.com/akemimadoka/Cappu/pull/69) 产值规则在普通类型层的支持见下节；结果的拥有归宿、借用来源、臂局部清理前的结果预留和实际执行仍待接通。默认签名 / 契约入口和最终 Checked 对产值语法继续以 phase2/code10 关闭；显式普通类型入口不授予存储或清理证明。借用匹配仍未开放。普通入口按资源扩展边界关闭。[语法专项](../../compiler/verify_named_match_parser.py)经原资源 parser 专项强制调用，不新增重复 Full 门槛。
+
+## match 产值的普通类型
+
+`resource_typed::analyze` 可以检查 match 在初始化、赋值、实参、函数返回、构造字段、二元子项、投影及嵌套表达式中的普通类型。形参、注解、返回类型和外层运算的约束传入各正常产值臂；块尾值在臂局部退出前解析绑定，运行时表达式编号经过同一 owner 的重映射。透明结构按完整有序形状统一，名义类保持独立身份，不增加隐式数值转换。臂内未注解局部先按现有规则固定类型，不从臂尾的使用倒推其初始化类型。
+
+普通完成但没有尾值的块产生 void；return 和确定无正常出口的控制流不向 match 提供正常值。结果等式的传播等待实际成员表与 first-cover 信息，避免把已完全覆盖后的通配臂误当成正常后继；被排除臂自身仍接受普通名称和类型检查，其潜在正常结果也须兼容。调用按公开返回类型处理，不窥视函数体猜测不返回。短路、实参和部分构造中的正常后继按表达式顺序分析，尚未求值的部分仍接受普通静态检查。
+
+只读 `match_result` 返回可选的普通结果类型和正常完成标记。无正常结果、也没有上下文的独立 match 没有虚构的结果类型；正常 void 明确为类型 0。需命名且没有上下文的无正常结果要求注解。旧 `Match.type_id` 继续表示判别对象类型，不能当作结果类型。Node 的内部占位不替代 `match_result` 的类型见证。
+
+这些视图不证明结果已初始化、原身份与逐能力归宿、借用存活或清理。默认 `resource_types::analyze` / 契约源码入口仍拒绝产值语法；显式 `parse_result_source` / `analyze_results` 只供普通类型检查，私有 owner 保留该范围标记。`resource_storage::prepare` 对这种 owner 以 phase6/code10 拒绝，直接经模型调用契约工厂也不能绕过它。最终 Checked、结果存储、清理预留、用户 match C11 与完整 L94 验收继续待做。
+
+[C3800–C3839](../../compiler/fixtures/variants/match-result-types.json)及[专项](../../compiler/verify_match_result_types.py)冻结普通结果类型、正常完成、局部身份和工厂边界，解释器与实际空 PATH 本机查询比较同一先验；专项由原 named-match-types 入口调用。C2912、C2942–C2945 的 Source 保持，原“产值范围不支持”先验按新普通类型入口升级；默认签名 / Prepared / Checked 的拒绝仍分别检查。聚合类型编号先验按既有依赖顺序修正，透明 struct 与名义 class 的对照保持区分。
 
 ## 具名 match 的普通静态检查
 
@@ -263,7 +275,7 @@ python -m unittest compiler.tests.test_variant_outputs
 
 普通 types 入口保留 resource_start 的 phase1/code10。Signatures 现按下一节检查有限声明关系；合法声明产生只读签名见证，绑定与普通函数体类型不充当构造证明。下游 Moves 验证字面量构造与实际成员；受保护字段的原地写入仍在存储准备层关闭，当前标签分支精化由共享路径引擎继续检查。非法关系 / 公开表分别报告 phase2/code11 或 code12，未支持谓词形状仍 code10。AST 不充当类型或 active-member 见证，旧双 C11 驱动保持精确失败且没有用户 C 输出。条件 Copy、函数体 match、公开 case 承诺与逻辑 Option 的类型应用仍需后续单元，不能把类声明解析完成写成 Option 或匹配语义已完成。
 
-[C1950–C1979](../../compiler/fixtures/variants/tagged-parser.json) 登记 C1950–C1999：19 份 AST、11 个精确语法拒绝，覆盖声明前后顺序、可选逗号、Some / None 公开名、两个类归属、重复 / 缺漏 / 未知映射、未支持谓词、拥有摘要共存及 UTF-8 / CRLF。每项固定结构 / 源 token 或诊断位置，单独核对 Stage 0 源码裁决；19 项 AST 均在 VM / 隔离本机检查普通、Signatures 与 Checked 三层边界及两个后端无 C 输出。另固定三份旧格式探针，实际核对原标量、前缀 / 调用与控制流的完整 AST，保持版本 1 / 2；原资源与拥有摘要专项分别继续核对 3 / 4。
+[C1950–C1980](../../compiler/fixtures/variants/tagged-parser.json) 登记 C1950–C1999：20 份 AST、11 个精确语法拒绝，覆盖声明前后顺序、可选逗号、完整成员头消歧（`invariant` 仅在后接 `(` 时为不变量，`invariant:` 是普通字段名）、Some / None 公开名、两个类归属、重复 / 缺漏 / 未知映射、未支持谓词、拥有摘要共存及 UTF-8 / CRLF。每项固定结构 / 源 token 或诊断位置，单独核对 Stage 0 源码裁决；19 项 AST 均在 VM / 隔离本机检查普通、Signatures 与 Checked 三层边界及两个后端无 C 输出。另固定三份旧格式探针，实际核对原标量、前缀 / 调用与控制流的完整 AST，保持版本 1 / 2；原资源与拥有摘要专项分别继续核对 3 / 4。
 
 ```powershell
 python compiler/verify_tagged_parser.py --cappu <stage0-cappu.exe>
@@ -348,7 +360,7 @@ python compiler/verify_tagged_refinements.py --cappu <stage0-cappu.exe>
 python -m unittest compiler.tests.test_tagged_refinements
 ```
 
-[专项](../../compiler/verify_tagged_refinements.py)构建真实状态与最终 Checked 消费者，执行 VM 和隔离空 PATH 本机，独立核对 Source 身份、状态查询、最终诊断、标量突变、严格协议及 owner 拒绝。Stage 0 目前未完整支持组合条件、循环及空分支精化，参考裁决逐项记录，不能将其拒绝写成语言禁止。C2319 按规范的完整对象前提拒绝：无关字段移出后也不能凭 tag 新建证明。
+[专项](../../compiler/verify_tagged_refinements.py)构建真实状态与最终 Checked 消费者，执行 VM 和隔离空 PATH 本机，独立核对 Source 身份、状态查询、最终诊断、标量突变、严格协议及 owner 拒绝。Stage 0 已按同一规则支持无副作用的组合条件、`while` 头精化，以及完整对象排空候选时的结果不可达（R3-F7），相应参考裁决改为接受。仍逐项记录两类差距，不能将其拒绝写成语言禁止：条件右侧读取由左侧刚建立证明的载荷（C2324 / C2325），以及含调用的组合条件（C2336）。C2319 按规范的完整对象前提拒绝：无关字段移出后也不能凭 tag 新建证明。
 
 该专项由原 resource flow accept 注册，不扩大核心范围。C2345 在 `2e9120f` 的 Moves 已能证明实际读取与移动，当时最终 Checked 仍报 phase9/code2；下节接通能力条件边后，该固定源码的 Checked 改为接受，Stage 0 仍以 E3002 保守拒绝。公开原身份变体归宿、Option / 匹配、清理与用户代码生成继续分别完成。
 
