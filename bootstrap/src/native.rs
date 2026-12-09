@@ -16,7 +16,17 @@ pub struct BuildConfig {
     pub bindings: BTreeMap<String, HostOp>,
     /// Executable path only; use cc_args for additional arguments.
     pub cc: OsString,
+    /// C optimization level passed as `-O<level>`: one of 0, 1, 2, 3 or s.
+    /// Builds default to 2; acceptance query drivers may trade it for compile time.
+    pub opt_level: &'static str,
     pub cc_args: Vec<OsString>,
+}
+
+/// Parse a `--opt-level` value into the accepted static spelling.
+pub fn opt_level(value: &str) -> Option<&'static str> {
+    ["0", "1", "2", "3", "s"]
+        .into_iter()
+        .find(|level| *level == value)
 }
 
 impl Default for BuildConfig {
@@ -26,6 +36,7 @@ impl Default for BuildConfig {
             bindings: BTreeMap::new(),
             cc: env::var_os("CC")
                 .unwrap_or_else(|| if cfg!(windows) { "gcc" } else { "cc" }.into()),
+            opt_level: "2",
             cc_args: Vec::new(),
         }
     }
@@ -108,14 +119,9 @@ impl CheckedProgram {
         };
         let result = Command::new(cc)
             .current_dir(parent)
-            .args([
-                "-std=c11",
-                "-O2",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-pedantic",
-            ])
+            .arg("-std=c11")
+            .arg(format!("-O{}", config.opt_level))
+            .args(["-Wall", "-Wextra", "-Werror", "-pedantic"])
             .args(&config.cc_args)
             .arg(staged_c.strip_prefix(parent).unwrap())
             .arg("-o")

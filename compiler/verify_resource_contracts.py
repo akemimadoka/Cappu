@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/resource-cleanup/contracts.json'
 NONE={'None':True};RANGE=dict(start=0,count=0)
@@ -118,7 +118,7 @@ def accept(recorder,compiler,cc,result):
     for key,bits,compact in [('64',64,False),('wide',64,True),('32',32,True)]:
         folder=root/('query'+key);folder.mkdir();(folder/'main.cappu').write_bytes(driver(bits,compact).encode())
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
-        target=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
+        target=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
         copied=standalone/(f'query{key}.exe' if os.name=='nt' else f'query{key}');shutil.copy2(target,copied);programs[key]=(manifest,copied)
         result['query'+key]=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
     data=protocol.decode(FIXTURES.read_text(encoding='utf8'));probes=data['probes']
@@ -148,7 +148,7 @@ def accept(recorder,compiler,cc,result):
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_contracts as r;'+imports+source+'fn main(){}',encoding='utf8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
         target=folder/('forbidden.exe' if os.name=='nt' else 'forbidden')
-        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc]):
+        for cmd in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(cmd,expected=1);require(code in out,'wrong ownership contract owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(),'unchecked contract owner emitted output')
         result['owner_controls'].append(name)

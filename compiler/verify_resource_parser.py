@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_aggregate_parser as aggregate
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_c11, verify_aggregate_c11
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/parser.json'
 
@@ -128,7 +128,7 @@ def accept(recorder, compiler, cc, result):
     isolated.mkdir()
     suffix = '.exe' if os.name == 'nt' else ''
     binary = root / ('parser' + suffix)
-    recorder.run([compiler, 'build', COMPILER_MANIFEST, '-o', binary, '--cc', cc], kind='native_build_failure')
+    recorder.run([compiler, 'build', COMPILER_MANIFEST, '-o', binary, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
     copied = isolated / binary.name
     shutil.copy2(binary, copied)
     result.update(binary_sha256=digest(copied), c_sha256=digest(binary.with_suffix('.c')))
@@ -166,7 +166,7 @@ def accept(recorder, compiler, cc, result):
     result['semantic_guard_emitters'] = []
     for name, driver in [('scalar', verify_c11.DRIVER), ('aggregate', verify_aggregate_c11.DRIVER)]:
         emitter = root / (name + suffix)
-        recorder.run([compiler, 'build', driver, '-o', emitter, '--cc', cc], kind='native_build_failure')
+        recorder.run([compiler, 'build', driver, '-o', emitter, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
         copied_emitter = isolated / emitter.name
         shutil.copy2(emitter, copied_emitter)
         result['semantic_guard_emitters'].append(dict(name=name,

@@ -374,6 +374,47 @@
         "accepted": true
       },
       "seed_decision": "accepted"
+    },
+    {
+      "id": "C1252",
+      "name": "copy-class-read-after-copy",
+      "source": "class C{x:i32,copy}fn main()->i32{let c=C{x:1};let d=c;return c.x+d.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C1253",
+      "name": "copy-class-argument-reused",
+      "source": "class C{x:i32,copy}fn f(c:C)->i32{return c.x;}fn main()->i32{let c=C{x:2};return f(c)+f(c);}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C1254",
+      "name": "nested-copy-class-projection",
+      "source": "class B{x:i32,copy}class A{b:B,copy}fn main()->i32{let a=A{b:B{x:2}};let c=a;let d=a.b;return a.b.x+c.b.x+d.x;}",
+      "expected": {
+        "accepted": true
+      },
+      "seed_decision": "accepted"
+    },
+    {
+      "id": "C1255",
+      "name": "invalid-copy-declaration-rejected",
+      "source": "class B{x:i32}class A{b:B,copy}fn main()->i32{return 0;}",
+      "expected": {
+        "accepted": false,
+        "error": {
+          "phase": 1,
+          "code": 75,
+          "byte_offset": 26
+        }
+      },
+      "seed_decision": "invalid"
     }
   ]
 }

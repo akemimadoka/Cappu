@@ -9,6 +9,11 @@ import shutil
 
 
 COMPILER_MANIFEST = Path(__file__).resolve().with_name("cappu.toml")
+# Native query drivers (the F0 compiler as a library plus a small driver) are
+# built at -O1: their C compiles about three times faster than at Stage 0's
+# default -O2. Generated user programs keep their own C compiler flags, and
+# Stage 0 reference programs keep the default.
+QUERY_BUILD = ("--opt-level", "1")
 FIXTURES_DIR = COMPILER_MANIFEST.parent / "fixtures"
 REQUIRED = {"lexer": {"C01", "C02", "C03", "C04"}, "parser": {"C05", "C06", "C07", "C08"}}
 REQUIRED["parser"].update(f"C{i:02d}" for i in range(79, 87))
@@ -294,7 +299,7 @@ def accept_component(recorder, binary, cc, component, make_driver, check, *, req
         binary_name = f"{component}-fixture" + (".exe" if os.name == "nt" else "")
         artifact = directory / binary_name
         prepared.append((case, directory, source, manifest, binary_name, artifact))
-    build_all(recorder, [([binary, "build", manifest, "-o", artifact, "--cc", cc],
+    build_all(recorder, [([binary, "build", manifest, "-o", artifact, "--cc", cc, *QUERY_BUILD],
                           {"kind": "native_build_failure"})
                          for _, _, _, manifest, _, artifact in prepared])
     records = []

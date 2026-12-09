@@ -15,7 +15,7 @@ from compiler import verify_variant_state as states
 from compiler import verify_resource_moves as moves
 from compiler import verify_resource_storage as storage
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/tagged-refinements.json'
 
@@ -114,7 +114,7 @@ def accept(recorder, compiler, cc, result):
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8'); return manifest
     def build(name, source):
         manifest = project(name, source); target = root/(name+('.exe' if os.name == 'nt' else ''))
-        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc]); copied = isolated/target.name; shutil.copy2(target, copied)
+        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD]); copied = isolated/target.name; shutil.copy2(target, copied)
         result.setdefault('emitters', []).append(dict(name=name, c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied)))
         return manifest, copied
     state_manifest, state_native = build('state', states.driver()); flow_manifest, flow_native = build('checked', flow_driver())
@@ -148,7 +148,7 @@ def accept(recorder, compiler, cc, result):
         result['probes' if wide else 'cases'].append(dict(id=case['id'], status='passed', scope=case['scope'], source_sha256=digest(source), input_sha256=digest(packed), checked_input_sha256=digest(flow_input), output_sha256=digest(folder/'native-state.json'), checked_output_sha256=digest(folder/'native-checked.json')))
         result['reference_decisions'].append(dict(id=case['id'], exit=case['seed_exit'], scope=case['scope']))
     control = project('raw-data-not-moves', 'import compiler::resource_moves as m;import compiler::resource_path_state as r;fn bad(p:r::Data)->m::Moves{return p;}fn main(){}'); target = control.parent/'forbidden.exe'
-    for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', target, '--cc', cc]):
+    for command in ([compiler, 'check', control], [compiler, 'build', control, '-o', target, '--cc', cc, *QUERY_BUILD]):
         out = recorder.run(command, expected=1)
         require('error[E2001]' in out and not target.exists() and not target.with_suffix('.c').exists(), 'condition states forged a source owner')
     result['owner_controls'].append('raw-data-not-moves')
