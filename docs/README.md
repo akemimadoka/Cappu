@@ -25,7 +25,7 @@
 | [引用](bootstrap/references.md) | R07 调用期共享 / 独占引用与固定来源返回 |
 | [普通泛型](bootstrap/generics.md) · [结构模板](bootstrap/generic-records.md) · [名义数据类](bootstrap/nominal-data.md) | R08 泛型与数据类型 |
 | [确定性清理](bootstrap/destruction.md) | 析构入口、清理顺序与 Trap 边界 |
-| [单元素堆](bootstrap/owned.md) · [连续向量与文件接口](bootstrap/vector.md) · [分配器句柄](bootstrap/allocator.md) | HeapSlot / Owned、Vec、Stage 0 I/O 端点、D056 `Global` 与 `Block<Global>` |
+| [单元素堆](bootstrap/owned.md) · [连续向量与文件接口](bootstrap/vector.md) · [首批 I/O](bootstrap/io.md) · [分配器句柄](bootstrap/allocator.md) | HeapSlot / Owned、Vec、Stage 0 I/O 与 `std::io`、D056 `Global` 与 `Block<Global>` |
 | [union 与显式变体](bootstrap/union.md) | 裸 union、有限标签不变量、标准库变体 |
 | [封闭模块](bootstrap/module-authority.md) · [模块接口读写](bootstrap/interface.md) | 项目清单、可见性与原语授权；B6 `.cappui` 读写 |
 | [C11 后端](bootstrap/native.md) | 本机代码生成与原生验收 |

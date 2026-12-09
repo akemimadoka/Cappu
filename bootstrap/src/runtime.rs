@@ -50,6 +50,7 @@ pub struct HeapOptions {
 pub struct IoOptions {
     pub input: Option<PathBuf>,
     pub output: Option<PathBuf>,
+    pub args: Vec<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -719,6 +720,151 @@ impl<'a> Vm<'a> {
         }
     }
 
+    fn vector_bytes(vector: &VectorState) -> Vec<u8> {
+        vector
+            .elements
+            .iter()
+            .map(|value| match *value {
+                Value::Integer(byte, IntTy::U8) => byte as u8,
+                _ => unreachable!("checked byte vector"),
+            })
+            .collect()
+    }
+
+    fn decode_path(vector: &VectorState) -> Option<PathBuf> {
+        let bytes = Self::vector_bytes(vector);
+        if bytes.is_empty() || bytes.contains(&0) {
+            return None;
+        }
+        std::str::from_utf8(&bytes).ok().map(PathBuf::from)
+    }
+
+    fn map_io_error(error: &std::io::Error, path: &std::path::Path) -> u8 {
+        if std::fs::metadata(path).is_ok_and(|meta| meta.is_dir()) {
+            return 6;
+        }
+        match error.kind() {
+            std::io::ErrorKind::NotFound => 1,
+            std::io::ErrorKind::PermissionDenied => 2,
+            std::io::ErrorKind::AlreadyExists => 3,
+            _ => 7,
+        }
+    }
+
+    fn arg_read(
+        &mut self,
+        target: usize,
+        index: usize,
+        item: &Ty,
+        span: Span,
+    ) -> Result<u8, Diagnostic> {
+        let Some(bytes) = self.io.args.get(index).cloned() else {
+            return Ok(8);
+        };
+        let pending = self.new_vector(item, span)?;
+        let mut status = 0;
+        for byte in bytes {
+            let value = Value::Integer(i128::from(byte), IntTy::U8);
+            if matches!(
+                self.vector_push(pending, value, item, span)?,
+                Value::Some(_)
+            ) {
+                status = 4;
+                break;
+            }
+        }
+        let mut buffer = self.vectors.remove(&pending).expect("arg owner");
+        if status == 0 {
+            std::mem::swap(
+                self.vectors.get_mut(&target).expect("target owner"),
+                &mut buffer,
+            );
+        }
+        self.release_allocation(buffer.allocation);
+        Ok(status)
+    }
+
+    fn read_file_path(
+        &mut self,
+        target: usize,
+        path_id: usize,
+        item: &Ty,
+        span: Span,
+    ) -> Result<u8, Diagnostic> {
+        let path_vec = self
+            .vectors
+            .get(&path_id)
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid path vector owner"))?;
+        let Some(path) = Self::decode_path(path_vec) else {
+            return Ok(5);
+        };
+        if std::fs::metadata(&path).is_ok_and(|meta| meta.is_dir()) {
+            return Ok(6);
+        }
+        let file = match File::open(&path) {
+            Ok(file) => file,
+            Err(error) => return Ok(Self::map_io_error(&error, &path)),
+        };
+        let pending = self.new_vector(item, span)?;
+        let mut status = 0;
+        for byte in BufReader::new(file).bytes() {
+            let Ok(byte) = byte else {
+                status = 7;
+                break;
+            };
+            let value = Value::Integer(i128::from(byte), IntTy::U8);
+            if matches!(
+                self.vector_push(pending, value, item, span)?,
+                Value::Some(_)
+            ) {
+                status = 4;
+                break;
+            }
+        }
+        let mut buffer = self.vectors.remove(&pending).expect("read_file owner");
+        if status == 0 {
+            std::mem::swap(
+                self.vectors.get_mut(&target).expect("target owner"),
+                &mut buffer,
+            );
+        }
+        self.release_allocation(buffer.allocation);
+        Ok(status)
+    }
+
+    fn write_file_path(&self, source: &VectorState, path_vec: &VectorState) -> u8 {
+        let Some(path) = Self::decode_path(path_vec) else {
+            return 5;
+        };
+        let file = match File::create_new(&path) {
+            Ok(file) => file,
+            Err(error) => return Self::map_io_error(&error, &path),
+        };
+        let mut writer = BufWriter::new(file);
+        let bytes = Self::vector_bytes(source);
+        if writer.write_all(&bytes).is_err() || writer.flush().is_err() {
+            7
+        } else {
+            0
+        }
+    }
+
+    fn write_stream(source: &VectorState, stderr: bool) -> u8 {
+        let bytes = Self::vector_bytes(source);
+        let result = if stderr {
+            let mut out = std::io::stderr().lock();
+            out.write_all(&bytes).and_then(|()| out.flush())
+        } else {
+            let mut out = std::io::stdout().lock();
+            out.write_all(&bytes).and_then(|()| out.flush())
+        };
+        if result.is_err() {
+            7
+        } else {
+            0
+        }
+    }
+
     fn alloc_operation(
         &mut self,
         op: crate::alloc::Op,
@@ -887,6 +1033,9 @@ impl<'a> Vm<'a> {
             self.exit_status = code as u8;
             return Ok(Value::Unit);
         }
+        if op == Op::ArgCount {
+            return Ok(Value::Integer(self.io.args.len() as i128, IntTy::Usize));
+        }
         if op == Op::New {
             return Ok(Value::Vector(self.new_vector(item, span)?));
         }
@@ -922,6 +1071,54 @@ impl<'a> Vm<'a> {
             )),
             Op::WriteOutput => Ok(Value::Integer(
                 i128::from(self.write_output(vector)),
+                IntTy::U8,
+            )),
+            Op::ArgRead => {
+                let Some(Value::Integer(index, IntTy::Usize)) = argument else {
+                    unreachable!("checked argument index")
+                };
+                Ok(Value::Integer(
+                    i128::from(self.arg_read(id, index as usize, item, span)?),
+                    IntTy::U8,
+                ))
+            }
+            Op::ReadFile => {
+                let path_ref = argument.unwrap();
+                let Some(&Value::Vector(path_id)) = self.reference(&path_ref, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid path vector reference",
+                    ));
+                };
+                Ok(Value::Integer(
+                    i128::from(self.read_file_path(id, path_id, item, span)?),
+                    IntTy::U8,
+                ))
+            }
+            Op::WriteFile => {
+                let path_ref = argument.unwrap();
+                let Some(&Value::Vector(path_id)) = self.reference(&path_ref, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid path vector reference",
+                    ));
+                };
+                let path_vec = self.vectors.get(&path_id).ok_or_else(|| {
+                    Diagnostic::runtime("E4003", span, "invalid path vector owner")
+                })?;
+                Ok(Value::Integer(
+                    i128::from(self.write_file_path(vector, path_vec)),
+                    IntTy::U8,
+                ))
+            }
+            Op::WriteStdout => Ok(Value::Integer(
+                i128::from(Self::write_stream(vector, false)),
+                IntTy::U8,
+            )),
+            Op::WriteStderr => Ok(Value::Integer(
+                i128::from(Self::write_stream(vector, true)),
                 IntTy::U8,
             )),
             Op::Len => Ok(Value::Integer(vector.elements.len() as i128, IntTy::Usize)),
@@ -973,7 +1170,13 @@ impl<'a> Vm<'a> {
                 .pop()
                 .map_or(Value::None, |value| Value::Some(Box::new(value)))),
             Op::TryPush => self.vector_push(id, argument.unwrap(), item, span),
-            Op::New | Op::SetExit | Op::AsSlice | Op::SliceLen | Op::SliceGet | Op::SliceRange => {
+            Op::New
+            | Op::SetExit
+            | Op::ArgCount
+            | Op::AsSlice
+            | Op::SliceLen
+            | Op::SliceGet
+            | Op::SliceRange => {
                 unreachable!()
             }
         }
@@ -1482,7 +1685,10 @@ impl<'a> Vm<'a> {
                     self.tick(expr.span)?;
                     match &expr.kind {
                         ExprKind::Vector { op, element, args } => {
-                            let item = if *op == crate::vector::Op::SetExit {
+                            let item = if matches!(
+                                *op,
+                                crate::vector::Op::SetExit | crate::vector::Op::ArgCount
+                            ) {
                                 &Ty::Unit
                             } else {
                                 element.as_deref().unwrap_or_else(|| {

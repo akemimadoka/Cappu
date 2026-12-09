@@ -197,7 +197,7 @@ def accept(recorder,compiler,cc,result):
     manifest=root/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n')
     binary=root/('query.exe' if os.name=='nt' else 'query')
     recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
-    standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copyfile(binary,copied)
+    standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copy2(binary,copied)
     result.update(status='incomplete',cases=[],query_sha256=digest(copied),mutation_controls=0)
     for case in fixtures():
         folder=root/case['id'];folder.mkdir();payload=folder/'input.bin';payload.write_bytes(transport.encode(case['source']))
