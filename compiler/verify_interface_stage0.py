@@ -1,0 +1,186 @@
+"""B6: verify the Stage 0 J1 v1 (.cappui / .cappui.check) reader and writer.
+
+Stage 0 implements the interface format independently of F0 A5.2. It runs on
+the same golden suite (C1300-C1349) and must reproduce the same rejection
+categories and the same emitted bytes; the f0-interface gate holds F0 to the
+same goldens, so both producers agree byte for byte. Stage 0 also reads its
+own emitted interfaces back, rejects stale check records and corrupt inputs,
+and refuses scope probes whose bodies or signatures leave scalar-v1.
+"""
+import argparse
+import json
+from pathlib import Path
+import sys
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from compiler.verify_interface import FIXTURES, build_bundle, digest, fixtures, reference_validate_emitted
+from compiler.verify_lexer import LexerFailure
+
+EMIT_OK_KEYS = ["cappui", "check", "deps", "exports", "interface_sha256", "mode", "source_sha256", "status"]
+CHECK_OK_KEYS = ["canonical_cappui", "deps", "exports", "interface_sha256", "mode", "status"]
+ERR_KEYS = ["category", "code", "message", "status"]
+CODES = {
+    "malformed_format": "E0001",
+    "unsupported_feature": "E0002",
+    "semantic_mismatch": "E1012",
+    "provenance_mismatch": "E1013",
+}
+
+# Stage 0 scope probes: signatures and checked bodies outside scalar-v1 must
+# not be summarized by empty effects / ownership records. Dependency
+# interfaces are not read in scalar-v1, so using an imported item is outside
+# the subset rather than an unknown name; an undeclared alias stays an error.
+# An empty spec cannot be emitted, since the reader rejects it.
+PROBES = (
+    ("probe-private-option-param", "fn hidden(x: Option<i32>) -> i32 { return 1; }\npub fn f() -> i32 { return 2; }\n",
+     "unsupported_feature", {}),
+    ("probe-heap-body", "pub fn f() -> usize { let v = vec_new::<u8>(); return vec_len(&v); }\n",
+     "unsupported_feature", {}),
+    ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
+    ("probe-struct-decl", "struct P { x: i32 }\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", {}),
+    ("probe-dependency-item-use", "import dep_a::core as a;\npub fn f() -> i32 { return a::g(); }\n",
+     "unsupported_feature", {}),
+    ("probe-dependency-item-import", "import dep_a::core::{g};\npub fn f() -> i32 { return g(); }\n",
+     "unsupported_feature", {}),
+    ("probe-undeclared-alias", "pub fn f() -> i32 { return b::g(); }\n", "semantic_mismatch", {}),
+    ("probe-empty-spec", "pub fn f() -> i32 { return 1; }\n", "malformed_format", {"spec": ""}),
+)
+
+
+def expected_exit(category):
+    return 2 if category == "unsupported_feature" else 1
+
+
+def _strict(text, context):
+    raw = text.encode("utf-8")
+    if not raw.endswith(b"\n") or raw.endswith(b"\n\n") or b"\r" in raw:
+        raise LexerFailure("outcome_mismatch", f"{context}: report must be one LF-terminated line")
+
+    def no_dup(pairs):
+        keys = [key for key, _ in pairs]
+        if len(set(keys)) != len(keys):
+            raise LexerFailure("outcome_mismatch", f"{context}: duplicate report key")
+        return dict(pairs)
+
+    try:
+        payload = json.loads(raw[:-1], object_pairs_hook=no_dup)
+    except ValueError as error:
+        raise LexerFailure("outcome_mismatch", f"{context}: malformed report: {error}") from error
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+    if canonical != text:
+        raise LexerFailure("outcome_mismatch", f"{context}: report is not canonical compact JSON")
+    return payload
+
+
+def _run(recorder, binary, directory, name, bundle, exit_code):
+    path = directory / f"{name}.bundle"
+    path.write_bytes(bundle)
+    text = recorder.run([binary, "interface", path], expected=exit_code, kind="decision_mismatch",
+                        separate_stderr=True)
+    return _strict(text, name)
+
+
+def _expect_error(payload, category, context):
+    if list(payload) != ERR_KEYS or payload["status"] != "error" or payload["category"] != category \
+            or payload["code"] != CODES[category]:
+        raise LexerFailure("outcome_mismatch", f"{context}: expected {category}, observed {payload}")
+
+
+def accept(recorder, binary):
+    root = recorder.directory / "stage0-interface"
+    root.mkdir()
+    emitted = {}
+    records = []
+    for case in fixtures():
+        cid = case["id"]
+        expected = case["expected"]
+        bundle = build_bundle(case["mode"], case["context"], source=case.get("source"),
+                              cappui=case.get("cappui"), check=case.get("check"))
+        exit_code = 0 if expected["status"] == "ok" else expected_exit(expected["category"])
+        payload = _run(recorder, binary, root, cid, bundle, exit_code)
+        if expected["status"] != "ok":
+            _expect_error(payload, expected["category"], cid)
+        elif case["mode"] == "emit":
+            if list(payload) != EMIT_OK_KEYS or payload["status"] != "ok" or payload["mode"] != "emit" \
+                    or payload["cappui"] != expected["cappui"] or payload["check"] != expected["cappui_check"] \
+                    or payload["interface_sha256"] != expected["interface_sha256"] \
+                    or payload["source_sha256"] != expected["source_sha256"] \
+                    or payload["exports"] != expected["exports"] or payload["deps"] != expected["deps"]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: Stage 0 emitted bytes differ from the goldens")
+            reference_validate_emitted(payload["cappui"].encode("utf-8"), payload["check"].encode("utf-8"),
+                                       case["context"], case["source"].encode("utf-8"))
+            emitted[cid] = payload
+            # Read the emitted interface back through Stage 0 MODE CHECK.
+            context = {**case["context"], "source_sha256": payload["source_sha256"]}
+            back = _run(recorder, binary, root, f"{cid}-roundtrip",
+                        build_bundle("check", context, cappui=payload["cappui"], check=payload["check"]), 0)
+            if list(back) != CHECK_OK_KEYS or back["canonical_cappui"] != payload["cappui"] \
+                    or back["interface_sha256"] != payload["interface_sha256"]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: Stage 0 round trip differs: {back}")
+        else:
+            if list(payload) != CHECK_OK_KEYS or payload["canonical_cappui"] != expected["cappui"] \
+                    or payload["interface_sha256"] != expected["interface_sha256"]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: Stage 0 check payload differs: {payload}")
+        peer = case.get("same_interface_as")
+        if peer is not None and emitted[peer]["cappui"] != payload["cappui"]:
+            raise LexerFailure("outcome_mismatch", f"{cid}: interface differs from {peer}")
+        stale_peer = case.get("different_source_sha_from")
+        if stale_peer is not None:
+            old = emitted[stale_peer]
+            context = {**case["context"], "source_sha256": payload["source_sha256"]}
+            stale = _run(recorder, binary, root, f"{cid}-stale",
+                         build_bundle("check", context, cappui=old["cappui"], check=old["check"]), 1)
+            _expect_error(stale, "provenance_mismatch", f"{cid}-stale")
+        records.append({"id": cid, "status": "passed", "stage0": payload.get("status")})
+
+    c1300 = next(case for case in fixtures() if case["id"] == "C1300")
+    valid = c1300["expected"]["cappui"].encode("utf-8")
+    context = {**c1300["context"], "source_sha256": c1300["expected"]["source_sha256"]}
+    controls = (
+        ("corrupt-bundle-control", b"CAPPU-INTERFACE-BUNDLE 99\nEND\n"),
+        ("bom-cappui-control", build_bundle("check", context, cappui=b"\xef\xbb\xbf" + valid, check=None)),
+        ("crlf-cappui-control", build_bundle("check", context, cappui=valid.replace(b"\n", b"\r\n"), check=None)),
+    )
+    for name, bundle in controls:
+        _expect_error(_run(recorder, binary, root, name, bundle, 1), "malformed_format", name)
+    for name, source, category, overrides in PROBES:
+        bundle = build_bundle("emit", {**c1300["context"], **overrides}, source=source)
+        _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
+    return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES)}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cappu", type=Path, required=True)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--timeout", type=float, default=600)
+    args = parser.parse_args(argv)
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    import verify
+
+    def run(ctx):
+        binary = args.cappu.resolve()
+        if not binary.is_file():
+            raise verify.Failure("tool_missing", "requires a stage 0 binary", incomplete=True)
+        ctx.report["compiler_sha256"] = digest(binary)
+        ctx.report["interface_manifest_sha256"] = digest(FIXTURES)
+        ctx.report["stage0_interface"] = accept(ctx.recorder, binary)
+
+    gate = verify.Gate("stage0-interface", run)
+    directory = (args.output or ROOT / "build/interface-stage0" / uuid.uuid4().hex).resolve()
+    try:
+        report = verify.run_gates(directory, args.timeout, gates=(gate,), complete_acceptance=False)
+    except (OSError, ValueError) as error:
+        print(f"verification[incomplete]: {error}", file=sys.stderr)
+        return 2
+    print(f"Stage 0 interface verification {report['status']} (scoped): {directory / 'report.json'}")
+    return {"passed": 0, "failed": 1, "incomplete": 2}[report["status"]]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

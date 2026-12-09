@@ -610,6 +610,88 @@ impl Scopes {
     }
 }
 
+/// B6: check one in-memory module as `root::target`, for interface export.
+///
+/// `scope` sees the parsed module before name resolution and may reject
+/// declarations outside the interface subset. Each imported module becomes an
+/// empty stub, so an import resolves but names nothing: an interface of this
+/// subset carries no dependency items. Returns the module's parsed functions
+/// (source names) and the checked program, whose functions keep that order.
+pub(crate) fn check_module_source(
+    source: &str,
+    scope: impl FnOnce(&Program) -> Result<(), Diagnostic> + Send,
+) -> Result<(Vec<Function>, CheckedProgram), Diagnostic> {
+    crate::compiler_stack::run(|| check_module_inner(source, scope))
+}
+
+fn check_module_inner(
+    source: &str,
+    scope: impl FnOnce(&Program) -> Result<(), Diagnostic> + Send,
+) -> Result<(Vec<Function>, CheckedProgram), Diagnostic> {
+    let mut loader = Loader::default();
+    loader.packages.push(Package::default());
+    let first_line = 2;
+    let program = crate::syntax::parse_module(source, first_line, &mut loader.next_parameter)?;
+    scope(&program)?;
+    let functions = program.functions.clone();
+    let imports: Vec<(String, String)> = program
+        .imports
+        .iter()
+        .map(|import| (import.package.clone(), import.module.clone()))
+        .collect();
+    loader.sources.push(Source {
+        path: PathBuf::from("<interface>"),
+        text: source.to_owned(),
+        first_line,
+    });
+    loader.packages[0].modules.insert("target".into(), 0);
+    loader.modules.push(Module {
+        package: 0,
+        path: "target".into(),
+        program,
+    });
+    for (alias, module) in imports {
+        let package = if alias == "root" {
+            0
+        } else if let Some(id) = loader.packages[0].dependencies.get(&alias) {
+            *id
+        } else {
+            let id = loader.packages.len();
+            loader.packages.push(Package::default());
+            loader.packages[0].dependencies.insert(alias, id);
+            id
+        };
+        if loader.packages[package].modules.contains_key(&module) {
+            continue;
+        }
+        let previous = loader.sources.last().expect("target source");
+        let first_line =
+            previous.first_line + previous.text.bytes().filter(|b| *b == b'\n').count() + 1;
+        let id = loader.modules.len();
+        loader.sources.push(Source {
+            path: PathBuf::from("<stub>"),
+            text: String::new(),
+            first_line,
+        });
+        loader.packages[package].modules.insert(module.clone(), id);
+        loader.modules.push(Module {
+            package,
+            path: module,
+            program: Program {
+                module_lines: Vec::new(),
+                imports: Vec::new(),
+                records: Default::default(),
+                types: Vec::new(),
+                functions: Vec::new(),
+            },
+        });
+    }
+    let scopes = loader.scopes()?;
+    let program = scopes.merge(std::mem::take(&mut loader.modules))?;
+    let checked = crate::check_program(program, Some(&scopes))?;
+    Ok((functions, checked))
+}
+
 pub fn compile_project(path: &Path) -> Result<ProjectProgram, ProjectError> {
     crate::compiler_stack::run(|| Ok(compile_project_inner(path)))
         .map_err(|diagnostic| error(path, "", diagnostic))?

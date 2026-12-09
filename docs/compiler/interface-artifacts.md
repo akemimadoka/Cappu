@@ -29,7 +29,7 @@
 
 ## 当前边界与后续步骤
 
-- 本交付覆盖单态标量首轮（`scalar-v1`）的 F0 侧 `.cappui` / `.cappui.check` 读写、纯 Cappu SHA-256 与独立参考核对，**不宣称已完成完整的 B05 泛型/聚合/资源接口或 Stage 0 B6 联调**；待车道 B 在 B6 落地 Stage 0 读写器后，将直接共用本套黄金字节与正反例矩阵做 Rust Stage 0 vs F0 双向逐字节差分。
+- 本交付覆盖单态标量首轮（`scalar-v1`）的 F0 侧 `.cappui` / `.cappui.check` 读写、纯 Cappu SHA-256 与独立参考核对，**不宣称已完成完整的 B05 泛型/聚合/资源接口或 Stage 0 B6 联调**；Stage 0 读写器（[B6](../bootstrap/interface.md)）共用本套黄金字节与正反例矩阵，由 `stage0-interface` 门槛核对。
 - 独立运行方式：
 
 ```powershell

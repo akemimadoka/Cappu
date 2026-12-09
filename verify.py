@@ -509,6 +509,12 @@ def _run_interface(ctx):
     ctx.report["f0_interface"] = module.accept(ctx.recorder, ctx.binary, ctx.cc)
 
 
+def _run_stage0_interface(ctx):
+    module = importlib.import_module("compiler.verify_interface_stage0")
+    ctx.report["stage0_interface_manifest_sha256"] = digest(module.FIXTURES)
+    ctx.report["stage0_interface"] = module.accept(ctx.recorder, ctx.binary)
+
+
 def _run_tools_tests(ctx):
     tests_dir = ctx.root / "tools" / "tests"
     targets = sorted(
@@ -687,6 +693,14 @@ GATES = (
         tools=("cc",),
         description="F0 Cappu A5.2 J1 v1 interface artifact reader, emitter, and provenance verification",
     ),
+    Gate(
+        name="stage0-interface",
+        run=_run_stage0_interface,
+        dependencies=("release",),
+        lanes=("b",),
+        tools=("cargo", "rustc"),
+        description="Stage 0 B6 J1 v1 interface reader and writer on the shared A5.2 golden suite",
+    ),
     _f0_gate(
         "f0-diff",
         "tools.f0_diff",
@@ -771,6 +785,7 @@ FULL_SHARDS = {
         "f0-resource-checks",
         "f0-module-graph",
         "f0-interface",
+        "stage0-interface",
         "f0-multifile-build",
     ),
 }

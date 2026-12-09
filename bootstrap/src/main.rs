@@ -21,7 +21,8 @@ Usage: cappu check <file.cappu | cappu.toml> [--format text|json]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
        cappu emit-coq-aggregates <file.cappu>\n\
-       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]";
+       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]\n\
+       cappu interface <bundle>";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CheckFormat {
@@ -82,6 +83,14 @@ fn run() -> Result<ExitCode, String> {
                 ExitCode::from(1)
             }
         });
+    }
+    // B6: J1 v1 interface emit / check over a CAPPU-INTERFACE-BUNDLE 1 request.
+    if args.len() == 2 && args[0] == "interface" {
+        let raw = fs::read(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
+        let outcome = cappu_bootstrap::interface::run_bundle(&raw);
+        std::io::Write::write_all(&mut std::io::stdout(), &outcome.json)
+            .map_err(|e| format!("stdout: {e}"))?;
+        return Ok(ExitCode::from(outcome.exit));
     }
     let command = args[0].as_str();
     if ![
