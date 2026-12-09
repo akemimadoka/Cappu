@@ -13,6 +13,7 @@
 #include <io.h>
 #include <sys/stat.h>
 #else
+#include <signal.h>
 #include <sys/stat.h>
 #endif
 
@@ -223,6 +224,46 @@ static wchar_t *cp_utf8_to_wide(const char *utf8) {
     return wide;
 }
 
+static wchar_t *cp_utf8_to_wide_path(const char *utf8) {
+    wchar_t *raw = cp_utf8_to_wide(utf8);
+    if (!raw) return NULL;
+    if (raw[0] == L'\\' && raw[1] == L'\\' && (raw[2] == L'?' || raw[2] == L'.') && raw[3] == L'\\') {
+        return raw;
+    }
+    DWORD full_len = GetFullPathNameW(raw, 0, NULL, NULL);
+    if (full_len == 0 || full_len < 248) {
+        return raw;
+    }
+    wchar_t *full = (wchar_t *)malloc((size_t)full_len * sizeof(wchar_t));
+    if (!full) {
+        free(raw);
+        return NULL;
+    }
+    DWORD written = GetFullPathNameW(raw, full_len, full, NULL);
+    free(raw);
+    if (written == 0 || written >= full_len) {
+        free(full);
+        return NULL;
+    }
+    if (full[0] == L'\\' && full[1] == L'\\') {
+        /* UNC path \\server\share\... -> \\?\UNC\server\share\... */
+        size_t rest_len = wcslen(full + 2);
+        wchar_t *ext = (wchar_t *)malloc((8 + rest_len + 1) * sizeof(wchar_t));
+        if (!ext) { free(full); return NULL; }
+        memcpy(ext, L"\\\\?\\UNC\\", 8 * sizeof(wchar_t));
+        memcpy(ext + 8, full + 2, (rest_len + 1) * sizeof(wchar_t));
+        free(full);
+        return ext;
+    }
+    size_t len = wcslen(full);
+    wchar_t *ext = (wchar_t *)malloc((4 + len + 1) * sizeof(wchar_t));
+    if (!ext) { free(full); return NULL; }
+    memcpy(ext, L"\\\\?\\", 4 * sizeof(wchar_t));
+    memcpy(ext + 4, full, (len + 1) * sizeof(wchar_t));
+    free(full);
+    return ext;
+}
+
 static char *cp_wide_to_utf8(const wchar_t *wide, size_t wlen) {
     if (wlen == 0) {
         char *empty = (char *)malloc(1);
@@ -322,7 +363,7 @@ fail:
 }
 
 static FILE *cp_open_read_utf8(const char *path) {
-    wchar_t *wpath = cp_utf8_to_wide(path);
+    wchar_t *wpath = cp_utf8_to_wide_path(path);
     if (!wpath) { errno = EINVAL; return NULL; }
     FILE *stream = _wfopen(wpath, L"rb");
     int saved = errno;
@@ -365,7 +406,7 @@ uint8_t cp_read_input(cp_context *ctx, cp_vector *target, size_t line, size_t co
 FILE *cp_create_output(const char *path) {
 #ifdef _WIN32
     /* Some MinGW targets use an MSVCRT without the C11 fopen x mode. */
-    wchar_t *wpath = cp_utf8_to_wide(path);
+    wchar_t *wpath = cp_utf8_to_wide_path(path);
     if (!wpath) { errno = EINVAL; return NULL; }
     int fd = _wopen(wpath, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
     int saved = errno;
@@ -443,13 +484,11 @@ static char *cp_copy_path_cstr(const cp_vector *path) {
 
 static int cp_path_is_dir(const char *path) {
 #ifdef _WIN32
-    wchar_t *wpath = cp_utf8_to_wide(path);
+    wchar_t *wpath = cp_utf8_to_wide_path(path);
     if (!wpath) return 0;
-    struct _stat st;
-    int ok = _wstat(wpath, &st) == 0;
+    DWORD attrs = GetFileAttributesW(wpath);
     free(wpath);
-    if (!ok) return 0;
-    return (st.st_mode & _S_IFDIR) != 0;
+    return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
 #else
     struct stat st;
     if (stat(path, &st) != 0) return 0;
@@ -755,6 +794,10 @@ void cp_arguments(cp_context *ctx, int argc, char **argv) {
         argc = ctx->win_argc;
         argv = ctx->win_argv;
     }
+#else
+    /* Match Rust runtime behavior so writing to a broken pipe yields EPIPE -> IoFailure
+     * instead of terminating the process with SIGPIPE. */
+    signal(SIGPIPE, SIG_IGN);
 #endif
     for (int i = 1; i < argc; i += 2) {
         if (strcmp(argv[i], "--") == 0) {

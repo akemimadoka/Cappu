@@ -434,7 +434,10 @@ fn run() -> Result<ExitCode, String> {
             }
             match result {
                 Ok(outcome) => {
-                    println!("{}", outcome.to_json());
+                    let _ = std::io::Write::write_all(
+                        &mut std::io::stdout(),
+                        format!("{}\n", outcome.to_json()).as_bytes(),
+                    );
                     return Ok(ExitCode::from(outcome.exit_status));
                 }
                 Err(error) => return Ok(diagnostic(error)),

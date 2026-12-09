@@ -1,7 +1,8 @@
 use std::{
     fs,
+    io::Read,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -650,4 +651,269 @@ fn main() -> u32 {
         "unexpected VM stdout: {vm_out}"
     );
     assert_eq!(nat_out, vm_out);
+}
+
+#[test]
+fn stdlib_io_long_path_read_write_and_dir_parity() {
+    let source = r#"
+import std::io as io;
+import std::result as result;
+
+fn push_byte(buf: &mut Vec<u8>, b: u8) -> bool {
+    match vec_try_push(buf, b) {
+        None => { return true; },
+        Some(_) => { return false; },
+    };
+}
+
+fn main() -> u32 {
+    if io::arg_count() != 3 { return 10; }
+    let mut in_path = vec_new::<u8>();
+    match io::arg(0) { Ok(v) => { in_path = v; }, Err(_) => { return 11; } };
+    let mut out_path = vec_new::<u8>();
+    match io::arg(1) { Ok(v) => { out_path = v; }, Err(_) => { return 12; } };
+    let mut dir_path = vec_new::<u8>();
+    match io::arg(2) { Ok(v) => { dir_path = v; }, Err(_) => { return 13; } };
+
+    let mut content = vec_new::<u8>();
+    match io::read_file(&in_path) {
+        Ok(v) => { content = v; },
+        Err(_) => { return 20; },
+    };
+    if vec_len(&content) != 2 || vec_get_copy(&content, 0) != 79 || vec_get_copy(&content, 1) != 75 {
+        return 21;
+    }
+
+    match io::write_file_owned(&out_path, content) {
+        Ok(_) => {},
+        Err(_) => { return 22; },
+    };
+
+    let mut dup = vec_new::<u8>();
+    let _ = push_byte(&mut dup, 88);
+    match io::write_file_owned(&out_path, dup) {
+        Ok(_) => { return 23; },
+        Err(err) => {
+            if io::error_code(err.kind) != 3 { return 24; }
+            if vec_len(&err.buffer) != 1 || vec_get_copy(&err.buffer, 0) != 88 { return 25; }
+        },
+    };
+
+    match io::read_file(&dir_path) {
+        Ok(_) => { return 30; },
+        Err(err) => {
+            if io::error_code(err) != 6 { return 31; }
+        },
+    };
+    let mut probe = vec_new::<u8>();
+    let _ = push_byte(&mut probe, 89);
+    match io::write_file_owned(&dir_path, probe) {
+        Ok(_) => { return 32; },
+        Err(err) => {
+            if io::error_code(err.kind) != 6 { return 33; }
+            if vec_len(&err.buffer) != 1 || vec_get_copy(&err.buffer, 0) != 89 { return 34; }
+        },
+    };
+    return 0;
+}
+"#;
+    let dir = temp_dir("long_path");
+    let manifest = write_project(&dir, source);
+    let exe = build_native(&manifest, &dir, "long_path");
+
+    // Build an unprefixed absolute directory path exceeding Windows MAX_PATH (260 chars).
+    let mut deep = dir.clone();
+    for i in 0..8 {
+        deep = deep.join(format!("long_segment_{i:02}_0123456789abcdef0123456789"));
+    }
+    fs::create_dir_all(&deep).unwrap();
+    let in_file = deep.join("in.txt");
+    let vm_out_file = deep.join("vm_out.txt");
+    let nat_out_file = deep.join("nat_out.txt");
+    fs::write(&in_file, b"OK").unwrap();
+
+    // Strip any \\?\ prefix so we specifically exercise unprefixed long paths > 260 chars.
+    let unprefixed = |p: &Path| {
+        let s = p.to_string_lossy().into_owned();
+        s.strip_prefix(r"\\?\").unwrap_or(&s).to_owned()
+    };
+    let in_str = unprefixed(&in_file);
+    let vm_out_str = unprefixed(&vm_out_file);
+    let nat_out_str = unprefixed(&nat_out_file);
+    let dir_str = unprefixed(&deep);
+    assert!(
+        in_str.len() > 260,
+        "expected path > 260 chars, got {}",
+        in_str.len()
+    );
+
+    let vm = Command::new(bin())
+        .args([
+            "run",
+            manifest.to_str().unwrap(),
+            "--fuel",
+            "2000000",
+            "--",
+            &in_str,
+            &vm_out_str,
+            &dir_str,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        vm.status.success(),
+        "VM failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&vm.stdout),
+        String::from_utf8_lossy(&vm.stderr)
+    );
+    assert_eq!(fs::read(&vm_out_file).unwrap(), b"OK");
+
+    let nat = Command::new(&exe)
+        .args(["--fuel", "2000000", "--", &in_str, &nat_out_str, &dir_str])
+        .output()
+        .unwrap();
+    assert!(
+        nat.status.success(),
+        "native failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&nat.stdout),
+        String::from_utf8_lossy(&nat.stderr)
+    );
+    assert_eq!(fs::read(&nat_out_file).unwrap(), b"OK");
+
+    let vm_out = String::from_utf8(vm.stdout).unwrap().trim().to_owned();
+    let nat_out = String::from_utf8(nat.stdout).unwrap().trim().to_owned();
+    assert!(
+        vm_out.contains("\"value\":0"),
+        "unexpected VM stdout: {vm_out}"
+    );
+    assert_eq!(nat_out, vm_out);
+}
+
+#[test]
+fn stdlib_io_broken_pipe_stdout_and_stderr_parity() {
+    let source = r#"
+import std::io as io;
+import std::result as result;
+
+fn push_byte(buf: &mut Vec<u8>, b: u8) -> bool {
+    match vec_try_push(buf, b) {
+        None => { return true; },
+        Some(_) => { return false; },
+    };
+}
+
+fn main() -> u32 {
+    let mut mode = vec_new::<u8>();
+    match io::arg(0) { Ok(v) => { mode = v; }, Err(_) => { return 10; } };
+    let mut payload = vec_new::<u8>();
+    let _ = push_byte(&mut payload, 65);
+    let _ = push_byte(&mut payload, 66);
+
+    if vec_len(&mode) == 1 && vec_get_copy(&mode, 0) == 49 {
+        match io::write_stdout_owned(payload) {
+            Ok(_) => { return 20; },
+            Err(err) => {
+                if io::error_code(err.kind) != 7 { return 21; }
+                if vec_len(&err.buffer) != 2 || vec_get_copy(&err.buffer, 0) != 65 { return 22; }
+                let _ = io::write_stderr(&err.buffer);
+                io::set_exit(7);
+                return 0;
+            },
+        };
+    }
+
+    match io::write_stderr_owned(payload) {
+        Ok(_) => { return 30; },
+        Err(err) => {
+            if io::error_code(err.kind) != 7 { return 31; }
+            if vec_len(&err.buffer) != 2 || vec_get_copy(&err.buffer, 0) != 65 { return 32; }
+            let _ = io::write_stdout(&err.buffer);
+            io::set_exit(7);
+            return 0;
+        },
+    };
+}
+"#;
+    let dir = temp_dir("broken_pipe");
+    let manifest = write_project(&dir, source);
+    let exe = build_native(&manifest, &dir, "broken_pipe");
+
+    // Mode "1": stdout is a broken pipe (read end dropped before spawn); stderr receives "AB".
+    for is_native in [false, true] {
+        let (rx, tx) = std::io::pipe().unwrap();
+        drop(rx);
+        let mut cmd = if is_native {
+            let mut c = Command::new(&exe);
+            c.args(["--", "1"]);
+            c
+        } else {
+            let mut c = Command::new(bin());
+            c.args(["run", manifest.to_str().unwrap(), "--", "1"]);
+            c
+        };
+        let mut child = cmd
+            .stdout(Stdio::from(tx))
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut err_bytes = Vec::new();
+        child
+            .stderr
+            .take()
+            .unwrap()
+            .read_to_end(&mut err_bytes)
+            .unwrap();
+        let status = child.wait().unwrap();
+        assert_eq!(
+            status.code(),
+            Some(7),
+            "broken stdout pipe ({}) exited with {:?}, stderr={:?}",
+            if is_native { "native" } else { "vm" },
+            status,
+            String::from_utf8_lossy(&err_bytes)
+        );
+        assert_eq!(err_bytes, b"AB");
+    }
+
+    // Mode "2": stderr is a broken pipe (read end dropped before spawn); stdout receives "AB{...}".
+    for is_native in [false, true] {
+        let (rx, tx) = std::io::pipe().unwrap();
+        drop(rx);
+        let mut cmd = if is_native {
+            let mut c = Command::new(&exe);
+            c.args(["--", "2"]);
+            c
+        } else {
+            let mut c = Command::new(bin());
+            c.args(["run", manifest.to_str().unwrap(), "--", "2"]);
+            c
+        };
+        let mut child = cmd
+            .stdout(Stdio::piped())
+            .stderr(Stdio::from(tx))
+            .spawn()
+            .unwrap();
+        let mut out_bytes = Vec::new();
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_end(&mut out_bytes)
+            .unwrap();
+        let status = child.wait().unwrap();
+        assert_eq!(
+            status.code(),
+            Some(7),
+            "broken stderr pipe ({}) exited with {:?}, stdout={:?}",
+            if is_native { "native" } else { "vm" },
+            status,
+            String::from_utf8_lossy(&out_bytes)
+        );
+        let out_str = String::from_utf8(out_bytes).unwrap();
+        assert!(out_str.starts_with("AB{"), "unexpected stdout: {out_str:?}");
+        assert!(
+            out_str.contains("\"value\":0"),
+            "unexpected stdout JSON: {out_str:?}"
+        );
+    }
 }
