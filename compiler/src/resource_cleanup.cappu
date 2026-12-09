@@ -1,0 +1,236 @@
+import root::resource_plan as plan;
+import root::resource_flow as checked;
+import root::typed as typed;
+import root::parser as parser;
+import root::source as text;
+import std::result as result;
+
+// Checked cleanup items for the shared evaluation plan. Every item belongs to
+// one plan boundary Action (B1 expression end, B2 scope exit, B3 return,
+// B4 overwrite). Items reuse the plan owner's Checked cells and states; they
+// never re-derive initialization. This owner is cleanup input for C11, not an
+// execution trace: flag set/clear operations are emitted with that unit.
+//
+// Item actions: drop=1 runs the custom body and then the members;
+// object=2 cleans a complete aggregate in reverse field declaration order.
+pub struct Item { cell: usize, guard: Option<usize>, action: u8 }
+// One runtime initialization flag per cell that some cleanup boundary sees in
+// state 1 and that cannot be split further (a leaf, or a destructor root).
+pub struct Flag { function: usize, cell: usize }
+class Data { items: Vec<Item>, groups: Vec<parser::Range>, flags: Vec<Flag>, cell_flags: Vec<usize> }
+pub class Cleanup { pub read program: plan::Program, priv data: Data }
+struct Failure { code: u8, at: usize }
+struct Temp { cell: usize, order: usize }
+class Builder { data: Data, needs: Vec<bool>, stack: Vec<usize>, error: Failure }
+
+fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
+    match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
+}
+fn fail(b: &mut Builder, code: u8, at: usize) -> bool { b.error = Failure { code: code, at: at }; return false; }
+fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
+
+// A type needs cleanup when it has a custom body or owns such a member. Copy
+// and zero-cleanup types produce no item. Solved as a fixed point over types.
+fn needs(b: &mut Builder, p: &checked::Checked) -> bool {
+    let mut i = 0usize;
+    while i < checked::type_count(p) {
+        let t = checked::type_info(p, i); let mut value = false;
+        if !t.copyable { match checked::destructor_of(p, i) { Some(_) => { value = true; }, None => {}, }; }
+        if !push(&mut b.needs, value) { return fail(b, 7, 0); } i = i + 1;
+    }
+    let mut changed = true;
+    while changed {
+        changed = false; i = 0;
+        while i < checked::type_count(p) {
+            let t = checked::type_info(p, i);
+            if !vec_get_copy(&b.needs, i) && !t.copyable {
+                let mut j = 0usize;
+                while j < t.fields.count {
+                    if vec_get_copy(&b.needs, checked::field(p, t.fields.start + j).type_id) {
+                        vec_set_copy(&mut b.needs, i, true); changed = true; j = t.fields.count;
+                    } else { j = j + 1; }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    return true;
+}
+fn action(p: &checked::Checked, type_id: usize) -> u8 {
+    match checked::destructor_of(p, type_id) { Some(_) => { return 1; }, None => { return 2; }, };
+}
+fn take_flag(b: &mut Builder, function: usize, cell: usize) -> Option<usize> {
+    let id = vec_get_copy(&b.data.cell_flags, cell);
+    if id != 0 { return Some(id - 1); }
+    let next = vec_len(&b.data.flags);
+    if !push(&mut b.data.flags, Flag { function: function, cell: cell }) { let _ = fail(b, 7, 0); return None; }
+    vec_set_copy(&mut b.data.cell_flags, cell, next + 1); return Some(next);
+}
+// Clean one owner at a boundary. State 0 skips, 2 cleans the whole object and
+// 1 descends into fields in reverse declaration order. A destructor root in
+// state 1 is guarded as a whole: its fields cannot stand in for the body.
+fn owner(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, root: usize, at: usize) -> bool {
+    if !push(&mut b.stack, root) { return fail(b, 7, at); }
+    while vec_len(&b.stack) != 0 {
+        let mut x = 0usize; match vec_pop(&mut b.stack) { Some(v) => { x = v; }, None => { return fail(b, 9, at); }, };
+        let cell = checked::cell(p, x); let mut now = 0u8;
+        match checked::boundary_state(p, boundary, x) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
+        if now != 0 && vec_get_copy(&b.needs, cell.type_id) {
+            let t = checked::type_info(p, cell.type_id);
+            if t.kind == 3 { return fail(b, 10, at); }
+            let custom = action(p, cell.type_id) == 1;
+            if now == 2 {
+                if !push(&mut b.data.items, Item { cell: x, guard: None, action: action(p, cell.type_id) }) { return fail(b, 7, at); }
+            } else if custom || cell.children.count == 0 {
+                match take_flag(b, function, x) {
+                    Some(id) => { if !push(&mut b.data.items, Item { cell: x, guard: Some(id), action: action(p, cell.type_id) }) { return fail(b, 7, at); } },
+                    None => { return false; },
+                };
+            } else {
+                let mut i = 0usize;
+                while i < cell.children.count { if !push(&mut b.stack, cell.children.start + i) { return fail(b, 7, at); } i = i + 1; }
+            }
+        }
+    }
+    return true;
+}
+// Temporaries alive at this boundary, latest completed first. Completion order
+// comes from the plan's Core steps up to the boundary Action, not from IDs.
+fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: usize, upto: usize, at: usize) -> bool {
+    let mut temps = vec_new::<Temp>();
+    let cells = checked::function_cells(&q.checked, function); let mut i = 0usize;
+    while i < cells.count {
+        let id = cells.start + i; let cell = checked::cell(&q.checked, id);
+        match cell.parent {
+            None => {
+                if checked::place_info(&q.checked, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
+                    let mut now = 0u8;
+                    match checked::boundary_state(&q.checked, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
+                    if now != 0 { if !push(&mut temps, Temp { cell: id, order: 0 }) { return fail(b, 7, at); } }
+                }
+            },
+            Some(_) => {},
+        };
+        i = i + 1;
+    }
+    if vec_len(&temps) == 0 { return true; }
+    let actions = plan::function_actions(q, function); let mut k = actions.start;
+    while k < upto {
+        let a = plan::action(q, k);
+        if a.kind == 1 {
+            let s = plan::instruction(q, a.index);
+            if s.op != 4 && s.op != 6 && s.op != 10 && s.op != 13 {
+                let mut j = 0usize;
+                while j < vec_len(&temps) {
+                    let mut t = vec_get_copy(&temps, j);
+                    if checked::place_info(&q.checked, checked::cell(&q.checked, t.cell).place).root == s.node { t.order = k + 1; vec_set_copy(&mut temps, j, t); }
+                    j = j + 1;
+                }
+            }
+        }
+        k = k + 1;
+    }
+    // Latest completion first; ties keep the larger cell first.
+    while vec_len(&temps) != 0 {
+        let mut best = 0usize; let mut j = 1usize;
+        while j < vec_len(&temps) {
+            let x = vec_get_copy(&temps, j); let y = vec_get_copy(&temps, best);
+            if x.order > y.order || (x.order == y.order && x.cell > y.cell) { best = j; }
+            j = j + 1;
+        }
+        let chosen = vec_get_copy(&temps, best); let last = vec_len(&temps) - 1;
+        let moved = vec_get_copy(&temps, last); vec_set_copy(&mut temps, best, moved); let _ = vec_pop(&mut temps);
+        if !owner(b, &q.checked, boundary, function, chosen.cell, at) { return false; }
+    }
+    return true;
+}
+fn scope(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, index: usize, at: usize) -> bool {
+    let members = checked::scope(p, index).members; let mut i = members.count;
+    while i != 0 {
+        i = i - 1;
+        if !owner(b, p, boundary, function, checked::place_cell(p, checked::member(p, members.start + i)), at) { return false; }
+    }
+    return true;
+}
+// Parameters in reverse binding order. A destructor receiver is a borrowed
+// view, never an owner of this entry.
+fn parameters(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, at: usize) -> bool {
+    let range = checked::signature(p, function).parameters; let mut i = range.count;
+    let mut first = 0usize; if checked::destructor_entry(p, function) { first = 1; }
+    while i > first {
+        i = i - 1;
+        if !owner(b, p, boundary, function, checked::place_cell(p, range.start + i), at) { return false; }
+    }
+    return true;
+}
+fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) -> bool {
+    let anchor = checked::anchor(&q.checked, index); let f = anchor.function;
+    let start = vec_len(&b.data.items);
+    if anchor.kind == 1 {
+        if !temporaries(b, q, index, f, action_at, anchor.at) { return false; }
+    } else if anchor.kind == 2 {
+        if !scope(b, &q.checked, index, f, anchor.scope, anchor.at) { return false; }
+        if anchor.scope == checked::signature(&q.checked, f).body && !parameters(b, &q.checked, index, f, anchor.at) { return false; }
+    } else if anchor.kind == 3 {
+        // Return: remaining temporaries, exited scopes inside out, parameters.
+        if !temporaries(b, q, index, f, action_at, anchor.at) { return false; }
+        let mut cursor: Option<usize> = Some(anchor.scope); let mut more = true;
+        while more {
+            match cursor {
+                Some(s) => { if !scope(b, &q.checked, index, f, s, anchor.at) { return false; } cursor = checked::scope(&q.checked, s).parent; },
+                None => { more = false; },
+            };
+        }
+        if !parameters(b, &q.checked, index, f, anchor.at) { return false; }
+    } else if anchor.kind == 4 {
+        match anchor.place {
+            Some(target) => { if !owner(b, &q.checked, index, f, checked::place_cell(&q.checked, target), anchor.at) { return false; } },
+            None => { return fail(b, 9, anchor.at); },
+        };
+    } else if anchor.kind >= 10 && anchor.kind <= 14 {
+        return fail(b, 10, anchor.at);
+    }
+    return close(b, index, start);
+}
+fn close(b: &mut Builder, index: usize, start: usize) -> bool {
+    vec_set_copy(&mut b.data.groups, index, parser::Range { start: start, count: vec_len(&b.data.items) - start }); return true;
+}
+fn build(q: &plan::Program) -> result::Result<Data, Failure> {
+    let mut b = Builder { data: Data { items: vec_new::<Item>(), groups: vec_new::<parser::Range>(), flags: vec_new::<Flag>(), cell_flags: vec_new::<usize>() },
+        needs: vec_new::<bool>(), stack: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
+    // Match cleanup (B10-B14) is delivered with the A4c execution unit.
+    if checked::match_count(&q.checked) != 0 { return result::err::<Data, Failure>(Failure { code: 10, at: checked::match_syntax(&q.checked, 0).keyword.start }); }
+    if !needs(&mut b, &q.checked) { return result::err::<Data, Failure>(b.error); }
+    let mut i = 0usize;
+    while i < checked::boundary_count(&q.checked) { if !push(&mut b.data.groups, blank()) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } i = i + 1; }
+    i = 0;
+    while i < checked::cell_count(&q.checked) { if !push(&mut b.data.cell_flags, 0) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } i = i + 1; }
+    i = 0;
+    while i < plan::action_count(q) {
+        let a = plan::action(q, i);
+        if a.kind == 3 && !boundary(&mut b, q, a.index, i) { return result::err::<Data, Failure>(b.error); }
+        i = i + 1;
+    }
+    return result::ok::<Data, Failure>(b.data);
+}
+pub fn lower(q: plan::Program) -> result::Result<Cleanup, typed::Diagnostic> {
+    match build(&q) {
+        Err(e) => { return result::err::<Cleanup, typed::Diagnostic>(typed::Diagnostic { phase: 11, code: e.code, position: checked::position(&q.checked, e.at) }); },
+        Ok(data) => { return result::ok::<Cleanup, typed::Diagnostic>(Cleanup { program: q, data: data }); },
+    };
+}
+pub fn analyze(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> result::Result<Cleanup, typed::Diagnostic> {
+    match plan::analyze(source, bits, grants) {
+        Err(e) => { return result::err::<Cleanup, typed::Diagnostic>(e); },
+        Ok(q) => { return lower(q); },
+    };
+}
+pub fn item_count(c: &Cleanup) -> usize { return vec_len(&c.data.items); }
+pub fn item(c: &Cleanup, i: usize) -> Item { return vec_get_copy(&c.data.items, i); }
+// Items of one original Checked boundary, in execution order.
+pub fn boundary_items(c: &Cleanup, boundary: usize) -> parser::Range { return vec_get_copy(&c.data.groups, boundary); }
+pub fn flag_count(c: &Cleanup) -> usize { return vec_len(&c.data.flags); }
+pub fn flag(c: &Cleanup, i: usize) -> Flag { return vec_get_copy(&c.data.flags, i); }
+pub fn cell_flag(c: &Cleanup, cell: usize) -> Option<usize> {
+    let id = vec_get_copy(&c.data.cell_flags, cell); if id == 0 { return None; } return Some(id - 1);
+}

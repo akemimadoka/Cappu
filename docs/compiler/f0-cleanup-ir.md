@@ -1,6 +1,6 @@
-# F0 清理 IR：设计与验收计划
+# F0 清理 IR：设计、实现与验收
 
-状态：设计草案，尚未实现。车道 B（Claude）负责，对应 [A4b 后续第 4 步](f0-resource-cleanup.md#后续实现与验收)：建立检查后清理 IR。C11 生成（第 5 步）与 A4c 匹配 Actions 的执行在其上另行交付。接口由车道 A 复审。本文不新增语言裁决，裁决以 [§2.3.1 清理顺序](../language-design.md) 与 Stage 0 [确定性清理](../bootstrap/destruction.md) 为准。
+状态：清理项与运行时标记表已由 [resource_cleanup](../../compiler/src/resource_cleanup.cappu) 实现（见[实现与边界](#实现与边界)）；标记的置位 / 清位操作、C11 生成与实际执行尚未实现。车道 B（Claude）负责，对应 [A4b 后续第 4 步](f0-resource-cleanup.md#后续实现与验收)：建立检查后清理 IR。C11 生成（第 5 步）与 A4c 匹配 Actions 的执行在其上另行交付。接口由车道 A 复审。本文不新增语言裁决，裁决以 [§2.3.1 清理顺序](../language-design.md) 与 Stage 0 [确定性清理](../bootstrap/destruction.md) 为准。
 
 ## 输入与边界
 
@@ -13,7 +13,7 @@
 私有 `Cleanup` owner，只读查询，序号与 `Program` 的 Action / Place / cell 对齐。
 
 1. **初始化标记表。** 只有在某个清理边界上状态为 1、且其子 cell 不足以静态拆分的 cell 才分配运行时标记，按函数编号。在所有清理边界上状态均为 0 或 2 的 cell 不分配标记。
-2. **标记操作。** 附着在已有计划步骤上，覆盖所有拥有位置，不只语句目标：
+2. **标记操作（未实现，随 C11 单元交付）。** 附着在已有计划步骤上，覆盖所有拥有位置，不只语句目标：
    - **置位**：语句目标的初始化 / 写入（B5）；构造或调用结果完成时，为该临时存储根及其仍持有的子 cell 置位（例如 `flag && take(Pair{a:note(1),b:note(2)}.a)` 中，只有右项实际求值后 Pair 的 b 才置位）；函数入口为参数置位。局部与临时的标记初始为清零。
    - **清位**：把值移交到聚合字段、实参、返回位置或绑定时，清除被移交 cell 的标记；按值读取完整类型非 Copy 的位置即为移出。读取位置的解析方式：投影 Place 经 `Program.source_place` 映射到 Checked Place；普通局部 / 参数读取按 `Checked.Value.place` 解析。两者都不可把投影下标当作节点下标。
    - **清理后**：清理项执行完后清位；覆盖旧值（B4）清理旧值后，由随后的写入重新置位。
@@ -59,9 +59,19 @@ F0 前端尚不解析 `drop(&mut self) { ... }`，也没有引用类型；C900�
 - 拥有字段不全是 allow drop 报 4/11；同类再声明 `copy` 也报 4/11，位置为 `copy` 关键字（§2.3，成员顺序不限）。带不变量的类（含公开按值匹配）属范围不支持，报 4/12。
 - 接收者只能作为投影链的根，并且整条链的读取须为 Copy，否则报 5/19。判定按节点身份，因此遮蔽 self 的局部是普通拥有者。字段写入在绑定期已拒绝（3/9）。借用匹配暂未开放，按整体使用拒绝。
 - 析构类的非 Copy 字段部分移出报 8/13；该静态限制覆盖未选分支、死循环体、return 后及短路右项，不随可达状态检查跳过。投影链中间节点及字段写入目标只指称存储，最终 Copy 读取和整体移动不受影响；同一路径在赋值右侧的独立按值读取仍须检查。
-- 旧标量 / 聚合前端以析构为资源语法，在最早的资源语法处报 1/10。`evaluation_input::from_checked` 与 `resource_plan::lower` 遇到析构时 fail closed，报 11 和 10/11，不忽略本体生成程序。
+- 旧标量 / 聚合前端以析构为资源语法，在最早的资源语法处报 1/10。`evaluation_input::from_checked` 与 `resource_plan::lower` 原先遇到析构时 fail closed（11 与 10/11）；清理 IR 接通后二者照常为析构入口生成计划，只有 `resource_cleanup` 调度析构本体，后端须消费 `Cleanup` 而不是 `Program`。
 - F0 尚无 exit / suspend 原语，传递调用边界暂无可检查的调用。
 
 先验在 [D001–D037](../../compiler/fixtures/resource-cleanup/destructor-frontend.json)（14 接受 / 18 拒绝）。期望值与字节位置按设计和源码标记预先写定，不从编译器输出反推。`compiler/verify_resource_destructors.py` 在 VM 与复制后空 PATH 的本机查询程序中逐项核对，并对每个观察字段做变异对照；该检查作为 `f0-resource-checks` 的 `destructors` 子套件运行。清理 IR 中，接收者是借用视图，不作为参数在 B3 清理。
 
 已确认的接口：`Scope.members` 是本块直接绑定的声明次序，因 F0 的 let 必有初始化式，当前版本可按逆序使用，以后支持延迟初始化时需另给初始化次序；移出 / 复制以本次读取的完整类型（投影后的类型）的 `copyable` 判定，可达查询用 `boundary_state`，不按全局 cell ID 偏移函数快照。
+
+## 实现与边界
+
+[resource_cleanup](../../compiler/src/resource_cleanup.cappu) 的 `lower(Program)` 产生私有 `Cleanup` owner，只读接口为 `boundary_items`（按原 Checked Boundary 编号给出有序清理项）、`item`、`flag` 与 `cell_flag`。清理项 `Item{cell, guard, action}` 直接引用 `Checked` 的 cell 与该边界的 `boundary_state`；动作 1 为调用自定义本体后清理成员，2 为完整聚合按字段声明逆序清理。是否需要清理按类型不动点求解：非 Copy 且有析构，或含需要清理的字段。
+
+- **次序。** B1 取当前函数状态非 0 的临时根，按计划 Core 步骤的完成位置逆序；B2 按作用域成员逆序，函数体作用域之后再按绑定逆序处理参数；B3 依次为残余临时、由内向外的各层作用域、参数；B4 清理被覆盖位置的旧值。析构入口的接收者不作为参数清理。
+- **状态与标记。** 状态 2 生成整体清理项；状态 1 沿 children 拆分，叶子或带析构的根分配运行时标记并以其守卫。
+- **范围。** 含 match 的程序报 11/10（范围不支持），union 拥有者同样报 11/10。Vec 元素与跨模块入口不在当前资源前端范围内。
+- **验收。** [专项](../../compiler/verify_cleanup_ir.py)在 VM 与复制后空 PATH 的本机查询程序中对照 C900–C912、C916、C917 的全部先验，C913–C915 须在计划之前被拒绝；另含观察变异、match 范围对照及 owner 控制（外部构造、私有字段、以 `Program` 或 `Checked` 代替），作为 `f0-resource-checks` 的 `cleanup-ir` 子套件运行。[析构前端专项](../../compiler/verify_resource_destructors.py)对接受用例改为要求计划与清理 IR 均成功。
+- **未完成。** 标记操作、C11 生成，以及与 `execution.json` 事件和 Stage 0 解释器 / 原生结果的执行对照。
