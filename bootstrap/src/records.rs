@@ -216,15 +216,6 @@ impl Context {
                 }
                 for arg in args.iter_mut() {
                     self.expand(arg, scope, span)?;
-                    // A template may not store its parameter, so an Arena
-                    // argument could vanish from the instance (D056 unit 2a).
-                    if arg.mentions_arena() {
-                        return Err(Diagnostic::error(
-                            "E2018",
-                            span,
-                            "a region owner cannot instantiate a type parameter",
-                        ));
-                    }
                 }
                 *ty = Ty::Record(self.instantiate(name, args, span)?);
             }
@@ -309,6 +300,16 @@ impl Context {
             ));
         }
         for (parameter, argument) in declaration.generics.iter().zip(args) {
+            // Every template application (type syntax, explicit construction)
+            // passes here. A template may not store its parameter, so an
+            // Arena argument could vanish from the instance (D056 unit 2a).
+            if argument.mentions_arena() {
+                return Err(Diagnostic::error(
+                    "E2018",
+                    span,
+                    "a region owner cannot instantiate a type parameter",
+                ));
+            }
             crate::resolve::validate_ty(argument, &self.kinds, span)?;
             if argument.contains_reference() {
                 return Err(Diagnostic::unsupported(
