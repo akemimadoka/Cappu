@@ -158,7 +158,7 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | P0 | 字节串字面量 | 规范 | 复用 D048 / L91 的共享视图与来源规则，另行裁决静态存储与生命周期；D 编号在规范 PR 重基时取下一个空号 |
 | P0 | 首批 I/O：argv、按路径整文件读写、stdout / stderr、可区分错误值 | B 目录 + stdlib | 按 F10 实际需求；失败时交还拥有缓冲须独立验收。原子发布（临时文件 + rename）与 `mkdir` 紧随其后另成小单元；外部进程与路径别名守卫留给后续单元，此前由 `compiler/f0_build.py` 承担 |
 | P0 | 视图增量：F0 接通共享视图、可变元素借用、最小迭代协议 | 规范 + 实现 | 三项分别交付与验收，随 B4 / B5 排队 |
-| P0 | 分配器句柄落地（[D056](design-discussions.md#d056) / L95）：① `Global` ZST + 线性 `Block<A>` + `Owned/Vec<T, A = Global>`；② `ArenaHandle<@r>` 后备存储租约 | B 目录 + stdlib | 规范 PR 合入后分两单元实现，不扩大当前 F0 主线 P0；`split`/`merge` 协议另行冻结 |
+| P0 | 分配器句柄落地（[D056](design-discussions.md#d056) / L95 提案）：① `Global` ZST + 线性 `Block<A>` + `Owned/Vec<T, A = Global>`；② `ArenaHandle<@r>` 后备存储租约 | B 目录 + stdlib | 规范提案经用户确认采纳并合入后分两单元实现，不扩大当前 F0 主线 P0；`split`/`merge` 协议另行冻结 |
 | P1 | 名字表：bytes → id 驻留表 | stdlib | 先固定比较与哈希；泛型 `HashMap` 依赖比较 / 哈希 / 回调签名，不作纯库承诺 |
 | P1 | 固定比较的排序与二分查找 | stdlib | 高阶 `sort_by` 依赖回调支持 |
 | P2 | 自写 LSP 所需：JSON 解析、`Content-Length` 分帧与流式 stdin、UTF-8 / UTF-16 列号换算、顺序事件循环 | stdlib / tools | 编译器自举后再评估；此前继续维护 `tools/lsp/` 的 Python 实现 |
