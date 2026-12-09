@@ -18,6 +18,13 @@ pub fn into_vec(b: Bytes) -> Vec<u8> {
     return b.data;
 }
 
+// Read-only view of the underlying byte vector; callers may take `vec_as_slice(view(&b))`.
+pub fn view(b: &Bytes) -> &Vec<u8>
+    ensures borrows { return <- b.data; }
+{
+    return &b.data;
+}
+
 pub fn len(b: &Bytes) -> usize {
     return vec_len(&b.data);
 }
@@ -218,6 +225,34 @@ pub fn push_u32_hex(b: &mut Bytes, value: u32) -> bool {
     return push_usize_hex(b, value as usize);
 }
 
+pub fn push_usize_hex_padded(b: &mut Bytes, value: usize, width: usize) -> bool {
+    let saved = vec_len(&b.data);
+    let mut digits = 1usize;
+    let mut rest = value / 16;
+    while rest > 0 {
+        digits = digits + 1;
+        rest = rest / 16;
+    }
+    let mut pad = digits;
+    while pad < width {
+        if !push_byte(b, b'0') {
+            rollback(b, saved);
+            return false;
+        }
+        pad = pad + 1;
+    }
+    if !push_usize_hex(b, value) {
+        rollback(b, saved);
+        return false;
+    }
+    return true;
+}
+
+// Escape one byte for embedding inside a C11 string literal: printable ASCII
+// other than `"`, `\`, `'`, and `?` is copied verbatim; `"`, `\`, `'`, `\n`,
+// `\r`, and `\t` use their short escapes; all other bytes (including NUL and
+// `?` to avoid C trigraphs) use a fixed 3-digit octal escape `\ooo`, which
+// never absorbs a following digit or hex character.
 pub fn push_escaped_byte(b: &mut Bytes, byte: u8) -> bool {
     let saved = vec_len(&b.data);
     if byte == b'\\' {
@@ -244,14 +279,14 @@ pub fn push_escaped_byte(b: &mut Bytes, byte: u8) -> bool {
         if !push_byte(b, b'\\') || !push_byte(b, b't') { rollback(b, saved); return false; }
         return true;
     }
-    if byte == b'\0' {
-        if !push_byte(b, b'\\') || !push_byte(b, b'0') { rollback(b, saved); return false; }
-        return true;
-    }
-    if byte >= 32 && byte <= 126 {
+    if byte >= 32 && byte <= 126 && byte != b'?' {
         return push_byte(b, byte);
     }
-    if !push_byte(b, b'\\') || !push_byte(b, b'x') || !push_u8_hex(b, byte) {
+    if !push_byte(b, b'\\')
+        || !push_byte(b, b'0' + (byte / 64))
+        || !push_byte(b, b'0' + ((byte / 8) % 8))
+        || !push_byte(b, b'0' + (byte % 8))
+    {
         rollback(b, saved);
         return false;
     }

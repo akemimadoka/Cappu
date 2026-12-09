@@ -122,13 +122,12 @@ fn main() -> u32 {
     };
 
     let copy = bytes::from_vec(bytes::into_vec(a));
-    let mut b_copy = bytes::new();
-    if !bytes::push_bytes(&mut b_copy, &b) { return 13; }
-    if !bytes::eq_bytes(&b, &b_copy) { return 14; }
-    let bv = bytes::into_vec(b_copy);
-    if !bytes::eq_slice(&b, slice_subslice(vec_as_slice(&bv), 0, 2)) {
-        return 15;
+    if !bytes::eq_slice(&b, vec_as_slice(bytes::view(&b))) {
+        return 13;
     }
+    let mut b_copy = bytes::new();
+    if !bytes::push_slice(&mut b_copy, vec_as_slice(bytes::view(&b))) { return 14; }
+    if !bytes::eq_bytes(&b, &b_copy) { return 15; }
     bytes::clear(&mut b);
     if !bytes::is_empty(&b) || bytes::len(&b) != 0 { return 16; }
     let out = bytes::into_vec(copy);
@@ -159,17 +158,19 @@ fn main() -> u32 {
     if !bytes::push_u8_hex(&mut b, 255) || !bytes::push_byte(&mut b, b',') { return 10; }
     if !bytes::push_u32_hex(&mut b, 0) || !bytes::push_byte(&mut b, b',') { return 11; }
     if !bytes::push_u32_hex(&mut b, 3735928559) || !bytes::push_byte(&mut b, b',') { return 12; }
-    if !bytes::push_usize_hex(&mut b, 4294967296) { return 13; }
+    if !bytes::push_usize_hex(&mut b, 4294967296) || !bytes::push_byte(&mut b, b',') { return 13; }
+    if !bytes::push_usize_hex_padded(&mut b, 255, 4) || !bytes::push_byte(&mut b, b',') { return 14; }
+    if !bytes::push_usize_hex_padded(&mut b, 255, 0) { return 15; }
 
     let out = bytes::into_vec(b);
-    if io_write_output(&out) != 0 { return 14; }
+    if io_write_output(&out) != 0 { return 16; }
     return 0;
 }
 "#;
     let out = run_parity_bytes(source, "stdlib_bytes_fmt", None);
     assert_eq!(
         String::from_utf8(out).unwrap(),
-        "0,4294967295,18446744073709551615,0,2147483647,-1,-2147483648|00,0a,ff,0,deadbeef,100000000"
+        "0,4294967295,18446744073709551615,0,2147483647,-1,-2147483648|00,0a,ff,0,deadbeef,100000000,00ff,ff"
     );
 }
 
@@ -189,6 +190,7 @@ fn main() -> u32 {
         || !bytes::push_escaped_byte(&mut b, b'\r')
         || !bytes::push_escaped_byte(&mut b, b'\t')
         || !bytes::push_escaped_byte(&mut b, b'\0')
+        || !bytes::push_escaped_byte(&mut b, b'?')
         || !bytes::push_escaped_byte(&mut b, 1)
         || !bytes::push_escaped_byte(&mut b, 255)
         || !bytes::push_byte(&mut b, b'|')
@@ -230,8 +232,102 @@ fn main() -> u32 {
     let out = run_parity_bytes(source, "stdlib_bytes_json", None);
     assert_eq!(
         String::from_utf8(out).unwrap(),
-        r#"a\\\"\'\n\r\t\0\x01\xff|"h\"\\\b\f\n\r\t\u0000\u001f",true,false,-42"#
+        r#"a\\\"\'\n\r\t\000\077\001\377|"h\"\\\b\f\n\r\t\u0000\u001f",true,false,-42"#
     );
+}
+
+#[test]
+fn stdlib_bytes_c11_escape_roundtrips_all_256_bytes_with_neighbors() {
+    let source = r#"
+import std::bytes as bytes;
+
+fn main() -> u32 {
+    let mut b = bytes::new();
+    // Adjacent octal/hex ambiguity cases: [0x01, '1'], [0x01, 'a'], [0x00, '7'], "??=", "??/".
+    if !bytes::push_escaped_byte(&mut b, 1) || !bytes::push_escaped_byte(&mut b, b'1')
+        || !bytes::push_escaped_byte(&mut b, 1) || !bytes::push_escaped_byte(&mut b, b'a')
+        || !bytes::push_escaped_byte(&mut b, 0) || !bytes::push_escaped_byte(&mut b, b'7')
+        || !bytes::push_escaped_byte(&mut b, b'?') || !bytes::push_escaped_byte(&mut b, b'?')
+        || !bytes::push_escaped_byte(&mut b, b'=')
+        || !bytes::push_escaped_byte(&mut b, b'?') || !bytes::push_escaped_byte(&mut b, b'?')
+        || !bytes::push_escaped_byte(&mut b, b'/')
+    {
+        return 1;
+    }
+    // All 256 byte values each followed by '7' and 'a'.
+    let mut i = 0u32;
+    while i < 256 {
+        if !bytes::push_escaped_byte(&mut b, i as u8)
+            || !bytes::push_escaped_byte(&mut b, b'7')
+            || !bytes::push_escaped_byte(&mut b, b'a')
+        {
+            return 2;
+        }
+        i = i + 1;
+    }
+    let out = bytes::into_vec(b);
+    if io_write_output(&out) != 0 { return 3; }
+    return 0;
+}
+"#;
+    let escaped = run_parity_bytes(source, "stdlib_bytes_c11_roundtrip", None);
+    let escaped_str = String::from_utf8(escaped).unwrap();
+    let mut expected: Vec<u8> = vec![
+        1, b'1', 1, b'a', 0, b'7', b'?', b'?', b'=', b'?', b'?', b'/',
+    ];
+    for byte in 0u16..256 {
+        expected.push(byte as u8);
+        expected.push(b'7');
+        expected.push(b'a');
+    }
+
+    let dir = common::directory("stdlib_bytes_c11_cc");
+    let c_name = "roundtrip.c";
+    let exe_name = format!("roundtrip{}", std::env::consts::EXE_SUFFIX);
+    let bin_name = "decoded.bin";
+    let c_path = dir.join(c_name);
+    let exe_path = dir.join(&exe_name);
+    let bin_path = dir.join(bin_name);
+    let c_source = format!(
+        "#include <stdio.h>\n\
+         int main(int argc, char **argv) {{\n\
+             (void)argc;\n\
+             static const unsigned char data[] = \"{escaped_str}\";\n\
+             FILE *f = fopen(argv[1], \"wb\");\n\
+             if (!f) return 2;\n\
+             if (fwrite(data, 1, sizeof(data) - 1, f) != sizeof(data) - 1) return 3;\n\
+             fclose(f);\n\
+             return 0;\n\
+         }}\n"
+    );
+    fs::write(&c_path, c_source).unwrap();
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".to_string());
+    let compiled = Command::new(&cc)
+        .current_dir(&dir)
+        .args([
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Wtrigraphs",
+            "-o",
+            &exe_name,
+            c_name,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "C11 compile failed: stderr={}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    let ran = Command::new(&exe_path)
+        .current_dir(&dir)
+        .arg(bin_name)
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{ran:?}");
+    let decoded = fs::read(&bin_path).unwrap();
+    assert_eq!(decoded, expected);
 }
 
 #[test]
