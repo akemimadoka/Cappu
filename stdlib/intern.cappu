@@ -1,0 +1,243 @@
+// Fixed-comparison bytes -> usize interning table (RFC #120 P1).
+// Backed by Vec<u8> / Vec<usize> on the default Global allocator; uses an
+// open-addressing linear-probing table with overflow-safe hashing and full
+// transactional rollback on allocation failure.
+import root::bytes as bytes;
+
+pub class Interner {
+    priv pool: Vec<u8>,
+    priv starts: Vec<usize>,
+    priv ends: Vec<usize>,
+    priv buckets: Vec<usize>, // 0 = empty, id + 1 = occupied entry
+    priv count: usize,
+}
+
+pub fn new() -> Interner {
+    return Interner {
+        pool: vec_new::<u8>(),
+        starts: vec_new::<usize>(),
+        ends: vec_new::<usize>(),
+        buckets: vec_new::<usize>(),
+        count: 0,
+    };
+}
+
+pub fn len(t: &Interner) -> usize {
+    return t.count;
+}
+
+pub fn is_empty(t: &Interner) -> bool {
+    return t.count == 0;
+}
+
+pub fn entry_start(t: &Interner, id: usize) -> Option<usize> {
+    if id >= t.count {
+        return Option.None;
+    }
+    return Option.Some(vec_get_copy(&t.starts, id));
+}
+
+pub fn entry_len(t: &Interner, id: usize) -> Option<usize> {
+    if id >= t.count {
+        return Option.None;
+    }
+    return Option.Some(vec_get_copy(&t.ends, id) - vec_get_copy(&t.starts, id));
+}
+
+// Read-only view of the backing byte pool; combine with `entry_start` and
+// `entry_len` via `slice_subslice(vec_as_slice(pool_view(&t)), start, len)`
+// for zero-copy access to any interned byte sequence.
+pub fn pool_view(t: &Interner) -> &Vec<u8>
+    ensures borrows { return <- t.pool; }
+{
+    return &t.pool;
+}
+
+pub fn eq_slice(t: &Interner, id: usize, data: &[u8]) -> bool {
+    if id >= t.count {
+        return false;
+    }
+    let start = vec_get_copy(&t.starts, id);
+    let end = vec_get_copy(&t.ends, id);
+    let n = end - start;
+    if n != slice_len(data) {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < n {
+        if vec_get_copy(&t.pool, start + i) != *slice_get(data, i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn copy_to_bytes(t: &Interner, id: usize, out: &mut bytes::Bytes) -> bool {
+    if id >= t.count {
+        return false;
+    }
+    let start = vec_get_copy(&t.starts, id);
+    let end = vec_get_copy(&t.ends, id);
+    let slice = slice_subslice(vec_as_slice(&t.pool), start, end);
+    return bytes::push_slice(out, slice);
+}
+
+// Overflow-safe polynomial hash (mod 16777213, base 131): max intermediate
+// value is 16777212 * 131 + 256 < 2^32, so it never traps on 32- or 64-bit usize.
+fn hash_slice(data: &[u8]) -> usize {
+    let mut h = 5381usize;
+    let n = slice_len(data);
+    let mut i = 0usize;
+    while i < n {
+        h = (h * 131 + (*slice_get(data, i) as usize) + 1) % 16777213;
+        i = i + 1;
+    }
+    return h;
+}
+
+fn hash_pool_range(pool: &Vec<u8>, start: usize, end: usize) -> usize {
+    let mut h = 5381usize;
+    let mut i = start;
+    while i < end {
+        h = (h * 131 + (vec_get_copy(pool, i) as usize) + 1) % 16777213;
+        i = i + 1;
+    }
+    return h;
+}
+
+fn rollback_u8(v: &mut Vec<u8>, target: usize) {
+    while vec_len(v) > target {
+        match vec_pop(v) {
+            Some(_) => {},
+            None => { return; },
+        };
+    }
+}
+
+fn rollback_usize(v: &mut Vec<usize>, target: usize) {
+    while vec_len(v) > target {
+        match vec_pop(v) {
+            Some(_) => {},
+            None => { return; },
+        };
+    }
+}
+
+pub fn lookup_slice(t: &Interner, data: &[u8]) -> Option<usize> {
+    let cap = vec_len(&t.buckets);
+    if cap == 0 {
+        return Option.None;
+    }
+    let mut slot = hash_slice(data) % cap;
+    let mut probes = 0usize;
+    while probes < cap {
+        let entry = vec_get_copy(&t.buckets, slot);
+        if entry == 0 {
+            return Option.None;
+        }
+        let id = entry - 1;
+        if eq_slice(t, id, data) {
+            return Option.Some(id);
+        }
+        slot = (slot + 1) % cap;
+        probes = probes + 1;
+    }
+    return Option.None;
+}
+
+pub fn lookup_bytes(t: &Interner, data: &bytes::Bytes) -> Option<usize> {
+    return lookup_slice(t, vec_as_slice(bytes::view(data)));
+}
+
+fn grow_buckets(t: &mut Interner) -> bool {
+    let old_cap = vec_len(&t.buckets);
+    let mut new_cap = 16usize;
+    if old_cap > 0 {
+        if old_cap > 4611686018427387903usize {
+            return false;
+        }
+        new_cap = old_cap * 2;
+    }
+    let mut next = vec_new::<usize>();
+    let mut i = 0usize;
+    while i < new_cap {
+        match vec_try_push(&mut next, 0usize) {
+            Some(_) => { return false; },
+            None => {},
+        };
+        i = i + 1;
+    }
+    let mut id = 0usize;
+    while id < t.count {
+        let s = vec_get_copy(&t.starts, id);
+        let e = vec_get_copy(&t.ends, id);
+        let mut slot = hash_pool_range(&t.pool, s, e) % new_cap;
+        while vec_get_copy(&next, slot) != 0 {
+            slot = (slot + 1) % new_cap;
+        }
+        vec_set_copy(&mut next, slot, id + 1);
+        id = id + 1;
+    }
+    t.buckets = next;
+    return true;
+}
+
+pub fn intern_slice(t: &mut Interner, data: &[u8]) -> Option<usize> {
+    match lookup_slice(t, data) {
+        Some(existing) => { return Option.Some(existing); },
+        None => {},
+    };
+    let cap = vec_len(&t.buckets);
+    if cap == 0 || (t.count + 1) * 4 >= cap * 3 {
+        if !grow_buckets(t) {
+            return Option.None;
+        }
+    }
+    let saved_pool = vec_len(&t.pool);
+    let saved_starts = vec_len(&t.starts);
+    let saved_ends = vec_len(&t.ends);
+    let n = slice_len(data);
+    let mut i = 0usize;
+    while i < n {
+        match vec_try_push(&mut t.pool, *slice_get(data, i)) {
+            Some(_) => {
+                rollback_u8(&mut t.pool, saved_pool);
+                return Option.None;
+            },
+            None => {},
+        };
+        i = i + 1;
+    }
+    let end = vec_len(&t.pool);
+    match vec_try_push(&mut t.starts, saved_pool) {
+        Some(_) => {
+            rollback_u8(&mut t.pool, saved_pool);
+            return Option.None;
+        },
+        None => {},
+    };
+    match vec_try_push(&mut t.ends, end) {
+        Some(_) => {
+            rollback_usize(&mut t.starts, saved_starts);
+            rollback_u8(&mut t.pool, saved_pool);
+            return Option.None;
+        },
+        None => {},
+    };
+
+    let id = t.count;
+    let new_cap = vec_len(&t.buckets);
+    let mut slot = hash_slice(data) % new_cap;
+    while vec_get_copy(&t.buckets, slot) != 0 {
+        slot = (slot + 1) % new_cap;
+    }
+    vec_set_copy(&mut t.buckets, slot, id + 1);
+    t.count = id + 1;
+    let _ = saved_ends;
+    return Option.Some(id);
+}
+
+pub fn intern_bytes(t: &mut Interner, data: &bytes::Bytes) -> Option<usize> {
+    return intern_slice(t, vec_as_slice(bytes::view(data)));
+}

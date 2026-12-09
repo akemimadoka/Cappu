@@ -25,6 +25,7 @@ fn number(value: option::Option<u32>) -> result::Result<u32, bool> {
 | [bytes](bytes.cappu) | `bytes::Bytes` | 基于 `Vec<u8>`（`Global`）的任意字节追加缓冲（不强制 UTF-8）：`new` / `from_vec` / `into_vec` / `view`（`ensures borrows` 返回 `&Vec<u8>`，可直接 `vec_as_slice`）、`len` / `is_empty` / `get` / `get_copy`、`eq_bytes` / `eq_slice`、`push_byte` / `push_slice` / `push_bytes` / `push_range` / `clear`，以及整数十进制/十六进制（含零填充）格式化、C11 安全三位八进制字节转义与 JSON 片段写出（多字节写出遇 OOM 自动回滚至原长度并返回 `false`）。 |
 | [option](option.cappu) | `option::Option<T>` | `some`、`none`、共享查询 `is_some`。拥有匹配用 `Some(value)` 与 `None`。 |
 | [either](either.cappu) | `either::Either<L, R>` | `left`、`right`。拥有匹配用 `Left(value)` 与 `Right(value)`。 |
+| [intern](intern.cappu) | `intern::Interner` | RFC #120 P1 名字表（bytes → `usize` 驻留表，基于 `Vec` / `Global`）：`new`、`len` / `is_empty`、`intern_slice` / `intern_bytes`、`lookup_slice` / `lookup_bytes`、`entry_start` / `entry_len` / `pool_view`（零拷贝只读视图）、`eq_slice`、`copy_to_bytes`；OOM 时原子回滚并返回 `Option.None`。 |
 | [result](result.cappu) | `result::Result<T, E>` | `ok`、`err`、`try_own`。拥有匹配用 `Ok(value)` 与 `Err(value)`。 |
 | [sort](sort.cappu) | — | RFC #120 P1 固定比较原地排序与二分查找（无堆分配、非递归迭代堆排序，最坏 $O(n \log n)$）：`sort_u32` / `sort_usize` / `sort_i32`、`is_sorted_*`、`lower_bound_*`、`binary_search_*`（命中返回 `Ok(index)`，未命中返回 `Err(insert_pos)`）。 |
 
