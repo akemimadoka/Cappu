@@ -77,7 +77,7 @@ fn lookup(b: &Binder, source: &resource::Signatures, function: usize, expression
     i = 0;
     while i < vec_len(&b.program.signatures) {
         let signature = vec_get_copy(&b.program.signatures, i);
-        if equal(source, signature.name, token) {
+        if !resource::destructor_entry(source, i) && equal(source, signature.name, token) {
             return Some(common::Binding { expression: expression, function: function, token: token, kind: 2, index: i });
         }
         i = i + 1;
@@ -438,6 +438,9 @@ pub fn initializer_count(p:&Bound)->usize{return vec_len(&p.data.initializers);}
 pub fn initializer(p:&Bound,i:usize)->Initializer{return vec_get_copy(&p.data.initializers,i);}
 pub fn field_syntax(p:&Bound,i:usize)->parser::Field{return resource::field_syntax(&p.signatures,i);}
 pub fn declaration(p:&Bound,i:usize)->parser::Aggregate{return resource::declaration(&p.signatures,i);}
+pub fn destructor_count(p:&Bound)->usize{return resource::destructor_count(&p.signatures);}
+pub fn destructor(p:&Bound,i:usize)->parser::Destructor{return resource::destructor(&p.signatures,i);}
+pub fn destructor_entry(p:&Bound,function:usize)->bool{return resource::destructor_entry(&p.signatures,function);}
 pub fn source_byte(p:&Bound,i:usize)->u8{return resource::source_byte(&p.signatures,i);}
 pub fn byte_literal(p:&Bound,i:usize)->u8{return resource::byte_literal(&p.signatures,i);}
 pub fn position(p:&Bound,i:usize)->text::Position{return resource::position(&p.signatures,i);}

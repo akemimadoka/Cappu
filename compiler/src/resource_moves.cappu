@@ -65,6 +65,10 @@ pub fn contract_path(p:&Moves,i:usize) -> usize{return input::path_step(&p.contr
 pub fn consumed(p:&Moves,i:usize) -> input::Capability{return input::consumed(&p.contracts,i);}
 pub fn type_count(p:&Moves) -> usize{return input::type_count(&p.contracts);}
 pub fn type_info(p:&Moves,i:usize) -> model::Type{return input::type_info(&p.contracts,i);}
+pub fn destructor_count(p:&Moves) -> usize{return input::destructor_count(&p.contracts);}
+pub fn destructor(p:&Moves,i:usize) -> model::Destructor{return input::destructor(&p.contracts,i);}
+pub fn destructor_of(p:&Moves,type_id:usize) -> Option<usize>{return input::destructor_of(&p.contracts,type_id);}
+pub fn destructor_entry(p:&Moves,function:usize) -> bool{return input::destructor_entry(&p.contracts,function);}
 pub fn field(p:&Moves,i:usize) -> model::Field{return input::field(&p.contracts,i);}
 pub fn capability(p:&Moves,i:usize) -> usize{return input::capability(&p.contracts,i);}
 pub fn value_count(p:&Moves) -> usize{return input::value_count(&p.contracts);}

@@ -466,6 +466,7 @@ RESOURCE_CHECK_SUITES = (
     ("contracts", "compiler.verify_resource_contracts"),
     ("moves", "compiler.verify_resource_moves"),
     ("flow", "compiler.verify_resource_flow"),
+    ("destructors", "compiler.verify_resource_destructors"),
 )
 
 
