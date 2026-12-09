@@ -319,7 +319,7 @@ struct Vm<'a> {
     heap_slots: BTreeMap<usize, ReservedSlot>,
     vectors: BTreeMap<usize, VectorState>,
     blocks: BTreeMap<usize, RuntimeBlock>,
-    /// Live regions and the backing chunks each one owns, in allocation order.
+    /// Live regions and the backing chunks each one owns, oldest first.
     arenas: BTreeMap<usize, Vec<crate::heap::Allocation>>,
     next_heap_id: usize,
     issued: Vec<Resource>,
@@ -610,14 +610,14 @@ impl<'a> Vm<'a> {
         allocation
     }
 
-    /// Destroying or resetting a region frees every chunk it owns, oldest
+    /// Destroying or resetting a region frees every chunk it owns, newest
     /// first; values placed in it run no destructors (§3.2).
     fn release_arena(&mut self, id: usize, span: Span) -> Result<(), Diagnostic> {
         let chunks = self
             .arenas
             .remove(&id)
             .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid arena release"))?;
-        for chunk in chunks {
+        for chunk in chunks.into_iter().rev() {
             self.release_allocation(Some(chunk));
         }
         Ok(())
