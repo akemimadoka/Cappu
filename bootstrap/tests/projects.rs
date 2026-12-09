@@ -842,6 +842,95 @@ fn tag_branches_handle_multiple_cases_and_preserve_the_loop_header() {
     );
 }
 
+#[test]
+fn compound_tag_conditions_refine_both_results_as_in_f0() {
+    let three = r"
+        union Case { a:u32, b:u32, c:u32 }
+        pub class Three {
+            priv tag:usize, priv body:Case,
+            invariant((self.tag==4 && active(self.body.a))
+                || (self.tag==9 && active(self.body.b))
+                || (self.tag==10 && active(self.body.c)))
+        }
+        pub fn make(k:u32) -> Three {
+            if k==0 { return Three{tag:4, body:Case{a:1}}; }
+            if k==1 { return Three{tag:9, body:Case{b:20}}; }
+            return Three{tag:10, body:Case{c:300}};
+        }
+        fn check(p:&Three) -> bool { return true; }
+    ";
+    let root = tagged_project(&format!(
+        r"{three}
+        pub fn sum(p:&Three, flag:bool) -> u32 {{
+            let mut total=0u32;
+            if !(p.tag!=4) {{ total=total+p.body.a; }}
+            if 4==p.tag && flag {{ total=total+p.body.a; }}
+            if p.tag==4 || p.tag==9 {{}} else {{ total=total+p.body.c; }}
+            if !(p.tag==4 || p.tag==10) {{ total=total+p.body.b; }}
+            if p.tag!=4 && (p.tag!=10 && flag) {{ total=total+p.body.b; }}
+            if (p.tag==4 || p.tag==9) && !flag {{
+                if p.tag==9 {{ total=total+p.body.b; }} else {{ total=total+p.body.a; }}
+            }}
+            let mut i=0u32;
+            while p.tag==9 && i<2 {{ total=total+p.body.b; i=i+1; }}
+            return total;
+        }}
+        pub fn exit(p:&Three) -> u32 {{
+            while p.tag!=10 && p.tag!=9 {{ return 0; }}
+            if p.tag==9 {{ return p.body.b; }}
+            return p.body.c;
+        }}
+    "
+    ));
+    write(
+        &root,
+        "main.cappu",
+        r"
+        import root::result as r;
+        fn main()->u32 {
+            let a=r::make(0); let b=r::make(1); let c=r::make(2);
+            return r::sum(&a,true)+r::sum(&b,true)+r::sum(&c,false)+r::sum(&b,false)
+                +r::exit(&b)+r::exit(&c);
+        }
+    ",
+    );
+    let program = compile_project(&root.join("cappu.toml")).unwrap();
+    // a: 1+1=2; b,true: 20+20+40=80; c,false: 300; b,false: 20+20+40=80;
+    // exits: 20+300.
+    assert_eq!(
+        program
+            .program
+            .run("main", Config::default())
+            .unwrap()
+            .value,
+        Value::Integer(782, IntTy::U32)
+    );
+    write(&root, "main.cappu", "fn main() {}");
+    for body in [
+        // A joined true result keeps every member either side admits.
+        "if p.tag==4 || flag { return p.body.a; }",
+        "if (p.tag==4 || p.tag==9) && flag { return p.body.a; }",
+        // The false result of a conjunction is not the negation of each side.
+        "if p.tag!=4 && flag {} else { return p.body.a; }",
+        "if !(p.tag==4) { return p.body.a; }",
+        // Only equality and inequality with a literal are tag tests.
+        "if p.tag<5 { return p.body.a; }",
+        // Stage 0 refines after the whole condition is evaluated, so an
+        // operand that calls a function disables compound refinement.
+        "if p.tag==4 && check(p) { return p.body.a; }",
+        "while p.tag!=4 { return 0; } return p.body.b;",
+    ] {
+        write(
+            &root,
+            "result.cappu",
+            &format!(
+                "{TAGGED_RESULT}\n{three}\nfn bad(p:&Three, flag:bool)->u32 {{ {body} return 0; }}"
+            ),
+        );
+        rejection(&root, "E3013");
+    }
+}
+
 fn traced_project(manifest: &Path) -> (Output, Output) {
     let manifest = manifest.to_str().unwrap();
     let vm = cli(&["run", manifest, "--trace-heap", "yes"]);

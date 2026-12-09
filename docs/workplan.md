@@ -137,14 +137,14 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 
 | 项目 | 位置 |
 | --- | --- |
-| R3-F6：模板类型不匹配的诊断（“expected Cell, found Cell”） | B 目录 |
-| R3-F7：标签判断与复合条件，规范与实现统一 | B 目录 + 规范 |
-| R3-F8：转换诊断的消息 | B 目录 |
-| R3-F10：`io_set_exit` 与诊断退出码重叠 | A / B |
-| R3-F11：嵌套循环重检的指数开销 | B 目录 |
-| R3G-L3：`has_private_field` 不递归遍历堆与引用 | B 目录 |
-| 覆写线性 Option 时报 E0002 而非 E3002 | B 目录 |
-| 旧审查文档中的行号锚点失效 | docs |
+| R3-F6：模板类型不匹配的诊断（“expected Cell, found Cell”）。**已完成**，见 [review 跟进](review-followups.md) | B 目录 |
+| R3-F7：标签判断与复合条件，规范与实现统一。**已完成**：Stage 0 对齐 F0 的 `!` / `&&` / `\|\|` 组合与 `while` 收窄，规范文字不变 | B 目录 + 规范 |
+| R3-F8：转换诊断的消息。**已完成**，同 R3-F6 | B 目录 |
+| R3-F10：`io_set_exit` 与诊断退出码重叠。**已完成**（[#32](https://github.com/akemimadoka/Cappu/pull/32)） | A / B |
+| R3-F11：嵌套循环重检的指数开销。**已完成**（[#12](https://github.com/akemimadoka/Cappu/pull/12)） | B 目录 |
+| R3G-L3：`has_private_field` 不递归遍历堆与引用。**已完成**（`3e09e15`） | B 目录 |
+| 覆写线性 Option 时报 E0002 而非 E3002。**已完成**（`4ff7d26`） | B 目录 |
+| 旧审查文档中的行号锚点失效。**已完成**（`8c000aa`） | docs |
 | GitHub CI 与核心检查（Codex；用户已授权通过 PR 合入） | `.github/workflows/`、[CI 说明](ci.md)、[PR #10](https://github.com/akemimadoka/Cappu/pull/10)；C 车道复审，测试修复请 B 车道复审 |
 
 ### 依赖图与阶段
