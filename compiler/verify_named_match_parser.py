@@ -16,7 +16,7 @@ from compiler import verify_tagged_parser as tagged
 from compiler import verify_variant_parser as union
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_c11
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/variants/named-match-parser.json'
 
@@ -102,7 +102,7 @@ def accept_boundaries(recorder,compiler,cc,root,isolated,rows,result):
     for name,source,cases in groups:
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text(source,encoding='utf-8')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-        binary=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+        binary=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
         copied=isolated/(name+binary.suffix);shutil.copy2(binary,copied)
         for c in cases:
             path=folder/(c['id']+'.cappu');path.write_bytes(c['source'].encode())
@@ -167,7 +167,7 @@ def accept(recorder,compiler,cc,result):
     isolated=root/'standalone';isolated.mkdir()
     suffix='.exe' if os.name=='nt' else ''
     parser=root/('parser'+suffix)
-    recorder.run([compiler,'build',COMPILER_MANIFEST,'-o',parser,'--cc',cc])
+    recorder.run([compiler,'build',COMPILER_MANIFEST,'-o',parser,'--cc',cc, *QUERY_BUILD])
     copied=isolated/parser.name;shutil.copy2(parser,copied)
     result['parser']=dict(c_sha256=digest(parser.with_suffix('.c')),binary_sha256=digest(copied))
     for case in rows:
@@ -193,7 +193,7 @@ def accept(recorder,compiler,cc,result):
     project=root/'guard';project.mkdir()
     (project/'main.cappu').write_text(union.guard_driver(),encoding='utf-8',newline='\n')
     manifest=project/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8',newline='\n')
-    binary=project/('guard'+suffix);recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+    binary=project/('guard'+suffix);recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
     guarded=isolated/binary.name;shutil.copy2(binary,guarded)
     result['guard_consumer']=dict(c_sha256=digest(binary.with_suffix('.c')),binary_sha256=digest(guarded))
     for case in (c for c in rows if 'guard_at' in c):

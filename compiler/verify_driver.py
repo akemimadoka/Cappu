@@ -50,7 +50,7 @@ def accept(recorder, compiler, cc):
     root.mkdir()
     suffix = ".exe" if os.name == "nt" else ""
     binary = root / ("cappu-f0" + suffix)
-    recorder.run([compiler, "build", verify_lexer.COMPILER_MANIFEST, "-o", binary, "--cc", cc],
+    recorder.run([compiler, "build", verify_lexer.COMPILER_MANIFEST, "-o", binary, "--cc", cc, *verify_lexer.QUERY_BUILD],
                  kind="native_build_failure")
     standalone = root / "standalone"
     standalone.mkdir()

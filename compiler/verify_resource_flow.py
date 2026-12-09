@@ -12,7 +12,7 @@ import uuid
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/resource-cleanup/checked-flow.json'
 OVERLAP=ROOT/'compiler/fixtures/resource-cleanup/flow.json'
@@ -136,7 +136,7 @@ def _accept_flow(recorder,compiler,cc,result):
     root=recorder.directory/'resource-flow';root.mkdir();standalone=root/'standalone';standalone.mkdir();folder=root/'query';folder.mkdir()
     (folder/'main.cappu').write_bytes(driver().encode());manifest=folder/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
-    target=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc])
+    target=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
     copied=standalone/target.name;shutil.copy2(target,copied);result['query']=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
     probes=protocol.decode(FIXTURES.read_text(encoding='utf8'))['probes']
     require([p['id'] for p in probes]==['origin-matrix-capacity','fresh-loop-carried-value','rigid-loop-carried-original',
@@ -172,7 +172,7 @@ def _accept_flow(recorder,compiler,cc,result):
     ]:
         folder=root/name;folder.mkdir();(folder/'main.cappu').write_text('import compiler::resource_flow as r;'+imports+body+'fn main(){}',encoding='utf8')
         m=folder/'cappu.toml';m.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8');target=folder/'forbidden.exe'
-        for cmd in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
+        for cmd in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(cmd,expected=1);require('error['+code+']' in out and not target.exists() and not target.with_suffix('.c').exists(),'checked owner boundary failed')
         result['owner_controls'].append(name)
 

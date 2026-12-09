@@ -886,6 +886,16 @@
           "byte_offset": 61
         }
       }
+    },
+    {
+      "id": "C1258",
+      "name": "copy-class-read-after-copy",
+      "source": "class T{x:i32,copy}fn f(t:T)->i32{let u=t;return t.x+u.x;}",
+      "bits": 64,
+      "queries": [],
+      "expected": {
+        "queries": []
+      }
     }
   ],
   "probes": [

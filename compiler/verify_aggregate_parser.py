@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_c11
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/parser.json"
 
@@ -252,7 +252,7 @@ def accept(recorder, compiler, cc, result):
     isolated = root / "standalone"
     isolated.mkdir()
     binary = root / ("parser.exe" if os.name == "nt" else "parser")
-    recorder.run([compiler, "build", COMPILER_MANIFEST, "-o", binary, "--cc", cc], kind="native_build_failure")
+    recorder.run([compiler, "build", COMPILER_MANIFEST, "-o", binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
     copied = isolated / binary.name
     shutil.copy2(binary, copied)
     result.update(binary=copied.relative_to(recorder.directory).as_posix(), binary_sha256=digest(copied),
@@ -292,7 +292,7 @@ def accept(recorder, compiler, cc, result):
         record["status"] = "passed"
     # New syntax must not pass through the still-scalar semantic pipeline.
     emitter = root / ("emitter.exe" if os.name == "nt" else "emitter")
-    recorder.run([compiler, "build", verify_c11.DRIVER, "-o", emitter, "--cc", cc], kind="native_build_failure")
+    recorder.run([compiler, "build", verify_c11.DRIVER, "-o", emitter, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
     emitter_copy = isolated / emitter.name
     shutil.copy2(emitter, emitter_copy)
     for case_id in ("C357", "C360"):

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/moves.json"
 DRIVER = """import compiler::moves as moves;import compiler::typed as typed;import compiler::source as text;
@@ -42,7 +42,7 @@ def fixtures():
     require(data["schema"] == 1 and type(data["schema"]) is int
             and data["component"] == "aggregate-moves" and data["scope"] == "whole-value-moves", "invalid move manifest")
     cases = data["cases"]
-    require([c["id"] for c in cases] == [f"C{i}" for i in range(522, 555)]
+    require([c["id"] for c in cases] == [f"C{i}" for i in (*range(522, 555), *range(1252, 1256))]
             and len({c["name"] for c in cases}) == len(cases), "missing or repeated move cases")
     require(all(c["seed_decision"] in {"accepted", "invalid", "unsupported"} for c in cases), "invalid seed decision category")
     return cases
@@ -97,7 +97,7 @@ def owner_boundary(recorder, compiler, cc, root, result):
     manifest = folder / "cappu.toml"
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
     binary = folder / ("must-not-exist.exe" if os.name == "nt" else "must-not-exist")
-    for command in ([compiler, "check", manifest], [compiler, "build", manifest, "-o", binary, "--cc", cc]):
+    for command in ([compiler, "check", manifest], [compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD]):
         output = recorder.run(command, expected=1)
         require("E2001" in output and "moves::Program" in output and "typed::Program" in output,
                 "move owner bypassed executable IR boundary")
@@ -114,7 +114,7 @@ def accept(recorder, compiler, cc, result):
     manifest = root / "cappu.toml"
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding="utf-8", newline="\n")
     binary = root / ("query.exe" if os.name == "nt" else "query")
-    recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc], kind="native_build_failure")
+    recorder.run([compiler, "build", manifest, "-o", binary, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
     standalone = root / "standalone"
     standalone.mkdir()
     copied = standalone / binary.name
