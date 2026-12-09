@@ -249,12 +249,14 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
 }
 
 // A custom destructor needs every owned field to be allow-drop on its own
-// (11); the body cannot discharge obligations. Invariant-bearing classes,
+// (11); the body cannot discharge obligations. A class with a destructor
+// cannot also declare Copy (§2.3), reported at the `copy` keyword (11). Invariant-bearing classes,
 // including public by-value matches, are outside this subset (12).
 fn destructors(b: &mut Builder, p: &bound::Bound) -> bool {
     let mut i = 0usize;
     while i < bound::destructor_count(p) {
         let d = bound::destructor(p, i); let id = vec_get_copy(&b.data.declarations, d.aggregate);
+        match bound::declaration(p, d.aggregate).copy { Some(k) => { return fail(b, 11, k.start); }, None => {}, };
         if !vec_get_copy(&b.data.types, id).discardable { return fail(b, 11, d.keyword.start); }
         let mut j = 0usize;
         while j < bound::tagged_count(p) {
