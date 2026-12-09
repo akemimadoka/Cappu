@@ -1,0 +1,1303 @@
+{
+ "schema": 1,
+ "component": "cleanup-ir",
+ "implementation_status": "planned",
+ "notation": {
+  "boundaries": "per function, every cleanup boundary (B1-B4) in plan action order as [kind, items]",
+  "item": "[place, guard, action]; place = local or parameter name with field path, or $<byte offset of the temporary root expression> with field path",
+  "guard": "null for unconditional, otherwise the place whose runtime flag guards the item",
+  "action": "drop: custom destructor body, then members; object: complete aggregate, fields in reverse declaration order",
+  "flags": "per function, places that own a runtime initialization flag",
+  "destructors": "empty: every cleanup boundary in the destructor body has no items (receiver is a borrowed view)"
+ },
+ "cases": [
+  {
+   "id": "C900",
+   "name": "conditional-move-taken-skips-moved-field",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=1;if c==1{sink(p.a);}observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p.b",
+        null,
+        "drop"
+       ],
+       [
+        "p.a",
+        "p.a",
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "p.a"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    1,
+    7,
+    2
+   ]
+  },
+  {
+   "id": "C901",
+   "name": "conditional-move-skipped-cleans-both-fields",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=0;if c==1{sink(p.a);}observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p.b",
+        null,
+        "drop"
+       ],
+       [
+        "p.a",
+        "p.a",
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "p.a"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    7,
+    2,
+    1
+   ]
+  },
+  {
+   "id": "C902",
+   "name": "each-branch-moves-a-different-field",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=0;if c==1{sink(p.a);}else{sink(p.b);}observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p.b",
+        "p.b",
+        "drop"
+       ],
+       [
+        "p.a",
+        "p.a",
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "p.a",
+     "p.b"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    2,
+    7,
+    1
+   ]
+  },
+  {
+   "id": "C903",
+   "name": "reassignment-after-partial-move-cleans-remainder",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let mut p=pair(1,2);sink(p.a);p=pair(3,4);observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      4,
+      [
+       [
+        "p.b",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p",
+        null,
+        "object"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    1,
+    2,
+    7,
+    4,
+    3
+   ]
+  },
+  {
+   "id": "C904",
+   "name": "loop-iteration-local-partial-move",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let mut i:usize=0;while i<3{let p=pair(i,10+i);if i==1{sink(p.b);}i=i+1;}observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      4,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p.b",
+        "p.b",
+        "drop"
+       ],
+       [
+        "p.a",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "p.b"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "note": "F0 has no integer literal suffix; the loop counter is `let mut i:usize=0;` (same behaviour as execution.json).",
+   "events": [
+    10,
+    0,
+    11,
+    1,
+    12,
+    2,
+    7
+   ]
+  },
+  {
+   "id": "C905",
+   "name": "nested-members-clean-in-reverse-declaration-order",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}struct Outer{x:Note,inner:Pair} fn main(){let o=Outer{x:note(1),inner:pair(2,3)};observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "o",
+        null,
+        "object"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    7,
+    3,
+    2,
+    1
+   ]
+  },
+  {
+   "id": "C906",
+   "name": "nested-partial-move-keeps-sibling-order",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}struct Outer{x:Note,inner:Pair} fn main(){let o=Outer{x:note(1),inner:pair(2,3)};sink(o.inner.a);observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "o.inner.b",
+        null,
+        "drop"
+       ],
+       [
+        "o.x",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    2,
+    7,
+    3,
+    1
+   ]
+  },
+  {
+   "id": "C907",
+   "name": "early-return-of-a-field-cleans-the-rest-first",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn pick(c:usize)->Note{let p=pair(1,2);if c==1{return p.a;}observe(5);return p.b;} fn main(){let r=pick(1);observe(7);let s=pick(0);observe(8);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "pick": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      [
+       [
+        "p.b",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      [
+       [
+        "p.a",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "s",
+        null,
+        "drop"
+       ],
+       [
+        "r",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    2,
+    7,
+    5,
+    1,
+    8,
+    2,
+    1
+   ]
+  },
+  {
+   "id": "C908",
+   "name": "short-circuit-skips-the-move",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn take(n:Note)->bool{return true;} fn main(){let p=pair(1,2);let c=0;if c==1&&take(p.a){observe(6);}observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "take": [
+     [
+      3,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p.b",
+        null,
+        "drop"
+       ],
+       [
+        "p.a",
+        "p.a",
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "p.a"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    7,
+    2,
+    1
+   ]
+  },
+  {
+   "id": "C909",
+   "name": "short-circuit-evaluates-the-move",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn take(n:Note)->bool{return true;} fn main(){let p=pair(1,2);let c=1;if c==1&&take(p.a){observe(6);}observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "take": [
+     [
+      3,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p.b",
+        null,
+        "drop"
+       ],
+       [
+        "p.a",
+        "p.a",
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "p.a"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    1,
+    6,
+    7,
+    2
+   ]
+  },
+  {
+   "id": "C910",
+   "name": "resource-field-discharged-before-cleanup",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Mixed{n:Note,t:Ticket +Live} fn main(){let m=Mixed{n:note(1),t:issue()};release(m.t);observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "m.n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    7,
+    1
+   ]
+  },
+  {
+   "id": "C911",
+   "name": "trap-after-conditional-move-runs-no-cleanup",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=1;if c==1{sink(p.a);}observe(7);let n:i32=2147483647;n+1;}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "p.b",
+        null,
+        "drop"
+       ],
+       [
+        "p.a",
+        "p.a",
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "p.a"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    1,
+    7
+   ]
+  },
+  {
+   "id": "C912",
+   "name": "trap-in-destructor-stops-remaining-cleanup",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}class Bomb{pub d:usize,drop(&mut self){observe(9);let x=10/self.d;observe(x);}} fn main(){let a=note(1);let b=Bomb{d:0};observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "b",
+        null,
+        "drop"
+       ],
+       [
+        "a",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty",
+    "Bomb": "empty"
+   },
+   "events": [
+    7,
+    9
+   ]
+  },
+  {
+   "id": "C916",
+   "name": "temporary-projection-cleans-remaining-field",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let r=Pair{a:note(1),b:note(2)}.a;observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      [
+       [
+        "$261.b",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "r",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    2,
+    7,
+    1
+   ]
+  },
+  {
+   "id": "C917",
+   "name": "return-temporary-cleans-before-locals",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn f()->Note{let x=note(9);return Pair{a:note(1),b:note(2)}.a;}fn main(){let r=f();observe(7);}",
+   "functions": {
+    "note": [
+     [
+      3,
+      []
+     ]
+    ],
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "pair": [
+     [
+      3,
+      []
+     ]
+    ],
+    "f": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      [
+       [
+        "$279.b",
+        null,
+        "drop"
+       ],
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "r",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    2,
+    9,
+    7,
+    1
+   ]
+  }
+ ],
+ "rejected": [
+  {
+   "id": "C913",
+   "name": "destructor-owner-field-cannot-be-moved",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}class Holder{pub n:Note,drop(&mut self){observe(9);}} fn main(){let h=Holder{n:note(1)};sink(h.n);}",
+   "expected": {
+    "status": "rejected",
+    "code": "E3012"
+   }
+  },
+  {
+   "id": "C914",
+   "name": "field-use-after-conditional-move",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}fn main(){let p=pair(1,2);let c=1;if c==1{sink(p.a);}sink(p.a);}",
+   "expected": {
+    "status": "rejected",
+    "code": "E3001"
+   }
+  },
+  {
+   "id": "C915",
+   "name": "branches-disagree-on-resource-field-discharge",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct Pair{a:Note,b:Note}fn pair(x:usize,y:usize)->Pair{return Pair{a:note(x),b:note(y)};}linear concept Live{}class Ticket{}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Two{l:Ticket +Live,r:Ticket +Live} fn main(){let t=Two{l:issue(),r:issue()};let c=1;if c==1{release(t.l);}release(t.r);}",
+   "expected": {
+    "status": "rejected",
+    "code": "E3003"
+   }
+  }
+ ]
+}
