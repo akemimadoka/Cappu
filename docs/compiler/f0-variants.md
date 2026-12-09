@@ -348,7 +348,7 @@ python compiler/verify_tagged_refinements.py --cappu <stage0-cappu.exe>
 python -m unittest compiler.tests.test_tagged_refinements
 ```
 
-[专项](../../compiler/verify_tagged_refinements.py)构建真实状态与最终 Checked 消费者，执行 VM 和隔离空 PATH 本机，独立核对 Source 身份、状态查询、最终诊断、标量突变、严格协议及 owner 拒绝。Stage 0 目前未完整支持组合条件、循环及空分支精化，参考裁决逐项记录，不能将其拒绝写成语言禁止。C2319 按规范的完整对象前提拒绝：无关字段移出后也不能凭 tag 新建证明。
+[专项](../../compiler/verify_tagged_refinements.py)构建真实状态与最终 Checked 消费者，执行 VM 和隔离空 PATH 本机，独立核对 Source 身份、状态查询、最终诊断、标量突变、严格协议及 owner 拒绝。Stage 0 已按同一规则支持无副作用的组合条件、`while` 头精化，以及完整对象排空候选时的结果不可达（R3-F7），相应参考裁决改为接受。仍逐项记录两类差距，不能将其拒绝写成语言禁止：条件右侧读取由左侧刚建立证明的载荷（C2324 / C2325），以及含调用的组合条件（C2336）。C2319 按规范的完整对象前提拒绝：无关字段移出后也不能凭 tag 新建证明。
 
 该专项由原 resource flow accept 注册，不扩大核心范围。C2345 在 `2e9120f` 的 Moves 已能证明实际读取与移动，当时最终 Checked 仍报 phase9/code2；下节接通能力条件边后，该固定源码的 Checked 改为接受，Stage 0 仍以 E3002 保守拒绝。公开原身份变体归宿、Option / 匹配、清理与用户代码生成继续分别完成。
 

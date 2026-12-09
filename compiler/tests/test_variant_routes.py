@@ -15,7 +15,7 @@ class VariantRouteTests(unittest.TestCase):
             self.assertEqual([row['b'] for row in rows[1:]], [0, 1])
             self.assertEqual([row['d'] for row in rows[1:]], [0, 1])
         self.assertEqual(cases[0]['seed_exit'], 0)
-        self.assertEqual(cases[17]['seed_diagnostics'], ['E3013'])
+        self.assertEqual(cases[17]['seed_diagnostics'], [])
 
     def test_new_sources_and_equal_counts_cannot_replace_rigid_inputs(self):
         cases, _ = routes.fixtures()
