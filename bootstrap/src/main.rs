@@ -2,7 +2,7 @@ use cappu_bootstrap::{
     compile,
     diagnostics_json::{display_path, CheckMode, CheckReport},
     emit_agg_call_coq, emit_call_coq, emit_coq, match_statement_ends,
-    native::BuildConfig,
+    native::{self, BuildConfig},
     project::compile_project,
     runtime::{Config, HeapOptions, HostOp, IoOptions},
     Category, Diagnostic,
@@ -21,7 +21,8 @@ Usage: cappu check <file.cappu | cappu.toml> [--format text|json]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
        cappu emit-coq-aggregates <file.cappu>\n\
-       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]";
+       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]\n\
+       cappu interface <bundle>";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CheckFormat {
@@ -83,6 +84,14 @@ fn run() -> Result<ExitCode, String> {
             }
         });
     }
+    // B6: J1 v1 interface emit / check over a CAPPU-INTERFACE-BUNDLE 1 request.
+    if args.len() == 2 && args[0] == "interface" {
+        let raw = fs::read(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
+        let outcome = cappu_bootstrap::interface::run_bundle(&raw);
+        std::io::Write::write_all(&mut std::io::stdout(), &outcome.json)
+            .map_err(|e| format!("stdout: {e}"))?;
+        return Ok(ExitCode::from(outcome.exit));
+    }
     let command = args[0].as_str();
     if ![
         "check",
@@ -106,6 +115,7 @@ fn run() -> Result<ExitCode, String> {
     let mut native = BuildConfig::default();
     let mut output = None;
     let mut check_format: Option<CheckFormat> = None;
+    let mut opt_level_seen = false;
     let mut at = 2;
     while at < args.len() {
         if ![
@@ -137,7 +147,7 @@ fn run() -> Result<ExitCode, String> {
             "--choices" | "--fuel" | "--heap-budget" | "--trace-heap" | "--input" | "--output" => {
                 command == "run"
             }
-            "-o" | "--cc" | "--cc-arg" => command == "build",
+            "-o" | "--cc" | "--opt-level" | "--cc-arg" => command == "build",
             _ => false,
         };
         if !allowed {
@@ -159,6 +169,14 @@ fn run() -> Result<ExitCode, String> {
             "--output" => io.output = Some(PathBuf::from(value)),
             "-o" => output = Some(PathBuf::from(value)),
             "--cc" => native.cc = value.into(),
+            "--opt-level" => {
+                if opt_level_seen {
+                    return Err("duplicate '--opt-level' option".into());
+                }
+                opt_level_seen = true;
+                native.opt_level =
+                    native::opt_level(value).ok_or("--opt-level accepts 0, 1, 2, 3 or s")?;
+            }
             "--cc-arg" => native.cc_args.push(value.into()),
             "--choices" => {
                 config.choices = value

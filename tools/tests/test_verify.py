@@ -301,11 +301,11 @@ class EvidenceTests(unittest.TestCase):
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("b",))],
-            ["rust-format", "rust-clippy", "rust-core-tests", "rust-tests", "release", "native-fixtures"],
+            ["rust-format", "rust-clippy", "rust-core-tests", "rust-tests", "release", "native-fixtures", "stage0-interface"],
         )
         self.assertEqual(
             [g.name for g in verify.resolve_gates(lanes=("c",))],
-            ["verifier-core", "docs-check", "verifier-tests", "release", "f0-module-graph", "f0-interface", "f0-diff", "f0-multifile-build", "coq-projection", "coq-aggregate", "coq-core"],
+            ["verifier-core", "docs-check", "tools-tests", "verifier-tests", "release", "f0-module-graph", "f0-interface", "f0-diff", "f0-multifile-build", "coq-projection", "coq-aggregate", "coq-core"],
         )
         with self.assertRaises(ValueError):
             verify.resolve_gates(lanes=("z",))

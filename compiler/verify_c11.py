@@ -57,7 +57,7 @@ def accept(recorder, compiler, cc, report=None):
     root.mkdir()
     suffix = '.exe' if os.name == 'nt' else ''
     emitter = root / ('cappu-c11' + suffix)
-    recorder.run([compiler, 'build', DRIVER, '-o', emitter, '--cc', cc], kind='native_build_failure')
+    recorder.run([compiler, 'build', DRIVER, '-o', emitter, '--cc', cc, *verify_lexer.QUERY_BUILD], kind='native_build_failure')
     isolated = root / 'standalone'
     isolated.mkdir()
     copied = isolated / emitter.name
@@ -168,7 +168,7 @@ def accept(recorder, compiler, cc, report=None):
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
         + json.dumps(verify_lexer.COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     writer_binary = probe / ('writer-control' + suffix)
-    recorder.run([compiler, 'build', manifest, '-o', writer_binary, '--cc', cc], kind='native_build_failure')
+    recorder.run([compiler, 'build', manifest, '-o', writer_binary, '--cc', cc, *verify_lexer.QUERY_BUILD], kind='native_build_failure')
     writer_copy = isolated / writer_binary.name
     shutil.copy2(writer_binary, writer_copy)
     for mode in ('vm', 'native'):

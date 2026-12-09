@@ -6,7 +6,9 @@ pub struct Range { start: usize, count: usize }
 pub struct Parameter { name: lex::Token, type_name: lex::Token }
 pub struct Function { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize }
 // Declaration kinds: 1=struct, 2=class, 3=union. Parsing establishes no active-member facts.
-pub struct Aggregate { kind: u8, name: lex::Token, fields: Range }
+// `copy` is a class's Copy declaration keyword (§2.3), at most one per class.
+// F0 classes have no type parameters, so a `where` condition is never valid.
+pub struct Aggregate { kind: u8, name: lex::Token, fields: Range, copy: Option<lex::Token> }
 pub struct Field { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 }
 // A class-body `drop(&mut self) { ... }`. `function` indexes a compiler-only
 // entry whose sole parameter is the receiver; it is never a callable name.
@@ -1042,6 +1044,7 @@ fn aggregate_kind(source: &text::Source, token: lex::Token) -> u8 {
     return 0;
 }
 
+fn word_copy(source:&text::Source,token:lex::Token) -> bool {return spelled(source,token,99,111,112,121,0,4);}
 fn word_invariant(source:&text::Source,token:lex::Token) -> bool {
     return spelled(source,token,105,110,118,97,114,9)
         && text::byte_at(source,token.start+5)==105 && text::byte_at(source,token.start+6)==97
@@ -1093,15 +1096,24 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
     if !identifier(source, name) { return fail(p, 3, name.start); }
     p.at = p.at + 1;
     if !take_symbol(&mut *p, source, tokens, 123) { return false; }
-    let start = vec_len(&p.ast.fields);
+    let start = vec_len(&p.ast.fields); let mut copy: Option<lex::Token> = None;
     while !symbol(source, peek(tokens, p.at), 125) {
         let next=peek(tokens,p.at);
         let invariant=kind==2 && word_invariant(source,next);
         let table=kind==2 && spelled(source,next,112,117,98,0,0,3)
             && spelled(source,peek(tokens,p.at+1),109,97,116,99,104,5);
         let destructor=kind==2 && spelled(source,next,100,114,111,112,0,4) && symbol(source,peek(tokens,p.at+1),40);
+        let mut word=p.at; if kind==2 && spelled(source,next,112,117,98,0,0,3){word=p.at+1;}
+        let declared=kind==2 && word_copy(source,peek(tokens,word))
+            && (symbol(source,peek(tokens,word+1),44) || symbol(source,peek(tokens,word+1),125)
+                || spelled(source,peek(tokens,word+1),119,104,101,114,101,5));
         if destructor {
             if !parse_destructor(p,source,tokens,name){return false;}
+            if symbol(source,peek(tokens,p.at),44){p.at=p.at+1;}
+        } else if declared {
+            let keyword=peek(tokens,word);p.at=word+1;
+            if spelled(source,peek(tokens,p.at),119,104,101,114,101,5){let at=peek(tokens,p.at).start;return fail(p,3,at);}
+            match copy{Some(_)=>{return fail(p,3,keyword.start);},None=>{copy=Some(keyword);},};
             if symbol(source,peek(tokens,p.at),44){p.at=p.at+1;}
         } else if invariant || table {
             if invariant {if !parse_invariant(p,source,tokens){return false;}}
@@ -1143,7 +1155,7 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
     p.at = p.at + 1;
     p.ast.extended = true;
     return push(&mut p.ast.aggregates, Aggregate {
-        kind: kind, name: name, fields: Range { start: start, count: vec_len(&p.ast.fields) - start }
+        kind: kind, name: name, fields: Range { start: start, count: vec_len(&p.ast.fields) - start }, copy: copy
     }) || fail(p, 5, name.start);
 }
 

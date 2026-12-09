@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from compiler import f0_build
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests, QUERY_BUILD
 
 DRIVER_MANIFEST = ROOT / "compiler" / "build-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "multifile-build" / "cases.json"
@@ -142,7 +142,7 @@ def accept(recorder, binary, cc):
     root.mkdir()
     suffix = ".exe" if os.name == "nt" else ""
     driver_artifact = root / ("build-driver" + suffix)
-    recorder.run([binary, "build", DRIVER_MANIFEST, "-o", driver_artifact, "--cc", cc], kind="native_build_failure")
+    recorder.run([binary, "build", DRIVER_MANIFEST, "-o", driver_artifact, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
     standalone_driver_dir = root / "driver-standalone"
     standalone_driver_dir.mkdir()
     driver_exe = standalone_driver_dir / driver_artifact.name

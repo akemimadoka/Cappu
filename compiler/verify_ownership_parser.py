@@ -15,7 +15,7 @@ from compiler import verify_aggregate_parser as aggregate
 from compiler import verify_resource_parser as resource
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_c11, verify_aggregate_c11
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/ownership-parser.json'
 
@@ -101,7 +101,7 @@ def accept(recorder, compiler, cc, result):
     cases = fixtures()
     def build(name, manifest):
         target = root / (name + suffix)
-        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+        recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
         copied = standalone / target.name; shutil.copy2(target, copied)
         result['emitters'].append(dict(name=name, binary=copied.relative_to(recorder.directory).as_posix(),
                                        binary_sha256=digest(copied), c=target.with_suffix('.c').relative_to(recorder.directory).as_posix(),
