@@ -26,6 +26,7 @@ fn number(value: option::Option<u32>) -> result::Result<u32, bool> {
 | [option](option.cappu) | `option::Option<T>` | `some`、`none`、共享查询 `is_some`。拥有匹配用 `Some(value)` 与 `None`。 |
 | [either](either.cappu) | `either::Either<L, R>` | `left`、`right`。拥有匹配用 `Left(value)` 与 `Right(value)`。 |
 | [result](result.cappu) | `result::Result<T, E>` | `ok`、`err`、`try_own`。拥有匹配用 `Ok(value)` 与 `Err(value)`。 |
+| [sort](sort.cappu) | — | RFC #120 P1 固定比较原地排序与二分查找（无堆分配、非递归迭代堆排序，最坏 $O(n \log n)$）：`sort_u32` / `sort_usize` / `sort_i32`、`is_sorted_*`、`lower_bound_*`、`binary_search_*`（命中返回 `Ok(index)`，未命中返回 `Err(insert_pos)`）。 |
 
 `result::try_own(value)` 返回 `Result<Owned<T>, T>`。成功时把原值交给堆所有者，失败时把原值直接交回。三个库类的布局均为显式 `u8` 标签和私有 union。正常编译走与其他项目依赖相同的模块与类型检查流程。
 
