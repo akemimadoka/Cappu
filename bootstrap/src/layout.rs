@@ -23,7 +23,7 @@ impl Layout {
     pub fn of(ty: &Ty) -> Option<Self> {
         match ty {
             Ty::Apply(_, _) => unreachable!("unexpanded type application"),
-            Ty::Unit => Some(Self::scalar(0, 1)),
+            Ty::Unit | Ty::GlobalAlloc => Some(Self::scalar(0, 1)),
             Ty::Bool | Ty::Int(crate::IntTy::U8) => Some(Self::scalar(1, 1)),
             Ty::Int(crate::IntTy::I32 | crate::IntTy::U32) => Some(Self::scalar(4, 4)),
             Ty::Int(crate::IntTy::Usize)
@@ -32,7 +32,9 @@ impl Layout {
             | Ty::Resource(_, _)
             | Ty::SharedRef(_)
             | Ty::MutRef(_) => Some(Self::scalar(size_of::<usize>(), align_of::<usize>())),
-            Ty::Vector(_) => Some(Self::scalar(3 * size_of::<usize>(), align_of::<usize>())),
+            Ty::Vector(_) | Ty::Block => {
+                Some(Self::scalar(3 * size_of::<usize>(), align_of::<usize>()))
+            }
             Ty::Slice(_) => Some(Self::scalar(2 * size_of::<usize>(), align_of::<usize>())),
             Ty::Record(record) => Some(record.layout.clone()),
             Ty::Option(inner, _) => {

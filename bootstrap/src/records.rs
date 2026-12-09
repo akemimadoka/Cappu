@@ -124,28 +124,66 @@ impl Context {
             }
             Ty::Apply(name, args)
                 if name == "HeapSlot"
-                    || (matches!(name.as_str(), "Owned" | "Vec")
+                    || (matches!(name.as_str(), "Owned" | "Vec" | "Block")
                         && !scope.contains_key(name)
                         && !self.declarations.contains_key(name)) =>
             {
-                if args.len() != 1 {
-                    return Err(Diagnostic::error(
-                        "E2012",
-                        span,
-                        format!("{name} requires one element type"),
-                    ));
-                }
-                let mut item = args.pop().unwrap();
-                self.expand(&mut item, scope, span)?;
-                let item = Box::new(item);
-                *ty = match name.as_str() {
-                    "Vec" => {
-                        crate::vector::validate(&item, span)?;
-                        Ty::Vector(item)
+                if name == "Block" {
+                    if args.len() != 1 {
+                        return Err(Diagnostic::error(
+                            "E2012",
+                            span,
+                            "Block requires one allocator handle type",
+                        ));
                     }
-                    "Owned" => Ty::Owned(item),
-                    _ => Ty::HeapSlot(item),
-                };
+                    let mut handle = args.pop().unwrap();
+                    self.expand(&mut handle, scope, span)?;
+                    if !matches!(handle, Ty::GlobalAlloc) {
+                        return Err(Diagnostic::error(
+                            "E2012",
+                            span,
+                            "Block allocator argument must implement AllocHandle (Global)",
+                        ));
+                    }
+                    *ty = Ty::Block;
+                } else {
+                    let max_args = if name == "HeapSlot" { 1 } else { 2 };
+                    if args.is_empty() || args.len() > max_args {
+                        return Err(Diagnostic::error(
+                            "E2012",
+                            span,
+                            if max_args == 1 {
+                                format!("{name} requires one element type")
+                            } else {
+                                format!("{name} requires one element type and an optional allocator handle")
+                            },
+                        ));
+                    }
+                    if args.len() == 2 {
+                        let mut handle = args.pop().unwrap();
+                        self.expand(&mut handle, scope, span)?;
+                        if !matches!(handle, Ty::GlobalAlloc) {
+                            return Err(Diagnostic::error(
+                                "E2012",
+                                span,
+                                format!(
+                                    "{name} allocator argument must implement AllocHandle (Global)"
+                                ),
+                            ));
+                        }
+                    }
+                    let mut item = args.pop().unwrap();
+                    self.expand(&mut item, scope, span)?;
+                    let item = Box::new(item);
+                    *ty = match name.as_str() {
+                        "Vec" => {
+                            crate::vector::validate(&item, span)?;
+                            Ty::Vector(item)
+                        }
+                        "Owned" => Ty::Owned(item),
+                        _ => Ty::HeapSlot(item),
+                    };
+                }
             }
             Ty::Apply(name, args) => {
                 if scope.get(name).is_some_and(|r| r.parameter.is_some()) {
@@ -188,6 +226,14 @@ impl Context {
                         ));
                     }
                     *ty = Ty::Record(self.instantiate(name, &[], span)?);
+                } else if name == "Global" {
+                    if !caps.is_empty() {
+                        return Err(Diagnostic::unsupported(
+                            span,
+                            "capabilities on Global allocator handle are not implemented",
+                        ));
+                    }
+                    *ty = Ty::GlobalAlloc;
                 }
             }
             _ => {}

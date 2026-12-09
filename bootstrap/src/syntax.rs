@@ -53,6 +53,8 @@ pub enum Ty {
     HeapSlot(Box<Ty>),
     Owned(Box<Ty>),
     Vector(Box<Ty>),
+    GlobalAlloc,
+    Block,
     Option(Box<Ty>, Cases),
     Apply(String, Vec<Ty>),
 }
@@ -71,7 +73,7 @@ impl Ty {
         }
     }
     pub fn has_storage(&self) -> bool {
-        !matches!(self, Self::Unit)
+        !matches!(self, Self::Unit | Self::GlobalAlloc)
             && !matches!(self, Self::Record(record) if record.layout.size == 0)
     }
     pub fn widened(&self) -> Self {
@@ -85,7 +87,12 @@ impl Ty {
     }
     pub fn copyable(&self) -> bool {
         match self {
-            Self::Unit | Self::Bool | Self::Int(_) | Self::SharedRef(_) | Self::Slice(_) => true,
+            Self::Unit
+            | Self::Bool
+            | Self::Int(_)
+            | Self::SharedRef(_)
+            | Self::Slice(_)
+            | Self::GlobalAlloc => true,
             Self::MutRef(_) => false,
             Self::Record(record) => record.copyable,
             Self::Option(t, _) => t.copyable(),
@@ -99,8 +106,10 @@ impl Ty {
             | Self::Int(_)
             | Self::SharedRef(_)
             | Self::MutRef(_)
-            | Self::Slice(_) => true,
+            | Self::Slice(_)
+            | Self::GlobalAlloc => true,
             Self::HeapSlot(_) => true,
+            Self::Block => false,
             Self::Owned(inner) | Self::Vector(inner) => inner.droppable(),
             Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
@@ -115,8 +124,10 @@ impl Ty {
             | Self::Int(_)
             | Self::SharedRef(_)
             | Self::MutRef(_)
-            | Self::Slice(_) => false,
+            | Self::Slice(_)
+            | Self::GlobalAlloc => false,
             Self::HeapSlot(_) => false,
+            Self::Block => true,
             Self::Owned(inner) | Self::Vector(inner) => inner.has_linear(),
             Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
@@ -126,7 +137,10 @@ impl Ty {
     }
     pub fn same_shape(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Unit, Self::Unit) | (Self::Bool, Self::Bool) => true,
+            (Self::Unit, Self::Unit)
+            | (Self::Bool, Self::Bool)
+            | (Self::GlobalAlloc, Self::GlobalAlloc)
+            | (Self::Block, Self::Block) => true,
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Record(a), Self::Record(b)) => a.id == b.id,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
@@ -213,6 +227,8 @@ impl std::fmt::Display for Ty {
             Self::HeapSlot(t) => write!(f, "HeapSlot<{t}>"),
             Self::Owned(t) => write!(f, "Owned<{t}>"),
             Self::Vector(t) => write!(f, "Vec<{t}>"),
+            Self::GlobalAlloc => write!(f, "Global"),
+            Self::Block => write!(f, "Block<Global>"),
             Self::Apply(name, args) => {
                 write!(f, "{name}<")?;
                 for (i, arg) in args.iter().enumerate() {
@@ -565,6 +581,10 @@ pub enum ExprKind {
     Vector {
         op: crate::vector::Op,
         element: Option<Box<Ty>>,
+        args: Vec<Expr>,
+    },
+    Alloc {
+        op: crate::alloc::Op,
         args: Vec<Expr>,
     },
     HeapInit {

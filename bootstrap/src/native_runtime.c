@@ -83,6 +83,61 @@ void cp_heap_release(cp_context *ctx, void *address, size_t line, size_t column)
 }
 
 typedef struct { void *data; size_t len, cap; } cp_vector;
+typedef struct { void *data; size_t size, align; } cp_block;
+
+int cp_layout_valid(size_t size, size_t align) {
+    return align >= 1 && (align & (align - 1)) == 0 &&
+           size <= (size_t)PTRDIFF_MAX - (align - 1);
+}
+
+int cp_block_alloc(cp_context *ctx, size_t size, size_t align, cp_block *out) {
+    if (!cp_layout_valid(size, align)) return 2;
+    if (size == 0) {
+        out->data = (void *)(uintptr_t)align;
+        out->size = 0;
+        out->align = align;
+        return 0;
+    }
+    void *data = cp_heap_reserve(ctx, size, align);
+    if (!data) return 1;
+    out->data = data;
+    out->size = size;
+    out->align = align;
+    return 0;
+}
+
+uint8_t cp_block_try_grow(cp_context *ctx, cp_block *block, size_t new_size,
+                          size_t new_align, size_t line, size_t column) {
+    if (!cp_layout_valid(new_size, new_align)) return 2;
+    if (block->size == 0 && new_size == 0) {
+        block->data = (void *)(uintptr_t)new_align;
+        block->align = new_align;
+        return 0;
+    }
+    if (new_size == 0) {
+        cp_heap_release(ctx, block->data, line, column);
+        block->data = (void *)(uintptr_t)new_align;
+        block->size = 0;
+        block->align = new_align;
+        return 0;
+    }
+    void *data = cp_heap_reserve(ctx, new_size, new_align);
+    if (!data) return 1;
+    if (block->size > 0) {
+        size_t keep = block->size < new_size ? block->size : new_size;
+        memcpy(data, block->data, keep);
+        cp_heap_release(ctx, block->data, line, column);
+    }
+    block->data = data;
+    block->size = new_size;
+    block->align = new_align;
+    return 0;
+}
+
+void cp_block_dealloc(cp_context *ctx, cp_block block, size_t line, size_t column) {
+    if (block.size == 0) return;
+    cp_heap_release(ctx, block.data, line, column);
+}
 
 int cp_vec_grow(cp_context *ctx, cp_vector *vector, size_t size, size_t align,
                 size_t line, size_t column) {
