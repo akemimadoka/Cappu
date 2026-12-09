@@ -90,6 +90,46 @@ int cp_layout_valid(size_t size, size_t align) {
            size <= (size_t)PTRDIFF_MAX - (align - 1);
 }
 
+/* Over-allocated aligned block storage for arbitrary power-of-two alignments:
+ * stores the original malloc pointer in the word immediately preceding the
+ * aligned address, keeping cp_block at 3*sizeof(size_t) and portable across
+ * C11 platforms (including Windows MSVC/MinGW without C11 aligned_alloc). */
+static void *cp_aligned_alloc(cp_context *ctx, size_t size, size_t align) {
+    if (size == 0) return (void *)(uintptr_t)align;
+    void *aligned = NULL;
+    if (cp_layout_valid(size, align) &&
+        (!ctx->heap_limited || ctx->heap_budget != 0)) {
+        size_t extra = (align - 1) + sizeof(void *);
+        if (size <= SIZE_MAX - extra) {
+            void *raw = malloc(size + extra);
+            if (raw) {
+                uintptr_t base = (uintptr_t)raw + sizeof(void *);
+                uintptr_t mask = (uintptr_t)(align - 1);
+                uintptr_t addr = (base + mask) & ~mask;
+                ((void **)addr)[-1] = raw;
+                aligned = (void *)addr;
+            }
+        }
+    }
+    if (!aligned) {
+        if (ctx->trace_heap) fprintf(stderr, "heap[failed:%zu:%zu]\n", size, align);
+        return NULL;
+    }
+    if (ctx->heap_limited) --ctx->heap_budget;
+    ++ctx->heap_live;
+    if (ctx->trace_heap) fprintf(stderr, "heap[allocated:%zu:%zu]\n", size, align);
+    return aligned;
+}
+
+static void cp_aligned_free(cp_context *ctx, void *aligned, size_t line, size_t column) {
+    if (!aligned || ctx->heap_live == 0)
+        cp_fail(ctx, line, column, "E4003", "invalid heap release");
+    --ctx->heap_live;
+    void *raw = ((void **)aligned)[-1];
+    free(raw);
+    if (ctx->trace_heap) fputs("heap[released]\n", stderr);
+}
+
 int cp_block_alloc(cp_context *ctx, size_t size, size_t align, cp_block *out) {
     if (!cp_layout_valid(size, align)) return 2;
     if (size == 0) {
@@ -98,7 +138,7 @@ int cp_block_alloc(cp_context *ctx, size_t size, size_t align, cp_block *out) {
         out->align = align;
         return 0;
     }
-    void *data = cp_heap_reserve(ctx, size, align);
+    void *data = cp_aligned_alloc(ctx, size, align);
     if (!data) return 1;
     out->data = data;
     out->size = size;
@@ -115,18 +155,18 @@ uint8_t cp_block_try_grow(cp_context *ctx, cp_block *block, size_t new_size,
         return 0;
     }
     if (new_size == 0) {
-        cp_heap_release(ctx, block->data, line, column);
+        cp_aligned_free(ctx, block->data, line, column);
         block->data = (void *)(uintptr_t)new_align;
         block->size = 0;
         block->align = new_align;
         return 0;
     }
-    void *data = cp_heap_reserve(ctx, new_size, new_align);
+    void *data = cp_aligned_alloc(ctx, new_size, new_align);
     if (!data) return 1;
     if (block->size > 0) {
         size_t keep = block->size < new_size ? block->size : new_size;
         memcpy(data, block->data, keep);
-        cp_heap_release(ctx, block->data, line, column);
+        cp_aligned_free(ctx, block->data, line, column);
     }
     block->data = data;
     block->size = new_size;
@@ -136,7 +176,7 @@ uint8_t cp_block_try_grow(cp_context *ctx, cp_block *block, size_t new_size,
 
 void cp_block_dealloc(cp_context *ctx, cp_block block, size_t line, size_t column) {
     if (block.size == 0) return;
-    cp_heap_release(ctx, block.data, line, column);
+    cp_aligned_free(ctx, block.data, line, column);
 }
 
 int cp_vec_grow(cp_context *ctx, cp_vector *vector, size_t size, size_t align,

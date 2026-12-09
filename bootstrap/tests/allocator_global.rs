@@ -330,6 +330,125 @@ fn main() -> u32 {
 }
 
 #[test]
+fn l95_over_aligned_32_64_4096_alloc_grow_zero_crossing_and_oom_parity() {
+    let source = r#"
+import std::alloc as alloc;
+
+fn main() -> u32 {
+    let h = alloc::global();
+
+    // 1. Direct over-aligned alloc (align = 32) and dealloc.
+    match alloc::alloc(h, alloc::layout(8, 32)) {
+        Err(_) => { return 1; },
+        Ok(b32) => {
+            if alloc::size(&b32) != 8 || alloc::align(&b32) != 32 {
+                alloc::dealloc(b32);
+                return 2;
+            }
+            alloc::dealloc(b32);
+        },
+    };
+
+    // 2. Grow from (8, 8) -> (64, 64) and verify metadata.
+    match alloc::alloc(h, alloc::layout(8, 8)) {
+        Err(_) => { return 3; },
+        Ok(b8) => {
+            match alloc::grow(b8, alloc::layout(64, 64)) {
+                Err(f) => { alloc::dealloc(f.block); return 4; },
+                Ok(b64) => {
+                    if alloc::size(&b64) != 64 || alloc::align(&b64) != 64 {
+                        alloc::dealloc(b64);
+                        return 5;
+                    }
+                    alloc::dealloc(b64);
+                },
+            };
+        },
+    };
+
+    // 3. Zero-crossing with page alignment 4096: (0, 4096) -> (32, 4096) -> (0, 64) -> dealloc(0).
+    match alloc::alloc(h, alloc::layout(0, 4096)) {
+        Err(_) => { return 6; },
+        Ok(z4096) => {
+            match alloc::grow(z4096, alloc::layout(32, 4096)) {
+                Err(f) => { alloc::dealloc(f.block); return 7; },
+                Ok(b4096) => {
+                    if alloc::size(&b4096) != 32 || alloc::align(&b4096) != 4096 {
+                        alloc::dealloc(b4096);
+                        return 8;
+                    }
+                    match alloc::grow(b4096, alloc::layout(0, 64)) {
+                        Err(f) => { alloc::dealloc(f.block); return 9; },
+                        Ok(z64) => {
+                            if alloc::size(&z64) != 0 || alloc::align(&z64) != 64 {
+                                alloc::dealloc(z64);
+                                return 10;
+                            }
+                            alloc::dealloc(z64);
+                            return 0;
+                        },
+                    };
+                },
+            };
+        },
+    };
+}
+"#;
+    let (stdout, trace, _) = run_parity_traced(source, "l95_over_aligned", None);
+    assert!(
+        stdout.contains("\"value\":0"),
+        "unexpected stdout: {stdout}"
+    );
+    assert_eq!(
+        trace,
+        "heap[allocated:8:32]\n\
+         heap[released]\n\
+         heap[allocated:8:8]\n\
+         heap[allocated:64:64]\n\
+         heap[released]\n\
+         heap[released]\n\
+         heap[allocated:32:4096]\n\
+         heap[released]\n"
+    );
+
+    // 4. OOM failure preservation on over-aligned grow (64, 64) -> (128, 4096) under budget 1.
+    let oom_src = r#"
+import std::alloc as alloc;
+fn main() -> u32 {
+    let h = alloc::global();
+    match alloc::alloc(h, alloc::layout(64, 64)) {
+        Err(_) => { return 1; },
+        Ok(b) => {
+            match alloc::grow(b, alloc::layout(128, 4096)) {
+                Ok(g) => { alloc::dealloc(g); return 2; },
+                Err(f) => {
+                    if f.error != alloc::err_out_of_memory()
+                        || alloc::size(&f.block) != 64
+                        || alloc::align(&f.block) != 64
+                    {
+                        alloc::dealloc(f.block);
+                        return 3;
+                    }
+                    alloc::dealloc(f.block);
+                    return 0;
+                },
+            };
+        },
+    };
+}
+"#;
+    let (oom_out, oom_trace, _) = run_parity_traced(oom_src, "l95_over_aligned_oom", Some(1));
+    assert!(
+        oom_out.contains("\"value\":0"),
+        "unexpected stdout: {oom_out}"
+    );
+    assert_eq!(
+        oom_trace,
+        "heap[allocated:64:64]\nheap[failed:128:4096]\nheap[released]\n"
+    );
+}
+
+#[test]
 fn l95_static_rejections_linear_block_and_invalid_allocator_arg() {
     // 1. Implicit drop of linear Block<Global> is rejected (E3002).
     check_rejects(
