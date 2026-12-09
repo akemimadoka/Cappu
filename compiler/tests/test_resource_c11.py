@@ -9,8 +9,8 @@ class ResourceC11Tests(unittest.TestCase):
         cases, _ = cleanup.fixtures()
         flagged = {c['id'] for c in cases if c['flags']}
         ids = {c['id'] for c in cases}
-        self.assertEqual(set(v.SUPPORTED), ids - flagged - set(v.LEDGER))
-        self.assertFalse(flagged & set(v.SUPPORTED))
+        self.assertEqual(set(v.SUPPORTED), ids - set(v.LEDGER))
+        self.assertTrue(flagged & set(v.SUPPORTED) & set(v.VM_CASES))
         self.assertTrue(set(v.VM_CASES) <= set(v.SUPPORTED))
 
     def test_expectations_cover_every_supported_case(self):

@@ -2,6 +2,8 @@ import root::resource_cleanup as clean;
 import root::resource_plan as plan;
 import root::resource_flow as checked;
 import root::typed as nodes;
+import root::resource_path_state as states;
+import root::parser as parser;
 import root::source as text;
 import root::c11_writer as out;
 import root::c11_text as c;
@@ -11,10 +13,13 @@ import std::result as result;
 // Core steps run in plan Action order; each boundary Action runs its cleanup
 // items before the next step. Cleanup calls the custom body, then the members
 // in reverse field declaration order; a Trap exits, so no later cleanup runs.
+// Runtime flags follow the checker's published storage effects: function
+// entry, Value completion, and before / after each boundary's items. A flagged
+// item runs only while its flag is set.
 // Diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
 // 4 inconsistent checked IR, 5 unsupported target width, 10 outside this unit:
-// runtime cleanup flags, unions, capability or opaque types, and host
-// operations other than observe.
+// match case effects or effects without a plan position, unions, capability
+// or opaque types, and host operations other than observe.
 pub struct Diagnostic { code: u8, position: text::Position }
 class Slots {
     node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
@@ -376,15 +381,58 @@ fn cleanup(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots, boundary: usize) 
     let range = clean::boundary_items(k, boundary); let mut i = 0usize;
     while i < range.count {
         let item = clean::item(k, range.start + i);
-        match item.guard { Some(_) => { return false; }, None => {}, };
+        match item.guard {
+            Some(f) => { c::resource_guard_begin(&mut *w); out::number(&mut *w, f); c::resource_guard_open(&mut *w); },
+            None => {},
+        };
         let ty = checked::cell(&k.program.checked, item.cell).type_id;
         if !vec_get_copy(&s.needs, ty) { return false; }
         clean_name(&mut *w, ty); c::resource_address(&mut *w);
         if !cell_value(&mut *w, &k.program.checked, s, item.cell) { return false; }
-        c::aggregate_call_end(&mut *w); i = i + 1;
+        c::aggregate_call_end(&mut *w);
+        match item.guard { Some(_) => { c::resource_guard_close(&mut *w); }, None => {}, };
+        i = i + 1;
     }
     return true;
 }
+// A checked effect initializes (1) or retires (2) a logical storage subtree.
+// Only the flagged cells of that subtree change; unflagged cells are decided
+// statically by their cleanup boundaries. Unions are outside this unit.
+fn flag_effect(w: &mut out::Buffer, k: &clean::Cleanup, effect: states::Effect) -> bool {
+    if effect.kind != 1 && effect.kind != 2 { return false; }
+    let p = &k.program.checked;
+    let mut stack = vec_new::<usize>();
+    if !push(&mut stack, effect.cell) { return false; }
+    while vec_len(&stack) != 0 {
+        match vec_pop(&mut stack) {
+            Some(cell) => {
+                if cell >= checked::cell_count(p) { return false; }
+                match clean::cell_flag(k, cell) {
+                    Some(f) => {
+                        c::resource_flag_name(&mut *w); out::number(&mut *w, f);
+                        if effect.kind == 1 { c::resource_flag_on(&mut *w); } else { c::resource_flag_off(&mut *w); }
+                    },
+                    None => {},
+                };
+                let children = checked::cell(p, cell).children; let mut j = 0usize;
+                while j < children.count { if !push(&mut stack, children.start + j) { return false; } j = j + 1; }
+            },
+            None => { return false; },
+        };
+    }
+    return true;
+}
+fn effects(w: &mut out::Buffer, k: &clean::Cleanup, range: parser::Range) -> bool {
+    let p = &k.program.checked; let mut i = 0usize;
+    if range.start + range.count > checked::effect_count(p) { return false; }
+    while i < range.count {
+        if !flag_effect(&mut *w, k, checked::effect(p, range.start + i)) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+// Core steps that complete an original Value: evaluation (1) and place load (11).
+fn completes_value(op: u8) -> bool { return op == 1 || op == 11; }
 fn instruction(w: &mut out::Buffer, q: &plan::Program, s: &Slots, st: nodes::Step) -> bool {
     let p = &q.checked;
     if st.op == 4 {
@@ -530,13 +578,25 @@ fn functions(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots) -> bool {
             out::number(&mut *w, vec_get_copy(&s.slots, i) + vec_get_copy(&s.arguments, i));
             out::byte(&mut *w, 44); out::number(&mut *w, f.name.start); c::aggregate_function_enter_end(&mut *w);
             let mut j = 0usize;
+            while j < clean::flag_count(k) {
+                if clean::flag(k, j).function == i {
+                    c::resource_flag_declare(&mut *w); out::number(&mut *w, j); c::resource_flag_off(&mut *w);
+                }
+                j = j + 1;
+            }
+            if !effects(&mut *w, k, checked::entry_effects(&q.checked, i)) { return false; }
+            j = 0;
             while j < actions.count && !out::failed(&*w) {
                 let a = plan::action(q, actions.start + j);
                 if a.function != i { return false; }
                 if a.kind == 1 {
-                    if !instruction(&mut *w, q, s, plan::instruction(q, a.index)) { return false; }
+                    let st = plan::instruction(q, a.index);
+                    if !instruction(&mut *w, q, s, st) { return false; }
+                    if completes_value(st.op) && !effects(&mut *w, k, checked::value_effects(&q.checked, st.node)) { return false; }
                 } else if a.kind == 3 {
-                    if !cleanup(&mut *w, k, s, a.index) { return false; }
+                    if !effects(&mut *w, k, checked::boundary_effects(&q.checked, a.index, false))
+                        || !cleanup(&mut *w, k, s, a.index)
+                        || !effects(&mut *w, k, checked::boundary_effects(&q.checked, a.index, true)) { return false; }
                 } else if a.kind != 2 { return false; }
                 j = j + 1;
             }
@@ -653,10 +713,49 @@ fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     return true;
 }
 // First construct outside this unit, as a byte offset; None when supported.
+fn effects_placed(k: &clean::Cleanup) -> bool {
+    let q = &k.program; let p = &q.checked;
+    let mut seen = vec_new::<u8>(); let mut i = 0usize;
+    while i < checked::value_count(p) { if !push(&mut seen, 0u8) { return false; } i = i + 1; }
+    i = 0;
+    while i < plan::action_count(q) {
+        let a = plan::action(q, i);
+        if a.kind == 1 {
+            let st = plan::instruction(q, a.index);
+            if completes_value(st.op) {
+                if st.node >= vec_len(&seen) { return false; }
+                let n = vec_get_copy(&seen, st.node); if n == 2 { return false; }
+                vec_set_copy(&mut seen, st.node, n + 1);
+            }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < checked::value_count(p) {
+        if checked::value_effects(p, i).count != 0 && vec_get_copy(&seen, i) != 1 { return false; }
+        i = i + 1;
+    }
+    i = 0;
+    while i < checked::boundary_count(p) {
+        let before = checked::boundary_effects(p, i, false).count; let after = checked::boundary_effects(p, i, true).count;
+        if before + after != 0 {
+            match plan::boundary_action(q, i) { None => { return false; }, Some(_) => {}, };
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < checked::match_case_count(p) {
+        if checked::case_effects(p, i, false).count + checked::case_effects(p, i, true).count != 0 { return false; }
+        i = i + 1;
+    }
+    return true;
+}
 fn unsupported(k: &clean::Cleanup) -> Option<usize> {
     let p = &k.program.checked;
-    // Runtime flags arrive with the per-step init / move effects (B25).
-    if clean::flag_count(k) != 0 { return Some(0); }
+    // Flag effects are placed on the actions that own them: every Value with
+    // effects is completed by exactly one Core step, every Boundary with effects
+    // has a plan Action, and match case effects are outside this unit.
+    if !effects_placed(k) { return Some(0); }
     let mut i = 7usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i);

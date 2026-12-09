@@ -3,8 +3,9 @@
 Every supported cleanup case is emitted by the natively built F0 driver, compiled
 with the C compiler and run standalone with an empty PATH. Its observe events,
 stdout and exit code must equal both the cleanup prior and the Stage 0 reference
-run. Cases that need runtime cleanup flags or the resource ledger must be
-reported as outside this unit (stage 5, code 10), never emitted.
+run, including cases whose cleanup is guarded by runtime flags. Cases that need
+the resource ledger must be reported as outside this unit (stage 5, code 10),
+never emitted.
 """
 import argparse
 import json
@@ -27,10 +28,11 @@ from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
 
 DRIVER = ROOT / 'compiler/resource-driver/cappu.toml'
 FIXTURES = cleanup.FIXTURES
-# This unit: cleanup without runtime flags and without capability resources.
-SUPPORTED = ('C903', 'C905', 'C906', 'C907', 'C912', 'C916', 'C917')
+# This unit: cleanup with and without runtime flags, without capability resources.
+SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C911', 'C912',
+             'C916', 'C917')
 LEDGER = ('C910',)
-VM_CASES = ('C905', 'C912')
+VM_CASES = ('C900', 'C905', 'C912')
 # The driver exits 10 + stage on failure.
 EMITTER_EXITS = (0, 11, 12, 13, 14, 15, 16)
 EMPTY_LEDGER = dict(issued=[], consumed=[], capabilities_consumed=[], choices_used=0)
@@ -49,6 +51,17 @@ TRAP_PROBES = {
 SCALE_PROBE = ('scale-receiver', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
                'struct Big0{a:u32}' + ''.join(f'struct Big{i}{{a:Big{i-1},b:Big{i-1}}}' for i in range(1, 21))
                + 'fn main(){let n=Note{tag:7};}')
+# Flag mutations of generated C and the flagged cases whose observed cleanup
+# they must change, derived from each prior's control flow:
+# no-clear (moves leave the flag set) re-cleans a cell moved on the taken path;
+# no-set (initialization leaves it clear) skips a cell still owned at cleanup.
+# Declarations ("unsigned char cap_flagN=0;") are kept.
+FLAG_MUTATIONS = {
+    'no-clear': ((re.compile(r'(?<!unsigned char )(cap_flag[0-9]+)=0;'), r'\1=1;'), ('C900', 'C902', 'C904', 'C909')),
+    'no-set': ((re.compile(r'(cap_flag[0-9]+)=1;'), r'\1=0;'), ('C901', 'C902', 'C904', 'C908')),
+}
+# C911 traps before the scope cleanup, so neither mutation is observable.
+FLAG_SILENT = ('C911',)
 # A void field has no C storage; the struct and its JSON printer must still
 # compile under -Werror, and the program must match Stage 0.
 VOID_PROBE = ('void-field', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
@@ -86,7 +99,7 @@ def accept(recorder, compiler, cc, result):
     expected = expectations()
     ids = {c['id'] for c in cases}
     require(set(SUPPORTED) | set(LEDGER) <= ids, 'missing supported cleanup cases')
-    require(all(not c['flags'] for c in cases if c['id'] in SUPPORTED), 'a supported case needs runtime flags')
+    require(any(c['flags'] for c in cases if c['id'] in SUPPORTED), 'no supported case exercises runtime flags')
     root = recorder.directory / 'resource-c11'
     root.mkdir()
     isolated = root / 'standalone'
@@ -138,6 +151,7 @@ def accept(recorder, compiler, cc, result):
         return standalone, (generated, generated_err, generated_code), (ref, ref_err, ref_code)
 
     successful = None
+    flagged = []
     for case in cases:
         modes = ('vm', 'native') if case['id'] in VM_CASES else ('native',)
         folder, outcome, target = emit(case['id'], case['source'], modes)
@@ -145,7 +159,7 @@ def accept(recorder, compiler, cc, result):
                    input_sha256=digest(folder / 'input.bin'))
         if case['id'] not in SUPPORTED:
             require(outcome['stage'] == 5 and outcome['code'] == 10,
-                    f"{case['id']}: flags / ledger must be outside this unit: {outcome}")
+                    f"{case['id']}: the ledger must be outside this unit: {outcome}")
             row['status'] = 'unsupported'
             result['cases'].append(row)
             continue
@@ -160,8 +174,31 @@ def accept(recorder, compiler, cc, result):
             reference.check(oracle, stdout, stderr)
         row.update(status='passed', c_sha256=digest(target), binary_sha256=digest(standalone))
         result['cases'].append(row)
+        if case['flags']:
+            flagged.append((case, oracle, target))
         if successful is None and want['status'] == 'returned':
             successful = standalone
+    # Flags are load-bearing. Each mutation must change the observed cleanup in
+    # exactly the cases where the prior's control flow makes it visible.
+    require({c['id'] for c, _, _ in flagged} == set(FLAG_MUTATIONS['no-clear'][1]) | set(FLAG_MUTATIONS['no-set'][1])
+            | set(FLAG_SILENT), 'flag mutation expectations do not cover the flagged cases')
+    for case, oracle, target in flagged:
+        for kind, (pattern, visible) in FLAG_MUTATIONS.items():
+            name = f"{case['id']}-{kind}"
+            folder = root / name
+            folder.mkdir()
+            text = target.read_text(encoding='utf-8')
+            mutated = pattern[0].sub(pattern[1], text)
+            (folder / 'native.c').write_text(mutated, encoding='utf-8')
+            (folder / 'input.cappu').write_text(case['source'], encoding='utf-8')
+            _, generated, _ = execute(name, folder, folder / 'native.c', case['source'], {'observe': 'observe'})
+            try:
+                reference.check(oracle, generated[0], generated[1])
+                changed = False
+            except protocol.ReferenceFailure:
+                changed = True
+            require(changed == (case['id'] in visible), f'{name}: mutation visibility {changed}, expected the opposite')
+            result['controls'].append(name)
     for case in rejected:
         folder, outcome, _ = emit(case['id'], case['source'])
         require(outcome['stage'] in (3, 4), f"{case['id']}: must be rejected by the frontend: {outcome}")
