@@ -34,7 +34,11 @@ def fixtures():
                     and c['source_runtime'].startswith('not-supported-by-Stage0'),'incomplete unsupported prior')
             require(c['unsupported']['phase']==2 and c['unsupported']['code']==10,'wrong unsupported gate')
         else:
-            require(c['queries'] and isinstance(c['events'],list),'incomplete source prior')
+            require(c['queries'],'incomplete source prior')
+            if 'planned_events' in c:
+                require('events' not in c and isinstance(c['planned_events'],list)
+                        and c['source_runtime'].startswith('not-supported-by-Stage0'),'planned runtime is not execution evidence')
+            else:require(isinstance(c['events'],list),'incomplete source prior')
         for query in c['queries']:
             require(query['site']['kind'] in {'entry','value','boundary','case'},'wrong publication site')
             require(all(e['kind'] in {'init','move'} for e in query['effects']),'wrong effect operation')
@@ -220,7 +224,9 @@ def accept(recorder,compiler,cc,result,*,name='cell-effects',cases=None,query=No
             continue
         observed=decode(case['source'],values[0]);compare(case,observed)
         result['mutation_controls']+=mutation_controls(case,observed)
-        result['cases'].append(dict(id=case['id'],status='passed',source_sha256=digest(payload),effect_count=observed['effect_count']))
+        record=dict(id=case['id'],status='passed',source_sha256=digest(payload),effect_count=observed['effect_count'])
+        if 'source_runtime' in case:record['source_runtime']=case['source_runtime']
+        result['cases'].append(record)
     result['status']='passed'
 
 def main(argv=None):

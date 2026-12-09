@@ -516,6 +516,11 @@
         "phase": 2,
         "code": 10,
         "at": 31
+      },
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
       }
     },
     {
@@ -1179,7 +1184,12 @@
           }
         ]
       },
-      "guard_at": 21
+      "guard_at": 21,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2831",
@@ -1251,7 +1261,12 @@
           }
         ]
       },
-      "guard_at": 22
+      "guard_at": 22,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2832",
@@ -1312,7 +1327,12 @@
           }
         ]
       },
-      "guard_at": 22
+      "guard_at": 22,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2833",
@@ -1391,7 +1411,12 @@
           }
         ]
       },
-      "guard_at": 21
+      "guard_at": 21,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2834",
@@ -1467,7 +1492,12 @@
           }
         ]
       },
-      "guard_at": 23
+      "guard_at": 23,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2835",
@@ -1564,7 +1594,12 @@
           }
         ]
       },
-      "guard_at": 21
+      "guard_at": 21,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2836",
@@ -1875,7 +1910,12 @@
           }
         ]
       },
-      "ordinary_guard_at": 62
+      "ordinary_guard_at": 62,
+      "checked_guard": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
     },
     {
       "id": "C2837",
@@ -3238,7 +3278,12 @@
         ]
       },
       "guard_at": 21,
-      "fuel": 100000000
+      "fuel": 100000000,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2838",
@@ -5153,7 +5198,12 @@
         ]
       },
       "guard_at": 22,
-      "fuel": 100000000
+      "fuel": 100000000,
+      "checked_guard": {
+        "phase": 2,
+        "code": 2,
+        "at": 7
+      }
     },
     {
       "id": "C2840",

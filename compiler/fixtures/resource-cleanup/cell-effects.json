@@ -847,17 +847,111 @@
       "id": "C4118",
       "name": "nested-result-keeps-outer-argument-temporary",
       "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{empty:void,item:Note}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}struct Carrier{a:Note,b:usize}fn consume(a:usize,b:Note){}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};consume(Carrier{a:Note{tag:23},b:1}.b,match v{Item(n)=>{observe(7);n},Empty=>{Note{tag:24}}});}",
-      "queries": [],
-      "unsupported": {
-        "phase": 2,
-        "code": 10,
-        "at": {
-          "text": "match v",
-          "offset": 0,
-          "occurrence": 0
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 1,
+            "at": {
+              "text": "observe(7);",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:Note{tag:23},b:1}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "observe(7);n",
+              "offset": 11,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "observe(7);n",
+              "offset": 11,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:Note{tag:23},b:1}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            },
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match v",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "value",
+            "at": {
+              "text": "match v",
+              "offset": 0,
+              "occurrence": 0
+            }
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
         }
-      },
-      "reason": "Current base rejects value-producing/nested match before Checked. Before enabling it, B1 must retire only temporaries of its own full expression, preserving pending outer arguments.",
+      ],
+      "reason": "Normal Checked source entry reserves the arm result and retires only its own expression temporaries; earlier Carrier survives. User events remain planned because Stage0 does not execute this source.",
       "planned_events": [
         7,
         25,
