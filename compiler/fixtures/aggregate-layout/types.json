@@ -1041,6 +1041,309 @@
           "byte_offset": 1442
         }
       }
+    },
+    {
+      "id": "C1240",
+      "name": "class-copy-declaration",
+      "source": "class A{x:i32,copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true,
+            "copy": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C1241",
+      "name": "pub-copy-in-module-class",
+      "source": "class A{x:u8,pub copy,y:u32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u32",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true,
+            "copy": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C1242",
+      "name": "copy-before-fields",
+      "source": "class A{copy,x:u8}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u8",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 1,
+            "alignment": 1,
+            "copyable": true,
+            "copy": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C1243",
+      "name": "copy-class-in-copy-class",
+      "source": "class B{x:i32,copy}class A{b:B,y:u8,copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "B",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true,
+            "copy": true
+          },
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "b",
+                "type": "B",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "u8",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true,
+            "copy": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C1244",
+      "name": "struct-field-in-copy-class",
+      "source": "struct S{x:i32,y:i32}class A{s:S,copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "S",
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              },
+              {
+                "name": "y",
+                "type": "i32",
+                "offset": 4,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true
+          },
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "s",
+                "type": "S",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 8,
+            "alignment": 4,
+            "copyable": true,
+            "copy": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C1245",
+      "name": "field-named-copy-is-a-field",
+      "source": "class A{copy:i32}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "copy",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": false
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C1246",
+      "name": "pub-field-named-copy-and-declaration",
+      "source": "class A{pub copy:i32,copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "types": [
+          {
+            "name": "A",
+            "kind": "class",
+            "fields": [
+              {
+                "name": "copy",
+                "type": "i32",
+                "offset": 0,
+                "embedded": false,
+                "visibility": 1
+              }
+            ],
+            "size": 4,
+            "alignment": 4,
+            "copyable": true,
+            "copy": true
+          }
+        ],
+        "relations": []
+      }
+    },
+    {
+      "id": "C1247",
+      "name": "copy-class-with-noncopy-field",
+      "source": "class B{x:i32}class A{b:B,copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 11,
+          "byte_offset": 26
+        }
+      }
+    },
+    {
+      "id": "C1248",
+      "name": "second-copy-declaration",
+      "source": "class A{x:i32,copy,copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 0,
+          "code": 3,
+          "byte_offset": 19
+        }
+      }
+    },
+    {
+      "id": "C1249",
+      "name": "copy-condition-without-type-parameter",
+      "source": "class A{x:i32,copy where}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 0,
+          "code": 3,
+          "byte_offset": 19
+        }
+      }
+    },
+    {
+      "id": "C1250",
+      "name": "struct-has-no-copy-declaration",
+      "source": "struct A{x:i32,copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 0,
+          "code": 3,
+          "byte_offset": 19
+        }
+      }
+    },
+    {
+      "id": "C1251",
+      "name": "field-less-copy-class-unsupported",
+      "source": "class A{copy}fn main(){}",
+      "target_bits": 64,
+      "expected": {
+        "error": {
+          "phase": 1,
+          "code": 8,
+          "byte_offset": 6
+        }
+      }
     }
   ]
 }

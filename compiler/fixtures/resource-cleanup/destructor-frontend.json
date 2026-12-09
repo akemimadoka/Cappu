@@ -470,6 +470,30 @@
     "code": 13,
     "at": 248
    }
+  },
+  {
+   "id": "D038",
+   "name": "copy-before-destructor",
+   "source": "extern fn observe(tag:usize);class C{pub t:usize,copy,drop(&mut self){observe(self.t);}}fn main(){}",
+   "note": "a class with a custom destructor cannot declare Copy (§2.3), in either member order",
+   "expected": {
+    "status": "rejected",
+    "phase": 4,
+    "code": 11,
+    "at": 49
+   }
+  },
+  {
+   "id": "D039",
+   "name": "copy-after-destructor",
+   "source": "extern fn observe(tag:usize);class C{pub t:usize,drop(&mut self){observe(self.t);},copy}fn main(){}",
+   "note": "a class with a custom destructor cannot declare Copy (§2.3), in either member order",
+   "expected": {
+    "status": "rejected",
+    "phase": 4,
+    "code": 11,
+    "at": 83
+   }
   }
  ]
 }

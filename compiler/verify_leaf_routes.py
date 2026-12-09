@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_evaluation_plan as common
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST,digest
+from compiler.verify_lexer import COMPILER_MANIFEST,digest, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/variants/leaf-routes.json'
 CAP=128
@@ -110,7 +110,7 @@ def accept(recorder,compiler,cc,result):
     root=recorder.directory/'leaf-routes';root.mkdir();project=root/'consumer';project.mkdir()
     (project/'main.cappu').write_text(driver(),encoding='utf-8',newline='\n')
     manifest=project/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    binary=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+    binary=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copy2(binary,copied)
     result['consumer']=dict(binary_sha256=digest(copied),c_sha256=digest(binary.with_suffix('.c')))
     refs=references()
@@ -150,7 +150,7 @@ def accept(recorder,compiler,cc,result):
         ('route-records-not-checked','import compiler::resource_contracts as c;','fn bad(p:Vec<c::Route>)->r::Checked{return p;}','E2001')]:
         folder=root/name;folder.mkdir();m=folder/'cappu.toml';m.write_bytes(manifest.read_bytes());target=folder/'forbidden.exe'
         (folder/'main.cappu').write_text('import compiler::resource_flow as r;'+imports+'fn consume(p:&r::Checked)->usize{match r::leaf_routes(p,0){Some(x)=>{return x.count;},None=>{return 0;},};}'+body+'fn main(){}',encoding='utf-8')
-        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc, *QUERY_BUILD]):
             out=recorder.run(command,expected=1);common.require('error['+code+']' in out and not target.exists() and not target.with_suffix('.c').exists(),'route index forged checked owner')
         result['owner_controls'].append(name)
     result.update(status='passed',grouped_route_index_verified=True)

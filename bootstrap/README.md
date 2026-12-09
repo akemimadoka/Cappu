@@ -66,7 +66,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 - `check <file>` 检查整个程序，不执行宿主操作。
 - `emit-ir <file>` 输出检查后的实验性文本 IR，可见解析后的调用、局部编号、移动 / 复制及不可达臂。该文本用于审阅，尚非可独立加载的稳定字节码格式。
 - `emit-c <file> --bind ...` 完成前端检查并输出完整 C11 翻译单元，支持 `--entry`。
-- `build <file> -o <executable> --bind ...` 调用 C11 工具链，支持 `--entry`、`--cc` 和重复 `--cc-arg`。Windows 默认 gcc，其他平台默认 cc，亦可设置 CC 环境变量。
+- `build <file> -o <executable> --bind ...` 调用 C11 工具链，支持 `--entry`、`--cc`、`--opt-level` 和重复 `--cc-arg`。Windows 默认 gcc，其他平台默认 cc，亦可设置 CC 环境变量。
 - `emit-coq <file> --bind ...` 在 Rust 所有权检查之前导出受限 P1 栈指令，供 Coq 独立判定。它允许导出错误资源程序，成功生成文件不表示接受源码；超出投影范围会给出 `E0002`。
 - `emit-coq-calls <file> --bind ...` 导出直接拥有调用层的签名、路由与函数体，供 Coq 独立检查签名和调用。
 - `run <file>` 检查后解释执行，支持 `--entry`、重复的 `--bind`、`--choices` 和 `--fuel`。所有 extern 声明均须提供显式且签名匹配的宿主绑定。

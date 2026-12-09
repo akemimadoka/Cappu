@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
+from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests, QUERY_BUILD
 
 DRIVER_MANIFEST = ROOT / "compiler" / "module-graph-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "module-graph" / "cases.json"
@@ -388,7 +388,8 @@ def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
     payload = _parse_strict_json(f0_json_bytes, cid)
     val = _check_driver_outcome(f0_outcome, cid)
     if expected["status"] == "ok":
-        if tuple(payload.keys()) != OK_PAYLOAD_KEYS:
+        exp_keys = OK_PAYLOAD_KEYS + (("item_imports",) if "item_imports" in expected else ())
+        if tuple(payload.keys()) != exp_keys:
             raise LexerFailure("outcome_mismatch", f"{cid}: unexpected ok payload keys {list(payload.keys())}")
         if (
             not val["ok"]
@@ -398,7 +399,7 @@ def check_case_output(case, stage0_out, f0_outcome, f0_json_bytes):
             or val["column"] != 0
             or val["packages"] != len(expected["packages"])
             or val["modules"] != len(expected["modules"])
-            or val["imports"] != len(expected["imports"])
+            or val["imports"] != len(expected["imports"]) + len(expected.get("item_imports", []))
             or payload != expected
         ):
             raise LexerFailure("outcome_mismatch", f"{cid}: expected {expected}, observed outcome={val} payload={payload}")
@@ -440,7 +441,7 @@ def accept(recorder, binary, cc):
     root.mkdir()
     suffix = ".exe" if os.name == "nt" else ""
     artifact = root / ("module-graph-driver" + suffix)
-    recorder.run([binary, "build", DRIVER_MANIFEST, "-o", artifact, "--cc", cc], kind="native_build_failure")
+    recorder.run([binary, "build", DRIVER_MANIFEST, "-o", artifact, "--cc", cc, *QUERY_BUILD], kind="native_build_failure")
     standalone = root / "standalone"
     standalone.mkdir()
     copied = standalone / artifact.name
