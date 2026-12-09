@@ -179,16 +179,19 @@ impl Checker<'_> {
     }
 
     /// The normal-true and normal-false states of a branch condition (§2.6,
-    /// D031). Tag tests may be combined with `!`, `&&` and `||`: `&&`
-    /// refines its right operand on the left's true state, `||` on the
-    /// left's false state, and the other result joins both paths, as in F0.
-    /// Stage 0 refines after evaluating the whole condition, so compound
-    /// conditions are refined only when no operand can move or write
-    /// storage; otherwise only a whole-condition tag test refines.
-    fn branch_states(&mut self, condition: &Expr, span: Span) -> (Env, Env) {
+    /// D031); `None` marks a result that no evaluation can produce. Tag
+    /// tests may be combined with `!`, `&&` and `||`: `&&` refines its right
+    /// operand on the left's true state, `||` on the left's false state, and
+    /// the other result joins the reachable paths, as in F0. Stage 0 refines
+    /// after evaluating the whole condition, so compound conditions are
+    /// split only when no operand can move or write storage; otherwise only
+    /// a whole-condition tag test refines.
+    fn branch_states(&mut self, condition: &Expr, span: Span) -> (Option<Env>, Option<Env>) {
         let base = self.env.clone();
         let split = if side_effect_free(condition) {
-            self.split_condition(condition, base.clone(), span).ok()
+            self.split_condition(condition, base.clone(), span)
+                .ok()
+                .filter(|(truthy, falsy)| truthy.is_some() || falsy.is_some())
         } else {
             None
         };
@@ -196,7 +199,7 @@ impl Checker<'_> {
             let mut refined = |truth| {
                 self.env = base.clone();
                 self.refine_tag(condition, truth);
-                std::mem::replace(&mut self.env, base.clone())
+                Some(std::mem::replace(&mut self.env, base.clone()))
             };
             (refined(true), refined(false))
         });
@@ -209,7 +212,7 @@ impl Checker<'_> {
         condition: &Expr,
         env: Env,
         span: Span,
-    ) -> Result<(Env, Env), Diagnostic> {
+    ) -> Result<(Option<Env>, Option<Env>), Diagnostic> {
         match &condition.kind {
             ExprKind::Unary {
                 op: UnaryOp::Not,
@@ -224,8 +227,11 @@ impl Checker<'_> {
                 right,
             } => {
                 let (left_true, left_false) = self.split_condition(left, env, span)?;
-                let (truthy, right_false) = self.split_condition(right, left_true, span)?;
-                Ok((truthy, self.join(left_false, right_false, span)?))
+                let (truthy, right_false) = match left_true {
+                    Some(env) => self.split_condition(right, env, span)?,
+                    None => (None, None),
+                };
+                Ok((truthy, self.join_reachable(left_false, right_false, span)?))
             }
             ExprKind::Binary {
                 op: BinaryOp::Or,
@@ -233,18 +239,37 @@ impl Checker<'_> {
                 right,
             } => {
                 let (left_true, left_false) = self.split_condition(left, env, span)?;
-                let (right_true, falsy) = self.split_condition(right, left_false, span)?;
-                Ok((self.join(left_true, right_true, span)?, falsy))
+                let (right_true, falsy) = match left_false {
+                    Some(env) => self.split_condition(right, env, span)?,
+                    None => (None, None),
+                };
+                Ok((self.join_reachable(left_true, right_true, span)?, falsy))
             }
-            _ => {
-                self.env = env.clone();
-                self.refine_tag(condition, true);
-                let truthy = std::mem::replace(&mut self.env, env);
-                self.refine_tag(condition, false);
-                let falsy = self.env.clone();
-                Ok((truthy, falsy))
-            }
+            _ => match known_bool(condition) {
+                Some(true) => Ok((Some(env), None)),
+                Some(false) => Ok((None, Some(env))),
+                None => {
+                    self.env = env.clone();
+                    self.refine_tag(condition, true);
+                    let truthy = std::mem::replace(&mut self.env, env);
+                    self.refine_tag(condition, false);
+                    let falsy = self.env.clone();
+                    Ok((Some(truthy), Some(falsy)))
+                }
+            },
         }
+    }
+
+    fn join_reachable(
+        &self,
+        a: Option<Env>,
+        b: Option<Env>,
+        span: Span,
+    ) -> Result<Option<Env>, Diagnostic> {
+        Ok(match (a, b) {
+            (Some(a), Some(b)) => Some(self.join(a, b, span)?),
+            (a, b) => a.or(b),
+        })
     }
 
     fn note_absent_tagged(&mut self, before: &ValueInfo, selected: &ValueInfo) {
@@ -2403,6 +2428,20 @@ impl Checker<'_> {
                     return self.block(if truth { then_body } else { else_body });
                 }
                 let (then_entry, else_entry) = self.branch_states(condition, stmt.span);
+                // A side a constant operand rules out is skipped, as for a
+                // whole constant condition above.
+                let (then_entry, else_entry) = match (then_entry, else_entry) {
+                    (Some(then_entry), Some(else_entry)) => (then_entry, else_entry),
+                    (Some(then_entry), None) => {
+                        self.env = then_entry;
+                        return self.block(then_body);
+                    }
+                    (None, Some(else_entry)) => {
+                        self.env = else_entry;
+                        return self.block(else_body);
+                    }
+                    (None, None) => unreachable!("branch_states keeps one result"),
+                };
                 self.env = then_entry;
                 let then_normal = self.block(then_body)?;
                 let then_env = self.env.clone();
@@ -2431,6 +2470,10 @@ impl Checker<'_> {
                         return Ok(true);
                     }
                     let (body_entry, after_condition) = self.branch_states(condition, stmt.span);
+                    let Some(body_entry) = body_entry else {
+                        self.env = after_condition.expect("branch_states keeps one result");
+                        return Ok(true);
+                    };
                     self.env = body_entry;
                     let body_normal = self.block(body)?;
                     if body_normal {
@@ -2452,6 +2495,9 @@ impl Checker<'_> {
                         }
                     }
                     self.loop_starts.insert(point, (entry, header));
+                    let Some(after_condition) = after_condition else {
+                        return Ok(false);
+                    };
                     self.env = after_condition;
                     if truth == Some(true) {
                         return Ok(false);

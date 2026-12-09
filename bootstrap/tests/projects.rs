@@ -875,6 +875,16 @@ fn compound_tag_conditions_refine_both_results_as_in_f0() {
             while p.tag==9 && i<2 {{ total=total+p.body.b; i=i+1; }}
             return total;
         }}
+        pub fn constants(p:&Three) -> u32 {{
+            let mut t=0u32;
+            if false || p.tag==4 {{ t=t+p.body.a; }}
+            if p.tag==4 || false {{ t=t+p.body.a; }}
+            if p.tag!=4 && true {{}} else {{ t=t+p.body.a; }}
+            if true && p.tag==4 {{ t=t+p.body.a; }}
+            if p.tag==4 && false {{ return p.body.b; }}
+            while !(p.tag==10 || false) {{ return t; }}
+            return t+p.body.c;
+        }}
         pub fn exit(p:&Three) -> u32 {{
             while p.tag!=10 && p.tag!=9 {{ return 0; }}
             if p.tag==9 {{ return p.body.b; }}
@@ -890,25 +900,28 @@ fn compound_tag_conditions_refine_both_results_as_in_f0() {
         fn main()->u32 {
             let a=r::make(0); let b=r::make(1); let c=r::make(2);
             return r::sum(&a,true)+r::sum(&b,true)+r::sum(&c,false)+r::sum(&b,false)
-                +r::exit(&b)+r::exit(&c);
+                +r::exit(&b)+r::exit(&c)+r::constants(&a)+r::constants(&c);
         }
     ",
     );
     let program = compile_project(&root.join("cappu.toml")).unwrap();
     // a: 1+1=2; b,true: 20+20+40=80; c,false: 300; b,false: 20+20+40=80;
-    // exits: 20+300.
+    // exits: 20+300; constants: 4 for a, 300 for c. A constant operand
+    // removes the path it rules out before the join, as in F0.
     assert_eq!(
         program
             .program
             .run("main", Config::default())
             .unwrap()
             .value,
-        Value::Integer(782, IntTy::U32)
+        Value::Integer(1086, IntTy::U32)
     );
     write(&root, "main.cappu", "fn main() {}");
     for body in [
         // A joined true result keeps every member either side admits.
         "if p.tag==4 || flag { return p.body.a; }",
+        "if p.tag==4 || (flag && true) { return p.body.a; }",
+        "if p.tag!=4 && (flag || false) {} else { return p.body.a; }",
         "if (p.tag==4 || p.tag==9) && flag { return p.body.a; }",
         // The false result of a conjunction is not the negation of each side.
         "if p.tag!=4 && flag {} else { return p.body.a; }",
