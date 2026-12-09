@@ -224,7 +224,7 @@ def classify_f0_multifile(exit_code, output, diagnostic):
         raise DiffFailure("protocol_failure", f"F0 multifile ok=true disagrees with code={code}/exit={exit_code}")
     if code == 2 and exit_code == 2:
         return "unsupported"
-    if code == 1 and reason == 99 and exit_code == 1:
+    if code == 1 and reason in {18, 99} and exit_code == 1:
         raise verify.Failure("allocation_failure", "F0 multifile analysis allocation failed", incomplete=True)
     if exit_code == 1 and code in MULTIFILE_LANGUAGE_CODES:
         return "rejected"
@@ -992,13 +992,16 @@ def accept(
 
         mf_control_bundle = work_dir / "multifile-corpus/mf_d053_omitted_as/.diff-build-bundle.txt"
         mf_control_out = work_dir / "multifile-corpus/mf_d053_omitted_as/.diff-control-out.json"
-        for label, options, expected_kind in [
-            ("multifile-fuel-control", ["--fuel", "1"], "execution_fuel_exhausted"),
-            ("multifile-allocation-control", ["--heap-budget", "0"], "input_io_failure"),
+        mf_neg_bundle = work_dir / "multifile-corpus/mf_private_item_rejected/.diff-build-bundle.txt"
+        mf_neg_out = work_dir / "multifile-corpus/mf_private_item_rejected/.diff-control-out.json"
+        for label, case_key, bundle_in, out_file, options, expected_kind in [
+            ("multifile-fuel-control", "mf_d053_omitted_as", mf_control_bundle, mf_control_out, ["--fuel", "1"], "execution_fuel_exhausted"),
+            ("multifile-allocation-control", "mf_d053_omitted_as", mf_control_bundle, mf_control_out, ["--heap-budget", "0"], "input_io_failure"),
+            ("multifile-analysis-allocation-control", "mf_private_item_rejected", mf_neg_bundle, mf_neg_out, ["--heap-budget", "27"], "allocation_failure"),
         ]:
             result = recorded(
-                [mf_driver, "--input", mf_control_bundle, "--output", mf_control_out, *options],
-                "mf_d053_omitted_as",
+                [mf_driver, "--input", bundle_in, "--output", out_file, *options],
+                case_key,
                 label,
                 (0, 1, 2, 3, 11, 14),
                 cwd=mf_driver.parent,
@@ -1010,7 +1013,7 @@ def accept(
                 if not error.incomplete or error.kind != expected_kind:
                     raise
                 controls.append({"name": label, "status": "passed", "result": "incomplete",
-                                 "kind": error.kind, "source_sha256": verify.digest(mf_control_bundle)})
+                                 "kind": error.kind, "source_sha256": verify.digest(bundle_in)})
             else:
                 raise DiffFailure("fault_control_failure", f"{label} became a static verdict: {verdict}")
     finally:

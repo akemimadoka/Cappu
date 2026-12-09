@@ -1059,7 +1059,10 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
         Err(pos) => { return fail(st, 1, 10, pos.line, pos.column); },
         Ok(src) => {
             match lex::tokenize(&src) {
-                Err(d) => { return fail(st, 1, 11, d.position.line, d.position.column); },
+                Err(d) => {
+                    if d.code == 3 { return fail(st, 1, 99, 0, 0); }
+                    return fail(st, 1, 11, d.position.line, d.position.column);
+                },
                 Ok(tokens) => {
                     let count = lex::count(&tokens);
                     let mut i = 0usize;
@@ -2370,7 +2373,10 @@ fn emit_all_c_code(st: &mut State) -> bool {
             Err(p) => { return fail(st, 1, 10, p.line, p.column); },
             Ok(src) => {
                 match lex::tokenize(&src) {
-                    Err(d) => { return fail(st, 1, 11, d.position.line, d.position.column); },
+                    Err(d) => {
+                        if d.code == 3 { return fail(st, 1, 99, 0, 0); }
+                        return fail(st, 1, 11, d.position.line, d.position.column);
+                    },
                     Ok(tokens) => {
                         let mut fi = 0usize;
                         while fi < m.fn_count {
@@ -2521,7 +2527,11 @@ pub fn run_build_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
     let mut gjson = vec_new::<u8>();
     let g_res = graph::run_bundle(proj_copy, &mut gjson);
     if !g_res.ok {
-        fail(&mut st, g_res.code, g_res.reason, g_res.line, g_res.column);
+        if g_res.code == 1 && g_res.reason == 18 {
+            fail(&mut st, 1, 99, 0, 0);
+        } else {
+            fail(&mut st, g_res.code, g_res.reason, g_res.line, g_res.column);
+        }
         emit_err_json(&st, output);
         return outcome_err(&st);
     }

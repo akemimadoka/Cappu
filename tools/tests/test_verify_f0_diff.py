@@ -143,11 +143,13 @@ class DifferentialProtocolTests(unittest.TestCase):
                 diff.classify_f0_multifile(1, json.dumps(multifile_outcome(0, False, code, 1)), ""),
                 "rejected",
             )
-        # Allocation failure (code=1, reason=99), fuel exhaustion, and I/O errors must be incomplete, not rejected.
-        with self.assertRaises(verify.Failure) as alloc_err:
-            diff.classify_f0_multifile(1, json.dumps(multifile_outcome(0, False, 1, 99)), "")
-        self.assertTrue(alloc_err.exception.incomplete)
-        self.assertEqual(alloc_err.exception.kind, "allocation_failure")
+        # Allocation failures (code=1, reason=99 or module_graph reason=18), fuel exhaustion,
+        # and I/O errors must be incomplete, not rejected.
+        for alloc_reason in (18, 99):
+            with self.subTest(alloc_reason=alloc_reason), self.assertRaises(verify.Failure) as alloc_err:
+                diff.classify_f0_multifile(1, json.dumps(multifile_outcome(0, False, 1, alloc_reason)), "")
+            self.assertTrue(alloc_err.exception.incomplete)
+            self.assertEqual(alloc_err.exception.kind, "allocation_failure")
 
         with self.assertRaises(verify.Failure) as fuel_err:
             diff.classify_f0_multifile(3, "", "source:1:1: error[E4004]: execution fuel exhausted")
