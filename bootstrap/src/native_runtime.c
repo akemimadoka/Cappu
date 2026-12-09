@@ -7,6 +7,8 @@
 #include <string.h>
 #include <errno.h>
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <fcntl.h>
 #include <io.h>
 #include <sys/stat.h>
@@ -29,6 +31,10 @@ typedef struct {
     const char *input_path, *output_path;
     char **prog_argv;
     int prog_argc;
+#ifdef _WIN32
+    char **win_argv;
+    int win_argc;
+#endif
     size_t choices_used, fuel, cleanup_depth, call_depth;
     size_t heap_live, heap_budget;
     int heap_limited, trace_heap;
@@ -204,10 +210,136 @@ int cp_vec_grow(cp_context *ctx, cp_vector *vector, size_t size, size_t align,
     return 1;
 }
 
+#ifdef _WIN32
+static wchar_t *cp_utf8_to_wide(const char *utf8) {
+    int needed = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, NULL, 0);
+    if (needed <= 0) return NULL;
+    wchar_t *wide = (wchar_t *)malloc((size_t)needed * sizeof(wchar_t));
+    if (!wide) return NULL;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, wide, needed) <= 0) {
+        free(wide);
+        return NULL;
+    }
+    return wide;
+}
+
+static char *cp_wide_to_utf8(const wchar_t *wide, size_t wlen) {
+    if (wlen == 0) {
+        char *empty = (char *)malloc(1);
+        if (empty) empty[0] = '\0';
+        return empty;
+    }
+    int needed = WideCharToMultiByte(CP_UTF8, 0, wide, (int)wlen, NULL, 0, NULL, NULL);
+    if (needed <= 0) return NULL;
+    char *utf8 = (char *)malloc((size_t)needed + 1);
+    if (!utf8) return NULL;
+    if (WideCharToMultiByte(CP_UTF8, 0, wide, (int)wlen, utf8, needed, NULL, NULL) <= 0) {
+        free(utf8);
+        return NULL;
+    }
+    utf8[needed] = '\0';
+    return utf8;
+}
+
+static int cp_win32_parse_argv(const wchar_t *cmd, char ***out_argv, int *out_argc) {
+    size_t cap = 8, count = 0;
+    char **argv = (char **)malloc(cap * sizeof(char *));
+    if (!argv) return 0;
+    const wchar_t *p = cmd;
+    /* Skip argv[0] (executable path) using standard Windows rules. */
+    if (*p == L'"') {
+        ++p;
+        while (*p && *p != L'"') ++p;
+        if (*p == L'"') ++p;
+    } else {
+        while (*p && *p != L' ' && *p != L'\t') ++p;
+    }
+    argv[count++] = cp_wide_to_utf8(L"", 0);
+    if (!argv[0]) { free(argv); return 0; }
+
+    size_t buf_cap = 64;
+    wchar_t *buf = (wchar_t *)malloc(buf_cap * sizeof(wchar_t));
+    if (!buf) { free(argv[0]); free(argv); return 0; }
+
+    while (*p) {
+        while (*p == L' ' || *p == L'\t') ++p;
+        if (!*p) break;
+        size_t len = 0;
+        int in_quotes = 0;
+        while (*p) {
+            size_t bs = 0;
+            while (*p == L'\\') { ++bs; ++p; }
+            if (*p == L'"') {
+                size_t emit = bs / 2;
+                if (len + emit + 2 > buf_cap) {
+                    while (len + emit + 2 > buf_cap) buf_cap *= 2;
+                    wchar_t *grown = (wchar_t *)realloc(buf, buf_cap * sizeof(wchar_t));
+                    if (!grown) goto fail;
+                    buf = grown;
+                }
+                for (size_t k = 0; k < emit; ++k) buf[len++] = L'\\';
+                if (bs % 2 == 1) {
+                    buf[len++] = L'"';
+                    ++p;
+                } else if (in_quotes && p[1] == L'"') {
+                    buf[len++] = L'"';
+                    p += 2;
+                } else {
+                    in_quotes = !in_quotes;
+                    ++p;
+                }
+            } else {
+                if (len + bs + 2 > buf_cap) {
+                    while (len + bs + 2 > buf_cap) buf_cap *= 2;
+                    wchar_t *grown = (wchar_t *)realloc(buf, buf_cap * sizeof(wchar_t));
+                    if (!grown) goto fail;
+                    buf = grown;
+                }
+                for (size_t k = 0; k < bs; ++k) buf[len++] = L'\\';
+                if (!*p || (!in_quotes && (*p == L' ' || *p == L'\t'))) break;
+                buf[len++] = *p++;
+            }
+        }
+        char *utf8 = cp_wide_to_utf8(buf, len);
+        if (!utf8) goto fail;
+        if (count == cap) {
+            cap *= 2;
+            char **grown = (char **)realloc(argv, cap * sizeof(char *));
+            if (!grown) { free(utf8); goto fail; }
+            argv = grown;
+        }
+        argv[count++] = utf8;
+    }
+    free(buf);
+    *out_argv = argv;
+    *out_argc = (int)count;
+    return 1;
+fail:
+    free(buf);
+    for (size_t i = 0; i < count; ++i) free(argv[i]);
+    free(argv);
+    return 0;
+}
+
+static FILE *cp_open_read_utf8(const char *path) {
+    wchar_t *wpath = cp_utf8_to_wide(path);
+    if (!wpath) { errno = EINVAL; return NULL; }
+    FILE *stream = _wfopen(wpath, L"rb");
+    int saved = errno;
+    free(wpath);
+    errno = saved;
+    return stream;
+}
+#endif
+
 /* The runtime grants access only to the two paths passed explicitly by the caller. */
 uint8_t cp_read_input(cp_context *ctx, cp_vector *target, size_t line, size_t column) {
     if (!ctx->input_path) return 1;
+#ifdef _WIN32
+    FILE *input = cp_open_read_utf8(ctx->input_path);
+#else
     FILE *input = fopen(ctx->input_path, "rb");
+#endif
     if (!input) return 2;
     cp_vector pending = {0};
     uint8_t status = 0;
@@ -233,10 +365,18 @@ uint8_t cp_read_input(cp_context *ctx, cp_vector *target, size_t line, size_t co
 FILE *cp_create_output(const char *path) {
 #ifdef _WIN32
     /* Some MinGW targets use an MSVCRT without the C11 fopen x mode. */
-    int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
-    if (fd < 0) return NULL;
+    wchar_t *wpath = cp_utf8_to_wide(path);
+    if (!wpath) { errno = EINVAL; return NULL; }
+    int fd = _wopen(wpath, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+    int saved = errno;
+    free(wpath);
+    if (fd < 0) { errno = saved; return NULL; }
     FILE *stream = _fdopen(fd, "wb");
-    if (!stream) _close(fd);
+    if (!stream) {
+        saved = errno;
+        _close(fd);
+        errno = saved;
+    }
     return stream;
 #else
     return fopen(path, "wbx");
@@ -303,8 +443,12 @@ static char *cp_copy_path_cstr(const cp_vector *path) {
 
 static int cp_path_is_dir(const char *path) {
 #ifdef _WIN32
+    wchar_t *wpath = cp_utf8_to_wide(path);
+    if (!wpath) return 0;
     struct _stat st;
-    if (_stat(path, &st) != 0) return 0;
+    int ok = _wstat(wpath, &st) == 0;
+    free(wpath);
+    if (!ok) return 0;
     return (st.st_mode & _S_IFDIR) != 0;
 #else
     struct stat st;
@@ -358,7 +502,11 @@ uint8_t cp_read_file(cp_context *ctx, cp_vector *target, const cp_vector *path,
         return 6;
     }
     errno = 0;
+#ifdef _WIN32
+    FILE *input = cp_open_read_utf8(cpath);
+#else
     FILE *input = fopen(cpath, "rb");
+#endif
     if (!input) {
         uint8_t status = cp_errno_status(errno, cpath);
         free(cpath);
@@ -588,6 +736,12 @@ void cp_outcome_tail(cp_context *ctx) {
     free(ctx->issued);
     free(ctx->consumed);
     free(ctx->cap_events);
+#ifdef _WIN32
+    if (ctx->win_argv) {
+        for (int i = 0; i < ctx->win_argc; ++i) free(ctx->win_argv[i]);
+        free(ctx->win_argv);
+    }
+#endif
 }
 
 _Noreturn void cp_usage(const char *message) {
@@ -596,6 +750,12 @@ _Noreturn void cp_usage(const char *message) {
 }
 
 void cp_arguments(cp_context *ctx, int argc, char **argv) {
+#ifdef _WIN32
+    if (cp_win32_parse_argv(GetCommandLineW(), &ctx->win_argv, &ctx->win_argc)) {
+        argc = ctx->win_argc;
+        argv = ctx->win_argv;
+    }
+#endif
     for (int i = 1; i < argc; i += 2) {
         if (strcmp(argv[i], "--") == 0) {
             ctx->prog_argv = argv + i + 1;

@@ -553,3 +553,101 @@ fn main() -> u8 {
         "expected E2001, got: {type_err}"
     );
 }
+
+#[test]
+fn stdlib_io_non_ascii_utf8_argv_and_paths_parity() {
+    let source = r#"
+import std::io as io;
+import std::result as result;
+
+fn main() -> u32 {
+    if io::arg_count() != 3 { return 10; }
+    let mut in_path = vec_new::<u8>();
+    match io::arg(0) { Ok(v) => { in_path = v; }, Err(_) => { return 11; } };
+    let mut out_path = vec_new::<u8>();
+    match io::arg(1) { Ok(v) => { out_path = v; }, Err(_) => { return 12; } };
+    let mut dir_path = vec_new::<u8>();
+    match io::arg(2) { Ok(v) => { dir_path = v; }, Err(_) => { return 13; } };
+
+    // "测试.txt" is 10 UTF-8 bytes (3 + 3 + 4).
+    if vec_len(&in_path) != 10 { return 14; }
+
+    let mut content = vec_new::<u8>();
+    match io::read_file(&in_path) {
+        Ok(v) => { content = v; },
+        Err(_) => { return 20; },
+    };
+    if vec_len(&content) != 4 { return 21; }
+
+    match io::write_file_owned(&out_path, content) {
+        Ok(_) => {},
+        Err(_) => { return 22; },
+    };
+
+    match io::read_file(&dir_path) {
+        Ok(_) => { return 30; },
+        Err(err) => {
+            if io::error_code(err) != 6 { return 31; }
+        },
+    };
+    return 0;
+}
+"#;
+    let dir = temp_dir("utf8_paths");
+    let manifest = write_project(&dir, source);
+    let exe = build_native(&manifest, &dir, "utf8_paths");
+
+    let payload = b"ok\r\n";
+    fs::write(dir.join("测试.txt"), payload).unwrap();
+    fs::create_dir(dir.join("目录_测试")).unwrap();
+
+    let vm = Command::new(bin())
+        .current_dir(&dir)
+        .args([
+            "run",
+            manifest.to_str().unwrap(),
+            "--fuel",
+            "2000000",
+            "--",
+            "测试.txt",
+            "输出_vm_测试.txt",
+            "目录_测试",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        vm.status.success(),
+        "VM failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&vm.stdout),
+        String::from_utf8_lossy(&vm.stderr)
+    );
+    assert_eq!(fs::read(dir.join("输出_vm_测试.txt")).unwrap(), payload);
+
+    let nat = Command::new(&exe)
+        .current_dir(&dir)
+        .args([
+            "--fuel",
+            "2000000",
+            "--",
+            "测试.txt",
+            "输出_nat_测试.txt",
+            "目录_测试",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        nat.status.success(),
+        "native failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&nat.stdout),
+        String::from_utf8_lossy(&nat.stderr)
+    );
+    assert_eq!(fs::read(dir.join("输出_nat_测试.txt")).unwrap(), payload);
+
+    let vm_out = String::from_utf8(vm.stdout).unwrap().trim().to_owned();
+    let nat_out = String::from_utf8(nat.stdout).unwrap().trim().to_owned();
+    assert!(
+        vm_out.contains("\"value\":0"),
+        "unexpected VM stdout: {vm_out}"
+    );
+    assert_eq!(nat_out, vm_out);
+}

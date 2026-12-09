@@ -6,6 +6,7 @@
 
 - `cappu run <file.cappu> [runtime-options...] -- [arg...]` 与原生可执行文件 `program [runtime-options...] -- [arg...]` 均通过 `--` 分隔运行时选项与程序参数。
 - `--` 之后的参数原样作为程序参数（不含可执行文件自身路径），保证 VM 与 C11 原生程序观测到完全一致的 `arg_count` 与字节内容。未提供 `--` 时程序参数列表为空。
+- 编码对齐：Windows 上本机运行时从 `GetCommandLineW` 按标准 Windows 参数规则解析并转为 UTF-8，路径经 `MultiByteToWideChar(CP_UTF8)` 调用 `_wfopen` / `_wopen` / `_wstat`，与 Rust VM 在非 ASCII UTF-8 参数与文件名上完全一致；Unix 上解释器通过 `args_os` / `OsStrExt::as_bytes` 透传原始字节，不因非 UTF-8 参数 panic。
 
 ## Stage 0 原语
 
@@ -36,5 +37,5 @@
 ## 边界与后续单元
 
 - 本单元不改变现有 `io_read_input` / `io_write_output` / `io_set_exit` 与 `compiler/` 调用点。
-- 同目录临时文件 + 原子 `rename`、`mkdir`、开放式文件句柄、流式 `stdin`、外部进程调用及路径别名守卫留给后续单元。
-- 专项验收见 `bootstrap/tests/stdlib_io.rs`（VM 与 C11 原生对照）。
+- `io_write_file` 在目标已存在时返回 `AlreadyExists`（`3`）并逐字节保留原文件；若在新建文件后中途写入或关闭失败（`IoFailure` / `7`），可能遗留部分写入的新文件（VM 与 C11 行为一致）。同目录临时文件 + 原子 `rename`、`mkdir`、开放式文件句柄、流式 `stdin`、外部进程调用及路径别名守卫留给后续单元。
+- 专项验收见 `bootstrap/tests/stdlib_io.rs`（VM 与 C11 原生对照，含非 ASCII UTF-8 参数与路径）。
