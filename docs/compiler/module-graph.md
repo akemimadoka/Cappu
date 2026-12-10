@@ -25,11 +25,11 @@ A5.1 沿用 J2 的分层边界：
 
 ## 与 Stage 0 的差分夹具（C1000–C1049）
 
-夹具清单为 `compiler/fixtures/module-graph/cases.json`（在 `docs/workplan.md` 规则下登记编号区间 **`C1000–C1049`**，当前包含 27 项正反例 `C1000–C1026`），专项验证入口为 `compiler/verify_module_graph.py`，无工具单测为 `compiler/tests/test_module_graph.py`：
+夹具清单为 `compiler/fixtures/module-graph/cases.json`（在 `docs/workplan.md` 规则下登记编号区间 **`C1000–C1049`**，当前包含 35 项正反例 `C1000–C1034`），专项验证入口为 `compiler/verify_module_graph.py`，无工具单测为 `compiler/tests/test_module_graph.py`：
 
-- **正例与稳定性（`C1000–C1006`、`C1025–C1026`）**：单模块、多段模块路径与引号/注释、菱形拓扑序、同名不同包与多别名指向同一物理包、置换 `[dependencies]` 声明顺序的 `C1004` 与 `C1003` 规范 JSON 逐字节一致、两跳菱形传递依赖稳定身份、注释中伪 `import` 忽略，以及与 Stage 0 `str::trim` 对齐的 Unicode 空白（`U+000B` 垂直制表符 `C1025`、`U+00A0` 不换行空格 `C1026`）。每项正例另以**反转包内 `PKG`/`DEP`/`MOD` 记录顺序并重排槽号**的输入重复运行本机二进制，断言 `DriverOutcome` 与规范 JSON 逐字节不变。
+- **正例与稳定性（`C1000–C1006`、`C1025–C1029`）**：单模块、多段模块路径与引号/注释、菱形拓扑序、同名不同包与多别名指向同一物理包、置换 `[dependencies]` 声明顺序的 `C1004` 与 `C1003` 规范 JSON 逐字节一致、两跳菱形传递依赖稳定身份、注释中伪 `import` 忽略、Unicode 空白（`U+000B` 垂直制表符 `C1025`、`U+00A0` 不换行空格 `C1026`），以及 [D053](../design-discussions.md#d053) 省略 `as` 默认末段别名（`C1027`）、单层 `{item, item as local,}` 扁平项导入含尾逗号（`C1028`）与模块别名/项导入独立命名空间（`C1029`）。每项正例另以**反转包内 `PKG`/`DEP`/`MOD` 记录顺序并重排槽号**的输入重复运行本机二进制，断言 `DriverOutcome` 与规范 JSON 逐字节不变。
 - **清单与物理身份拒绝（`C1007–C1017`、`C1024`）**：空 `[modules]`、重复表头、重复模块键、重复依赖别名、`root` 作依赖别名、非法模块路径段、不支持的表 `[workspace]`（`E0002`）、缺失源文件、模块路径越出包根目录（`../outside.cappu`）、相对路径别名（`./main.cappu`）、真实操作系统硬链接模块别名与硬链接清单别名（`E1010`）。
-- **导入图拒绝（`C1018–C1023`）**：未知依赖别名、未知模块、同文件重复导入别名、二节点环、自导入环、三节点环（`E1011`，并核对错误行号）。
+- **导入图拒绝（`C1018–C1023`、`C1030–C1034`）**：未知依赖别名、未知模块、同文件重复导入别名、二节点环、自导入环、三节点环、经扁平项导入构成的环（`C1030`，`E1011`）、空项列表 `{}`（`C1031`，`E0001`）、嵌套路径 `{a::b}`（`C1032`，`E0001`）、保留项 `{self}`（`C1033`，`E0001`）与同模块重复本地项名（`C1034`，`E1001`），均核对错误码与行号。
 - **损坏与错误元数据控制**：版本号无效的封闭项目包及有效包缺失物理文件身份（`fid = "-"`）均直接由隔离本机二进制拒绝（`E0001` / 退出码 1）；观察协议逐字段核对 `DriverOutcome` 包络与规范紧凑 JSON（拒绝重复键、非规范空白、计数失配或 Stage 0 源码片段伪匹配）。
 
 每项夹具均在同一磁盘目录树上三方对照：**Stage 0 参考实现（`cappu check`）**、**F0 解释器（`cappu run`）** 与 **隔离 `PATH=""` 的 F0 本机 C11 二进制**。
@@ -37,7 +37,7 @@ A5.1 沿用 J2 的分层边界：
 ## 当前边界与后续步骤
 
 - 本交付覆盖 A5.1 的封闭清单、物理身份、稳定规范身份与导入图检查；不包含模块内符号表、跨模块接口读写（A5.2 / B6）或实际多文件 C11 构建（A5.3）。
-- 当前差分夹具使用 Stage 0 `bootstrap/src/project.rs` 已实现的 `import origin::path as alias;` 语法；[S4 / v0.4.29](../design-discussions.md#d053) 的省略 `as` 与单层 `{items}` 语法待车道 B 实施 B8 后再同步扩展差分夹具，不阻塞 A5.1。
+- 当前差分夹具已覆盖 [D053 / v0.4.29](../design-discussions.md#d053) 完整扁平 `import` 语法（`import origin::path;` 省略 `as`、`import origin::path as alias;` 以及单层 `import origin::path::{item, item as local,};`）；当存在项导入时，规范 JSON 追加 `"item_imports":[[from, local, to, orig], ...]`（无项导入时保持原 5 键输出不变）。
 - 独立运行方式：
 
 ```powershell

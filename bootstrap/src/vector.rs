@@ -8,6 +8,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
     New,
+    /// `vec_new_in::<T>(h: ArenaHandle<@r>) -> Vec<T, ArenaHandle<@r>>`.
+    NewIn,
     TryPush,
     Pop,
     Len,
@@ -20,12 +22,19 @@ pub enum Op {
     ReadInput,
     WriteOutput,
     SetExit,
+    ArgCount,
+    ArgRead,
+    ReadFile,
+    WriteFile,
+    WriteStdout,
+    WriteStderr,
 }
 
 impl Op {
     pub fn by_name(name: &str) -> Option<Self> {
         match name {
             "vec_new" => Some(Self::New),
+            "vec_new_in" => Some(Self::NewIn),
             "vec_try_push" => Some(Self::TryPush),
             "vec_pop" => Some(Self::Pop),
             "vec_len" => Some(Self::Len),
@@ -38,6 +47,12 @@ impl Op {
             "io_read_input" => Some(Self::ReadInput),
             "io_write_output" => Some(Self::WriteOutput),
             "io_set_exit" => Some(Self::SetExit),
+            "io_arg_count" => Some(Self::ArgCount),
+            "io_arg_read" => Some(Self::ArgRead),
+            "io_read_file" => Some(Self::ReadFile),
+            "io_write_file" => Some(Self::WriteFile),
+            "io_write_stdout" => Some(Self::WriteStdout),
+            "io_write_stderr" => Some(Self::WriteStderr),
             _ => None,
         }
     }
@@ -45,6 +60,7 @@ impl Op {
     pub fn name(self) -> &'static str {
         match self {
             Self::New => "vec_new",
+            Self::NewIn => "vec_new_in",
             Self::TryPush => "vec_try_push",
             Self::Pop => "vec_pop",
             Self::Len => "vec_len",
@@ -57,13 +73,24 @@ impl Op {
             Self::ReadInput => "io_read_input",
             Self::WriteOutput => "io_write_output",
             Self::SetExit => "io_set_exit",
+            Self::ArgCount => "io_arg_count",
+            Self::ArgRead => "io_arg_read",
+            Self::ReadFile => "io_read_file",
+            Self::WriteFile => "io_write_file",
+            Self::WriteStdout => "io_write_stdout",
+            Self::WriteStderr => "io_write_stderr",
         }
     }
 
     pub fn arity(self) -> usize {
         match self {
-            Self::New => 0,
-            Self::TryPush | Self::GetCopy | Self::SliceGet => 2,
+            Self::New | Self::ArgCount => 0,
+            Self::TryPush
+            | Self::GetCopy
+            | Self::SliceGet
+            | Self::ArgRead
+            | Self::ReadFile
+            | Self::WriteFile => 2,
             Self::SetCopy | Self::SliceRange => 3,
             Self::Pop
             | Self::Len
@@ -71,14 +98,22 @@ impl Op {
             | Self::SliceLen
             | Self::ReadInput
             | Self::WriteOutput
-            | Self::SetExit => 1,
+            | Self::WriteStdout
+            | Self::WriteStderr
+            | Self::SetExit
+            | Self::NewIn => 1,
         }
     }
 
     pub fn exclusive(self) -> bool {
         matches!(
             self,
-            Self::TryPush | Self::Pop | Self::SetCopy | Self::ReadInput
+            Self::TryPush
+                | Self::Pop
+                | Self::SetCopy
+                | Self::ReadInput
+                | Self::ArgRead
+                | Self::ReadFile
         )
     }
 
@@ -90,14 +125,23 @@ impl Op {
 
     pub fn result(self, item: &Ty) -> Ty {
         match self {
-            Self::New => Ty::Vector(Box::new(item.clone())),
+            Self::New => Ty::Vector(Box::new(item.clone()), None),
+            // The checker adds the region brand from the handle argument.
+            Self::NewIn => Ty::Vector(Box::new(item.clone()), None),
             Self::TryPush | Self::Pop => Ty::Option(Box::new(item.clone()), Cases::BOTH),
             Self::Len => Ty::Int(IntTy::Usize),
             Self::GetCopy => item.clone(),
             Self::AsSlice | Self::SliceRange => Ty::Slice(Box::new(item.clone())),
             Self::SliceLen => Ty::Int(IntTy::Usize),
             Self::SliceGet => Ty::SharedRef(Box::new(item.clone())),
-            Self::ReadInput | Self::WriteOutput => Ty::Int(IntTy::U8),
+            Self::ReadInput
+            | Self::WriteOutput
+            | Self::ArgRead
+            | Self::ReadFile
+            | Self::WriteFile
+            | Self::WriteStdout
+            | Self::WriteStderr => Ty::Int(IntTy::U8),
+            Self::ArgCount => Ty::Int(IntTy::Usize),
             Self::SetCopy | Self::SetExit => Ty::Unit,
         }
     }
@@ -123,10 +167,18 @@ pub(crate) fn operand_item(op: Op, ty: &Ty) -> Option<&Ty> {
     }
 }
 
+/// The vector type behind a reference operand.
+pub(crate) fn reference_vector(ty: &Ty) -> Option<&Ty> {
+    match ty {
+        Ty::SharedRef(inner) | Ty::MutRef(inner) => Some(inner.as_ref()),
+        _ => None,
+    }
+}
+
 pub(crate) fn reference_item(ty: &Ty) -> Option<&Ty> {
     match ty {
         Ty::SharedRef(inner) | Ty::MutRef(inner) => match inner.as_ref() {
-            Ty::Vector(item) => Some(item),
+            Ty::Vector(item, _) => Some(item),
             _ => None,
         },
         _ => None,

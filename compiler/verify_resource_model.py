@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/model.json'
 TOKEN = dict(kind=0, start=0, end=0)
@@ -137,7 +137,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
     manifest = root / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     binary = root / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied = standalone / binary.name; shutil.copy2(binary, copied)
     result.update(binary_sha256=digest(copied), c_sha256=digest(binary.with_suffix('.c')))
     for case in fixtures() if cases is None else cases:
@@ -171,7 +171,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
         target_manifest = folder / 'cappu.toml'
         target_manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
         target = folder / ('forbidden.exe' if os.name == 'nt' else 'forbidden')
-        for cmd in ([compiler, 'check', target_manifest], [compiler, 'build', target_manifest, '-o', target, '--cc', cc]):
+        for cmd in ([compiler, 'check', target_manifest], [compiler, 'build', target_manifest, '-o', target, '--cc', cc, *QUERY_BUILD]):
             output = recorder.run(cmd, expected=1)
             require('E2001' in output and ('Types' in output or 'Program' in output), 'wrong resource model owner rejection')
             require(not target.exists() and not target.with_suffix('.c').exists(), 'resource model owner produced unchecked output')
@@ -189,7 +189,7 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
     target_manifest = folder / 'cappu.toml'
     target_manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
     binary = folder / ('dag.exe' if os.name == 'nt' else 'dag')
-    recorder.run([compiler, 'build', target_manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', target_manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied_dag = standalone / binary.name; shutil.copy2(binary, copied_dag)
     expected = protocol.returned(dict(types=107, fields=199, uses=199, ok=True))
     for command in ([compiler, 'run', target_manifest], [copied_dag]):

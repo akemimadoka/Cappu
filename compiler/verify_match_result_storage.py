@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_match_result_types as types
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/match-result-storage.json'
 SCOPE = 'Prepared identities and arm reserve anchors; not initialized state, ownership, cleanup or execution'
@@ -173,7 +173,7 @@ def accept(recorder, compiler, cc, result):
         manifest = project / 'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf8')
         binary = project / (name + ('.exe' if os.name == 'nt' else ''))
-        recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+        recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
         native = isolated / binary.name; binary.replace(native)
         return manifest, native
     manifest, native = build('query', driver())

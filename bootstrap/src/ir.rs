@@ -94,6 +94,10 @@ fn expression(expr: &Expr) -> String {
             let arguments = args.iter().map(expression).collect::<Vec<_>>().join(", ");
             format!("{}{types}({arguments})", op.name())
         }
+        ExprKind::Alloc { op, args } => {
+            let arguments = args.iter().map(expression).collect::<Vec<_>>().join(", ");
+            format!("{}({arguments})", op.name())
+        }
         ExprKind::HeapReserve(item) => format!("heap_reserve::<{item}>()"),
         ExprKind::HeapInit { slot, value } => {
             format!("heap_init({}, {})", expression(slot), expression(value))

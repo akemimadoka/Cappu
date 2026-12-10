@@ -994,6 +994,7 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
     if bind::match_count(program) != 0 {
         if !normal_shape(&mut c, program) || !flow(&mut c, program) { return result::err::<Data, Failure>(c.error); }
     }
+    if !receivers(&mut c, program) { return result::err::<Data, Failure>(c.error); }
     i = 0;
     while i < vec_len(&c.data.matches) {
         let m = vec_get_copy(&c.data.matches, i); let root = representative(&mut c, m.expression);
@@ -1001,7 +1002,6 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
         if !push(&mut c.data.results, MatchResult { type_id: domain::resolved(vec_get_copy(&c.domains, root)), normal: normal }) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); }
         i = i + 1;
     }
-    if !receivers(&mut c, program) { return result::err::<Data, Failure>(c.error); }
     c.data.block_normal = c.falls;
     return result::ok::<Data, Failure>(c.data);
 }

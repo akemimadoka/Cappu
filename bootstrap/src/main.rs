@@ -2,16 +2,35 @@ use cappu_bootstrap::{
     compile,
     diagnostics_json::{display_path, CheckMode, CheckReport},
     emit_agg_call_coq, emit_call_coq, emit_coq, match_statement_ends,
-    native::BuildConfig,
+    native::{self, BuildConfig},
     project::compile_project,
     runtime::{Config, HeapOptions, HostOp, IoOptions},
     Category, Diagnostic,
 };
 use std::{
-    env, fs,
+    env,
+    ffi::{OsStr, OsString},
+    fs,
     path::{Path, PathBuf},
     process::ExitCode,
 };
+
+fn os_arg_bytes(arg: &OsStr) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        arg.as_bytes().to_vec()
+    }
+    #[cfg(not(unix))]
+    {
+        arg.to_string_lossy().into_owned().into_bytes()
+    }
+}
+
+fn require_utf8_arg(arg: &OsStr) -> Result<&str, String> {
+    arg.to_str()
+        .ok_or_else(|| "non-UTF-8 command-line argument".to_owned())
+}
 
 const USAGE: &str = "Cappu bootstrap (M0 + M1 data/control)\n\
 Usage: cappu check <file.cappu | cappu.toml> [--format text|json]\n\
@@ -21,7 +40,8 @@ Usage: cappu check <file.cappu | cappu.toml> [--format text|json]\n\
        cappu emit-coq <file.cappu> [--bind name=issue|consume|unit|observe]\n\
        cappu emit-coq-calls <file.cappu> [--bind name=consume]\n\
        cappu emit-coq-aggregates <file.cappu>\n\
-       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path]";
+       cappu run <file.cappu> [--entry main] [--bind name=issue|consume|unit|observe] [--choices 01...] [--fuel N] [--heap-budget N] [--trace-heap yes|no] [--input path] [--output path] [-- arg...]\n\
+       cappu interface <bundle>";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CheckFormat {
@@ -52,19 +72,22 @@ fn report(path: &str, source: &str, error: &Diagnostic) -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
-    let args: Vec<_> = env::args().skip(1).collect();
-    if args.is_empty() || args == ["--help"] || args == ["-h"] {
+    let raw_args: Vec<OsString> = env::args_os().skip(1).collect();
+    if raw_args.is_empty()
+        || (raw_args.len() == 1 && (raw_args[0] == "--help" || raw_args[0] == "-h"))
+    {
         println!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }
-    if args == ["--version"] {
+    if raw_args.len() == 1 && raw_args[0] == "--version" {
         println!("cappu bootstrap 0.1.0 (M0 + M1 data/control)");
         return Ok(ExitCode::SUCCESS);
     }
     // Undocumented migration helper: byte offsets just after each match
     // statement's closing `}` under the current statement grammar.
-    if args.len() == 2 && args[0] == "__match-statement-ends" {
-        let source = fs::read_to_string(&args[1]).map_err(|e| format!("{}: {e}", args[1]))?;
+    if raw_args.len() == 2 && raw_args[0] == "__match-statement-ends" {
+        let target = require_utf8_arg(&raw_args[1])?;
+        let source = fs::read_to_string(target).map_err(|e| format!("{target}: {e}"))?;
         let ends =
             match_statement_ends(&source, false).or_else(|_| match_statement_ends(&source, true));
         return Ok(match ends {
@@ -83,7 +106,16 @@ fn run() -> Result<ExitCode, String> {
             }
         });
     }
-    let command = args[0].as_str();
+    // B6: J1 v1 interface emit / check over a CAPPU-INTERFACE-BUNDLE 1 request.
+    if raw_args.len() == 2 && raw_args[0] == "interface" {
+        let target = require_utf8_arg(&raw_args[1])?;
+        let raw = fs::read(target).map_err(|e| format!("{target}: {e}"))?;
+        let outcome = cappu_bootstrap::interface::run_bundle(&raw);
+        std::io::Write::write_all(&mut std::io::stdout(), &outcome.json)
+            .map_err(|e| format!("stdout: {e}"))?;
+        return Ok(ExitCode::from(outcome.exit));
+    }
+    let command = require_utf8_arg(&raw_args[0])?;
     if ![
         "check",
         "emit-ir",
@@ -96,9 +128,9 @@ fn run() -> Result<ExitCode, String> {
     ]
     .contains(&command)
     {
-        return Err(format!("unknown command '{}'\n{USAGE}", args[0]));
+        return Err(format!("unknown command '{command}'\n{USAGE}"));
     }
-    let path = args.get(1).ok_or_else(|| USAGE.to_owned())?;
+    let path = require_utf8_arg(raw_args.get(1).ok_or_else(|| USAGE.to_owned())?)?;
     let mut config = Config::default();
     let mut heap = HeapOptions::default();
     let mut io = IoOptions::default();
@@ -106,8 +138,17 @@ fn run() -> Result<ExitCode, String> {
     let mut native = BuildConfig::default();
     let mut output = None;
     let mut check_format: Option<CheckFormat> = None;
+    let mut opt_level_seen = false;
     let mut at = 2;
-    while at < args.len() {
+    while at < raw_args.len() {
+        if command == "run" && raw_args[at] == "--" {
+            io.args = raw_args[at + 1..]
+                .iter()
+                .map(|arg| os_arg_bytes(arg))
+                .collect();
+            break;
+        }
+        let option = require_utf8_arg(&raw_args[at])?;
         if ![
             "check",
             "run",
@@ -118,48 +159,56 @@ fn run() -> Result<ExitCode, String> {
         ]
         .contains(&command)
         {
-            return Err(format!("unexpected option '{}'", args[at]));
+            return Err(format!("unexpected option '{option}'"));
         }
-        let option = &args[at];
-        let value = args
+        let raw_value = raw_args
             .get(at + 1)
             .ok_or_else(|| format!("missing value for '{option}'"))?;
+        let value = require_utf8_arg(raw_value)?;
         if command == "check" && option != "--format" {
             return Err(format!("{command} does not accept '{option}'"));
         }
         if ["emit-coq", "emit-coq-calls"].contains(&command) && option != "--bind" {
             return Err(format!("{command} does not accept '{option}'"));
         }
-        let allowed = match option.as_str() {
+        let allowed = match option {
             "--format" => command == "check",
             "--bind" => command != "check",
             "--entry" => !["check", "emit-coq"].contains(&command),
             "--choices" | "--fuel" | "--heap-budget" | "--trace-heap" | "--input" | "--output" => {
                 command == "run"
             }
-            "-o" | "--cc" | "--cc-arg" => command == "build",
+            "-o" | "--cc" | "--opt-level" | "--cc-arg" => command == "build",
             _ => false,
         };
         if !allowed {
             return Err(format!("{command} does not accept '{option}'"));
         }
-        match option.as_str() {
+        match option {
             "--format" => {
                 if check_format.is_some() {
                     return Err("duplicate '--format' option".into());
                 }
-                check_format = Some(match value.as_str() {
+                check_format = Some(match value {
                     "text" => CheckFormat::Text,
                     "json" => CheckFormat::Json,
                     _ => return Err("--format accepts text or json".into()),
                 });
             }
-            "--entry" => entry = value.clone(),
-            "--input" => io.input = Some(PathBuf::from(value)),
-            "--output" => io.output = Some(PathBuf::from(value)),
-            "-o" => output = Some(PathBuf::from(value)),
-            "--cc" => native.cc = value.into(),
-            "--cc-arg" => native.cc_args.push(value.into()),
+            "--entry" => entry = value.to_owned(),
+            "--input" => io.input = Some(PathBuf::from(raw_value)),
+            "--output" => io.output = Some(PathBuf::from(raw_value)),
+            "-o" => output = Some(PathBuf::from(raw_value)),
+            "--cc" => native.cc = raw_value.clone(),
+            "--opt-level" => {
+                if opt_level_seen {
+                    return Err("duplicate '--opt-level' option".into());
+                }
+                opt_level_seen = true;
+                native.opt_level =
+                    native::opt_level(value).ok_or("--opt-level accepts 0, 1, 2, 3 or s")?;
+            }
+            "--cc-arg" => native.cc_args.push(raw_value.clone()),
             "--choices" => {
                 config.choices = value
                     .chars()
@@ -185,7 +234,7 @@ fn run() -> Result<ExitCode, String> {
                 heap.budget = Some(budget);
             }
             "--trace-heap" => {
-                heap.trace = match value.as_str() {
+                heap.trace = match value {
                     "yes" => true,
                     "no" => false,
                     _ => return Err("--trace-heap accepts yes or no".into()),
@@ -385,7 +434,10 @@ fn run() -> Result<ExitCode, String> {
             }
             match result {
                 Ok(outcome) => {
-                    println!("{}", outcome.to_json());
+                    let _ = std::io::Write::write_all(
+                        &mut std::io::stdout(),
+                        format!("{}\n", outcome.to_json()).as_bytes(),
+                    );
                     return Ok(ExitCode::from(outcome.exit_status));
                 }
                 Err(error) => return Ok(diagnostic(error)),

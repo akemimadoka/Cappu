@@ -136,7 +136,9 @@ pub(crate) fn needs_cleanup(ty: &Ty) -> bool {
                 record.destructor.is_some() || record.fields.iter().any(|f| visit(&f.ty, seen))
             }
             Ty::Option(inner, _) => visit(inner, seen),
-            Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(_) => true,
+            // Region storage is freed with its arena; only elements remain.
+            Ty::Vector(item, Some(_)) => visit(item, seen),
+            Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(..) | Ty::Arena(_) => true,
             _ => false,
         }
     }
@@ -170,7 +172,7 @@ pub(crate) fn check_cleanup_shape(
             }
             Ty::Option(inner, _)
             | Ty::Owned(inner)
-            | Ty::Vector(inner)
+            | Ty::Vector(inner, _)
             | Ty::HeapSlot(inner)
             | Ty::SharedRef(inner)
             | Ty::MutRef(inner)

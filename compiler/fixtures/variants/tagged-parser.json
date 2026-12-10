@@ -5367,6 +5367,284 @@
         }
       },
       "seed_exit": 1
+    },
+    {
+      "id": "C1980",
+      "name": "invariant-word-as-field-name",
+      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}class W{invariant:u8,pub invariant2:u8}fn main(){}",
+      "expected": {
+        "base": {
+          "aggregates": [
+            {
+              "kind": "union",
+              "name": "U",
+              "fields": [
+                {
+                  "name": "left",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "right",
+                  "type": "i32",
+                  "embedded": false,
+                  "visibility": 0
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "V",
+              "fields": [
+                {
+                  "name": "tag",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 2
+                },
+                {
+                  "name": "payload",
+                  "type": "U",
+                  "embedded": false,
+                  "visibility": 2
+                }
+              ]
+            },
+            {
+              "kind": "class",
+              "name": "W",
+              "fields": [
+                {
+                  "name": "invariant",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 0
+                },
+                {
+                  "name": "invariant2",
+                  "type": "u8",
+                  "embedded": false,
+                  "visibility": 1
+                }
+              ]
+            }
+          ],
+          "functions": [
+            {
+              "name": "main",
+              "params": [],
+              "result": null,
+              "body": []
+            }
+          ]
+        },
+        "resources": {
+          "concepts": [],
+          "externals": [],
+          "type_uses": []
+        },
+        "ownership": [
+          [],
+          [],
+          [],
+          [],
+          []
+        ],
+        "invariants": [
+          {
+            "aggregate": 1,
+            "byte_offset": 62,
+            "predicate": {
+              "binary": "||",
+              "left": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 0
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "left",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "right": {
+                "binary": "&&",
+                "left": {
+                  "binary": "==",
+                  "left": {
+                    "field": "tag",
+                    "base": {
+                      "name": "self"
+                    }
+                  },
+                  "right": {
+                    "integer": 1
+                  }
+                },
+                "right": {
+                  "call": "active",
+                  "args": [
+                    {
+                      "field": "right",
+                      "base": {
+                        "field": "payload",
+                        "base": {
+                          "name": "self"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "tokens": [
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                78,
+                81
+              ],
+              [
+                3,
+                81,
+                83
+              ],
+              [
+                2,
+                83,
+                84
+              ],
+              [
+                3,
+                84,
+                86
+              ],
+              [
+                1,
+                86,
+                92
+              ],
+              [
+                3,
+                92,
+                93
+              ],
+              [
+                1,
+                93,
+                97
+              ],
+              [
+                1,
+                98,
+                105
+              ],
+              [
+                1,
+                106,
+                110
+              ],
+              [
+                3,
+                112,
+                114
+              ],
+              [
+                1,
+                115,
+                119
+              ],
+              [
+                1,
+                120,
+                123
+              ],
+              [
+                3,
+                123,
+                125
+              ],
+              [
+                2,
+                125,
+                126
+              ],
+              [
+                3,
+                126,
+                128
+              ],
+              [
+                1,
+                128,
+                134
+              ],
+              [
+                3,
+                134,
+                135
+              ],
+              [
+                1,
+                135,
+                139
+              ],
+              [
+                1,
+                140,
+                147
+              ],
+              [
+                1,
+                148,
+                153
+              ]
+            ]
+          }
+        ],
+        "match_tables": []
+      },
+      "seed_exit": 0,
+      "guards": {
+        "ordinary": {
+          "phase": 1,
+          "code": 10,
+          "at": 62
+        },
+        "signature": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        }
+      }
     }
   ],
   "legacy_probes": [

@@ -291,7 +291,7 @@ python -m unittest compiler.tests.test_variant_outputs
 
 普通 types 入口保留 resource_start 的 phase1/code10。Signatures 现按下一节检查有限声明关系；合法声明产生只读签名见证，绑定与普通函数体类型不充当构造证明。下游 Moves 验证字面量构造与实际成员；受保护字段的原地写入仍在存储准备层关闭，当前标签分支精化由共享路径引擎继续检查。非法关系 / 公开表分别报告 phase2/code11 或 code12，未支持谓词形状仍 code10。AST 不充当类型或 active-member 见证，旧双 C11 驱动保持精确失败且没有用户 C 输出。条件 Copy、函数体 match、公开 case 承诺与逻辑 Option 的类型应用仍需后续单元，不能把类声明解析完成写成 Option 或匹配语义已完成。
 
-[C1950–C1979](../../compiler/fixtures/variants/tagged-parser.json) 登记 C1950–C1999：19 份 AST、11 个精确语法拒绝，覆盖声明前后顺序、可选逗号、Some / None 公开名、两个类归属、重复 / 缺漏 / 未知映射、未支持谓词、拥有摘要共存及 UTF-8 / CRLF。每项固定结构 / 源 token 或诊断位置，单独核对 Stage 0 源码裁决；19 项 AST 均在 VM / 隔离本机检查普通、Signatures 与 Checked 三层边界及两个后端无 C 输出。另固定三份旧格式探针，实际核对原标量、前缀 / 调用与控制流的完整 AST，保持版本 1 / 2；原资源与拥有摘要专项分别继续核对 3 / 4。
+[C1950–C1980](../../compiler/fixtures/variants/tagged-parser.json) 登记 C1950–C1999：20 份 AST、11 个精确语法拒绝，覆盖声明前后顺序、可选逗号、完整成员头消歧（`invariant` 仅在后接 `(` 时为不变量，`invariant:` 是普通字段名）、Some / None 公开名、两个类归属、重复 / 缺漏 / 未知映射、未支持谓词、拥有摘要共存及 UTF-8 / CRLF。每项固定结构 / 源 token 或诊断位置，单独核对 Stage 0 源码裁决；19 项 AST 均在 VM / 隔离本机检查普通、Signatures 与 Checked 三层边界及两个后端无 C 输出。另固定三份旧格式探针，实际核对原标量、前缀 / 调用与控制流的完整 AST，保持版本 1 / 2；原资源与拥有摘要专项分别继续核对 3 / 4。
 
 ```powershell
 python compiler/verify_tagged_parser.py --cappu <stage0-cappu.exe>
@@ -376,7 +376,7 @@ python compiler/verify_tagged_refinements.py --cappu <stage0-cappu.exe>
 python -m unittest compiler.tests.test_tagged_refinements
 ```
 
-[专项](../../compiler/verify_tagged_refinements.py)构建真实状态与最终 Checked 消费者，执行 VM 和隔离空 PATH 本机，独立核对 Source 身份、状态查询、最终诊断、标量突变、严格协议及 owner 拒绝。Stage 0 目前未完整支持组合条件、循环及空分支精化，参考裁决逐项记录，不能将其拒绝写成语言禁止。C2319 按规范的完整对象前提拒绝：无关字段移出后也不能凭 tag 新建证明。
+[专项](../../compiler/verify_tagged_refinements.py)构建真实状态与最终 Checked 消费者，执行 VM 和隔离空 PATH 本机，独立核对 Source 身份、状态查询、最终诊断、标量突变、严格协议及 owner 拒绝。Stage 0 已按同一规则支持无副作用的组合条件、`while` 头精化，以及完整对象排空候选时的结果不可达（R3-F7），相应参考裁决改为接受。仍逐项记录两类差距，不能将其拒绝写成语言禁止：条件右侧读取由左侧刚建立证明的载荷（C2324 / C2325），以及含调用的组合条件（C2336）。C2319 按规范的完整对象前提拒绝：无关字段移出后也不能凭 tag 新建证明。
 
 该专项由原 resource flow accept 注册，不扩大核心范围。C2345 在 `2e9120f` 的 Moves 已能证明实际读取与移动，当时最终 Checked 仍报 phase9/code2；下节接通能力条件边后，该固定源码的 Checked 改为接受，Stage 0 仍以 E3002 保守拒绝。公开原身份变体归宿、Option / 匹配、清理与用户代码生成继续分别完成。
 

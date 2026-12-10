@@ -1,5 +1,6 @@
 //! Experimental Cappu M0 frontend. The source-to-core translation is not proven.
 
+mod alloc;
 mod borrow;
 mod c11;
 mod c11_types;
@@ -11,6 +12,7 @@ mod destruction;
 pub mod diagnostics_json;
 mod generics;
 mod heap;
+pub mod interface;
 mod ir;
 mod layout;
 mod liveness;

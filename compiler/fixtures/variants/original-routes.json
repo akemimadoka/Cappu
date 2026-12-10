@@ -898,11 +898,9 @@
           }
         ]
       },
-      "seed_exit": 1,
-      "reference_scope": "reference differs; exact F0 oracle retained",
-      "seed_diagnostics": [
-        "E3013"
-      ]
+      "seed_exit": 0,
+      "reference_scope": "same source decision",
+      "seed_diagnostics": []
     },
     {
       "id": "C2518",

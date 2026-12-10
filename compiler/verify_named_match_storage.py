@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_named_match_types as types
 from compiler import verify_match_result_storage as results
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/named-match-storage.json'
 
@@ -156,7 +156,7 @@ def accept(recorder, compiler, cc, result):
     project = root / 'query'; project.mkdir(); (project / 'main.cappu').write_text(driver(), encoding='utf-8', newline='\n')
     manifest = project / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
-    binary = project / ('query.exe' if os.name == 'nt' else 'query'); recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    binary = project / ('query.exe' if os.name == 'nt' else 'query'); recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     copied = isolated / binary.name; shutil.copy2(binary, copied)
     result.update(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(copied))
     for c in fixtures():

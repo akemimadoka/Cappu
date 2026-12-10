@@ -2,7 +2,7 @@ use crate::{
     borrow::Reference,
     liveness::{self, Liveness},
     ownership::{case_member, Destination, Path, Step},
-    scalar::{IntTy, UnaryOp},
+    scalar::{BinaryOp, IntTy, UnaryOp},
     syntax::*,
     value_info::ValueInfo,
     visibility::{self, Access},
@@ -28,6 +28,8 @@ struct Place {
 
 struct Checker<'a> {
     module_lines: &'a [usize],
+    /// The checked function's rigid `<@r>` brand parameters (D056 unit 2a).
+    brands: &'a [String],
     signatures: &'a [Function],
     result_members: &'a [Option<usize>],
     context: crate::records::SharedContext,
@@ -134,48 +136,154 @@ impl Checker<'_> {
         }
     }
 
-    fn refine_tag(&mut self, condition: &Expr, truth: bool) {
+    /// Narrows the tagged payload for one outcome of a whole-condition tag
+    /// test. Returns false when that outcome is impossible: the object is
+    /// closed and fully initialized and the test rules out every member it
+    /// can still hold (F0 uses the same rule; a partial or moved object never
+    /// reaches this check because `stored` fails).
+    fn refine_tag(&mut self, condition: &Expr, truth: bool) -> bool {
         let Some((tag, value, equal)) = crate::tagged::test(condition) else {
-            return;
+            return true;
         };
         let (local, path, indirect) = match &tag.kind {
             ExprKind::ReadPlace { local, path, .. } => (*local, path, false),
             ExprKind::ReadRef { local, path, .. } => (*local, path, true),
-            _ => return,
+            _ => return true,
         };
         if path.is_empty() {
-            return;
+            return true;
         }
         let mut parent = self.canonical(local, path, indirect);
         let Some(Step::Field(tag_index)) = parent.path.pop() else {
-            return;
+            return true;
         };
         let Ok(object) = self.stored(&parent, tag.span) else {
-            return;
+            return true;
         };
         let Ty::Record(record) = &object.ty else {
-            return;
+            return true;
         };
         let Some(rule) = record
             .invariant
             .as_ref()
             .filter(|rule| rule.tag == tag_index)
         else {
-            return;
+            return true;
         };
         let selected = rule.members.get(&value).copied();
         let matches_branch = |member| (Some(member) == selected) == (equal == truth);
         let Some(original_payload) = object.projected(&[rule.payload]) else {
-            return;
+            return true;
         };
+        if original_payload.union_excludes_all(matches_branch) {
+            return false;
+        }
         let Some(payload) = original_payload.restrict_union(matches_branch) else {
-            return;
+            return true;
         };
         parent.path.push(Step::Field(rule.payload));
         self.stored_root_mut(&parent)
             .expect("refined storage")
             .set_owned(&parent.path, payload.clone(), true);
         self.note_absent_tagged(&original_payload, &payload);
+        true
+    }
+
+    /// The normal-true and normal-false states of a branch condition (§2.6,
+    /// D031); `None` marks a result that no evaluation can produce. Tag
+    /// tests may be combined with `!`, `&&` and `||`: `&&` refines its right
+    /// operand on the left's true state, `||` on the left's false state, and
+    /// the other result joins the reachable paths, as in F0. Stage 0 refines
+    /// after evaluating the whole condition, so compound conditions are
+    /// split only when no operand can move or write storage; otherwise only
+    /// a whole-condition tag test refines.
+    fn branch_states(&mut self, condition: &Expr, span: Span) -> (Option<Env>, Option<Env>) {
+        let base = self.env.clone();
+        let split = if side_effect_free(condition) {
+            self.split_condition(condition, base.clone(), span)
+                .ok()
+                .filter(|(truthy, falsy)| truthy.is_some() || falsy.is_some())
+        } else {
+            None
+        };
+        let states = split.unwrap_or_else(|| {
+            let mut refined = |truth| {
+                self.env = base.clone();
+                let _ = self.refine_tag(condition, truth);
+                Some(std::mem::replace(&mut self.env, base.clone()))
+            };
+            (refined(true), refined(false))
+        });
+        self.env = base;
+        states
+    }
+
+    fn split_condition(
+        &mut self,
+        condition: &Expr,
+        env: Env,
+        span: Span,
+    ) -> Result<(Option<Env>, Option<Env>), Diagnostic> {
+        match &condition.kind {
+            ExprKind::Unary {
+                op: UnaryOp::Not,
+                value,
+            } => {
+                let (truthy, falsy) = self.split_condition(value, env, span)?;
+                Ok((falsy, truthy))
+            }
+            ExprKind::Binary {
+                op: BinaryOp::And,
+                left,
+                right,
+            } => {
+                let (left_true, left_false) = self.split_condition(left, env, span)?;
+                let (truthy, right_false) = match left_true {
+                    Some(env) => self.split_condition(right, env, span)?,
+                    None => (None, None),
+                };
+                Ok((truthy, self.join_reachable(left_false, right_false, span)?))
+            }
+            ExprKind::Binary {
+                op: BinaryOp::Or,
+                left,
+                right,
+            } => {
+                let (left_true, left_false) = self.split_condition(left, env, span)?;
+                let (right_true, falsy) = match left_false {
+                    Some(env) => self.split_condition(right, env, span)?,
+                    None => (None, None),
+                };
+                Ok((self.join_reachable(left_true, right_true, span)?, falsy))
+            }
+            _ => match known_bool(condition) {
+                Some(true) => Ok((Some(env), None)),
+                Some(false) => Ok((None, Some(env))),
+                None => {
+                    self.env = env.clone();
+                    let true_reachable = self.refine_tag(condition, true);
+                    let truthy = std::mem::replace(&mut self.env, env);
+                    let false_reachable = self.refine_tag(condition, false);
+                    let falsy = self.env.clone();
+                    Ok((
+                        true_reachable.then_some(truthy),
+                        false_reachable.then_some(falsy),
+                    ))
+                }
+            },
+        }
+    }
+
+    fn join_reachable(
+        &self,
+        a: Option<Env>,
+        b: Option<Env>,
+        span: Span,
+    ) -> Result<Option<Env>, Diagnostic> {
+        Ok(match (a, b) {
+            (Some(a), Some(b)) => Some(self.join(a, b, span)?),
+            (a, b) => a.or(b),
+        })
     }
 
     fn note_absent_tagged(&mut self, before: &ValueInfo, selected: &ValueInfo) {
@@ -754,12 +862,32 @@ impl Checker<'_> {
                 if *op == crate::vector::Op::SetExit {
                     return Some(Ty::Unit);
                 }
+                if *op == crate::vector::Op::ArgCount {
+                    return Some(Ty::Int(IntTy::Usize));
+                }
                 let item = match element {
                     Some(item) => item.as_ref().clone(),
                     None => crate::vector::operand_item(*op, &self.hint(args.first()?)?)?.clone(),
                 };
+                if *op == crate::vector::Op::NewIn {
+                    let Ty::ArenaHandle(brand) = self.hint(args.first()?)? else {
+                        return None;
+                    };
+                    return Some(Ty::Vector(Box::new(item), Some(brand)));
+                }
                 Some(op.result(&item))
             }
+            ExprKind::Alloc {
+                op: crate::alloc::Op::ArenaHandle,
+                args,
+            } => match self.hint(args.first()?)? {
+                Ty::SharedRef(inner) | Ty::MutRef(inner) => match *inner {
+                    Ty::Arena(brand) => Some(Ty::ArenaHandle(brand)),
+                    _ => None,
+                },
+                _ => None,
+            },
+            ExprKind::Alloc { op, .. } => Some(op.result(expr.span)),
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
             ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
                 Ty::HeapSlot(item) => Some(Ty::Owned(item)),
@@ -817,18 +945,28 @@ impl Checker<'_> {
                 args,
             } => {
                 let f = &self.signatures[*function];
-                if f.generics.is_empty() {
+                if f.generics.is_empty() && f.brands.is_empty() {
                     return Some(f.result.clone());
                 }
                 let hints: Vec<_> = args.iter().map(|a| self.hint(a)).collect();
-                let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
-                let types =
-                    crate::generics::infer(f, types, &hints, &defaults, None, expr.span).ok()?;
-                Some(
-                    crate::generics::signature(f, &types, expr.span, &self.context)
-                        .ok()?
-                        .result,
-                )
+                let instantiated;
+                let f = if f.generics.is_empty() {
+                    f
+                } else {
+                    let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
+                    let types =
+                        crate::generics::infer(f, types, &hints, &defaults, None, expr.span)
+                            .ok()?;
+                    instantiated =
+                        crate::generics::signature(f, &types, expr.span, &self.context).ok()?;
+                    &instantiated
+                };
+                if f.brands.is_empty() {
+                    return Some(f.result.clone());
+                }
+                // A nested call's result names the caller's brands, never the
+                // callee's own rigid parameters.
+                Some(Self::bind_brands(f, &hints, expr.span).ok()?.result)
             }
             ExprKind::Some(e) => Some(Ty::Option(Box::new(self.hint(e)?), Cases::SOME)),
             ExprKind::Borrow(e) => Some(Ty::SharedRef(Box::new(self.hint(e)?))),
@@ -893,6 +1031,16 @@ impl Checker<'_> {
     ) -> Result<ValueInfo, Diagnostic> {
         if let Some(expected) = expected {
             if !value.ty.fits(expected) {
+                if value.ty.mentions_arena() || expected.mentions_arena() {
+                    return Err(Diagnostic::error(
+                        "E2018",
+                        span,
+                        format!(
+                            "expected {expected}, found {}: distinct region identities cannot replace each other",
+                            value.ty
+                        ),
+                    ));
+                }
                 let (mut wanted, mut found) = (expected.to_string(), value.ty.to_string());
                 // Transparent template instances share a name; show the shapes.
                 if wanted == found {
@@ -906,6 +1054,60 @@ impl Checker<'_> {
             }
         }
         Ok(value)
+    }
+    /// D056 unit 2b / §3.7 lease: region `arena` (brand `brand`) is about to
+    /// be moved, reset or destroyed. A handle-branded local that is still
+    /// used afterwards, or still has an implicit cleanup pending, keeps the
+    /// region in place. `spared` lists locals already destroyed before it.
+    fn check_lease(
+        &self,
+        arena: usize,
+        brand: &Brand,
+        live_after: Option<&BTreeSet<usize>>,
+        spared: &BTreeSet<usize>,
+        span: Span,
+        action: &str,
+    ) -> Result<(), Diagnostic> {
+        if self.types_only {
+            return Ok(());
+        }
+        for (local, slot) in &self.env.slots {
+            let Some(value) = slot else { continue };
+            if *local == arena || spared.contains(local) || !value.ty.leases(brand) {
+                continue;
+            }
+            let pending = crate::destruction::needs_cleanup(&value.ty);
+            if pending || live_after.is_none_or(|live| live.contains(local)) {
+                return Err(Diagnostic::error(
+                    "E3006",
+                    span,
+                    format!(
+                        "cannot {action} '{}': '{}' still uses its backing storage through ArenaHandle<{brand}>",
+                        self.locals[arena].0, self.locals[*local].0
+                    ),
+                ));
+            }
+        }
+        // A slice or element view of a region vector carries no brand but
+        // keeps a loan on the vector, which reads the region's chunks.
+        for reference in self.active_loans() {
+            if spared.contains(&reference.local) {
+                continue;
+            }
+            if let Some(Some(value)) = self.env.slots.get(&reference.local) {
+                if value.ty.leases(brand) {
+                    return Err(Diagnostic::error(
+                        "E3006",
+                        span,
+                        format!(
+                            "cannot {action} '{}': a live borrow of '{}' still reads its backing storage",
+                            self.locals[arena].0, self.locals[reference.local].0
+                        ),
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
     fn drop_value(&self, value: &ValueInfo, span: Span, name: &str) -> Result<(), Diagnostic> {
         if self.types_only || value.droppable() {
@@ -1012,6 +1214,91 @@ impl Checker<'_> {
             _ => Ok(None),
         }
     }
+    fn alloc_operation(
+        &mut self,
+        op: crate::alloc::Op,
+        args: &mut [Expr],
+        span: Span,
+    ) -> Result<ValueInfo, Diagnostic> {
+        use crate::alloc::Op;
+        let before = self.loans.len();
+        match op {
+            Op::Global | Op::ArenaNew => {}
+            Op::ArenaHandle => {
+                let hint = self.hint(&args[0]);
+                let target = self.expr(&mut args[0], hint.as_ref())?;
+                let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &target.ty else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "arena_handle requires &Arena<@r>",
+                    ));
+                };
+                let Ty::Arena(brand) = inner.as_ref() else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "arena_handle requires &Arena<@r>",
+                    ));
+                };
+                let brand = brand.clone();
+                self.loans.truncate(before);
+                return Ok(ValueInfo::new(Ty::ArenaHandle(brand)));
+            }
+            Op::ArenaReset => {
+                let hint = self.hint(&args[0]);
+                let target = self.expr(&mut args[0], hint.as_ref())?;
+                if !matches!(target.ty, Ty::Arena(_)) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "arena_reset requires an owned Arena<@r>",
+                    ));
+                }
+            }
+            Op::LayoutValid => {
+                self.expr(&mut args[0], Some(&Ty::Int(IntTy::Usize)))?;
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::BlockAlloc => {
+                self.expr(&mut args[0], Some(&Ty::GlobalAlloc))?;
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+                self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::BlockTryGrow => {
+                let target = self.expr(&mut args[0], Some(&Ty::MutRef(Box::new(Ty::Block))))?;
+                if !matches!(target.ty, Ty::MutRef(ref inner) if **inner == Ty::Block) {
+                    return Err(Diagnostic::error(
+                        "E2007",
+                        span,
+                        "block_try_grow requires &mut Block<Global>",
+                    ));
+                }
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+                self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::BlockDealloc => {
+                self.expr(&mut args[0], Some(&Ty::Block))?;
+            }
+            Op::BlockSize | Op::BlockAlign => {
+                let hint = Some(Ty::SharedRef(Box::new(Ty::Block)));
+                let target = self.expr(&mut args[0], hint.as_ref())?;
+                if !matches!(
+                    target.ty,
+                    Ty::SharedRef(ref inner) | Ty::MutRef(ref inner) if **inner == Ty::Block
+                ) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        format!("{} requires &Block<Global>", op.name()),
+                    ));
+                }
+            }
+        }
+        self.loans.truncate(before);
+        Ok(ValueInfo::new(op.result(span)))
+    }
+
     fn vector_operation(
         &mut self,
         op: crate::vector::Op,
@@ -1024,8 +1311,26 @@ impl Checker<'_> {
             self.expr(&mut args[0], Some(&Ty::Int(IntTy::U8)))?;
             return Ok(ValueInfo::new(Ty::Unit));
         }
+        if op == Op::ArgCount {
+            return Ok(ValueInfo::new(Ty::Int(IntTy::Usize)));
+        }
         if let Some(item) = element {
             crate::vector::validate(item, span)?;
+            if op == Op::NewIn {
+                let hint = self.hint(&args[0]);
+                let handle = self.expr(&mut args[0], hint.as_ref())?;
+                let Ty::ArenaHandle(brand) = handle.ty else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "vec_new_in requires an ArenaHandle<@r>",
+                    ));
+                };
+                return Ok(ValueInfo::new(Ty::Vector(
+                    Box::new(item.clone()),
+                    Some(brand),
+                )));
+            }
             return Ok(ValueInfo::new(op.result(item)));
         }
         let before = self.loans.len();
@@ -1045,6 +1350,27 @@ impl Checker<'_> {
                 },
             )
         })?;
+        let region_backed = matches!(
+            &owner.ty,
+            Ty::SharedRef(inner) | Ty::MutRef(inner) if matches!(**inner, Ty::Vector(_, Some(_)))
+        );
+        if region_backed
+            && matches!(
+                op,
+                Op::ReadInput
+                    | Op::WriteOutput
+                    | Op::ArgRead
+                    | Op::ReadFile
+                    | Op::WriteFile
+                    | Op::WriteStdout
+                    | Op::WriteStderr
+            )
+        {
+            return Err(Diagnostic::unsupported(
+                span,
+                "byte I/O on a region-backed vector is not implemented",
+            ));
+        }
         if op.exclusive() && !matches!(owner.ty, Ty::MutRef(_)) {
             return Err(Diagnostic::error(
                 "E2007",
@@ -1069,7 +1395,7 @@ impl Checker<'_> {
                     self.expr(&mut args[2], Some(item))?;
                 }
             }
-            Op::ReadInput | Op::WriteOutput => {
+            Op::ReadInput | Op::WriteOutput | Op::WriteStdout | Op::WriteStderr => {
                 if *item != Ty::Int(IntTy::U8) {
                     return Err(Diagnostic::error(
                         "E2001",
@@ -1077,6 +1403,28 @@ impl Checker<'_> {
                         "file byte I/O requires Vec<u8>",
                     ));
                 }
+            }
+            Op::ArgRead => {
+                if *item != Ty::Int(IntTy::U8) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "argument byte I/O requires Vec<u8>",
+                    ));
+                }
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+            }
+            Op::ReadFile | Op::WriteFile => {
+                if *item != Ty::Int(IntTy::U8) {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "file byte I/O requires Vec<u8>",
+                    ));
+                }
+                let path_ty =
+                    Ty::SharedRef(Box::new(Ty::Vector(Box::new(Ty::Int(IntTy::U8)), None)));
+                self.expr(&mut args[1], Some(&path_ty))?;
             }
             Op::Len | Op::Pop | Op::AsSlice | Op::SliceLen => {}
             Op::SliceGet => {
@@ -1092,7 +1440,9 @@ impl Checker<'_> {
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
                 self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
             }
-            Op::New | Op::SetExit => unreachable!("special primitive handled before borrowing"),
+            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount => {
+                unreachable!("special primitive handled before borrowing")
+            }
         }
         let item = item.clone();
         self.loans.truncate(before);
@@ -1120,7 +1470,86 @@ impl Checker<'_> {
     }
 
     fn expr(&mut self, expr: &mut Expr, expected: Option<&Ty>) -> Result<ValueInfo, Diagnostic> {
-        self.expr_with_cleanup(expr, expected, false)
+        let value = self.expr_with_cleanup(expr, expected, false)?;
+        if value.ty.arena_nested() {
+            return Err(Diagnostic::error(
+                "E2018",
+                expr.span,
+                format!(
+                    "{} would hide a region brand outside its binding scope",
+                    value.ty
+                ),
+            ));
+        }
+        Ok(value)
+    }
+    /// Bind each `<@r>` of a callee from the argument types, then substitute
+    /// the bound brands into its parameters and result (D056 unit 2a).
+    fn bind_brands(
+        signature: &Function,
+        hints: &[Option<Ty>],
+        span: Span,
+    ) -> Result<Function, Diagnostic> {
+        fn unify(
+            param: &Ty,
+            actual: Option<&Ty>,
+            bound: &mut BTreeMap<String, Brand>,
+            span: Span,
+        ) -> Result<(), Diagnostic> {
+            match (param, actual) {
+                (
+                    Ty::Arena(Brand::Param(name))
+                    | Ty::ArenaHandle(Brand::Param(name))
+                    | Ty::Vector(_, Some(Brand::Param(name))),
+                    Some(actual),
+                ) if actual.brand().is_some()
+                    && std::mem::discriminant(param) == std::mem::discriminant(actual) =>
+                {
+                    let brand = actual.brand().unwrap();
+                    if let Some(previous) = bound.insert(name.clone(), brand.clone()) {
+                        if previous != *brand {
+                            return Err(Diagnostic::error(
+                                "E2018",
+                                span,
+                                format!(
+                                    "region brand @{name} is bound to both {previous} and {brand}"
+                                ),
+                            ));
+                        }
+                    }
+                    Ok(())
+                }
+                (
+                    Ty::SharedRef(param) | Ty::MutRef(param),
+                    Some(Ty::SharedRef(actual) | Ty::MutRef(actual)),
+                ) => unify(param, Some(actual), bound, span),
+                _ => Ok(()),
+            }
+        }
+        let mut bound = BTreeMap::new();
+        for (param, hint) in signature.params.iter().zip(hints) {
+            unify(&param.ty, hint.as_ref(), &mut bound, span)?;
+        }
+        if let Some(missing) = signature.brands.iter().find(|b| !bound.contains_key(*b)) {
+            return Err(Diagnostic::error(
+                "E2018",
+                span,
+                format!(
+                    "cannot infer region brand @{missing} of '{}'",
+                    signature.name
+                ),
+            ));
+        }
+        let mut result = Function {
+            body: None,
+            ..signature.clone()
+        };
+        for param in &mut result.params {
+            param.ty = param.ty.with_brands(&bound);
+        }
+        result.result = result.result.with_brands(&bound);
+        result.brands.clear();
+        Ok(result)
     }
 
     fn expr_with_cleanup(
@@ -1195,6 +1624,7 @@ impl Checker<'_> {
             ExprKind::Vector { op, element, args } => {
                 self.vector_operation(*op, element.as_deref(), args, expr.span)?
             }
+            ExprKind::Alloc { op, args } => self.alloc_operation(*op, args, expr.span)?,
             ExprKind::HeapReserve(item) => {
                 crate::heap::validate_item(item, expr.span)?;
                 ValueInfo::new(crate::heap::reserve_type(item))
@@ -1693,6 +2123,16 @@ impl Checker<'_> {
                 }
                 let is_copy = value.ty.copyable();
                 *copy = Some(is_copy);
+                if let (Ty::Arena(brand), false) = (&value.ty, self.types_only) {
+                    self.check_lease(
+                        *local,
+                        brand,
+                        Some(&self.liveness.after_expr[&point]),
+                        &BTreeSet::new(),
+                        expr.span,
+                        "move or reset",
+                    )?;
+                }
                 if value.reference.is_some() {
                     self.access(*local, &[], true, !is_copy, expr.span)?;
                     if !self.types_only {
@@ -1743,10 +2183,55 @@ impl Checker<'_> {
                 let signature = if template.generics.is_empty() {
                     template
                 } else {
+                    if inferred.iter().any(Ty::mentions_arena) {
+                        return Err(Diagnostic::error(
+                            "E2018",
+                            expr.span,
+                            "a region owner cannot instantiate a type parameter",
+                        ));
+                    }
                     *types = inferred;
                     instantiated =
                         crate::generics::signature(template, types, expr.span, &self.context)?;
                     &instantiated
+                };
+                // D056 unit 2b: an argument that moves a region must not share
+                // the call with a handle, region vector or view of that region;
+                // earlier arguments are already evaluated and no longer live.
+                if !self.types_only {
+                    for (index, hint) in hints.iter().enumerate() {
+                        let Some(Ty::Arena(brand)) = hint else {
+                            continue;
+                        };
+                        if hints.iter().enumerate().any(|(other, ty)| {
+                            other != index && ty.as_ref().is_some_and(|ty| ty.uses_region(brand))
+                        }) {
+                            return Err(Diagnostic::error(
+                                "E3006",
+                                expr.span,
+                                format!(
+                                    "cannot move Arena<{brand}> into a call that also passes a value using its backing storage"
+                                ),
+                            ));
+                        }
+                    }
+                }
+                let branded;
+                let signature = if signature.brands.is_empty() {
+                    signature
+                } else {
+                    branded = match Self::bind_brands(signature, &hints, expr.span) {
+                        Ok(branded) => branded,
+                        Err(error) => {
+                            // A moved or invalid argument has no hint; report
+                            // its own error before the missing brand.
+                            for arg in args.iter_mut() {
+                                self.expr(arg, None)?;
+                            }
+                            return Err(error);
+                        }
+                    };
+                    &branded
                 };
                 if signature.params.len() != args.len() {
                     return Err(Diagnostic::error(
@@ -1961,6 +2446,35 @@ impl Checker<'_> {
         for (local, value) in &self.env.slots {
             if let Some(value) = value {
                 self.drop_value(value, span, &format!("'{}'", self.locals[*local].0))?;
+                if let Ty::Arena(brand) = &value.ty {
+                    if result.is_some_and(|result| result.ty.leases(brand)) {
+                        return Err(Diagnostic::error(
+                            "E3006",
+                            span,
+                            format!(
+                                "cannot destroy '{}' while the returned value uses its backing storage",
+                                self.locals[*local].0
+                            ),
+                        ));
+                    }
+                    // Every local dies here; only later bindings are destroyed
+                    // before the arena, and live-out handles no longer matter.
+                    let spared = self
+                        .env
+                        .slots
+                        .keys()
+                        .copied()
+                        .filter(|l| l > local)
+                        .collect();
+                    self.check_lease(
+                        *local,
+                        brand,
+                        Some(&BTreeSet::new()),
+                        &spared,
+                        span,
+                        "destroy",
+                    )?;
+                }
             }
         }
         for (origin, leaf) in self.contract.iter().enumerate() {
@@ -2134,6 +2648,18 @@ impl Checker<'_> {
                 .filter(|id| !before.contains(id))
                 .copied()
                 .collect();
+            // Locals leave in reverse binding order; an arena outlives every
+            // later binding of this block but not earlier or outer ones.
+            for &local in &introduced {
+                if let Some(Some(ValueInfo {
+                    ty: Ty::Arena(brand),
+                    ..
+                })) = self.env.slots.get(&local)
+                {
+                    let spared = introduced.iter().copied().filter(|l| *l > local).collect();
+                    self.check_lease(local, brand, None, &spared, self.locals[local].1, "destroy")?;
+                }
+            }
             for local in introduced {
                 if let Some(value) = self.env.slots.remove(&local).flatten() {
                     self.drop_value(
@@ -2193,6 +2719,20 @@ impl Checker<'_> {
                 value,
                 mutable,
             } => {
+                if let Some(annotation) = annotation {
+                    let mut brands = BTreeSet::new();
+                    annotation.brands(&mut brands);
+                    if let Some(Brand::Param(name)) = brands
+                        .iter()
+                        .find(|b| !matches!(b, Brand::Param(n) if self.brands.contains(n)))
+                    {
+                        return Err(Diagnostic::error(
+                            "E2018",
+                            stmt.span,
+                            format!("undeclared region brand @{name}"),
+                        ));
+                    }
+                }
                 let mut value = self.expr(value, annotation.as_ref())?;
                 if value.ty.contains_reference()
                     && (!matches!(value.ty, Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_))
@@ -2333,12 +2873,25 @@ impl Checker<'_> {
                 if let Some(truth) = known_bool(condition) {
                     return self.block(if truth { then_body } else { else_body });
                 }
-                let original = self.env.clone();
-                self.refine_tag(condition, true);
+                let (then_entry, else_entry) = self.branch_states(condition, stmt.span);
+                // A side a constant operand rules out is skipped, as for a
+                // whole constant condition above.
+                let (then_entry, else_entry) = match (then_entry, else_entry) {
+                    (Some(then_entry), Some(else_entry)) => (then_entry, else_entry),
+                    (Some(then_entry), None) => {
+                        self.env = then_entry;
+                        return self.block(then_body);
+                    }
+                    (None, Some(else_entry)) => {
+                        self.env = else_entry;
+                        return self.block(else_body);
+                    }
+                    (None, None) => unreachable!("branch_states keeps one result"),
+                };
+                self.env = then_entry;
                 let then_normal = self.block(then_body)?;
                 let then_env = self.env.clone();
-                self.env = original;
-                self.refine_tag(condition, false);
+                self.env = else_entry;
                 let else_normal = self.block(else_body)?;
                 match (then_normal, else_normal) {
                     (true, true) => self.env = self.join(then_env, self.env.clone(), stmt.span)?,
@@ -2358,11 +2911,16 @@ impl Checker<'_> {
                         self.env = header;
                         return Ok(true);
                     }
-                    let after_condition = self.env.clone();
                     let truth = known_bool(condition);
                     if truth == Some(false) {
                         return Ok(true);
                     }
+                    let (body_entry, after_condition) = self.branch_states(condition, stmt.span);
+                    let Some(body_entry) = body_entry else {
+                        self.env = after_condition.expect("branch_states keeps one result");
+                        return Ok(true);
+                    };
+                    self.env = body_entry;
                     let body_normal = self.block(body)?;
                     if body_normal {
                         if self.env.consumed != header.consumed || self.env.absent != header.absent
@@ -2383,6 +2941,9 @@ impl Checker<'_> {
                         }
                     }
                     self.loop_starts.insert(point, (entry, header));
+                    let Some(after_condition) = after_condition else {
+                        return Ok(false);
+                    };
                     self.env = after_condition;
                     if truth == Some(true) {
                         return Ok(false);
@@ -2518,6 +3079,54 @@ impl Checker<'_> {
     }
 }
 
+/// Whether evaluating `expr` leaves every storage state unchanged, so a
+/// condition may be refined after it has been evaluated as a whole.
+/// D056 unit 2a / §3.2 ①: a caller must not choose a region identity. Every
+/// brand in a signature is declared, and a result brand comes from a parameter.
+fn check_brand_signature(function: &Function) -> Result<(), Diagnostic> {
+    let mut inputs = BTreeSet::new();
+    for param in &function.params {
+        param.ty.brands(&mut inputs);
+    }
+    let mut outputs = BTreeSet::new();
+    function.result.brands(&mut outputs);
+    for brand in inputs.iter().chain(&outputs) {
+        let Brand::Param(name) = brand else {
+            unreachable!("signatures name only rigid brands")
+        };
+        if !function.brands.contains(name) {
+            return Err(Diagnostic::error(
+                "E2018",
+                function.span,
+                format!("undeclared region brand @{name} in '{}'", function.name),
+            ));
+        }
+    }
+    if let Some(forged) = outputs.difference(&inputs).next() {
+        return Err(Diagnostic::error(
+            "E2018",
+            function.span,
+            format!(
+                "'{}' cannot let its caller choose region brand {forged}; a new region comes from arena_new()",
+                function.name
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn side_effect_free(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Boolean(_) | ExprKind::Integer { .. } | ExprKind::Unit => true,
+        ExprKind::ReadPlace { copy, .. } => *copy,
+        ExprKind::ReadRef { .. } => true,
+        ExprKind::Read { copy, .. } => *copy == Some(true),
+        ExprKind::Unary { value, .. } => side_effect_free(value),
+        ExprKind::Binary { left, right, .. } => side_effect_free(left) && side_effect_free(right),
+        _ => false,
+    }
+}
+
 pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
     let signatures = program.functions.clone();
     let result_members = signatures
@@ -2555,6 +3164,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         for param in &function.params {
             crate::destruction::check_cleanup_shape(&param.ty, false, param.span)?;
         }
+        check_brand_signature(function)?;
         let Some(body) = &mut function.body else {
             continue;
         };
@@ -2621,6 +3231,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         }
         let mut checker = Checker {
             module_lines: &program.module_lines,
+            brands: &function.brands,
             signatures: &signatures,
             result_members: &result_members,
             context: program.records.clone(),

@@ -1,0 +1,64 @@
+// D056 / §3.7 public allocator handle (`Global`) and linear owned block (`Block<Global>`)
+// wrapper over Stage 0 built-in allocation primitives.
+import root::result as result;
+
+pub struct Layout {
+    size: usize,
+    align: usize,
+}
+
+pub class GrowFailure {
+    pub block: Block<Global>,
+    pub error: u8,
+}
+
+pub fn err_out_of_memory() -> u8 {
+    return 1;
+}
+
+pub fn err_invalid_layout() -> u8 {
+    return 2;
+}
+
+pub fn layout(size: usize, align: usize) -> Layout {
+    return Layout { size: size, align: align };
+}
+
+pub fn layout_valid(l: Layout) -> bool {
+    return block_layout_valid(l.size, l.align);
+}
+
+pub fn global() -> Global {
+    return alloc_global();
+}
+
+pub fn alloc(h: Global, l: Layout) -> result::Result<Block<Global>, u8> {
+    if !block_layout_valid(l.size, l.align) {
+        return result::err::<Block<Global>, u8>(2);
+    }
+    match block_alloc(h, l.size, l.align) {
+        Some(blk) => { return result::ok::<Block<Global>, u8>(blk); },
+        None => { return result::err::<Block<Global>, u8>(1); },
+    };
+}
+
+pub fn grow(block: Block<Global>, new_layout: Layout) -> result::Result<Block<Global>, GrowFailure> {
+    let mut b = block;
+    let status = block_try_grow(&mut b, new_layout.size, new_layout.align);
+    if status == 0 {
+        return result::ok::<Block<Global>, GrowFailure>(b);
+    }
+    return result::err::<Block<Global>, GrowFailure>(GrowFailure { block: b, error: status });
+}
+
+pub fn dealloc(b: Block<Global>) {
+    block_dealloc(b);
+}
+
+pub fn size(b: &Block<Global>) -> usize {
+    return block_size(b);
+}
+
+pub fn align(b: &Block<Global>) -> usize {
+    return block_align(b);
+}

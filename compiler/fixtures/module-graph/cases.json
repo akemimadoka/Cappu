@@ -479,6 +479,149 @@
         "order": ["root::main"],
         "imports": []
       }
+    },
+    {
+      "id": "C1027",
+      "name": "d053-omitted-as-defaults-to-last-segment",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n\"net::http\" = \"http.cappu\"\n",
+        "http.cappu": "pub fn status() -> i32 { return 200; }\n",
+        "main.cappu": "import root::net::http;\nfn main() -> i32 { return http::status(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main", "root::net::http"],
+        "order": ["root::net::http", "root::main"],
+        "imports": [
+          ["root::main", "http", "root::net::http"]
+        ]
+      }
+    },
+    {
+      "id": "C1028",
+      "name": "d053-flat-item-import-with-alias-and-trailing-comma",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn add(a: i32, b: i32) -> i32 { return a + b; }\npub fn inc(x: i32) -> i32 { return x + 1; }\n",
+        "main.cappu": "import root::math::{inc, add as sum,};\nfn main() -> i32 { return sum(inc(1), 2); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main", "root::math"],
+        "order": ["root::math", "root::main"],
+        "imports": [],
+        "item_imports": [
+          ["root::main", "inc", "root::math", "inc"],
+          ["root::main", "sum", "root::math", "add"]
+        ]
+      }
+    },
+    {
+      "id": "C1029",
+      "name": "d053-separate-module-alias-and-item-namespace",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nm = \"m.cappu\"\n",
+        "m.cappu": "pub fn m() -> i32 { return 7; }\n",
+        "main.cappu": "import root::m;\nimport root::m::{m};\nfn main() -> i32 { return m::m() + m(); }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::m", "root::main"],
+        "order": ["root::m", "root::main"],
+        "imports": [
+          ["root::main", "m", "root::m"]
+        ],
+        "item_imports": [
+          ["root::main", "m", "root::m", "m"]
+        ]
+      }
+    },
+    {
+      "id": "C1030",
+      "name": "d053-cycle-via-flat-item-import-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\n",
+        "main.cappu": "fn main() {}\n",
+        "a.cappu": "import root::b::{fb};\npub fn fa() -> i32 { return fb(); }\n",
+        "b.cappu": "import root::a::{fa};\npub fn fb() -> i32 { return fa(); }\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1011",
+        "stage0_exit": 1,
+        "line": 1
+      }
+    },
+    {
+      "id": "C1031",
+      "name": "d053-empty-item-list-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nm = \"m.cappu\"\n",
+        "m.cappu": "pub fn f() -> i32 { return 1; }\n",
+        "main.cappu": "import root::m::{};\nfn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E0001",
+        "stage0_exit": 1,
+        "line": 1
+      }
+    },
+    {
+      "id": "C1032",
+      "name": "d053-nested-path-in-item-list-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nm = \"m.cappu\"\n",
+        "m.cappu": "pub fn f() -> i32 { return 1; }\n",
+        "main.cappu": "import root::m::{a::b};\nfn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E0001",
+        "stage0_exit": 1,
+        "line": 1
+      }
+    },
+    {
+      "id": "C1033",
+      "name": "d053-self-in-item-list-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nm = \"m.cappu\"\n",
+        "m.cappu": "pub fn f() -> i32 { return 1; }\n",
+        "main.cappu": "import root::m::{self};\nfn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E0001",
+        "stage0_exit": 1,
+        "line": 1
+      }
+    },
+    {
+      "id": "C1034",
+      "name": "d053-duplicate-local-item-import-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nm = \"m.cappu\"\n",
+        "m.cappu": "pub fn f() -> i32 { return 1; }\npub fn g() -> i32 { return 2; }\n",
+        "main.cappu": "import root::m::{f as x, g as x};\nfn main() -> i32 { return x(); }\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1001",
+        "stage0_exit": 1,
+        "line": 1
+      }
     }
   ]
 }

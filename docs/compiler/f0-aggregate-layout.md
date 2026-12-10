@@ -188,7 +188,12 @@ Claude 在 PR #36 指出 C411 的 `class B{x:i32} struct A{..B}` 被 Stage 0 接
 
 C515 补充 class 内嵌 class 的同类范围边界，C516 保留 primitive 嵌入的既有 code 4；两者手写诊断与位置。C411 / C515 另实际调用 Stage 0 check，必须接受。报告 a4a-nominal-embedding-scope 的 34 项 VM / 空 PATH 本机查询、四项变异及 17 个实际编译执行的独立 C ABI 探针通过；110 命令、413 输入、111 项哈希及全部日志复核，SHA-256 为 c50c572e3286b770c1dffa0f705146c34cc5c777014927976b5d83380ae1b4e9。该报告为 scoped，不构成 F0 class 嵌入或聚合后端已实现的证据。
 
-B2 的显式 / 条件 Copy 声明仍待 F0 解析与定义处检查接入；后续应在 layout 的 class 默认非 Copy 判定处接入已验证的声明条件，不能仅按字段全为 Copy 自动放行。
+## 类的 Copy 声明（B2）
+
+F0 解析 §2.3 的类 Copy 声明：类体内的 `copy` 或 `pub copy` 成员，可出现在任意成员位置，每类至多一个，记录在 `parser::Aggregate.copy` 中（保留关键字位置）。`copy:` 后接类型时仍是名为 copy 的字段。类默认非 Copy，不因字段全为 Copy 自动放行；声明后，普通类型阶段与资源模型都在定义处检查每个字段均为 Copy，不满足时报 phase 1 / code 11（资源模型为 phase 4 / code 11），位置为 `copy` 关键字。
+
+- **范围。** F0 的类没有类型参数，`copy where ...` 的条件只能指称类型参数，因此任何条件都不成立，与重复声明一起在解析期拒绝（phase 0 / code 3）；struct 没有 Copy 声明。无字段的类仍按既有零存储类边界报范围不支持（code 8），Stage 0 同样未实现。F0 尚无公开顶层类与析构声明，"公开类须写 `pub copy`"与"带析构的类不能声明 Copy"在相应前端接通时再检查。
+- **验收。** C1240–C1251 为声明与布局（含拒绝位置），C1252–C1255 为整值移动并与 Stage 0 的接受 / 拒绝对照，C1256 / C1257 实际生成 C11 执行并与 Stage 0 结果一致，C1258 / C1259 覆盖资源路径。
 
 ## 布局观察的身份与范围加固
 

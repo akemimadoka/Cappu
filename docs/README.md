@@ -4,7 +4,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [语言设计规范](language-design.md) | 已采纳基线 v0.4.29 的 L1–L93 / P1–P3；v0.4.30 的 §2.6.1 / L94 为待采纳修订提案 |
+| [语言设计规范](language-design.md) | 已采纳基线 v0.4.29 与 v0.4.31（D056 / §3.7 / L95）；v0.4.30 的 §2.6.1 / L94 为待整合修订提案 |
 | [设计讨论与决策记录](design-discussions.md) | 每项决策的问题、结论、替代方案和重新讨论条件 |
 | [开发与验证路线](roadmap.md) | 优先级队列、当前基线、里程碑和证明覆盖 |
 | [并行任务与协作计划](workplan.md) | 任务拆分与依赖、车道归属、分支 / PR 与共享文件规则 |
@@ -25,9 +25,9 @@
 | [引用](bootstrap/references.md) | R07 调用期共享 / 独占引用与固定来源返回 |
 | [普通泛型](bootstrap/generics.md) · [结构模板](bootstrap/generic-records.md) · [名义数据类](bootstrap/nominal-data.md) | R08 泛型与数据类型 |
 | [确定性清理](bootstrap/destruction.md) | 析构入口、清理顺序与 Trap 边界 |
-| [单元素堆](bootstrap/owned.md) · [连续向量与文件接口](bootstrap/vector.md) | HeapSlot / Owned、Vec、Stage 0 I/O 端点 |
+| [单元素堆](bootstrap/owned.md) · [连续向量与文件接口](bootstrap/vector.md) · [首批 I/O](bootstrap/io.md) · [分配器句柄](bootstrap/allocator.md) | HeapSlot / Owned、Vec、Stage 0 I/O 与 `std::io`、D056 `Global`、`Block<Global>`、`Arena<@r>` 区域核心与 `ArenaHandle<@r>` 租约 |
 | [union 与显式变体](bootstrap/union.md) | 裸 union、有限标签不变量、标准库变体 |
-| [封闭模块](bootstrap/module-authority.md) | 项目清单、可见性与原语授权 |
+| [封闭模块](bootstrap/module-authority.md) · [模块接口读写](bootstrap/interface.md) | 项目清单、可见性与原语授权；B6 `.cappui` 读写 |
 | [C11 后端](bootstrap/native.md) | 本机代码生成与原生验收 |
 | [P1 源码投影](bootstrap/coq-projection.md) · [直接调用证明](bootstrap/call-proofs.md) | Rust 前端到 Coq 的对照范围 |
 
@@ -69,3 +69,4 @@
 | --- | --- |
 | [机器可读诊断接口（JSON v1）](tools/json-diagnostics.md) | `cappu check --format json` 的版本化协议、错误分类、退出码与 UTF-8 字节位置语义（Issue #64 T1） |
 | [VS Code 轻量语言扩展](tools/vscode-editor.md) | `.cappu` 文件识别、TextMate 语法高亮、括号 / 注释 / 缩进配置及安装验收（Issue #64 T2） |
+| [最小 stdio LSP](tools/minimal-lsp.md) | 零依赖 Python 3 stdio LSP：打开 / 保存诊断、版本快照防陈旧、坐标换算与文档符号（Issue #64 T3） |

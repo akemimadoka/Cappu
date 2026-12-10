@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 FIXTURES = ROOT/'compiler/fixtures/variants/tagged-capabilities.json'
 EMPTY = dict(seen=False, yes=False, no=False, guarded=False, count=0,
@@ -99,7 +99,7 @@ def accept(recorder, compiler, cc, result):
         folder= root / (name + "-source");folder.mkdir();(folder/'main.cappu').write_text(source, encoding='utf8', newline='\n')
         manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n', encoding='utf8');return manifest
     manifest=project('consumer',driver());target=root/('consumer.exe' if os.name=='nt' else 'consumer')
-    recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc]);native=isolated/target.name;shutil.copy2(target,native)
+    recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);native=isolated/target.name;shutil.copy2(target,native)
     result.update(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(native))
     cases,probes=fixtures()
     for c in cases+probes:
@@ -131,7 +131,7 @@ def accept(recorder, compiler, cc, result):
         ('foreign-data-not-contracts','import compiler::resource_contracts as c;import compiler::resource_path_state as s;fn bad(p:s::Data)->c::Contracts{return p;}fn main(){}','E2001'),
     ):
         m=project(name,source);target=m.parent/'forbidden.exe'
-        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc]):
+        for command in ([compiler,'check',m],[compiler,'build',m,'-o',target,'--cc',cc, *QUERY_BUILD]):
             raw=recorder.run(command,expected=1);require('error['+code+']' in raw and not target.exists() and not target.with_suffix('.c').exists(),'foreign observation owner accepted')
         result['owner_controls'].append(name)
     result.update(status='passed',capability_tag_edges_verified=True)

@@ -10,7 +10,7 @@ import uuid
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 
 def require(value,message):
@@ -65,7 +65,7 @@ def accept(recorder,compiler,cc,result):
     (project/'main.cappu').write_text(driver(),encoding='utf-8',newline='\n')
     manifest=project/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
-    binary=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+    binary=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copy2(binary,copied)
     result['consumer']=dict(binary_sha256=digest(copied),c_sha256=digest(binary.with_suffix('.c')))
     for case in cases():

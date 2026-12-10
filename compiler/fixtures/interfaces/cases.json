@@ -1283,6 +1283,87 @@
         "category": "malformed_format",
         "code": "E0001"
       }
+    },
+    {
+      "id": "C1343",
+      "name": "emit-reject-empty-spec",
+      "mode": "emit",
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> i32 { return 1; }\n",
+      "expected": {
+        "status": "error",
+        "category": "malformed_format",
+        "code": "E0001"
+      }
+    },
+    {
+      "id": "C1344",
+      "name": "emit-imported-item-call-unsupported",
+      "mode": "emit",
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "import dep_a::core::{g};\npub fn f() -> i32 { return g(); }\n",
+      "expected": {
+        "status": "error",
+        "category": "unsupported_feature",
+        "code": "E0002"
+      }
+    },
+    {
+      "id": "C1345",
+      "name": "emit-undeclared-alias-call-semantic-mismatch",
+      "mode": "emit",
+      "context": {
+        "package": "root",
+        "module": "root::main",
+        "spec": "0.4.29",
+        "target": {
+          "abi": "c11-v1",
+          "endian": "little",
+          "layout": "c11-v1",
+          "ptr_bits": 64
+        },
+        "graph_digest": "0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e",
+        "manifest_sha256": "ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1",
+        "tool_fingerprint": "f0-a5.2@47f33fe",
+        "trust_binding": "none-v1",
+        "deps": []
+      },
+      "source": "pub fn f() -> i32 { return b::g(); }\n",
+      "expected": {
+        "status": "error",
+        "category": "semantic_mismatch",
+        "code": "E1012"
+      }
     }
   ]
 }

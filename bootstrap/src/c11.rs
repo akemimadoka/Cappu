@@ -88,7 +88,7 @@ impl Emitter<'_> {
         self.cap_checks.push((ty.clone(), String::new()));
         let mut body = String::new();
         match ty {
-            Ty::Vector(item) => {
+            Ty::Vector(item, _) => {
                 let data = if item.has_storage() {
                     "((value.cap == 0) != (value.data == NULL))"
                 } else {
@@ -152,6 +152,11 @@ impl Emitter<'_> {
                     }
                 }
             }
+            // An arena descriptor is any chunk list the runtime built.
+            Ty::Arena(_) => {}
+            Ty::Block => body.push_str(
+                "if (!value.data || !cp_layout_valid(value.size, value.align)) cp_fail(ctx, line, column, \"E4003\", \"invalid block descriptor\");\n",
+            ),
             _ => unreachable!(),
         }
         if body.is_empty() {
@@ -349,6 +354,75 @@ impl Emitter<'_> {
         name
     }
 
+    fn alloc_operation(
+        &mut self,
+        op: crate::alloc::Op,
+        args: &[Expr],
+        ty: &Ty,
+        span: Span,
+    ) -> Option<String> {
+        use crate::alloc::Op;
+        let location = format!("{}, {}", span.line, span.column);
+        match op {
+            Op::Global => None,
+            Op::ArenaNew => Some(self.temporary(ty, "{0}")),
+            // A handle points at the inline arena; the lease keeps it in place.
+            Op::ArenaHandle => {
+                let arena = self.expression(&args[0]).unwrap();
+                Some(self.temporary(ty, &format!("(cp_arena *)({arena})")))
+            }
+            Op::ArenaReset => {
+                let old = self.expression(&args[0]).unwrap();
+                let old = self.temporary(ty, &old);
+                self.line(format!("cp_arena_release(ctx, &{old}, {location});"));
+                Some(self.temporary(ty, "{0}"))
+            }
+            Op::LayoutValid => {
+                let size = self.expression(&args[0]).unwrap();
+                let align = self.expression(&args[1]).unwrap();
+                Some(self.temporary(ty, &format!("(cp_layout_valid({size}, {align}) != 0)")))
+            }
+            Op::BlockAlloc => {
+                let _ = self.expression(&args[0]);
+                let size = self.expression(&args[1]).unwrap();
+                let align = self.expression(&args[2]).unwrap();
+                let option_ty = self.types.name(ty);
+                let out = format!("cp_blk{}", self.temporary);
+                self.temporary += 1;
+                let res = format!("cp_blk_opt{}", self.temporary);
+                self.temporary += 1;
+                self.line(format!("cp_block {out} = {{0}};"));
+                self.line(format!("{option_ty} {res} = {{0}};"));
+                self.line(format!(
+                    "if (cp_block_alloc(ctx, {size}, {align}, &{out}) == 0) {{ {res}.tag = 1; {res}.payload.some = {out}; }}"
+                ));
+                Some(res)
+            }
+            Op::BlockTryGrow => {
+                let blk = self.expression(&args[0]).unwrap();
+                let new_size = self.expression(&args[1]).unwrap();
+                let new_align = self.expression(&args[2]).unwrap();
+                Some(self.temporary(
+                    ty,
+                    &format!("cp_block_try_grow(ctx, {blk}, {new_size}, {new_align}, {location})"),
+                ))
+            }
+            Op::BlockDealloc => {
+                let blk = self.expression(&args[0]).unwrap();
+                self.line(format!("cp_block_dealloc(ctx, {blk}, {location});"));
+                None
+            }
+            Op::BlockSize => {
+                let blk = self.expression(&args[0]).unwrap();
+                Some(self.temporary(ty, &format!("({blk})->size")))
+            }
+            Op::BlockAlign => {
+                let blk = self.expression(&args[0]).unwrap();
+                Some(self.temporary(ty, &format!("({blk})->align")))
+            }
+        }
+    }
+
     fn vector_operation(
         &mut self,
         op: crate::vector::Op,
@@ -362,9 +436,17 @@ impl Emitter<'_> {
             self.line(format!("ctx->exit_status = {code};"));
             return None;
         }
+        if op == Op::ArgCount {
+            return Some(self.temporary(ty, "cp_arg_count(ctx)"));
+        }
         if op == Op::New {
             let name = self.types.name(ty);
             return Some(self.temporary(ty, &format!("({name}){{0}}")));
+        }
+        if op == Op::NewIn {
+            let handle = self.expression(&args[0]).unwrap();
+            let name = self.types.name(ty);
+            return Some(self.temporary(ty, &format!("({name}){{NULL, 0, 0, {handle}}}")));
         }
         let owner = self.expression(&args[0]).unwrap();
         let item = crate::vector::operand_item(op, args[0].checked_ty.as_ref().unwrap()).unwrap();
@@ -403,6 +485,26 @@ impl Emitter<'_> {
                 Some(self.temporary(ty, &format!("cp_read_input(ctx, {owner}, {location})")))
             }
             Op::WriteOutput => Some(self.temporary(ty, &format!("cp_write_output(ctx, {owner})"))),
+            Op::ArgRead => {
+                let index = self.expression(&args[1]).unwrap();
+                Some(self.temporary(
+                    ty,
+                    &format!("cp_arg_read(ctx, {owner}, {index}, {location})"),
+                ))
+            }
+            Op::ReadFile => {
+                let path = self.expression(&args[1]).unwrap();
+                Some(self.temporary(
+                    ty,
+                    &format!("cp_read_file(ctx, {owner}, {path}, {location})"),
+                ))
+            }
+            Op::WriteFile => {
+                let path = self.expression(&args[1]).unwrap();
+                Some(self.temporary(ty, &format!("cp_write_file({owner}, {path})")))
+            }
+            Op::WriteStdout => Some(self.temporary(ty, &format!("cp_write_stdout({owner})"))),
+            Op::WriteStderr => Some(self.temporary(ty, &format!("cp_write_stderr({owner})"))),
             Op::Len => Some(self.temporary(ty, &format!("{owner}->len"))),
             Op::GetCopy => {
                 let index = self.expression(&args[1]).unwrap();
@@ -427,8 +529,13 @@ impl Emitter<'_> {
                 let layout = crate::layout::Layout::of(item).unwrap();
                 let name = self.types.name(ty);
                 let result = self.temporary(ty, &format!("({name}){{0}}"));
+                let grow =
+                    match crate::vector::reference_vector(args[0].checked_ty.as_ref().unwrap()) {
+                        Some(Ty::Vector(_, Some(_))) => "cp_arena_vec_grow",
+                        _ => "cp_vec_grow",
+                    };
                 self.line(format!(
-                    "if (cp_vec_grow(ctx, {owner}, (size_t)UINT64_C({}), {}, {location})) {{",
+                    "if ({grow}(ctx, {owner}, (size_t)UINT64_C({}), {}, {location})) {{",
                     layout.size, layout.align
                 ));
                 if let Some(value) = &value {
@@ -459,7 +566,7 @@ impl Emitter<'_> {
                 self.line("}");
                 Some(result)
             }
-            Op::New | Op::SetExit => unreachable!(),
+            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount => unreachable!(),
         }
     }
 
@@ -471,6 +578,7 @@ impl Emitter<'_> {
         self.tick(expr.span);
         match &expr.kind {
             ExprKind::Vector { op, args, .. } => self.vector_operation(*op, args, ty, expr.span),
+            ExprKind::Alloc { op, args } => self.alloc_operation(*op, args, ty, expr.span),
             ExprKind::HeapReserve(item) => {
                 let layout = crate::layout::Layout::of(item).expect("checked heap element layout");
                 let size = layout.size;

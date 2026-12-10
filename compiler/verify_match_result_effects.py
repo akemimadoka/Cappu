@@ -54,7 +54,7 @@ def accept(recorder,compiler,cc,result):
     manifest=project/'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(effects.COMPILER_MANIFEST.as_posix())+'\n')
     native=root/'standalone'/('guard.exe' if os.name=='nt' else 'guard')
-    recorder.run([compiler,'build',manifest,'-o',native,'--cc',cc])
+    recorder.run([compiler,'build',manifest,'-o',native,'--cc',cc,*effects.QUERY_BUILD])
     for case in fixtures():
         source=root/case['id']/'source.cappu';source.write_bytes(case['source'].encode())
         expected=types.guard_expected(case['source'].encode().index(b'match '))

@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_match_result_storage as storage
 from compiler import verify_match_result_types as types
-from compiler.verify_lexer import COMPILER_MANIFEST,digest,position
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,position,QUERY_BUILD
 FIXTURES=ROOT/'compiler/fixtures/variants/match-result-moves.json'
 
 
@@ -136,7 +136,7 @@ def accept(recorder,compiler,cc,result):
     def build(name,code):
         project=root/name;project.mkdir();(project/'main.cappu').write_text(code,encoding='utf8',newline='\n');manifest=project/'cappu.toml'
         manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8',newline='\n')
-        binary=project/(name+('.exe' if os.name=='nt' else ''));recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+        binary=project/(name+('.exe' if os.name=='nt' else ''));recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc,*QUERY_BUILD])
         target=isolated/binary.name;binary.replace(target);return manifest,target
     manifest,native=build('query',driver());result.update(binary_sha256=digest(native),fixture_sha256=digest(FIXTURES))
     for c in fixtures():

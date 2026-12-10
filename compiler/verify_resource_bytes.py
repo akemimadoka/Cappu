@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/byte-literals.json'
 CAPACITY = 8
@@ -152,7 +152,7 @@ def accept(recorder, compiler, cc, result):
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='
                         + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf8', newline='\n')
     target = folder / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', target, '--cc', cc, *QUERY_BUILD])
     copied = standalone / target.name; shutil.copy2(target, copied)
     result.update(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))
     for case in fixtures():

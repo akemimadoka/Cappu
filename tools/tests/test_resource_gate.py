@@ -13,7 +13,7 @@ class ResourceGateTests(unittest.TestCase):
     def test_coverage_includes_all_implemented_layers(self):
         self.assertEqual([name for name, _ in verify.RESOURCE_CHECK_SUITES], [
             "parser", "ownership-parser", "signatures", "binding", "model",
-            "typing", "storage", "contracts", "moves", "flow", "destructors", "cleanup-ir",
+            "typing", "storage", "contracts", "moves", "flow", "destructors", "cleanup-ir", "resource-c11",
         ])
 
     def exercise(self, stop=None):

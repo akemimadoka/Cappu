@@ -115,7 +115,8 @@ impl Cleanup {
                 self.roots.insert(record.id, result.clone());
                 return result;
             }
-            Ty::Record(_) | Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(_) => true,
+            Ty::Vector(item, Some(_)) => needs_cleanup(item),
+            Ty::Record(_) | Ty::HeapSlot(_) | Ty::Owned(_) | Ty::Vector(..) | Ty::Arena(_) => true,
             Ty::Option(inner, _) => needs_cleanup(inner),
             _ => false,
         };
@@ -244,7 +245,15 @@ impl Emitter<'_> {
     }
 
     fn drop_helper(&mut self, ty: &Ty) -> usize {
-        let ty = ty.widened();
+        // Brands are static; every region owner shares one cleanup helper.
+        let ty = match ty {
+            Ty::Arena(_) => Ty::Arena(crate::syntax::Brand::Param(String::new())),
+            Ty::Vector(item, Some(_)) => Ty::Vector(
+                Box::new(item.widened()),
+                Some(crate::syntax::Brand::Param(String::new())),
+            ),
+            _ => ty.widened(),
+        };
         if let Some(id) = self
             .cleanup
             .helpers
@@ -319,7 +328,7 @@ impl Emitter<'_> {
                 let call = self.drop_call(inner, "value->payload.some", "line, column");
                 writeln!(body, "if (value->tag == 1) {{ {call} }}").unwrap();
             }
-            Ty::Vector(item) => {
+            Ty::Vector(item, _) => {
                 if needs_cleanup(item) {
                     let place = if item.has_storage() {
                         format!("(({} *)value->data)[i]", self.types.name(item))
@@ -329,9 +338,13 @@ impl Emitter<'_> {
                     let drop = self.drop_call(item, &place, "line, column");
                     writeln!(body, "for (size_t i = value->len; i-- != 0;) {{ {drop} }}").unwrap();
                 }
-                body.push_str(
-                    "if (value->data) cp_heap_release(ctx, value->data, line, column);\n",
-                );
+                // A region-backed vector's storage belongs to its arena
+                // (dealloc is a no-op); only Global storage is released here.
+                if !matches!(ty, Ty::Vector(_, Some(_))) {
+                    body.push_str(
+                        "if (value->data) cp_heap_release(ctx, value->data, line, column);\n",
+                    );
+                }
             }
             Ty::Owned(item) => {
                 if needs_cleanup(item) {
@@ -345,6 +358,8 @@ impl Emitter<'_> {
                 body.push_str("cp_heap_release(ctx, *value, line, column);\n");
             }
             Ty::HeapSlot(_) => body.push_str("cp_heap_release(ctx, *value, line, column);\n"),
+            // Destroying a region frees its whole chunk list (D056 unit 2a).
+            Ty::Arena(_) => body.push_str("cp_arena_release(ctx, value, line, column);\n"),
             _ => unreachable!("type requiring cleanup"),
         }
         self.cleanup.helpers[id].1 = body;

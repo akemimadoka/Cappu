@@ -50,6 +50,7 @@ pub struct HeapOptions {
 pub struct IoOptions {
     pub input: Option<PathBuf>,
     pub output: Option<PathBuf>,
+    pub args: Vec<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +102,11 @@ pub enum Value {
     HeapSlot(usize),
     HeapOwned(usize),
     Vector(usize),
+    Block(usize),
+    /// An inline region owner; the VM keeps its chunk list by id.
+    Arena(usize),
+    /// A Copy handle naming the region it allocates from.
+    ArenaHandle(usize),
 }
 
 impl Value {
@@ -185,7 +191,13 @@ impl Value {
             Self::Slice { .. } => true,
             Self::Some(value) => value.copyable(),
             Self::Union { member, .. } => member.as_ref().as_ref().is_some_and(Self::copyable),
-            Self::Resource(_) | Self::HeapSlot(_) | Self::HeapOwned(_) | Self::Vector(_) => false,
+            Self::Resource(_)
+            | Self::HeapSlot(_)
+            | Self::HeapOwned(_)
+            | Self::Vector(..)
+            | Self::Block(_)
+            | Self::Arena(_) => false,
+            Self::ArenaHandle(_) => true,
         }
     }
 }
@@ -251,7 +263,12 @@ impl Outcome {
                 Value::Union { .. } => {
                     unreachable!("untagged unions cannot escape the entry result")
                 }
-                Value::HeapSlot(_) | Value::HeapOwned(_) | Value::Vector(_) => {
+                Value::HeapSlot(_)
+                | Value::HeapOwned(_)
+                | Value::Vector(_)
+                | Value::Block(_)
+                | Value::Arena(_)
+                | Value::ArenaHandle(_) => {
                     unreachable!("private heap owners cannot escape the entry result")
                 }
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
@@ -290,6 +307,12 @@ impl Outcome {
     }
 }
 
+struct RuntimeBlock {
+    allocation: Option<crate::heap::Allocation>,
+    size: usize,
+    align: usize,
+}
+
 struct Vm<'a> {
     exit_status: u8,
     checked: &'a CheckedProgram,
@@ -299,6 +322,9 @@ struct Vm<'a> {
     io: IoOptions,
     heap_slots: BTreeMap<usize, ReservedSlot>,
     vectors: BTreeMap<usize, VectorState>,
+    blocks: BTreeMap<usize, RuntimeBlock>,
+    /// Live regions and the backing chunks each one owns, oldest first.
+    arenas: BTreeMap<usize, Vec<crate::heap::Allocation>>,
     next_heap_id: usize,
     issued: Vec<Resource>,
     active: Vec<BTreeSet<String>>,
@@ -317,6 +343,9 @@ struct ReservedSlot {
 
 struct VectorState {
     item: Ty,
+    /// The region whose chunks back this vector (`Vec<T, ArenaHandle<@r>>`).
+    /// Its storage belongs to that region, so the vector never releases it.
+    arena: Option<usize>,
     allocation: Option<crate::heap::Allocation>,
     elements: Vec<Value>,
     capacity: usize,
@@ -350,6 +379,7 @@ enum Task<'a> {
     },
     Replace(Span),
     Vector(crate::vector::Op, &'a Ty, Span),
+    Alloc(crate::alloc::Op, Span),
     VectorRelease(Option<crate::heap::Allocation>),
     HeapInit(&'a Ty, Span),
     HeapTake(&'a Ty, Span),
@@ -587,6 +617,19 @@ impl<'a> Vm<'a> {
         allocation
     }
 
+    /// Destroying or resetting a region frees every chunk it owns, newest
+    /// first; values placed in it run no destructors (§3.2).
+    fn release_arena(&mut self, id: usize, span: Span) -> Result<(), Diagnostic> {
+        let chunks = self
+            .arenas
+            .remove(&id)
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid arena release"))?;
+        for chunk in chunks.into_iter().rev() {
+            self.release_allocation(Some(chunk));
+        }
+        Ok(())
+    }
+
     fn release_allocation(&mut self, allocation: Option<crate::heap::Allocation>) {
         let physical = allocation.is_some();
         drop(allocation);
@@ -641,6 +684,7 @@ impl<'a> Vm<'a> {
             id,
             VectorState {
                 item: item.clone(),
+                arena: None,
                 allocation: None,
                 elements: Vec::new(),
                 capacity: 0,
@@ -706,6 +750,328 @@ impl<'a> Vm<'a> {
         }
     }
 
+    fn vector_bytes(vector: &VectorState) -> Vec<u8> {
+        vector
+            .elements
+            .iter()
+            .map(|value| match *value {
+                Value::Integer(byte, IntTy::U8) => byte as u8,
+                _ => unreachable!("checked byte vector"),
+            })
+            .collect()
+    }
+
+    fn decode_path(vector: &VectorState) -> Option<PathBuf> {
+        let bytes = Self::vector_bytes(vector);
+        if bytes.is_empty() || bytes.contains(&0) {
+            return None;
+        }
+        std::str::from_utf8(&bytes).ok().map(PathBuf::from)
+    }
+
+    fn map_io_error(error: &std::io::Error, path: &std::path::Path) -> u8 {
+        if std::fs::metadata(path).is_ok_and(|meta| meta.is_dir()) {
+            return 6;
+        }
+        match error.kind() {
+            std::io::ErrorKind::NotFound => 1,
+            std::io::ErrorKind::PermissionDenied => 2,
+            std::io::ErrorKind::AlreadyExists => 3,
+            _ => 7,
+        }
+    }
+
+    fn arg_read(
+        &mut self,
+        target: usize,
+        index: usize,
+        item: &Ty,
+        span: Span,
+    ) -> Result<u8, Diagnostic> {
+        let Some(bytes) = self.io.args.get(index).cloned() else {
+            return Ok(8);
+        };
+        let pending = self.new_vector(item, span)?;
+        let mut status = 0;
+        for byte in bytes {
+            let value = Value::Integer(i128::from(byte), IntTy::U8);
+            if matches!(
+                self.vector_push(pending, value, item, span)?,
+                Value::Some(_)
+            ) {
+                status = 4;
+                break;
+            }
+        }
+        let mut buffer = self.vectors.remove(&pending).expect("arg owner");
+        if status == 0 {
+            std::mem::swap(
+                self.vectors.get_mut(&target).expect("target owner"),
+                &mut buffer,
+            );
+        }
+        self.release_allocation(buffer.allocation);
+        Ok(status)
+    }
+
+    fn read_file_path(
+        &mut self,
+        target: usize,
+        path_id: usize,
+        item: &Ty,
+        span: Span,
+    ) -> Result<u8, Diagnostic> {
+        let path_vec = self
+            .vectors
+            .get(&path_id)
+            .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid path vector owner"))?;
+        let Some(path) = Self::decode_path(path_vec) else {
+            return Ok(5);
+        };
+        if std::fs::metadata(&path).is_ok_and(|meta| meta.is_dir()) {
+            return Ok(6);
+        }
+        let file = match File::open(&path) {
+            Ok(file) => file,
+            Err(error) => return Ok(Self::map_io_error(&error, &path)),
+        };
+        let pending = self.new_vector(item, span)?;
+        let mut status = 0;
+        for byte in BufReader::new(file).bytes() {
+            let Ok(byte) = byte else {
+                status = 7;
+                break;
+            };
+            let value = Value::Integer(i128::from(byte), IntTy::U8);
+            if matches!(
+                self.vector_push(pending, value, item, span)?,
+                Value::Some(_)
+            ) {
+                status = 4;
+                break;
+            }
+        }
+        let mut buffer = self.vectors.remove(&pending).expect("read_file owner");
+        if status == 0 {
+            std::mem::swap(
+                self.vectors.get_mut(&target).expect("target owner"),
+                &mut buffer,
+            );
+        }
+        self.release_allocation(buffer.allocation);
+        Ok(status)
+    }
+
+    fn write_file_path(&self, source: &VectorState, path_vec: &VectorState) -> u8 {
+        let Some(path) = Self::decode_path(path_vec) else {
+            return 5;
+        };
+        let file = match File::create_new(&path) {
+            Ok(file) => file,
+            Err(error) => return Self::map_io_error(&error, &path),
+        };
+        let mut writer = BufWriter::new(file);
+        let bytes = Self::vector_bytes(source);
+        if writer.write_all(&bytes).is_err() || writer.flush().is_err() {
+            7
+        } else {
+            0
+        }
+    }
+
+    fn write_stream(source: &VectorState, stderr: bool) -> u8 {
+        let bytes = Self::vector_bytes(source);
+        let result = if stderr {
+            let mut out = std::io::stderr().lock();
+            out.write_all(&bytes).and_then(|()| out.flush())
+        } else {
+            let mut out = std::io::stdout().lock();
+            out.write_all(&bytes).and_then(|()| out.flush())
+        };
+        if result.is_err() {
+            7
+        } else {
+            0
+        }
+    }
+
+    fn alloc_operation(
+        &mut self,
+        op: crate::alloc::Op,
+        span: Span,
+        frames: &[Frame],
+        values: &mut Vec<Value>,
+    ) -> Result<Value, Diagnostic> {
+        use crate::alloc::Op;
+        match op {
+            Op::Global => Ok(Value::Unit),
+            Op::ArenaNew => {
+                let id = self.storage_id(span)?;
+                self.arenas.insert(id, Vec::new());
+                Ok(Value::Arena(id))
+            }
+            Op::ArenaHandle => {
+                let reference = values.pop().unwrap();
+                let Some(&Value::Arena(id)) = self.reference(&reference, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "arena_handle requires a live arena",
+                    ));
+                };
+                Ok(Value::ArenaHandle(id))
+            }
+            Op::ArenaReset => {
+                let Value::Arena(old) = values.pop().unwrap() else {
+                    unreachable!("checked arena")
+                };
+                self.release_arena(old, span)?;
+                let id = self.storage_id(span)?;
+                self.arenas.insert(id, Vec::new());
+                Ok(Value::Arena(id))
+            }
+            Op::LayoutValid => {
+                let align = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize align"),
+                };
+                let size = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize size"),
+                };
+                Ok(Value::Boolean(crate::alloc::layout_valid(size, align)))
+            }
+            Op::BlockAlloc => {
+                let align = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize align"),
+                };
+                let size = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize size"),
+                };
+                let _handle = values.pop().unwrap();
+                if !crate::alloc::layout_valid(size, align) {
+                    return Ok(Value::None);
+                }
+                let allocation = if size == 0 {
+                    None
+                } else {
+                    let layout = crate::layout::Layout::scalar(size, align);
+                    let Some(alloc) = self.allocate(&layout) else {
+                        return Ok(Value::None);
+                    };
+                    Some(alloc)
+                };
+                let id = self.storage_id(span)?;
+                self.blocks.insert(
+                    id,
+                    RuntimeBlock {
+                        allocation,
+                        size,
+                        align,
+                    },
+                );
+                Ok(Value::Some(Box::new(Value::Block(id))))
+            }
+            Op::BlockTryGrow => {
+                let new_align = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize align"),
+                };
+                let new_size = match values.pop().unwrap() {
+                    Value::Integer(v, IntTy::Usize) => v as usize,
+                    _ => unreachable!("checked usize size"),
+                };
+                let owner = values.pop().unwrap();
+                if !matches!(&owner, Value::Reference { mutable: true, .. }) {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "block_try_grow requires an exclusive reference",
+                    ));
+                }
+                let Some(&Value::Block(id)) = self.reference(&owner, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid block reference",
+                    ));
+                };
+                if !crate::alloc::layout_valid(new_size, new_align) {
+                    return Ok(Value::Integer(2, IntTy::U8));
+                }
+                let old_size = self
+                    .blocks
+                    .get(&id)
+                    .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid block owner"))?
+                    .size;
+                if old_size == 0 && new_size == 0 {
+                    self.blocks.get_mut(&id).unwrap().align = new_align;
+                    return Ok(Value::Integer(0, IntTy::U8));
+                }
+                if new_size == 0 {
+                    let old_alloc = self.blocks.get_mut(&id).unwrap().allocation.take();
+                    self.release_allocation(old_alloc);
+                    let blk = self.blocks.get_mut(&id).unwrap();
+                    blk.size = 0;
+                    blk.align = new_align;
+                    return Ok(Value::Integer(0, IntTy::U8));
+                }
+                let layout = crate::layout::Layout::scalar(new_size, new_align);
+                let Some(new_alloc) = self.allocate(&layout) else {
+                    return Ok(Value::Integer(1, IntTy::U8));
+                };
+                let old_alloc = self
+                    .blocks
+                    .get_mut(&id)
+                    .unwrap()
+                    .allocation
+                    .replace(new_alloc);
+                if old_size > 0 {
+                    self.release_allocation(old_alloc);
+                }
+                let blk = self.blocks.get_mut(&id).unwrap();
+                blk.size = new_size;
+                blk.align = new_align;
+                Ok(Value::Integer(0, IntTy::U8))
+            }
+            Op::BlockDealloc => {
+                let Value::Block(id) = values.pop().unwrap() else {
+                    return Err(Diagnostic::runtime("E4003", span, "invalid block value"));
+                };
+                let blk = self
+                    .blocks
+                    .remove(&id)
+                    .ok_or_else(|| Diagnostic::runtime("E4003", span, "double block dealloc"))?;
+                if blk.size > 0 {
+                    self.release_allocation(blk.allocation);
+                }
+                Ok(Value::Unit)
+            }
+            Op::BlockSize | Op::BlockAlign => {
+                let owner = values.pop().unwrap();
+                let Some(&Value::Block(id)) = self.reference(&owner, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid block reference",
+                    ));
+                };
+                let blk = self
+                    .blocks
+                    .get(&id)
+                    .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid block owner"))?;
+                let field = if op == Op::BlockSize {
+                    blk.size
+                } else {
+                    blk.align
+                };
+                Ok(Value::Integer(field as i128, IntTy::Usize))
+            }
+        }
+    }
+
     fn vector_operation(
         &mut self,
         op: crate::vector::Op,
@@ -722,8 +1088,19 @@ impl<'a> Vm<'a> {
             self.exit_status = code as u8;
             return Ok(Value::Unit);
         }
+        if op == Op::ArgCount {
+            return Ok(Value::Integer(self.io.args.len() as i128, IntTy::Usize));
+        }
         if op == Op::New {
             return Ok(Value::Vector(self.new_vector(item, span)?));
+        }
+        if op == Op::NewIn {
+            let Some(Value::ArenaHandle(arena)) = values.pop() else {
+                unreachable!("checked arena handle")
+            };
+            let id = self.new_vector(item, span)?;
+            self.vectors.get_mut(&id).unwrap().arena = Some(arena);
+            return Ok(Value::Vector(id));
         }
         if op == Op::AsSlice || op.on_slice() {
             return self.slice_operation(op, span, frames, values);
@@ -757,6 +1134,54 @@ impl<'a> Vm<'a> {
             )),
             Op::WriteOutput => Ok(Value::Integer(
                 i128::from(self.write_output(vector)),
+                IntTy::U8,
+            )),
+            Op::ArgRead => {
+                let Some(Value::Integer(index, IntTy::Usize)) = argument else {
+                    unreachable!("checked argument index")
+                };
+                Ok(Value::Integer(
+                    i128::from(self.arg_read(id, index as usize, item, span)?),
+                    IntTy::U8,
+                ))
+            }
+            Op::ReadFile => {
+                let path_ref = argument.unwrap();
+                let Some(&Value::Vector(path_id)) = self.reference(&path_ref, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid path vector reference",
+                    ));
+                };
+                Ok(Value::Integer(
+                    i128::from(self.read_file_path(id, path_id, item, span)?),
+                    IntTy::U8,
+                ))
+            }
+            Op::WriteFile => {
+                let path_ref = argument.unwrap();
+                let Some(&Value::Vector(path_id)) = self.reference(&path_ref, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid path vector reference",
+                    ));
+                };
+                let path_vec = self.vectors.get(&path_id).ok_or_else(|| {
+                    Diagnostic::runtime("E4003", span, "invalid path vector owner")
+                })?;
+                Ok(Value::Integer(
+                    i128::from(self.write_file_path(vector, path_vec)),
+                    IntTy::U8,
+                ))
+            }
+            Op::WriteStdout => Ok(Value::Integer(
+                i128::from(Self::write_stream(vector, false)),
+                IntTy::U8,
+            )),
+            Op::WriteStderr => Ok(Value::Integer(
+                i128::from(Self::write_stream(vector, true)),
                 IntTy::U8,
             )),
             Op::Len => Ok(Value::Integer(vector.elements.len() as i128, IntTy::Usize)),
@@ -808,7 +1233,14 @@ impl<'a> Vm<'a> {
                 .pop()
                 .map_or(Value::None, |value| Value::Some(Box::new(value)))),
             Op::TryPush => self.vector_push(id, argument.unwrap(), item, span),
-            Op::New | Op::SetExit | Op::AsSlice | Op::SliceLen | Op::SliceGet | Op::SliceRange => {
+            Op::New
+            | Op::NewIn
+            | Op::SetExit
+            | Op::ArgCount
+            | Op::AsSlice
+            | Op::SliceLen
+            | Op::SliceGet
+            | Op::SliceRange => {
                 unreachable!()
             }
         }
@@ -942,8 +1374,17 @@ impl<'a> Vm<'a> {
             };
             let vector = self.vectors.get_mut(&id).unwrap();
             vector.capacity = capacity;
-            let previous = std::mem::replace(&mut vector.allocation, allocation);
-            self.release_allocation(previous);
+            if let Some(arena) = vector.arena {
+                // The new chunk joins the region; the old one stays there
+                // until the region is reset or destroyed (dealloc is a no-op).
+                let chunks = self.arenas.get_mut(&arena).ok_or_else(|| {
+                    Diagnostic::runtime("E4003", span, "region-backed vector outlived its arena")
+                })?;
+                chunks.extend(allocation);
+            } else {
+                let previous = std::mem::replace(&mut vector.allocation, allocation);
+                self.release_allocation(previous);
+            }
         }
         self.vectors.get_mut(&id).unwrap().elements.push(value);
         Ok(Value::None)
@@ -1110,10 +1551,19 @@ impl<'a> Vm<'a> {
                         && start.checked_add(*len).is_some_and(|end| end <= v.elements.len())
                 }))
             }
-            (Value::Vector(id), Ty::Vector(item)) => self
-                .vectors
-                .get(id)
-                .is_some_and(|v| v.item.same_shape(item) && v.elements.len() <= v.capacity),
+            (Value::Unit, Ty::GlobalAlloc) => true,
+            (Value::Block(id), Ty::Block) => self.blocks.contains_key(id),
+            (Value::Arena(id), Ty::Arena(_)) | (Value::ArenaHandle(id), Ty::ArenaHandle(_)) => {
+                self.arenas.contains_key(id)
+            }
+            (Value::Vector(id), Ty::Vector(item, region)) => {
+                self.vectors.get(id).is_some_and(|v| {
+                    v.item.same_shape(item)
+                        && v.elements.len() <= v.capacity
+                        && v.arena.is_some() == region.is_some()
+                        && v.arena.is_none_or(|arena| self.arenas.contains_key(&arena))
+                })
+            }
             (Value::HeapSlot(id), Ty::HeapSlot(item)) => self
                 .heap_slots
                 .get(id)
@@ -1315,7 +1765,10 @@ impl<'a> Vm<'a> {
                     self.tick(expr.span)?;
                     match &expr.kind {
                         ExprKind::Vector { op, element, args } => {
-                            let item = if *op == crate::vector::Op::SetExit {
+                            let item = if matches!(
+                                *op,
+                                crate::vector::Op::SetExit | crate::vector::Op::ArgCount
+                            ) {
                                 &Ty::Unit
                             } else {
                                 element.as_deref().unwrap_or_else(|| {
@@ -1327,6 +1780,10 @@ impl<'a> Vm<'a> {
                                 })
                             };
                             tasks.push(Task::Vector(*op, item, expr.span));
+                            tasks.extend(args.iter().rev().map(Task::Eval));
+                        }
+                        ExprKind::Alloc { op, args } => {
+                            tasks.push(Task::Alloc(*op, expr.span));
                             tasks.extend(args.iter().rev().map(Task::Eval));
                         }
                         ExprKind::HeapReserve(item) => {
@@ -1724,6 +2181,10 @@ impl<'a> Vm<'a> {
                     let result = self.vector_operation(op, item, span, &frames, &mut values)?;
                     values.push(result);
                 }
+                Task::Alloc(op, span) => {
+                    let result = self.alloc_operation(op, span, &frames, &mut values)?;
+                    values.push(result);
+                }
                 Task::VectorRelease(allocation) => self.release_allocation(allocation),
                 Task::HeapInit(item, span) => {
                     let payload = values.pop().unwrap();
@@ -1783,7 +2244,7 @@ impl<'a> Vm<'a> {
                 }
                 Task::HeapRelease { id, item, span } => self.release_heap(id, &item, span)?,
                 Task::DropValue { value, ty, span } => match (&ty, value) {
-                    (Ty::Vector(item), Value::Vector(id)) => {
+                    (Ty::Vector(item, _), Value::Vector(id)) => {
                         let vector = self
                             .vectors
                             .remove(&id)
@@ -1823,6 +2284,7 @@ impl<'a> Vm<'a> {
                     (Ty::HeapSlot(item), Value::HeapSlot(id)) => {
                         self.release_heap(id, item, span)?
                     }
+                    (Ty::Arena(_), Value::Arena(id)) => self.release_arena(id, span)?,
                     (Ty::Record(record), Value::Union { active, member }) if record.is_union => {
                         if let Some(value) = *member {
                             tasks.push(Task::DropValue {
@@ -2537,6 +2999,8 @@ impl CheckedProgram {
             io,
             heap_slots: BTreeMap::new(),
             vectors: BTreeMap::new(),
+            blocks: BTreeMap::new(),
+            arenas: BTreeMap::new(),
             next_heap_id: 0,
             issued: Vec::new(),
             active: Vec::new(),
@@ -2547,7 +3011,7 @@ impl CheckedProgram {
             choices_used: 0,
         };
         let value = vm.execute(id, self.program.functions[id].span)?;
-        if !vm.heap_slots.is_empty() || !vm.vectors.is_empty() {
+        if !vm.heap_slots.is_empty() || !vm.vectors.is_empty() || !vm.arenas.is_empty() {
             return Err(Diagnostic::runtime(
                 "E4003",
                 Span::default(),
