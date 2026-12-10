@@ -1334,17 +1334,42 @@ impl Checker<'_> {
             return Ok(ValueInfo::new(op.result(item)));
         }
         let before = self.loans.len();
+        let local_operand = matches!(args[0].kind, ExprKind::Read { .. });
         let reference_hint = self.hint(&args[0]).map(|ty| match (ty, op.exclusive()) {
             (Ty::MutRef(inner), false) => Ty::SharedRef(inner),
+            // Shared slice operations take a shared reborrow of an `&mut [T]`
+            // local; other operands are reborrowed after evaluation below.
+            (Ty::SliceMut(inner), _) if !op.on_mut_slice() && local_operand => Ty::Slice(inner),
             (ty, _) => ty,
         });
-        let owner = self.expr(&mut args[0], reference_hint.as_ref())?;
+        let mut owner = self.expr(&mut args[0], reference_hint.as_ref())?;
+        if op.on_slice() && !op.on_mut_slice() {
+            if let Ty::SliceMut(item) = &owner.ty {
+                // A fresh `&mut [T]` (for example `vec_as_mut_slice(&mut v)`)
+                // becomes a shared reborrow whose loan is a child of its own,
+                // so the exclusive parent stays frozen while it lives (D057).
+                owner.ty = Ty::Slice(item.clone());
+                if !self.types_only {
+                    let source = owner.reference.take().ok_or_else(|| {
+                        Diagnostic::unsupported(
+                            span,
+                            "slice provenance must come from a tracked borrow",
+                        )
+                    })?;
+                    owner.reference = Some(self.register_loan(source, false));
+                }
+            }
+        }
         let item = crate::vector::operand_item(op, &owner.ty).ok_or_else(|| {
             Diagnostic::error(
                 "E2001",
                 span,
                 if op.on_slice() {
-                    "slice operation requires a shared slice"
+                    if op.on_mut_slice() {
+                        "mutable slice operation requires an exclusive slice"
+                    } else {
+                        "slice operation requires a slice"
+                    }
                 } else {
                     "vector operation requires a reference to Vec"
                 },
@@ -1426,8 +1451,8 @@ impl Checker<'_> {
                     Ty::SharedRef(Box::new(Ty::Vector(Box::new(Ty::Int(IntTy::U8)), None)));
                 self.expr(&mut args[1], Some(&path_ty))?;
             }
-            Op::Len | Op::Pop | Op::AsSlice | Op::SliceLen => {}
-            Op::SliceGet => {
+            Op::Len | Op::Pop | Op::AsSlice | Op::AsMutSlice | Op::SliceLen | Op::SliceAsSlice => {}
+            Op::SliceGet | Op::SliceGetMut => {
                 if !item.has_storage() {
                     return Err(Diagnostic::unsupported(
                         span,
@@ -1436,7 +1461,7 @@ impl Checker<'_> {
                 }
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
             }
-            Op::SliceRange => {
+            Op::SliceRange | Op::SliceRangeMut | Op::SliceSwap => {
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
                 self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
             }
@@ -1447,13 +1472,26 @@ impl Checker<'_> {
         let item = item.clone();
         self.loans.truncate(before);
         let mut value = ValueInfo::new(op.result(&item));
-        if !self.types_only && matches!(op, Op::AsSlice | Op::SliceGet | Op::SliceRange) {
-            // A slice or element view keeps the vector's shared borrow until
-            // the last use of every value derived from it (§3.3, L91).
+        let derives = matches!(
+            op,
+            Op::AsSlice
+                | Op::SliceGet
+                | Op::SliceRange
+                | Op::SliceAsSlice
+                | Op::AsMutSlice
+                | Op::SliceGetMut
+                | Op::SliceRangeMut
+        );
+        if !self.types_only && derives {
+            // A slice or element view keeps the vector's borrow until the
+            // last use of every value derived from it (§3.3, L91). Mutable
+            // results hold an exclusive child of the operand's reborrow, so
+            // the parent descriptor stays frozen until then (D057).
+            let exclusive = matches!(op, Op::AsMutSlice | Op::SliceGetMut | Op::SliceRangeMut);
             let mut source = owner.reference.ok_or_else(|| {
                 Diagnostic::unsupported(span, "slice provenance must come from a tracked borrow")
             })?;
-            if op == Op::SliceGet {
+            if matches!(op, Op::SliceGet | Op::SliceGetMut) {
                 // The element is a distinct, untracked root whose only tie to
                 // the vector is the inherited loan. Reads through it see the
                 // element's declared type; it never names vector storage.
@@ -1464,7 +1502,7 @@ impl Checker<'_> {
                     self.env.storage.insert(source.local, ValueInfo::new(item));
                 }
             }
-            value.reference = Some(self.register_loan(source, false));
+            value.reference = Some(self.register_loan(source, exclusive));
         }
         Ok(value)
     }
@@ -2121,30 +2159,55 @@ impl Checker<'_> {
                         "cannot read a whole value with moved fields",
                     ));
                 }
-                let is_copy = value.ty.copyable();
-                *copy = Some(is_copy);
-                if let (Ty::Arena(brand), false) = (&value.ty, self.types_only) {
-                    self.check_lease(
-                        *local,
-                        brand,
-                        Some(&self.liveness.after_expr[&point]),
-                        &BTreeSet::new(),
-                        expr.span,
-                        "move or reset",
-                    )?;
-                }
-                if value.reference.is_some() {
-                    self.access(*local, &[], true, !is_copy, expr.span)?;
+                if let Ty::SliceMut(item) = &value.ty {
+                    // Every use of an `&mut [T]` reborrows the descriptor
+                    // (D057): shared where a `&[T]` is expected, otherwise
+                    // exclusive. The run-time descriptor is copied; the
+                    // reborrow freezes this local until its last use.
+                    *copy = Some(true);
+                    let shared = matches!(expected, Some(Ty::Slice(_)));
+                    self.access(*local, &[], true, !shared, expr.span)?;
+                    let mut result = ValueInfo::new(if shared {
+                        Ty::Slice(item.clone())
+                    } else {
+                        value.ty.clone()
+                    });
                     if !self.types_only {
-                        self.loans.push(value.reference.clone().unwrap());
+                        let source = value.reference.clone().ok_or_else(|| {
+                            Diagnostic::unsupported(
+                                expr.span,
+                                "slice provenance must come from a tracked borrow",
+                            )
+                        })?;
+                        result.reference = Some(self.register_loan(source, !shared));
                     }
+                    result
                 } else {
-                    self.access(*local, &[], false, !is_copy, expr.span)?;
+                    let is_copy = value.ty.copyable();
+                    *copy = Some(is_copy);
+                    if let (Ty::Arena(brand), false) = (&value.ty, self.types_only) {
+                        self.check_lease(
+                            *local,
+                            brand,
+                            Some(&self.liveness.after_expr[&point]),
+                            &BTreeSet::new(),
+                            expr.span,
+                            "move or reset",
+                        )?;
+                    }
+                    if value.reference.is_some() {
+                        self.access(*local, &[], true, !is_copy, expr.span)?;
+                        if !self.types_only {
+                            self.loans.push(value.reference.clone().unwrap());
+                        }
+                    } else {
+                        self.access(*local, &[], false, !is_copy, expr.span)?;
+                    }
+                    if !is_copy && !self.types_only {
+                        self.env.slots.insert(*local, None);
+                    }
+                    value
                 }
-                if !is_copy && !self.types_only {
-                    self.env.slots.insert(*local, None);
-                }
-                value
             }
             ExprKind::Some(inner) => {
                 let hint = match expected {
@@ -2735,8 +2798,10 @@ impl Checker<'_> {
                 }
                 let mut value = self.expr(value, annotation.as_ref())?;
                 if value.ty.contains_reference()
-                    && (!matches!(value.ty, Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_))
-                        || *mutable)
+                    && (!matches!(
+                        value.ty,
+                        Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
+                    ) || *mutable)
                 {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
@@ -3275,7 +3340,10 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
         checker.loans.clear();
         checker.env = env;
         for param in &function.params {
-            if matches!(param.ty, Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_)) {
+            if matches!(
+                param.ty,
+                Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
+            ) {
                 let reference = Reference {
                     local: param.local,
                     path: Vec::new(),

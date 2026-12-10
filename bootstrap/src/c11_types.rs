@@ -56,7 +56,7 @@ impl Types {
             Ty::Arena(_) => Repr::Arena,
             Ty::SharedRef(inner) => Repr::SharedRef(self.name(inner)),
             Ty::MutRef(inner) => Repr::MutRef(self.name(inner)),
-            Ty::Slice(inner) => Repr::Slice(self.name(inner)),
+            Ty::Slice(inner) | Ty::SliceMut(inner) => Repr::Slice(self.name(inner)),
             Ty::Option(inner, _) => Repr::Option {
                 inner: self.name(inner),
                 stored: inner.has_storage(),
