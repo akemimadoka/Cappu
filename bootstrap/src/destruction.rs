@@ -92,6 +92,14 @@ pub(crate) fn local_types(function: &Function) -> Vec<Option<Ty>> {
                     block(else_body, locals);
                 }
                 StmtKind::While { body, .. } | StmtKind::Block(body) => block(body, locals),
+                StmtKind::WhileLet { value, arm } => {
+                    if let (Some(local), Some(Ty::Option(inner, _))) =
+                        (arm.pattern.local(), value.checked_ty.as_ref())
+                    {
+                        locals[local] = Some(inner.widened());
+                    }
+                    block(&arm.body, locals);
+                }
                 StmtKind::Match { value, arms } => {
                     for arm in arms {
                         if let Some(local) = arm.pattern.local() {

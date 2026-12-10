@@ -142,7 +142,8 @@ impl Shapes<'_> {
                 | StmtKind::Store { .. }
                 | StmtKind::Assign { .. }
                 | StmtKind::If { .. }
-                | StmtKind::While { .. } => {
+                | StmtKind::While { .. }
+                | StmtKind::WhileLet { .. } => {
                     return Err(outside(
                         stmt.span,
                         "M1 control flow is outside this projection",
@@ -457,7 +458,8 @@ impl Lower<'_> {
                     | StmtKind::Store { .. }
                     | StmtKind::Assign { .. }
                     | StmtKind::If { .. }
-                    | StmtKind::While { .. } => {
+                    | StmtKind::While { .. }
+                    | StmtKind::WhileLet { .. } => {
                         return Err(outside(
                             stmt.span,
                             "M1 control flow is outside this projection",

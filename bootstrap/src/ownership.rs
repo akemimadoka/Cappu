@@ -184,7 +184,9 @@ pub(crate) fn leaves(
             }
             out.push((path.clone(), ty.clone()));
         }
-        Ty::Block => {}
+        // A dynamic-length container is not enumerated into finite paths: it
+        // has no implicit drop and moves as one owner (§2.3, §5.1).
+        Ty::Block | Ty::Vector(..) => {}
         Ty::Option(inner, _) => {
             path.push(Step::Some);
             leaves(inner, path, out, span)?;

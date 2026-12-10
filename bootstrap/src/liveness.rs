@@ -149,6 +149,28 @@ impl Liveness {
                 }
                 before = header;
             }
+            StmtKind::WhileLet { value, arm } => {
+                // header = value-before(exit ∪ (body-before \ binding)).
+                let mut header = self
+                    .before_stmt
+                    .get(&key(stmt))
+                    .cloned()
+                    .unwrap_or_default();
+                header.extend(&after);
+                loop {
+                    let mut next = self.block(&arm.body, header.clone());
+                    if let Some(local) = arm.pattern.local() {
+                        next.remove(&local);
+                    }
+                    next.extend(&after);
+                    next = self.expr(value, next);
+                    if next == header {
+                        break;
+                    }
+                    header = next;
+                }
+                before = header;
+            }
             StmtKind::Block(body) => before = self.block(body, after),
             StmtKind::Match { value, arms } => {
                 before.clear();
