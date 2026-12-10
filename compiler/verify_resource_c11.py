@@ -34,6 +34,9 @@ FIXTURES = cleanup.FIXTURES
 # This unit: cleanup with and without runtime flags, and the capability ledger.
 SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C910', 'C911',
              'C912', 'C916', 'C917')
+# Statement matches: the cleanup IR lists their items; dispatch, payload
+# binding and B12 cleanup run in the match execution unit, so these report 5/10.
+PENDING = ('C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925')
 VM_CASES = ('C900', 'C905', 'C912')
 # The driver exits 10 + stage on failure.
 EMITTER_EXITS = (0, 11, 12, 13, 14, 15, 16)
@@ -175,7 +178,8 @@ def accept(recorder, compiler, cc, result):
     cases, rejected = cleanup.fixtures()
     expected = expectations()
     ids = {c['id'] for c in cases}
-    require(set(SUPPORTED) <= ids, 'missing supported cleanup cases')
+    require(set(SUPPORTED) | set(PENDING) == ids and not set(SUPPORTED) & set(PENDING),
+            'cleanup cases must be supported or pending')
     execution = {c['id']: c for c in reference.fixtures('execution')}
     require(any(c['flags'] for c in cases if c['id'] in SUPPORTED), 'no supported case exercises runtime flags')
     root = recorder.directory / 'resource-c11'
@@ -239,9 +243,9 @@ def accept(recorder, compiler, cc, result):
         folder, outcome, target = emit(case['id'], case['source'], modes)
         row = dict(id=case['id'], directory=folder.relative_to(recorder.directory).as_posix(),
                    input_sha256=digest(folder / 'input.bin'))
-        if case['id'] not in SUPPORTED:
+        if case['id'] in PENDING:
             require(outcome['stage'] == 5 and outcome['code'] == 10,
-                    f"{case['id']}: an unlisted case must be outside this unit: {outcome}")
+                    f"{case['id']}: a pending case must be outside this unit: {outcome}")
             row['status'] = 'unsupported'
             result['cases'].append(row)
             continue

@@ -26,7 +26,6 @@ from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/cleanup-ir.json'
-MATCH_FIXTURES = ROOT / 'compiler/fixtures/variants/match-plan.json'
 CAP = 160
 # Host operations granted by name; destructor entries count as functions.
 OPS = {'observe': 4, 'issue': 1, 'release': 2}
@@ -43,7 +42,7 @@ def fixtures():
     data = json.loads(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('component') == 'cleanup-ir', 'wrong cleanup IR fixture scope')
     ids = [c['id'] for c in data['cases']] + [c['id'] for c in data['rejected']]
-    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, 913, 914, 915)], 'missing cleanup IR cases')
+    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, *range(918, 926), 913, 914, 915)], 'missing cleanup IR cases')
     return data['cases'], data['rejected']
 
 
@@ -59,8 +58,9 @@ fn zero()->Row{return row(0,0,0,0,0,0,0,0,0,0);}
 fn pick(rows:&Vec<Row>,i:usize)->Row{if i<vec_len(rows){return vec_get_copy(rows,i);}return zero();}
 fn add(rows:&mut Vec<Row>,x:Row)->bool{match vec_try_push(rows,x){None=>{return true;},Some(_)=>{return false;},};}
 fn add_u(v:&mut Vec<usize>,x:usize)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
-// Root place kind, name token (temporary: root expression start) and up to
-// three field IDs (+1) from the root. kind=2 items, kind=3 flags.
+// Root place kind, name token (temporary: root expression start; match
+// storage: match keyword start; payload binding: its name) and up to three
+// field IDs (+1) from the root. kind=2 items, kind=3 flags.
 fn named(c:&clean::Cleanup,kind:usize,cell:usize,extra:usize,f:usize)->Row{
  let mut x=cell;let mut path=vec_new::<usize>();let mut more=true;
  while more{let k=r::cell(&c.program.checked,x);match k.parent{Some(parent)=>{match k.field{Some(fd)=>{if !add_u(&mut path,fd+1){return zero();}},None=>{return zero();},};x=parent;},None=>{more=false;},};}
@@ -68,6 +68,9 @@ fn named(c:&clean::Cleanup,kind:usize,cell:usize,extra:usize,f:usize)->Row{
  if place.kind==1{let t=r::parameter(&c.program.checked,place.root).name;s=t.start;e=t.end;}
  else if place.kind==2{match r::statement(&c.program.checked,r::local(&c.program.checked,place.root).statement).name{Some(t)=>{s=t.start;e=t.end;},None=>{},};}
  else if place.kind==3{s=r::node(&c.program.checked,place.root).start;e=s;}
+ else if place.kind==4{let mut a=0usize;while a<r::match_arm_count(&c.program.checked){
+   match r::match_arm(&c.program.checked,a).binding{Some(b)=>{if b==r::cell(&c.program.checked,x).place{match r::match_arm_syntax(&c.program.checked,a).binding{Some(t)=>{s=t.start;e=t.end;},None=>{},};}},None=>{},};a=a+1;}}
+ else if place.kind==5{s=r::match_syntax(&c.program.checked,place.root).keyword.start;e=s;}
  let n=vec_len(&path);if n>3{return zero();}let mut g=0usize;let mut h=0usize;let mut i=0usize;
  if n>0{g=vec_get_copy(&path,n-1);}if n>1{h=vec_get_copy(&path,n-2);}if n>2{i=vec_get_copy(&path,n-3);}
  return row(kind,extra,n,place.kind as usize,s,e,g,h,i,f);
@@ -79,7 +82,7 @@ fn dump(c:&clean::Cleanup,rows:&mut Vec<Row>)->bool{
   let acts=plan::function_actions(&c.program,f);let mut k=acts.start;
   while k<acts.start+acts.count{let a=plan::action(&c.program,k);
    if a.kind==3{let b=r::anchor(&c.program.checked,a.index);let g=clean::boundary_items(c,a.index);
-    if b.kind>=1&&b.kind<=4{if !add(rows,row(1,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
+    if (b.kind>=1&&b.kind<=4)||b.kind==12{if !add(rows,row(1,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
     else if g.count!=0{if !add(rows,row(6,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
     let mut i=0usize;
     while i<g.count{let it=clean::item(c,g.start+i);let mut guard=0usize;match it.guard{Some(x)=>{guard=x+1;},None=>{},};
@@ -138,8 +141,9 @@ def decode(source, value):
     fields = {r['b']: raw[r['c']:r['d']].decode() for r in rows if r['a'] == 4}
 
     def name(r):
-        require(r['d'] in (1, 2, 3) and r['c'] <= 3, 'unknown cleanup place')
-        base = f"${r['e']}" if r['d'] == 3 else raw[r['e']:r['f']].decode()
+        require(r['d'] in (1, 2, 3, 4, 5) and r['c'] <= 3, 'unknown cleanup place')
+        base = f"${r['e']}" if r['d'] == 3 else f"#{r['e']}" if r['d'] == 5 else raw[r['e']:r['f']].decode()
+        require(base != '', 'unnamed cleanup place')
         return '.'.join([base] + [fields[x] for x in (r['g'], r['h'], r['i'])[:r['c']]])
     names, destructors, blocks, flags, current = {}, set(), {}, {}, None
     for r in rows:
@@ -234,11 +238,25 @@ def controls(case, observed):
     return applied
 
 
-def scope_case():
-    case = json.loads(MATCH_FIXTURES.read_text(encoding='utf-8'))['cases'][0]
-    require(case['id'] == 'C3600', 'match scope control moved')
-    at = case['source'].index('match v{')
-    return case['source'], [(g['function'], g['operation']) for g in case['grants']], [11, 10, at]
+NOTE = 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
+TAGGED = ('union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,'
+          'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+          'fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}'
+          'return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}')
+
+
+def scope_cases():
+    """Programs outside the cleanup IR, with the expected 11/10 position.
+
+    A statement match whose operand leaves temporaries to clean: the checker
+    retires them at the first B1 inside the arm, the reference at B12, so the
+    first reachable arm's B12 (its arrow) reports scope. A bare union needing
+    cleanup has no active-member witness; its owner's scope exit reports.
+    """
+    operand = NOTE + TAGGED + 'struct P{v:V,n:Note}fn main(){match (P{v:mk(true),n:Note{tag:8}}).v{A(x)=>{observe(1);},B(_)=>{observe(2);}};observe(7);}'
+    union = NOTE + 'union U{a:Note,b:usize}fn main(){let u=U{a:Note{tag:1}};observe(7);}'
+    return [('match-operand-temporary', operand, [11, 10, operand.index('A(x)=>') + 4]),
+            ('bare-union-owner', union, [11, 10, union.index('main')])]
 
 
 OWNER_CONTROLS = [
@@ -285,10 +303,11 @@ def accept(recorder, compiler, cc, result):
         observed, sha = observe(case['id'], case['source'])
         require('error' in observed and observed['error'][0] < 10, f"{case['id']}: must be rejected before plan and cleanup lowering: {observed}")
         result['cases'].append(dict(id=case['id'], status='rejected', error=observed['error'], input_sha256=sha))
-    source, grants, want = scope_case()
-    observed, _ = observe('match-scope', source, grants)
-    require(observed.get('error') == want, f'match program must be outside the cleanup scope: {observed}')
-    result['scope_controls'] = ['match']
+    result['scope_controls'] = []
+    for name, source, want in scope_cases():
+        observed, _ = observe(name, source)
+        require(observed.get('error') == want, f'{name}: must be outside the cleanup scope: {observed}')
+        result['scope_controls'].append(name)
     for name, body, code in OWNER_CONTROLS:
         folder = root / name; folder.mkdir()
         (folder / 'main.cappu').write_text('import compiler::resource_cleanup as k;' + body + 'fn main(){}', encoding='utf-8')

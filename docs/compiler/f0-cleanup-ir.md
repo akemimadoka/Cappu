@@ -1,11 +1,11 @@
 # F0 清理 IR：设计、实现与验收
 
-状态：清理项与运行时标记表已由 [resource_cleanup](../../compiler/src/resource_cleanup.cappu) 实现（见[实现与边界](#实现与边界)）；不含匹配分支效果的程序（含运行时标记、能力资源账本及有限标签类的活跃成员清理）已由 [c11_resource](../../compiler/src/c11_resource.cappu) 生成 C11 并实际执行（见 [C11 生成](#c11-生成)）。车道 B（Claude）负责，对应 [A4b 后续第 4 步](f0-resource-cleanup.md#后续实现与验收)：建立检查后清理 IR。C11 生成（第 5 步）与 A4c 匹配 Actions 的执行在其上另行交付。接口由车道 A 复审。本文不新增语言裁决，裁决以 [§2.3.1 清理顺序](../language-design.md) 与 Stage 0 [确定性清理](../bootstrap/destruction.md) 为准。
+状态：清理项与运行时标记表已由 [resource_cleanup](../../compiler/src/resource_cleanup.cappu) 实现（见[实现与边界](#实现与边界)），语句级 match 的臂前余项 B12 已列出清理项（B28）；不含 match 的程序（含运行时标记、能力资源账本及有限标签类的活跃成员清理）已由 [c11_resource](../../compiler/src/c11_resource.cappu) 生成 C11 并实际执行（见 [C11 生成](#c11-生成)）。车道 B（Claude）负责，对应 [A4b 后续第 4 步](f0-resource-cleanup.md#后续实现与验收)：建立检查后清理 IR。C11 生成（第 5 步）已在其上交付，A4c 匹配 Actions 的执行另行交付。接口由车道 A 复审。本文不新增语言裁决，裁决以 [§2.3.1 清理顺序](../language-design.md) 与 Stage 0 [确定性清理](../bootstrap/destruction.md) 为准。
 
 ## 输入与边界
 
 - 只消费 [resource_plan](../../compiler/src/resource_plan.cappu) 的 `Program`，即同一个 `Checked` 和它的共用求值计划，不回看源码，也不调用 Rust 检查器代作裁决。
-- 清理只发生在计划已有的边界 Action 上：表达式结束 B1、作用域退出 B2、返回 B3、覆盖旧值 B4，以及匹配臂前余项 B12。其余边界（B5–B11、B13）不产生清理项。B10–B13 在 A4c 执行单元接通，首个单元对含匹配的函数明确报范围不支持。
+- 清理只发生在计划已有的边界 Action 上：表达式结束 B1、作用域退出 B2、返回 B3、覆盖旧值 B4，以及匹配臂前余项 B12。其余边界（B5–B11、B13、B14）不产生清理项。产值 match（B14 结果预留）仍报范围不支持。
 - 每个边界 Action 处各 cell 的初始化状态，来自 `Checked` 已计算的 `state_at`：0 = 所有路径均未初始化，2 = 所有路径均已完整初始化，1 = 条件或部分初始化。清理 IR 不重新推导状态。
 
 ## 输出
@@ -29,19 +29,21 @@
 - **B3**：return 只有 B3，没有另外的 B1。次序为：预留结果（计划已先行）→ 返回表达式本身剩余的临时（同 B1 规则）→ 从当前作用域向外逐层按 B2 规则 → 参数按绑定逆序。例如 `let x=note(9); return Pair{a:note(1),b:note(2)}.a;` 在移交 a 后仍持有临时 b，须先于 x 清理。
 - **B1**：从当前函数中种类 3（临时，节点 ID）且 `parent=None` 的存储根出发，按 `boundary_state` 取该边界的状态：0 跳过，2 清理完整对象，1 沿 children 与守卫处理剩余路径，字段按 Checked 的字段声明逆序。不能只取状态 2 的根，也不能把每个种类 3 的投影分别当作 owner：例如 `let r=Pair{a:T{},b:T{}}.a;` 的根 / a / b 为 1 / 0 / 2，只取状态 2 的根会漏掉 b。多个临时之间的次序按实际求值完成的逆序，沿计划的 Core 步骤 / Action 取得，不按 Place、节点或 Boundary 的向量编号倒排。短路右项只有实际求值后才产生临时，其清理项由标记守卫。
 - **B4**：被覆盖位置的旧值，按其各 cell 的状态与标记处理。
+- **B12**：匹配输入存储经 B11 后的余项，在臂体之前按同一 owner 规则清理：未绑定成员或 Copy 载荷时仍为整个对象，绑定了非 Copy 载荷时为剩余字段。载荷绑定是臂作用域的首个成员，因此臂的 B2 先清理臂局部、再清理绑定；臂内 return 的 B3 同样由内向外。这与 Stage 0 的次序一致：先清理存储余项、再清理操作数临时、然后执行臂体。
 - 自定义本体先执行，返回后再从实际存储读取并递归清理现存成员。Trap 不展开：之后的清理项与成员清理都不再执行。
 
 ## 验收计划
 
-- **独立先验。** [cleanup-ir.json](../../compiler/fixtures/resource-cleanup/cleanup-ir.json) 为 C900–C912（11 正常、2 Trap）及两个临时投影用例 C916 / C917 手写每个函数**全部**清理边界（B1–B4，按计划 Action 次序）的清理项序列 `[place, 守卫, 动作]` 和运行时标记表；C913–C915 应在前端被拒绝，不形成 `Cleanup`。先验按规则写定并以 `events` 逐项核对，不从生产者输出反推；边界的种类与次序已与现有共用计划的 Action 流逐函数核对。约定：
-  - place 用局部 / 参数名加字段路径；临时用 `$` 加临时根表达式的字节位置。动作 `drop` 为调用自定义本体后清理成员，`object` 为完整聚合按字段声明逆序清理。
+- **独立先验。** [cleanup-ir.json](../../compiler/fixtures/resource-cleanup/cleanup-ir.json) 为 C900–C912（11 正常、2 Trap）及两个临时投影用例 C916 / C917 手写每个函数**全部**清理边界（B1–B4，含 match 的用例另有 B12，按计划 Action 次序）的清理项序列 `[place, 守卫, 动作]` 和运行时标记表；C913–C915 应在前端被拒绝，不形成 `Cleanup`。先验按规则写定并以 `events` 逐项核对，不从生产者输出反推；边界的种类与次序已与现有共用计划的 Action 流逐函数核对。约定：
+  - place 用局部 / 参数名加字段路径；临时用 `$` 加临时根表达式的字节位置；载荷绑定用绑定名，匹配输入存储用 `#` 加 `match` 关键字的字节位置。动作 `drop` 为调用自定义本体后清理成员，`object` 为完整聚合按字段声明逆序清理。
   - 函数体末尾的 B2 先按逆序清理函数作用域成员，再按绑定逆序清理参数，与 B3 的参数次序一致。
   - 析构本体内的清理边界在这些用例中都没有清理项：接收者是借用视图，其余局部为 Copy。
   - C904 的源码改为 `let mut i:usize=0;`：F0 没有整数字面量后缀，行为与 [execution.json](../../compiler/fixtures/resource-cleanup/execution.json) 相同。
   - C916：`let r=Pair{a:note(1),b:note(2)}.a;` 的 B1 只清理临时的 b；C917：`return Pair{…}.a;` 的 B3 中，临时的 b 先于局部 x 清理。
+  - C918–C925 为语句级 match（有限标签类，载荷成员与另一拥有字段并存）：绑定臂的 B12 只清理剩余字段，未绑定臂与 Copy 载荷臂清理整个对象；绑定被条件移出时由标记守卫；臂内 return、外层局部条件移出、循环内 match，以及参数上带聚合成员的载荷绑定。
 - **变异控制。** 删除一项、交换两项的次序、把一个有标记的守卫改为无条件、少分配一个标记。每种变异都须被查询观察器拒绝。
 - **owner 控制。** 外部不能构造 `Cleanup`，不能读取其私有字段，也不能把 `Checked` / `Program` 直接交给后端代替它。
-- **范围。** 含匹配、union、Vec 元素或跨模块的函数报告范围不支持，不当作语言拒绝，也不当作通过。实际执行轨迹（事件序列）的对照在 C11 单元完成：同一 IR 生成 C11，实际编译执行，逐项对照 C900–C915 的 `events` 及 Stage 0 解释器 / 原生结果。
+- **范围。** 产值 match、B12 时操作数仍留有待清理临时的 match、独立 union 拥有者、Vec 元素或跨模块的函数报告范围不支持，不当作语言拒绝，也不当作通过。实际执行轨迹（事件序列）的对照在 C11 单元完成：同一 IR 生成 C11，实际编译执行，逐项对照 `events` 及 Stage 0 解释器 / 原生结果；C918–C925 的执行留待 match 执行单元。
 
 ## 检查器的存储效果接口
 
@@ -125,10 +127,15 @@ F0 前端尚不解析 `drop(&mut self) { ... }`，也没有引用类型；C900�
 
 [resource_cleanup](../../compiler/src/resource_cleanup.cappu) 的 `lower(Program)` 产生私有 `Cleanup` owner，只读接口为 `boundary_items`（按原 Checked Boundary 编号给出有序清理项）、`item`、`flag` 与 `cell_flag`。清理项 `Item{cell, guard, action}` 直接引用 `Checked` 的 cell 与该边界的 `boundary_state`；动作 1 为调用自定义本体后清理成员，2 为完整聚合按字段声明逆序清理。是否需要清理按类型不动点求解：非 Copy 且有析构，或含需要清理的字段。
 
-- **次序。** B1 取当前函数状态非 0 的临时根，按计划 Core 步骤的完成位置逆序；B2 按作用域成员逆序，函数体作用域之后再按绑定逆序处理参数；B3 依次为残余临时、由内向外的各层作用域、参数；B4 清理被覆盖位置的旧值。析构入口的接收者不作为参数清理。
+- **次序。** B1 取当前函数状态非 0 的临时根，按计划 Core 步骤的完成位置逆序；B2 按作用域成员逆序，函数体作用域之后再按绑定逆序处理参数；B3 依次为残余临时、由内向外的各层作用域、参数；B4 清理被覆盖位置的旧值；B12 清理匹配输入存储的余项。析构入口的接收者不作为参数清理。
 - **状态与标记。** 状态 2 生成整体清理项；状态 1 沿 children 拆分，叶子或带析构的根分配运行时标记并以其守卫。
-- **范围。** 含 match 的程序报 11/10（范围不支持），union 拥有者同样报 11/10。Vec 元素与跨模块入口不在当前资源前端范围内。
-- **验收。** [专项](../../compiler/verify_cleanup_ir.py)在 VM 与复制后空 PATH 的本机查询程序中对照 C900–C912、C916、C917 的全部先验，C913–C915 须在计划之前被拒绝；另含观察变异、match 范围对照及 owner 控制（外部构造、私有字段、以 `Program` 或 `Checked` 代替），作为 `f0-resource-checks` 的 `cleanup-ir` 子套件运行。[析构前端专项](../../compiler/verify_resource_destructors.py)对接受用例改为要求计划与清理 IR 均成功。
+- **范围。** 以下报 11/10（范围不支持）：
+  - 产值 match：B14 结果预留属于产值匹配，清理执行尚未接通；
+  - B12 时操作数仍留有待清理临时的语句 match（位置为该臂的 `=>`）：Stage 0 在 B12 清理这些临时，而 `Checked` 只为产值 match 在 B12 后退役操作数临时（`retire_operand` 受 `result_enabled` 限制），语句 match 的这些临时要到臂内第一个 B1 才按函数退役，两者对齐前不列出；
+  - 状态非 0 的独立 union 拥有者（有限标签载荷以外），以及拆分状态 1 的对象时遇到状态非 0 的 union cell。
+
+  Vec 元素与跨模块入口不在当前资源前端范围内。
+- **验收。** [专项](../../compiler/verify_cleanup_ir.py)在 VM 与复制后空 PATH 的本机查询程序中对照 C900–C912、C916–C925 的全部先验，C913–C915 须在计划之前被拒绝；另含观察变异、两项范围对照（操作数留有临时的语句 match、独立 union 拥有者）及 owner 控制（外部构造、私有字段、以 `Program` 或 `Checked` 代替），作为 `f0-resource-checks` 的 `cleanup-ir` 子套件运行。[析构前端专项](../../compiler/verify_resource_destructors.py)对接受用例改为要求计划与清理 IR 均成功。
 - **执行。** 标记操作、C11 生成及与 `execution.json` 事件和 Stage 0 结果的执行对照见下一节。
 
 ## C11 生成
@@ -145,7 +152,7 @@ F0 前端尚不解析 `drop(&mut self) { ... }`，也没有引用类型；C900�
 - 需要清理、但不是有限标签载荷的 union 字段（即便没有创建它的值），union 成员本身又是这样的 union；
 - 落在 union 上的清理项，以及位于 union 子树内的运行时标记；
 - 非 opaque 类型上的能力；
-- 带匹配分支效果的程序；
+- 含 match 的程序，位置为第一个 `match` 关键字。C918–C925 的清理项已由清理 IR 列出，分派、载荷绑定与 B12 清理在 match 执行单元接通；
 - 入口结果持有资源或 union（参考实现把资源记为 held，本单元的退出核对不处理，入口打印也没有活跃成员见证）。union 子树的标记依赖运行时活跃成员，留待 union 拥有者进入清理 IR 后处理。
 
 **验收。** [verify_resource_c11](../../compiler/verify_resource_c11.py) 注册为资源检查子套件 `resource-c11`：

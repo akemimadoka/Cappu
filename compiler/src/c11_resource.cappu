@@ -910,6 +910,9 @@ fn unsupported(k: &clean::Cleanup) -> Option<usize> {
     // effects is completed by exactly one Core step, every Boundary with effects
     // has a plan Action, and match case effects are outside this unit.
     if !effects_placed(k) { return Some(0); }
+    // Match dispatch, payload binding and B12 residual cleanup run in the
+    // match execution unit; the cleanup IR already lists their items.
+    if checked::match_count(p) != 0 { return Some(checked::match_syntax(p, 0).keyword.start); }
     let mut i = 7usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i);
