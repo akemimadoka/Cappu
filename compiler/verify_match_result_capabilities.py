@@ -8,7 +8,7 @@ from pathlib import Path
 
 from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
 ROOT=Path(__file__).resolve().parents[1]
 FIXTURES=ROOT/'compiler/fixtures/variants/match-result-capabilities.json'
@@ -87,7 +87,7 @@ def accept(recorder,compiler,cc,result):
     project=root/'query';project.mkdir();(project/'main.cappu').write_text(driver(),encoding='utf8')
     manifest=project/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf8')
     binary=project/('query.exe' if os.name=='nt' else 'query')
-    recorder.run([compiler,'build',manifest,'--cc',cc,'-o',binary])
+    recorder.run([compiler,'build',manifest,'--cc',cc,'-o',binary,*QUERY_BUILD])
     isolated=root/'standalone';isolated.mkdir();native=isolated/binary.name;binary.replace(native)
     for case in fixtures():
         target=root/(case['id']+'.bin');target.write_bytes(encode(case));values=[]
