@@ -35,6 +35,9 @@ pub enum Op {
     WriteFile,
     WriteStdout,
     WriteStderr,
+    Mkdir,
+    RemoveFile,
+    Rename,
 }
 
 impl Op {
@@ -65,6 +68,9 @@ impl Op {
             "io_write_file" => Some(Self::WriteFile),
             "io_write_stdout" => Some(Self::WriteStdout),
             "io_write_stderr" => Some(Self::WriteStderr),
+            "io_mkdir" => Some(Self::Mkdir),
+            "io_remove_file" => Some(Self::RemoveFile),
+            "io_rename" => Some(Self::Rename),
             _ => None,
         }
     }
@@ -96,6 +102,9 @@ impl Op {
             Self::WriteFile => "io_write_file",
             Self::WriteStdout => "io_write_stdout",
             Self::WriteStderr => "io_write_stderr",
+            Self::Mkdir => "io_mkdir",
+            Self::RemoveFile => "io_remove_file",
+            Self::Rename => "io_rename",
         }
     }
 
@@ -108,7 +117,8 @@ impl Op {
             | Self::SliceGetMut
             | Self::ArgRead
             | Self::ReadFile
-            | Self::WriteFile => 2,
+            | Self::WriteFile
+            | Self::Rename => 2,
             Self::SetCopy | Self::SliceRange | Self::SliceRangeMut | Self::SliceSwap => 3,
             Self::Pop
             | Self::Len
@@ -120,6 +130,8 @@ impl Op {
             | Self::WriteOutput
             | Self::WriteStdout
             | Self::WriteStderr
+            | Self::Mkdir
+            | Self::RemoveFile
             | Self::SetExit
             | Self::NewIn => 1,
         }
@@ -182,7 +194,10 @@ impl Op {
             | Self::ReadFile
             | Self::WriteFile
             | Self::WriteStdout
-            | Self::WriteStderr => Ty::Int(IntTy::U8),
+            | Self::WriteStderr
+            | Self::Mkdir
+            | Self::RemoveFile
+            | Self::Rename => Ty::Int(IntTy::U8),
             Self::ArgCount => Ty::Int(IntTy::Usize),
             Self::SetCopy | Self::SetExit | Self::SliceSwap => Ty::Unit,
         }

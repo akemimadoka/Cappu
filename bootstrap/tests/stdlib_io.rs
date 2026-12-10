@@ -917,3 +917,215 @@ fn main() -> u32 {
         );
     }
 }
+
+#[test]
+fn stdlib_io_mkdir_rename_remove_and_atomic_publish_parity() {
+    let source = r#"
+import std::io as io;
+import std::result as result;
+
+fn push_byte(buf: &mut Vec<u8>, b: u8) -> bool {
+    match vec_try_push(buf, b) {
+        None => { return true; },
+        Some(_) => { return false; },
+    };
+}
+
+fn make_bytes(a: u8, b: u8) -> Vec<u8> {
+    let mut v = vec_new::<u8>();
+    let _ = push_byte(&mut v, a);
+    let _ = push_byte(&mut v, b);
+    return v;
+}
+
+fn check_bytes(buf: &Vec<u8>, a: u8, b: u8) -> bool {
+    return vec_len(buf) == 2 && vec_get_copy(buf, 0) == a && vec_get_copy(buf, 1) == b;
+}
+
+fn main() -> u32 {
+    if io::arg_count() != 7 { return 10; }
+    let mut new_dir = vec_new::<u8>();
+    match io::arg(0) { Ok(v) => { new_dir = v; }, Err(_) => { return 11; } };
+    let mut missing_child = vec_new::<u8>();
+    match io::arg(1) { Ok(v) => { missing_child = v; }, Err(_) => { return 12; } };
+    let mut tmp_file = vec_new::<u8>();
+    match io::arg(2) { Ok(v) => { tmp_file = v; }, Err(_) => { return 13; } };
+    let mut target_file = vec_new::<u8>();
+    match io::arg(3) { Ok(v) => { target_file = v; }, Err(_) => { return 14; } };
+    let mut stale_tmp = vec_new::<u8>();
+    match io::arg(4) { Ok(v) => { stale_tmp = v; }, Err(_) => { return 15; } };
+    let mut missing_src = vec_new::<u8>();
+    match io::arg(5) { Ok(v) => { missing_src = v; }, Err(_) => { return 16; } };
+    let mut long_dir = vec_new::<u8>();
+    match io::arg(6) { Ok(v) => { long_dir = v; }, Err(_) => { return 17; } };
+
+    // mkdir: create, duplicate -> AlreadyExists (3), missing parent -> NotFound (1), empty -> InvalidPath (5).
+    match io::mkdir(&new_dir) { Ok(_) => {}, Err(_) => { return 20; } };
+    match io::mkdir(&new_dir) {
+        Ok(_) => { return 21; },
+        Err(err) => { if io::error_code(err) != 3 { return 22; } },
+    };
+    match io::mkdir(&missing_child) {
+        Ok(_) => { return 23; },
+        Err(err) => { if io::error_code(err) != 1 { return 24; } },
+    };
+    let empty = vec_new::<u8>();
+    match io::mkdir(&empty) {
+        Ok(_) => { return 25; },
+        Err(err) => { if io::error_code(err) != 5 { return 26; } },
+    };
+
+    // Atomic publish: create target, then atomically replace target.
+    match io::write_file_atomic_owned(&tmp_file, &target_file, make_bytes(65, 66)) {
+        Ok(_) => {},
+        Err(_) => { return 30; },
+    };
+    match io::read_file(&target_file) {
+        Ok(v) => { if !check_bytes(&v, 65, 66) { return 31; } },
+        Err(_) => { return 32; },
+    };
+    match io::write_file_atomic_owned(&tmp_file, &target_file, make_bytes(88, 89)) {
+        Ok(_) => {},
+        Err(_) => { return 33; },
+    };
+    match io::read_file(&target_file) {
+        Ok(v) => { if !check_bytes(&v, 88, 89) { return 34; } },
+        Err(_) => { return 35; },
+    };
+
+    // Atomic publish onto an existing directory fails with IsDirectory (6),
+    // removes tmp_file, and returns the owned buffer intact.
+    match io::write_file_atomic_owned(&tmp_file, &new_dir, make_bytes(11, 22)) {
+        Ok(_) => { return 40; },
+        Err(err) => {
+            if io::error_code(err.kind) != 6 { return 41; }
+            if !check_bytes(&err.buffer, 11, 22) { return 42; }
+        },
+    };
+    match io::read_file(&tmp_file) {
+        Ok(_) => { return 43; },
+        Err(err) => { if io::error_code(err) != 1 { return 44; } },
+    };
+
+    // Atomic publish when tmp_path already exists fails with AlreadyExists (3),
+    // leaves target_file untouched, and returns the owned buffer intact.
+    match io::write_file_atomic_owned(&stale_tmp, &target_file, make_bytes(33, 44)) {
+        Ok(_) => { return 50; },
+        Err(err) => {
+            if io::error_code(err.kind) != 3 { return 51; }
+            if !check_bytes(&err.buffer, 33, 44) { return 52; }
+        },
+    };
+    match io::read_file(&target_file) {
+        Ok(v) => { if !check_bytes(&v, 88, 89) { return 53; } },
+        Err(_) => { return 54; },
+    };
+
+    // rename with missing source returns NotFound (1) even when destination is a directory.
+    match io::rename(&missing_src, &new_dir) {
+        Ok(_) => { return 60; },
+        Err(err) => { if io::error_code(err) != 1 { return 61; } },
+    };
+
+    // remove_file on directory -> IsDirectory (6); on file -> Ok, second time -> NotFound (1).
+    match io::remove_file(&new_dir) {
+        Ok(_) => { return 70; },
+        Err(err) => { if io::error_code(err) != 6 { return 71; } },
+    };
+    match io::remove_file(&target_file) { Ok(_) => {}, Err(_) => { return 72; } };
+    match io::remove_file(&target_file) {
+        Ok(_) => { return 73; },
+        Err(err) => { if io::error_code(err) != 1 { return 74; } },
+    };
+
+    // Long path mkdir (>260 chars on Windows).
+    match io::mkdir(&long_dir) { Ok(_) => {}, Err(_) => { return 80; } };
+    return 0;
+}
+"#;
+    let dir = temp_dir("fs_publish");
+    let manifest = write_project(&dir, source);
+    let exe = build_native(&manifest, &dir, "fs_publish");
+
+    let unprefixed = |p: &Path| {
+        let s = p.to_string_lossy().into_owned();
+        s.strip_prefix(r"\\?\").unwrap_or(&s).to_owned()
+    };
+
+    let mut outs = Vec::new();
+    for (tag, is_native) in [("vm", false), ("nat", true)] {
+        let run_dir = dir.join(tag);
+        fs::create_dir(&run_dir).unwrap();
+        let new_dir = run_dir.join("发布目录_测试");
+        let missing_child = run_dir.join("no_parent").join("child");
+        let tmp_file = new_dir.join("产物_测试.tmp");
+        let target_file = new_dir.join("产物_测试.bin");
+        let stale_tmp = run_dir.join("stale.tmp");
+        fs::write(&stale_tmp, b"keep").unwrap();
+        let missing_src = run_dir.join("no_such_src.tmp");
+
+        let mut deep = run_dir.clone();
+        for i in 0..8 {
+            deep = deep.join(format!("fs_seg_{i:02}_0123456789abcdef0123456789"));
+        }
+        fs::create_dir_all(&deep).unwrap();
+        let long_dir = deep.join("leaf_dir");
+        let long_dir_str = unprefixed(&long_dir);
+        assert!(long_dir_str.len() > 260);
+
+        let args = [
+            unprefixed(&new_dir),
+            unprefixed(&missing_child),
+            unprefixed(&tmp_file),
+            unprefixed(&target_file),
+            unprefixed(&stale_tmp),
+            unprefixed(&missing_src),
+            long_dir_str,
+        ];
+        let output = if is_native {
+            Command::new(&exe)
+                .args(["--fuel", "2000000", "--"])
+                .args(&args)
+                .output()
+                .unwrap()
+        } else {
+            Command::new(bin())
+                .args(["run", manifest.to_str().unwrap(), "--fuel", "2000000", "--"])
+                .args(&args)
+                .output()
+                .unwrap()
+        };
+        assert!(
+            output.status.success(),
+            "{tag} failed: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(new_dir.is_dir());
+        assert!(!tmp_file.exists());
+        assert!(!target_file.exists());
+        assert!(long_dir.is_dir());
+        let stdout = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+        assert!(stdout.contains("\"value\":0"), "{tag} stdout: {stdout}");
+        outs.push(stdout);
+    }
+    assert_eq!(outs[0], outs[1], "VM and C11 stdout must match");
+
+    // Negative check: region-backed vector rejected by io_mkdir / io_rename / io_remove_file (E0002).
+    let region_src = r#"
+fn main() -> u8 {
+    let a = arena_new();
+    let p = vec_new_in::<u8>(arena_handle(&a));
+    return io_mkdir(&p);
+}
+"#;
+    let region_file = dir.join("region_mkdir.cappu");
+    fs::write(&region_file, region_src).unwrap();
+    let res = Command::new(bin())
+        .args(["check", region_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!res.status.success());
+    let err = String::from_utf8_lossy(&res.stderr);
+    assert!(err.contains("E0002"), "expected E0002, got: {err}");
+}
