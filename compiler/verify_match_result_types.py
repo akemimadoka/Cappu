@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/match-result-types.json'
 SCOPE = 'ordinary-types-and-normal-completion-not-ownership-or-execution'
@@ -72,7 +72,8 @@ def guard_driver():
     return r'''import compiler::source as text;import compiler::resource_types as s;
 import compiler::resource_typed as t;import compiler::resource_model as m;
 import compiler::resource_storage as p;import compiler::resource_contracts as c;import compiler::resource_flow as f;
-struct D{phase:u8,code:u8,at:usize}struct Out{signature:D,prepared:D,direct:D,checked:D}
+import compiler::resource_path_state as states;import compiler::resource_moves as moves;
+struct D{phase:u8,code:u8,at:usize}struct Out{signature:D,prepared:D,direct:D,raw:D,moved:D,explicit:D,checked:D,contracts:D}
 fn source(bytes:&Vec<u8>)->Option<text::Source>{let mut b=vec_new::<u8>();let mut i=0usize;
 while i<vec_len(bytes){match vec_try_push(&mut b,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}};i=i+1;}
 match text::from_bytes(b){Ok(s)=>{return Some(s);},Err(_)=>{return None;}};}
@@ -82,13 +83,22 @@ Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>
 fn prepared(bytes:&Vec<u8>)->D{match source(bytes){None=>{return bad();},Some(x)=>{match t::analyze(x,64){
 Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(body)=>{match p::prepare(body){
 Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return ok();}};}};}};}
-fn direct(bytes:&Vec<u8>)->D{match source(bytes){None=>{return bad();},Some(x)=>{match m::analyze_results(x){
+fn raw(bytes:&Vec<u8>)->D{match source(bytes){None=>{return bad();},Some(x)=>{match t::analyze(x,64){
+Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(body)=>{match p::prepare(body){
+Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(p)=>{match states::check(&p){
+Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return ok();}};}};}};}};}
+fn direct(bytes:&Vec<u8>,mode:u8)->D{match source(bytes){None=>{return bad();},Some(x)=>{match m::analyze_results(x){
 Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(model)=>{match c::resolve(model,64){
-Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return ok();}};}};}};}
+Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(p)=>{
+if mode==0{return ok();}if mode==1{match moves::check(p){Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return ok();}};}
+else{let grants=vec_new::<f::Grant>();match f::check(p,&grants){Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return ok();}};}
+}};}};}};}
+fn contracts(bytes:&Vec<u8>)->D{match source(bytes){None=>{return bad();},Some(x)=>{match c::analyze(x,64){
+Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return ok();}};}};}
 fn checked(bytes:&Vec<u8>)->D{match source(bytes){None=>{return bad();},Some(x)=>{let grants=vec_new::<f::Grant>();match f::analyze(x,64,&grants){
 Err(e)=>{return D{phase:e.phase,code:e.code,at:e.position.byte_offset};},Ok(_)=>{return ok();}};}};}
 fn main()->Out{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);
-return Out{signature:signature(&b),prepared:prepared(&b),direct:direct(&b),checked:checked(&b)};}
+return Out{signature:signature(&b),prepared:prepared(&b),direct:direct(&b,0),raw:raw(&b),moved:direct(&b,1),explicit:direct(&b,2),checked:checked(&b),contracts:contracts(&b)};}
 '''
 
 
@@ -165,7 +175,7 @@ def accept(recorder, compiler, cc, result):
     manifest = project / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf8', newline='\n')
     binary = project / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     native = isolated / binary.name
     binary.replace(native)
     result['query'] = dict(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(native))
@@ -188,19 +198,24 @@ def accept(recorder, compiler, cc, result):
     guard_manifest = guard_project / 'cappu.toml'
     guard_manifest.write_text(manifest.read_text(encoding='utf8'), encoding='utf8', newline='\n')
     guard_binary = guard_project / native.name
-    recorder.run([compiler, 'build', guard_manifest, '-o', guard_binary, '--cc', cc])
+    recorder.run([compiler, 'build', guard_manifest, '-o', guard_binary, '--cc', cc, *QUERY_BUILD])
     guard_native = isolated / ('guard' + native.suffix); guard_binary.replace(guard_native)
     for case in (c for c in fixtures() if c['id'] in {'C3800', 'C3801', 'C3805', 'C3812', 'C3825', 'C3836'}):
         at = case['source'].encode().index(b'match ')
-        expected = {name: dict(phase=phase, code=10, at=at)
-                    for name, phase in [('signature', 2), ('prepared', 6), ('direct', 6), ('checked', 2)]}
+        expected = guard_expected(at)
         for mode, cmd in [('vm', [compiler, 'run', guard_manifest]), ('native', [guard_native])]:
             stdout = recorder.run([*cmd, '--input', root / case['id'] / 'source.cappu', '--fuel', '50000000'],
                                   cwd=isolated, env={**os.environ, 'PATH': ''} if mode == 'native' else None)
             require(protocol.exact(protocol.decode(stdout), protocol.returned(expected)),
-                    case['id'] + ' unchecked result entered storage/contract/Checked owner')
+                    case['id'] + ' result owner factory boundary differs')
         result['guards'].append(case['id'])
     result.update(status='passed', ordinary_result_types_verified=True)
+
+
+def guard_expected(at):
+    return {name: dict(phase=phase, code=10 if phase else 0, at=at if phase else 0)
+            for name, phase in [('signature', 2), ('prepared', 0), ('direct', 0), ('raw', 8),
+                                ('moved', 8), ('explicit', 8), ('checked', 2), ('contracts', 2)]}
 
 
 def main(argv=None):

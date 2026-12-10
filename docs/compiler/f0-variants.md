@@ -37,7 +37,7 @@
 
 严格分号整合单元补齐 ME30–ME33、ME35–ME37 的 F0 解析边界：match 使用普通二元 / 后缀解析，表达式语句必须以 `;` 结束；只有值臂块保留尾值。固定 AST、运算 token 的确切区间和分组后的来源位置，区分继续运算与新语句。前缀 `*` / `&` 目前只保留语法，C2870–C2871 在普通及资源类型入口显式报告范围不支持，不生成引用执行或误作标量取负。C2806 / C2912 的内部 match 保留为臂尾值；C2912 后由下节的普通结果类型单元接通，最终 Checked 仍关闭。[只读迁移审核器](../../compiler/audit_match_migration.py)用于 #84 的冻结迁移快照，传入迁移前 `--base`、带旧语法定位器的 `--cappu` 和 build/ 下的 `--output`；它只接受 Source、插入位置及明确的字节列变化，不适用于已按新语义升级先验的结果类型快照。严格分号整合自身不表示产值类型、一般引用或清理执行已完成；规范采纳与原子整合门槛见 [#69](https://github.com/akemimadoka/Cappu/pull/69)。
 
-用户已采纳的 [#69](https://github.com/akemimadoka/Cappu/pull/69) 产值规则在普通类型层的支持见下节；结果的拥有归宿、借用来源、臂局部清理前的结果预留和实际执行仍待接通。默认签名 / 契约入口和最终 Checked 对产值语法继续以 phase2/code10 关闭；显式普通类型入口不授予存储或清理证明。借用匹配仍未开放。普通入口按资源扩展边界关闭。[语法专项](../../compiler/verify_named_match_parser.py)经原资源 parser 专项强制调用，不新增重复 Full 门槛。
+用户已采纳的 [#69](https://github.com/akemimadoka/Cappu/pull/69) 产值规则在普通类型及结果位置准备层的支持见下节；结果的拥有归宿、借用来源、臂局部清理前的实际转移和执行仍待接通。默认签名 / 契约入口和最终 Checked 对产值语法继续以 phase2/code10 关闭；显式普通类型入口不授予初始化或清理证明。借用匹配仍未开放。普通入口按资源扩展边界关闭。[语法专项](../../compiler/verify_named_match_parser.py)经原资源 parser 专项强制调用，不新增重复 Full 门槛。
 
 ## match 产值的普通类型
 
@@ -47,9 +47,9 @@
 
 只读 `match_result` 返回可选的普通结果类型和正常完成标记。无正常结果、也没有上下文的独立 match 没有虚构的结果类型；正常 void 明确为类型 0。需命名且没有上下文的无正常结果要求注解。旧 `Match.type_id` 继续表示判别对象类型，不能当作结果类型。Node 的内部占位不替代 `match_result` 的类型见证。
 
-这些视图不证明结果已初始化、原身份与逐能力归宿、借用存活或清理。默认 `resource_types::analyze` / 契约源码入口仍拒绝产值语法；显式 `parse_result_source` / `analyze_results` 只供普通类型检查，私有 owner 保留该范围标记。`resource_storage::prepare` 对这种 owner 以 phase6/code10 拒绝，直接经模型调用契约工厂也不能绕过它。最终 Checked、结果存储、清理预留、用户 match C11 与完整 L94 验收继续待做。
+这些视图不证明结果已初始化、原身份与逐能力归宿、借用存活或清理。默认 `resource_types::analyze` / 契约源码入口仍以 phase2/code10 拒绝产值语法；显式 `parse_result_source` / `analyze_results` 保留私有范围标记。Prepared 的只读结果准备见下节；逐路径、Moves / Checked、用户 match C11 与完整 L94 验收继续待做。
 
-[C3800–C3839](../../compiler/fixtures/variants/match-result-types.json)及[专项](../../compiler/verify_match_result_types.py)冻结普通结果类型、正常完成、局部身份和工厂边界，解释器与实际空 PATH 本机查询比较同一先验；专项由原 named-match-types 入口调用。C2912、C2942–C2945 的 Source 保持，原“产值范围不支持”先验按新普通类型入口升级；默认签名 / Prepared / Checked 的拒绝仍分别检查。聚合类型编号先验按既有依赖顺序修正，透明 struct 与名义 class 的对照保持区分。
+[C3800–C3839](../../compiler/fixtures/variants/match-result-types.json)及[专项](../../compiler/verify_match_result_types.py)冻结普通结果类型、正常完成、局部身份和工厂边界，解释器与实际空 PATH 本机查询比较同一先验；专项由原 named-match-types 入口调用。C2912、C2942–C2945 的 Source 保持，原“产值范围不支持”先验按新普通类型入口升级；默认签名 / Checked 的拒绝与 Prepared 的阶段边界分别检查。聚合类型编号先验按既有依赖顺序修正，透明 struct 与名义 class 的对照保持区分。
 
 ## 具名 match 的普通静态检查
 
@@ -78,6 +78,16 @@ Prepared 发布只读 Match（原表达式 / 操作数、独立存储、tag 路�
 Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能力检查的接通范围见下节。最终能力入口在路径缓存失败且含 match 时先经 Moves 转交原诊断；路径检查成功后按真实所选成员转交原身份和能力。普通输入的能力优先及条件输入的授权优先保持，线性契约仍可能先拒绝缺少条件归宿摘要的输入。原 45 项类型场景的 Source 与类型预期保留，仅更新已经推进的工厂边界；70 次重复消费同一非 Copy 输入的语法规模场景仍不是合法移动程序。
 
 [C3000–C3018](../../compiler/fixtures/variants/named-match-storage.json)逐字节复用 19 份类型成功输入，独立列出原输入的真实根 / 路径、匹配 / 臂作用域、载荷 / 局部次序及新锚点预期。[存储专项](../../compiler/verify_named_match_storage.py)动态查询同 owner 的实际 Prepared，在 VM 与隔离空 PATH 本机对照；原存储门槛强制调用此专项。它还核对 Expr / Match / 原操作数一致、判别存储与原输入分离、tag / member 属于同一判别存储、载荷绑定所属臂以及锚点参数；不把普通准备记录当作可执行 IR。验收结果另记于本页证据段。
+
+## match 的结果位置与臂结果预留
+
+`resource_storage::prepare` 可准备产值 match 的普通位置数据。只读 `match_result` 另列结果类型、普通正常完成标记与可选结果 Place，原 Match 的判别对象字段保持原义。正常非 void 结果使用独立的 kind=3 临时根，其 Value 属于外层词法作用域，不能复用判别存储、载荷或臂局部；嵌套 match 的内层结果属于包含它的外层臂，两个结果根仍不同。正常 void 与无正常完成均无物理结果槽，依类型及 normal 区分；旧无结果语法保留原占位表，逻辑结果接口不把占位公布为结果槽。
+
+`arm_result` 保留原臂尾 Value 与可选 kind=14 结果预留锚点。只有 first-cover 且普通正常完成的臂在其 B2 前预留结果；return、死路径、重复臂和完全覆盖后的通配臂不产生 B14。B14 引用本臂 Scope、原尾值及外层结果 Place（void 无 Place），不合成 let 或重用臂局部存储。无尾值的正常 void 使用原箭头位置；有尾值时使用原表达式来源。全局锚点表仍不是执行顺序；消费者先转移 / 预留结果，再按 B1 口径清理尾值表达式的临时余项，最后沿 B2 清理臂局部与绑定载荷。B14 对应已预留、尾值临时尚待清理的边界，B2 对应尾值临时已退休、臂局部 / 绑定尚待清理的边界，不另加一个 B1；判别余项已在 B12 臂前处理。
+
+结果位置及 B14 均不证明初始化、移动、能力归宿或清理。显式 `Contracts.resolve(analyze_results)` 可以构造普通数据，但 `resource_path_state::check` 在 phase8/code10 拒绝带结果范围标记的 Prepared；Moves、直接 Checked 及路径缓存都沿该工厂关闭，默认源码入口仍在签名阶段拒绝。消费者不能将 Prepared 升格为可执行程序。
+
+[C3900–C3917](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)比较正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并检查工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
 
 ## match 的逐成员初始化与移动
 
@@ -116,7 +126,7 @@ Claude 对 `f360d9d` 的[消费侧复审](https://github.com/akemimadoka/Cappu/p
 1. 求值一次操作数，将结果转入独立判别存储，再到 B10。
 2. 读取该存储自己的标签，按公开有限关系分派到第一个覆盖臂。绑定臂先将所选载荷转入本臂存储，再到 B11；没有绑定则直接到 B11。
 3. 到 B12，以其清理前状态清理判别余项，完成后退休整个判别存储，再执行臂体。未绑定载荷与其他字段统一按字段声明逆序清理，不能在 B11 提前析构。已转交的载荷不属于余项。union 的清理只访问该对象所选且仍初始化的路径，部分移出值沿剩余路径处理。
-4. 正常臂体到达作用域退出 B2，先清理臂局部，再处理仍由绑定持有的载荷；随后跳到匹配汇合点。B13 仅接收正常后继，最后到外层独立表达式语句的 B1。
+4. 带结果预留锚点的正常臂先经 B14 预留结果并清理尾值表达式的临时余项；随后在作用域退出 B2，先清理臂局部，再处理仍由绑定持有的载荷，跳到匹配汇合点。B13 仅接收正常后继，最后到外层独立表达式语句的 B1。
 5. 臂内函数 return 沿既有路径先预留函数结果，再到 B3 清理所退出的存储并返回，不经过该臂的正常 B2、B13 或外层 B1。Trap 不沿任何正常清理后继继续执行。
 
 每个源码臂只保留一对静态 B11 / B12 和一份臂代码。通配臂覆盖多个成员时，运行期按当前判别存储自己的标签选择清理路径；静态逐成员检查合并到同一边界视图，不生成同一次运行中连续执行的多份清理。边界中多个候选表示不同可能执行，不能作为多个同时存在的 union 成员。标签读取只用于分派 / 选择，不重新求值操作数。

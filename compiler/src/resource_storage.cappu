@@ -17,7 +17,8 @@ pub struct Scope { function: usize, parent: Option<usize>, members: parser::Rang
 // expression end=1, normal scope exit=2, return transfer/exit=3,
 // overwrite old target=4, initialize/store=5, if join=6,
 // loop header=7, loop backedge=8, loop exit=9; match input transfer=10,
-// selected payload binding=11, pre-arm residual cleanup=12, match join=13.
+// selected payload binding=11, pre-arm residual cleanup=12, match join=13,
+// arm result reservation=14 (before that arm's B2, no initialized-state proof).
 // B11 is after an optional binding transfer; it performs no implicit discard.
 // Unbound payloads (including Name(_) and wildcard arms) remain in B12's
 // residual owner, cleaned with other fields in reverse declaration order.
@@ -36,9 +37,14 @@ pub struct MatchArm {
     owner: usize, scope: usize, member: Option<usize>, binding: Option<usize>,
     entry: Option<usize>, residual: Option<usize>
 }
+// Logical result metadata is separate from the match input storage. None is
+// no physical slot: void and no-normal-successor are distinguished by type/normal.
+pub struct MatchResult { type_id: Option<usize>, normal: bool, place: Option<usize> }
+pub struct ArmResult { value: Option<usize>, reserve: Option<usize> }
 class Data {
     places: Vec<Place>, values: Vec<Value>, scopes: Vec<Scope>, members: Vec<usize>, boundaries: Vec<Boundary>,
-    generated_paths: Vec<usize>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<usize>
+    generated_paths: Vec<usize>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<usize>,
+    results: Vec<MatchResult>, arm_results: Vec<ArmResult>
 }
 // Ordinary types and real storage identities only. Capability flow, moves,
 // initialized flags, reachability and cleanup selection are still unchecked.
@@ -116,7 +122,8 @@ fn initialize_matches(b: &mut Builder, body: &typed::BodyTypes) -> bool {
     }
     i = 0;
     while i < typed::match_arm_count(body) {
-        if !push(&mut b.data.arms, MatchArm { owner: typed::match_count(body), scope: 0, member: None, binding: None, entry: None, residual: None }) { return fail(b, 7, 0); } i = i + 1;
+        if !push(&mut b.data.arms, MatchArm { owner: typed::match_count(body), scope: 0, member: None, binding: None, entry: None, residual: None })
+            || !push(&mut b.data.arm_results, ArmResult { value: typed::block_tail(body, typed::match_arm_syntax(body, i).body), reserve: None }) { return fail(b, 7, 0); } i = i + 1;
     }
     i = 0;
     while i < typed::block_count(body) { if !push(&mut b.scope_arms, 0) { return fail(b, 7, 0); } i = i + 1; }
@@ -183,19 +190,36 @@ fn initialize(b: &mut Builder, body: &typed::BodyTypes) -> bool {
         else if n.kind == 15 { source = Some(vec_get_copy(&b.data.payloads, n.index)); }
         else if n.kind == 9 {
             match vec_get_copy(&b.data.values, n.left).place {
-                None => { return fail(b, 9, n.start); },
+                None => { if typed::expression_normal(body, n.left) { return fail(b, 9, n.start); } },
                 Some(parent) => {
                     let base = vec_get_copy(&b.data.places, parent); let projection = typed::projection(body, n.index);
                     source = place(b, body, Place { kind: base.kind, root: base.root, parent: Some(parent), path: projection.path, type_id: n.type_id });
                     match source { None => { return false; }, Some(_) => {}, }
                 },
             };
+        } else if n.kind == 14 {
+            let r = typed::match_result(body, n.index); let mut physical = false;
+            match r.type_id { Some(ty) => { physical = r.normal && ty != 0; }, None => {}, };
+            // Preserve the legacy no-result tables; their void placeholders
+            // are not advertised as logical result slots.
+            match typed::result_feature_at(body) { None => { physical = true; }, Some(_) => {}, };
+            if physical {
+                source = place(b, body, Place { kind: 3, root: i, parent: None, path: blank(), type_id: n.type_id });
+                match source { None => { return false; }, Some(_) => {}, };
+            }
         } else if n.kind != 6 && n.kind != 13 {
             source = place(b, body, Place { kind: 3, root: i, parent: None, path: blank(), type_id: n.type_id });
             match source { None => { return false; }, Some(_) => {}, };
         }
         if !push(&mut b.data.values, Value { function: typed::function_count(body), scope: typed::block_count(body), type_id: n.type_id, place: source, origin: typed::origin(body, i) })
             || !push(&mut b.visited, false) { return fail(b, 7, n.start); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < typed::match_count(body) {
+        let r = typed::match_result(body, i); let mut slot: Option<usize> = None;
+        match r.type_id { Some(ty) => { if r.normal && ty != 0 { slot = vec_get_copy(&b.data.values, typed::match_info(body, i).expression).place; } }, None => {}, };
+        if !push(&mut b.data.results, MatchResult { type_id: r.type_id, normal: r.normal, place: slot }) { return fail(b, 7, typed::match_syntax(body, i).keyword.start); }
         i = i + 1;
     }
     i = 0;
@@ -324,12 +348,29 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
     }
     vec_set_copy(&mut b.data.scopes, t.index, Scope { function: t.function, parent: t.parent,
         members: parser::Range { start: start, count: vec_len(&b.data.members) - start }, at: t.at });
+    match typed::block_tail(body, t.index) {
+        Some(value) => { if !task(b, 2, value, t.function, t.index, None, typed::origin(body, value)) { return false; } }, None => {},
+    };
     if typed::external(body, t.function) { return true; }
+    match typed::result_feature_at(body) {
+        Some(_) => {
+            if arm_id != 0 {
+                let arm = vec_get_copy(&b.data.arms, arm_id - 1); let r = vec_get_copy(&b.data.results, arm.owner);
+                if r.normal && typed::match_arm(body, arm_id - 1).reachable && typed::block_normal(body, t.index) {
+                    let mut a = vec_get_copy(&b.data.arm_results, arm_id - 1); let mut at = typed::match_arm_syntax(body, arm_id - 1).arrow.start;
+                    match a.value { Some(v) => { at = typed::origin(body, v); }, None => {}, };
+                    a.reserve = Some(vec_len(&b.data.boundaries));
+                    if !add_boundary(b, 14, t.function, t.index, None, a.value, r.place, at) { return false; }
+                    vec_set_copy(&mut b.data.arm_results, arm_id - 1, a);
+                }
+            }
+        }, None => {},
+    };
     return add_boundary(b, 2, t.function, t.index, None, None, None, t.at);
 }
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { places: vec_new::<Place>(), values: vec_new::<Value>(), scopes: vec_new::<Scope>(), members: vec_new::<usize>(), boundaries: vec_new::<Boundary>(),
-        generated_paths: vec_new::<usize>(), matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<usize>() },
+        generated_paths: vec_new::<usize>(), matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<usize>(), results: vec_new::<MatchResult>(), arm_results: vec_new::<ArmResult>() },
         work: vec_new::<Task>(), locals: vec_new::<usize>(), targets: vec_new::<usize>(), visited: vec_new::<bool>(), scope_arms: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
     if !initialize(&mut b, body) { return result::err::<Data, Failure>(b.error); }
     let mut f = 0usize;
@@ -352,9 +393,6 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     return result::ok::<Data, Failure>(b.data);
 }
 pub fn prepare(body: typed::BodyTypes) -> result::Result<Prepared, typed::Diagnostic> {
-    match typed::result_feature_at(&body) {
-        Some(at) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 10, position: typed::position(&body, at) }); }, None => {},
-    };
     match build(&body) {
         Err(e) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
         Ok(data) => { return result::ok::<Prepared, typed::Diagnostic>(Prepared { body: body, data: data }); },
@@ -366,6 +404,9 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Prepared, typed
 pub fn place_count(p: &Prepared) -> usize { return vec_len(&p.data.places); }
 pub fn match_count(p: &Prepared) -> usize { return vec_len(&p.data.matches); }
 pub fn match_info(p: &Prepared, i: usize) -> Match { return vec_get_copy(&p.data.matches, i); }
+pub fn match_result(p: &Prepared, i: usize) -> MatchResult { return vec_get_copy(&p.data.results, i); }
+pub fn arm_result(p: &Prepared, i: usize) -> ArmResult { return vec_get_copy(&p.data.arm_results, i); }
+pub fn result_feature_at(p: &Prepared) -> Option<usize> { return typed::result_feature_at(&p.body); }
 pub fn match_syntax(p: &Prepared, i: usize) -> parser::MatchExpression { return typed::match_syntax(&p.body, i); }
 pub fn match_relation(p: &Prepared, i: usize) -> model::Tagged { return typed::tagged(&p.body, typed::match_info(&p.body, i).relation); }
 pub fn match_link(p: &Prepared, i: usize) -> usize { return typed::match_link(&p.body, i); }
