@@ -350,6 +350,57 @@ fn main() -> u32 {
 }
 
 #[test]
+fn l97_3_static_byte_ref_locals_params_and_forwarding_chains() {
+    let result = parity(
+        r#"
+fn read_byte(x: &u8) -> u32 {
+    return *x as u32;
+}
+fn id_byte(x: &u8) -> &u8
+    ensures borrows { return <- x; }
+{
+    return x;
+}
+fn fwd_byte(x: &u8) -> &u8
+    ensures borrows { return <- x; }
+{
+    return id_byte(x);
+}
+fn static_byte_fn() -> &u8 {
+    return slice_get(b"xy", 1);
+}
+fn main() -> u32 {
+    // 1. Local-bound static &u8 dereference in all three forms + reborrow.
+    let e1 = slice_get(b"ab", 1);
+    let a = *e1 as u32;
+    let s = b"ab";
+    let e2 = slice_get(s, 1);
+    let b = *e2 as u32;
+    let r = static_byte_fn();
+    let c = *r as u32;
+    let e3 = &*e1;
+    let d = *e3 as u32;
+    // 2. Passing static &u8 to ordinary &u8 parameter and borrows forwarding chain.
+    let p1 = read_byte(slice_get(b"ab", 0));
+    let p2 = *id_byte(slice_get(b"A", 0)) as u32;
+    let p3 = *fwd_byte(slice_get(b"A", 0)) as u32;
+    // 3. Contrast with ordinary local &u8 through the same functions.
+    let local: u8 = b'A';
+    let q1 = read_byte(&local);
+    let q2 = *fwd_byte(&local) as u32;
+    return a + b + c + d + p1 + p2 + p3 + q1 + q2;
+}
+"#,
+        "byte strings l97_3 static byte ref",
+    );
+    let expected: u32 = (b'b' as u32) * 3 + (b'y' as u32) + (b'a' as u32) + (b'A' as u32) * 4;
+    assert!(
+        result.contains(&format!("\"value\":{expected}")),
+        "{result} vs {expected}"
+    );
+}
+
+#[test]
 fn l97_4_lexical_rejections_and_l97_5_identifier_non_collision() {
     for (literal, message) in [
         ("b\"a\nb\"", "printable ASCII"),

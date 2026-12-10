@@ -2002,6 +2002,26 @@ impl<'a> Vm<'a> {
                                 self.tick(*span)?;
                             }
                             let frame = frames.last().unwrap();
+                            if *indirect {
+                                if let Some(Value::StaticByte(byte)) = &frame.slots[*local] {
+                                    if *mutable {
+                                        return Err(Diagnostic::runtime(
+                                            "E4003",
+                                            expr.span,
+                                            "exclusive reborrow of a shared reference",
+                                        ));
+                                    }
+                                    if !path.is_empty() {
+                                        return Err(Diagnostic::runtime(
+                                            "E4003",
+                                            expr.span,
+                                            "borrowed place is no longer initialized or alive",
+                                        ));
+                                    }
+                                    values.push(Value::StaticByte(*byte));
+                                    continue;
+                                }
+                            }
                             let reference = if *indirect {
                                 let Some(Value::Reference {
                                     frame: owner,
@@ -2053,24 +2073,7 @@ impl<'a> Vm<'a> {
                                 self.tick(*span)?;
                             }
                             let reference = frames.last().unwrap().slots[*local].as_ref().unwrap();
-                            let selected = self
-                                .reference(reference, &frames)
-                                .and_then(|value| value.projected(path))
-                                .ok_or_else(|| {
-                                    Diagnostic::runtime(
-                                        "E4003",
-                                        expr.span,
-                                        "read through an invalid reference",
-                                    )
-                                })?;
-                            if !selected.copyable() {
-                                return Err(Diagnostic::runtime(
-                                    "E4003",
-                                    expr.span,
-                                    "attempted to copy a borrowed resource",
-                                ));
-                            }
-                            values.push(selected.clone());
+                            values.push(self.read_reference(reference, path, &frames, expr.span)?);
                         }
                         ExprKind::ReadPlace {
                             local,
@@ -2711,10 +2714,9 @@ impl<'a> Vm<'a> {
                     }
                     for (arg, param) in args.iter_mut().zip(&signature.params) {
                         if matches!(param.ty, Ty::SharedRef(_)) {
-                            let Value::Reference { mutable, .. } = arg else {
-                                unreachable!()
-                            };
-                            *mutable = false;
+                            if let Value::Reference { mutable, .. } = arg {
+                                *mutable = false;
+                            }
                         }
                     }
                     let mut audit = CallAudit::default();
@@ -2761,6 +2763,10 @@ impl<'a> Vm<'a> {
                                 return None;
                             }
                             let mut reference = args[*param].clone();
+                            if matches!(reference, Value::StaticByte(_)) {
+                                debug_assert!(path.is_empty());
+                                return Some(reference);
+                            }
                             let Value::Reference {
                                 path: ref_path,
                                 mutable,

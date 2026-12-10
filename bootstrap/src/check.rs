@@ -848,7 +848,9 @@ impl Checker<'_> {
             };
             if !self.types_only {
                 let reference = self.canonical(local, path, true);
-                if !reference.indirect || self.env.storage.contains_key(&reference.local) {
+                if !reference.is_static
+                    && (!reference.indirect || self.env.storage.contains_key(&reference.local))
+                {
                     return self.stored(&reference, span);
                 }
             }

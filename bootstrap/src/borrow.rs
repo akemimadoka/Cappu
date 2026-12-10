@@ -173,7 +173,7 @@ impl Reference {
         Self {
             local: usize::MAX,
             path: Vec::new(),
-            indirect: false,
+            indirect: true,
             exclusive: false,
             is_static: true,
             id: usize::MAX,
