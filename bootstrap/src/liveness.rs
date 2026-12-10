@@ -78,6 +78,7 @@ impl Liveness {
             ExprKind::HeapReserve(_)
             | ExprKind::Unit
             | ExprKind::Boolean(_)
+            | ExprKind::ByteString(_)
             | ExprKind::Integer { .. }
             | ExprKind::None
             | ExprKind::Name(_) => {}

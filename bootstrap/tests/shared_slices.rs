@@ -282,7 +282,7 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
         ("struct Holder { s: &[Item] } fn main() -> u32 { return 0; }", "stored references"),
         (
             "fn make(v: &Vec<Item>) -> &[Item] { return vec_as_slice(v); } fn main() -> u32 { return 0; }",
-            "aggregate reference results",
+            "explicit ensures borrows source",
         ),
         (
             "fn main() -> u32 { let v = items(); let mut s = vec_as_slice(&v); return 0; }",

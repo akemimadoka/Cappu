@@ -78,6 +78,7 @@ impl Shapes<'_> {
                 return Err(outside(expr.span, "records are outside this projection"))
             }
             ExprKind::Boolean(_)
+            | ExprKind::ByteString(_)
             | ExprKind::Integer { .. }
             | ExprKind::Unary { .. }
             | ExprKind::Binary { .. } => {
@@ -517,6 +518,7 @@ impl Lower<'_> {
                         return Err(outside(expr.span, "records are outside this projection"))
                     }
                     ExprKind::Boolean(_)
+                    | ExprKind::ByteString(_)
                     | ExprKind::Integer { .. }
                     | ExprKind::Unary { .. }
                     | ExprKind::Binary { .. } => {

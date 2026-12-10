@@ -178,7 +178,7 @@ impl Resolver<'_> {
             | ExprKind::BorrowMut(value)
             | ExprKind::Deref(value) => self.expr(value)?,
             ExprKind::Record { .. } => unreachable!("record constructor already resolved"),
-            ExprKind::Boolean(_) | ExprKind::Integer { .. } => {}
+            ExprKind::Boolean(_) | ExprKind::ByteString(_) | ExprKind::Integer { .. } => {}
             ExprKind::Unary { value, .. } => self.expr(value)?,
             ExprKind::Binary { left, right, .. } => {
                 self.expr(left)?;

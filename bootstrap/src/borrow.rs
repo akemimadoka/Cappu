@@ -7,15 +7,20 @@ use crate::{
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug)]
-pub(crate) struct ReturnSource {
-    pub param: usize,
-    pub path: Path,
+pub(crate) enum ReturnSource {
+    Param { param: usize, path: Path },
+    Static,
 }
 
 pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnostic> {
     let invalid = |message| Diagnostic::error("E2010", function.span, message);
-    let result = match &function.result {
-        Ty::SharedRef(inner) | Ty::MutRef(inner) => inner.as_ref(),
+    let is_static_u8_return = matches!(
+        &function.result,
+        Ty::Slice(inner) | Ty::SharedRef(inner) if **inner == Ty::Int(crate::scalar::IntTy::U8)
+    );
+    let (result, is_slice_return) = match &function.result {
+        Ty::SharedRef(inner) | Ty::MutRef(inner) => (inner.as_ref(), false),
+        Ty::Slice(inner) => (inner.as_ref(), true),
         other if other.contains_reference() => {
             return Err(Diagnostic::unsupported(
                 function.span,
@@ -35,21 +40,44 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
             "external reference results require an FFI lifetime contract",
         ));
     }
-    let NamedPath {
+    let Some(NamedPath {
         root,
         segments,
         span,
-    } = function.borrow_return.as_ref().ok_or_else(|| {
-        Diagnostic::unsupported(
+    }) = function.borrow_return.as_ref()
+    else {
+        if is_static_u8_return {
+            function.borrow_contract = Some(ReturnSource::Static);
+            return Ok(());
+        }
+        return Err(Diagnostic::unsupported(
             function.span,
             "reference result needs an explicit ensures borrows source",
-        )
-    })?;
+        ));
+    };
     let param = function
         .params
         .iter()
         .position(|p| &p.name == root)
         .ok_or_else(|| invalid("unknown reference source parameter"))?;
+    if is_slice_return
+        && segments.is_empty()
+        && matches!(&function.params[param].ty, Ty::Slice(_) | Ty::SliceMut(_))
+    {
+        let (Ty::Slice(elem) | Ty::SliceMut(elem)) = &function.params[param].ty else {
+            unreachable!()
+        };
+        if !elem.fits(result) || !result.has_storage() {
+            return Err(invalid(
+                "reference source path has a different result type or storage",
+            ));
+        }
+        function.borrow_contract = Some(ReturnSource::Param {
+            param,
+            path: Vec::new(),
+        });
+        return Ok(());
+    }
     let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &function.params[param].ty else {
         return Err(invalid(
             "reference source must be a borrowed parameter, not an owned value",
@@ -91,6 +119,20 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
             }
         }
     }
+    if is_slice_return {
+        let Ty::Vector(elem, _) = selected else {
+            return Err(invalid(
+                "slice reference source must be a borrowed Vec or slice of the same element type",
+            ));
+        };
+        if !elem.fits(result) || !result.has_storage() {
+            return Err(invalid(
+                "reference source path has a different result type or storage",
+            ));
+        }
+        function.borrow_contract = Some(ReturnSource::Param { param, path });
+        return Ok(());
+    }
     let actual = if matches!(function.result, Ty::MutRef(_)) {
         Ty::MutRef(Box::new(selected.clone()))
     } else {
@@ -107,18 +149,35 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
             "reference source path has a different result type or storage",
         ));
     }
-    function.borrow_contract = Some(ReturnSource { param, path });
+    function.borrow_contract = Some(ReturnSource::Param { param, path });
     Ok(())
 }
 
 /// Canonical source storage plus authorization inherited by a reborrow.
 /// Indirect roots are caller-owned storage of a reference parameter.
+/// Static roots (`is_static`) come from program-lifetime read-only storage
+/// (`b"..."`, D058) and never lock any local, parameter, or region lease.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Reference {
     pub local: usize,
     pub path: Path,
     pub indirect: bool,
     pub exclusive: bool,
+    pub is_static: bool,
     pub id: usize,
     pub parents: BTreeSet<usize>,
+}
+
+impl Reference {
+    pub(crate) fn static_ref() -> Self {
+        Self {
+            local: usize::MAX,
+            path: Vec::new(),
+            indirect: false,
+            exclusive: false,
+            is_static: true,
+            id: usize::MAX,
+            parents: BTreeSet::new(),
+        }
+    }
 }

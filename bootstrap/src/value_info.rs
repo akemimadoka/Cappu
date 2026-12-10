@@ -497,6 +497,24 @@ impl ValueInfo {
         match (a, b) {
             (Some(value), None) | (None, Some(value)) if value.droppable() => Some(None),
             (Some(a), Some(b))
+                if a.ty.same_shape(&b.ty)
+                    && a.origin == b.origin
+                    && matches!(a.ty, Ty::Slice(_) | Ty::SharedRef(_))
+                    && a.reference.as_ref().is_some_and(|r| r.is_static)
+                    && b.reference.as_ref().is_some_and(|r| !r.exclusive) =>
+            {
+                Some(Some(b.clone()))
+            }
+            (Some(a), Some(b))
+                if a.ty.same_shape(&b.ty)
+                    && a.origin == b.origin
+                    && matches!(a.ty, Ty::Slice(_) | Ty::SharedRef(_))
+                    && b.reference.as_ref().is_some_and(|r| r.is_static)
+                    && a.reference.as_ref().is_some_and(|r| !r.exclusive) =>
+            {
+                Some(Some(a.clone()))
+            }
+            (Some(a), Some(b))
                 if a.ty.same_shape(&b.ty) && a.origin == b.origin && a.reference == b.reference =>
             {
                 if let (Ty::Option(inner, ac), Ty::Option(_, bc)) = (&a.ty, &b.ty) {

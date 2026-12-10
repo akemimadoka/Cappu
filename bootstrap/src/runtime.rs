@@ -88,6 +88,14 @@ pub enum Value {
         start: usize,
         len: usize,
     },
+    /// A static read-only byte slice from `b"..."` (D058); zero heap allocation.
+    StaticSlice {
+        bytes: std::sync::Arc<[u8]>,
+        start: usize,
+        len: usize,
+    },
+    /// A shared reference (`&u8`) to a byte inside a static byte slice.
+    StaticByte(u8),
     Unit,
     Record(Vec<(String, Option<Value>)>),
     Union {
@@ -188,7 +196,7 @@ impl Value {
                 .all(|(_, value)| value.as_ref().is_some_and(Self::copyable)),
             Self::Unit | Self::None | Self::Boolean(_) | Self::Integer(_, _) => true,
             Self::Reference { mutable, .. } => !mutable,
-            Self::Slice { .. } => true,
+            Self::Slice { .. } | Self::StaticSlice { .. } | Self::StaticByte(_) => true,
             Self::Some(value) => value.copyable(),
             Self::Union { member, .. } => member.as_ref().as_ref().is_some_and(Self::copyable),
             Self::Resource(_)
@@ -240,7 +248,10 @@ impl Outcome {
     pub fn to_json(&self) -> String {
         fn render_value(value: &Value) -> String {
             match value {
-                Value::Reference { .. } | Value::Slice { .. } => {
+                Value::Reference { .. }
+                | Value::Slice { .. }
+                | Value::StaticSlice { .. }
+                | Value::StaticByte(_) => {
                     unreachable!("borrowed references cannot escape the entry result")
                 }
                 Value::Record(fields) => format!(
@@ -501,6 +512,16 @@ impl<'a> Vm<'a> {
         frames: &[Frame],
         span: Span,
     ) -> Result<Value, Diagnostic> {
+        if let Value::StaticByte(byte) = value {
+            if path.is_empty() {
+                return Ok(Value::Integer((*byte).into(), IntTy::U8));
+            }
+            return Err(Diagnostic::runtime(
+                "E4003",
+                span,
+                "read through an invalid reference",
+            ));
+        }
         let selected = self
             .reference(value, frames)
             .and_then(|value| value.projected(path))
@@ -1348,6 +1369,45 @@ impl<'a> Vm<'a> {
         };
         let invalid = |message| Diagnostic::runtime("E4003", span, message);
         let from_vector = matches!(op, Op::AsSlice | Op::AsMutSlice);
+        if let Value::StaticSlice { bytes, start, len } = owner {
+            if from_vector {
+                return Err(invalid("invalid slice operand"));
+            }
+            if start.checked_add(len).is_none_or(|end| end > bytes.len()) {
+                return Err(invalid("static slice range out of bounds"));
+            }
+            return match op {
+                Op::SliceAsSlice => Ok(Value::StaticSlice { bytes, start, len }),
+                Op::SliceLen => Ok(Value::Integer(len as i128, IntTy::Usize)),
+                Op::SliceGet => {
+                    let i = index();
+                    if i >= len {
+                        return Err(Diagnostic::runtime(
+                            "E4006",
+                            span,
+                            "slice index out of bounds",
+                        ));
+                    }
+                    Ok(Value::StaticByte(bytes[start + i]))
+                }
+                Op::SliceRange => {
+                    let (first, end) = (index(), index());
+                    if first > end || end > len {
+                        return Err(Diagnostic::runtime(
+                            "E4006",
+                            span,
+                            "slice range out of bounds",
+                        ));
+                    }
+                    Ok(Value::StaticSlice {
+                        bytes,
+                        start: start + first,
+                        len: end - first,
+                    })
+                }
+                _ => Err(invalid("static byte slices are read-only")),
+            };
+        }
         let (frame, local, path, start, len) = match owner {
             Value::Reference {
                 frame, local, path, ..
@@ -1656,6 +1716,13 @@ impl<'a> Vm<'a> {
                         && start.checked_add(*len).is_some_and(|end| end <= v.elements.len())
                 }))
             }
+            (Value::StaticSlice { bytes, start, len }, Ty::Slice(item)) => {
+                **item == Ty::Int(IntTy::U8)
+                    && start
+                        .checked_add(*len)
+                        .is_some_and(|end| end <= bytes.len())
+            }
+            (Value::StaticByte(_), Ty::SharedRef(item)) => **item == Ty::Int(IntTy::U8),
             (Value::Unit, Ty::GlobalAlloc) => true,
             (Value::Block(id), Ty::Block) => self.blocks.contains_key(id),
             (Value::Arena(id), Ty::Arena(_)) | (Value::ArenaHandle(id), Ty::ArenaHandle(_)) => {
@@ -2037,6 +2104,11 @@ impl<'a> Vm<'a> {
                         }
                         ExprKind::Unit => values.push(Value::Unit),
                         ExprKind::Boolean(value) => values.push(Value::Boolean(*value)),
+                        ExprKind::ByteString(bytes) => values.push(Value::StaticSlice {
+                            bytes: std::sync::Arc::from(bytes.as_slice()),
+                            start: 0,
+                            len: bytes.len(),
+                        }),
                         ExprKind::Integer { value, .. } => {
                             let Some(Ty::Int(kind)) = expr.checked_ty else {
                                 unreachable!()
@@ -2680,15 +2752,27 @@ impl<'a> Vm<'a> {
                             }
                         }
                     }
-                    audit.return_reference = signature.borrow_contract.as_ref().map(|source| {
-                        let mut reference = args[source.param].clone();
-                        let Value::Reference { path, mutable, .. } = &mut reference else {
-                            unreachable!()
-                        };
-                        path.extend_from_slice(&source.path);
-                        *mutable = matches!(signature.result, Ty::MutRef(_));
-                        reference
-                    });
+                    audit.return_reference =
+                        signature.borrow_contract.as_ref().and_then(|source| {
+                            let crate::borrow::ReturnSource::Param { param, path } = source else {
+                                return None;
+                            };
+                            if matches!(signature.result, Ty::Slice(_)) {
+                                return None;
+                            }
+                            let mut reference = args[*param].clone();
+                            let Value::Reference {
+                                path: ref_path,
+                                mutable,
+                                ..
+                            } = &mut reference
+                            else {
+                                unreachable!()
+                            };
+                            ref_path.extend_from_slice(path);
+                            *mutable = matches!(signature.result, Ty::MutRef(_));
+                            Some(reference)
+                        });
                     if let Some(body) = &signature.body {
                         call_depth += 1;
                         let mut slots = vec![None; signature.locals.len()];
@@ -2734,10 +2818,9 @@ impl<'a> Vm<'a> {
                     call_depth -= 1;
                     let frame = frames.pop().unwrap();
                     if matches!(program.functions[frame.function].result, Ty::SharedRef(_)) {
-                        let Value::Reference { mutable, .. } = &mut result else {
-                            unreachable!()
-                        };
-                        *mutable = false;
+                        if let Value::Reference { mutable, .. } = &mut result {
+                            *mutable = false;
+                        }
                     }
                     if frame
                         .audit

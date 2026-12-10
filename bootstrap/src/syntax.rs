@@ -775,6 +775,7 @@ pub enum ExprKind {
     },
     Unit,
     Boolean(bool),
+    ByteString(Vec<u8>),
     Integer {
         value: i128,
         suffix: Option<IntTy>,
@@ -816,6 +817,8 @@ struct Token {
     span: Span,
     /// The decoded value of a byte literal `b'c'`; `None` for other tokens.
     byte: Option<u8>,
+    /// The decoded bytes of a byte string literal `b"..."`; `None` for other tokens.
+    bytes: Option<Vec<u8>>,
 }
 
 fn slice_open(tokens: &[Token]) -> bool {
@@ -874,6 +877,82 @@ fn byte_literal(bytes: &[u8], at: usize, span: Span) -> Result<(u8, usize), Diag
         return Err(error("byte literals take no suffix"));
     }
     Ok((value, next))
+}
+
+/// Reads the byte string literal starting at `bytes[at..]` (`b"..."`) and
+/// returns its decoded bytes and the offset just past the closing quote. Only
+/// printable ASCII (excluding `"` and `\`) and the escapes `\n \r \t \0 \\ \'
+/// \"` and `\xHH` are accepted (§4.1, D058).
+fn byte_string_literal(
+    bytes: &[u8],
+    at: usize,
+    span: Span,
+) -> Result<(Vec<u8>, usize), Diagnostic> {
+    let error = |message: &str| Diagnostic::error("E0001", span, message.to_owned());
+    let hex = |b: u8| (b as char).to_digit(16);
+    let mut next = at + 2;
+    let mut out = Vec::new();
+    while next < bytes.len() {
+        match bytes[next] {
+            b'"' => {
+                next += 1;
+                if bytes
+                    .get(next)
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                {
+                    return Err(error("byte string literals take no suffix"));
+                }
+                return Ok((out, next));
+            }
+            b'\\' => {
+                next += 1;
+                match bytes.get(next) {
+                    Some(b'n') => {
+                        out.push(b'\n');
+                        next += 1;
+                    }
+                    Some(b'r') => {
+                        out.push(b'\r');
+                        next += 1;
+                    }
+                    Some(b't') => {
+                        out.push(b'\t');
+                        next += 1;
+                    }
+                    Some(b'0') => {
+                        out.push(0);
+                        next += 1;
+                    }
+                    Some(&b @ (b'\\' | b'\'' | b'"')) => {
+                        out.push(b);
+                        next += 1;
+                    }
+                    Some(b'x') => {
+                        next += 1;
+                        let digits = bytes
+                            .get(next..next + 2)
+                            .and_then(|d| Some(hex(d[0])? * 16 + hex(d[1])?));
+                        let value = digits.ok_or_else(|| {
+                            error("\\x in a byte string literal needs two hex digits")
+                        })?;
+                        out.push(u8::try_from(value).expect("two hex digits fit a byte"));
+                        next += 2;
+                    }
+                    _ => return Err(error("unknown escape in byte string literal")),
+                }
+            }
+            b if (0x20..=0x7e).contains(&b) => {
+                out.push(b);
+                next += 1;
+            }
+            _ => {
+                return Err(error(
+                    "byte string literals hold only printable ASCII characters and escapes",
+                ));
+            }
+        }
+    }
+    Err(error("unterminated byte string literal"))
 }
 
 fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
@@ -945,10 +1024,17 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
         }
         let start = at;
         if bytes[at..].starts_with(b"b\"") {
-            return Err(Diagnostic::unsupported(
+            // A byte string literal `b"..."` is a static `&[u8]` constant (§4.1, D058).
+            let (value, end) = byte_string_literal(bytes, at, span)?;
+            at = end;
+            column += at - start;
+            tokens.push(Token {
+                text: source[start..at].to_owned(),
                 span,
-                "byte string literals are reserved (D049)",
-            ));
+                byte: None,
+                bytes: Some(value),
+            });
+            continue;
         }
         if bytes[at..].starts_with(b"b'") {
             // A byte literal `b'c'` is a fixed-type u8 constant (§4.1, D049).
@@ -961,6 +1047,7 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
                 text: source[start..at].to_owned(),
                 span,
                 byte: Some(value),
+                bytes: None,
             });
             continue;
         }
@@ -1012,11 +1099,13 @@ fn lex(source: &str, first_line: usize) -> Result<Vec<Token>, Diagnostic> {
             text: source[start..at].to_owned(),
             span,
             byte: None,
+            bytes: None,
         });
     }
     tokens.push(Token {
         text: String::new(),
         byte: None,
+        bytes: None,
         span: Span {
             offset: at,
             line,
@@ -1895,6 +1984,9 @@ impl Parser {
                 value: value.into(),
                 suffix: Some(IntTy::U8),
             }
+        } else if let Some(bytes) = self.token().bytes.clone() {
+            self.at += 1;
+            ExprKind::ByteString(bytes)
         } else if self
             .token()
             .text
