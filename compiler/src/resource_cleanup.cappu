@@ -7,9 +7,10 @@ import std::result as result;
 
 // Checked cleanup items for the shared evaluation plan. Every item belongs to
 // one plan boundary Action (B1 expression end, B2 scope exit, B3 return,
-// B4 overwrite). Items reuse the plan owner's Checked cells and states; they
-// never re-derive initialization. This owner is cleanup input for C11, not an
-// execution trace: flag set/clear operations are emitted with that unit.
+// B4 overwrite, B12 pre-arm match residual). Items reuse the plan owner's
+// Checked cells and states; they never re-derive initialization. This owner
+// is cleanup input for C11, not an execution trace: flag set/clear operations
+// are emitted with that unit.
 //
 // Item actions: drop=1 runs the custom body and then the members;
 // object=2 cleans a complete aggregate in reverse field declaration order.
@@ -119,7 +120,7 @@ fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: us
         let a = plan::action(q, k);
         if a.kind == 1 {
             let s = plan::instruction(q, a.index);
-            if s.op != 4 && s.op != 6 && s.op != 10 && s.op != 13 {
+            if s.op != 4 && s.op != 6 && s.op != 10 && s.op != 13 && s.op != 14 {
                 let mut j = 0usize;
                 while j < vec_len(&temps) {
                     let mut t = vec_get_copy(&temps, j);
@@ -143,6 +144,23 @@ fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: us
         if !owner(b, &q.checked, boundary, function, chosen.cell, at) { return false; }
     }
     return true;
+}
+// Whether some temporary root of this function still needs cleanup here.
+fn live_temporary(b: &Builder, p: &checked::Checked, boundary: usize, function: usize) -> bool {
+    let cells = checked::function_cells(p, function); let mut i = 0usize;
+    while i < cells.count {
+        let id = cells.start + i; let cell = checked::cell(p, id);
+        match cell.parent {
+            None => {
+                if checked::place_info(p, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
+                    match checked::boundary_state(p, boundary, id) { Some(s) => { if s != 0 { return true; } }, None => { return true; }, };
+                }
+            },
+            Some(_) => {},
+        };
+        i = i + 1;
+    }
+    return false;
 }
 fn scope(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, index: usize, at: usize) -> bool {
     let members = checked::scope(p, index).members; let mut i = members.count;
@@ -187,7 +205,19 @@ fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) 
             Some(target) => { if !owner(b, &q.checked, index, f, checked::place_cell(&q.checked, target), anchor.at) { return false; } },
             None => { return fail(b, 9, anchor.at); },
         };
-    } else if anchor.kind >= 10 && anchor.kind <= 14 {
+    } else if anchor.kind == 12 {
+        // Pre-arm residual: the match storage as left by B11 (an unbound or
+        // Copy payload is still its own), cleaned before the arm body.
+        // Checked retires a statement match's operand temporaries only at the
+        // first B1 inside the arm, later than the reference's B12; until the
+        // two agree, an operand that leaves temporaries to clean is out of scope.
+        if live_temporary(b, &q.checked, index, f) { return fail(b, 10, anchor.at); }
+        match anchor.place {
+            Some(storage) => { if !owner(b, &q.checked, index, f, checked::place_cell(&q.checked, storage), anchor.at) { return false; } },
+            None => { return fail(b, 9, anchor.at); },
+        };
+    } else if anchor.kind == 14 {
+        // Arm result reservation belongs to value-producing matches.
         return fail(b, 10, anchor.at);
     }
     return close(b, index, start);
@@ -198,8 +228,6 @@ fn close(b: &mut Builder, index: usize, start: usize) -> bool {
 fn build(q: &plan::Program) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { items: vec_new::<Item>(), groups: vec_new::<parser::Range>(), flags: vec_new::<Flag>(), cell_flags: vec_new::<usize>() },
         needs: vec_new::<bool>(), stack: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
-    // Match cleanup (B10-B14) is delivered with the A4c execution unit.
-    if checked::match_count(&q.checked) != 0 { return result::err::<Data, Failure>(Failure { code: 10, at: checked::match_syntax(&q.checked, 0).keyword.start }); }
     if !needs(&mut b, &q.checked) { return result::err::<Data, Failure>(b.error); }
     let mut i = 0usize;
     while i < checked::boundary_count(&q.checked) { if !push(&mut b.data.groups, blank()) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } i = i + 1; }

@@ -21,7 +21,7 @@ def empty_value(**top):
 class CleanupIrTests(unittest.TestCase):
     def test_fixture_scope(self):
         cases, rejected = v.fixtures()
-        self.assertEqual(len(cases), 15)
+        self.assertEqual(len(cases), 23)
         self.assertEqual(len(rejected), 3)
         self.assertTrue(all(c['expected']['status'] == 'rejected' for c in rejected))
 
@@ -74,7 +74,7 @@ class CleanupIrTests(unittest.TestCase):
     def test_items_on_other_boundaries_are_rejected(self):
         value = empty_value(count=2)
         value['r0'] = dict(a=5, b=0, c=0, d=0, e=0, f=0, g=0, h=0, i=0, j=0)
-        value['r1'] = dict(a=6, b=12, c=0, d=1, e=0, f=0, g=0, h=0, i=0, j=0)
+        value['r1'] = dict(a=6, b=11, c=0, d=1, e=0, f=0, g=0, h=0, i=0, j=0)
         with self.assertRaises(ValueError):
             v.decode('', value)
 

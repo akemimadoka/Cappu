@@ -9,7 +9,8 @@ class ResourceC11Tests(unittest.TestCase):
         cases, _ = cleanup.fixtures()
         flagged = {c['id'] for c in cases if c['flags']}
         ids = {c['id'] for c in cases}
-        self.assertEqual(set(v.SUPPORTED), ids)
+        self.assertEqual(set(v.SUPPORTED) | set(v.PENDING), ids)
+        self.assertFalse(set(v.SUPPORTED) & set(v.PENDING))
         self.assertTrue(flagged & set(v.SUPPORTED) & set(v.VM_CASES))
         self.assertTrue(set(v.VM_CASES) <= set(v.SUPPORTED))
 
