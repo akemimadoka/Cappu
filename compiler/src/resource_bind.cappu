@@ -414,6 +414,7 @@ pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
 }
 pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
 pub fn analyze_results(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_source(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
+pub fn analyze_result_types(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_type_source(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
 pub fn function_count(p:&Bound)->usize{return vec_len(&p.data.signatures);}
 pub fn tagged_count(p:&Bound)->usize{return resource::tagged_count(&p.signatures);}
 pub fn tagged(p:&Bound,i:usize)->resource::Tagged{return resource::tagged(&p.signatures,i);}

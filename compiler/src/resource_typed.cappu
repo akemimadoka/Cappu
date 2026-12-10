@@ -1013,7 +1013,7 @@ pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnost
     };
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
-    match bind::analyze_results(source) {
+    match bind::analyze_result_types(source) {
         Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(model) => { return check(model, bits); },
     };

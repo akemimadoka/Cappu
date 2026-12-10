@@ -5,12 +5,16 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
+
+ROOT=Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 
-ROOT=Path(__file__).resolve().parents[1]
 FIXTURES=ROOT/'compiler/fixtures/variants/match-result-capabilities.json'
 KEYS=('phase','code','at','rigid','fresh','slots','caps','reachable','dead','exits',
       'input_code','input_at','plan_phase','plan_code','plan_at')

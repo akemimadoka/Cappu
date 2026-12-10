@@ -334,6 +334,12 @@ pub fn analyze_results(source: text::Source) -> result::Result<Types, Diagnostic
         Ok(p) => { return resolve(p); },
     };
 }
+pub fn analyze_result_types(source: text::Source) -> result::Result<Types, Diagnostic> {
+    match bound::analyze_result_types(source) {
+        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { return resolve(p); },
+    };
+}
 pub fn type_count(p: &Types) -> usize { return vec_len(&p.data.types); }
 pub fn type_info(p: &Types, i: usize) -> Type { return vec_get_copy(&p.data.types, i); }
 pub fn declaration_count(p: &Types) -> usize { return vec_len(&p.data.declarations); }
