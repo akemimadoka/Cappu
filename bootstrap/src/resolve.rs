@@ -425,6 +425,15 @@ impl Resolver<'_> {
                     self.expr(condition)?;
                     self.block(body)?;
                 }
+                StmtKind::WhileLet { value, arm } => {
+                    self.expr(value)?;
+                    self.scopes.push(BTreeMap::new());
+                    if let Some((name, local)) = arm.pattern.named_binding() {
+                        *local = self.bind(name, arm.span);
+                    }
+                    self.block(&mut arm.body)?;
+                    self.scopes.pop();
+                }
 
                 StmtKind::Block(body) => self.block(body)?,
                 StmtKind::Match { value, arms } => {

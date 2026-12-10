@@ -433,6 +433,8 @@ enum Task<'a> {
     If(&'a Block, &'a Block),
     While(&'a Expr, &'a Block),
     WhileTest(&'a Expr, &'a Block),
+    WhileLet(&'a Expr, &'a Arm, Span),
+    WhileLetTest(&'a Expr, &'a Arm, usize, Span),
 }
 
 /// The union member selected by an object's tag, if that member is active.
@@ -1182,6 +1184,25 @@ impl<'a> Vm<'a> {
         if matches!(op, Op::AsSlice | Op::AsMutSlice) || op.on_slice() {
             return self.slice_operation(op, span, frames, values);
         }
+        if op == Op::IntoEmpty {
+            let Some(Value::Vector(id)) = values.pop() else {
+                unreachable!("checked owned vector")
+            };
+            let vector = self
+                .vectors
+                .remove(&id)
+                .filter(|v| v.item.same_shape(item))
+                .ok_or_else(|| Diagnostic::runtime("E4003", span, "invalid vector owner"))?;
+            if !vector.elements.is_empty() {
+                return Err(Diagnostic::runtime(
+                    "E4003",
+                    span,
+                    "vec_into_empty received a nonempty vector",
+                ));
+            }
+            self.release_allocation(vector.allocation);
+            return Ok(Value::Unit);
+        }
         let value = (op == Op::SetCopy).then(|| values.pop().unwrap());
         let argument = (op.arity() >= 2).then(|| values.pop().unwrap());
         let owner = values.pop().unwrap();
@@ -1335,6 +1356,20 @@ impl<'a> Vm<'a> {
                 .pop()
                 .map_or(Value::None, |value| Value::Some(Box::new(value)))),
             Op::TryPush => self.vector_push(id, argument.unwrap(), item, span),
+            Op::SwapRemove => {
+                let Some(Value::Integer(index, IntTy::Usize)) = argument else {
+                    unreachable!("checked vector index")
+                };
+                let elements = &mut self.vectors.get_mut(&id).unwrap().elements;
+                if index as usize >= elements.len() {
+                    return Err(Diagnostic::runtime(
+                        "E4006",
+                        span,
+                        "vector index out of bounds",
+                    ));
+                }
+                Ok(elements.swap_remove(index as usize))
+            }
             Op::New
             | Op::NewIn
             | Op::SetExit
@@ -1347,7 +1382,8 @@ impl<'a> Vm<'a> {
             | Op::SliceGetMut
             | Op::SliceRange
             | Op::SliceRangeMut
-            | Op::SliceSwap => {
+            | Op::SliceSwap
+            | Op::IntoEmpty => {
                 unreachable!()
             }
         }
@@ -2285,6 +2321,9 @@ impl<'a> Vm<'a> {
                         StmtKind::While { condition, body } => {
                             tasks.push(Task::While(condition, body))
                         }
+                        StmtKind::WhileLet { value, arm } => {
+                            tasks.push(Task::WhileLet(value, arm, stmt.span))
+                        }
                         StmtKind::Let {
                             name, local, value, ..
                         } => {
@@ -2968,6 +3007,42 @@ impl<'a> Vm<'a> {
                     tasks.push(Task::EndExpression(temporaries.len()));
                     tasks.push(Task::Eval(condition));
                 }
+                Task::WhileLet(value, arm, span) => {
+                    tasks.push(Task::WhileLetTest(value, arm, temporaries.len(), span));
+                    tasks.push(Task::Eval(value));
+                }
+                Task::WhileLetTest(scrutinee, arm, base, span) => match values.pop().unwrap() {
+                    Value::Some(payload) => {
+                        tasks.push(Task::WhileLet(scrutinee, arm, span));
+                        let local = arm.pattern.local();
+                        let mut unbound = None;
+                        match local {
+                            Some(local) => frames.last_mut().unwrap().slots[local] = Some(*payload),
+                            None => unbound = Some(*payload),
+                        }
+                        tasks.push(Task::ArmEnd(local, arm.span));
+                        tasks.push(Task::Block(&arm.body));
+                        tasks.extend(temporaries.drain(base..));
+                        if let Some(value) = unbound {
+                            let Some(Ty::Option(inner, _)) = &scrutinee.checked_ty else {
+                                unreachable!("checked while let")
+                            };
+                            tasks.push(Task::DropValue {
+                                value,
+                                ty: *inner.clone(),
+                                span: arm.span,
+                            });
+                        }
+                    }
+                    Value::None => tasks.extend(temporaries.drain(base..)),
+                    _ => {
+                        return Err(Diagnostic::runtime(
+                            "E4003",
+                            span,
+                            "while let expects an Option",
+                        ))
+                    }
+                },
                 Task::WhileTest(condition, body) => {
                     let Value::Boolean(truth) = values.pop().unwrap() else {
                         unreachable!()

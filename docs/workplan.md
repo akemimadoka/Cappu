@@ -100,7 +100,7 @@ A5.1–A5.3 是工作单元，不预先规定接口编码、文件名或新增�
 | B2 | R09 变体的条件 Copy。**Stage 0 已实现**（#37，[边界](bootstrap/union.md#条件-copy)），规范 v0.4.26 §2.3 / L90（#38）；F0 已接通无类型参数类的 `copy` / `pub copy` 声明（[边界](compiler/f0-aggregate-layout.md#类的-copy-声明b2)），条件 Copy 待 F0 泛型类 | — | M |
 | B3 | 模块授权：能力原语的源码授权（L79，v0.4.17），以及接收者能力门控 `priv(C)`（L80）。**B3a 线性能力原语已合入**（`2116141` 等）；B3b（`priv(C)` 与封存印章）**按用户决定暂缓**，前置的带字段类携带能力见 #18 | — | L |
 | B4 | R07 一般 / 聚合引用返回、Vec 元素视图与切片（F02 / F03）。**共享半部 Stage 0 已实现**（#42，[边界](bootstrap/vector.md#共享切片与元素视图)），规范 v0.4.27 §3.3 / L91（#41）；**可变切片与元素引用 Stage 0 已实现**（v0.4.32 / L96 / D057，[边界](bootstrap/vector.md#可变切片与元素引用)）；不相交拆分与一般聚合引用返回待做 | S2 | XL |
-| B5 | R10 带线性元素的向量、切片与循环协议 | B4、S2；放宽 `guard_flow` 前依赖 C3 | XL |
+| B5 | R10 带线性元素的向量、切片与循环协议。**线性元素的按值移入移出、空证明与 `vec_into_empty`、`while let` 排空 Stage 0 已实现**（L28，[边界](bootstrap/vector.md#线性元素与排空)）；线性元素的原地借用（L21）、存储归宿摘要与 F0 接入待做 | B4、S2；放宽 `guard_flow` 前依赖 C3 | XL |
 | B6 | **Claude 主责** Stage 0 侧的独立接口检查（R16 / F09），与 Gemini 的 A5.2 对齐格式及固定反例；不以 F0 自读写代替两端独立核对。单态标量首轮的 Stage 0 读写器已接通（[边界](bootstrap/interface.md)），泛型 / 聚合 / 资源接口待做 | J1 | L |
 | B7 | 字节字面量 `b'c'`（R3-F13，v0.4.28 / L92）。**Stage 0 已实现**（#47，[边界](bootstrap/m1.md#标量与求值)）；F0 前端（解码值、固定 u8 类型与原始位置）已实现（[F0 词法](compiler/f0-components.md#f0-词法组件)） | S3 | S |
 | B8 | 扁平 `import` 语法：省略 `as` 与单层 `{items}`（v0.4.29 / L93，[D053](design-discussions.md#d053)）。**Stage 0 已实现**（[边界](bootstrap/module-authority.md#已接通的项目入口)）；F0 在 A5 后续阶段按规范接通，不阻塞 A5.1 | S4 | S–M |

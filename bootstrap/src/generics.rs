@@ -463,6 +463,10 @@ fn block_types(
                 expr_types(condition, map, context)?;
                 block_types(body, map, context)?;
             }
+            StmtKind::WhileLet { value, arm } => {
+                expr_types(value, map, context)?;
+                block_types(&mut arm.body, map, context)?;
+            }
             StmtKind::Block(b) => block_types(b, map, context)?,
             StmtKind::Match { value, arms } => {
                 expr_types(value, map, context)?;
@@ -608,6 +612,10 @@ impl Instances<'_> {
                 StmtKind::While { condition, body } => {
                     self.expr(condition)?;
                     self.block(body)?;
+                }
+                StmtKind::WhileLet { value, arm } => {
+                    self.expr(value)?;
+                    self.block(&mut arm.body)?;
                 }
                 StmtKind::Block(b) => self.block(b)?,
                 StmtKind::Match { value, arms } => {

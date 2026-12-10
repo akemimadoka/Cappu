@@ -26,6 +26,10 @@ pub enum Op {
     SliceGetMut,
     SliceRangeMut,
     SliceSwap,
+    /// `vec_swap_remove(&mut v, i) -> T`: moves element `i` out (§2.3).
+    SwapRemove,
+    /// `vec_into_empty(v)`: consumes a vector proven empty (§2.3, L28).
+    IntoEmpty,
     ReadInput,
     WriteOutput,
     SetExit,
@@ -59,6 +63,8 @@ impl Op {
             "slice_get_mut" => Some(Self::SliceGetMut),
             "slice_subslice_mut" => Some(Self::SliceRangeMut),
             "slice_swap" => Some(Self::SliceSwap),
+            "vec_swap_remove" => Some(Self::SwapRemove),
+            "vec_into_empty" => Some(Self::IntoEmpty),
             "io_read_input" => Some(Self::ReadInput),
             "io_write_output" => Some(Self::WriteOutput),
             "io_set_exit" => Some(Self::SetExit),
@@ -93,6 +99,8 @@ impl Op {
             Self::SliceGetMut => "slice_get_mut",
             Self::SliceRangeMut => "slice_subslice_mut",
             Self::SliceSwap => "slice_swap",
+            Self::SwapRemove => "vec_swap_remove",
+            Self::IntoEmpty => "vec_into_empty",
             Self::ReadInput => "io_read_input",
             Self::WriteOutput => "io_write_output",
             Self::SetExit => "io_set_exit",
@@ -115,6 +123,7 @@ impl Op {
             | Self::GetCopy
             | Self::SliceGet
             | Self::SliceGetMut
+            | Self::SwapRemove
             | Self::ArgRead
             | Self::ReadFile
             | Self::WriteFile
@@ -133,6 +142,7 @@ impl Op {
             | Self::Mkdir
             | Self::RemoveFile
             | Self::SetExit
+            | Self::IntoEmpty
             | Self::NewIn => 1,
         }
     }
@@ -142,6 +152,7 @@ impl Op {
             self,
             Self::TryPush
                 | Self::Pop
+                | Self::SwapRemove
                 | Self::SetCopy
                 | Self::AsMutSlice
                 | Self::ReadInput
@@ -180,7 +191,7 @@ impl Op {
             Self::NewIn => Ty::Vector(Box::new(item.clone()), None),
             Self::TryPush | Self::Pop => Ty::Option(Box::new(item.clone()), Cases::BOTH),
             Self::Len => Ty::Int(IntTy::Usize),
-            Self::GetCopy => item.clone(),
+            Self::GetCopy | Self::SwapRemove => item.clone(),
             Self::AsSlice | Self::SliceRange | Self::SliceAsSlice => {
                 Ty::Slice(Box::new(item.clone()))
             }
@@ -199,17 +210,25 @@ impl Op {
             | Self::RemoveFile
             | Self::Rename => Ty::Int(IntTy::U8),
             Self::ArgCount => Ty::Int(IntTy::Usize),
-            Self::SetCopy | Self::SetExit | Self::SliceSwap => Ty::Unit,
+            Self::SetCopy | Self::SetExit | Self::SliceSwap | Self::IntoEmpty => Ty::Unit,
         }
     }
 }
 
+/// A vector owns its elements like `Owned<T>` owns its payload, so linear
+/// elements are admitted: they move in and out only by value (§2.3, B5).
 pub(crate) fn validate(item: &Ty, span: Span) -> Result<(), Diagnostic> {
-    heap::validate_item(item, span)?;
+    heap::validate_item(item, span)
+}
+
+/// Slices and element views borrow elements in place. Linear elements need
+/// the observation-point rules of L21 before they can be borrowed there.
+pub(crate) fn validate_slice(item: &Ty, span: Span) -> Result<(), Diagnostic> {
+    validate(item, span)?;
     if !item.droppable() || item.has_linear() {
         return Err(Diagnostic::unsupported(
             span,
-            "vector elements require a complete allow drop type in Stage 0",
+            "slice elements require a complete allow drop type in Stage 0",
         ));
     }
     Ok(())
@@ -217,6 +236,12 @@ pub(crate) fn validate(item: &Ty, span: Span) -> Result<(), Diagnostic> {
 
 /// The element type named by an operation's first argument.
 pub(crate) fn operand_item(op: Op, ty: &Ty) -> Option<&Ty> {
+    if op == Op::IntoEmpty {
+        return match ty {
+            Ty::Vector(item, _) => Some(item),
+            _ => None,
+        };
+    }
     match (op.on_slice(), ty) {
         // Shared operations also read through a fresh `&mut [T]` operand,
         // which the checker reborrows as `&[T]` (D057).

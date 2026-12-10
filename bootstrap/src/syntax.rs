@@ -630,6 +630,13 @@ pub enum StmtKind {
         condition: Expr,
         body: Block,
     },
+    /// `while let Some(x) = value { body }` over the logical Option: each
+    /// round evaluates `value`; the `Some` edge runs the arm, the `None`
+    /// edge leaves the loop (§2.3 L28 drain protocol).
+    WhileLet {
+        value: Expr,
+        arm: Arm,
+    },
     Return(Expr),
     Block(Block),
     Match {
@@ -1585,9 +1592,44 @@ impl Parser {
                 else_body,
             }
         } else if self.take("while") {
-            let condition = self.condition()?;
-            let body = self.block()?;
-            StmtKind::While { condition, body }
+            if self.take("let") {
+                let arm_span = self.token().span;
+                if !(self.qualified("Some")? || self.take("Some")) {
+                    return Err(Diagnostic::unsupported(
+                        arm_span,
+                        "while let supports only the Some(name) pattern of Option",
+                    ));
+                }
+                self.expect("(")?;
+                let name = if self.take("_") {
+                    None
+                } else {
+                    Some(self.name()?)
+                };
+                self.expect(")")?;
+                self.expect("=")?;
+                let value = self.condition()?;
+                let body = self.block()?;
+                StmtKind::WhileLet {
+                    value,
+                    arm: Arm {
+                        pattern: Pattern::Member {
+                            case: "Option.Some".into(),
+                            name,
+                            local: usize::MAX,
+                            with_payload: true,
+                        },
+                        body,
+                        reachable: true,
+                        members: Vec::new(),
+                        span: arm_span,
+                    },
+                }
+            } else {
+                let condition = self.condition()?;
+                let body = self.block()?;
+                StmtKind::While { condition, body }
+            }
         } else if self.take("return") {
             let value = if self.is(";") {
                 Expr {

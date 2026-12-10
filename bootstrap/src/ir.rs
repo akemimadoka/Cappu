@@ -227,6 +227,20 @@ fn block(out: &mut String, body: &Block, depth: usize) {
                 block(out, body, depth + 1);
                 writeln!(out, "{indent}}}").unwrap();
             }
+            StmtKind::WhileLet { value, arm } => {
+                let binding = match arm.pattern.local() {
+                    Some(local) => format!("some %{local}"),
+                    None => "some _".to_owned(),
+                };
+                writeln!(
+                    out,
+                    "{indent}while let {binding} = {} {{",
+                    expression(value)
+                )
+                .unwrap();
+                block(out, &arm.body, depth + 1);
+                writeln!(out, "{indent}}}").unwrap();
+            }
             StmtKind::Let {
                 name, local, value, ..
             } => {

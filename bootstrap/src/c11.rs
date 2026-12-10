@@ -455,6 +455,17 @@ impl Emitter<'_> {
         let owner = self.expression(&args[0]).unwrap();
         let item = crate::vector::operand_item(op, args[0].checked_ty.as_ref().unwrap()).unwrap();
         let location = format!("{}, {}", span.line, span.column);
+        if op == Op::IntoEmpty {
+            // The checker proved the length zero; the native check guards the
+            // descriptor. Region-backed storage stays with its arena.
+            self.line(format!("if ({owner}.len != 0) cp_fail(ctx, {location}, \"E4003\", \"vec_into_empty received a nonempty vector\");"));
+            if matches!(args[0].checked_ty, Some(Ty::Vector(_, None))) {
+                self.line(format!(
+                    "if ({owner}.data) cp_heap_release(ctx, {owner}.data, {location});"
+                ));
+            }
+            return None;
+        }
         match op {
             Op::AsSlice | Op::AsMutSlice => {
                 // `&mut [T]` shares the `&[T]` descriptor; writes cast the
@@ -581,6 +592,19 @@ impl Emitter<'_> {
                 self.line("}");
                 Some(result)
             }
+            Op::SwapRemove => {
+                let index = self.expression(&args[1]).unwrap();
+                self.line(format!("if ({index} >= {owner}->len) cp_fail(ctx, {location}, \"E4006\", \"vector index out of bounds\");"));
+                let result = item.has_storage().then(|| {
+                    let element = self.types.name(item);
+                    let result =
+                        self.temporary(ty, &format!("(({element} *){owner}->data)[{index}]"));
+                    self.line(format!("(({element} *){owner}->data)[{index}] = (({element} *){owner}->data)[{owner}->len - 1];"));
+                    result
+                });
+                self.line(format!("--{owner}->len;"));
+                result
+            }
             Op::Pop => {
                 let name = self.types.name(ty);
                 let result = self.temporary(ty, &format!("({name}){{0}}"));
@@ -596,7 +620,7 @@ impl Emitter<'_> {
                 self.line("}");
                 Some(result)
             }
-            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount => unreachable!(),
+            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount | Op::IntoEmpty => unreachable!(),
         }
     }
 
@@ -1098,6 +1122,35 @@ impl Emitter<'_> {
                     }
                     self.line("}");
                     known_bool(condition) != Some(true)
+                }
+                StmtKind::WhileLet { value, arm } => {
+                    self.line("for (;;) {");
+                    let (name, cleanup) = self.full_expression(value);
+                    let name = name.unwrap();
+                    let Some(Ty::Option(inner, _)) = value.checked_ty.as_ref() else {
+                        unreachable!("checked while let")
+                    };
+                    self.line(format!("if ({name}.tag != 1) {{"));
+                    self.finish_expression(&cleanup);
+                    self.line("break;\n}");
+                    let base = self.cleanup.slots.len();
+                    let payload = format!("{name}.payload.some");
+                    if let Some(local) = arm.pattern.local() {
+                        if inner.has_storage() {
+                            let ty = self.types.name(inner);
+                            self.line(format!("{ty} v{local} = {payload};\n(void)v{local};"));
+                        }
+                        self.initialize_cleanup(local, arm.span, true);
+                    } else {
+                        self.drop_expression(inner, Some(&payload), arm.span);
+                    }
+                    self.finish_expression(&cleanup);
+                    if self.block(&arm.body) {
+                        self.cleanup_scope(base, false);
+                    }
+                    self.cleanup.slots.truncate(base);
+                    self.line("}");
+                    true
                 }
                 StmtKind::Let {
                     name, local, value, ..

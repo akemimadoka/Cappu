@@ -16,6 +16,10 @@ struct Env {
     storage: BTreeMap<usize, ValueInfo>,
     consumed: BTreeSet<(usize, String)>,
     absent: BTreeSet<usize>,
+    /// Owned vector locals whose current length is proven zero: fresh from
+    /// `vec_new`, or on the `None` edge of `vec_pop` (§2.3, L28). Any
+    /// exclusive borrow, move or reassignment forgets the fact.
+    empty: BTreeSet<usize>,
 }
 
 #[derive(Clone)]
@@ -583,6 +587,9 @@ impl Checker<'_> {
     fn invalidate(&mut self, reference: &Reference, opaque_write: bool) {
         if self.types_only || !reference.exclusive {
             return;
+        }
+        if !reference.indirect {
+            self.env.empty.remove(&reference.local);
         }
         if reference.indirect && !self.env.storage.contains_key(&reference.local) {
             return;
@@ -1328,6 +1335,29 @@ impl Checker<'_> {
         if op == Op::ArgCount {
             return Ok(ValueInfo::new(Ty::Int(IntTy::Usize)));
         }
+        if op == Op::IntoEmpty {
+            let proven = match args[0].kind {
+                ExprKind::Read { local, .. } => self.env.empty.contains(&local),
+                _ => false,
+            };
+            let hint = self.hint(&args[0]);
+            let owner = self.expr(&mut args[0], hint.as_ref())?;
+            if !matches!(owner.ty, Ty::Vector(..)) {
+                return Err(Diagnostic::error(
+                    "E2001",
+                    span,
+                    "vec_into_empty requires an owned Vec",
+                ));
+            }
+            if !self.types_only && !proven {
+                return Err(Diagnostic::error(
+                    "E3015",
+                    span,
+                    "vec_into_empty requires a vector local proven empty by vec_new or the None edge of vec_pop",
+                ));
+            }
+            return Ok(ValueInfo::new(Ty::Unit));
+        }
         if let Some(item) = element {
             crate::vector::validate(item, span)?;
             if op == Op::NewIn {
@@ -1473,6 +1503,9 @@ impl Checker<'_> {
                     Ty::SharedRef(Box::new(Ty::Vector(Box::new(Ty::Int(IntTy::U8)), None)));
                 self.expr(&mut args[1], Some(&path_ty))?;
             }
+            Op::SwapRemove => {
+                self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
+            }
             Op::Len | Op::Pop | Op::AsSlice | Op::AsMutSlice | Op::SliceLen | Op::SliceAsSlice => {}
             Op::SliceGet | Op::SliceGetMut => {
                 if !item.has_storage() {
@@ -1487,9 +1520,12 @@ impl Checker<'_> {
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
                 self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
             }
-            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount => {
+            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount | Op::IntoEmpty => {
                 unreachable!("special primitive handled before borrowing")
             }
+        }
+        if matches!(op, Op::AsSlice | Op::AsMutSlice) {
+            crate::vector::validate_slice(item, span)?;
         }
         let item = item.clone();
         self.loans.truncate(before);
@@ -2686,6 +2722,7 @@ impl Checker<'_> {
         }
         let mut joined = a.clone();
         joined.absent = a.absent.intersection(&b.absent).copied().collect();
+        joined.empty = a.empty.intersection(&b.empty).copied().collect();
         joined.consumed = a_done
             .into_iter()
             .filter(|(origin, _)| !joined.absent.contains(origin))
@@ -2852,6 +2889,7 @@ impl Checker<'_> {
                         ));
                     }
                 }
+                let fresh = fresh_vector(value);
                 let mut value = self.expr(value, annotation.as_ref())?;
                 if value.ty.contains_reference()
                     && (!matches!(
@@ -2875,6 +2913,10 @@ impl Checker<'_> {
                     self.drop_value(&value, stmt.span, "discard binding")?;
                 } else {
                     self.env.slots.insert(*local, Some(value));
+                    self.env.empty.remove(local);
+                    if fresh {
+                        self.env.empty.insert(*local);
+                    }
                 }
             }
             StmtKind::Assign { local, value } => {
@@ -2893,6 +2935,7 @@ impl Checker<'_> {
                         "non-Copy replacement requires owned storage summaries",
                     ));
                 }
+                let fresh = fresh_vector(value);
                 let mut replacement = self.expr(value, Some(&storage))?;
                 self.access(*local, &[], false, true, stmt.span)?;
                 if let Some(old) = self.env.slots.get(local).and_then(Option::as_ref) {
@@ -2900,6 +2943,10 @@ impl Checker<'_> {
                 }
                 replacement.forget_copy_facts();
                 self.env.slots.insert(*local, Some(replacement));
+                self.env.empty.remove(local);
+                if fresh {
+                    self.env.empty.insert(*local);
+                }
             }
             StmtKind::Store {
                 local,
@@ -3072,6 +3119,94 @@ impl Checker<'_> {
                     break;
                 }
             }
+            StmtKind::WhileLet { value, arm } => {
+                let entry = self.env.clone();
+                let mut header = self.warm_header(point, &entry, stmt.span);
+                let loans_before = self.loans.len();
+                loop {
+                    self.env = header.clone();
+                    self.loans.truncate(loans_before);
+                    let scrutinee = self.expr(value, None)?;
+                    if crate::tagged::MatchOperand::of(&scrutinee.ty).is_some() {
+                        return Err(Diagnostic::unsupported(
+                            stmt.span,
+                            "while let over a tagged class is not implemented",
+                        ));
+                    }
+                    let Ty::Option(inner, cases) = scrutinee.ty.clone() else {
+                        return Err(Diagnostic::error(
+                            "E2001",
+                            stmt.span,
+                            format!("while let requires an Option value, found {}", scrutinee.ty),
+                        ));
+                    };
+                    if self.types_only {
+                        if let Some(local) = arm.pattern.local() {
+                            self.env
+                                .slots
+                                .insert(local, Some(ValueInfo::new(inner.widened())));
+                        }
+                        self.block(&mut arm.body)?;
+                        self.env = header;
+                        return Ok(true);
+                    }
+                    let after_value = self.env.clone();
+                    // The None edge leaves the loop; after `vec_pop(&mut v)`
+                    // it proves `v` empty (§2.3 `pop`, L28).
+                    let exit = cases.none().then(|| {
+                        let mut exit = after_value.clone();
+                        exit.absent.extend(scrutinee.origins());
+                        if let Some(local) = popped_local(value) {
+                            exit.empty.insert(local);
+                        }
+                        exit
+                    });
+                    arm.reachable = cases.some();
+                    if cases.some() {
+                        self.env = after_value;
+                        let payload = scrutinee.payload();
+                        let payload_local = arm.pattern.local();
+                        match payload_local {
+                            Some(local) => {
+                                self.env.slots.insert(local, Some(payload));
+                                self.env.empty.remove(&local);
+                            }
+                            None => self.drop_value(&payload, arm.span, "unbound Some payload")?,
+                        }
+                        if self.block(&mut arm.body)? {
+                            if let Some(local) = payload_local {
+                                if let Some(payload) = self.env.slots.remove(&local).flatten() {
+                                    self.drop_value(
+                                        &payload,
+                                        arm.span,
+                                        "Some payload at loop end",
+                                    )?;
+                                }
+                            }
+                            if self.env.consumed != header.consumed
+                                || self.env.absent != header.absent
+                            {
+                                return Err(Diagnostic::error(
+                                    "E3003",
+                                    stmt.span,
+                                    "loop backedge changes an input consumption obligation",
+                                ));
+                            }
+                            let joined = self.join(header.clone(), self.env.clone(), stmt.span)?;
+                            if joined != header {
+                                header = joined;
+                                continue;
+                            }
+                        }
+                    }
+                    self.loop_starts.insert(point, (entry, header));
+                    let Some(exit) = exit else {
+                        return Ok(false);
+                    };
+                    self.env = exit;
+                    break;
+                }
+            }
             StmtKind::Eval(value) => {
                 let loans_before = self.loans.len();
                 let value = self.expr(value, None)?;
@@ -3090,7 +3225,9 @@ impl Checker<'_> {
                     ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::BorrowPlace { .. }
                 );
                 let loans_before = self.loans.len();
-                let value = self.expr(value, None)?;
+                let scrutinee = value;
+                let value = self.expr(scrutinee, None)?;
+                let popped = popped_local(scrutinee);
                 let ty = value.ty.clone();
                 if let Some(operand) = crate::tagged::MatchOperand::of(&ty) {
                     if let crate::tagged::MatchOperand::Borrowed { .. } = operand {
@@ -3163,6 +3300,7 @@ impl Checker<'_> {
                             let payload = value.payload();
                             if let Some(local) = arm.pattern.local() {
                                 self.env.slots.insert(local, Some(payload));
+                                self.env.empty.remove(&local);
                                 payload_local = Some(local);
                             } else {
                                 self.drop_value(&payload, arm.span, "unbound Some payload")?;
@@ -3170,6 +3308,9 @@ impl Checker<'_> {
                         }
                         if tag == 2 {
                             self.env.absent.extend(value.origins());
+                            if let Some(local) = popped {
+                                self.env.empty.insert(local);
+                            }
                         }
                         let normal = self.block(&mut arm.body)?;
                         if normal {
@@ -3197,6 +3338,40 @@ impl Checker<'_> {
             }
         }
         Ok(true)
+    }
+}
+
+/// A freshly created vector has length zero (§2.3 `new`).
+fn fresh_vector(expr: &Expr) -> bool {
+    matches!(
+        expr.kind,
+        ExprKind::Vector {
+            op: crate::vector::Op::New | crate::vector::Op::NewIn,
+            ..
+        }
+    )
+}
+
+/// The owned vector local exclusively borrowed by a `vec_pop(&mut v)`
+/// scrutinee, whose `None` edge proves the vector empty (§2.3 `pop`).
+fn popped_local(expr: &Expr) -> Option<usize> {
+    let ExprKind::Vector {
+        op: crate::vector::Op::Pop,
+        args,
+        ..
+    } = &expr.kind
+    else {
+        return None;
+    };
+    match &args.first()?.kind {
+        ExprKind::BorrowPlace {
+            mutable: true,
+            local,
+            path,
+            indirect: false,
+            ..
+        } if path.is_empty() => Some(*local),
+        _ => None,
     }
 }
 

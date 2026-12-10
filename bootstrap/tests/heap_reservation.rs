@@ -227,7 +227,8 @@ fn vector_checks_bounds_types_and_conflicting_loans() {
     for (source, code) in [
         ("fn main(){let v=vec_new::<u32>();let _=vec_pop(&v);}", "E2007"),
         ("class Item{n:u32} fn main(){let v=vec_new::<Item>();let _=vec_get_copy(&v,0);}", "E2013"),
-        ("linear concept Live{} class Ticket{} fn main(){let _=vec_new::<Ticket +Live>();}", "E0002"),
+        // B5: a vector of linear elements has no implicit drop.
+        ("linear concept Live{} class Ticket{} fn main(){let _=vec_new::<Ticket +Live>();}", "E3002"),
         ("fn main(){let mut v=vec_new::<u32>();let view=&v;let _=vec_try_push(&mut v,42);let _=vec_len(view);}", "E3006"),
     ] {
         assert_eq!(compile(source).unwrap_err().code, code, "{source}");
