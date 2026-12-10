@@ -19,6 +19,13 @@ pub enum Op {
     SliceLen,
     SliceGet,
     SliceRange,
+    /// `vec_as_mut_slice(&mut v) -> &mut [T]` (D057).
+    AsMutSlice,
+    /// `slice_as_slice(s) -> &[T]`: a shared reborrow of a slice.
+    SliceAsSlice,
+    SliceGetMut,
+    SliceRangeMut,
+    SliceSwap,
     ReadInput,
     WriteOutput,
     SetExit,
@@ -44,6 +51,11 @@ impl Op {
             "slice_len" => Some(Self::SliceLen),
             "slice_get" => Some(Self::SliceGet),
             "slice_subslice" => Some(Self::SliceRange),
+            "vec_as_mut_slice" => Some(Self::AsMutSlice),
+            "slice_as_slice" => Some(Self::SliceAsSlice),
+            "slice_get_mut" => Some(Self::SliceGetMut),
+            "slice_subslice_mut" => Some(Self::SliceRangeMut),
+            "slice_swap" => Some(Self::SliceSwap),
             "io_read_input" => Some(Self::ReadInput),
             "io_write_output" => Some(Self::WriteOutput),
             "io_set_exit" => Some(Self::SetExit),
@@ -70,6 +82,11 @@ impl Op {
             Self::SliceLen => "slice_len",
             Self::SliceGet => "slice_get",
             Self::SliceRange => "slice_subslice",
+            Self::AsMutSlice => "vec_as_mut_slice",
+            Self::SliceAsSlice => "slice_as_slice",
+            Self::SliceGetMut => "slice_get_mut",
+            Self::SliceRangeMut => "slice_subslice_mut",
+            Self::SliceSwap => "slice_swap",
             Self::ReadInput => "io_read_input",
             Self::WriteOutput => "io_write_output",
             Self::SetExit => "io_set_exit",
@@ -88,13 +105,16 @@ impl Op {
             Self::TryPush
             | Self::GetCopy
             | Self::SliceGet
+            | Self::SliceGetMut
             | Self::ArgRead
             | Self::ReadFile
             | Self::WriteFile => 2,
-            Self::SetCopy | Self::SliceRange => 3,
+            Self::SetCopy | Self::SliceRange | Self::SliceRangeMut | Self::SliceSwap => 3,
             Self::Pop
             | Self::Len
             | Self::AsSlice
+            | Self::AsMutSlice
+            | Self::SliceAsSlice
             | Self::SliceLen
             | Self::ReadInput
             | Self::WriteOutput
@@ -111,16 +131,34 @@ impl Op {
             Self::TryPush
                 | Self::Pop
                 | Self::SetCopy
+                | Self::AsMutSlice
                 | Self::ReadInput
                 | Self::ArgRead
                 | Self::ReadFile
         )
     }
 
-    /// Operations whose first argument is a shared slice rather than a
-    /// reference to the vector itself.
+    /// Operations whose first argument is a slice rather than a reference to
+    /// the vector itself.
     pub fn on_slice(self) -> bool {
-        matches!(self, Self::SliceLen | Self::SliceGet | Self::SliceRange)
+        matches!(
+            self,
+            Self::SliceLen
+                | Self::SliceGet
+                | Self::SliceRange
+                | Self::SliceAsSlice
+                | Self::SliceGetMut
+                | Self::SliceRangeMut
+                | Self::SliceSwap
+        )
+    }
+
+    /// Slice operations that exclusively reborrow an `&mut [T]` operand.
+    pub fn on_mut_slice(self) -> bool {
+        matches!(
+            self,
+            Self::SliceGetMut | Self::SliceRangeMut | Self::SliceSwap
+        )
     }
 
     pub fn result(self, item: &Ty) -> Ty {
@@ -131,7 +169,11 @@ impl Op {
             Self::TryPush | Self::Pop => Ty::Option(Box::new(item.clone()), Cases::BOTH),
             Self::Len => Ty::Int(IntTy::Usize),
             Self::GetCopy => item.clone(),
-            Self::AsSlice | Self::SliceRange => Ty::Slice(Box::new(item.clone())),
+            Self::AsSlice | Self::SliceRange | Self::SliceAsSlice => {
+                Ty::Slice(Box::new(item.clone()))
+            }
+            Self::AsMutSlice | Self::SliceRangeMut => Ty::SliceMut(Box::new(item.clone())),
+            Self::SliceGetMut => Ty::MutRef(Box::new(item.clone())),
             Self::SliceLen => Ty::Int(IntTy::Usize),
             Self::SliceGet => Ty::SharedRef(Box::new(item.clone())),
             Self::ReadInput
@@ -142,7 +184,7 @@ impl Op {
             | Self::WriteStdout
             | Self::WriteStderr => Ty::Int(IntTy::U8),
             Self::ArgCount => Ty::Int(IntTy::Usize),
-            Self::SetCopy | Self::SetExit => Ty::Unit,
+            Self::SetCopy | Self::SetExit | Self::SliceSwap => Ty::Unit,
         }
     }
 }
@@ -161,7 +203,10 @@ pub(crate) fn validate(item: &Ty, span: Span) -> Result<(), Diagnostic> {
 /// The element type named by an operation's first argument.
 pub(crate) fn operand_item(op: Op, ty: &Ty) -> Option<&Ty> {
     match (op.on_slice(), ty) {
-        (true, Ty::Slice(item)) => Some(item),
+        // Shared operations also read through a fresh `&mut [T]` operand,
+        // which the checker reborrows as `&[T]` (D057).
+        (true, Ty::SliceMut(item)) => Some(item),
+        (true, Ty::Slice(item)) if !op.on_mut_slice() => Some(item),
         (true, _) => None,
         (false, ty) => reference_item(ty),
     }

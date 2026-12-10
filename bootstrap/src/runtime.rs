@@ -562,20 +562,26 @@ impl<'a> Vm<'a> {
             .slots
             .get_mut(local)?
             .as_mut()?;
-        // Find the last heap allocation before taking a mutable reference to
-        // its payload. All later steps stay within that allocation's value.
-        let (mut value, fields) =
-            if let Some(last_heap) = path.iter().rposition(|step| *step == Step::HeapPayload) {
-                let Value::HeapOwned(id) = *self.reference_path(root, &path[..last_heap])? else {
-                    return None;
-                };
-                (
+        // Find the last heap allocation or vector element before taking a
+        // mutable reference into it. All later steps stay within that value.
+        let (mut value, fields) = if let Some(last) = path
+            .iter()
+            .rposition(|step| matches!(step, Step::HeapPayload | Step::Element(_)))
+        {
+            match (path[last], self.reference_path(root, &path[..last])?) {
+                (Step::HeapPayload, &Value::HeapOwned(id)) => (
                     self.heap_slots.get_mut(&id)?.payload.as_mut()?,
-                    &path[last_heap + 1..],
-                )
-            } else {
-                (root, path)
-            };
+                    &path[last + 1..],
+                ),
+                (Step::Element(index), &Value::Vector(id)) => (
+                    self.vectors.get_mut(&id)?.elements.get_mut(index)?,
+                    &path[last + 1..],
+                ),
+                _ => return None,
+            }
+        } else {
+            (root, path)
+        };
         for step in fields {
             let Step::Field(index) = step else {
                 return None;
@@ -1102,7 +1108,7 @@ impl<'a> Vm<'a> {
             self.vectors.get_mut(&id).unwrap().arena = Some(arena);
             return Ok(Value::Vector(id));
         }
-        if op == Op::AsSlice || op.on_slice() {
+        if matches!(op, Op::AsSlice | Op::AsMutSlice) || op.on_slice() {
             return self.slice_operation(op, span, frames, values);
         }
         let value = (op == Op::SetCopy).then(|| values.pop().unwrap());
@@ -1238,16 +1244,21 @@ impl<'a> Vm<'a> {
             | Op::SetExit
             | Op::ArgCount
             | Op::AsSlice
+            | Op::AsMutSlice
+            | Op::SliceAsSlice
             | Op::SliceLen
             | Op::SliceGet
-            | Op::SliceRange => {
+            | Op::SliceGetMut
+            | Op::SliceRange
+            | Op::SliceRangeMut
+            | Op::SliceSwap => {
                 unreachable!()
             }
         }
     }
 
     fn slice_operation(
-        &self,
+        &mut self,
         op: crate::vector::Op,
         span: Span,
         frames: &[Frame],
@@ -1261,17 +1272,18 @@ impl<'a> Vm<'a> {
             _ => unreachable!("checked slice index"),
         };
         let invalid = |message| Diagnostic::runtime("E4003", span, message);
+        let from_vector = matches!(op, Op::AsSlice | Op::AsMutSlice);
         let (frame, local, path, start, len) = match owner {
             Value::Reference {
                 frame, local, path, ..
-            } if op == Op::AsSlice => (frame, local, path, 0, usize::MAX),
+            } if from_vector => (frame, local, path, 0, usize::MAX),
             Value::Slice {
                 frame,
                 local,
                 path,
                 start,
                 len,
-            } if op != Op::AsSlice => (frame, local, path, start, len),
+            } if !from_vector => (frame, local, path, start, len),
             _ => return Err(invalid("invalid slice operand")),
         };
         let vector = Value::Reference {
@@ -1284,12 +1296,12 @@ impl<'a> Vm<'a> {
             return Err(invalid("slice outlived its vector"));
         };
         let current = self.vectors.get(id).map_or(0, |v| v.elements.len());
-        let len = if op == Op::AsSlice { current } else { len };
+        let len = if from_vector { current } else { len };
         if start.checked_add(len).is_none_or(|end| end > current) {
             return Err(invalid("slice outlived its vector's elements"));
         }
         match op {
-            Op::AsSlice => Ok(Value::Slice {
+            Op::AsSlice | Op::AsMutSlice | Op::SliceAsSlice => Ok(Value::Slice {
                 frame,
                 local,
                 path,
@@ -1297,7 +1309,25 @@ impl<'a> Vm<'a> {
                 len,
             }),
             Op::SliceLen => Ok(Value::Integer(len as i128, IntTy::Usize)),
-            Op::SliceGet => {
+            Op::SliceSwap => {
+                let (i, j) = (index(), index());
+                // Both indices are checked before any element moves.
+                if i >= len || j >= len {
+                    return Err(Diagnostic::runtime(
+                        "E4006",
+                        span,
+                        "slice index out of bounds",
+                    ));
+                }
+                let id = *id;
+                self.vectors
+                    .get_mut(&id)
+                    .unwrap()
+                    .elements
+                    .swap(start + i, start + j);
+                Ok(Value::Unit)
+            }
+            Op::SliceGet | Op::SliceGetMut => {
                 let i = index();
                 if i >= len {
                     return Err(Diagnostic::runtime(
@@ -1309,13 +1339,13 @@ impl<'a> Vm<'a> {
                 let mut path = path;
                 path.push(Step::Element(start + i));
                 Ok(Value::Reference {
-                    mutable: false,
+                    mutable: op == Op::SliceGetMut,
                     frame,
                     local,
                     path,
                 })
             }
-            Op::SliceRange => {
+            Op::SliceRange | Op::SliceRangeMut => {
                 let (first, end) = (index(), index());
                 if first > end || end > len {
                     return Err(Diagnostic::runtime(
@@ -1537,7 +1567,7 @@ impl<'a> Vm<'a> {
                     start,
                     len,
                 },
-                Ty::Slice(item),
+                Ty::Slice(item) | Ty::SliceMut(item),
             ) => {
                 let owner = Value::Reference {
                     mutable: false,
