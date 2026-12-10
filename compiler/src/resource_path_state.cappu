@@ -109,19 +109,19 @@ fn effects_finish(c:&mut Context) -> bool {
 fn boundary_effects_record(c:&mut Context,p:&input::Prepared,anchor:usize) -> bool {
     let b=input::boundary(p,anchor);let base=c.data.boundary_effect_base+2*anchor;
     effect_begin(c,base);
-    if b.kind==5||b.kind==10{match b.place{Some(place)=>{let cell=cell_of_place(&*c,place);if !note_effect(c,p,cell,1){return false;}},None=>{return fail(c,9,b.at);},};}
+    if b.kind==5||b.kind==10||b.kind==14{match b.place{Some(place)=>{let cell=cell_of_place(&*c,place);if !note_effect(c,p,cell,1){return false;}},None=>{if b.kind!=14{return fail(c,9,b.at);}},};}
     effect_begin(c,base+1);
     if b.kind==4{match b.place{Some(place)=>{let cell=cell_of_place(&*c,place);return note_effect(c,p,cell,2);},None=>{return fail(c,9,b.at);},};}
+    if b.kind==14{return temporary_effects(c,p,b.scope);}
     if b.kind==2{let members=input::scope(p,b.scope).members;let mut i=0usize;
         while i<members.count{let cell=cell_of_place(&*c,input::member(p,members.start+i));if !note_effect(c,p,cell,2){return false;}i=i+1;}
     }else if b.kind==1||b.kind==3{
-        // B1 currently ends a whole accepted expression. Before enabling nested
-        // match results, scope temporary retirement to that expression's owner
-        // so an arm statement cannot retire pending outer arguments (C4118).
+        // Result arms have their own scopes. A nested arm statement must not
+        // retire an outer argument; a function return abandons all owned roots.
         let mut i=c.active.start;while i<c.active.start+c.active.count{let x=vec_get_copy(&c.data.cells,i);
             match x.parent{None=>{let place=input::place_info(p,x.place);
                 let owned=!(place.kind==1&&input::destructor_entry(p,b.function));
-                if owned&&(b.kind==3||place.kind==3){if !note_effect(c,p,i,2){return false;}}
+                if owned&&(b.kind==3||temporary_at(p,x.place,b.scope)){if !note_effect(c,p,i,2){return false;}}
             },Some(_)=>{},};i=i+1;}
     }return true;
 }
@@ -866,11 +866,20 @@ fn merge_pairs(c: &mut Context, p: &input::Prepared, value: usize) -> bool {
     let end = left.base + 2 * c.active.count; trim(c, end);
     if !push(&mut c.conditions, left) { return fail(c, 7, 0); } return pair_complete(c, p, value, left);
 }
+fn temporary_at(p:&input::Prepared,place:usize,scope:usize) -> bool {
+    let x=input::place_info(p,place);
+    return x.kind==3&&(!result_enabled(p)||input::value(p,x.root).scope==scope);
+}
+fn temporary_effects(c:&mut Context,p:&input::Prepared,scope:usize) -> bool {
+    let mut i=c.active.start;while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
+        match cell.parent{None=>{if temporary_at(p,cell.place,scope)&&!note_effect(c,p,i,2){return false;}},Some(_)=>{},};i=i+1;
+    }return true;
+}
 fn temporaries(c:&mut Context,p:&input::Prepared,scope:usize) {
     let mut i=c.active.start;
     while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
-        match cell.parent {None=>{let place=input::place_info(p,cell.place);
-            if place.kind==3 && (!result_enabled(p)||input::value(p,place.root).scope==scope){clear_cell_facts(c,p,i);set(c,p,i,0);}
+        match cell.parent {None=>{
+            if temporary_at(p,cell.place,scope){clear_cell_facts(c,p,i);set(c,p,i,0);}
         },Some(_)=>{},};i=i+1;}
 }
 fn statement_temporaries(c:&mut Context,p:&input::Prepared,index:usize){
@@ -909,11 +918,11 @@ fn retire_operand(c:&mut Context,p:&input::Prepared,value:usize) -> bool {
     if !operand_child(c,value){return false;}
     while vec_len(&c.dispose)!=0{match vec_pop(&mut c.dispose){None=>{},Some(id)=>{
         let n=input::node(p,id);
-        if owns_value(n.kind){match value_cell(&*c,p,id){Some(cell)=>{clear_cell_facts(c,p,cell);set(c,p,cell,0);},None=>{},};}
+        if owns_value(n.kind){match value_cell(&*c,p,id){Some(cell)=>{clear_cell_facts(c,p,cell);set(c,p,cell,0);if !note_effect(c,p,cell,2){return false;}},None=>{},};}
         if n.kind==14{
             let mut i=c.active.start;while i<c.active.start+c.active.count{let cell=vec_get_copy(&c.data.cells,i);
                 match cell.parent{None=>{let place=input::place_info(p,cell.place);
-                    if place.kind==3&&inside_match(&*c,p,input::value(p,place.root).scope,n.index){clear_cell_facts(c,p,i);set(c,p,i,0);}
+                    if place.kind==3&&inside_match(&*c,p,input::value(p,place.root).scope,n.index){clear_cell_facts(c,p,i);set(c,p,i,0);if !note_effect(c,p,i,2){return false;}}
                 },Some(_)=>{},};i=i+1;
             }
             if !operand_child(c,n.left){return false;}

@@ -1,0 +1,760 @@
+{
+  "schema": 1,
+  "component": "match-result-effects",
+  "scope": "moves-owner-effects-not-capability-flow-or-user-execution",
+  "cases": [
+    {
+      "id": "C4200",
+      "name": "arm-statement-preserves-outer-argument",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){sink(Carrier{a:N{x:1},b:2}.b,match v{A(n)=>{mark(7);n},B(n)=>n});}",
+      "source_sha256": "7e4cd660ecfe70e70bf6bf5d7586e4eb90700da73086d049895bbb59c0895afc",
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 1,
+            "at": {
+              "text": "mark(7);",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:N{x:1},b:2}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "mark(7);n",
+              "offset": 8,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "mark(7);n",
+              "offset": 8,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:N{x:1},b:2}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            },
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match v",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "value",
+            "at": {
+              "text": "match v",
+              "offset": 0,
+              "occurrence": 0
+            }
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4201",
+      "name": "tail-projection-retires-surplus-after-reservation",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V)->N{return match v{A(_)=>Pair{a:N{x:3},b:N{x:4}}.a,B(n)=>n};}",
+      "source_sha256": "c7e813333f0b211da0946813c65cc0a409747c80fd5c72d5acb4aa0d440ae70e",
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "Pair{a:N{x:3},b:N{x:4}}.a",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "Pair{a:N{x:3},b:N{x:4}}.a",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "Pair{a:N{x:3},b:N{x:4}}",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Pair{a:N{x:3},b:N{x:4}}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            },
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match v",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "value",
+            "at": {
+              "text": "match v",
+              "offset": 0,
+              "occurrence": 0
+            }
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4202",
+      "name": "operand-wrapper-retirement-excludes-outer-argument",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){sink(Carrier{a:N{x:5},b:6}.b,match (Wrap{side:N{x:7},value:v}).value{A(n)=>n,B(n)=>n});}",
+      "source_sha256": "e6a311532323da5b7e964d0907b11938b0014ed639b8e13c2d8d6cac4a1e102e",
+      "queries": [
+        {
+          "site": {
+            "kind": "case",
+            "at": {
+              "text": "A(n)=>n",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "Wrap{side:N{x:7},value:v}",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Wrap{side:N{x:7},value:v}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            },
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:N{x:5},b:6}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "A(n)=>n",
+              "offset": 6,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                "text": "match (Wrap",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4203",
+      "name": "mid-expression-return-retires-abandoned-outer-argument",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V)->usize{sink(Carrier{a:N{x:8},b:9}.b,match v{A(_)=>{return 0;},B(n)=>n});return 9;}",
+      "source_sha256": "6fbd09e539a469928e67f3edee917ef77595f9f2f0fe7d126c3ca3de657e66c3",
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 3,
+            "at": {
+              "text": "return 0;",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "Carrier{a:N{x:8},b:9}",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:N{x:8},b:9}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "B(n)=>n",
+              "offset": 6,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4204",
+      "name": "nested-result-lives-outside-inner-arm",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,w:V)->N{return match v{A(_)=>{let k=N{x:10};match w{A(n)=>{mark(1);n},B(n)=>n}},B(n)=>n};}",
+      "source_sha256": "b43b3718fbda4abea14de7e9e80551cfad786bb36dac20a6d33f983d9c9e079b",
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "mark(1);n",
+              "offset": 8,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match w",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "match w",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "match w",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match w",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match w",
+                "offset": 0,
+                "occurrence": 0
+              }
+            },
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match v",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 2,
+            "at": {
+              "text": "A(_)",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "local",
+                "name": "k"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4205",
+      "name": "short-circuit-reuses-case-and-result-effects",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn yes(n:N)->bool{return true;}fn f(v:V,b:bool){let x=b&&yes(match v{A(n)=>n,B(n)=>n});}",
+      "source_sha256": "ffbe9272f27eda86723e36d8422f04d92548b62002bf318cb68c92f4abbd3fbe",
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "A(n)=>n",
+              "offset": 6,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "value",
+            "at": {
+              "text": "match v",
+              "offset": 0,
+              "occurrence": 0
+            }
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4206",
+      "name": "loop-revisit-keeps-one-result-transfer",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,repeat:bool){let mut current=v;while repeat{let n=match current{A(n)=>n,B(n)=>n};current=V{tag:0,payload:U{a:n}};}}",
+      "source_sha256": "65e14c6a975f2b00187c78d1252f92825fb35d77d3773baf03c792c293c628c5",
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "A(n)=>n",
+              "offset": 6,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": [
+            {
+              "kind": "init",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match current",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "value",
+            "at": {
+              "text": "match current",
+              "offset": 0,
+              "occurrence": 0
+            }
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match current",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 1,
+            "at": {
+              "text": "let n=match current",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match current",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match current",
+                "offset": 0,
+                "occurrence": 0
+              }
+            },
+            {
+              "kind": "local",
+              "name": "current"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4207",
+      "name": "nested-operand-result-retirement-has-its-own-owner",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,w:V){sink(Carrier{a:N{x:11},b:12}.b,match (match v{A(n)=>{let k=N{x:13};Wrap{side:k,value:w}},B(n)=>Wrap{side:n,value:w}}).value{A(n)=>{mark(2);n},B(n)=>n});}",
+      "source_sha256": "61783c6812924cb9b6884113ec0adafda5bb99927d19dd7877fdce4e751656da",
+      "queries": [
+        {
+          "site": {
+            "kind": "case",
+            "at": {
+              "text": ".value{A(n)",
+              "offset": 7,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [
+            {
+              "kind": "move",
+              "cell": {
+                "kind": "temporary",
+                "at": {
+                  "text": "match v",
+                  "offset": 0,
+                  "occurrence": 0
+                }
+              }
+            }
+          ],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match v",
+                "offset": 0,
+                "occurrence": 0
+              }
+            },
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:N{x:11},b:12}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 1,
+            "at": {
+              "text": "mark(2);",
+              "offset": 0,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "Carrier{a:N{x:11},b:12}",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4208",
+      "name": "void-arm-has-no-result-init-but-retires-tail-scope",
+      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){let x:void=match v{A(_)=>{let k=N{x:14};},B(_)=>{}};}",
+      "source_sha256": "3202670e5d32a5bfefbbe50f2106b9f781398a275eb33a9bf2c76381b19a0d4d",
+      "queries": [
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "A(_)=>",
+              "offset": 4,
+              "occurrence": 0
+            },
+            "when": "before"
+          },
+          "effects": []
+        },
+        {
+          "site": {
+            "kind": "boundary",
+            "boundary": 14,
+            "at": {
+              "text": "A(_)=>",
+              "offset": 4,
+              "occurrence": 0
+            },
+            "when": "after"
+          },
+          "effects": [],
+          "project_cells": [
+            {
+              "kind": "temporary",
+              "at": {
+                "text": "match v",
+                "offset": 0,
+                "occurrence": 0
+              }
+            }
+          ]
+        },
+        {
+          "site": {
+            "kind": "value",
+            "at": {
+              "text": "match v",
+              "offset": 0,
+              "occurrence": 0
+            }
+          },
+          "effects": []
+        }
+      ]
+    }
+  ]
+}

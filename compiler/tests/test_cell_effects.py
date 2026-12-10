@@ -63,4 +63,13 @@ class CellEffectProtocolTests(unittest.TestCase):
         bad=copy.deepcopy(valid);bad.pop('r511')
         with self.assertRaises(ValueError):q.decode_rejection(case,bad)
 
+    def test_empty_projected_oracle_mutates_its_selected_cell(self):
+        case=dict(id='selected-empty',source='main',queries=[dict(
+            site=dict(kind='entry',function='main'),effects=[],
+            project_cells=[dict(kind='parameter',name='main')])])
+        observed=dict(sites=[dict(kind=1,id=0,function='main',effects=[]),
+            dict(kind=2,id=0,function='main',effects=[dict(kind='init',
+                cell=dict(kind='parameter',function='main',path=[],name='other'))])])
+        self.assertEqual(q.mutation_controls(case,observed),1)
+
 if __name__=='__main__':unittest.main()

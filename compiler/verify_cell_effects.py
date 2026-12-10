@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_cleanup_ir as transport
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST,digest
+from compiler.verify_lexer import COMPILER_MANIFEST,digest,QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/resource-cleanup/cell-effects.json'
 CAP=512
@@ -185,21 +185,26 @@ def mutation_controls(case,observed):
             hit['kind']='move' if hit['kind']=='init' else 'init'
         else:
             event=next(e for s in observed['sites'] for e in s['effects'])
-            target['effects'].append(copy.deepcopy(event))
+            event=copy.deepcopy(event)
+            if 'project_cells' in query:
+                # The injected error must stay inside the oracle's selected
+                # cells; an unrelated cell is deliberately filtered out.
+                event['cell']=expected_cell(case['source'].encode(),query['project_cells'][0],site['function'])
+            target['effects'].append(event)
         try:compare(case,bad)
         except ValueError:count+=1
         else:raise ValueError(case['id']+' comparator swallowed an effect mutation')
     return count
 
-def accept(recorder,compiler,cc,result):
-    root=recorder.directory/'cell-effects';root.mkdir()
-    (root/'main.cappu').write_text(driver(),encoding='utf8')
+def accept(recorder,compiler,cc,result,*,name='cell-effects',cases=None,query=None):
+    root=recorder.directory/name;root.mkdir()
+    (root/'main.cappu').write_text(driver() if query is None else query,encoding='utf8')
     manifest=root/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n')
     binary=root/('query.exe' if os.name=='nt' else 'query')
-    recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc])
+    recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc,*QUERY_BUILD])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copy2(binary,copied)
     result.update(status='incomplete',cases=[],query_sha256=digest(copied),mutation_controls=0)
-    for case in fixtures():
+    for case in fixtures() if cases is None else cases:
         folder=root/case['id'];folder.mkdir();payload=folder/'input.bin';payload.write_bytes(transport.encode(case['source']))
         values=[]
         for mode in ['vm','native']:
