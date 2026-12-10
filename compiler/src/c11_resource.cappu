@@ -651,20 +651,35 @@ fn tagged_payload(p: &checked::Checked, ty: usize, field: usize) -> Option<usize
 }
 // A union has no cleanup function of its own: the owning tagged class reads
 // its own tag and cleans only the active member (no case matches: nothing).
-fn clean_payload(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, tagged: usize) {
-    let t = checked::tagged(p, tagged); let mut i = 0usize;
+// Case values are typed C constants of the tag's own type, so a 64-bit usize
+// value such as 2^63 stays unsigned and a negative i32 keeps its sign.
+fn tag_value(w: &mut out::Buffer, ty: usize, negative: bool, value: usize) -> bool {
+    if negative {
+        if ty != 1 { return false; }
+        c::aggregate_negative_i32(&mut *w); out::number(&mut *w, value); out::byte(&mut *w, 41); out::byte(&mut *w, 41);
+        return true;
+    }
+    if ty == 1 { c::literal_i32(&mut *w); } else if ty == 3 { c::literal_u8(&mut *w); }
+    else if ty == 4 { c::literal_u32(&mut *w); } else if ty == 5 { c::literal_usize(&mut *w); }
+    else { return false; }
+    out::number(&mut *w, value); out::byte(&mut *w, 41);
+    return true;
+}
+fn clean_payload(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, tagged: usize) -> bool {
+    let t = checked::tagged(p, tagged); let tag_type = checked::field(p, t.tag).type_id; let mut i = 0usize;
     while i < t.cases.count {
         let case = checked::tag_case(p, t.cases.start + i); let ty = checked::field(p, case.member).type_id;
         if vec_get_copy(&s.needs, ty) {
             c::resource_tag_test(&mut *w); field_name(&mut *w, t.tag); out::byte(&mut *w, 61); out::byte(&mut *w, 61);
-            if case.negative { out::byte(&mut *w, 45); }
-            out::number(&mut *w, case.value); c::resource_guard_open(&mut *w);
+            if !tag_value(&mut *w, tag_type, case.negative, case.value) { return false; }
+            c::resource_guard_open(&mut *w);
             clean_name(&mut *w, ty); c::resource_address(&mut *w); c::resource_clean_object(&mut *w);
             field_name(&mut *w, t.payload); out::byte(&mut *w, 46); field_name(&mut *w, case.member); c::aggregate_call_end(&mut *w);
             c::resource_guard_close(&mut *w);
         }
         i = i + 1;
     }
+    return true;
 }
 // Custom body first, on a copy of the receiver (the body cannot write it),
 // then the members in reverse declaration order from the actual storage.
@@ -688,7 +703,7 @@ fn clean_bodies(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) -> bool {
                 let id = t.fields.start + j; let ty = checked::field(p, id).type_id;
                 if vec_get_copy(&s.needs, ty) {
                     if checked::type_info(p, ty).kind == 3 {
-                        match tagged_payload(p, i, id) { Some(g) => { clean_payload(&mut *w, p, s, g); }, None => { return false; }, };
+                        match tagged_payload(p, i, id) { Some(g) => { if !clean_payload(&mut *w, p, s, g) { return false; } }, None => { return false; }, };
                     } else {
                         clean_name(&mut *w, ty); c::resource_address(&mut *w);
                         c::resource_clean_object(&mut *w); field_name(&mut *w, id); c::aggregate_call_end(&mut *w);

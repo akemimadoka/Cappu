@@ -116,11 +116,22 @@ TAGGED_PROBES = {
     'tagged-nested': (TAGGED_PRELUDE + 'union O{v:V,n:usize}class W{priv tag:u8,priv payload:O,'
                       'invariant((self.tag==3&&active(self.payload.v))||(self.tag==4&&active(self.payload.n)))pub match{Inner:v,Num:n}}'
                       'fn main(){let w=W{tag:3,payload:O{v:mk(true)}};let x=W{tag:4,payload:O{n:1}};observe(7);}', [7, 5]),
+    # Case values are typed constants of the tag's own type: the u32 / usize
+    # high values below must neither warn under -Werror nor compare as signed.
+    'tagged-usize-max': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:usize,priv payload:U,'
+                         'invariant((self.tag==18446744073709551615&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+                         'fn main(){let v=V{tag:18446744073709551615,payload:U{a:Note{tag:5}}};observe(7);}', [7, 5]),
+    'tagged-usize-high-inactive': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:usize,priv payload:U,'
+                                   'invariant((self.tag==9223372036854775808&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+                                   'fn main(){let v=V{tag:1,payload:U{b:3}};observe(7);}', [7]),
+    'tagged-u32-max': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:u32,priv payload:U,'
+                       'invariant((self.tag==4294967295&&active(self.payload.a))||(self.tag==0&&active(self.payload.b)))pub match{A:a,B:b}}'
+                       'fn main(){let v=V{tag:4294967295,payload:U{a:Note{tag:5}}};let w=V{tag:0,payload:U{b:2}};observe(7);}', [7, 5]),
     'copy-union': ('extern fn observe(tag:usize);union U{x:usize,y:usize}fn main(){let u=U{y:4};observe(u.y);}', [4]),
 }
 # Tag dispatch is load-bearing: testing the other tag value skips the active
 # member's cleanup in tagged-whole-a.
-TAG_MUTATION = ('tagged-whole-a', re.compile(r'(if\(\(\*cap_o\)\.f[0-9]+==)0\)'), r'\g<1>1)', [7])
+TAG_MUTATION = ('tagged-whole-a', re.compile(r'(if\(\(\*cap_o\)\.f[0-9]+==UINT8_C\()0\)'), r'\g<1>1)', [7])
 # A union needing cleanup that is not a tagged payload has no active-member
 # witness, even when no value of it is created.
 UNION_SCOPE = ('bare-union-field', NOTE + 'union U{a:Note,b:usize}struct S{u:U}fn main(){observe(7);}')
