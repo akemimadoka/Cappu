@@ -46,6 +46,8 @@ pub fn match_case_count(p:&Moves) -> usize{return states::match_case_count(&p.da
 pub fn match_case(p:&Moves,i:usize) -> states::MatchCase{return states::match_case(&p.data,i);}
 pub fn match_cases(p:&Moves,i:usize) -> parser::Range{return states::match_cases(&p.data,i);}
 pub fn tag_case(p:&Moves,i:usize) -> model::TagCase{return input::tag_case(&p.contracts,i);}
+pub fn tagged_count(p:&Moves) -> usize{return input::tagged_count(&p.contracts);}
+pub fn tagged(p:&Moves,i:usize) -> model::Tagged{return input::tagged(&p.contracts,i);}
 pub fn cell(p:&Moves,i:usize) -> Cell {return states::cell(&p.data,i);}
 pub fn place_count(p:&Moves) -> usize {return states::place_count(&p.data);}
 pub fn place_info(p:&Moves,i:usize) -> storage::Place {return input::place(&p.contracts,i);}

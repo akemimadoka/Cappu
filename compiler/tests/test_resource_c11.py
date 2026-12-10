@@ -38,6 +38,16 @@ class ResourceC11Tests(unittest.TestCase):
         self.assertTrue(v.same_text('{"a":1}\r\n', '{"a":1}\n'))
         self.assertFalse(v.same_text('{"consumed":[1,0]}\n', '{"consumed":[1, 0]}\n'))
 
+    def test_tagged_probes_have_priors_and_the_mutation_target(self):
+        for source, prior in v.TAGGED_PROBES.values():
+            names = cleanup.function_names(source)
+            self.assertEqual(names[0], 'observe')
+            self.assertIn('main', names)
+            self.assertTrue(all(type(e) is int for e in prior))
+        self.assertIn(v.TAG_MUTATION[0], v.TAGGED_PROBES)
+        self.assertNotEqual(v.TAG_MUTATION[3], v.TAGGED_PROBES[v.TAG_MUTATION[0]][1])
+        self.assertIn('union', v.UNION_SCOPE[1])
+
     def test_driver_outcome_requires_a_returned_envelope(self):
         self.assertEqual(v.driver_outcome('{"status":"returned","value":{"stage":0}}'), {'stage': 0})
         with self.assertRaises(Exception):

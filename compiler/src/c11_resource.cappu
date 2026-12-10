@@ -20,8 +20,9 @@ import std::result as result;
 // observe run against a fixed-width capability ledger printed like Stage 0.
 // Diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
 // 4 inconsistent checked IR, 5 unsupported target width, 10 outside this unit:
-// match case effects or effects without a plan position, unions,
-// capabilities on non-opaque types, and an entry result holding a resource.
+// match case effects or effects without a plan position, unions outside a
+// finite-tagged class payload (see union_scope), capabilities on non-opaque
+// types, and an entry result holding a resource or a union.
 pub struct Diagnostic { code: u8, position: text::Position }
 class Slots {
     node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
@@ -629,7 +630,7 @@ fn prototypes(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) {
     }
     i = 7;
     while i < checked::type_count(p) && !out::failed(&*w) {
-        if vec_get_copy(&s.needs, i) { clean_header(&mut *w, i); c::close_statement(&mut *w); }
+        if vec_get_copy(&s.needs, i) && checked::type_info(p, i).kind != 3 { clean_header(&mut *w, i); c::close_statement(&mut *w); }
         i = i + 1;
     }
 }
@@ -638,12 +639,39 @@ fn clean_header(w: &mut out::Buffer, ty: usize) {
     c::aggregate_const_type(&mut *w); c::aggregate_type_name(&mut *w); out::number(&mut *w, ty);
     c::resource_clean_parameter(w);
 }
+// The finite-tag declaration whose payload is this field of its class.
+fn tagged_payload(p: &checked::Checked, ty: usize, field: usize) -> Option<usize> {
+    let mut i = 0usize;
+    while i < checked::tagged_count(p) {
+        let t = checked::tagged(p, i);
+        if t.type_id == ty && t.payload == field { return Some(i); }
+        i = i + 1;
+    }
+    return None;
+}
+// A union has no cleanup function of its own: the owning tagged class reads
+// its own tag and cleans only the active member (no case matches: nothing).
+fn clean_payload(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, tagged: usize) {
+    let t = checked::tagged(p, tagged); let mut i = 0usize;
+    while i < t.cases.count {
+        let case = checked::tag_case(p, t.cases.start + i); let ty = checked::field(p, case.member).type_id;
+        if vec_get_copy(&s.needs, ty) {
+            c::resource_tag_test(&mut *w); field_name(&mut *w, t.tag); out::byte(&mut *w, 61); out::byte(&mut *w, 61);
+            if case.negative { out::byte(&mut *w, 45); }
+            out::number(&mut *w, case.value); c::resource_guard_open(&mut *w);
+            clean_name(&mut *w, ty); c::resource_address(&mut *w); c::resource_clean_object(&mut *w);
+            field_name(&mut *w, t.payload); out::byte(&mut *w, 46); field_name(&mut *w, case.member); c::aggregate_call_end(&mut *w);
+            c::resource_guard_close(&mut *w);
+        }
+        i = i + 1;
+    }
+}
 // Custom body first, on a copy of the receiver (the body cannot write it),
 // then the members in reverse declaration order from the actual storage.
 fn clean_bodies(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) -> bool {
     let mut i = 7usize;
     while i < checked::type_count(p) && !out::failed(&*w) {
-        if vec_get_copy(&s.needs, i) {
+        if vec_get_copy(&s.needs, i) && checked::type_info(p, i).kind != 3 {
             clean_header(&mut *w, i); c::aggregate_function_begin(&mut *w);
             match checked::destructor_of(p, i) {
                 Some(d) => {
@@ -659,8 +687,12 @@ fn clean_bodies(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) -> bool {
                 j = j - 1;
                 let id = t.fields.start + j; let ty = checked::field(p, id).type_id;
                 if vec_get_copy(&s.needs, ty) {
-                    clean_name(&mut *w, ty); c::resource_address(&mut *w);
-                    c::resource_clean_object(&mut *w); field_name(&mut *w, id); c::aggregate_call_end(&mut *w);
+                    if checked::type_info(p, ty).kind == 3 {
+                        match tagged_payload(p, i, id) { Some(g) => { clean_payload(&mut *w, p, s, g); }, None => { return false; }, };
+                    } else {
+                        clean_name(&mut *w, ty); c::resource_address(&mut *w);
+                        c::resource_clean_object(&mut *w); field_name(&mut *w, id); c::aggregate_call_end(&mut *w);
+                    }
                 }
             }
             out::byte(&mut *w, 125); out::byte(&mut *w, 10);
@@ -748,7 +780,7 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
                 if ready {
                     // void fields have no C storage (as in the aggregate backend);
                     // a struct left without members keeps one pad byte.
-                    c::aggregate_struct_begin(&mut *w);
+                    if t.kind == 3 { c::resource_union_begin(&mut *w); } else { c::aggregate_struct_begin(&mut *w); }
                     let mut members = 0usize; j = 0;
                     while j < t.fields.count {
                         let id = t.fields.start + j; let f = checked::field(p, id);
@@ -866,7 +898,7 @@ fn unsupported(k: &clean::Cleanup) -> Option<usize> {
     let mut i = 7usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i);
-        if t.kind == 3 || ((t.capabilities.count != 0 || t.base != i) && !t.opaque) { return Some(0); }
+        if (t.capabilities.count != 0 || t.base != i) && !t.opaque { return Some(0); }
         i = i + 1;
     }
     i = 0;
@@ -888,8 +920,56 @@ fn uses_ledger(p: &checked::Checked) -> bool {
     }
     return false;
 }
-// The ledger only checks a normal exit for outstanding capabilities; a
-// resource held by the entry result is outside this unit.
+// Unions that need cleanup are dispatched only through the tag of their own
+// finite-tagged class: a bare union owner, a union member that is itself such
+// a union, a cleanup item on a union cell, or a runtime flag inside a union
+// subtree has no active-member witness here. First such position, or None.
+fn union_scope(k: &clean::Cleanup, s: &Slots) -> Option<usize> {
+    let p = &k.program.checked; let mut i = 7usize;
+    while i < checked::type_count(p) {
+        let t = checked::type_info(p, i); let mut j = 0usize;
+        while j < t.fields.count {
+            let id = t.fields.start + j; let ty = checked::field(p, id).type_id;
+            if ty >= 7 && checked::type_info(p, ty).kind == 3 && vec_get_copy(&s.needs, ty) {
+                if t.kind == 3 { return Some(checked::field(p, id).name.start); }
+                match tagged_payload(p, i, id) { None => { return Some(checked::field(p, id).name.start); }, Some(_) => {}, };
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < clean::item_count(k) {
+        let ty = checked::cell(p, clean::item(k, i).cell).type_id;
+        if ty >= 7 && checked::type_info(p, ty).kind == 3 { return Some(0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < checked::cell_count(p) {
+        match clean::cell_flag(k, i) {
+            Some(_) => {
+                let mut at = checked::cell(p, i).parent;
+                let mut more = true;
+                while more {
+                    match at {
+                        Some(up) => {
+                            let ty = checked::cell(p, up).type_id;
+                            if ty >= 7 && checked::type_info(p, ty).kind == 3 { return Some(0); }
+                            at = checked::cell(p, up).parent;
+                        },
+                        None => { more = false; },
+                    };
+                }
+            },
+            None => {},
+        };
+        i = i + 1;
+    }
+    return None;
+}
+// The ledger only checks a normal exit for outstanding capabilities, and the
+// entry printer has no active-member witness: an entry result holding a
+// resource or a union is outside this unit.
 fn holds_resource(p: &checked::Checked, ty: usize) -> bool {
     let mut stack = vec_new::<usize>();
     if !push(&mut stack, ty) { return true; }
@@ -898,7 +978,7 @@ fn holds_resource(p: &checked::Checked, ty: usize) -> bool {
             Some(at) => {
                 if at >= 7 {
                     let t = checked::type_info(p, at);
-                    if t.opaque { return true; }
+                    if t.opaque || t.kind == 3 { return true; }
                     let mut j = 0usize;
                     while j < t.fields.count { if !push(&mut stack, checked::field(p, t.fields.start + j).type_id) { return true; } j = j + 1; }
                 }
@@ -939,6 +1019,7 @@ pub fn emit(k: &clean::Cleanup) -> result::Result<out::Buffer, Diagnostic> {
     match make_slots(&k.program) {
         Err(code) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, code, 0)); },
         Ok(s) => {
+            match union_scope(k, &s) { Some(at) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 10, at)); }, None => {}, };
             let mut w = out::create(); c::headers(&mut w);
             if !declarations(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
             source(&mut w, p); c::runtime(&mut w); c::resource_runtime(&mut w);

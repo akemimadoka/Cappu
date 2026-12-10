@@ -1042,6 +1042,9 @@ pub fn match_case_count(p:&Checked) -> usize{return moves::match_case_count(&p.m
 pub fn match_case(p:&Checked,i:usize) -> states::MatchCase{return moves::match_case(&p.moved,i);}
 pub fn match_cases(p:&Checked,i:usize) -> parser::Range{return moves::match_cases(&p.moved,i);}
 pub fn tag_case(p:&Checked,i:usize) -> model::TagCase{return moves::tag_case(&p.moved,i);}
+// Finite-tag declarations: the class, its tag / payload fields and its cases.
+pub fn tagged_count(p:&Checked) -> usize{return moves::tagged_count(&p.moved);}
+pub fn tagged(p:&Checked,i:usize) -> model::Tagged{return moves::tagged(&p.moved,i);}
 pub fn function_count(p:&Checked) -> usize{return moves::function_count(&p.moved);}
 pub fn signature(p:&Checked,i:usize) -> common::Signature{return moves::signature(&p.moved,i);}
 pub fn contract(p:&Checked,i:usize) -> input::Function{return moves::contract(&p.moved,i);}
