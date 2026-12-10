@@ -42,7 +42,11 @@ fn validate_ty_once(
             Ok(())
         }
         Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
-        Ty::HeapSlot(item) | Ty::Owned(item) | Ty::Vector(item, _) | Ty::Slice(item) => {
+        Ty::HeapSlot(item)
+        | Ty::Owned(item)
+        | Ty::Vector(item, _)
+        | Ty::Slice(item)
+        | Ty::SliceMut(item) => {
             crate::heap::validate_item(item, span)?;
             validate_ty_once(item, types, span, visited)
         }
@@ -598,8 +602,10 @@ fn resolve_inner(
                 validate_ty(&param.ty, &types, param.span)?;
             }
             if param.ty.contains_reference()
-                && (!matches!(param.ty, Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_))
-                    || function.body.is_none())
+                && (!matches!(
+                    param.ty,
+                    Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
+                ) || function.body.is_none())
             {
                 return Err(Diagnostic::unsupported(
                     param.span,

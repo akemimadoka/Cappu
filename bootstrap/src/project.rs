@@ -557,9 +557,11 @@ impl Scopes {
                     *ty = Ty::Option(Box::new(inner), Cases::BOTH);
                 }
             }
-            Ty::SharedRef(inner) | Ty::MutRef(inner) | Ty::Slice(inner) | Ty::Option(inner, _) => {
-                self.ty(inner, generics, span)?
-            }
+            Ty::SharedRef(inner)
+            | Ty::MutRef(inner)
+            | Ty::Slice(inner)
+            | Ty::SliceMut(inner)
+            | Ty::Option(inner, _) => self.ty(inner, generics, span)?,
             _ => {}
         }
         Ok(())

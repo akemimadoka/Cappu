@@ -34,7 +34,8 @@ fn coq_ty(ty: &Ty) -> String {
         | Ty::Record(_)
         | Ty::SharedRef(_)
         | Ty::MutRef(_)
-        | Ty::Slice(_) => {
+        | Ty::Slice(_)
+        | Ty::SliceMut(_) => {
             unreachable!("profile excludes scalar/record types")
         }
         Ty::Resource(_, _) => "Live".to_owned(),
@@ -726,7 +727,7 @@ fn resource_profile(
             return Err(outside(span, "heap storage is outside this projection"))
         }
         Ty::Apply(_, _) | Ty::BrandArg(_) => unreachable!("unexpanded type application"),
-        Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) => {
+        Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_) => {
             return Err(outside(span, "references are outside this projection"))
         }
         Ty::Unit => {}

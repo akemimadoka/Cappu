@@ -78,6 +78,7 @@ impl Emitter<'_> {
         if matches!(ty, Ty::Record(record) if record.is_union)
             || !ty.has_storage()
             || (ty.copyable() && !matches!(ty, Ty::SharedRef(_) | Ty::MutRef(_)))
+            || matches!(ty, Ty::SliceMut(_))
         {
             return None;
         }
@@ -452,7 +453,9 @@ impl Emitter<'_> {
         let item = crate::vector::operand_item(op, args[0].checked_ty.as_ref().unwrap()).unwrap();
         let location = format!("{}, {}", span.line, span.column);
         match op {
-            Op::AsSlice => {
+            Op::AsSlice | Op::AsMutSlice => {
+                // `&mut [T]` shares the `&[T]` descriptor; writes cast the
+                // const away from storage that is itself mutable (D057).
                 let name = self.types.name(ty);
                 let element = self.types.name(item);
                 Some(self.temporary(
@@ -461,12 +464,30 @@ impl Emitter<'_> {
                 ))
             }
             Op::SliceLen => Some(self.temporary(ty, &format!("{owner}.len"))),
-            Op::SliceGet => {
+            Op::SliceAsSlice => Some(self.temporary(ty, &owner)),
+            Op::SliceGet | Op::SliceGetMut => {
                 let index = self.expression(&args[1]).unwrap();
                 self.line(format!("if ({index} >= {owner}.len) cp_fail(ctx, {location}, \"E4006\", \"slice index out of bounds\");"));
-                Some(self.temporary(ty, &format!("&{owner}.data[{index}]")))
+                let address = if op == Op::SliceGetMut {
+                    let element = self.types.name(item);
+                    format!("({element} *)&{owner}.data[{index}]")
+                } else {
+                    format!("&{owner}.data[{index}]")
+                };
+                Some(self.temporary(ty, &address))
             }
-            Op::SliceRange => {
+            Op::SliceSwap => {
+                let first = self.expression(&args[1]).unwrap();
+                let second = self.expression(&args[2]).unwrap();
+                // Both indices are checked before any element moves.
+                self.line(format!("if ({first} >= {owner}.len || {second} >= {owner}.len) cp_fail(ctx, {location}, \"E4006\", \"slice index out of bounds\");"));
+                if item.has_storage() {
+                    let element = self.types.name(item);
+                    self.line(format!("{{ {element} *cp_data = ({element} *){owner}.data; {element} cp_tmp = cp_data[{first}]; cp_data[{first}] = cp_data[{second}]; cp_data[{second}] = cp_tmp; }}"));
+                }
+                None
+            }
+            Op::SliceRange | Op::SliceRangeMut => {
                 let first = self.expression(&args[1]).unwrap();
                 let end = self.expression(&args[2]).unwrap();
                 self.line(format!("if ({first} > {end} || {end} > {owner}.len) cp_fail(ctx, {location}, \"E4006\", \"slice range out of bounds\");"));

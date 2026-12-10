@@ -31,7 +31,8 @@ pub fn contains_parameter(ty: &Ty) -> bool {
             | Ty::HeapSlot(t)
             | Ty::Owned(t)
             | Ty::Vector(t, _)
-            | Ty::Slice(t) => go(t, seen),
+            | Ty::Slice(t)
+            | Ty::SliceMut(t) => go(t, seen),
             _ => false,
         }
     }
@@ -138,7 +139,8 @@ fn unify(
         | (Ty::HeapSlot(p), Ty::HeapSlot(a))
         | (Ty::Owned(p), Ty::Owned(a))
         | (Ty::Vector(p, _), Ty::Vector(a, _))
-        | (Ty::Slice(p), Ty::Slice(a))
+        | (Ty::Slice(p), Ty::Slice(a) | Ty::SliceMut(a))
+        | (Ty::SliceMut(p), Ty::SliceMut(a))
         | (Ty::SharedRef(p), Ty::SharedRef(a) | Ty::MutRef(a))
         | (Ty::MutRef(p), Ty::MutRef(a)) => unify(p, a, map, span, weak, seen)?,
         _ => {}

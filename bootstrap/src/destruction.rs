@@ -176,7 +176,8 @@ pub(crate) fn check_cleanup_shape(
             | Ty::HeapSlot(inner)
             | Ty::SharedRef(inner)
             | Ty::MutRef(inner)
-            | Ty::Slice(inner) => uncovered(inner, false, seen),
+            | Ty::Slice(inner)
+            | Ty::SliceMut(inner) => uncovered(inner, false, seen),
             _ => false,
         }
     }
