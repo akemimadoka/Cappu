@@ -351,7 +351,7 @@ fn input_path(
         })?;
     let ty = match &function.params[param].ty {
         Ty::MutRef(inner) => inner.as_ref(),
-        Ty::SharedRef(_) | Ty::Slice(_) => {
+        Ty::SharedRef(_) | Ty::Slice(_) | Ty::SliceMut(_) => {
             return Err(invalid(
                 named.span,
                 "ownership transfer requires exclusive storage",

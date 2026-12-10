@@ -276,10 +276,6 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
     );
     for (source, fragment) in [
         (
-            "fn main() -> u32 { let v = items(); let s: &mut [Item] = vec_as_slice(&v); return 0; }",
-            "deferred by D048",
-        ),
-        (
             "fn main() -> u32 { let v = zeros(1); let r = slice_get(vec_as_slice(&v), 0); return 0; }",
             "zero-storage element",
         ),
@@ -307,6 +303,12 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
         let message = rejects(&program(source), Category::Unsupported, "E0002");
         assert!(message.contains(fragment), "{source}: {message}");
     }
+    // A shared slice never becomes an exclusive one (D057).
+    rejects(
+        &program("fn main() -> u32 { let v = items(); let s: &mut [Item] = vec_as_slice(&v); return 0; }"),
+        Category::InvalidProgram,
+        "E2001",
+    );
     rejects(
         &program("fn main() -> u32 { let v = items(); return slice_len(&v) as u32; }"),
         Category::InvalidProgram,

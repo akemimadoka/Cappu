@@ -40,7 +40,9 @@ impl Layout {
             Ty::Vector(_, Some(_)) => {
                 Some(Self::scalar(4 * size_of::<usize>(), align_of::<usize>()))
             }
-            Ty::Slice(_) => Some(Self::scalar(2 * size_of::<usize>(), align_of::<usize>())),
+            Ty::Slice(_) | Ty::SliceMut(_) => {
+                Some(Self::scalar(2 * size_of::<usize>(), align_of::<usize>()))
+            }
             Ty::Record(record) => Some(record.layout.clone()),
             Ty::Option(inner, _) => {
                 let inner = Self::of(inner)?;

@@ -68,6 +68,9 @@ pub enum Ty {
     MutRef(Box<Ty>),
     /// `&[T]`: a shared slice descriptor borrowing a vector's elements (S2).
     Slice(Box<Ty>),
+    /// `&mut [T]`: an exclusive slice descriptor (D057). Every use reborrows
+    /// it, so the descriptor itself is never moved or copied.
+    SliceMut(Box<Ty>),
     Record(Arc<RecordTy>),
     HeapSlot(Box<Ty>),
     Owned(Box<Ty>),
@@ -89,7 +92,7 @@ pub enum Ty {
 impl Ty {
     pub fn contains_reference(&self) -> bool {
         match self {
-            Self::SharedRef(_) | Self::MutRef(_) | Self::Slice(_) => true,
+            Self::SharedRef(_) | Self::MutRef(_) | Self::Slice(_) | Self::SliceMut(_) => true,
             Self::Option(inner, _)
             | Self::HeapSlot(inner)
             | Self::Owned(inner)
@@ -121,7 +124,7 @@ impl Ty {
             | Self::Slice(_)
             | Self::GlobalAlloc
             | Self::ArenaHandle(_) => true,
-            Self::MutRef(_) => false,
+            Self::MutRef(_) | Self::SliceMut(_) => false,
             Self::Record(record) => record.copyable,
             Self::Option(t, _) => t.copyable(),
             _ => false,
@@ -135,6 +138,7 @@ impl Ty {
             | Self::SharedRef(_)
             | Self::MutRef(_)
             | Self::Slice(_)
+            | Self::SliceMut(_)
             | Self::GlobalAlloc => true,
             Self::HeapSlot(_) => true,
             Self::Block => false,
@@ -154,6 +158,7 @@ impl Ty {
             | Self::SharedRef(_)
             | Self::MutRef(_)
             | Self::Slice(_)
+            | Self::SliceMut(_)
             | Self::GlobalAlloc => false,
             Self::HeapSlot(_) => false,
             Self::Block => true,
@@ -180,9 +185,9 @@ impl Ty {
             (Self::Record(a), Self::Record(b)) => a.id == b.id,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
             (Self::SharedRef(a), Self::SharedRef(b)) => a.same_shape(b),
-            (Self::MutRef(a), Self::MutRef(b)) | (Self::Slice(a), Self::Slice(b)) => {
-                a.same_shape(b)
-            }
+            (Self::MutRef(a), Self::MutRef(b))
+            | (Self::Slice(a), Self::Slice(b))
+            | (Self::SliceMut(a), Self::SliceMut(b)) => a.same_shape(b),
             (Self::Option(a, _), Self::Option(b, _))
             | (Self::HeapSlot(a), Self::HeapSlot(b))
             | (Self::Owned(a), Self::Owned(b)) => a.same_shape(b),
@@ -201,6 +206,7 @@ impl Ty {
                 | Ty::Owned(t)
                 | Ty::Vector(t, _)
                 | Ty::Slice(t)
+                | Ty::SliceMut(t)
                 | Ty::SharedRef(t)
                 | Ty::MutRef(t) => visit(t, seen),
                 // Phantom nominal arguments count as well as stored fields.
@@ -321,6 +327,7 @@ impl std::fmt::Display for Ty {
         match self {
             Self::SharedRef(inner) => write!(f, "&{inner}"),
             Self::Slice(inner) => write!(f, "&[{inner}]"),
+            Self::SliceMut(inner) => write!(f, "&mut [{inner}]"),
             Self::MutRef(inner) => write!(f, "&mut {inner}"),
             Self::Unit => write!(f, "void"),
             Self::Bool => write!(f, "bool"),
@@ -1313,15 +1320,13 @@ impl Parser {
                 ));
             }
             if self.take("[") {
-                if mutable {
-                    return Err(Diagnostic::unsupported(
-                        self.token().span,
-                        "exclusive slices are deferred by D048",
-                    ));
-                }
                 let (inner, _) = self.ty(false)?;
                 self.expect("]")?;
-                Ty::Slice(Box::new(inner))
+                if mutable {
+                    Ty::SliceMut(Box::new(inner))
+                } else {
+                    Ty::Slice(Box::new(inner))
+                }
             } else {
                 let (inner, _) = self.ty(false)?;
                 if mutable {
