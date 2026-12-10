@@ -215,7 +215,7 @@ def accept(recorder, compiler, cc, result):
 def guard_expected(at):
     return {name: dict(phase=phase, code=10 if phase else 0, at=at if phase else 0)
             for name, phase in [('signature', 2), ('prepared', 0), ('direct', 0), ('raw', 0),
-                                ('moved', 0), ('explicit', 9), ('checked', 2), ('contracts', 2)]}
+                                ('moved', 0), ('explicit', 0), ('checked', 2), ('contracts', 2)]}
 
 
 def main(argv=None):

@@ -1,0 +1,847 @@
+{
+  "schema": 1,
+  "component": "match-result-capabilities",
+  "scope": "checked-origin-capability-flow-not-user-execution",
+  "cases": [
+    {
+      "id": "C4300",
+      "name": "fresh result consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let t=match (V{tag:0,payload:U{left:issue()}}){Left(t)=>t,Right(t)=>t};clear(t);}",
+      "source_sha256": "3b3a691d0ed1bf7ceb2ef0e2b4bed68006e2ad07bc5052258a2200a79d629307",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 0,
+        "fresh": 1,
+        "slots": 1,
+        "caps": 2,
+        "reachable": 2,
+        "dead": 0,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 368,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 368
+      }
+    },
+    {
+      "id": "C4301",
+      "name": "original alternative result returned",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{return match v{Left(t)=>t,Right(t)=>t};}",
+      "source_sha256": "34c1410151d5250dfa2ba1981aec957b7ee088940435e254929a030b0d14e2d3",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 2,
+        "fresh": 0,
+        "slots": 1,
+        "caps": 2,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 452,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 452
+      }
+    },
+    {
+      "id": "C4302",
+      "name": "strip A preserve B",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->T +B ensures ownership{consume v.payload.left ~A;consume v.payload.right ~A;return <- v.payload.left;return <- v.payload.right;}{return match v{Left(t)=>strip(t),Right(t)=>strip(t)};}",
+      "source_sha256": "1626327cae11ce05ad5062fd3fa5ac1c60fc7a63b267b5ae9273e6cec4378595",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 2,
+        "fresh": 0,
+        "slots": 1,
+        "caps": 1,
+        "reachable": 2,
+        "dead": 0,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 502,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 502
+      }
+    },
+    {
+      "id": "C4303",
+      "name": "wrong input cannot replace declared origin",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:T +A +B)->T +A +B ensures ownership{consume v.payload.left ~A ~B;consume v.payload.right ~A ~B;return <- x;}{return match v{Left(t)=>t,Right(t)=>t};}",
+      "source_sha256": "59b49a133cfba1d7f36fb8d444a178545bc5048db14dc0efb9324cd23eb7658a",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 4,
+        "at": 475,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4304",
+      "name": "unconsumed result rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let t=match (V{tag:0,payload:U{left:issue()}}){Left(t)=>t,Right(t)=>t};}",
+      "source_sha256": "0fcddf4028a4fcaacfbac5da23a04882a67e8dc4c8d08371c2ca4a54502d0dc0",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 358,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4305",
+      "name": "second move rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let t=match (V{tag:0,payload:U{left:issue()}}){Left(t)=>t,Right(t)=>t};clear(t);clear(t);}",
+      "source_sha256": "363696fbf0fe072eb5c8ddd72c5f1b9858bb13ae047e41e18950a3ad5fa27803",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 8,
+        "code": 1,
+        "at": 448,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4306",
+      "name": "remaining B cannot be abandoned",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let t=match (V{tag:0,payload:U{left:issue()}}){Left(t)=>strip(t),Right(t)=>strip(t)};}",
+      "source_sha256": "759b91000d8d6a904c001f724de84a2514dd122a474c10d165e88af3c9140849",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 358,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4307",
+      "name": "earlier argument survives arm statement",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn both(a:T ~A ~B,b:T ~A ~B){clear(a);clear(b);}fn mark(x:usize){}fn f(){both(issue(),match (V{tag:0,payload:U{left:issue()}}){Left(t)=>{mark(1);t},Right(t)=>t});}",
+      "source_sha256": "ad99495746a5f4e8e6836ffcacd980c8d25242f7982c36121636502ff801315e",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 0,
+        "fresh": 2,
+        "slots": 1,
+        "caps": 2,
+        "reachable": 4,
+        "dead": 0,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 441,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 441
+      }
+    },
+    {
+      "id": "C4308",
+      "name": "arm return must discharge earlier argument",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn both(a:T ~A ~B,b:T ~A ~B){clear(a);clear(b);}fn f(){both(issue(),match (V{tag:0,payload:U{left:issue()}}){Left(t)=>{clear(t);return;},Right(t)=>t});}",
+      "source_sha256": "62d30f5dea105c937cc292896c008d794810ede9f0075b355d72b0cfe8f406f1",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 483,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4309",
+      "name": "arm return must discharge earlier field",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct P{a:T +A +B,b:T +A +B}fn f(){let p=P{a:issue(),b:match (V{tag:0,payload:U{left:issue()}}){Left(t)=>{clear(t);return;},Right(t)=>t}};clear(p.a);clear(p.b);}",
+      "source_sha256": "f7b4334882015a71f028e984ee81f74c2ce4bfe20e2fb2c43f59a09fe51ff370",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 471,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4310",
+      "name": "operand wrapper surplus rejected before arm",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct W{spare:T +A +B,value:V}fn f(v:V) ensures ownership{consume v.payload.left ~A ~B;consume v.payload.right ~A ~B;}{let t=match (W{spare:issue(),value:v}.value){Left(t)=>t,Right(t)=>t};clear(t);}",
+      "source_sha256": "e681122b6561003ff32c01a751439acb3612b982e80d3d249c5dfa988c455dae",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 527,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4311",
+      "name": "nested result keeps original origins",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union SU{a:usize,b:usize}class S{priv tag:u8,priv payload:SU,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn f(v:V,s:S)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{return match (match s{A(_)=>v,B(_)=>v}){Left(t)=>t,Right(t)=>t};}",
+      "source_sha256": "0f4238fd4b33aeb14bad94a0b9941015b96b6c56f46831cfb9a67bf9532ec00e",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 2,
+        "fresh": 0,
+        "slots": 3,
+        "caps": 6,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 623,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 623
+      }
+    },
+    {
+      "id": "C4312",
+      "name": "absent original permits fresh fallback",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return match v{Ticket(t)=>V{tag:1,payload:U{ticket:t}},Empty=>V{tag:1,payload:U{ticket:issue()}}};}",
+      "source_sha256": "5e9d1a17cdce68377403fd656189dd6faba990d92024650ae2e5576aa6878bc6",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 1,
+        "fresh": 1,
+        "slots": 1,
+        "caps": 2,
+        "reachable": 1,
+        "dead": 0,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 442,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 442
+      }
+    },
+    {
+      "id": "C4313",
+      "name": "present original forbids fresh replacement",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(v:V)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{return match v{Ticket(t)=>{let spare=t;V{tag:1,payload:U{ticket:issue()}}},Empty=>V{tag:1,payload:U{ticket:issue()}}};}",
+      "source_sha256": "473eec884e0bfba93f101275f626165f035ae21bc94e5dd7a52b48bac0faae64",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 450,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4314",
+      "name": "if condition with no normal successor",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union SU{a:usize,b:usize}class S{priv tag:u8,priv payload:SU,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn f(s:S,t:T +A +B)->T +A +B ensures ownership{return <- t;}{if match s{A(_)=>{return t;},B(_)=>{return t;}}{clear(issue());}clear(issue());return t;}",
+      "source_sha256": "affdfee6ca32df721d5acd9dd0ac52dee4904e568892e3ce1dbc1f5652ca1804",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 1,
+        "fresh": 2,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 4,
+        "exits": 2,
+        "input_code": 10,
+        "input_at": 389,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 389
+      }
+    },
+    {
+      "id": "C4315",
+      "name": "while condition with no normal successor",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union SU{a:usize,b:usize}class S{priv tag:u8,priv payload:SU,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn f(s:S,t:T +A +B)->T +A +B ensures ownership{return <- t;}{while match s{A(_)=>{return t;},B(_)=>{return t;}}{clear(issue());}clear(issue());return t;}",
+      "source_sha256": "cf632ebc50d7f5aa58f2e2ce90b847f138e1e85356e0ad2a649ce8d970a885cb",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 1,
+        "fresh": 2,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 4,
+        "exits": 2,
+        "input_code": 10,
+        "input_at": 392,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 392
+      }
+    },
+    {
+      "id": "C4316",
+      "name": "short circuit skips result match",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union SU{a:usize,b:usize}class S{priv tag:u8,priv payload:SU,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn f(s:S,t:T ~A ~B){let b=false&&match s{A(_)=>{clear(t);true},B(_)=>{clear(t);true}};clear(t);}",
+      "source_sha256": "de36305911c706940970f464470e94a0a2cc14b750c4ce2402b56bab92519d19",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 1,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 1,
+        "dead": 2,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 358,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 358
+      }
+    },
+    {
+      "id": "C4317",
+      "name": "loop does not mint original result identities",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(v:V,b:bool)->V ensures ownership{return.payload.ticket <- v.payload.ticket;}{let mut q=v;while b{q=match q{Ticket(t)=>V{tag:1,payload:U{ticket:t}},Empty=>V{tag:0,payload:U{empty:unit()}}};}return q;}fn unit(){}",
+      "source_sha256": "720644be316876f066497675a6433e49152d47c594f7ce8efd4dfe2e2bcf6c14",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "rigid": 1,
+        "fresh": 0,
+        "slots": 1,
+        "caps": 2,
+        "reachable": 1,
+        "dead": 0,
+        "exits": 1,
+        "input_code": 10,
+        "input_at": 464,
+        "plan_phase": 10,
+        "plan_code": 10,
+        "plan_at": 464
+      }
+    },
+    {
+      "id": "C4318",
+      "name": "outside rigid identities cannot join",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union SU{a:usize,b:usize}class S{priv tag:u8,priv payload:SU,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn f(s:S,a:T ~A ~B,b:T ~A ~B){let t=match s{A(_)=>{clear(b);a},B(_)=>{clear(a);b}};clear(t);}",
+      "source_sha256": "bd2d2e0a41801c4a0c716ba5185eccb588cfc6061c04c479d0f97a41e9f1f909",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 6,
+        "at": 361,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    },
+    {
+      "id": "C4319",
+      "name": "different struct fields cannot swap rigid origins",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union SU{a:usize,b:usize}class S{priv tag:u8,priv payload:SU,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct P{a:T +A +B,b:T +A +B}fn f(s:S,a:T ~A ~B,b:T ~A ~B){let p=match s{A(_)=>P{a:a,b:b},B(_)=>P{a:b,b:a}};clear(p.a);clear(p.b);}",
+      "source_sha256": "6ea229890301e45866f32dff2ef63dbd4c151e6e1175bbd06d40d856e0d98e0f",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 6,
+        "at": 390,
+        "rigid": 0,
+        "fresh": 0,
+        "slots": 0,
+        "caps": 0,
+        "reachable": 0,
+        "dead": 0,
+        "exits": 0,
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
+      }
+    }
+  ]
+}
