@@ -3,9 +3,10 @@
 Every supported cleanup case is emitted by the natively built F0 driver, compiled
 with the C compiler and run standalone with an empty PATH. Its observe events,
 stdout and exit code must equal both the cleanup prior and the Stage 0 reference
-run, including cases whose cleanup is guarded by runtime flags. Cases that need
-the resource ledger must be reported as outside this unit (stage 5, code 10),
-never emitted.
+run, including cases whose cleanup is guarded by runtime flags and cases that
+issue and consume capability resources: the printed ledger must equal the
+reference byte for byte. An entry result that holds a resource stays outside
+this unit (stage 5, code 10) and is never emitted.
 """
 import argparse
 import json
@@ -28,10 +29,9 @@ from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
 
 DRIVER = ROOT / 'compiler/resource-driver/cappu.toml'
 FIXTURES = cleanup.FIXTURES
-# This unit: cleanup with and without runtime flags, without capability resources.
-SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C911', 'C912',
-             'C916', 'C917')
-LEDGER = ('C910',)
+# This unit: cleanup with and without runtime flags, and the capability ledger.
+SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C910', 'C911',
+             'C912', 'C916', 'C917')
 VM_CASES = ('C900', 'C905', 'C912')
 # The driver exits 10 + stage on failure.
 EMITTER_EXITS = (0, 11, 12, 13, 14, 15, 16)
@@ -66,6 +66,32 @@ FLAG_SILENT = ('C911',)
 # compile under -Werror, and the program must match Stage 0.
 VOID_PROBE = ('void-field', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
               'struct Marker{a:void}fn unit(){}fn main(){let m=Marker{a:unit()};let n=Note{tag:7};}')
+# Ledger probes, compared byte for byte with the Stage 0 run under the same
+# bindings: capabilities declared out of name order (masks and JSON follow the
+# sorted order), partial consumption returning the remaining capabilities,
+# consumption order differing from issue order, resources moved through user
+# functions and aggregate fields, and a unit host operation.
+LEDGER_PRELUDE = ('extern fn observe(tag:usize);linear concept Zeta{}linear concept Alpha{}class Ticket{}'
+                  'extern fn issue()->Ticket +Zeta +Alpha;extern fn spend(t:Ticket +Zeta ~Alpha)->Ticket +Zeta;'
+                  'extern fn release(t:Ticket ~Zeta);')
+LEDGER_BINDINGS = {'observe': 'observe', 'issue': 'issue', 'spend': 'consume', 'release': 'consume', 'tick': 'unit'}
+LEDGER_PROBES = {
+    'ledger-sorted-partial': 'fn main(){let a=issue();let b=issue();let c=spend(b);release(c);let d=spend(a);observe(3);release(d);}',
+    'ledger-through-aggregate': ('struct Pair{t:Ticket +Zeta,n:usize}fn wrap(t:Ticket +Zeta)->Pair{return Pair{t:t,n:5};}'
+                                 'fn main(){let p=wrap(spend(issue()));let q=spend(issue());release(q);observe(p.n);release(p.t);}'),
+    'ledger-unit': 'extern fn tick();fn main(){tick();let a=spend(issue());tick();release(a);}',
+}
+# Ledger mutations of the generated C for ledger-sorted-partial; each must be
+# observed: a dropped consume leaves an outstanding capability (E4003 at exit),
+# and forwarding resource 0 instead of the consumed identity spends the wrong
+# resource.
+LEDGER_MUTATIONS = {
+    'drop-consume': (re.compile(r'^cap_consume\(.*\);$', re.M), '(void)0;'),
+    'forward-wrong': (re.compile(r'(\.id=)cap_v\[[0-9]+\]\.t[0-9]+\.id;'), r'\g<1>0;'),
+}
+# The ledger checks a normal exit only; a resource held by the entry result
+# is outside this unit.
+LEDGER_HELD = ('ledger-held-entry', 'fn main()->Ticket +Zeta{return spend(issue());}')
 OWNER_CONTROL = ('import compiler::c11_resource as c;import compiler::resource_plan as plan;'
                  'fn bad(p:plan::Program){let _=c::emit(&p);}fn main(){}')
 
@@ -73,6 +99,11 @@ OWNER_CONTROL = ('import compiler::c11_resource as c;import compiler::resource_p
 def require(condition, message):
     if not condition:
         raise verify_c11.C11Failure('outcome_mismatch', message)
+
+
+def same_text(a, b):
+    """Equal output, ignoring the C runtime's text-mode line endings."""
+    return a.replace('\r\n', '\n') == b.replace('\r\n', '\n')
 
 
 def expectations():
@@ -98,7 +129,8 @@ def accept(recorder, compiler, cc, result):
     cases, rejected = cleanup.fixtures()
     expected = expectations()
     ids = {c['id'] for c in cases}
-    require(set(SUPPORTED) | set(LEDGER) <= ids, 'missing supported cleanup cases')
+    require(set(SUPPORTED) <= ids, 'missing supported cleanup cases')
+    execution = {c['id']: c for c in reference.fixtures('execution')}
     require(any(c['flags'] for c in cases if c['id'] in SUPPORTED), 'no supported case exercises runtime flags')
     root = recorder.directory / 'resource-c11'
     root.mkdir()
@@ -112,11 +144,15 @@ def accept(recorder, compiler, cc, result):
     result.update(emitter_sha256=digest(copied), emitter_c_sha256=digest(emitter.with_suffix('.c')))
     native_env = {**os.environ, 'PATH': ''}
 
-    def emit(name, source, modes=('native',)):
+    def emit(name, source, modes=('native',), bindings=None):
         folder = root / name
         folder.mkdir()
         payload = folder / 'input.bin'
-        payload.write_bytes(cleanup.encode(source))
+        grants = None
+        if bindings is not None:
+            ops = dict(observe=4, issue=1, consume=2, unit=3)
+            grants = [(i, ops[bindings[n]]) for i, n in enumerate(cleanup.function_names(source)) if n in bindings]
+        payload.write_bytes(cleanup.encode(source, grants))
         (folder / 'input.cappu').write_bytes(source.encode('utf-8'))
         outcomes, targets = [], []
         for mode in modes:
@@ -159,15 +195,17 @@ def accept(recorder, compiler, cc, result):
                    input_sha256=digest(folder / 'input.bin'))
         if case['id'] not in SUPPORTED:
             require(outcome['stage'] == 5 and outcome['code'] == 10,
-                    f"{case['id']}: the ledger must be outside this unit: {outcome}")
+                    f"{case['id']}: an unlisted case must be outside this unit: {outcome}")
             row['status'] = 'unsupported'
             result['cases'].append(row)
             continue
         require(outcome['stage'] == 0, f"{case['id']}: emitter failed: {outcome}")
         want = expected[case['id']]
         oracle = dict(id=case['id'], source=case['source'], events=case['events'], expected=want)
-        bindings = {'observe': 'observe'}
+        bindings = execution.get(case['id'], {}).get('bindings', {'observe': 'observe'})
         standalone, generated, ref = execute(case['id'], folder, target, case['source'], bindings)
+        if want.get('issued'):
+            require(same_text(generated[0], ref[0]), f"{case['id']}: generated ledger differs from the reference")
         exit_code = 0 if want['status'] == 'returned' else 3
         for stdout, stderr, code in (generated, ref):
             require(code == exit_code, f"{case['id']}: exit {code}, expected {exit_code}")
@@ -212,6 +250,35 @@ def accept(recorder, compiler, cc, result):
             require(code == 0, f'{name}: exit {code}')
             reference.check(oracle, stdout, stderr)
         result['controls'].append(name)
+    for name, body in LEDGER_PROBES.items():
+        source = LEDGER_PRELUDE + body
+        folder, outcome, target = emit(name, source, bindings=LEDGER_BINDINGS)
+        require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
+        bindings = {k: v for k, v in LEDGER_BINDINGS.items() if k in cleanup.function_names(source)}
+        _, generated, ref = execute(name, folder, target, source, bindings)
+        events = lambda text: re.findall(r'observe\[([0-9]+)\]', text)
+        require(ref[2] == 0 and '"issued":[{' in ref[0], f'{name}: reference did not issue resources')
+        require(generated[2] == 0 and same_text(generated[0], ref[0]) and events(generated[1]) == events(ref[1]),
+                f'{name}: generated ledger differs from the reference')
+        result['controls'].append(name)
+        if name == 'ledger-sorted-partial':
+            for kind, (pattern, replacement) in LEDGER_MUTATIONS.items():
+                mutant = f'{name}-{kind}'
+                folder = root / mutant
+                folder.mkdir()
+                text, count = pattern.subn(replacement, target.read_text(encoding='utf-8'))
+                require(count > 0, f'{mutant}: mutation did not apply')
+                (folder / 'native.c').write_text(text, encoding='utf-8')
+                (folder / 'input.cappu').write_text(source, encoding='utf-8')
+                _, changed, _ = execute(mutant, folder, folder / 'native.c', source, bindings)
+                require(changed[2] == 3 and 'error[E4003]' in changed[1] and not changed[0].strip(),
+                        f'{mutant}: the ledger must reject the mutated program')
+                result['controls'].append(mutant)
+    name, body = LEDGER_HELD
+    folder, outcome, _ = emit(name, LEDGER_PRELUDE + body, bindings=LEDGER_BINDINGS)
+    require(outcome['stage'] == 5 and outcome['code'] == 10 and not any(folder.glob('*.c')),
+            f'{name}: a held entry resource must be outside this unit: {outcome}')
+    result['controls'].append(name)
     for name, body in TRAP_PROBES.items():
         source = PRELUDE + body
         folder, outcome, target = emit(name, source)

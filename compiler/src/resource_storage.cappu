@@ -1,4 +1,5 @@
 import root::resource_typed as typed;
+import root::lexer as lex;
 import root::parser as parser;
 import root::source as text;
 import root::bind as common;
@@ -466,5 +467,8 @@ pub fn statement(p: &Prepared, i: usize) -> parser::Statement { return typed::st
 pub fn statement_count(p: &Prepared) -> usize { return typed::statement_count(&p.body); }
 pub fn position(p: &Prepared, at: usize) -> text::Position { return typed::position(&p.body, at); }
 pub fn capability(p: &Prepared, i: usize) -> usize { return typed::capability(&p.body, i); }
+pub fn concept_count(p: &Prepared) -> usize { return typed::concept_count(&p.body); }
+pub fn concept_name(p: &Prepared, i: usize) -> lex::Token { return typed::concept_name(&p.body, i); }
+pub fn type_name(p: &Prepared, i: usize) -> lex::Token { return typed::type_name(&p.body, i); }
 pub fn source_byte(p: &Prepared, i: usize) -> u8 { return typed::source_byte(&p.body, i); }
 pub fn byte_literal(p: &Prepared, i: usize) -> u8 { return typed::byte_literal(&p.body, i); }

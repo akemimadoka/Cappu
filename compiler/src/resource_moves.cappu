@@ -1,4 +1,5 @@
 import root::resource_contracts as input;
+import root::lexer as lex;
 import root::resource_storage as storage;
 import root::resource_model as model;
 import root::resource_typed as typed;
@@ -73,6 +74,9 @@ pub fn destructor_of(p:&Moves,type_id:usize) -> Option<usize>{return input::dest
 pub fn destructor_entry(p:&Moves,function:usize) -> bool{return input::destructor_entry(&p.contracts,function);}
 pub fn field(p:&Moves,i:usize) -> model::Field{return input::field(&p.contracts,i);}
 pub fn capability(p:&Moves,i:usize) -> usize{return input::capability(&p.contracts,i);}
+pub fn concept_count(p:&Moves) -> usize{return input::concept_count(&p.contracts);}
+pub fn concept_name(p:&Moves,i:usize) -> lex::Token{return input::concept_name(&p.contracts,i);}
+pub fn type_name(p:&Moves,i:usize) -> lex::Token{return input::type_name(&p.contracts,i);}
 pub fn value_count(p:&Moves) -> usize{return input::value_count(&p.contracts);}
 pub fn value(p:&Moves,i:usize) -> storage::Value{return input::value(&p.contracts,i);}
 pub fn node(p:&Moves,i:usize) -> typed::Node{return input::node(&p.contracts,i);}

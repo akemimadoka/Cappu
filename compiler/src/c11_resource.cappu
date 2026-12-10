@@ -16,15 +16,18 @@ import std::result as result;
 // Runtime flags follow the checker's published storage effects: function
 // entry, Value completion, and before / after each boundary's items. A flagged
 // item runs only while its flag is set.
+// Opaque resources carry their ledger identity; issue / consume / unit /
+// observe run against a fixed-width capability ledger printed like Stage 0.
 // Diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
 // 4 inconsistent checked IR, 5 unsupported target width, 10 outside this unit:
-// match case effects or effects without a plan position, unions, capability
-// or opaque types, and host operations other than observe.
+// match case effects or effects without a plan position, unions,
+// capabilities on non-opaque types, and an entry result holding a resource.
 pub struct Diagnostic { code: u8, position: text::Position }
 class Slots {
     node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
     slots: Vec<usize>, arguments: Vec<usize>,
-    paths: Vec<usize>, path_starts: Vec<usize>, path_ends: Vec<usize>, needs: Vec<bool>
+    paths: Vec<usize>, path_starts: Vec<usize>, path_ends: Vec<usize>, needs: Vec<bool>,
+    order: Vec<usize>, rank: Vec<usize>
 }
 fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, };
@@ -68,7 +71,8 @@ fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
     let mut s = Slots {
         node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(),
         slots: vec_new::<usize>(), arguments: vec_new::<usize>(),
-        paths: vec_new::<usize>(), path_starts: vec_new::<usize>(), path_ends: vec_new::<usize>(), needs: vec_new::<bool>()
+        paths: vec_new::<usize>(), path_starts: vec_new::<usize>(), path_ends: vec_new::<usize>(), needs: vec_new::<bool>(),
+        order: vec_new::<usize>(), rank: vec_new::<usize>()
     };
     let mut i = 0usize;
     while i < checked::value_count(&q.checked) { if !push(&mut s.node_slot, 0) { return result::err::<Slots, u8>(3); } i = i + 1; }
@@ -143,7 +147,7 @@ fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
         if !push(&mut s.path_ends, vec_len(&s.paths)) { return result::err::<Slots, u8>(3); }
         i = i + 1;
     }
-    if !needs(&mut s, &q.checked) { return result::err::<Slots, u8>(3); }
+    if !needs(&mut s, &q.checked) || !ranks(&mut s, &q.checked) { return result::err::<Slots, u8>(3); }
     return result::ok::<Slots, u8>(s);
 }
 fn c_type(w: &mut out::Buffer, ty: usize) -> bool {
@@ -234,21 +238,120 @@ fn copy_end(w: &mut out::Buffer, ty: usize) -> bool {
     }
     end_statement(w); return true;
 }
-// The only supported host operation is observe (4): one usize event line.
-fn host(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, node: nodes::Node) -> bool {
+// Capability concepts ranked by source name: masks and ledger JSON follow the
+// reference's sorted capability order.
+fn concept_less(p: &checked::Checked, a: usize, b: usize) -> bool {
+    let x = checked::concept_name(p, a); let y = checked::concept_name(p, b); let mut i = 0usize;
+    while x.start + i < x.end && y.start + i < y.end {
+        let u = checked::source_byte(p, x.start + i); let v = checked::source_byte(p, y.start + i);
+        if u != v { return u < v; }
+        i = i + 1;
+    }
+    return x.end - x.start < y.end - y.start;
+}
+fn ranks(s: &mut Slots, p: &checked::Checked) -> bool {
+    let mut i = 0usize;
+    while i < checked::concept_count(p) {
+        let mut at = vec_len(&s.order);
+        if !push(&mut s.order, i) || !push(&mut s.rank, 0) { return false; }
+        while at != 0 && concept_less(p, i, vec_get_copy(&s.order, at - 1)) {
+            let before = vec_get_copy(&s.order, at - 1); vec_set_copy(&mut s.order, at, before); at = at - 1;
+        }
+        vec_set_copy(&mut s.order, at, i); i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&s.order) { let id = vec_get_copy(&s.order, i); vec_set_copy(&mut s.rank, id, i); i = i + 1; }
+    return true;
+}
+fn source_text(w: &mut out::Buffer, p: &checked::Checked, start: usize, end: usize) {
+    let mut at = start;
+    while at < end { out::byte(&mut *w, checked::source_byte(p, at)); at = at + 1; }
+}
+fn concept_text(w: &mut out::Buffer, p: &checked::Checked, id: usize) {
+    let t = checked::concept_name(p, id); source_text(w, p, t.start, t.end);
+}
+// One byte per ranked capability, 1 where the set holds it.
+fn mask(w: &mut out::Buffer, set: &Vec<bool>) {
+    let mut i = 0usize;
+    while i < vec_len(set) {
+        if i != 0 { out::byte(&mut *w, 44); }
+        if vec_get_copy(set, i) { out::byte(&mut *w, 49); } else { out::byte(&mut *w, 48); }
+        i = i + 1;
+    }
+}
+fn empty_set(s: &Slots) -> Option<Vec<bool>> {
+    let mut set = vec_new::<bool>(); let mut i = 0usize;
+    while i < vec_len(&s.order) { if !push(&mut set, false) { return None; } i = i + 1; }
+    return Some(set);
+}
+fn primitive_of(p: &checked::Checked, function: usize) -> u8 {
     let mut op = 0u8; let mut i = 0usize;
     while i < checked::primitive_count(p) {
         let g = checked::primitive(p, i);
-        if g.function == node.index { op = g.operation; }
+        if g.function == function { op = g.operation; }
         i = i + 1;
     }
-    if op != 4 || node.arguments.count != 1 { return false; }
-    c::resource_observe(&mut *w);
-    if !variable(&mut *w, s, checked::link(p, node.arguments.start), 5) { return false; }
-    c::close_statement(w); return true;
+    return op;
+}
+// issue (1) records the result's base name and capabilities; consume (2)
+// spends the contract's discharged capabilities and forwards the identity to
+// a remaining-capability result; unit (3) does nothing; observe (4) writes one
+// usize event line. The reference's runtime checks remain as ledger Traps.
+fn host(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, index: usize, node: nodes::Node) -> bool {
+    let op = primitive_of(p, node.index); let at = checked::value(p, index).origin;
+    if op == 3 && node.arguments.count == 0 { c::unit_statement(w); return true; }
+    if op == 4 && node.arguments.count == 1 {
+        c::resource_observe(&mut *w);
+        if !variable(&mut *w, s, checked::link(p, node.arguments.start), 5) { return false; }
+        c::close_statement(w); return true;
+    }
+    let mut set = vec_new::<bool>();
+    match empty_set(s) { Some(v) => { set = v; }, None => { return false; }, };
+    if op == 1 && node.arguments.count == 0 {
+        let t = checked::type_info(p, node.type_id);
+        if !t.opaque { return false; }
+        let mut i = 0usize;
+        while i < t.capabilities.count {
+            vec_set_copy(&mut set, vec_get_copy(&s.rank, checked::capability(p, t.capabilities.start + i)), true); i = i + 1;
+        }
+        if !variable(&mut *w, s, index, node.type_id) { return false; }
+        c::resource_issue_name(&mut *w);
+        let name = checked::type_name(p, node.type_id); source_text(&mut *w, p, name.start, name.end);
+        c::resource_issue_caps(&mut *w);
+        let mut first = true; i = 0;
+        while i < vec_len(&set) {
+            if vec_get_copy(&set, i) {
+                if !first { out::byte(&mut *w, 44); }
+                c::resource_json_quote(&mut *w); concept_text(&mut *w, p, vec_get_copy(&s.order, i)); c::resource_json_quote(&mut *w);
+                first = false;
+            }
+            i = i + 1;
+        }
+        c::resource_issue_mask(&mut *w); mask(&mut *w, &set); c::resource_mask_end(&mut *w);
+        out::number(&mut *w, at); c::close_statement(w); return true;
+    }
+    if op != 2 || node.arguments.count != 1 { return false; }
+    let contract = checked::contract(p, node.index);
+    if contract.inputs.count != 1 { return false; }
+    let leaf = checked::leaf(p, contract.inputs.start); let mut i = 0usize;
+    while i < leaf.consumed.count {
+        vec_set_copy(&mut set, vec_get_copy(&s.rank, checked::discharged(p, leaf.consumed.start + i).concept_id), true); i = i + 1;
+    }
+    let arg = checked::link(p, node.arguments.start); let ty = checked::node(p, arg).type_id;
+    c::resource_consume(&mut *w);
+    if !variable(&mut *w, s, arg, ty) { return false; }
+    c::resource_consume_mask(&mut *w); mask(&mut *w, &set); c::resource_mask_end(&mut *w);
+    out::number(&mut *w, at); c::close_statement(&mut *w);
+    if stored(node.type_id) {
+        if !variable(&mut *w, s, index, node.type_id) { return false; }
+        c::resource_id_assign(&mut *w);
+        if !variable(&mut *w, s, arg, ty) { return false; }
+        c::resource_id_end(w);
+    }
+    return true;
 }
 fn call(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usize, index: usize, node: nodes::Node) -> bool {
-    if checked::external(p, node.index) { return host(w, p, s, node); }
+    if checked::external(p, node.index) { return host(w, p, s, index, node); }
     let callee = checked::signature(p, node.index);
     let mut i = 0usize; let mut count = 0usize;
     let base = vec_get_copy(&s.slots, function);
@@ -608,11 +711,12 @@ fn functions(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots) -> bool {
 }
 fn json_name(w: &mut out::Buffer, ty: usize) { c::aggregate_json_name(&mut *w); out::number(w, ty); }
 fn wrapper(w: &mut out::Buffer, p: &checked::Checked, entry: usize) -> bool {
-    let ty = checked::signature(p, entry).result_type;
+    let ty = checked::signature(p, entry).result_type; let ledger = uses_ledger(p);
     c::main_begin(&mut *w);
     if stored(ty) { c::aggregate_entry_frame(&mut *w); }
     function_name(&mut *w, entry);
     if stored(ty) { c::aggregate_entry_call(&mut *w); } else { c::aggregate_unit_call(&mut *w); }
+    if ledger { c::resource_ledger_check(&mut *w); }
     c::aggregate_json_begin(&mut *w);
     json_name(&mut *w, ty); out::byte(&mut *w, 40);
     if stored(ty) {
@@ -620,7 +724,8 @@ fn wrapper(w: &mut out::Buffer, p: &checked::Checked, entry: usize) -> bool {
         c::aggregate_entry_result(&mut *w);
         if !member(&mut *w, ty) { return false; }
     }
-    c::close_statement(&mut *w); c::aggregate_json_end(&mut *w);
+    c::close_statement(&mut *w);
+    if ledger { c::resource_ledger_end(&mut *w); } else { c::aggregate_json_end(&mut *w); }
     if stored(ty) { c::aggregate_entry_leave(&mut *w); }
     c::main_end(w); return true;
 }
@@ -654,7 +759,9 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
                         }
                         j = j + 1;
                     }
-                    if members == 0 { c::resource_struct_pad(&mut *w); }
+                    if members == 0 {
+                        if t.opaque { c::resource_id_field(&mut *w); } else { c::resource_struct_pad(&mut *w); }
+                    }
                     c::aggregate_struct_end(&mut *w); if !c_type(&mut *w, i) { return false; } end_statement(&mut *w);
                     vec_set_copy(&mut done, i, true); progress = true; left = left - 1;
                 }
@@ -759,23 +866,56 @@ fn unsupported(k: &clean::Cleanup) -> Option<usize> {
     let mut i = 7usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i);
-        if t.kind == 3 || t.capabilities.count != 0 || t.opaque || t.base != i { return Some(0); }
+        if t.kind == 3 || ((t.capabilities.count != 0 || t.base != i) && !t.opaque) { return Some(0); }
         i = i + 1;
     }
     i = 0;
     while i < checked::function_count(p) {
         if checked::external(p, i) {
-            let mut op = 0u8; let mut j = 0usize;
-            while j < checked::primitive_count(p) {
-                let g = checked::primitive(p, j);
-                if g.function == i { op = g.operation; }
-                j = j + 1;
-            }
-            if op != 4 { return Some(checked::signature(p, i).name.start); }
+            let op = primitive_of(p, i);
+            if op == 0 || op > 4 { return Some(checked::signature(p, i).name.start); }
         }
         i = i + 1;
     }
     return None;
+}
+fn uses_ledger(p: &checked::Checked) -> bool {
+    let mut i = 0usize;
+    while i < checked::primitive_count(p) {
+        let op = checked::primitive(p, i).operation;
+        if op == 1 || op == 2 { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+// The ledger only checks a normal exit for outstanding capabilities; a
+// resource held by the entry result is outside this unit.
+fn holds_resource(p: &checked::Checked, ty: usize) -> bool {
+    let mut stack = vec_new::<usize>();
+    if !push(&mut stack, ty) { return true; }
+    while vec_len(&stack) != 0 {
+        match vec_pop(&mut stack) {
+            Some(at) => {
+                if at >= 7 {
+                    let t = checked::type_info(p, at);
+                    if t.opaque { return true; }
+                    let mut j = 0usize;
+                    while j < t.fields.count { if !push(&mut stack, checked::field(p, t.fields.start + j).type_id) { return true; } j = j + 1; }
+                }
+            },
+            None => { return true; },
+        };
+    }
+    return false;
+}
+fn ledger_runtime(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) {
+    c::resource_ledger_begin(&mut *w); out::number(&mut *w, vec_len(&s.order)); c::resource_ledger_names(&mut *w);
+    let mut i = 0usize;
+    while i < vec_len(&s.order) {
+        out::byte(&mut *w, 34); concept_text(&mut *w, p, vec_get_copy(&s.order, i)); out::byte(&mut *w, 34); out::byte(&mut *w, 44);
+        i = i + 1;
+    }
+    c::resource_ledger_runtime(w);
 }
 fn diagnostic(p: &checked::Checked, code: u8, at: usize) -> Diagnostic {
     return Diagnostic { code: code, position: checked::position(p, at) };
@@ -795,12 +935,17 @@ pub fn emit(k: &clean::Cleanup) -> result::Result<out::Buffer, Diagnostic> {
     if selected == checked::function_count(p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 1, 0)); }
     let entry = checked::signature(p, selected);
     if entry.parameters.count != 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 2, entry.name.start)); }
+    if holds_resource(p, entry.result_type) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 10, entry.name.start)); }
     match make_slots(&k.program) {
         Err(code) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, code, 0)); },
         Ok(s) => {
             let mut w = out::create(); c::headers(&mut w);
             if !declarations(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
             source(&mut w, p); c::runtime(&mut w); c::resource_runtime(&mut w);
+            if uses_ledger(p) {
+                if vec_len(&s.order) == 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
+                ledger_runtime(&mut w, p, &s);
+            }
             if !json_functions(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
             prototypes(&mut w, p, &s);
             if !clean_bodies(&mut w, p, &s) || !functions(&mut w, k, &s) || !wrapper(&mut w, p, selected) {

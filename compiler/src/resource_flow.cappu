@@ -1,4 +1,5 @@
 import root::resource_contracts as input;
+import root::lexer as lex;
 import root::resource_moves as moves;
 import root::resource_model as model;
 import root::resource_storage as storage;
@@ -1011,6 +1012,10 @@ pub fn destructor_of(p:&Checked,type_id:usize) -> Option<usize>{return moves::de
 pub fn destructor_entry(p:&Checked,function:usize) -> bool{return moves::destructor_entry(&p.moved,function);}
 pub fn field(p:&Checked,i:usize) -> model::Field{return moves::field(&p.moved,i);}
 pub fn capability(p:&Checked,i:usize) -> usize{return moves::capability(&p.moved,i);}
+// Ledger names: concept declarations and aggregate base declarations.
+pub fn concept_count(p:&Checked) -> usize{return moves::concept_count(&p.moved);}
+pub fn concept_name(p:&Checked,i:usize) -> lex::Token{return moves::concept_name(&p.moved,i);}
+pub fn type_name(p:&Checked,i:usize) -> lex::Token{return moves::type_name(&p.moved,i);}
 pub fn value_count(p:&Checked) -> usize{return moves::value_count(&p.moved);}
 pub fn value(p:&Checked,i:usize) -> storage::Value{return moves::value(&p.moved,i);}
 pub fn node(p:&Checked,i:usize) -> typed::Node{return moves::node(&p.moved,i);}

@@ -9,7 +9,7 @@ class ResourceC11Tests(unittest.TestCase):
         cases, _ = cleanup.fixtures()
         flagged = {c['id'] for c in cases if c['flags']}
         ids = {c['id'] for c in cases}
-        self.assertEqual(set(v.SUPPORTED), ids - set(v.LEDGER))
+        self.assertEqual(set(v.SUPPORTED), ids)
         self.assertTrue(flagged & set(v.SUPPORTED) & set(v.VM_CASES))
         self.assertTrue(set(v.VM_CASES) <= set(v.SUPPORTED))
 
@@ -25,6 +25,18 @@ class ResourceC11Tests(unittest.TestCase):
             names = cleanup.function_names(v.PRELUDE + body)
             self.assertEqual(names[0], 'observe')
             self.assertIn('main', names)
+
+    def test_ledger_probes_bind_every_extern(self):
+        for body in (*v.LEDGER_PROBES.values(), v.LEDGER_HELD[1]):
+            names = cleanup.function_names(v.LEDGER_PRELUDE + body)
+            externs = [n for n in names if n != 'main' and n in v.LEDGER_BINDINGS]
+            self.assertTrue({'issue', 'spend', 'release'} <= set(externs))
+            self.assertIn('main', names)
+        self.assertIn('C910', v.SUPPORTED)
+
+    def test_ledger_output_ignores_text_mode_line_endings(self):
+        self.assertTrue(v.same_text('{"a":1}\r\n', '{"a":1}\n'))
+        self.assertFalse(v.same_text('{"consumed":[1,0]}\n', '{"consumed":[1, 0]}\n'))
 
     def test_driver_outcome_requires_a_returned_envelope(self):
         self.assertEqual(v.driver_outcome('{"status":"returned","value":{"stage":0}}'), {'stage': 0})
