@@ -21,7 +21,7 @@ def empty_value(**top):
 class CleanupIrTests(unittest.TestCase):
     def test_fixture_scope(self):
         cases, rejected = v.fixtures()
-        self.assertEqual(len(cases), 23)
+        self.assertEqual(len(cases), 30)
         self.assertEqual(len(rejected), 3)
         self.assertTrue(all(c['expected']['status'] == 'rejected' for c in rejected))
 

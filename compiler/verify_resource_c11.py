@@ -33,7 +33,8 @@ DRIVER = ROOT / 'compiler/resource-driver/cappu.toml'
 FIXTURES = cleanup.FIXTURES
 # This unit: cleanup with and without runtime flags, and the capability ledger.
 SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C910', 'C911',
-             'C912', 'C916', 'C917', 'C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925')
+             'C912', 'C916', 'C917', 'C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925',
+             'C926', 'C927', 'C928', 'C929', 'C930', 'C931', 'C932')
 # Cleanup cases outside this unit; they must report 5/10 without output.
 PENDING = ()
 VM_CASES = ('C900', 'C905', 'C912', 'C921')
@@ -62,7 +63,7 @@ SCALE_PROBE = ('scale-receiver', 'extern fn observe(tag:usize);class Note{pub ta
 # Declarations ("unsigned char cap_flagN=0;") are kept.
 FLAG_MUTATIONS = {
     'no-clear': ((re.compile(r'(?<!unsigned char )(cap_flag[0-9]+)=0;'), r'\1=1;'), ('C900', 'C902', 'C904', 'C909', 'C921', 'C923')),
-    'no-set': ((re.compile(r'(cap_flag[0-9]+)=1;'), r'\1=0;'), ('C901', 'C902', 'C904', 'C908')),
+    'no-set': ((re.compile(r'(cap_flag[0-9]+)=1;'), r'\1=0;'), ('C901', 'C902', 'C904', 'C908', 'C932')),
 }
 # C911 traps before the scope cleanup, so neither mutation is observable.
 FLAG_SILENT = ('C911',)

@@ -846,7 +846,7 @@ fn next_match_case(c:&mut Context,p:&input::Contracts,index:usize,mode:u8,mark:u
             // Unbound payloads remain part of the B12 residual owner. All
             // linear obligations must be discharged before entering the body.
             if !retire_root(c,snapshot,arrow){return false;}clear_members(c,p,snapshot,None,None);
-            if result_enabled(p)&&!retire_operand(c,p,input::match_info(p,index).operand,arrow){return false;}
+            if !retire_operand(c,p,input::match_info(p,index).operand,arrow){return false;}
             return work(c,26,index,mode,mark,i+1)&&work(c,10,arm.scope,0,0,0);
         }i=i+1;
     }

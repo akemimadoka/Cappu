@@ -145,19 +145,44 @@ fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: us
     }
     return true;
 }
-// Whether some temporary root of this function still needs cleanup here.
-fn live_temporary(b: &Builder, p: &checked::Checked, boundary: usize, function: usize) -> bool {
-    let cells = checked::function_cells(p, function); let mut i = 0usize;
+// B12 cleans every temporary root still live; each must be one the checker
+// retires after this B12 in every reachable case of the arm (the operand's own
+// temporaries). Anything else is outside this unit.
+fn operand_retired(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, at: usize) -> bool {
+    let mut arm = checked::match_arm_count(p); let mut i = 0usize;
+    while i < checked::match_arm_count(p) {
+        match checked::match_arm(p, i).residual { Some(r) => { if r == boundary { arm = i; } }, None => {}, };
+        i = i + 1;
+    }
+    if arm == checked::match_arm_count(p) { return fail(b, 9, at); }
+    let cases = checked::match_cases(p, checked::match_arm(p, arm).owner);
+    let cells = checked::function_cells(p, function); i = 0;
     while i < cells.count {
         let id = cells.start + i; let cell = checked::cell(p, id);
         match cell.parent {
             None => {
                 if checked::place_info(p, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
-                    match checked::boundary_state(p, boundary, id) { Some(s) => { if s != 0 { return true; } }, None => { return true; }, };
+                    let mut now = 0u8;
+                    match checked::boundary_state(p, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
+                    let mut j = 0usize;
+                    while now != 0 && j < cases.count {
+                        let x = checked::match_case(p, cases.start + j);
+                        if x.arm == arm && x.reachable && !retires(p, checked::case_effects(p, cases.start + j, true), id) { return fail(b, 10, at); }
+                        j = j + 1;
+                    }
                 }
             },
             Some(_) => {},
         };
+        i = i + 1;
+    }
+    return true;
+}
+fn retires(p: &checked::Checked, range: parser::Range, cell: usize) -> bool {
+    let mut i = 0usize;
+    while i < range.count {
+        let e = checked::effect(p, range.start + i);
+        if e.kind == 2 && e.cell == cell { return true; }
         i = i + 1;
     }
     return false;
@@ -207,15 +232,14 @@ fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) 
         };
     } else if anchor.kind == 12 {
         // Pre-arm residual: the match storage as left by B11 (an unbound or
-        // Copy payload is still its own), cleaned before the arm body.
-        // Checked retires a statement match's operand temporaries only at the
-        // first B1 inside the arm, later than the reference's B12; until the
-        // two agree, an operand that leaves temporaries to clean is out of scope.
-        if live_temporary(b, &q.checked, index, f) { return fail(b, 10, anchor.at); }
+        // Copy payload is still its own), then the operand's remaining
+        // temporaries in reverse completion order, both before the arm body.
+        // Checked retires those temporaries after this B12 for every case.
         match anchor.place {
             Some(storage) => { if !owner(b, &q.checked, index, f, checked::place_cell(&q.checked, storage), anchor.at) { return false; } },
             None => { return fail(b, 9, anchor.at); },
         };
+        if !operand_retired(b, &q.checked, index, f, anchor.at) || !temporaries(b, q, index, f, action_at, anchor.at) { return false; }
     } else if anchor.kind == 14 {
         // Arm result reservation belongs to value-producing matches.
         return fail(b, 10, anchor.at);
