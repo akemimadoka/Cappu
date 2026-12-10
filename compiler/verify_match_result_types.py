@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/match-result-types.json'
 SCOPE = 'ordinary-types-and-normal-completion-not-ownership-or-execution'
@@ -175,7 +175,7 @@ def accept(recorder, compiler, cc, result):
     manifest = project / 'cappu.toml'
     manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf8', newline='\n')
     binary = project / ('query.exe' if os.name == 'nt' else 'query')
-    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc])
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD])
     native = isolated / binary.name
     binary.replace(native)
     result['query'] = dict(c_sha256=digest(binary.with_suffix('.c')), binary_sha256=digest(native))
@@ -198,7 +198,7 @@ def accept(recorder, compiler, cc, result):
     guard_manifest = guard_project / 'cappu.toml'
     guard_manifest.write_text(manifest.read_text(encoding='utf8'), encoding='utf8', newline='\n')
     guard_binary = guard_project / native.name
-    recorder.run([compiler, 'build', guard_manifest, '-o', guard_binary, '--cc', cc])
+    recorder.run([compiler, 'build', guard_manifest, '-o', guard_binary, '--cc', cc, *QUERY_BUILD])
     guard_native = isolated / ('guard' + native.suffix); guard_binary.replace(guard_native)
     for case in (c for c in fixtures() if c['id'] in {'C3800', 'C3801', 'C3805', 'C3812', 'C3825', 'C3836'}):
         at = case['source'].encode().index(b'match ')
