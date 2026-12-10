@@ -73,7 +73,7 @@ fn total(s: &[Item]) -> u32 {
 
 两端在形成地址或描述符之前检查下标与区间，越界报告 E4006。解释器的元素引用在路径末尾记录运行期下标；C11 的切片为 `{const T *data; size_t len}`，元素视图是指向该元素的指针。零存储元素保留逻辑下标、长度与区间检查，但不对其形成元素引用。
 
-切片和元素视图只能作参数或局部且不能被返回，因此不会比向量所在作用域活得久；存活期间对可变向量整体重新赋值会析构原元素，按写入冲突报告 E3006。首个范围不支持（E0002）：零存储元素的 `slice_get`、在记录或 Option 中保存切片、返回切片、可重新赋值的切片局部。`v[i]` 等下标语法见 D048。
+共享切片和元素视图默认作参数或不可重新赋值的局部；返回 `&[T]` 须声明 `ensures borrows { return <- v; }`（`v` 为借用的 `Vec<T>` 或切片形参），或按 D058 无摘要返回 `@static` 的 `&[u8]` / `&u8`。存活期间对可变向量整体重新赋值会析构原元素，按写入冲突报告 E3006。首个范围不支持（E0002）：零存储元素的 `slice_get`、在记录或 Option 中保存切片、返回可变切片 `&mut [T]`、无摘要返回非静态共享切片、可重新赋值的切片局部。`v[i]` 等下标语法见 D048。
 
 ## 可变切片与元素引用
 
@@ -88,6 +88,15 @@ B4 的可变半部接通 v0.4.32 [§3.3](../language-design.md#33-切片后备�
 | `slice_swap(s, i, j)` | 交换两个完整元素，要求 `i < len` 且 `j < len` |
 
 `slice_len`、`slice_get`、`slice_subslice` 与 `slice_as_slice` 接受任何 `&mut [T]` 表达式（包括 `vec_as_mut_slice(&mut v)` 这类临时值），此时取共享再借用。
+
+## 字节串字面量与静态切片
+
+v0.4.33 / [D058](../design-discussions.md#d058) / L97 在 Stage 0 实现只读字节串字面量 `b"..."`（类型固定为 `&[u8]`，[L97 专项](../../bootstrap/tests/byte_strings.rs)）：
+
+- 词法沿用 D049 转义集与可见 ASCII 规则，允许空串 `b""` 与内嵌 `\0`，零堆分配（`--heap-budget 0`、`--trace-heap yes` 轨迹为空）。解释器使用 `Value::StaticSlice` / `Value::StaticByte`；C11 对非空字面量发射 `static const uint8_t cp_bsN[]` 数值初始化器，空串发射 `{NULL, 0}`。
+- 检查器赋予 `b"..."` 及其派生的 `slice_subslice` / `slice_get` 独立静态根（`@static`），不进入借用表，不锁定任何局部、形参或区域租约。
+- 无 `ensures borrows` 摘要的 `&[u8]` / `&u8` 返回按 Option (a) 要求每条正常返回路径均具 `@static` 来源；带 `ensures borrows { return <- v; }` 的 `&[T]` 返回接受借用 `Vec<T>` 或切片形参并允许与 `@static` 分支混用（调用方按 `v` 锁定）。
+- 当前边界：带 `ensures borrows` 摘要的 `&u8` 返回暂不接受与 `@static` 混用分支（保守拒绝，避免与单指针运行期来源核对冲突）；`&[T]` 带参数摘要返回由静态借用检查保证来源，不运行单指针 `return_reference` / `cp_require_reference` 审计；F0 与 Coq 投影尚未包含字节串。
 
 ```rust
 fn sort(s: &mut [u32]) {

@@ -26,6 +26,12 @@ struct Place {
     indirect: bool,
 }
 
+#[derive(Clone)]
+enum ReturnContract {
+    Param { local: usize, path: Path },
+    Static,
+}
+
 struct Checker<'a> {
     module_lines: &'a [usize],
     /// The checked function's rigid `<@r>` brand parameters (D056 unit 2a).
@@ -35,7 +41,7 @@ struct Checker<'a> {
     context: crate::records::SharedContext,
     result: &'a Ty,
     result_member: Option<usize>,
-    return_source: Option<(usize, Path)>,
+    return_source: Option<ReturnContract>,
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     storage_params: BTreeMap<usize, Ty>,
@@ -532,12 +538,17 @@ impl Checker<'_> {
                 path: path.iter().copied().map(Step::Field).collect(),
                 indirect: false,
                 exclusive: false,
+                is_static: false,
                 id: usize::MAX,
                 parents: BTreeSet::new(),
             }
         }
     }
     fn register_loan(&mut self, mut reference: Reference, exclusive: bool) -> Reference {
+        if reference.is_static {
+            debug_assert!(!exclusive, "static provenance cannot become exclusive");
+            return Reference::static_ref();
+        }
         if reference.id != usize::MAX {
             reference.parents.insert(reference.id);
         }
@@ -837,7 +848,9 @@ impl Checker<'_> {
             };
             if !self.types_only {
                 let reference = self.canonical(local, path, true);
-                if !reference.indirect || self.env.storage.contains_key(&reference.local) {
+                if !reference.is_static
+                    && (!reference.indirect || self.env.storage.contains_key(&reference.local))
+                {
                     return self.stored(&reference, span);
                 }
             }
@@ -997,6 +1010,7 @@ impl Checker<'_> {
                 suffix: Some(kind), ..
             } => Some(Ty::Int(*kind)),
             ExprKind::Boolean(_) => Some(Ty::Bool),
+            ExprKind::ByteString(_) => Some(Ty::Slice(Box::new(Ty::Int(IntTy::U8)))),
             ExprKind::Unary {
                 op: UnaryOp::Cast(kind),
                 ..
@@ -1499,18 +1513,23 @@ impl Checker<'_> {
             let mut source = owner.reference.ok_or_else(|| {
                 Diagnostic::unsupported(span, "slice provenance must come from a tracked borrow")
             })?;
-            if matches!(op, Op::SliceGet | Op::SliceGetMut) {
-                // The element is a distinct, untracked root whose only tie to
-                // the vector is the inherited loan. Reads through it see the
-                // element's declared type; it never names vector storage.
-                source.local = usize::MAX - self.next_loan;
-                source.path.clear();
-                source.indirect = true;
-                if crate::records::contains_tagged(&item) {
-                    self.env.storage.insert(source.local, ValueInfo::new(item));
+            if source.is_static {
+                debug_assert!(!exclusive, "static byte slices are read-only");
+                value.reference = Some(Reference::static_ref());
+            } else {
+                if matches!(op, Op::SliceGet | Op::SliceGetMut) {
+                    // The element is a distinct, untracked root whose only tie to
+                    // the vector is the inherited loan. Reads through it see the
+                    // element's declared type; it never names vector storage.
+                    source.local = usize::MAX - self.next_loan;
+                    source.path.clear();
+                    source.indirect = true;
+                    if crate::records::contains_tagged(&item) {
+                        self.env.storage.insert(source.local, ValueInfo::new(item));
+                    }
                 }
+                value.reference = Some(self.register_loan(source, exclusive));
             }
-            value.reference = Some(self.register_loan(source, exclusive));
         }
         Ok(value)
     }
@@ -2047,6 +2066,13 @@ impl Checker<'_> {
             }
             ExprKind::Unit => ValueInfo::new(Ty::Unit),
             ExprKind::Boolean(_) => ValueInfo::new(Ty::Bool),
+            ExprKind::ByteString(_) => {
+                let mut value = ValueInfo::new(Ty::Slice(Box::new(Ty::Int(IntTy::U8))));
+                if !self.types_only {
+                    value.reference = Some(Reference::static_ref());
+                }
+                value
+            }
             ExprKind::Integer { value, suffix } => {
                 let kind = suffix
                     .or_else(|| match expected {
@@ -2385,16 +2411,20 @@ impl Checker<'_> {
                     .collect();
                 if let Some(source) = &signature.borrow_contract {
                     if !self.types_only {
-                        let mut reference = values[source.param]
-                            .reference
-                            .clone()
-                            .expect("reference input");
-                        reference.path.extend_from_slice(&source.path);
-                        result.reference =
-                            Some(self.register_loan(
-                                reference,
-                                matches!(signature.result, Ty::MutRef(_)),
-                            ));
+                        match source {
+                            crate::borrow::ReturnSource::Static => {
+                                result.reference = Some(Reference::static_ref());
+                            }
+                            crate::borrow::ReturnSource::Param { param, path } => {
+                                let mut reference =
+                                    values[*param].reference.clone().expect("reference input");
+                                reference.path.extend_from_slice(path);
+                                result.reference = Some(self.register_loan(
+                                    reference,
+                                    matches!(signature.result, Ty::MutRef(_)),
+                                ));
+                            }
+                        }
                     }
                 }
                 let mut return_routes: BTreeMap<Path, (ValueInfo, bool)> = BTreeMap::new();
@@ -2500,18 +2530,36 @@ impl Checker<'_> {
                 ));
             }
         }
-        if let Some((local, path)) = &self.return_source {
-            if !result
-                .and_then(|v| v.reference.as_ref())
-                .is_some_and(|reference| {
-                    reference.indirect
-                        && reference.local == *local
-                        && reference.path == *path
-                        && (!matches!(self.result, Ty::MutRef(_)) || reference.exclusive)
-                })
-            {
-                return Err(Diagnostic::error("E3010", span,
-                    "returned reference does not match the declared borrowed parameter and storage path"));
+        if let Some(contract) = &self.return_source {
+            match contract {
+                ReturnContract::Static => {
+                    if !result
+                        .and_then(|v| v.reference.as_ref())
+                        .is_some_and(|reference| reference.is_static)
+                    {
+                        return Err(Diagnostic::error(
+                            "E3010",
+                            span,
+                            "returned reference without an ensures borrows summary must have @static provenance",
+                        ));
+                    }
+                }
+                ReturnContract::Param { local, path } => {
+                    if !result
+                        .and_then(|v| v.reference.as_ref())
+                        .is_some_and(|reference| {
+                            (reference.is_static && matches!(self.result, Ty::Slice(_)))
+                                || (reference.indirect
+                                    && reference.local == *local
+                                    && reference.path == *path
+                                    && (!matches!(self.result, Ty::MutRef(_))
+                                        || reference.exclusive))
+                        })
+                    {
+                        return Err(Diagnostic::error("E3010", span,
+                            "returned reference does not match the declared borrowed parameter and storage path"));
+                    }
+                }
             }
         }
         for (local, value) in &self.env.slots {
@@ -3190,7 +3238,10 @@ fn check_brand_signature(function: &Function) -> Result<(), Diagnostic> {
 
 fn side_effect_free(expr: &Expr) -> bool {
     match &expr.kind {
-        ExprKind::Boolean(_) | ExprKind::Integer { .. } | ExprKind::Unit => true,
+        ExprKind::Boolean(_)
+        | ExprKind::ByteString(_)
+        | ExprKind::Integer { .. }
+        | ExprKind::Unit => true,
         ExprKind::ReadPlace { copy, .. } => *copy,
         ExprKind::ReadRef { .. } => true,
         ExprKind::Read { copy, .. } => *copy == Some(true),
@@ -3313,7 +3364,13 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             return_source: function
                 .borrow_contract
                 .as_ref()
-                .map(|source| (function.params[source.param].local, source.path.clone())),
+                .map(|source| match source {
+                    crate::borrow::ReturnSource::Param { param, path } => ReturnContract::Param {
+                        local: function.params[*param].local,
+                        path: path.clone(),
+                    },
+                    crate::borrow::ReturnSource::Static => ReturnContract::Static,
+                }),
             locals: &function.locals,
             contract: &contract,
             storage_params: function
@@ -3357,6 +3414,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                     path: Vec::new(),
                     indirect: true,
                     exclusive: matches!(param.ty, Ty::MutRef(_)),
+                    is_static: false,
                     id: param.local,
                     parents: BTreeSet::new(),
                 };

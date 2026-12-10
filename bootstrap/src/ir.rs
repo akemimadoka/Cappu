@@ -58,12 +58,14 @@ impl CheckedProgram {
                 writeln!(out, "; ensures case {case}").unwrap();
             }
             if let Some(source) = &function.borrow_contract {
-                writeln!(
-                    out,
-                    "; borrows return <- param{} {:?}",
-                    source.param, source.path
-                )
-                .unwrap();
+                match source {
+                    crate::borrow::ReturnSource::Param { param, path } => {
+                        writeln!(out, "; borrows return <- param{param} {path:?}").unwrap();
+                    }
+                    crate::borrow::ReturnSource::Static => {
+                        writeln!(out, "; borrows return <- @static").unwrap();
+                    }
+                }
             }
             for leaf in &function.contract {
                 writeln!(
@@ -152,6 +154,7 @@ fn expression(expr: &Expr) -> String {
         ExprKind::Field { value, name, .. } => format!("{}.{}", expression(value), name),
         ExprKind::Unit => "unit".to_owned(),
         ExprKind::Boolean(value) => value.to_string(),
+        ExprKind::ByteString(bytes) => format!("b\"[{} bytes]\"", bytes.len()),
         ExprKind::Integer { value, .. } => format!(
             "{value}:{}",
             expr.checked_ty

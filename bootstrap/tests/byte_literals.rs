@@ -1,6 +1,6 @@
 //! B7 / S3 byte literals (spec v0.4.28 §4.1, L92): `b'c'` is a u8 constant
 //! with a fixed type; malformed forms are lexical errors and the unprefixed
-//! `'c'` and byte strings `b"..."` stay reserved.
+//! `'c'` and `"..."` stay reserved (byte strings `b"..."` are covered by D058 / L97).
 mod common;
 
 use cappu_bootstrap::{compile, native::BuildConfig, runtime::Config, Category};
@@ -127,15 +127,11 @@ fn malformed_byte_literals_are_lexical_errors() {
 }
 
 #[test]
-fn unprefixed_char_and_byte_string_literals_stay_reserved() {
-    for literal in ["'A'", "b 'A'", "b\"AB\"", "\"AB\""] {
+fn unprefixed_char_and_string_literals_stay_reserved() {
+    for literal in ["'A'", "b 'A'", "\"AB\""] {
         let source = format!("fn main() {{ let x = {literal}; }}");
         rejects(&source, Category::Unsupported, "E0002");
     }
-    // A byte string is reported at its `b` prefix, not at the quote.
-    let error = compile("fn main() { let x = b\"AB\"; }").unwrap_err();
-    assert_eq!((error.code, error.span.column), ("E0002", 21), "{error:?}");
-    assert!(error.message.contains("byte string"), "{error:?}");
     // `b` alone stays an identifier.
     assert_eq!(
         interpreted("fn main() -> u8 { let b = 7u8; return b; }"),
