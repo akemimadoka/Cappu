@@ -1389,6 +1389,9 @@ impl Checker<'_> {
                     | Op::WriteFile
                     | Op::WriteStdout
                     | Op::WriteStderr
+                    | Op::Mkdir
+                    | Op::RemoveFile
+                    | Op::Rename
             )
         {
             return Err(Diagnostic::unsupported(
@@ -1420,7 +1423,12 @@ impl Checker<'_> {
                     self.expr(&mut args[2], Some(item))?;
                 }
             }
-            Op::ReadInput | Op::WriteOutput | Op::WriteStdout | Op::WriteStderr => {
+            Op::ReadInput
+            | Op::WriteOutput
+            | Op::WriteStdout
+            | Op::WriteStderr
+            | Op::Mkdir
+            | Op::RemoveFile => {
                 if *item != Ty::Int(IntTy::U8) {
                     return Err(Diagnostic::error(
                         "E2001",
@@ -1439,7 +1447,7 @@ impl Checker<'_> {
                 }
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
             }
-            Op::ReadFile | Op::WriteFile => {
+            Op::ReadFile | Op::WriteFile | Op::Rename => {
                 if *item != Ty::Int(IntTy::U8) {
                     return Err(Diagnostic::error(
                         "E2001",

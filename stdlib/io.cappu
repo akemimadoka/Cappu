@@ -178,6 +178,70 @@ pub fn write_stderr_owned(data: Vec<u8>) -> result::Result<void, BufferError> {
     });
 }
 
+pub fn mkdir(path: &Vec<u8>) -> result::Result<void, IoError> {
+    let status = io_mkdir(path);
+    if status == 0 {
+        return result::ok::<void, IoError>(());
+    }
+    return result::err::<void, IoError>(error_from_status(status));
+}
+
+pub fn remove_file(path: &Vec<u8>) -> result::Result<void, IoError> {
+    let status = io_remove_file(path);
+    if status == 0 {
+        return result::ok::<void, IoError>(());
+    }
+    return result::err::<void, IoError>(error_from_status(status));
+}
+
+pub fn rename(from: &Vec<u8>, to: &Vec<u8>) -> result::Result<void, IoError> {
+    let status = io_rename(from, to);
+    if status == 0 {
+        return result::ok::<void, IoError>(());
+    }
+    return result::err::<void, IoError>(error_from_status(status));
+}
+
+pub fn write_file_atomic(
+    tmp_path: &Vec<u8>,
+    target_path: &Vec<u8>,
+    data: &Vec<u8>,
+) -> result::Result<void, IoError> {
+    let write_status = io_write_file(data, tmp_path);
+    if write_status != 0 {
+        return result::err::<void, IoError>(error_from_status(write_status));
+    }
+    let rename_status = io_rename(tmp_path, target_path);
+    if rename_status == 0 {
+        return result::ok::<void, IoError>(());
+    }
+    let _ = io_remove_file(tmp_path);
+    return result::err::<void, IoError>(error_from_status(rename_status));
+}
+
+pub fn write_file_atomic_owned(
+    tmp_path: &Vec<u8>,
+    target_path: &Vec<u8>,
+    data: Vec<u8>,
+) -> result::Result<void, BufferError> {
+    let write_status = io_write_file(&data, tmp_path);
+    if write_status != 0 {
+        return result::err::<void, BufferError>(BufferError {
+            kind: error_from_status(write_status),
+            buffer: data,
+        });
+    }
+    let rename_status = io_rename(tmp_path, target_path);
+    if rename_status == 0 {
+        return result::ok::<void, BufferError>(());
+    }
+    let _ = io_remove_file(tmp_path);
+    return result::err::<void, BufferError>(BufferError {
+        kind: error_from_status(rename_status),
+        buffer: data,
+    });
+}
+
 pub fn set_exit(code: u8) {
     io_set_exit(code);
 }

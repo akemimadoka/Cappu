@@ -901,6 +901,56 @@ impl<'a> Vm<'a> {
         }
     }
 
+    fn map_fs_error_kind(kind: std::io::ErrorKind) -> u8 {
+        match kind {
+            std::io::ErrorKind::NotFound => 1,
+            std::io::ErrorKind::PermissionDenied => 2,
+            std::io::ErrorKind::AlreadyExists => 3,
+            _ => 7,
+        }
+    }
+
+    fn mkdir_path(path_vec: &VectorState) -> u8 {
+        let Some(path) = Self::decode_path(path_vec) else {
+            return 5;
+        };
+        match std::fs::create_dir(&path) {
+            Ok(()) => 0,
+            Err(error) => Self::map_fs_error_kind(error.kind()),
+        }
+    }
+
+    fn remove_file_path(path_vec: &VectorState) -> u8 {
+        let Some(path) = Self::decode_path(path_vec) else {
+            return 5;
+        };
+        if std::fs::metadata(&path).is_ok_and(|meta| meta.is_dir()) {
+            return 6;
+        }
+        match std::fs::remove_file(&path) {
+            Ok(()) => 0,
+            Err(error) => Self::map_fs_error_kind(error.kind()),
+        }
+    }
+
+    fn rename_path(from_vec: &VectorState, to_vec: &VectorState) -> u8 {
+        let Some(from) = Self::decode_path(from_vec) else {
+            return 5;
+        };
+        let Some(to) = Self::decode_path(to_vec) else {
+            return 5;
+        };
+        if std::fs::metadata(&from).is_ok_and(|meta| !meta.is_dir())
+            && std::fs::metadata(&to).is_ok_and(|meta| meta.is_dir())
+        {
+            return 6;
+        }
+        match std::fs::rename(&from, &to) {
+            Ok(()) => 0,
+            Err(error) => Self::map_fs_error_kind(error.kind()),
+        }
+    }
+
     fn alloc_operation(
         &mut self,
         op: crate::alloc::Op,
@@ -1190,6 +1240,31 @@ impl<'a> Vm<'a> {
                 i128::from(Self::write_stream(vector, true)),
                 IntTy::U8,
             )),
+            Op::Mkdir => Ok(Value::Integer(
+                i128::from(Self::mkdir_path(vector)),
+                IntTy::U8,
+            )),
+            Op::RemoveFile => Ok(Value::Integer(
+                i128::from(Self::remove_file_path(vector)),
+                IntTy::U8,
+            )),
+            Op::Rename => {
+                let to_ref = argument.unwrap();
+                let Some(&Value::Vector(to_id)) = self.reference(&to_ref, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "invalid destination path vector reference",
+                    ));
+                };
+                let to_vec = self.vectors.get(&to_id).ok_or_else(|| {
+                    Diagnostic::runtime("E4003", span, "invalid destination path vector owner")
+                })?;
+                Ok(Value::Integer(
+                    i128::from(Self::rename_path(vector, to_vec)),
+                    IntTy::U8,
+                ))
+            }
             Op::Len => Ok(Value::Integer(vector.elements.len() as i128, IntTy::Usize)),
             Op::GetCopy => {
                 let Some(Value::Integer(index, IntTy::Usize)) = argument else {

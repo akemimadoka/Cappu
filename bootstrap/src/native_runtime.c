@@ -15,6 +15,7 @@
 #else
 #include <signal.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 typedef struct {
@@ -670,6 +671,123 @@ uint8_t cp_write_stdout(const cp_vector *source) {
 
 uint8_t cp_write_stderr(const cp_vector *source) {
     return cp_write_stream(stderr, source);
+}
+
+#ifdef _WIN32
+static uint8_t cp_win32_error_status(DWORD err) {
+    if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) return 1;
+    if (err == ERROR_ACCESS_DENIED) return 2;
+    if (err == ERROR_ALREADY_EXISTS || err == ERROR_FILE_EXISTS) return 3;
+    return 7;
+}
+#endif
+
+uint8_t cp_mkdir(const cp_vector *path) {
+    char *cpath = cp_copy_path_cstr(path);
+    if (!cpath) return 5;
+#ifdef _WIN32
+    wchar_t *wpath = cp_utf8_to_wide_path(cpath);
+    free(cpath);
+    if (!wpath) return 5;
+    BOOL ok = CreateDirectoryW(wpath, NULL);
+    DWORD err = ok ? 0 : GetLastError();
+    free(wpath);
+    return ok ? 0 : cp_win32_error_status(err);
+#else
+    errno = 0;
+    int rc = mkdir(cpath, 0777);
+    int err = errno;
+    free(cpath);
+    if (rc == 0) return 0;
+    if (err == ENOENT) return 1;
+    if (err == EACCES || err == EPERM) return 2;
+    if (err == EEXIST) return 3;
+    return 7;
+#endif
+}
+
+uint8_t cp_remove_file(const cp_vector *path) {
+    char *cpath = cp_copy_path_cstr(path);
+    if (!cpath) return 5;
+    if (cp_path_is_dir(cpath)) {
+        free(cpath);
+        return 6;
+    }
+#ifdef _WIN32
+    wchar_t *wpath = cp_utf8_to_wide_path(cpath);
+    free(cpath);
+    if (!wpath) return 5;
+    BOOL ok = DeleteFileW(wpath);
+    DWORD err = ok ? 0 : GetLastError();
+    free(wpath);
+    return ok ? 0 : cp_win32_error_status(err);
+#else
+    errno = 0;
+    int rc = unlink(cpath);
+    int err = errno;
+    free(cpath);
+    if (rc == 0) return 0;
+    if (err == ENOENT) return 1;
+    if (err == EACCES || err == EPERM) return 2;
+    if (err == EISDIR) return 6;
+    return 7;
+#endif
+}
+
+static int cp_path_exists_non_dir(const char *path) {
+#ifdef _WIN32
+    wchar_t *wpath = cp_utf8_to_wide_path(path);
+    if (!wpath) return 0;
+    DWORD attrs = GetFileAttributesW(wpath);
+    free(wpath);
+    return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+    return !S_ISDIR(st.st_mode);
+#endif
+}
+
+uint8_t cp_rename(const cp_vector *from, const cp_vector *to) {
+    char *cfrom = cp_copy_path_cstr(from);
+    char *cto = cp_copy_path_cstr(to);
+    if (!cfrom || !cto) {
+        free(cfrom);
+        free(cto);
+        return 5;
+    }
+    if (cp_path_exists_non_dir(cfrom) && cp_path_is_dir(cto)) {
+        free(cfrom);
+        free(cto);
+        return 6;
+    }
+#ifdef _WIN32
+    wchar_t *wfrom = cp_utf8_to_wide_path(cfrom);
+    wchar_t *wto = cp_utf8_to_wide_path(cto);
+    free(cfrom);
+    free(cto);
+    if (!wfrom || !wto) {
+        free(wfrom);
+        free(wto);
+        return 5;
+    }
+    BOOL ok = MoveFileExW(wfrom, wto, MOVEFILE_REPLACE_EXISTING);
+    DWORD err = ok ? 0 : GetLastError();
+    free(wfrom);
+    free(wto);
+    return ok ? 0 : cp_win32_error_status(err);
+#else
+    errno = 0;
+    int rc = rename(cfrom, cto);
+    int err = errno;
+    free(cfrom);
+    free(cto);
+    if (rc == 0) return 0;
+    if (err == ENOENT) return 1;
+    if (err == EACCES || err == EPERM) return 2;
+    if (err == EISDIR) return 6;
+    return 7;
+#endif
 }
 
 int cp_choice(cp_context *ctx, size_t line, size_t column) {

@@ -526,6 +526,12 @@ impl Emitter<'_> {
             }
             Op::WriteStdout => Some(self.temporary(ty, &format!("cp_write_stdout({owner})"))),
             Op::WriteStderr => Some(self.temporary(ty, &format!("cp_write_stderr({owner})"))),
+            Op::Mkdir => Some(self.temporary(ty, &format!("cp_mkdir({owner})"))),
+            Op::RemoveFile => Some(self.temporary(ty, &format!("cp_remove_file({owner})"))),
+            Op::Rename => {
+                let to = self.expression(&args[1]).unwrap();
+                Some(self.temporary(ty, &format!("cp_rename({owner}, {to})")))
+            }
             Op::Len => Some(self.temporary(ty, &format!("{owner}->len"))),
             Op::GetCopy => {
                 let index = self.expression(&args[1]).unwrap();
