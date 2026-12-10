@@ -5,8 +5,10 @@ with the C compiler and run standalone with an empty PATH. Its observe events,
 stdout and exit code must equal both the cleanup prior and the Stage 0 reference
 run, including cases whose cleanup is guarded by runtime flags and cases that
 issue and consume capability resources: the printed ledger must equal the
-reference byte for byte. An entry result that holds a resource stays outside
-this unit (stage 5, code 10) and is never emitted.
+reference byte for byte. Finite-tagged classes clean only the payload member
+their own tag selects. An entry result that holds a resource or a union, and a
+union needing cleanup outside a tagged payload, stay outside this unit (stage
+5, code 10) and are never emitted.
 """
 import argparse
 import json
@@ -89,6 +91,50 @@ LEDGER_MUTATIONS = {
     'drop-consume': (re.compile(r'^cap_consume\(.*\);$', re.M), '(void)0;'),
     'forward-wrong': (re.compile(r'(\.id=)cap_v\[[0-9]+\]\.t[0-9]+\.id;'), r'\g<1>0;'),
 }
+# Finite-tagged payload probes: (source, prior observe events). Each must also
+# equal the Stage 0 run. The class cleans the member selected by its own tag,
+# including negative tags, aggregate members and a tagged class nested in
+# another payload; Copy-only unions need no witness.
+TAGGED_PRELUDE = ('extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
+                  'union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,'
+                  'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+                  'fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}}};}return V{tag:1,payload:U{b:9}};}')
+NOTE = 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
+TAGGED_PROBES = {
+    'tagged-whole-a': (TAGGED_PRELUDE + 'fn main(){let v=mk(true);observe(7);}', [7, 5]),
+    'tagged-whole-b': (TAGGED_PRELUDE + 'fn main(){let v=mk(false);observe(7);}', [7]),
+    'tagged-moved-into-call': (TAGGED_PRELUDE + 'fn eat(v:V){observe(3);}fn main(){let v=mk(true);eat(v);observe(7);}', [3, 5, 7]),
+    'tagged-struct-field': (TAGGED_PRELUDE + 'struct W{v:V,n:Note}fn main(){let w=W{v:mk(true),n:Note{tag:8}};observe(7);}', [7, 8, 5]),
+    'tagged-reassign': (TAGGED_PRELUDE + 'fn main(){let mut v=mk(true);v=mk(false);observe(7);v=mk(true);observe(6);}', [5, 7, 6, 5]),
+    'tagged-negative': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:i32,priv payload:U,'
+                        'invariant((self.tag==-1&&active(self.payload.a))||(self.tag==2&&active(self.payload.b)))pub match{A:a,B:b}}'
+                        'fn main(){let v=V{tag:-1,payload:U{a:Note{tag:5}}};let w=V{tag:2,payload:U{b:3}};observe(7);}', [7, 5]),
+    'tagged-aggregate-member': (NOTE + 'struct Two{x:Note,y:Note}union U{a:Two,b:Note}class V{priv tag:u8,priv payload:U,'
+                                'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+                                'fn main(){let v=V{tag:0,payload:U{a:Two{x:Note{tag:1},y:Note{tag:2}}}};'
+                                'let w=V{tag:1,payload:U{b:Note{tag:3}}};observe(7);}', [7, 3, 2, 1]),
+    'tagged-nested': (TAGGED_PRELUDE + 'union O{v:V,n:usize}class W{priv tag:u8,priv payload:O,'
+                      'invariant((self.tag==3&&active(self.payload.v))||(self.tag==4&&active(self.payload.n)))pub match{Inner:v,Num:n}}'
+                      'fn main(){let w=W{tag:3,payload:O{v:mk(true)}};let x=W{tag:4,payload:O{n:1}};observe(7);}', [7, 5]),
+    # Case values are typed constants of the tag's own type: the u32 / usize
+    # high values below must neither warn under -Werror nor compare as signed.
+    'tagged-usize-max': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:usize,priv payload:U,'
+                         'invariant((self.tag==18446744073709551615&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+                         'fn main(){let v=V{tag:18446744073709551615,payload:U{a:Note{tag:5}}};observe(7);}', [7, 5]),
+    'tagged-usize-high-inactive': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:usize,priv payload:U,'
+                                   'invariant((self.tag==9223372036854775808&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+                                   'fn main(){let v=V{tag:1,payload:U{b:3}};observe(7);}', [7]),
+    'tagged-u32-max': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:u32,priv payload:U,'
+                       'invariant((self.tag==4294967295&&active(self.payload.a))||(self.tag==0&&active(self.payload.b)))pub match{A:a,B:b}}'
+                       'fn main(){let v=V{tag:4294967295,payload:U{a:Note{tag:5}}};let w=V{tag:0,payload:U{b:2}};observe(7);}', [7, 5]),
+    'copy-union': ('extern fn observe(tag:usize);union U{x:usize,y:usize}fn main(){let u=U{y:4};observe(u.y);}', [4]),
+}
+# Tag dispatch is load-bearing: testing the other tag value skips the active
+# member's cleanup in tagged-whole-a.
+TAG_MUTATION = ('tagged-whole-a', re.compile(r'(if\(\(\*cap_o\)\.f[0-9]+==UINT8_C\()0\)'), r'\g<1>1)', [7])
+# A union needing cleanup that is not a tagged payload has no active-member
+# witness, even when no value of it is created.
+UNION_SCOPE = ('bare-union-field', NOTE + 'union U{a:Note,b:usize}struct S{u:U}fn main(){observe(7);}')
 # The ledger checks a normal exit only; a resource held by the entry result
 # is outside this unit.
 LEDGER_HELD = ('ledger-held-entry', 'fn main()->Ticket +Zeta{return spend(issue());}')
@@ -278,6 +324,31 @@ def accept(recorder, compiler, cc, result):
     folder, outcome, _ = emit(name, LEDGER_PRELUDE + body, bindings=LEDGER_BINDINGS)
     require(outcome['stage'] == 5 and outcome['code'] == 10 and not any(folder.glob('*.c')),
             f'{name}: a held entry resource must be outside this unit: {outcome}')
+    result['controls'].append(name)
+    events = lambda text: [int(x) for x in re.findall(r'observe\[([0-9]+)\]', text)]
+    for name, (source, prior) in TAGGED_PROBES.items():
+        folder, outcome, target = emit(name, source)
+        require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
+        _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
+        require(ref[2] == 0 and events(ref[1]) == prior, f'{name}: reference differs from the prior: {events(ref[1])}')
+        require(generated[2] == 0 and events(generated[1]) == prior and same_text(generated[0], ref[0]),
+                f'{name}: generated cleanup differs from the prior / reference: {events(generated[1])}')
+        result['controls'].append(name)
+        if name == TAG_MUTATION[0]:
+            mutant = name + '-tag-flip'
+            folder = root / mutant
+            folder.mkdir()
+            text, count = TAG_MUTATION[1].subn(TAG_MUTATION[2], target.read_text(encoding='utf-8'))
+            require(count == 1, f'{mutant}: mutation did not apply once')
+            (folder / 'native.c').write_text(text, encoding='utf-8')
+            (folder / 'input.cappu').write_text(source, encoding='utf-8')
+            _, changed, _ = execute(mutant, folder, folder / 'native.c', source, {'observe': 'observe'})
+            require(changed[2] == 0 and events(changed[1]) == TAG_MUTATION[3], f'{mutant}: tag dispatch mutation not observed')
+            result['controls'].append(mutant)
+    name, source = UNION_SCOPE
+    folder, outcome, _ = emit(name, source)
+    require(outcome['stage'] == 5 and outcome['code'] == 10 and not any(folder.glob('*.c')),
+            f'{name}: a union outside a tagged payload must be outside this unit: {outcome}')
     result['controls'].append(name)
     for name, body in TRAP_PROBES.items():
         source = PRELUDE + body

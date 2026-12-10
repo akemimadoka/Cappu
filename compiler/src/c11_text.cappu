@@ -2945,4 +2945,17 @@ pub fn resource_ledger_end(w: &mut out::Buffer) {
     out::word(&mut *w, 670505u32, 3);
 }
 
+pub fn resource_union_begin(w: &mut out::Buffer) {
+    out::word(&mut *w, 1701869940u32, 4);
+    out::word(&mut *w, 543581540u32, 4);
+    out::word(&mut *w, 1869180533u32, 4);
+    out::word(&mut *w, 175841390u32, 4);
+}
+
+pub fn resource_tag_test(w: &mut out::Buffer) {
+    out::word(&mut *w, 673736297u32, 4);
+    out::word(&mut *w, 1885430570u32, 4);
+    out::word(&mut *w, 774467423u32, 4);
+}
+
 pub fn includes(w: &mut out::Buffer) { headers(&mut *w); scalar_value(w); }
