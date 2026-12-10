@@ -42,7 +42,7 @@ def fixtures():
     data = json.loads(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('component') == 'cleanup-ir', 'wrong cleanup IR fixture scope')
     ids = [c['id'] for c in data['cases']] + [c['id'] for c in data['rejected']]
-    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, *range(918, 926), 913, 914, 915)], 'missing cleanup IR cases')
+    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, *range(918, 933), 913, 914, 915)], 'missing cleanup IR cases')
     return data['cases'], data['rejected']
 
 
@@ -239,24 +239,16 @@ def controls(case, observed):
 
 
 NOTE = 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
-TAGGED = ('union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,'
-          'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
-          'fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}'
-          'return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}')
 
 
 def scope_cases():
     """Programs outside the cleanup IR, with the expected 11/10 position.
 
-    A statement match whose operand leaves temporaries to clean: the checker
-    retires them at the first B1 inside the arm, the reference at B12, so the
-    first reachable arm's B12 (its arrow) reports scope. A bare union needing
-    cleanup has no active-member witness; its owner's scope exit reports.
+    A bare union needing cleanup has no active-member witness; its owner's
+    scope exit reports.
     """
-    operand = NOTE + TAGGED + 'struct P{v:V,n:Note}fn main(){match (P{v:mk(true),n:Note{tag:8}}).v{A(x)=>{observe(1);},B(_)=>{observe(2);}};observe(7);}'
     union = NOTE + 'union U{a:Note,b:usize}fn main(){let u=U{a:Note{tag:1}};observe(7);}'
-    return [('match-operand-temporary', operand, [11, 10, operand.index('A(x)=>') + 4]),
-            ('bare-union-owner', union, [11, 10, union.index('main')])]
+    return [('bare-union-owner', union, [11, 10, union.index('main')])]
 
 
 OWNER_CONTROLS = [

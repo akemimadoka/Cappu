@@ -1088,7 +1088,10 @@ fn next_match_case(c:&mut Context,p:&input::Prepared,index:usize,mode:u8,mark:us
             if !emit_match(c,p,arm.entry)||!emit_match(c,p,arm.residual){return false;}
             effect_begin(c,effect_site+1);
             take_cell(c,p,snapshot);if !note_effect(c,p,snapshot,2){return false;}
-            if result_enabled(p)&&!retire_operand(c,p,m.operand){return false;}
+            // Every match retires its operand's temporary owners after B12,
+            // where the reference cleans them; a statement match no longer
+            // waits for the first B1 inside the arm.
+            if !retire_operand(c,p,m.operand){return false;}
             return work(c,26,index,mode,mark,i+1)&&work(c,10,arm.scope,0,0,0);
         }i=i+1;
     }

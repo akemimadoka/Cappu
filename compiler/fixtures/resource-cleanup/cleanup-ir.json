@@ -3,7 +3,7 @@
  "component": "cleanup-ir",
  "implementation_status": "planned",
  "notation": {
-  "boundaries": "per function, every cleanup boundary (B1-B4, and B12 before each reachable match arm) in plan action order as [kind, items]",
+  "boundaries": "per function, every cleanup boundary (B1-B4, and B12 before each reachable match arm) in plan action order as [kind, items]; B12 cleans the match input residual, then the operand's remaining temporaries in reverse completion order",
   "item": "[place, guard, action]; place = local, parameter or match payload binding name with field path, or $<byte offset of the temporary root expression> or #<byte offset of the match keyword> (match input storage) with field path",
   "guard": "null for unconditional, otherwise the place whose runtime flag guards the item",
   "action": "drop: custom destructor body, then members; object: complete aggregate, fields in reverse declaration order; a finite-tagged class cleans the payload member selected by its own tag",
@@ -2166,6 +2166,914 @@
     2,
     5,
     9,
+    7
+   ]
+  },
+  {
+   "id": "C926",
+   "name": "match-operand-temporary-bound-arm",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn sink(n:Note){}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}struct P{v:V,n:Note}fn main(){match (P{v:mk(true),n:Note{tag:8}}).v{A(x)=>{let y=Note{tag:3};observe(1);},B(_)=>{observe(2);}};observe(7);}",
+   "functions": {
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mk": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      12,
+      [
+       [
+        "#449.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$456.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "y",
+        null,
+        "drop"
+       ],
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#449",
+        null,
+        "object"
+       ],
+       [
+        "$456.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    6,
+    8,
+    1,
+    3,
+    5,
+    7
+   ]
+  },
+  {
+   "id": "C927",
+   "name": "match-call-projection-temporary-unbound-arm",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn sink(n:Note){}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}struct P{v:V,n:Note}fn mp(c:bool)->P{return P{v:mk(c),n:Note{tag:8}};}fn main(){match mp(false).v{A(x)=>{observe(1);},B(_)=>{observe(2);}};observe(7);}",
+   "functions": {
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mk": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "mp": [
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      12,
+      [
+       [
+        "#499.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$507.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#499",
+        null,
+        "object"
+       ],
+       [
+        "$507.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    6,
+    8,
+    2,
+    7
+   ]
+  },
+  {
+   "id": "C928",
+   "name": "match-operand-aggregate-temporary-empty-arms",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn sink(n:Note){}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}struct Pair{a:Note,b:Note}struct Q{v:V,p:Pair}fn main(){match (Q{v:mk(true),p:Pair{a:Note{tag:1},b:Note{tag:2}}}).v{A(x)=>{},B(_)=>{}};observe(7);}",
+   "functions": {
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mk": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      12,
+      [
+       [
+        "#475.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$482.p",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#475",
+        null,
+        "object"
+       ],
+       [
+        "$482.p",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    6,
+    2,
+    1,
+    5,
+    7
+   ]
+  },
+  {
+   "id": "C929",
+   "name": "match-operand-temporary-return-in-arm",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn sink(n:Note){}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}struct P{v:V,n:Note}fn f()->usize{let k=Note{tag:4};match (P{v:mk(true),n:Note{tag:8}}).v{A(x)=>{return 1;},B(_)=>{observe(2);}};return 0;}fn main(){let r=f();observe(7);}",
+   "functions": {
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mk": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "f": [
+     [
+      1,
+      []
+     ],
+     [
+      12,
+      [
+       [
+        "#471.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$478.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      3,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ],
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#471",
+        null,
+        "object"
+       ],
+       [
+        "$478.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      [
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    6,
+    8,
+    5,
+    4,
+    7
+   ]
+  },
+  {
+   "id": "C930",
+   "name": "match-operand-temporaries-nested",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn sink(n:Note){}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}struct P{v:V,n:Note}fn main(){match (P{v:mk(true),n:Note{tag:8}}).v{A(x)=>{match (P{v:mk(false),n:Note{tag:9}}).v{A(y)=>{observe(1);},B(_)=>{observe(2);}};observe(3);},B(_)=>{}};observe(7);}",
+   "functions": {
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mk": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      12,
+      [
+       [
+        "#449.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$456.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#494.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$501.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "y",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#494",
+        null,
+        "object"
+       ],
+       [
+        "$501.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#449",
+        null,
+        "object"
+       ],
+       [
+        "$456.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    6,
+    8,
+    6,
+    9,
+    2,
+    3,
+    5,
+    7
+   ]
+  },
+  {
+   "id": "C931",
+   "name": "match-operand-temporary-in-loop",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn sink(n:Note){}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}struct P{v:V,n:Note}fn main(){let mut i:usize=0;while i<2{match (P{v:mk(i==0),n:Note{tag:8}}).v{A(x)=>{observe(1);},B(_)=>{observe(2);}};i=i+1;}observe(7);}",
+   "functions": {
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mk": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      12,
+      [
+       [
+        "#477.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$484.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#477",
+        null,
+        "object"
+       ],
+       [
+        "$484.n",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      4,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    6,
+    8,
+    1,
+    5,
+    6,
+    8,
+    2,
+    7
+   ]
+  },
+  {
+   "id": "C932",
+   "name": "match-operand-short-circuit-temporary-flag",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn sink(n:Note){}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,priv extra:Note,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}},extra:Note{tag:6}};}return V{tag:1,payload:U{b:9},extra:Note{tag:6}};}struct P{v:V,n:Note}struct Pair{a:Note,b:Note}fn eat(n:Note)->bool{return true;}fn main(){let c=true;match (P{v:mk(c&&eat(Pair{a:Note{tag:1},b:Note{tag:2}}.a)),n:Note{tag:8}}).v{A(x)=>{observe(3);},B(_)=>{observe(4);}};observe(7);}",
+   "functions": {
+    "sink": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mk": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "eat": [
+     [
+      3,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      12,
+      [
+       [
+        "#520.extra",
+        null,
+        "drop"
+       ],
+       [
+        "$527.n",
+        null,
+        "drop"
+       ],
+       [
+        "$541.b",
+        "$541.b",
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#520",
+        null,
+        "object"
+       ],
+       [
+        "$527.n",
+        null,
+        "drop"
+       ],
+       [
+        "$541.b",
+        "$541.b",
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "$541.b"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    1,
+    6,
+    8,
+    2,
+    3,
+    5,
     7
    ]
   }
