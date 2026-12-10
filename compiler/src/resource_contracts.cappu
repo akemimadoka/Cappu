@@ -535,6 +535,9 @@ pub fn local_count(p: &Contracts) -> usize { return storage::local_count(&p.prep
 pub fn local(p: &Contracts,i:usize) -> typed::Local { return storage::local(&p.prepared,i); }
 pub fn position(p: &Contracts,at:usize) -> text::Position { return storage::position(&p.prepared,at); }
 pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&p.prepared,i); }
+pub fn concept_count(p: &Contracts) -> usize { return storage::concept_count(&p.prepared); }
+pub fn concept_name(p: &Contracts,i:usize) -> lex::Token { return storage::concept_name(&p.prepared,i); }
+pub fn type_name(p: &Contracts,i:usize) -> lex::Token { return storage::type_name(&p.prepared,i); }
 pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
 pub fn byte_literal(p: &Contracts,i:usize) -> u8 { return storage::byte_literal(&p.prepared,i); }
 pub fn match_count(p: &Contracts) -> usize { return storage::match_count(&p.prepared); }

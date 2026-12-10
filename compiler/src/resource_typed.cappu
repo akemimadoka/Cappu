@@ -1,4 +1,5 @@
 import root::resource_model as bind;
+import root::lexer as lex;
 import root::bind as common;
 import root::type_domain as domain;
 import root::parser as parser;
@@ -1075,5 +1076,8 @@ pub fn field_count(p: &BodyTypes) -> usize { return bind::field_count(&p.model);
 pub fn field(p: &BodyTypes, i: usize) -> bind::Field { return bind::field(&p.model, i); }
 pub fn position(p: &BodyTypes, at: usize) -> text::Position { return bind::position(&p.model, at); }
 pub fn capability(p: &BodyTypes, i: usize) -> usize { return bind::capability(&p.model, i); }
+pub fn concept_count(p: &BodyTypes) -> usize { return bind::concept_count(&p.model); }
+pub fn concept_name(p: &BodyTypes, i: usize) -> lex::Token { return bind::concept_name(&p.model, i); }
+pub fn type_name(p: &BodyTypes, i: usize) -> lex::Token { return bind::type_name(&p.model, i); }
 pub fn source_byte(p: &BodyTypes, i: usize) -> u8 { return bind::source_byte(&p.model, i); }
 pub fn byte_literal(p: &BodyTypes, i: usize) -> u8 { return bind::byte_literal(&p.model, i); }

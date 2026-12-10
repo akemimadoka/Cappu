@@ -367,6 +367,8 @@ pub fn ownership_step(p: &Types, i: usize) -> lex::Token { return bound::ownersh
 pub fn ownership_capability(p: &Types, i: usize) -> parser::Capability { return bound::ownership_capability(&p.bound, i); }
 pub fn concept_count(p: &Types) -> usize { return bound::concept_count(&p.bound); }
 pub fn concept_name(p: &Types, i: usize) -> lex::Token { return bound::concept_name(&p.bound, i); }
+// Source name of an aggregate type; capability-qualified types name their base.
+pub fn type_name(p: &Types, i: usize) -> lex::Token { return declaration_syntax(p, type_info(p, type_info(p, i).base).declaration).name; }
 pub fn parameter_modifiers(p: &Types, i: usize) -> parser::Range { return bound::type_use(&p.bound, bound::parameter(&p.bound, i).type_use).capabilities; }
 pub fn signature_capability(p: &Types, i: usize) -> signature::Capability { return bound::capability(&p.bound, i); }
 
