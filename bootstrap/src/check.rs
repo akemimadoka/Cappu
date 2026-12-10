@@ -869,8 +869,24 @@ impl Checker<'_> {
                     Some(item) => item.as_ref().clone(),
                     None => crate::vector::operand_item(*op, &self.hint(args.first()?)?)?.clone(),
                 };
+                if *op == crate::vector::Op::NewIn {
+                    let Ty::ArenaHandle(brand) = self.hint(args.first()?)? else {
+                        return None;
+                    };
+                    return Some(Ty::Vector(Box::new(item), Some(brand)));
+                }
                 Some(op.result(&item))
             }
+            ExprKind::Alloc {
+                op: crate::alloc::Op::ArenaHandle,
+                args,
+            } => match self.hint(args.first()?)? {
+                Ty::SharedRef(inner) | Ty::MutRef(inner) => match *inner {
+                    Ty::Arena(brand) => Some(Ty::ArenaHandle(brand)),
+                    _ => None,
+                },
+                _ => None,
+            },
             ExprKind::Alloc { op, .. } => Some(op.result(expr.span)),
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
             ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
@@ -1039,6 +1055,60 @@ impl Checker<'_> {
         }
         Ok(value)
     }
+    /// D056 unit 2b / §3.7 lease: region `arena` (brand `brand`) is about to
+    /// be moved, reset or destroyed. A handle-branded local that is still
+    /// used afterwards, or still has an implicit cleanup pending, keeps the
+    /// region in place. `spared` lists locals already destroyed before it.
+    fn check_lease(
+        &self,
+        arena: usize,
+        brand: &Brand,
+        live_after: Option<&BTreeSet<usize>>,
+        spared: &BTreeSet<usize>,
+        span: Span,
+        action: &str,
+    ) -> Result<(), Diagnostic> {
+        if self.types_only {
+            return Ok(());
+        }
+        for (local, slot) in &self.env.slots {
+            let Some(value) = slot else { continue };
+            if *local == arena || spared.contains(local) || !value.ty.leases(brand) {
+                continue;
+            }
+            let pending = crate::destruction::needs_cleanup(&value.ty);
+            if pending || live_after.is_none_or(|live| live.contains(local)) {
+                return Err(Diagnostic::error(
+                    "E3006",
+                    span,
+                    format!(
+                        "cannot {action} '{}': '{}' still uses its backing storage through ArenaHandle<{brand}>",
+                        self.locals[arena].0, self.locals[*local].0
+                    ),
+                ));
+            }
+        }
+        // A slice or element view of a region vector carries no brand but
+        // keeps a loan on the vector, which reads the region's chunks.
+        for reference in self.active_loans() {
+            if spared.contains(&reference.local) {
+                continue;
+            }
+            if let Some(Some(value)) = self.env.slots.get(&reference.local) {
+                if value.ty.leases(brand) {
+                    return Err(Diagnostic::error(
+                        "E3006",
+                        span,
+                        format!(
+                            "cannot {action} '{}': a live borrow of '{}' still reads its backing storage",
+                            self.locals[arena].0, self.locals[reference.local].0
+                        ),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
     fn drop_value(&self, value: &ValueInfo, span: Span, name: &str) -> Result<(), Diagnostic> {
         if self.types_only || value.droppable() {
             Ok(())
@@ -1154,6 +1224,27 @@ impl Checker<'_> {
         let before = self.loans.len();
         match op {
             Op::Global | Op::ArenaNew => {}
+            Op::ArenaHandle => {
+                let hint = self.hint(&args[0]);
+                let target = self.expr(&mut args[0], hint.as_ref())?;
+                let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &target.ty else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "arena_handle requires &Arena<@r>",
+                    ));
+                };
+                let Ty::Arena(brand) = inner.as_ref() else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "arena_handle requires &Arena<@r>",
+                    ));
+                };
+                let brand = brand.clone();
+                self.loans.truncate(before);
+                return Ok(ValueInfo::new(Ty::ArenaHandle(brand)));
+            }
             Op::ArenaReset => {
                 let hint = self.hint(&args[0]);
                 let target = self.expr(&mut args[0], hint.as_ref())?;
@@ -1225,6 +1316,21 @@ impl Checker<'_> {
         }
         if let Some(item) = element {
             crate::vector::validate(item, span)?;
+            if op == Op::NewIn {
+                let hint = self.hint(&args[0]);
+                let handle = self.expr(&mut args[0], hint.as_ref())?;
+                let Ty::ArenaHandle(brand) = handle.ty else {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        span,
+                        "vec_new_in requires an ArenaHandle<@r>",
+                    ));
+                };
+                return Ok(ValueInfo::new(Ty::Vector(
+                    Box::new(item.clone()),
+                    Some(brand),
+                )));
+            }
             return Ok(ValueInfo::new(op.result(item)));
         }
         let before = self.loans.len();
@@ -1244,6 +1350,27 @@ impl Checker<'_> {
                 },
             )
         })?;
+        let region_backed = matches!(
+            &owner.ty,
+            Ty::SharedRef(inner) | Ty::MutRef(inner) if matches!(**inner, Ty::Vector(_, Some(_)))
+        );
+        if region_backed
+            && matches!(
+                op,
+                Op::ReadInput
+                    | Op::WriteOutput
+                    | Op::ArgRead
+                    | Op::ReadFile
+                    | Op::WriteFile
+                    | Op::WriteStdout
+                    | Op::WriteStderr
+            )
+        {
+            return Err(Diagnostic::unsupported(
+                span,
+                "byte I/O on a region-backed vector is not implemented",
+            ));
+        }
         if op.exclusive() && !matches!(owner.ty, Ty::MutRef(_)) {
             return Err(Diagnostic::error(
                 "E2007",
@@ -1295,7 +1422,8 @@ impl Checker<'_> {
                         "file byte I/O requires Vec<u8>",
                     ));
                 }
-                let path_ty = Ty::SharedRef(Box::new(Ty::Vector(Box::new(Ty::Int(IntTy::U8)))));
+                let path_ty =
+                    Ty::SharedRef(Box::new(Ty::Vector(Box::new(Ty::Int(IntTy::U8)), None)));
                 self.expr(&mut args[1], Some(&path_ty))?;
             }
             Op::Len | Op::Pop | Op::AsSlice | Op::SliceLen => {}
@@ -1312,7 +1440,7 @@ impl Checker<'_> {
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
                 self.expr(&mut args[2], Some(&Ty::Int(IntTy::Usize)))?;
             }
-            Op::New | Op::SetExit | Op::ArgCount => {
+            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount => {
                 unreachable!("special primitive handled before borrowing")
             }
         }
@@ -1369,7 +1497,15 @@ impl Checker<'_> {
             span: Span,
         ) -> Result<(), Diagnostic> {
             match (param, actual) {
-                (Ty::Arena(Brand::Param(name)), Some(Ty::Arena(brand))) => {
+                (
+                    Ty::Arena(Brand::Param(name))
+                    | Ty::ArenaHandle(Brand::Param(name))
+                    | Ty::Vector(_, Some(Brand::Param(name))),
+                    Some(actual),
+                ) if actual.brand().is_some()
+                    && std::mem::discriminant(param) == std::mem::discriminant(actual) =>
+                {
+                    let brand = actual.brand().unwrap();
                     if let Some(previous) = bound.insert(name.clone(), brand.clone()) {
                         if previous != *brand {
                             return Err(Diagnostic::error(
@@ -1987,6 +2123,16 @@ impl Checker<'_> {
                 }
                 let is_copy = value.ty.copyable();
                 *copy = Some(is_copy);
+                if let (Ty::Arena(brand), false) = (&value.ty, self.types_only) {
+                    self.check_lease(
+                        *local,
+                        brand,
+                        Some(&self.liveness.after_expr[&point]),
+                        &BTreeSet::new(),
+                        expr.span,
+                        "move or reset",
+                    )?;
+                }
                 if value.reference.is_some() {
                     self.access(*local, &[], true, !is_copy, expr.span)?;
                     if !self.types_only {
@@ -2049,6 +2195,27 @@ impl Checker<'_> {
                         crate::generics::signature(template, types, expr.span, &self.context)?;
                     &instantiated
                 };
+                // D056 unit 2b: an argument that moves a region must not share
+                // the call with a handle, region vector or view of that region;
+                // earlier arguments are already evaluated and no longer live.
+                if !self.types_only {
+                    for (index, hint) in hints.iter().enumerate() {
+                        let Some(Ty::Arena(brand)) = hint else {
+                            continue;
+                        };
+                        if hints.iter().enumerate().any(|(other, ty)| {
+                            other != index && ty.as_ref().is_some_and(|ty| ty.uses_region(brand))
+                        }) {
+                            return Err(Diagnostic::error(
+                                "E3006",
+                                expr.span,
+                                format!(
+                                    "cannot move Arena<{brand}> into a call that also passes a value using its backing storage"
+                                ),
+                            ));
+                        }
+                    }
+                }
                 let branded;
                 let signature = if signature.brands.is_empty() {
                     signature
@@ -2279,6 +2446,35 @@ impl Checker<'_> {
         for (local, value) in &self.env.slots {
             if let Some(value) = value {
                 self.drop_value(value, span, &format!("'{}'", self.locals[*local].0))?;
+                if let Ty::Arena(brand) = &value.ty {
+                    if result.is_some_and(|result| result.ty.leases(brand)) {
+                        return Err(Diagnostic::error(
+                            "E3006",
+                            span,
+                            format!(
+                                "cannot destroy '{}' while the returned value uses its backing storage",
+                                self.locals[*local].0
+                            ),
+                        ));
+                    }
+                    // Every local dies here; only later bindings are destroyed
+                    // before the arena, and live-out handles no longer matter.
+                    let spared = self
+                        .env
+                        .slots
+                        .keys()
+                        .copied()
+                        .filter(|l| l > local)
+                        .collect();
+                    self.check_lease(
+                        *local,
+                        brand,
+                        Some(&BTreeSet::new()),
+                        &spared,
+                        span,
+                        "destroy",
+                    )?;
+                }
             }
         }
         for (origin, leaf) in self.contract.iter().enumerate() {
@@ -2452,6 +2648,18 @@ impl Checker<'_> {
                 .filter(|id| !before.contains(id))
                 .copied()
                 .collect();
+            // Locals leave in reverse binding order; an arena outlives every
+            // later binding of this block but not earlier or outer ones.
+            for &local in &introduced {
+                if let Some(Some(ValueInfo {
+                    ty: Ty::Arena(brand),
+                    ..
+                })) = self.env.slots.get(&local)
+                {
+                    let spared = introduced.iter().copied().filter(|l| *l > local).collect();
+                    self.check_lease(local, brand, None, &spared, self.locals[local].1, "destroy")?;
+                }
+            }
             for local in introduced {
                 if let Some(value) = self.env.slots.remove(&local).flatten() {
                     self.drop_value(

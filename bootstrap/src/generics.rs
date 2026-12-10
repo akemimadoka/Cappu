@@ -30,7 +30,7 @@ pub fn contains_parameter(ty: &Ty) -> bool {
             | Ty::MutRef(t)
             | Ty::HeapSlot(t)
             | Ty::Owned(t)
-            | Ty::Vector(t)
+            | Ty::Vector(t, _)
             | Ty::Slice(t) => go(t, seen),
             _ => false,
         }
@@ -137,7 +137,7 @@ fn unify(
         (Ty::Option(p, _), Ty::Option(a, _))
         | (Ty::HeapSlot(p), Ty::HeapSlot(a))
         | (Ty::Owned(p), Ty::Owned(a))
-        | (Ty::Vector(p), Ty::Vector(a))
+        | (Ty::Vector(p, _), Ty::Vector(a, _))
         | (Ty::Slice(p), Ty::Slice(a))
         | (Ty::SharedRef(p), Ty::SharedRef(a) | Ty::MutRef(a))
         | (Ty::MutRef(p), Ty::MutRef(a)) => unify(p, a, map, span, weak, seen)?,
@@ -523,7 +523,7 @@ impl Instances<'_> {
                     self.cleanup_type(&field.ty, span)?;
                 }
             }
-            Ty::Option(inner, _) | Ty::Owned(inner) | Ty::Vector(inner) => {
+            Ty::Option(inner, _) | Ty::Owned(inner) | Ty::Vector(inner, _) => {
                 self.cleanup_type(inner, span)?
             }
             _ => {}

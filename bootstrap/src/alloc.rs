@@ -17,6 +17,8 @@ pub enum Op {
     ArenaNew,
     /// `arena_reset(Arena<@r>) -> Arena<@fresh>`: consumes the old identity.
     ArenaReset,
+    /// `arena_handle(&Arena<@r>) -> ArenaHandle<@r>` (D056 unit 2b).
+    ArenaHandle,
 }
 
 impl Op {
@@ -31,6 +33,7 @@ impl Op {
             "block_align" => Some(Self::BlockAlign),
             "arena_new" => Some(Self::ArenaNew),
             "arena_reset" => Some(Self::ArenaReset),
+            "arena_handle" => Some(Self::ArenaHandle),
             _ => None,
         }
     }
@@ -46,13 +49,18 @@ impl Op {
             Self::BlockAlign => "block_align",
             Self::ArenaNew => "arena_new",
             Self::ArenaReset => "arena_reset",
+            Self::ArenaHandle => "arena_handle",
         }
     }
 
     pub fn arity(self) -> usize {
         match self {
             Self::Global | Self::ArenaNew => 0,
-            Self::BlockDealloc | Self::BlockSize | Self::BlockAlign | Self::ArenaReset => 1,
+            Self::BlockDealloc
+            | Self::BlockSize
+            | Self::BlockAlign
+            | Self::ArenaReset
+            | Self::ArenaHandle => 1,
             Self::LayoutValid => 2,
             Self::BlockAlloc | Self::BlockTryGrow => 3,
         }
@@ -62,6 +70,8 @@ impl Op {
     /// its source site, so one site always yields the same static identity.
     pub fn result(self, site: crate::syntax::Span) -> Ty {
         match self {
+            // The checker takes the brand from the borrowed arena.
+            Self::ArenaHandle => Ty::Unit,
             Self::ArenaNew | Self::ArenaReset => Ty::Arena(crate::syntax::Brand::Fresh {
                 line: site.line,
                 column: site.column,

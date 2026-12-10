@@ -31,10 +31,14 @@ impl Layout {
             | Ty::Owned(_)
             | Ty::Resource(_, _)
             | Ty::Arena(_)
+            | Ty::ArenaHandle(_)
             | Ty::SharedRef(_)
             | Ty::MutRef(_) => Some(Self::scalar(size_of::<usize>(), align_of::<usize>())),
-            Ty::Vector(_) | Ty::Block => {
+            Ty::Vector(_, None) | Ty::Block => {
                 Some(Self::scalar(3 * size_of::<usize>(), align_of::<usize>()))
+            }
+            Ty::Vector(_, Some(_)) => {
+                Some(Self::scalar(4 * size_of::<usize>(), align_of::<usize>()))
             }
             Ty::Slice(_) => Some(Self::scalar(2 * size_of::<usize>(), align_of::<usize>())),
             Ty::Record(record) => Some(record.layout.clone()),

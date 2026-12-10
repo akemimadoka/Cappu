@@ -96,7 +96,7 @@ pub fn depth(ty: &Ty) -> usize {
         | Ty::MutRef(t)
         | Ty::HeapSlot(t)
         | Ty::Owned(t)
-        | Ty::Vector(t)
+        | Ty::Vector(t, _)
         | Ty::Slice(t) => 1 + depth(t),
         Ty::Apply(_, args) => 1 + args.iter().map(depth).max().unwrap_or(0),
         _ => 1,
@@ -115,7 +115,7 @@ impl Context {
             | Ty::MutRef(t)
             | Ty::HeapSlot(t)
             | Ty::Owned(t)
-            | Ty::Vector(t) => self.expand(t, scope, span)?,
+            | Ty::Vector(t, _) => self.expand(t, scope, span)?,
             // `&[T]` is parsed directly rather than from `Vec<T>`, so check
             // its element like a vector element here.
             Ty::Slice(t) => {
@@ -123,7 +123,7 @@ impl Context {
                 crate::vector::validate(t, span)?;
             }
             Ty::Apply(name, args)
-                if name == "Arena"
+                if matches!(name.as_str(), "Arena" | "ArenaHandle")
                     && !scope.contains_key(name)
                     && !self.declarations.contains_key(name) =>
             {
@@ -131,10 +131,15 @@ impl Context {
                     return Err(Diagnostic::error(
                         "E2018",
                         span,
-                        "Arena requires exactly one region brand argument `@r`",
+                        format!("{name} requires exactly one region brand argument `@r`"),
                     ));
                 };
-                *ty = Ty::Arena(crate::syntax::Brand::Param(brand.clone()));
+                let brand = crate::syntax::Brand::Param(brand.clone());
+                *ty = if name == "Arena" {
+                    Ty::Arena(brand)
+                } else {
+                    Ty::ArenaHandle(brand)
+                };
             }
             Ty::BrandArg(_) => {
                 return Err(Diagnostic::error(
@@ -180,17 +185,29 @@ impl Context {
                             },
                         ));
                     }
+                    let mut region = None;
                     if args.len() == 2 {
                         let mut handle = args.pop().unwrap();
                         self.expand(&mut handle, scope, span)?;
-                        if !matches!(handle, Ty::GlobalAlloc) {
-                            return Err(Diagnostic::error(
-                                "E2012",
-                                span,
-                                format!(
-                                    "{name} allocator argument must implement AllocHandle (Global)"
-                                ),
-                            ));
+                        match handle {
+                            Ty::GlobalAlloc => {}
+                            // D056 unit 2b: only Vec takes a region-backed handle.
+                            Ty::ArenaHandle(brand) if name == "Vec" => region = Some(brand),
+                            Ty::ArenaHandle(_) => {
+                                return Err(Diagnostic::unsupported(
+                                    span,
+                                    format!("{name}<T, ArenaHandle<@r>> is not implemented"),
+                                ))
+                            }
+                            _ => {
+                                return Err(Diagnostic::error(
+                                    "E2012",
+                                    span,
+                                    format!(
+                                        "{name} allocator argument must implement AllocHandle (Global or ArenaHandle<@r>)"
+                                    ),
+                                ))
+                            }
                         }
                     }
                     let mut item = args.pop().unwrap();
@@ -199,7 +216,7 @@ impl Context {
                     *ty = match name.as_str() {
                         "Vec" => {
                             crate::vector::validate(&item, span)?;
-                            Ty::Vector(item)
+                            Ty::Vector(item, region)
                         }
                         "Owned" => Ty::Owned(item),
                         _ => Ty::HeapSlot(item),
@@ -588,7 +605,7 @@ fn replace_parameters(
         | Ty::MutRef(t)
         | Ty::HeapSlot(t)
         | Ty::Owned(t)
-        | Ty::Vector(t)
+        | Ty::Vector(t, _)
         | Ty::Slice(t) => replace_parameters(t, scope, span)?,
         Ty::Apply(name, args) => {
             if scope.contains_key(name) {
@@ -792,10 +809,10 @@ pub fn substitute(
             Ty::Option(t, c) => Ty::Option(Box::new(go(t, map, context, span, memo)?), *c),
             Ty::HeapSlot(t) => Ty::HeapSlot(Box::new(go(t, map, context, span, memo)?)),
             Ty::Owned(t) => Ty::Owned(Box::new(go(t, map, context, span, memo)?)),
-            Ty::Vector(t) => {
+            Ty::Vector(t, brand) => {
                 let item = go(t, map, context, span, memo)?;
                 crate::vector::validate(&item, span)?;
-                Ty::Vector(Box::new(item))
+                Ty::Vector(Box::new(item), brand.clone())
             }
             Ty::Slice(t) => {
                 let item = go(t, map, context, span, memo)?;

@@ -88,7 +88,7 @@ impl Emitter<'_> {
         self.cap_checks.push((ty.clone(), String::new()));
         let mut body = String::new();
         match ty {
-            Ty::Vector(item) => {
+            Ty::Vector(item, _) => {
                 let data = if item.has_storage() {
                     "((value.cap == 0) != (value.data == NULL))"
                 } else {
@@ -366,6 +366,11 @@ impl Emitter<'_> {
         match op {
             Op::Global => None,
             Op::ArenaNew => Some(self.temporary(ty, "{0}")),
+            // A handle points at the inline arena; the lease keeps it in place.
+            Op::ArenaHandle => {
+                let arena = self.expression(&args[0]).unwrap();
+                Some(self.temporary(ty, &format!("(cp_arena *)({arena})")))
+            }
             Op::ArenaReset => {
                 let old = self.expression(&args[0]).unwrap();
                 let old = self.temporary(ty, &old);
@@ -437,6 +442,11 @@ impl Emitter<'_> {
         if op == Op::New {
             let name = self.types.name(ty);
             return Some(self.temporary(ty, &format!("({name}){{0}}")));
+        }
+        if op == Op::NewIn {
+            let handle = self.expression(&args[0]).unwrap();
+            let name = self.types.name(ty);
+            return Some(self.temporary(ty, &format!("({name}){{NULL, 0, 0, {handle}}}")));
         }
         let owner = self.expression(&args[0]).unwrap();
         let item = crate::vector::operand_item(op, args[0].checked_ty.as_ref().unwrap()).unwrap();
@@ -519,8 +529,13 @@ impl Emitter<'_> {
                 let layout = crate::layout::Layout::of(item).unwrap();
                 let name = self.types.name(ty);
                 let result = self.temporary(ty, &format!("({name}){{0}}"));
+                let grow =
+                    match crate::vector::reference_vector(args[0].checked_ty.as_ref().unwrap()) {
+                        Some(Ty::Vector(_, Some(_))) => "cp_arena_vec_grow",
+                        _ => "cp_vec_grow",
+                    };
                 self.line(format!(
-                    "if (cp_vec_grow(ctx, {owner}, (size_t)UINT64_C({}), {}, {location})) {{",
+                    "if ({grow}(ctx, {owner}, (size_t)UINT64_C({}), {}, {location})) {{",
                     layout.size, layout.align
                 ));
                 if let Some(value) = &value {
@@ -551,7 +566,7 @@ impl Emitter<'_> {
                 self.line("}");
                 Some(result)
             }
-            Op::New | Op::SetExit | Op::ArgCount => unreachable!(),
+            Op::New | Op::NewIn | Op::SetExit | Op::ArgCount => unreachable!(),
         }
     }
 

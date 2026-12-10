@@ -71,11 +71,15 @@ pub enum Ty {
     Record(Arc<RecordTy>),
     HeapSlot(Box<Ty>),
     Owned(Box<Ty>),
-    Vector(Box<Ty>),
+    /// `Vec<T>` uses `Global` (`None`); `Vec<T, ArenaHandle<@r>>` names the
+    /// region whose lease backs its storage (D056 unit 2b).
+    Vector(Box<Ty>, Option<Brand>),
     GlobalAlloc,
     Block,
     /// `Arena<@r>`: an inline region owner (D056 unit 2a).
     Arena(Brand),
+    /// `ArenaHandle<@r>`: a Copy pointer to `Arena<@r>` under its lease.
+    ArenaHandle(Brand),
     Option(Box<Ty>, Cases),
     Apply(String, Vec<Ty>),
     /// A parsed `@r` type argument; only `Arena<@r>` accepts it.
@@ -89,7 +93,7 @@ impl Ty {
             Self::Option(inner, _)
             | Self::HeapSlot(inner)
             | Self::Owned(inner)
-            | Self::Vector(inner) => inner.contains_reference(),
+            | Self::Vector(inner, _) => inner.contains_reference(),
             Self::Apply(_, args) => args.iter().any(Self::contains_reference),
             // Reference-bearing records are rejected before shape expansion.
             _ => false,
@@ -104,7 +108,7 @@ impl Ty {
             Self::Option(inner, _) => Self::Option(Box::new(inner.widened()), Cases::BOTH),
             Self::HeapSlot(inner) => Self::HeapSlot(Box::new(inner.widened())),
             Self::Owned(inner) => Self::Owned(Box::new(inner.widened())),
-            Self::Vector(inner) => Self::Vector(Box::new(inner.widened())),
+            Self::Vector(inner, brand) => Self::Vector(Box::new(inner.widened()), brand.clone()),
             _ => self.clone(),
         }
     }
@@ -115,7 +119,8 @@ impl Ty {
             | Self::Int(_)
             | Self::SharedRef(_)
             | Self::Slice(_)
-            | Self::GlobalAlloc => true,
+            | Self::GlobalAlloc
+            | Self::ArenaHandle(_) => true,
             Self::MutRef(_) => false,
             Self::Record(record) => record.copyable,
             Self::Option(t, _) => t.copyable(),
@@ -133,8 +138,8 @@ impl Ty {
             | Self::GlobalAlloc => true,
             Self::HeapSlot(_) => true,
             Self::Block => false,
-            Self::Arena(_) => true,
-            Self::Owned(inner) | Self::Vector(inner) => inner.droppable(),
+            Self::Arena(_) | Self::ArenaHandle(_) => true,
+            Self::Owned(inner) | Self::Vector(inner, _) => inner.droppable(),
             Self::Record(record) => record.droppable,
             Self::Resource(_, caps) => caps.is_empty(),
             Self::Option(t, cases) => !cases.some() || t.droppable(),
@@ -152,8 +157,8 @@ impl Ty {
             | Self::GlobalAlloc => false,
             Self::HeapSlot(_) => false,
             Self::Block => true,
-            Self::Arena(_) => false,
-            Self::Owned(inner) | Self::Vector(inner) => inner.has_linear(),
+            Self::Arena(_) | Self::ArenaHandle(_) => false,
+            Self::Owned(inner) | Self::Vector(inner, _) => inner.has_linear(),
             Self::Record(record) => record.has_linear,
             Self::Resource(_, caps) => !caps.is_empty(),
             Self::Option(t, _) => t.has_linear(),
@@ -167,7 +172,10 @@ impl Ty {
             | (Self::GlobalAlloc, Self::GlobalAlloc)
             | (Self::Block, Self::Block) => true,
             (Self::Int(a), Self::Int(b)) => a == b,
-            (Self::Arena(a), Self::Arena(b)) => a == b,
+            (Self::Arena(a), Self::Arena(b)) | (Self::ArenaHandle(a), Self::ArenaHandle(b)) => {
+                a == b
+            }
+            (Self::Vector(a, x), Self::Vector(b, y)) => x == y && a.same_shape(b),
             (Self::BrandArg(a), Self::BrandArg(b)) => a == b,
             (Self::Record(a), Self::Record(b)) => a.id == b.id,
             (Self::Resource(a, ca), Self::Resource(b, cb)) => a == b && ca == cb,
@@ -177,21 +185,21 @@ impl Ty {
             }
             (Self::Option(a, _), Self::Option(b, _))
             | (Self::HeapSlot(a), Self::HeapSlot(b))
-            | (Self::Owned(a), Self::Owned(b))
-            | (Self::Vector(a), Self::Vector(b)) => a.same_shape(b),
+            | (Self::Owned(a), Self::Owned(b)) => a.same_shape(b),
             (Self::Apply(a, aa), Self::Apply(b, ba)) => a == b && aa == ba,
             _ => false,
         }
     }
-    /// Whether an `Arena<@r>` occurs anywhere in this type (D056 unit 2a).
+    /// Whether a region-branded type (`Arena<@r>`, `ArenaHandle<@r>` or a
+    /// vector backed by one) occurs anywhere in this type (D056 unit 2).
     pub fn mentions_arena(&self) -> bool {
         fn visit(ty: &Ty, seen: &mut BTreeSet<usize>) -> bool {
             match ty {
-                Ty::Arena(_) => true,
+                Ty::Arena(_) | Ty::ArenaHandle(_) | Ty::Vector(_, Some(_)) => true,
                 Ty::Option(t, _)
                 | Ty::HeapSlot(t)
                 | Ty::Owned(t)
-                | Ty::Vector(t)
+                | Ty::Vector(t, _)
                 | Ty::Slice(t)
                 | Ty::SharedRef(t)
                 | Ty::MutRef(t) => visit(t, seen),
@@ -209,34 +217,65 @@ impl Ty {
         }
         visit(self, &mut BTreeSet::new())
     }
-    /// Stage 0 keeps a region owner directly in a local, parameter or result,
-    /// optionally behind one reference. Any other position could hide its
-    /// brand from the binding scope, so it is rejected (D056 unit 2a).
+    /// Stage 0 keeps a region-branded value directly in a local, parameter or
+    /// result, optionally behind one reference; an arena-backed vector holds
+    /// only unbranded elements. Any other position could hide a brand from
+    /// the binding scope or the lease, so it is rejected (D056 unit 2).
     pub fn arena_nested(&self) -> bool {
-        match self {
-            Self::Arena(_) => false,
-            Self::SharedRef(inner) | Self::MutRef(inner) if matches!(**inner, Self::Arena(_)) => {
-                false
-            }
+        let direct = match self {
+            Self::SharedRef(inner) | Self::MutRef(inner) => inner.as_ref(),
+            _ => self,
+        };
+        match direct {
+            Self::Arena(_) | Self::ArenaHandle(_) => false,
+            Self::Vector(item, Some(_)) => item.mentions_arena(),
             _ => self.mentions_arena(),
         }
     }
-    /// Collect the brands of the region owners in this type.
+    /// The brand a value of this type directly carries, if any.
+    pub fn brand(&self) -> Option<&Brand> {
+        match self {
+            Self::Arena(brand) | Self::ArenaHandle(brand) | Self::Vector(_, Some(brand)) => {
+                Some(brand)
+            }
+            _ => None,
+        }
+    }
+    /// Whether a value of this type uses the backing storage of region `brand`
+    /// through a handle, so that region must stay in place (§3.7 lease).
+    pub fn leases(&self, brand: &Brand) -> bool {
+        matches!(self, Self::ArenaHandle(b) | Self::Vector(_, Some(b)) if b == brand)
+    }
+    /// Whether a value of this type, or the place it borrows, uses region
+    /// `brand`'s backing storage (a handle, a region vector, or a reference
+    /// to either).
+    pub fn uses_region(&self, brand: &Brand) -> bool {
+        match self {
+            Self::SharedRef(inner) | Self::MutRef(inner) => inner.uses_region(brand),
+            _ => self.leases(brand),
+        }
+    }
+    /// Collect the brands of the region-branded values in this type.
     pub fn brands(&self, out: &mut BTreeSet<Brand>) {
         match self {
-            Self::Arena(brand) => {
-                out.insert(brand.clone());
-            }
             Self::SharedRef(t) | Self::MutRef(t) => t.brands(out),
-            _ => {}
+            _ => {
+                if let Some(brand) = self.brand() {
+                    out.insert(brand.clone());
+                }
+            }
         }
     }
     /// Replace rigid brand parameters by the brands bound at a call site.
     pub fn with_brands(&self, map: &BTreeMap<String, Brand>) -> Self {
+        let bound = |brand: &Brand| match brand {
+            Brand::Param(name) => map.get(name).cloned().unwrap_or_else(|| brand.clone()),
+            _ => brand.clone(),
+        };
         match self {
-            Self::Arena(Brand::Param(name)) => {
-                Self::Arena(map.get(name).cloned().unwrap_or(Brand::Param(name.clone())))
-            }
+            Self::Arena(brand) => Self::Arena(bound(brand)),
+            Self::ArenaHandle(brand) => Self::ArenaHandle(bound(brand)),
+            Self::Vector(item, Some(brand)) => Self::Vector(item.clone(), Some(bound(brand))),
             Self::SharedRef(t) => Self::SharedRef(Box::new(t.with_brands(map))),
             Self::MutRef(t) => Self::MutRef(Box::new(t.with_brands(map))),
             _ => self.clone(),
@@ -312,7 +351,9 @@ impl std::fmt::Display for Ty {
             Self::Option(t, _) => write!(f, "Option<{t}>"),
             Self::HeapSlot(t) => write!(f, "HeapSlot<{t}>"),
             Self::Owned(t) => write!(f, "Owned<{t}>"),
-            Self::Vector(t) => write!(f, "Vec<{t}>"),
+            Self::Vector(t, None) => write!(f, "Vec<{t}>"),
+            Self::Vector(t, Some(brand)) => write!(f, "Vec<{t}, ArenaHandle<{brand}>>"),
+            Self::ArenaHandle(brand) => write!(f, "ArenaHandle<{brand}>"),
             Self::GlobalAlloc => write!(f, "Global"),
             Self::Block => write!(f, "Block<Global>"),
             Self::Arena(brand) => write!(f, "Arena<{brand}>"),

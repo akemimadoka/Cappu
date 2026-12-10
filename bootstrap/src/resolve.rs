@@ -24,7 +24,13 @@ fn validate_ty_once(
 ) -> Result<(), Diagnostic> {
     match ty {
         Ty::Apply(_, _) | Ty::BrandArg(_) => unreachable!("unexpanded type application"),
-        Ty::Unit | Ty::Bool | Ty::Int(_) | Ty::GlobalAlloc | Ty::Block | Ty::Arena(_) => Ok(()),
+        Ty::Unit
+        | Ty::Bool
+        | Ty::Int(_)
+        | Ty::GlobalAlloc
+        | Ty::Block
+        | Ty::Arena(_)
+        | Ty::ArenaHandle(_) => Ok(()),
         Ty::SharedRef(inner) | Ty::MutRef(inner) => {
             validate_ty_once(inner, types, span, visited)?;
             if inner.contains_reference() || !inner.has_storage() {
@@ -36,7 +42,7 @@ fn validate_ty_once(
             Ok(())
         }
         Ty::Option(t, _) => validate_ty_once(t, types, span, visited),
-        Ty::HeapSlot(item) | Ty::Owned(item) | Ty::Vector(item) | Ty::Slice(item) => {
+        Ty::HeapSlot(item) | Ty::Owned(item) | Ty::Vector(item, _) | Ty::Slice(item) => {
             crate::heap::validate_item(item, span)?;
             validate_ty_once(item, types, span, visited)
         }
@@ -221,7 +227,11 @@ impl Resolver<'_> {
                 if let Some(op) =
                     crate::vector::Op::by_name(name).filter(|_| !self.functions.contains_key(name))
                 {
-                    if types.len() != usize::from(op == crate::vector::Op::New)
+                    if types.len()
+                        != usize::from(matches!(
+                            op,
+                            crate::vector::Op::New | crate::vector::Op::NewIn
+                        ))
                         || args.len() != op.arity()
                     {
                         return Err(Diagnostic::error(

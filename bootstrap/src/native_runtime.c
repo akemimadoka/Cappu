@@ -225,6 +225,49 @@ int cp_vec_grow(cp_context *ctx, cp_vector *vector, size_t size, size_t align,
     return 1;
 }
 
+/* D056 unit 2b: Vec<T, ArenaHandle<@r>> keeps the Global vector prefix and
+ * adds the handle. Its storage is region chunks, so growth never releases. */
+typedef struct { void *data; size_t len, cap; cp_arena *arena; } cp_arena_vector;
+
+/* A chunk is a max-aligned header holding the next pointer, then the payload.
+ * Budget and trace events describe the payload request, as on the VM. */
+static void *cp_arena_chunk(cp_context *ctx, cp_arena *arena, size_t size, size_t align) {
+    size_t header = sizeof(void *) > _Alignof(max_align_t) ? sizeof(void *) : _Alignof(max_align_t);
+    void *chunk = NULL;
+    if (size <= PTRDIFF_MAX - header && align <= _Alignof(max_align_t) &&
+        (!ctx->heap_limited || ctx->heap_budget != 0))
+        chunk = malloc(header + size);
+    if (!chunk) {
+        if (ctx->trace_heap) fprintf(stderr, "heap[failed:%zu:%zu]\n", size, align);
+        return NULL;
+    }
+    if (ctx->heap_limited) --ctx->heap_budget;
+    ++ctx->heap_live;
+    if (ctx->trace_heap) fprintf(stderr, "heap[allocated:%zu:%zu]\n", size, align);
+    *(void **)chunk = arena->chunks;
+    arena->chunks = chunk;
+    return (char *)chunk + header;
+}
+
+int cp_arena_vec_grow(cp_context *ctx, cp_arena_vector *vector, size_t size, size_t align,
+                      size_t line, size_t column) {
+    (void)line;
+    (void)column;
+    if (vector->len < vector->cap) return 1;
+    size_t maximum = size ? (size_t)PTRDIFF_MAX / size : SIZE_MAX;
+    if (vector->cap >= maximum) return 0;
+    size_t capacity = vector->cap > maximum / 2 ? maximum : vector->cap * 2;
+    if (capacity == 0) capacity = 1;
+    if (size) {
+        void *data = cp_arena_chunk(ctx, vector->arena, capacity * size, align);
+        if (!data) return 0;
+        if (vector->data) memcpy(data, vector->data, vector->len * size);
+        vector->data = data;
+    }
+    vector->cap = capacity;
+    return 1;
+}
+
 #ifdef _WIN32
 static wchar_t *cp_utf8_to_wide(const char *utf8) {
     int needed = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, NULL, 0);

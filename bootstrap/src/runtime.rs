@@ -105,6 +105,8 @@ pub enum Value {
     Block(usize),
     /// An inline region owner; the VM keeps its chunk list by id.
     Arena(usize),
+    /// A Copy handle naming the region it allocates from.
+    ArenaHandle(usize),
 }
 
 impl Value {
@@ -192,9 +194,10 @@ impl Value {
             Self::Resource(_)
             | Self::HeapSlot(_)
             | Self::HeapOwned(_)
-            | Self::Vector(_)
+            | Self::Vector(..)
             | Self::Block(_)
             | Self::Arena(_) => false,
+            Self::ArenaHandle(_) => true,
         }
     }
 }
@@ -264,7 +267,8 @@ impl Outcome {
                 | Value::HeapOwned(_)
                 | Value::Vector(_)
                 | Value::Block(_)
-                | Value::Arena(_) => {
+                | Value::Arena(_)
+                | Value::ArenaHandle(_) => {
                     unreachable!("private heap owners cannot escape the entry result")
                 }
                 Value::Resource(id) => format!("{{\"resource\":{id}}}"),
@@ -339,6 +343,9 @@ struct ReservedSlot {
 
 struct VectorState {
     item: Ty,
+    /// The region whose chunks back this vector (`Vec<T, ArenaHandle<@r>>`).
+    /// Its storage belongs to that region, so the vector never releases it.
+    arena: Option<usize>,
     allocation: Option<crate::heap::Allocation>,
     elements: Vec<Value>,
     capacity: usize,
@@ -677,6 +684,7 @@ impl<'a> Vm<'a> {
             id,
             VectorState {
                 item: item.clone(),
+                arena: None,
                 allocation: None,
                 elements: Vec::new(),
                 capacity: 0,
@@ -902,6 +910,17 @@ impl<'a> Vm<'a> {
                 self.arenas.insert(id, Vec::new());
                 Ok(Value::Arena(id))
             }
+            Op::ArenaHandle => {
+                let reference = values.pop().unwrap();
+                let Some(&Value::Arena(id)) = self.reference(&reference, frames) else {
+                    return Err(Diagnostic::runtime(
+                        "E4003",
+                        span,
+                        "arena_handle requires a live arena",
+                    ));
+                };
+                Ok(Value::ArenaHandle(id))
+            }
             Op::ArenaReset => {
                 let Value::Arena(old) = values.pop().unwrap() else {
                     unreachable!("checked arena")
@@ -1075,6 +1094,14 @@ impl<'a> Vm<'a> {
         if op == Op::New {
             return Ok(Value::Vector(self.new_vector(item, span)?));
         }
+        if op == Op::NewIn {
+            let Some(Value::ArenaHandle(arena)) = values.pop() else {
+                unreachable!("checked arena handle")
+            };
+            let id = self.new_vector(item, span)?;
+            self.vectors.get_mut(&id).unwrap().arena = Some(arena);
+            return Ok(Value::Vector(id));
+        }
         if op == Op::AsSlice || op.on_slice() {
             return self.slice_operation(op, span, frames, values);
         }
@@ -1207,6 +1234,7 @@ impl<'a> Vm<'a> {
                 .map_or(Value::None, |value| Value::Some(Box::new(value)))),
             Op::TryPush => self.vector_push(id, argument.unwrap(), item, span),
             Op::New
+            | Op::NewIn
             | Op::SetExit
             | Op::ArgCount
             | Op::AsSlice
@@ -1346,8 +1374,17 @@ impl<'a> Vm<'a> {
             };
             let vector = self.vectors.get_mut(&id).unwrap();
             vector.capacity = capacity;
-            let previous = std::mem::replace(&mut vector.allocation, allocation);
-            self.release_allocation(previous);
+            if let Some(arena) = vector.arena {
+                // The new chunk joins the region; the old one stays there
+                // until the region is reset or destroyed (dealloc is a no-op).
+                let chunks = self.arenas.get_mut(&arena).ok_or_else(|| {
+                    Diagnostic::runtime("E4003", span, "region-backed vector outlived its arena")
+                })?;
+                chunks.extend(allocation);
+            } else {
+                let previous = std::mem::replace(&mut vector.allocation, allocation);
+                self.release_allocation(previous);
+            }
         }
         self.vectors.get_mut(&id).unwrap().elements.push(value);
         Ok(Value::None)
@@ -1516,11 +1553,17 @@ impl<'a> Vm<'a> {
             }
             (Value::Unit, Ty::GlobalAlloc) => true,
             (Value::Block(id), Ty::Block) => self.blocks.contains_key(id),
-            (Value::Arena(id), Ty::Arena(_)) => self.arenas.contains_key(id),
-            (Value::Vector(id), Ty::Vector(item)) => self
-                .vectors
-                .get(id)
-                .is_some_and(|v| v.item.same_shape(item) && v.elements.len() <= v.capacity),
+            (Value::Arena(id), Ty::Arena(_)) | (Value::ArenaHandle(id), Ty::ArenaHandle(_)) => {
+                self.arenas.contains_key(id)
+            }
+            (Value::Vector(id), Ty::Vector(item, region)) => {
+                self.vectors.get(id).is_some_and(|v| {
+                    v.item.same_shape(item)
+                        && v.elements.len() <= v.capacity
+                        && v.arena.is_some() == region.is_some()
+                        && v.arena.is_none_or(|arena| self.arenas.contains_key(&arena))
+                })
+            }
             (Value::HeapSlot(id), Ty::HeapSlot(item)) => self
                 .heap_slots
                 .get(id)
@@ -2201,7 +2244,7 @@ impl<'a> Vm<'a> {
                 }
                 Task::HeapRelease { id, item, span } => self.release_heap(id, &item, span)?,
                 Task::DropValue { value, ty, span } => match (&ty, value) {
-                    (Ty::Vector(item), Value::Vector(id)) => {
+                    (Ty::Vector(item, _), Value::Vector(id)) => {
                         let vector = self
                             .vectors
                             .remove(&id)
