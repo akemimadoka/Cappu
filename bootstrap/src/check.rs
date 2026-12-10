@@ -1334,13 +1334,32 @@ impl Checker<'_> {
             return Ok(ValueInfo::new(op.result(item)));
         }
         let before = self.loans.len();
+        let local_operand = matches!(args[0].kind, ExprKind::Read { .. });
         let reference_hint = self.hint(&args[0]).map(|ty| match (ty, op.exclusive()) {
             (Ty::MutRef(inner), false) => Ty::SharedRef(inner),
-            // Shared slice operations take a shared reborrow of `&mut [T]`.
-            (Ty::SliceMut(inner), _) if !op.on_mut_slice() => Ty::Slice(inner),
+            // Shared slice operations take a shared reborrow of an `&mut [T]`
+            // local; other operands are reborrowed after evaluation below.
+            (Ty::SliceMut(inner), _) if !op.on_mut_slice() && local_operand => Ty::Slice(inner),
             (ty, _) => ty,
         });
-        let owner = self.expr(&mut args[0], reference_hint.as_ref())?;
+        let mut owner = self.expr(&mut args[0], reference_hint.as_ref())?;
+        if op.on_slice() && !op.on_mut_slice() {
+            if let Ty::SliceMut(item) = &owner.ty {
+                // A fresh `&mut [T]` (for example `vec_as_mut_slice(&mut v)`)
+                // becomes a shared reborrow whose loan is a child of its own,
+                // so the exclusive parent stays frozen while it lives (D057).
+                owner.ty = Ty::Slice(item.clone());
+                if !self.types_only {
+                    let source = owner.reference.take().ok_or_else(|| {
+                        Diagnostic::unsupported(
+                            span,
+                            "slice provenance must come from a tracked borrow",
+                        )
+                    })?;
+                    owner.reference = Some(self.register_loan(source, false));
+                }
+            }
+        }
         let item = crate::vector::operand_item(op, &owner.ty).ok_or_else(|| {
             Diagnostic::error(
                 "E2001",

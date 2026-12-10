@@ -203,7 +203,9 @@ pub(crate) fn validate(item: &Ty, span: Span) -> Result<(), Diagnostic> {
 /// The element type named by an operation's first argument.
 pub(crate) fn operand_item(op: Op, ty: &Ty) -> Option<&Ty> {
     match (op.on_slice(), ty) {
-        (true, Ty::SliceMut(item)) if op.on_mut_slice() => Some(item),
+        // Shared operations also read through a fresh `&mut [T]` operand,
+        // which the checker reborrows as `&[T]` (D057).
+        (true, Ty::SliceMut(item)) => Some(item),
         (true, Ty::Slice(item)) if !op.on_mut_slice() => Some(item),
         (true, _) => None,
         (false, ty) => reference_item(ty),

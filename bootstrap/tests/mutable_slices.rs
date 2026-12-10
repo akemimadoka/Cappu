@@ -329,3 +329,41 @@ fn misuse_and_deferred_forms_are_reported() {
         assert!(message.contains(fragment), "{source}: {message}");
     }
 }
+
+/// Shared operations take a shared reborrow of any `&mut [T]` expression,
+/// not just a bound local; the result keeps the exclusive parent frozen
+/// while it lives. Type annotations still do not convert implicitly.
+#[test]
+fn fresh_mutable_slices_feed_shared_operations() {
+    let result = parity(
+        &program(
+            "fn main() -> u32 {
+    let mut v = pair();
+    let n = slice_len(vec_as_mut_slice(&mut v)) as u32;
+    let e = *slice_get(vec_as_mut_slice(&mut v), 1);
+    let t = slice_as_slice(vec_as_mut_slice(&mut v));
+    let m = slice_len(t) as u32;
+    let s = vec_as_mut_slice(&mut v);
+    let u = slice_subslice(slice_subslice_mut(s, 0, 2), 1, 2);
+    let x = *slice_get(u, 0);
+    slice_swap(s, 0, 1);
+    push(&mut v, 3);
+    return n * 10000 + e * 1000 + m * 100 + x * 10 + vec_get_copy(&v, 0);
+}",
+        ),
+        "mutable slices shared operands",
+    );
+    assert!(result.contains("\"value\":22222"), "{result}");
+    for source in [
+        "let s = vec_as_mut_slice(&mut v); let e = slice_get(slice_subslice_mut(s, 0, 2), 0); slice_swap(s, 0, 1); return *e;",
+        "let t = slice_as_slice(vec_as_mut_slice(&mut v)); push(&mut v, 3); return slice_len(t) as u32;",
+        "let t = slice_as_slice(vec_as_mut_slice(&mut v)); let n = vec_len(&v); return (slice_len(t) + n) as u32;",
+    ] {
+        let message = rejects(
+            &program(&format!("fn main() -> u32 {{ let mut v = pair(); {source} }}")),
+            Category::InvalidProgram,
+            "E3006",
+        );
+        assert!(message.contains("conflicts"), "{source}: {message}");
+    }
+}
