@@ -18,14 +18,20 @@ import std::result as result;
 // item runs only while its flag is set.
 // Opaque resources carry their ledger identity; issue / consume / unit /
 // observe run against a fixed-width capability ledger printed like Stage 0.
+// A statement match copies its operand into the match storage at B10, tests
+// the stored tag once per reachable case (op 13) and traps with E4003 when no
+// case matches (op 14). The selected case's own effects run before the jump;
+// B11 copies the payload member into the binding, B12 cleans the residual and
+// then runs the case's after-effects (keyed by a per-match case variable when
+// an arm covers several cases).
 // Diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
 // 4 inconsistent checked IR, 5 unsupported target width, 10 outside this unit:
-// match case effects or effects without a plan position, unions outside a
-// finite-tagged class payload (see union_scope), capabilities on non-opaque
-// types, and an entry result holding a resource or a union.
+// effects without a plan position, unions outside a finite-tagged class
+// payload (see union_scope), capabilities on non-opaque types, and an entry
+// result holding a resource or a union.
 pub struct Diagnostic { code: u8, position: text::Position }
 class Slots {
-    node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
+    node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>, place_slot: Vec<usize>,
     slots: Vec<usize>, arguments: Vec<usize>,
     paths: Vec<usize>, path_starts: Vec<usize>, path_ends: Vec<usize>, needs: Vec<bool>,
     order: Vec<usize>, rank: Vec<usize>
@@ -70,7 +76,7 @@ fn needs(s: &mut Slots, p: &checked::Checked) -> bool {
 }
 fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
     let mut s = Slots {
-        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(),
+        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(), place_slot: vec_new::<usize>(),
         slots: vec_new::<usize>(), arguments: vec_new::<usize>(),
         paths: vec_new::<usize>(), path_starts: vec_new::<usize>(), path_ends: vec_new::<usize>(), needs: vec_new::<bool>(),
         order: vec_new::<usize>(), rank: vec_new::<usize>()
@@ -128,6 +134,20 @@ fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
         if !push(&mut s.local_slot, slot) { return result::err::<Slots, u8>(3); }
         i = i + 1;
     }
+    // Match storage and payload bindings: one slot per root place, in the
+    // function of the arm scopes that use it.
+    i = 0;
+    while i < checked::place_count(&q.checked) { if !push(&mut s.place_slot, 0) { return result::err::<Slots, u8>(3); } i = i + 1; }
+    i = 0;
+    while i < checked::match_arm_count(&q.checked) {
+        let arm = checked::match_arm(&q.checked, i);
+        let f = checked::scope(&q.checked, arm.scope).function;
+        if f >= checked::function_count(&q.checked) || !root_slot(&mut s, &q.checked, checked::match_info(&q.checked, arm.owner).storage, f) {
+            return result::err::<Slots, u8>(4);
+        }
+        match arm.binding { Some(b) => { if !root_slot(&mut s, &q.checked, b, f) { return result::err::<Slots, u8>(4); } }, None => {}, };
+        i = i + 1;
+    }
     i = 0;
     while i < plan::place_count(q) {
         if !push(&mut s.path_starts, vec_len(&s.paths)) { return result::err::<Slots, u8>(3); }
@@ -150,6 +170,16 @@ fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
     }
     if !needs(&mut s, &q.checked) || !ranks(&mut s, &q.checked) { return result::err::<Slots, u8>(3); }
     return result::ok::<Slots, u8>(s);
+}
+fn root_slot(s: &mut Slots, p: &checked::Checked, place: usize, function: usize) -> bool {
+    if place >= vec_len(&s.place_slot) { return false; }
+    let info = checked::place_info(p, place);
+    match info.parent { Some(_) => { return false; }, None => {}, };
+    if vec_get_copy(&s.place_slot, place) != 0 || !stored(info.type_id) { return true; }
+    let slot = vec_get_copy(&s.slots, function) + 1;
+    vec_set_copy(&mut s.slots, function, slot);
+    vec_set_copy(&mut s.place_slot, place, slot);
+    return true;
 }
 fn c_type(w: &mut out::Buffer, ty: usize) -> bool {
     if !stored(ty) { c::type_void(w); } else if ty == 1 { c::type_i32(w); }
@@ -411,6 +441,9 @@ fn evaluate(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usiz
         if !parameter_variable(&mut *w, s, signature.parameters.start + node.index, node.type_id) { return false; }
     } else if node.kind == 7 {
         if !local_variable(&mut *w, s, node.index, node.type_id) { return false; }
+    } else if node.kind == 15 {
+        // A payload binding read names the binding's own storage.
+        match checked::value(p, index).place { Some(b) => { if !checked_place(&mut *w, p, s, b) { return false; } }, None => { return false; }, };
     } else if node.kind == 3 {
         if !binary(&mut *w, p, s, index, node) { return false; }
     } else if node.kind == 5 {
@@ -446,6 +479,35 @@ fn place_value(w: &mut out::Buffer, q: &plan::Program, s: &Slots, identity: usiz
     while i < end { out::byte(&mut *w, 46); field_name(&mut *w, vec_get_copy(&s.paths, i)); i = i + 1; }
     return true;
 }
+// Root storage of a Checked Place: parameter=1, local=2, temporary=3,
+// payload binding=4 and match storage=5 (their own slots, by root place).
+fn root_value(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, id: usize) -> bool {
+    let place = checked::place_info(p, id);
+    if place.kind == 1 { return parameter_variable(w, s, place.root, checked::parameter(p, place.root).type_id); }
+    if place.kind == 2 { return local_variable(w, s, place.root, checked::local(p, place.root).type_id); }
+    if place.kind == 3 { return variable(w, s, place.root, checked::node(p, place.root).type_id); }
+    if place.kind != 4 && place.kind != 5 { return false; }
+    let mut root = id; let mut more = true;
+    while more { match checked::place_info(p, root).parent { Some(up) => { root = up; }, None => { more = false; }, }; }
+    if root >= vec_len(&s.place_slot) { return false; }
+    let slot = vec_get_copy(&s.place_slot, root);
+    if slot == 0 { return false; }
+    c::slot_begin(&mut *w); out::number(&mut *w, slot - 1); out::byte(&mut *w, 93);
+    return member(w, checked::place_info(p, root).type_id);
+}
+// A Checked Place: its root storage plus its real-field path.
+fn checked_place(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, id: usize) -> bool {
+    if !root_value(&mut *w, p, s, id) { return false; }
+    let depth = checked::place_depth(p, id); let mut j = 0usize;
+    while j < depth {
+        match checked::place_step(p, id, j) {
+            Some(field) => { out::byte(&mut *w, 46); field_name(&mut *w, field); },
+            None => { return false; },
+        };
+        j = j + 1;
+    }
+    return true;
+}
 // A cleanup cell is a root cell's storage plus the fields of its ancestors;
 // child cells name their real field, not a projected Place.
 fn cell_value(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, cell: usize) -> bool {
@@ -460,22 +522,7 @@ fn cell_value(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, cell: usize)
             None => { more = false; },
         };
     }
-    let id = checked::cell(p, at).place; let place = checked::place_info(p, id);
-    if place.kind == 1 {
-        if !parameter_variable(&mut *w, s, place.root, checked::parameter(p, place.root).type_id) { return false; }
-    } else if place.kind == 2 {
-        if !local_variable(&mut *w, s, place.root, checked::local(p, place.root).type_id) { return false; }
-    } else if place.kind == 3 {
-        if !variable(&mut *w, s, place.root, checked::node(p, place.root).type_id) { return false; }
-    } else { return false; }
-    let depth = checked::place_depth(p, id); let mut j = 0usize;
-    while j < depth {
-        match checked::place_step(p, id, j) {
-            Some(field) => { out::byte(&mut *w, 46); field_name(&mut *w, field); },
-            None => { return false; },
-        };
-        j = j + 1;
-    }
+    if !checked_place(&mut *w, p, s, checked::cell(p, at).place) { return false; }
     while vec_len(&fields) != 0 {
         match vec_pop(&mut fields) { Some(f) => { out::byte(&mut *w, 46); field_name(&mut *w, f); }, None => { return false; }, };
     }
@@ -533,6 +580,125 @@ fn effects(w: &mut out::Buffer, k: &clean::Cleanup, range: parser::Range) -> boo
         if !flag_effect(&mut *w, k, checked::effect(p, range.start + i)) { return false; }
         i = i + 1;
     }
+    return true;
+}
+fn reachable_cases(p: &checked::Checked, arm: usize) -> usize {
+    let cases = checked::match_cases(p, checked::match_arm(p, arm).owner); let mut i = 0usize; let mut n = 0usize;
+    while i < cases.count {
+        let x = checked::match_case(p, cases.start + i);
+        if x.arm == arm && x.reachable { n = n + 1; }
+        i = i + 1;
+    }
+    return n;
+}
+// A match needs a case variable when one arm covers several reachable cases
+// and some of them have after-B12 effects: those differ by case, not by arm.
+fn case_variable(p: &checked::Checked, m: usize) -> bool {
+    let cases = checked::match_cases(p, m); let mut i = 0usize;
+    while i < cases.count {
+        let x = checked::match_case(p, cases.start + i);
+        if x.reachable && checked::case_effects(p, cases.start + i, true).count != 0 && reachable_cases(p, x.arm) > 1 { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+fn match_function(p: &checked::Checked, m: usize) -> Option<usize> {
+    let mut i = 0usize;
+    while i < checked::match_arm_count(p) {
+        let arm = checked::match_arm(p, i);
+        if arm.owner == m { return Some(checked::scope(p, arm.scope).function); }
+        i = i + 1;
+    }
+    return None;
+}
+fn arm_at(p: &checked::Checked, boundary: usize, residual: bool) -> Option<usize> {
+    let mut i = 0usize;
+    while i < checked::match_arm_count(p) {
+        let arm = checked::match_arm(p, i); let mut at = arm.entry;
+        if residual { at = arm.residual; }
+        match at { Some(b) => { if b == boundary { return Some(i); } }, None => {}, };
+        i = i + 1;
+    }
+    return None;
+}
+// B10: the operand Value moves into the match storage.
+fn transfer(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, boundary: usize) -> bool {
+    let anchor = checked::anchor(p, boundary);
+    match anchor.place { Some(storage) => { match anchor.value { Some(value) => {
+        let ty = checked::place_info(p, storage).type_id;
+        if !stored(ty) { return true; }
+        if checked::node(p, value).type_id != ty { return false; }
+        copy_begin(&mut *w, ty);
+        if !root_value(&mut *w, p, s, storage) { return false; }
+        copy_middle(&mut *w, ty);
+        if !variable(&mut *w, s, value, ty) { return false; }
+        return copy_end(w, ty);
+    }, None => { return false; }, }; }, None => { return false; }, };
+}
+// B11: a bound arm copies the selected payload member into its binding.
+fn bind(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, boundary: usize) -> bool {
+    match arm_at(p, boundary, false) { Some(a) => {
+        let arm = checked::match_arm(p, a);
+        match arm.binding { Some(b) => {
+            let ty = checked::place_info(p, b).type_id;
+            if !stored(ty) { return true; }
+            // The arm's member Place is the storage's payload member.
+            let mut source = 0usize;
+            match arm.member { Some(m) => { source = m; }, None => { return false; }, };
+            if checked::place_info(p, source).type_id != ty { return false; }
+            copy_begin(&mut *w, ty);
+            if !root_value(&mut *w, p, s, b) { return false; }
+            copy_middle(&mut *w, ty);
+            if !checked_place(&mut *w, p, s, source) { return false; }
+            return copy_end(w, ty);
+        }, None => { return true; }, };
+    }, None => { return false; }, };
+}
+// After B12 cleanup: the selected case's own after-effects.
+fn case_after(w: &mut out::Buffer, k: &clean::Cleanup, boundary: usize) -> bool {
+    let p = &k.program.checked;
+    match arm_at(p, boundary, true) { Some(a) => {
+        let m = checked::match_arm(p, a).owner; let guard = case_variable(p, m) && reachable_cases(p, a) > 1;
+        let cases = checked::match_cases(p, m); let mut i = 0usize;
+        while i < cases.count {
+            let id = cases.start + i; let x = checked::match_case(p, id); let range = checked::case_effects(p, id, true);
+            if x.arm == a && x.reachable && range.count != 0 {
+                if guard {
+                    c::guard_true(&mut *w); c::resource_case_name(&mut *w); out::number(&mut *w, m);
+                    out::byte(&mut *w, 61); out::byte(&mut *w, 61); out::number(&mut *w, id); c::resource_guard_open(&mut *w);
+                }
+                if !effects(&mut *w, k, range) { return false; }
+                if guard { c::resource_guard_close(&mut *w); }
+            }
+            i = i + 1;
+        }
+        return true;
+    }, None => { return false; }, };
+}
+// Op 13: jump to the arm when the stored tag selects this case; the case's own
+// effects run first. Op 14: no case matched, an invariant violation.
+fn dispatch(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots, st: nodes::Step) -> bool {
+    let p = &k.program.checked;
+    c::step_begin(&mut *w); out::number(&mut *w, st.byte_offset); c::close_statement(&mut *w);
+    if st.op == 14 {
+        if st.node >= checked::value_count(p) { return false; }
+        c::resource_match_fail(&mut *w); out::number(&mut *w, checked::node(p, st.node).start); out::byte(&mut *w, 41); end_statement(w);
+        return true;
+    }
+    if st.node >= checked::match_case_count(p) { return false; }
+    let x = checked::match_case(p, st.node); let m = x.owner; let tag = checked::match_info(p, m).tag;
+    let value = checked::tag_case(p, x.case_id);
+    c::guard_true(&mut *w);
+    if !checked_place(&mut *w, p, s, tag) { return false; }
+    out::byte(&mut *w, 61); out::byte(&mut *w, 61);
+    if !tag_value(&mut *w, checked::place_info(p, tag).type_id, value.negative, value.value) { return false; }
+    c::resource_guard_open(&mut *w);
+    if case_variable(p, m) {
+        c::resource_case_name(&mut *w); out::number(&mut *w, m); out::byte(&mut *w, 61); out::number(&mut *w, st.node); end_statement(&mut *w);
+    }
+    if !effects(&mut *w, k, checked::case_effects(p, st.node, false)) { return false; }
+    c::jump_name(&mut *w); out::number(&mut *w, st.label); end_statement(&mut *w);
+    c::resource_guard_close(w);
     return true;
 }
 // Core steps that complete an original Value: evaluation (1) and place load (11).
@@ -734,6 +900,16 @@ fn functions(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots) -> bool {
                 }
                 j = j + 1;
             }
+            j = 0;
+            while j < checked::match_count(&q.checked) {
+                match match_function(&q.checked, j) {
+                    Some(f) => { if f == i && case_variable(&q.checked, j) {
+                        c::resource_case_declare(&mut *w); out::number(&mut *w, j); c::resource_flag_off(&mut *w);
+                    } },
+                    None => {},
+                };
+                j = j + 1;
+            }
             if !effects(&mut *w, k, checked::entry_effects(&q.checked, i)) { return false; }
             j = 0;
             while j < actions.count && !out::failed(&*w) {
@@ -741,12 +917,18 @@ fn functions(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots) -> bool {
                 if a.function != i { return false; }
                 if a.kind == 1 {
                     let st = plan::instruction(q, a.index);
-                    if !instruction(&mut *w, q, s, st) { return false; }
+                    if st.op == 13 || st.op == 14 {
+                        if !dispatch(&mut *w, k, s, st) { return false; }
+                    } else if !instruction(&mut *w, q, s, st) { return false; }
                     if completes_value(st.op) && !effects(&mut *w, k, checked::value_effects(&q.checked, st.node)) { return false; }
                 } else if a.kind == 3 {
-                    if !effects(&mut *w, k, checked::boundary_effects(&q.checked, a.index, false))
-                        || !cleanup(&mut *w, k, s, a.index)
+                    let anchor = checked::anchor(&q.checked, a.index);
+                    if !effects(&mut *w, k, checked::boundary_effects(&q.checked, a.index, false)) { return false; }
+                    if anchor.kind == 10 && !transfer(&mut *w, &q.checked, s, a.index) { return false; }
+                    if anchor.kind == 11 && !bind(&mut *w, &q.checked, s, a.index) { return false; }
+                    if !cleanup(&mut *w, k, s, a.index)
                         || !effects(&mut *w, k, checked::boundary_effects(&q.checked, a.index, true)) { return false; }
+                    if anchor.kind == 12 && !case_after(&mut *w, k, a.index) { return false; }
                 } else if a.kind != 2 { return false; }
                 j = j + 1;
             }
@@ -897,9 +1079,17 @@ fn effects_placed(k: &clean::Cleanup) -> bool {
         }
         i = i + 1;
     }
+    // Case effects run in the case's own op 13 step and after its arm's B12.
     i = 0;
     while i < checked::match_case_count(p) {
-        if checked::case_effects(p, i, false).count + checked::case_effects(p, i, true).count != 0 { return false; }
+        if checked::case_effects(p, i, false).count + checked::case_effects(p, i, true).count != 0 {
+            let x = checked::match_case(p, i);
+            if !x.reachable { return false; }
+            match checked::match_arm(p, x.arm).residual {
+                Some(b) => { match plan::boundary_action(q, b) { None => { return false; }, Some(_) => {}, }; },
+                None => { return false; },
+            };
+        }
         i = i + 1;
     }
     return true;
@@ -908,11 +1098,8 @@ fn unsupported(k: &clean::Cleanup) -> Option<usize> {
     let p = &k.program.checked;
     // Flag effects are placed on the actions that own them: every Value with
     // effects is completed by exactly one Core step, every Boundary with effects
-    // has a plan Action, and match case effects are outside this unit.
+    // has a plan Action, and every case with effects is reachable and has a B12.
     if !effects_placed(k) { return Some(0); }
-    // Match dispatch, payload binding and B12 residual cleanup run in the
-    // match execution unit; the cleanup IR already lists their items.
-    if checked::match_count(p) != 0 { return Some(checked::match_syntax(p, 0).keyword.start); }
     let mut i = 7usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i);
@@ -1041,6 +1228,7 @@ pub fn emit(k: &clean::Cleanup) -> result::Result<out::Buffer, Diagnostic> {
             let mut w = out::create(); c::headers(&mut w);
             if !declarations(&mut w, p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
             source(&mut w, p); c::runtime(&mut w); c::resource_runtime(&mut w);
+            if checked::match_count(p) != 0 { c::resource_match_runtime(&mut w); }
             if uses_ledger(p) {
                 if vec_len(&s.order) == 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0)); }
                 ledger_runtime(&mut w, p, &s);

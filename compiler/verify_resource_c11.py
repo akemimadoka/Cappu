@@ -33,11 +33,10 @@ DRIVER = ROOT / 'compiler/resource-driver/cappu.toml'
 FIXTURES = cleanup.FIXTURES
 # This unit: cleanup with and without runtime flags, and the capability ledger.
 SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C910', 'C911',
-             'C912', 'C916', 'C917')
-# Statement matches: the cleanup IR lists their items; dispatch, payload
-# binding and B12 cleanup run in the match execution unit, so these report 5/10.
-PENDING = ('C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925')
-VM_CASES = ('C900', 'C905', 'C912')
+             'C912', 'C916', 'C917', 'C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925')
+# Cleanup cases outside this unit; they must report 5/10 without output.
+PENDING = ()
+VM_CASES = ('C900', 'C905', 'C912', 'C921')
 # The driver exits 10 + stage on failure.
 EMITTER_EXITS = (0, 11, 12, 13, 14, 15, 16)
 EMPTY_LEDGER = dict(issued=[], consumed=[], capabilities_consumed=[], choices_used=0)
@@ -62,7 +61,7 @@ SCALE_PROBE = ('scale-receiver', 'extern fn observe(tag:usize);class Note{pub ta
 # no-set (initialization leaves it clear) skips a cell still owned at cleanup.
 # Declarations ("unsigned char cap_flagN=0;") are kept.
 FLAG_MUTATIONS = {
-    'no-clear': ((re.compile(r'(?<!unsigned char )(cap_flag[0-9]+)=0;'), r'\1=1;'), ('C900', 'C902', 'C904', 'C909')),
+    'no-clear': ((re.compile(r'(?<!unsigned char )(cap_flag[0-9]+)=0;'), r'\1=1;'), ('C900', 'C902', 'C904', 'C909', 'C921', 'C923')),
     'no-set': ((re.compile(r'(cap_flag[0-9]+)=1;'), r'\1=0;'), ('C901', 'C902', 'C904', 'C908')),
 }
 # C911 traps before the scope cleanup, so neither mutation is observable.
@@ -132,6 +131,33 @@ TAGGED_PROBES = {
                        'fn main(){let v=V{tag:4294967295,payload:U{a:Note{tag:5}}};let w=V{tag:0,payload:U{b:2}};observe(7);}', [7, 5]),
     'copy-union': ('extern fn observe(tag:usize);union U{x:usize,y:usize}fn main(){let u=U{y:4};observe(u.y);}', [4]),
 }
+# Statement match probes: (source, prior observe events), each also equal to
+# the Stage 0 run. B12 cleans the residual before the arm body; the arm's B2
+# cleans locals, then the binding. They cover a field read and a Copy payload
+# through a binding, a nested match, negative i32 tags, and wildcard arms that
+# cover several cases (the case variable).
+TRIPLE_PRELUDE = (NOTE + 'union T{a:Note,b:Note,c:usize}class W{priv tag:u8,priv payload:T,'
+                  'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b))'
+                  '||(self.tag==2&&active(self.payload.c)))pub match{A:a,B:b,C:c}}'
+                  'fn mw(k:usize)->W{if k==0{return W{tag:0,payload:T{a:Note{tag:10}}};}'
+                  'if k==1{return W{tag:1,payload:T{b:Note{tag:11}}};}return W{tag:2,payload:T{c:12}};}')
+MATCH_PROBES = {
+    'match-binding-field': (TAGGED_PRELUDE + 'fn main(){match mk(true){A(x)=>{observe(x.tag);},B(_)=>{}};observe(7);}', [5, 5, 7]),
+    'match-copy-binding': (TAGGED_PRELUDE + 'fn main(){match mk(false){A(x)=>{observe(1);},B(k)=>{observe(k);}};observe(7);}', [9, 7]),
+    'match-nested': (TAGGED_PRELUDE + 'fn main(){match mk(true){A(x)=>{match mk(false){A(y)=>{observe(1);},B(k)=>{observe(k);}};'
+                     'observe(2);},B(_)=>{}};observe(7);}', [9, 2, 5, 7]),
+    'match-negative': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:i32,priv payload:U,'
+                       'invariant((self.tag==-1&&active(self.payload.a))||(self.tag==2&&active(self.payload.b)))pub match{A:a,B:b}}'
+                       'fn main(){let v=V{tag:-1,payload:U{a:Note{tag:5}}};let w=V{tag:2,payload:U{b:3}};'
+                       'match w{A(x)=>{observe(1);},B(k)=>{observe(k);}};match v{A(x)=>{observe(2);},B(k)=>{observe(k);}};observe(7);}',
+                       [3, 2, 5, 7]),
+    'match-wildcard-cases': (TRIPLE_PRELUDE + 'fn main(){let a=mw(1);match a{A(x)=>{observe(1);},_=>{observe(2);}};'
+                             'let b=mw(2);match b{A(x)=>{observe(3);},_=>{observe(4);}};'
+                             'match mw(0){B(y)=>{observe(5);},_=>{observe(6);}};observe(7);}', [11, 2, 4, 10, 6, 7]),
+}
+# A tag that selects no case reaches the invariant trap (E4003 at the match
+# keyword) before any arm runs.
+MATCH_MUTATION = ('match-binding-field', re.compile(r'(if\(cap_v\[[0-9]+\]\.t[0-9]+\.f[0-9]+==UINT8_C\()[0-9]+\)'), r'\g<1>7)', [])
 # Tag dispatch is load-bearing: testing the other tag value skips the active
 # member's cleanup in tagged-whole-a.
 TAG_MUTATION = ('tagged-whole-a', re.compile(r'(if\(\(\*cap_o\)\.f[0-9]+==UINT8_C\()0\)'), r'\g<1>1)', [7])
@@ -330,7 +356,7 @@ def accept(recorder, compiler, cc, result):
             f'{name}: a held entry resource must be outside this unit: {outcome}')
     result['controls'].append(name)
     events = lambda text: [int(x) for x in re.findall(r'observe\[([0-9]+)\]', text)]
-    for name, (source, prior) in TAGGED_PROBES.items():
+    for name, (source, prior) in {**TAGGED_PROBES, **MATCH_PROBES}.items():
         folder, outcome, target = emit(name, source)
         require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
         _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
@@ -348,6 +374,20 @@ def accept(recorder, compiler, cc, result):
             (folder / 'input.cappu').write_text(source, encoding='utf-8')
             _, changed, _ = execute(mutant, folder, folder / 'native.c', source, {'observe': 'observe'})
             require(changed[2] == 0 and events(changed[1]) == TAG_MUTATION[3], f'{mutant}: tag dispatch mutation not observed')
+            result['controls'].append(mutant)
+        if name == MATCH_MUTATION[0]:
+            mutant = name + '-no-case'
+            folder = root / mutant
+            folder.mkdir()
+            text, count = MATCH_MUTATION[1].subn(MATCH_MUTATION[2], target.read_text(encoding='utf-8'))
+            require(count == 2, f'{mutant}: mutation did not apply to both cases')
+            (folder / 'native.c').write_text(text, encoding='utf-8')
+            (folder / 'input.cappu').write_text(source, encoding='utf-8')
+            _, changed, _ = execute(mutant, folder, folder / 'native.c', source, {'observe': 'observe'})
+            at = source.index('match mk')
+            require(changed[2] == 3 and events(changed[1]) == MATCH_MUTATION[3]
+                    and f'input:1:{at + 1}: error[E4003]: invalid or impossible tagged match case' in changed[1],
+                    f'{mutant}: the invariant trap was not observed: {changed[1]}')
             result['controls'].append(mutant)
     name, source = UNION_SCOPE
     folder, outcome, _ = emit(name, source)
