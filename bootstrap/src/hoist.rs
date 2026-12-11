@@ -18,10 +18,12 @@
 //! `while c { body }` becomes `let mut $w = true; while $w { if c { body }
 //! else { $w = false; } }`, so the condition's statements run before each
 //! body and once more before the loop ends. Shapes that would move a
-//! temporary past the end of its full expression stay unsupported: an
-//! earlier operand that projects a field out of a temporary with cleanup and
-//! the remainder of a projected match result with cleanup. So does a match in
-//! a `while let` value.
+//! temporary past the end of its full expression, or end it early, stay
+//! unsupported: an earlier operand that projects a field out of a temporary
+//! with cleanup, either operand of such a short circuit doing so (`$s = a`
+//! and `$s = b` end before the original expression), and the remainder of a
+//! projected match result with cleanup. So does a match in a `while let`
+//! value.
 
 use crate::destruction::needs_cleanup;
 use crate::scalar::BinaryOp;
@@ -156,6 +158,15 @@ impl Hoister {
                 self.expr(&mut left, before)?;
                 let mut edge = Vec::new();
                 self.expr(&mut right, &mut edge)?;
+                // `$s = a` and `$s = b` end before the original full
+                // expression does, so a remainder with cleanup left by
+                // either operand would be cleaned early (§2.3.1).
+                if let Some(span) = temporary_projection(&left).or(temporary_projection(&right)) {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "projecting a field out of a temporary with cleanup in a short circuit with a match is not implemented",
+                    ));
+                }
                 edge.push(Stmt {
                     span: right.span,
                     kind: StmtKind::Assign {

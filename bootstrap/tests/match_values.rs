@@ -1089,6 +1089,80 @@ fn short_circuit_operands_run_only_on_their_edge() {
 }
 
 #[test]
+fn short_circuit_remainders_keep_their_full_expression() {
+    // `$s = a` / `$s = b` would end the operand before the original full
+    // expression: a remainder with cleanup on either side is rejected rather
+    // than cleaned early (§2.3.1).
+    for (body, at) in [
+        ("return note(1).tag == 1 && match o { Some(_) => right(), None => right() };", "note(1).tag"),
+        ("return note(1).tag == 1 || match o { Some(_) => right(), None => right() };", "note(1).tag"),
+        (
+            "return take(true && (match o { Some(_) => true, None => true } && note(1).tag == 1), note(2));",
+            "note(1).tag",
+        ),
+    ] {
+        let source = format!(
+            "{NOTE}
+            fn right() -> bool {{ observe(2); return true; }}
+            fn take(a: bool, b: Note) -> bool {{ observe(3); return a; }}
+            fn main() -> bool {{ let o: Option<u8> = None; {body} }}"
+        );
+        let error = rejects(&source, "E0002");
+        assert_eq!(error.category, Category::Unsupported, "{body}");
+        assert_eq!(error.span.offset, source.find(at).unwrap(), "{body}");
+    }
+    // A remainder outside the short circuit keeps the original boundary: it
+    // is cleaned after the callee and its argument, also when its destructor
+    // traps; a remainder without cleanup is accepted on either side.
+    let prelude = format!(
+        "{NOTE}
+        class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
+        fn bomb() -> Bomb {{ return Bomb{{field:0}}; }}
+        struct P {{ x: usize }}
+        fn p() -> P {{ return P {{ x: 1 }}; }}
+        fn take(a: bool, b: Note) -> bool {{ observe(3); return a; }}"
+    );
+    run(
+        &format!(
+            "{prelude}
+            fn main() -> bool {{
+                let o: Option<u8> = None;
+                let a = p().x == 1 && match o {{ Some(_) => false, None => p().x == 1 }};
+                return take(a && match o {{ Some(_) => true, None => true }} && note(1).tag == 1, note(2));
+            }}"
+        ),
+        Value::Boolean(true),
+        &[3, 2, 1],
+    );
+    trap(
+        &format!(
+            "{prelude}
+            fn main() -> bool {{
+                let o: Option<u8> = None;
+                return take(match o {{ Some(_) => true, None => true }} && bomb().field == 0, note(2));
+            }}"
+        ),
+        "E4010",
+        &[3, 2, 8],
+    );
+    // A destructor trapping at the exit of the evaluated arm stops there: the
+    // earlier argument already in its hidden storage is not cleaned.
+    trap(
+        &format!(
+            "{prelude}
+            fn give(a: Note, b: bool) -> bool {{ return b; }}
+            fn main() -> bool {{
+                let o: Option<u8> = None;
+                let flag = true;
+                return give(note(1), flag && match o {{ Some(_) => true, None => {{ let b = bomb(); true }} }});
+            }}"
+        ),
+        "E4010",
+        &[8],
+    );
+}
+
+#[test]
 fn loop_conditions_run_every_round() {
     // The condition, with its arm locals and temporaries, runs before every
     // round and once more before the loop ends; with `&&` the match runs
