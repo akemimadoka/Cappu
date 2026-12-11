@@ -34,7 +34,7 @@ pub class Input {
     priv local_places: Vec<Option<usize>>, priv anchors: Vec<storage::Boundary>,
     priv source_places:Vec<SourcePlace>, priv source_paths:Vec<usize>,
     priv matches:Vec<MatchInput>, priv arms:Vec<ArmInput>, priv cases:Vec<CaseInput>, priv arm_links:Vec<usize>,
-    priv results:bool
+    priv results:bool, priv copyable:Vec<bool>
 }
 pub struct Failure { code: u8, at: usize }
 fn empty() -> Input {
@@ -46,7 +46,7 @@ fn empty() -> Input {
         paths: vec_new::<usize>(), values: vec_new::<Option<usize>>(),
         local_places: vec_new::<Option<usize>>(), anchors: vec_new::<storage::Boundary>(),
         source_places:vec_new::<SourcePlace>(),source_paths:vec_new::<usize>(),
-        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>(),results:false };
+        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>(),results:false,copyable:vec_new::<bool>() };
 }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
     match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
@@ -114,6 +114,8 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     // planner decides which match positions it can execute.
     let mut data = empty(); let mut i = 0usize;
     match checked::result_feature_at(p){Some(_)=>{data.results=true;},None=>{},};
+    while i < checked::type_count(p) { if !push(&mut data.copyable, checked::type_info(p, i).copyable) { return allocation(); } i = i + 1; }
+    i = 0;
     while i < checked::value_count(p) {
         if !push(&mut data.nodes, checked::node(p, i)) || !push(&mut data.values, checked::value(p, i).place)
             || !push(&mut data.projections, blank()) { return allocation(); } i = i + 1;
@@ -204,3 +206,5 @@ pub fn match_link(p:&Input,i:usize) -> usize{return vec_get_copy(&p.arm_links,i)
 pub fn match_case_count(p:&Input) -> usize{return vec_len(&p.cases);}
 pub fn match_case(p:&Input,i:usize) -> CaseInput{return vec_get_copy(&p.cases,i);}
 pub fn results(p:&Input) -> bool{return p.results;}
+// Whether values of a type are Copy; unknown types (and from_moves input) are not.
+pub fn copyable(p:&Input,t:usize) -> bool{if t >= vec_len(&p.copyable) { return false; } return vec_get_copy(&p.copyable,t);}

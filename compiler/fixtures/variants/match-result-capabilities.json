@@ -334,9 +334,9 @@
         "exits": 1,
         "input_code": 0,
         "input_at": 0,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 441
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {
@@ -502,9 +502,9 @@
         "exits": 1,
         "input_code": 0,
         "input_at": 0,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 630
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {

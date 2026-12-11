@@ -7,8 +7,9 @@ run, including cases whose cleanup is guarded by runtime flags and cases that
 issue and consume capability resources: the printed ledger must equal the
 reference byte for byte. Finite-tagged classes clean only the payload member
 their own tag selects, and a discarded expression result is cleaned whole by
-the discard. A value-producing match as a whole statement value or arm tail
-moves its tail into the result before the arm's own cleanup. An entry result that holds a resource or a union, and a union
+the discard. A value-producing match moves its tail into the result before
+the arm's own cleanup, also in operand positions where earlier operands stay
+in flight across the arms. An entry result that holds a resource or a union, and a union
 needing cleanup outside a tagged payload, stay outside this unit (stage 5,
 code 10) and are never emitted.
 """
@@ -37,7 +38,8 @@ FIXTURES = cleanup.FIXTURES
 SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C910', 'C911',
              'C912', 'C916', 'C917', 'C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925',
              'C926', 'C927', 'C928', 'C929', 'C930', 'C931', 'C932',
-             'C4600', 'C4601', 'C4602', 'C4603', 'C4604', 'C4605', 'C4606', 'C4607')
+             'C4600', 'C4601', 'C4602', 'C4603', 'C4604', 'C4605', 'C4606', 'C4607',
+             'C4608', 'C4609', 'C4610', 'C4611', 'C4612', 'C4613', 'C4614', 'C4615')
 # Cleanup cases outside this unit; they must report 5/10 without output.
 PENDING = ()
 VM_CASES = ('C900', 'C905', 'C912', 'C921')
@@ -214,10 +216,37 @@ VALUE_PROBES = {
     'value-loop-assign': (VALUE_PRELUDE + 'fn main(){let mut i:usize=0;let mut q=Note{tag:1};'
                           'while i<2{q=match mkt(i==0,i+10){A(n)=>n,B(k)=>Note{tag:k}};i=i+1;}observe(9);}', [1, 10, 9, 11]),
 }
-# A Trap in an arm's tail stops before the result reservation: no arm local,
-# binding or outer local is cleaned afterwards.
-VALUE_TRAP = ('trap-value-arm-tail', VALUE_PRELUDE + 'fn main(){let k=Note{tag:1};let x:usize=match mkt(true,2){'
-              'A(n)=>{let j=Note{tag:3};observe(4);n.tag/(n.tag-2)},B(b)=>b};observe(x);}')
+# Operand positions (beyond C4608-C4615): a first argument whose other arm
+# returns before the later argument exists, a Copy constructor field, an if
+# condition inside a loop body, and a unary operand.
+OPERAND_PRELUDE = (VALUE_PRELUDE + 'fn sink(a:Note,b:Note){observe(a.tag*10+b.tag);}'
+                   'class Bomb{pub tag:usize,drop(&mut self){observe(self.tag);observe(1/(self.tag-7));}}struct BP{a:Note,b:Bomb}')
+VALUE_PROBES.update({
+    'operand-first-argument-return': (OPERAND_PRELUDE + 'fn g(c:bool){sink(match mkt(c,5){A(n)=>n,B(_)=>{return;}},Note{tag:1});'
+                                      'observe(8);}fn main(){g(true);g(false);observe(9);}', [51, 1, 5, 8, 9]),
+    'operand-box-field': (OPERAND_PRELUDE + 'fn main(){let b=Box{n:Note{tag:1},m:match mkt(true,5){A(n)=>n.tag,B(b)=>b}};observe(b.m);}',
+                          [5, 5, 1]),
+    'operand-condition-in-loop': (OPERAND_PRELUDE + 'fn main(){let mut i:usize=0;while i<2{'
+                                  'if match mkt(i==0,i){A(n)=>n.tag==0,B(b)=>b==1}{observe(i+10);}i=i+1;}}', [0, 10, 11]),
+    'operand-unary': (OPERAND_PRELUDE + 'fn main(){let b=!match mkt(true,5){A(n)=>n.tag==5,B(_)=>false};if b{observe(1);}observe(9);}',
+                      [5, 9]),
+})
+# Traps inside value-producing matches, with the events before the Trap; no
+# cleanup runs afterwards. A Trap in an arm's tail stops before the result
+# reservation (no arm local, binding or outer local is cleaned); a destructor
+# Trap while B14 cleans the tail's residue, or while B2 cleans an arm local,
+# stops the remaining cleanup; a Trap in an operand match's arm leaves the
+# earlier argument in flight uncleaned.
+VALUE_TRAPS = {
+    'trap-value-arm-tail': (VALUE_PRELUDE + 'fn main(){let k=Note{tag:1};let x:usize=match mkt(true,2){'
+                            'A(n)=>{let j=Note{tag:3};observe(4);n.tag/(n.tag-2)},B(b)=>b};observe(x);}', ['4']),
+    'trap-value-b14-residue': (OPERAND_PRELUDE + 'fn main(){let k=Note{tag:1};let x=match mkt(false,5){A(n)=>n,'
+                               'B(_)=>{let j=Note{tag:3};BP{a:Note{tag:4},b:Bomb{tag:7}}.a}};observe(9);}', ['7']),
+    'trap-value-b2-arm-local': (OPERAND_PRELUDE + 'fn main(){let k=Note{tag:1};let x=match mkt(true,5){'
+                                'A(n)=>{let i=Note{tag:3};let j=Bomb{tag:7};n},B(_)=>Note{tag:2}};observe(9);}', ['7']),
+    'trap-operand-inflight': (OPERAND_PRELUDE + 'fn main(){sink(Note{tag:1},match mkt(true,2){'
+                              'A(n)=>{observe(4);Note{tag:n.tag/(n.tag-2)}},B(_)=>Note{tag:3}});observe(9);}', ['4']),
+}
 # A discarded bare union needing cleanup has no active-member witness: the
 # emitter reports it at the union Value, outside this unit.
 DISCARD_UNION = ('discard-bare-union', NOTE + 'union U{a:Note,b:usize}fn main(){U{a:Note{tag:1}};observe(9);}', 'U{a:Note{tag:1}}')
@@ -466,7 +495,8 @@ def accept(recorder, compiler, cc, result):
             and outcome['position'] == {'Some': position(source.encode(), source.encode().index(at.encode()))},
             f'{name}: a discarded bare union must be outside this unit at its Value: {outcome}')
     result['controls'].append(name)
-    for name, source in [*((n, PRELUDE + b) for n, b in TRAP_PROBES.items()), VALUE_TRAP]:
+    for name, source, prior in [*((n, PRELUDE + b, None) for n, b in TRAP_PROBES.items()),
+                                *((n, b, e) for n, (b, e) in VALUE_TRAPS.items())]:
         folder, outcome, target = emit(name, source)
         require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
         _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
@@ -475,7 +505,7 @@ def accept(recorder, compiler, cc, result):
         require(ref[2] == 3 and len(where(ref[1])) == 1, f'{name}: reference did not trap once')
         require(generated[2] == 3 and where(generated[1]) == where(ref[1]) and events(generated[1]) == events(ref[1])
                 and not generated[0].strip(), f'{name}: generated Trap differs from the reference')
-        require(name != VALUE_TRAP[0] or events(ref[1]) == ['4'], f'{name}: cleanup ran after the Trap: {events(ref[1])}')
+        require(prior is None or events(ref[1]) == prior, f'{name}: cleanup ran after the Trap: {events(ref[1])}')
         result['controls'].append(name)
     require(successful is not None, 'missing successful execution control')
     verify_c11.check_resource('resource-fuel', recorder.run([successful, '--fuel', '0'], expected=3, cwd=isolated, env=native_env))
