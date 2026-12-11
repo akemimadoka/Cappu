@@ -255,7 +255,7 @@ CoreRegression.v 的 review_elem_replace_rejects 证明加强检查器拒绝换�
 
 ## v0.4.4–v0.4.6 新增设计的覆盖状态
 
-union、标准库变体表示、有限类型参数包、usize 值参数及 `ValueRepresentation` 方向已写入规范。当前 TOptional / TPresent / TAbsent 等构造验证逻辑变体的所有权与控制流。裸 union 的 active member 与初始化、库标签不变量、显式布局及泛型展开仍需新增表示与翻译证明，L35–L42 目前属于待实现的规范场景。
+union、标准库变体表示、有限类型参数包、usize 值参数及 `ValueRepr` 方向已写入规范。当前 TOptional / TPresent / TAbsent 等构造验证逻辑变体的所有权与控制流。裸 union 的 active member 与初始化、库标签不变量、显式布局及泛型展开仍需新增表示与翻译证明，L35–L42 目前属于待实现的规范场景。
 
 v0.4.5 §5.3 增加只读 active pattern。完整模式返回有限库变体视图，部分模式返回 Option，共享输入和 Copy / 共享借用载荷服从纯函数契约与来源锁。其解析、顺序展开、读取域与源版本对应、视图引用存活及穷尽检查尚未在当前模型中实现或证明，L43–L48 为待实现规范场景。
 
