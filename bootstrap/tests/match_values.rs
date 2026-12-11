@@ -468,16 +468,19 @@ fn linear_results_check_every_normal_arm() {
 
 #[test]
 fn arms_must_agree_without_relying_on_arm_order() {
-    // ME03: normal arm values share one type; void does not merge with i32.
+    // ME03: normal arm values share one type; void does not merge with an
+    // integer, and distinct integer types are not widened.
     for (arms, code) in [
         ("Some(_) => true, None => 1", "E2001"),
         ("Some(_) => {}, None => 1", "E2001"),
         ("None => 1, Some(_) => {}", "E2001"),
-        // Without context the literal is i32, whichever arm comes first.
-        ("Some(n) => n, None => 1", "E2001"),
-        ("None => 1, Some(n) => n", "E2001"),
-        // None has no context of its own.
-        ("Some(_) => None, None => Some(1u8)", "E2003"),
+        ("Some(n) => n, None => 1u32", "E2001"),
+        ("None => 1u32, Some(n) => n", "E2001"),
+        // Without a typed arm, the defaults themselves must agree.
+        ("Some(_) => 1, None => Some(1)", "E2001"),
+        // None alone constrains nothing.
+        ("Some(_) => None, None => None", "E2003"),
+        ("Some(n) => n, None => 300", "E2006"),
     ] {
         rejects(
             &format!(
@@ -502,6 +505,96 @@ fn arms_must_agree_without_relying_on_arm_order() {
             match y { Some(_) => { return 0; }, None => { return x; } };
         }",
         Value::Integer(5, IntTy::U8),
+        &[],
+    );
+}
+
+#[test]
+fn unannotated_results_combine_arm_constraints() {
+    // §2.6.1: without context the arms together fix the result type. A
+    // literal or None takes the type of a typed arm, in either arm order.
+    for arms in ["Some(n) => n, None => 1", "None => 1, Some(n) => n"] {
+        let source = format!(
+            "fn value(o: Option<u8>) -> u8 {{ let x = match o {{ {arms} }}; return x; }}
+            fn main() -> u8 {{ return value(Some(7u8)) * 10 + value(None); }}"
+        );
+        run(&source, Value::Integer(71, IntTy::U8), &[]);
+        // The literal arm computes in u8, so it traps instead of widening.
+        let source = source.replace("None => 1", "None => 250 + 10");
+        trap(&source, "E4010", &[]);
+    }
+    for arms in [
+        "Some(n) => Some(n), None => None",
+        "None => None, Some(n) => Some(n)",
+    ] {
+        run(
+            &format!(
+                "fn main() -> u8 {{
+                    let o: Option<u8> = Some(4u8);
+                    let x = match o {{ {arms} }};
+                    match x {{ Some(n) => {{ return n; }}, None => {{ return 0; }} }};
+                }}"
+            ),
+            Value::Integer(4, IntTy::U8),
+            &[],
+        );
+    }
+    // A discarded result without any typed arm needs a type as well.
+    rejects(
+        "fn main() { let o: Option<u8> = None; match o { Some(_) => None, None => None }; }",
+        "E2003",
+    );
+    // Only defaults: the integer default is i32 (§4.1), also inside Some.
+    run(
+        "fn main() -> i32 {
+            let o: Option<u8> = Some(3u8);
+            let x = match o { Some(_) => Some(1), None => None };
+            match x { Some(n) => { return n; }, None => { return 0; } };
+        }",
+        Value::Integer(1, IntTy::I32),
+        &[],
+    );
+    run(
+        "fn main() -> i32 {
+            let o: Option<u8> = None;
+            let x = match o { Some(_) => 1, None => -2 };
+            return x;
+        }",
+        Value::Integer(-2, IntTy::I32),
+        &[],
+    );
+    // A finite tagged class, both arm orders.
+    for arms in ["A(n) => n, B(_) => 1", "B(_) => 1, A(n) => n"] {
+        run(
+            &format!(
+                "union U {{ a: u8, b: bool }}
+                class V {{
+                    priv tag: u8,
+                    priv payload: U,
+                    invariant((self.tag == 0 && active(self.payload.a))
+                        || (self.tag == 1 && active(self.payload.b)))
+                    pub match {{ A: a, B: b }}
+                }}
+                fn f(v: V) -> u8 {{ let x = match v {{ {arms} }}; return x; }}
+                fn main() -> u8 {{
+                    return f(V {{ tag: 0, payload: U {{ a: 2 }} }}) * 10
+                        + f(V {{ tag: 1, payload: U {{ b: true }} }});
+                }}"
+            ),
+            Value::Integer(21, IntTy::U8),
+            &[],
+        );
+    }
+    // A nested tail match shares the result; an inner result gives its type
+    // to the outer arm that reads it.
+    run(
+        "fn f(o: Option<u8>, p: Option<u8>) -> u8 {
+            let x = match o { Some(_) => match p { Some(m) => m, None => 1 }, None => 2 };
+            let y = match p { None => 3, Some(_) => { let k = match o { None => 4, Some(n) => n }; k } };
+            return x + y;
+        }
+        fn main() -> u8 { return f(Some(5u8), Some(7u8)) * 10 + f(None, None); }",
+        Value::Integer(125, IntTy::U8),
         &[],
     );
 }

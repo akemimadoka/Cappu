@@ -66,6 +66,14 @@ struct Checker<'a> {
     result_types: BTreeMap<usize, Ty>,
     /// Results whose outermost match is being checked.
     open_results: BTreeSet<usize>,
+    /// The first ordinary type pass, which infers unannotated results: arm
+    /// values without a type of their own wait for the other arms.
+    inference: bool,
+    /// Default types of the waiting arm values, per result.
+    result_defaults: BTreeMap<usize, Vec<(Ty, Span)>>,
+    /// Results whose type the inference pass fixed; the second ordinary
+    /// type pass checks every arm against it.
+    settled: BTreeSet<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -74,6 +82,8 @@ struct ResultSlot {
     named: bool,
     /// No annotation or function result supplies the result type.
     inferred: bool,
+    /// Some arm value waited for the type of the other arms.
+    waiting: bool,
 }
 
 impl Checker<'_> {
@@ -2949,7 +2959,10 @@ impl Checker<'_> {
                     *local,
                     ResultSlot {
                         named: *named,
-                        inferred: annotation.is_none() && !*returned,
+                        inferred: annotation.is_none()
+                            && !*returned
+                            && !self.settled.contains(local),
+                        waiting: false,
                     },
                 );
                 if let Some(ty) = self.declared_result(*local, annotation.as_ref(), *returned) {
@@ -3437,11 +3450,23 @@ impl Checker<'_> {
         Ok(())
     }
     /// An arm stores its value once into the match result (§2.6.1). Without
-    /// an annotation or function result, the ordinary type pass checks every
-    /// arm value without context and requires them all to agree, so the
-    /// result never depends on arm order.
+    /// an annotation or function result, the arms together fix the result
+    /// type: arm values with a type of their own must agree, and an
+    /// unsuffixed literal or `None` takes that type. Only when no arm has
+    /// one do the defaults apply (§4.1). Arm order never matters.
     fn store_result(&mut self, local: usize, value: &mut Expr) -> Result<(), Diagnostic> {
         let fresh = fresh_vector(value);
+        if self.inference && self.results[&local].inferred && self.hint(value).is_none() {
+            // Typed in the second pass, once every arm has been seen.
+            self.results.get_mut(&local).unwrap().waiting = true;
+            if let Some(ty) = Self::default_hint(value) {
+                self.result_defaults
+                    .entry(local)
+                    .or_default()
+                    .push((ty.widened(), value.span));
+            }
+            return Ok(());
+        }
         let stored = if self.types_only && self.results[&local].inferred {
             let stored = self.expr(value, None)?;
             let ty = stored.ty.widened();
@@ -3476,6 +3501,37 @@ impl Checker<'_> {
     /// After the ordinary type pass of a value match: the result is available
     /// to the reading statement, or a named result has no type at all.
     fn finish_result(&mut self, local: usize, span: Span) -> Result<(), Diagnostic> {
+        let slot = self.results[&local];
+        if self.inference && slot.inferred {
+            if !self.result_types.contains_key(&local) {
+                // No arm value has a type of its own: the defaults must agree.
+                let defaults = self.result_defaults.remove(&local).unwrap_or_default();
+                if let Some((first, _)) = defaults.first() {
+                    if let Some((other, span)) = defaults
+                        .iter()
+                        .find(|(ty, _)| !(ty.fits(first) && first.fits(ty)))
+                    {
+                        return Err(Diagnostic::error(
+                            "E2001",
+                            *span,
+                            format!(
+                                "match arms produce {first} and {other}; annotate the match result type"
+                            ),
+                        ));
+                    }
+                    self.result_types.insert(local, first.clone());
+                } else if slot.waiting {
+                    return Err(Diagnostic::error(
+                        "E2003",
+                        span,
+                        "the match arms have no type without context; annotate the match result type",
+                    ));
+                }
+            }
+            if self.result_types.contains_key(&local) {
+                self.settled.insert(local);
+            }
+        }
         let ty = self
             .mutable_storage
             .get(&local)
@@ -3731,10 +3787,21 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             results: BTreeMap::new(),
             result_types: BTreeMap::new(),
             open_results: BTreeSet::new(),
+            inference: true,
+            result_defaults: BTreeMap::new(),
+            settled: BTreeSet::new(),
         };
         // Check every ordinary type before selecting ownership paths. Reuse
         // the same expression rules, but keep all values available in this pass.
         checker.block(body)?;
+        checker.inference = false;
+        if checker.results.values().any(|slot| slot.inferred) {
+            // Check every arm again, now against the inferred result types.
+            checker.mutable_storage.clear();
+            checker.loans.clear();
+            checker.env = env.clone();
+            checker.block(body)?;
+        }
         checker.types_only = false;
         checker.mutable_storage.clear();
         checker.loans.clear();
