@@ -82,6 +82,9 @@ impl Liveness {
             | ExprKind::Integer { .. }
             | ExprKind::None
             | ExprKind::Name(_) => {}
+            ExprKind::MatchValue(_) | ExprKind::Hoisted { .. } => {
+                unreachable!("operand matches are lowered first")
+            }
         }
         self.before_expr.insert(key(expr), before.clone());
         before

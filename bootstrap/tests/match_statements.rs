@@ -1,6 +1,6 @@
 //! v0.4.30 (§2.6.1): `match` is an ordinary expression. As a statement it
-//! needs `;`, except as the last item of a match arm body; anything that
-//! continues an expression makes it an operand (E0002 in this subset).
+//! needs `;`, except as the last item of a match arm body; an operator after
+//! it makes it the first operand of one expression statement.
 use cappu_bootstrap::{compile, match_statement_ends, runtime::Config, Category};
 
 const HEAD: &str = "fn main() -> u8 { let mut v = vec_new::<u8>(); ";
@@ -63,28 +63,32 @@ fn missing_semicolon_is_a_syntax_error() {
 
 #[test]
 fn continuing_tokens_make_an_operand_not_two_statements() {
-    for (tail, token) in [
-        (" - 1;", "-"),
-        (" (v);", "("),
-        (" .f;", "."),
-        (" * p;", "*"),
-        (" == 1;", "=="),
-    ] {
-        let source = format!("{HEAD}{MATCH}{tail} return 0; }}");
-        let Err(error) = compile(&source) else {
-            panic!("accepted {source}")
-        };
-        assert_eq!(
-            (error.category, error.code),
-            (Category::Unsupported, "E0002"),
-            "{tail}: {error:?}"
-        );
-        assert_eq!(
-            error.span.offset,
-            HEAD.len() + MATCH.len() + tail.find(token).unwrap(),
-            "{tail}: {error:?}"
-        );
-    }
+    // Each tail would be accepted, or rejected otherwise, as a second
+    // statement; as an operand of the u8 match result it is the opposite.
+    let value = "match vec_try_push(&mut v, 1u8) { None => 0u8, Some(_) => 0u8, }";
+    returns_zero(&format!("{HEAD}{value} == 1; return 0; }}"));
+    returns_zero(&format!("{HEAD}{value} * 2u8; return 0; }}"));
+    let source = format!("{HEAD}{value} - 1; return 0; }}");
+    let program = compile(&source).unwrap();
+    let error = program.run("main", Config::default()).unwrap_err();
+    assert_eq!(error.code, "E4010", "{error:?}");
+    let source = format!("{HEAD}{value} .f; return 0; }}");
+    let Err(error) = compile(&source) else {
+        panic!("accepted {source}")
+    };
+    assert_eq!(error.category, Category::InvalidProgram, "{error:?}");
+    assert_ne!(error.code, "E0001", "{error:?}");
+    // Calling a match result stays unsupported, at the call.
+    let source = format!("{HEAD}{MATCH} (v); return 0; }}");
+    let Err(error) = compile(&source) else {
+        panic!("accepted {source}")
+    };
+    assert_eq!(
+        (error.category, error.code),
+        (Category::Unsupported, "E0002"),
+        "{error:?}"
+    );
+    assert_eq!(error.span.offset, HEAD.len() + MATCH.len() + 1, "{error:?}");
 }
 
 #[test]

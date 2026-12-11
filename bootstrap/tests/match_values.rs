@@ -1,8 +1,9 @@
 //! v0.4.30 (§2.6.1) value-producing `match` in Stage 0: the whole
 //! initializer of `let`, the whole value of `return` or an assignment, an
-//! expression statement, and the value tail of a match arm. Every runnable case runs
-//! the interpreter and the actual C11 binary against hand-written events.
-//! Other expression positions stay unsupported (E0002).
+//! expression statement, the value tail of a match arm, and an operand of a
+//! call, operator, constructor or condition. Every runnable case runs the
+//! interpreter and the actual C11 binary against hand-written events. The
+//! remaining positions stay unsupported (E0002).
 mod common;
 
 use cappu_bootstrap::{
@@ -743,34 +744,6 @@ fn assignment_targets_give_context() {
 }
 
 #[test]
-fn other_positions_remain_unsupported() {
-    for body in [
-        "let x: u8 = id(match o { Some(n) => n, None => 1 });",
-        "let x: u8 = match o { Some(n) => n, None => 1 } + 1;",
-        "let x: u8 = 1 + match o { Some(n) => n, None => 1 };",
-    ] {
-        let error = rejects(
-            &format!(
-                "fn id(v: u8) -> u8 {{ return v; }}
-                fn main() {{ let o: Option<u8> = None; {body} }}"
-            ),
-            "E0002",
-        );
-        assert_eq!(error.category, Category::Unsupported, "{body}");
-    }
-    // A reference result waits for result borrow sources (ME13–ME15).
-    let error = rejects(
-        "fn main() {
-            let o: Option<u8> = None;
-            let v: u8 = 1;
-            let r: &u8 = match o { Some(_) => &v, None => &v };
-        }",
-        "E0002",
-    );
-    assert_eq!(error.category, Category::Unsupported);
-}
-
-#[test]
 fn coq_projection_reports_value_matches_out_of_scope() {
     let text = "linear concept Live {} class A {}
         extern fn acquire() -> Option<A +Live>;
@@ -787,4 +760,290 @@ fn coq_projection_reports_value_matches_out_of_scope() {
     let error = emit_coq(text, &bindings).unwrap_err();
     assert_eq!(error.category, Category::Unsupported);
     assert!(error.message.contains("value-producing match"), "{error:?}");
+}
+
+#[test]
+fn operands_take_context_and_keep_order() {
+    // ME02: the parameter type reaches the arms, so this traps in u8.
+    trap(
+        "fn add(a: u8, b: u8) -> u8 { return a + b; }
+        fn main() -> u8 {
+            let o: Option<u8> = Some(3u8);
+            return add(1, match o { Some(_) => 250 + 10, None => 0 });
+        }",
+        "E4010",
+        &[],
+    );
+    // Binary operands, a match continued by an operator (ME30) and a
+    // projected Copy result (ME32).
+    run(
+        "struct Pair { left: u8, right: u8 }
+        fn main() -> u8 {
+            let o: Option<u8> = Some(3u8);
+            let x: u8 = match o { Some(n) => n, None => 1 } * 2;
+            let y = match o { Some(n) => Pair { left: n, right: 1 }, None => Pair { left: 0, right: 0 } }.left;
+            return 10 + match o { Some(n) => n, None => 1 } + x + y;
+        }",
+        Value::Integer(22, IntTy::U8),
+        &[],
+    );
+    // ME20 / ME09: the earlier argument is created first, the arm runs once,
+    // then the later argument; the callee receives all three.
+    run(
+        &format!(
+            "{NOTE}
+            fn take(a: Note, b: usize, c: Note) -> usize {{ observe(b); return a.tag + c.tag; }}
+            fn main() -> usize {{
+                let o: Option<usize> = Some(5);
+                return take(note(1), match o {{ Some(n) => {{ observe(n); n }}, None => 0 }}, note(2));
+            }}"
+        ),
+        Value::Integer(3, IntTy::Usize),
+        &[5, 5, 2, 1],
+    );
+    // An earlier argument is evaluated before the arm: a copied local keeps
+    // its old value, and a borrowed one stays borrowed through the arm.
+    run(
+        "fn add(a: u8, n: u8) -> u8 { return a + n; }
+        fn bump(r: &mut u8, n: u8) -> u8 { *r = *r + n; return *r; }
+        fn main() -> u8 {
+            let mut x: u8 = 1;
+            let o: Option<u8> = Some(2u8);
+            let y = add(x, match o { Some(n) => { x = 5; n }, None => 0 });
+            let z = bump(&mut x, match o { Some(n) => n, None => 0 });
+            return y * 10 + z;
+        }",
+        Value::Integer(37, IntTy::U8),
+        &[],
+    );
+    rejects(
+        "fn bump(r: &mut u8, n: u8) -> u8 { *r = *r + n; return *r; }
+        fn main() -> u8 {
+            let mut x: u8 = 1;
+            let o: Option<u8> = Some(2u8);
+            return bump(&mut x, match o { Some(n) => x + n, None => 0 });
+        }",
+        "E3006",
+    );
+    // A statement starting with a match continues as one expression; it is
+    // never split at the closing brace (ME30).
+    run(
+        &format!(
+            "{NOTE}
+            fn main() -> usize {{
+                let o: Option<usize> = None;
+                match o {{ Some(n) => n, None => {{ observe(7); 3usize }} }} + 1;
+                return match o {{ Some(n) => n, None => 4 }} * 2;
+            }}"
+        ),
+        Value::Integer(8, IntTy::Usize),
+        &[7],
+    );
+}
+
+#[test]
+fn operand_results_combine_with_their_context() {
+    // §2.6.1 / §2.7: without context an operand match takes the type of its
+    // typed arms, and that type reaches the operands around it, as a typed
+    // operand's would. Literal and defaulted arms still take the context.
+    let cases = [
+        ("return 1 + match o { Some(m) => m, None => 0 };", 5),
+        ("if 4 == match o { Some(m) => m, None => 0 } { return 1u8; } return 0u8;", 1),
+        ("return id(match o { Some(m) => m, None => 0 });", 4),
+        (
+            "let x = match o { Some(_) => match o { Some(m) => m, None => 0 } + 1, None => 2 }; return x;",
+            5,
+        ),
+        (
+            "return 1 + match o { Some(_) => 2 + match o { Some(m) => m, None => 0 }, None => 0 };",
+            7,
+        ),
+        ("return match o { Some(_) => 1, None => 2 } + 3u8;", 4),
+        // Without any typed arm the defaults apply: i32.
+        (
+            "let y = id(match o { Some(_) => 1, None => 0 }); let z: i32 = y; return z as u8;",
+            1,
+        ),
+    ];
+    for (body, value) in cases {
+        run(
+            &format!(
+                "fn id<T: Copy>(x: T) -> T {{ return x; }}
+                fn main() -> u8 {{ let o: Option<u8> = Some(4u8); {body} }}"
+            ),
+            Value::Integer(value, IntTy::U8),
+            &[],
+        );
+    }
+    // No implicit widening between the context and the arms.
+    for body in [
+        "let y: i32 = 1 + match o { Some(m) => m, None => 0 };",
+        "let y = 1u32 + match o { Some(m) => m, None => 0 };",
+        "let y = 1 + match o { Some(m) => m, None => 0u32 };",
+    ] {
+        rejects(
+            &format!("fn main() {{ let o: Option<u8> = Some(4u8); {body} }}"),
+            "E2001",
+        );
+    }
+    // The other operands compute in the inferred u8.
+    trap(
+        "fn main() -> u8 {
+            let o: Option<u8> = Some(4u8);
+            return match o { Some(m) => m, None => 0 } + 250 + 10;
+        }",
+        "E4010",
+        &[],
+    );
+}
+
+#[test]
+fn arm_returns_clean_earlier_operands() {
+    // ME23: the arm local first, then the earlier argument, then the
+    // function local. On the normal path the callee consumes the argument.
+    let source = format!(
+        "{NOTE}
+        fn take(a: Note, b: u8) -> u8 {{ observe(a.tag); return b; }}
+        fn f(o: Option<u8>) -> u8 {{
+            let early = note(1);
+            return take(note(2), match o {{ Some(n) => {{ let inner = note(3); n }}, None => {{ let inner = note(4); return 9; }} }});
+        }}"
+    );
+    run(
+        &format!("{source} fn main() -> u8 {{ return f(None); }}"),
+        Value::Integer(9, IntTy::U8),
+        &[4, 2, 1],
+    );
+    run(
+        &format!("{source} fn main() -> u8 {{ return f(Some(5u8)); }}"),
+        Value::Integer(5, IntTy::U8),
+        &[3, 2, 2, 1],
+    );
+    // ME26: inner arm local, inner call operand, outer arm local, outer call
+    // operand, then the function local.
+    run(
+        &format!(
+            "{NOTE}
+            fn take(a: Note, b: u8) -> u8 {{ return b; }}
+            fn f(o: Option<u8>) -> u8 {{
+                let early = note(1);
+                return take(note(2), match o {{
+                    Some(n) => {{ let outer = note(3); take(note(4), match o {{ Some(m) => {{ let inner = note(5); return m; }}, None => 0 }}) }},
+                    None => 0,
+                }});
+            }}
+            fn main() -> u8 {{ return f(Some(6u8)); }}"
+        ),
+        Value::Integer(6, IntTy::U8),
+        &[5, 4, 3, 2, 1],
+    );
+    // ME24: fields initialize in source order; a return in `b` cleans the
+    // earlier `a`, then `c`, and never runs the Record destructor.
+    run(
+        &format!(
+            "{NOTE}
+            class Record {{ a: Note, b: Note, c: Note, drop(&mut self) {{ observe(9); }} }}
+            fn f(o: Option<usize>) -> usize {{
+                let r = Record {{ c: note(3), a: note(1), b: match o {{ Some(n) => note(n), None => {{ return 0; }} }} }};
+                return 7;
+            }}
+            fn main() -> usize {{ return f(None); }}"
+        ),
+        Value::Integer(0, IntTy::Usize),
+        &[1, 3],
+    );
+    // ME34: a destructor traps while the return cleans the earlier operand;
+    // the cleanup stops there and the function result is never delivered.
+    trap(
+        &format!(
+            "{NOTE}
+            class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
+            fn take(a: Note, b: Bomb, c: u8) -> u8 {{ return c; }}
+            fn f(o: Option<u8>) -> u8 {{
+                let early = note(1);
+                return take(note(2), Bomb{{field:0}}, match o {{ Some(n) => n, None => {{ let inner = note(4); return 9; }} }});
+            }}
+            fn main() -> u8 {{ let x = f(None); observe(6); return x; }}"
+        ),
+        "E4010",
+        &[4, 8],
+    );
+}
+
+#[test]
+fn earlier_linear_operands_need_every_reachable_edge() {
+    // ME22: the reachable return arm leaves the earlier ticket live.
+    rejects(
+        &format!(
+            "{TICKET}
+            fn consume(t: Ticket ~Live, n: u8) -> u8 {{ release(t); return n; }}
+            fn f(o: Option<u8>) -> u8 {{
+                return consume(issue(), match o {{ None => {{ return 0; }}, Some(n) => n }});
+            }}"
+        ),
+        "E3002",
+    );
+    // When only Some can reach the match, the return arm has no runtime
+    // obligation, yet it is still type checked.
+    let source = format!(
+        "{TICKET}
+        fn consume(t: Ticket ~Live, n: u8) -> u8 {{ release(t); return n; }}
+        fn main() -> u8 {{
+            let o: Option<u8> = Some(4u8);
+            return consume(issue(), match o {{ None => {{ return 0; }}, Some(n) => n }});
+        }}"
+    );
+    let program = compile(&source).unwrap();
+    assert_eq!(
+        program.run("main", bindings(&source)).unwrap().value,
+        Value::Integer(4, IntTy::U8)
+    );
+    rejects(
+        &format!(
+            "{TICKET}
+            fn consume(t: Ticket ~Live, n: u8) -> u8 {{ release(t); return n; }}
+            fn main() -> u8 {{
+                let o: Option<u8> = Some(4u8);
+                return consume(issue(), match o {{ None => {{ return true; }}, Some(n) => n }});
+            }}"
+        ),
+        "E2001",
+    );
+}
+
+#[test]
+fn other_positions_remain_unsupported() {
+    for body in [
+        // A conditionally evaluated operand or a loop condition.
+        "let b = true && match o { Some(_) => true, None => false };",
+        "while match o { Some(_) => false, None => false } {}",
+        // Builtins read some operands as places.
+        "let mut v: Vec<u8> = vec_new::<u8>(); vec_set_copy(&mut v, 0, match o { Some(n) => n, None => 1 });",
+        // Calling or borrowing a match result, or assigning to it.
+        "let r = &match o { Some(n) => n, None => 1 };",
+        "match o { Some(n) => n, None => 1 } = 2;",
+        // A remainder with cleanup would outlive its full expression.
+        "let t = match o { Some(_) => note(1), None => note(2) }.tag;",
+        "let t = take(note(1).tag, match o { Some(n) => n, None => 1 });",
+    ] {
+        let error = rejects(
+            &format!(
+                "{NOTE}
+                fn take(a: usize, b: u8) -> usize {{ return a; }}
+                fn main() {{ let o: Option<u8> = None; {body} }}"
+            ),
+            "E0002",
+        );
+        assert_eq!(error.category, Category::Unsupported, "{body}");
+    }
+    // A reference result waits for result borrow sources (ME13–ME15).
+    let error = rejects(
+        "fn main() {
+            let o: Option<u8> = None;
+            let v: u8 = 1;
+            let r: &u8 = match o { Some(_) => &v, None => &v };
+        }",
+        "E0002",
+    );
+    assert_eq!(error.category, Category::Unsupported);
 }

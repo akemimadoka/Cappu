@@ -165,9 +165,7 @@ impl Resolver<'_> {
                     modules.constructor(name, self.generics, expr.span)?;
                 }
                 let record = records::construct(name, types, self.aliases, expr.span)?;
-                for (_, value) in fields.iter_mut() {
-                    self.expr(value)?;
-                }
+                self.operands(fields.iter_mut().map(|(_, value)| value).collect(), true)?;
                 expr.kind = ExprKind::Record {
                     record,
                     fields: std::mem::take(fields),
@@ -180,9 +178,12 @@ impl Resolver<'_> {
             ExprKind::Record { .. } => unreachable!("record constructor already resolved"),
             ExprKind::Boolean(_) | ExprKind::ByteString(_) | ExprKind::Integer { .. } => {}
             ExprKind::Unary { value, .. } => self.expr(value)?,
-            ExprKind::Binary { left, right, .. } => {
+            ExprKind::Binary { op, left, right } if op.logical() => {
                 self.expr(left)?;
                 self.expr(right)?;
+            }
+            ExprKind::Binary { left, right, .. } => {
+                self.operands(vec![left.as_mut(), right.as_mut()], true)?
             }
             ExprKind::Name(name) => {
                 let local = self.find(name).ok_or_else(|| {
@@ -219,9 +220,7 @@ impl Resolver<'_> {
                             format!("invalid type or value argument count for {name}"),
                         ));
                     }
-                    for arg in args.iter_mut() {
-                        self.expr(arg)?;
-                    }
+                    self.operands(args.iter_mut().collect(), false)?;
                     expr.kind = ExprKind::Alloc {
                         op,
                         args: std::mem::take(args),
@@ -244,9 +243,7 @@ impl Resolver<'_> {
                             format!("invalid type or value argument count for {name}"),
                         ));
                     }
-                    for arg in args.iter_mut() {
-                        self.expr(arg)?;
-                    }
+                    self.operands(args.iter_mut().collect(), false)?;
                     expr.kind = ExprKind::Vector {
                         op,
                         element: types.pop().map(Box::new),
@@ -273,9 +270,7 @@ impl Resolver<'_> {
                         return Err(Diagnostic::error("E2012", expr.span,
                             format!("{name} expects {arity} value arguments and infers the element type")));
                     }
-                    for arg in args.iter_mut() {
-                        self.expr(arg)?;
-                    }
+                    self.operands(args.iter_mut().collect(), false)?;
                     let mut args = std::mem::take(args).into_iter();
                     let owner = Box::new(args.next().unwrap());
                     expr.kind = if initialize {
@@ -317,9 +312,7 @@ impl Resolver<'_> {
                             "replace expects an exclusive reference and a replacement value",
                         ));
                     }
-                    for arg in args.iter_mut() {
-                        self.expr(arg)?;
-                    }
+                    self.operands(args.iter_mut().collect(), false)?;
                     let mut args = std::mem::take(args);
                     let value = Box::new(args.pop().unwrap());
                     let target = Box::new(args.pop().unwrap());
@@ -346,9 +339,7 @@ impl Resolver<'_> {
                         "explicit type arguments must match the function's type parameter count",
                     ));
                 }
-                for arg in args.iter_mut() {
-                    self.expr(arg)?;
-                }
+                self.operands(args.iter_mut().collect(), true)?;
                 self.calls.insert(function);
                 expr.kind = ExprKind::Call {
                     function,
@@ -357,6 +348,10 @@ impl Resolver<'_> {
                 };
             }
             ExprKind::Some(value) => self.expr(value)?,
+            ExprKind::MatchValue(value) => {
+                self.stmt(&mut value.declare)?;
+                self.stmt(&mut value.statement)?;
+            }
             ExprKind::Unit | ExprKind::None => {}
             ExprKind::Read { .. }
             | ExprKind::Replace { .. }
@@ -369,15 +364,65 @@ impl Resolver<'_> {
             | ExprKind::ReadPlace { .. }
             | ExprKind::Call { .. }
             | ExprKind::BorrowPlace { .. }
-            | ExprKind::ReadRef { .. } => {
+            | ExprKind::ReadRef { .. }
+            | ExprKind::Hoisted { .. } => {
                 unreachable!()
             }
+        }
+        Ok(())
+    }
+    /// Operands evaluated left to right (§4.1). Each operand evaluated before
+    /// a later operand match gets hidden storage, bound right after it so
+    /// local numbers keep creation order; `hoist` evaluates it there.
+    fn operands(&mut self, operands: Vec<&mut Expr>, movable: bool) -> Result<(), Diagnostic> {
+        let last = operands
+            .iter()
+            .rposition(|operand| crate::hoist::contains_match(operand));
+        for (index, operand) in operands.into_iter().enumerate() {
+            self.expr(operand)?;
+            if last.is_none_or(|last| index >= last) || crate::hoist::stable(operand) {
+                continue;
+            }
+            if !movable {
+                return Err(Diagnostic::unsupported(
+                    operand.span,
+                    "a match after an operand of this operation is not implemented",
+                ));
+            }
+            let span = operand.span;
+            let local = self.bind(&format!("$t{}", self.locals.len()), span);
+            let value = std::mem::replace(
+                operand,
+                Expr {
+                    checked_ty: None,
+                    kind: ExprKind::Hoisted {
+                        local,
+                        value: Box::new(Expr {
+                            checked_ty: None,
+                            kind: ExprKind::Unit,
+                            span,
+                        }),
+                    },
+                    span,
+                },
+            );
+            let ExprKind::Hoisted { value: slot, .. } = &mut operand.kind else {
+                unreachable!()
+            };
+            **slot = value;
         }
         Ok(())
     }
     fn block(&mut self, body: &mut Block) -> Result<(), Diagnostic> {
         self.scopes.push(BTreeMap::new());
         for stmt in body {
+            self.stmt(stmt)?;
+        }
+        self.scopes.pop();
+        Ok(())
+    }
+    fn stmt(&mut self, stmt: &mut Stmt) -> Result<(), Diagnostic> {
+        {
             match &mut stmt.kind {
                 StmtKind::Let {
                     name,
@@ -471,7 +516,6 @@ impl Resolver<'_> {
                 }
             }
         }
-        self.scopes.pop();
         Ok(())
     }
 }
