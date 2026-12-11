@@ -642,7 +642,30 @@ pub enum StmtKind {
     Match {
         value: Expr,
         arms: Vec<Arm>,
+        /// The result storage of a value-producing match (§2.6.1). Every
+        /// normally completing arm initializes it exactly once.
+        result: Option<MatchResult>,
     },
+    /// Parser-internal storage for one value-producing match result, declared
+    /// in the enclosing scope before the operand and initialized by the arms.
+    /// It is never written in source; `$m` names cannot collide with locals.
+    Declare {
+        name: String,
+        local: usize,
+        annotation: Option<Ty>,
+        /// The result goes to `return`, so its type is the function result.
+        returned: bool,
+        /// The result is bound by `let`, so without context it needs a type.
+        named: bool,
+        /// The checked storage type.
+        ty: Option<Ty>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct MatchResult {
+    pub name: String,
+    pub local: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -1138,7 +1161,127 @@ struct Parser {
     arm_blocks: Vec<bool>,
     // false only for the migration locator, which reads the old grammar.
     strict_match: bool,
+    // Next hidden `$m` result storage of a value-producing match.
+    next_result: usize,
 }
+
+/// A parsed `match` expression before it is lowered into statements.
+struct ParsedMatch {
+    value: Expr,
+    arms: Vec<ParsedArm>,
+    span: Span,
+}
+
+struct ParsedArm {
+    pattern: Pattern,
+    body: Block,
+    tail: Option<Tail>,
+    span: Span,
+}
+
+/// The value of an arm: its last unterminated expression, or a nested match
+/// in that position (§2.6.1).
+enum Tail {
+    Value(Expr),
+    Match(ParsedMatch),
+}
+
+impl ParsedMatch {
+    fn produces_value(&self) -> bool {
+        self.arms.iter().any(|arm| match &arm.tail {
+            Some(Tail::Value(_)) => true,
+            Some(Tail::Match(inner)) => inner.produces_value(),
+            None => false,
+        })
+    }
+}
+
+enum Item {
+    Stmts(Vec<Stmt>),
+    Tail(Tail),
+}
+
+/// Lower a parsed match into a statement. With `result`, every normally
+/// completing arm stores its value there exactly once: the tail value, the
+/// value of a nested tail match, or `()` for a block without a tail.
+fn lower_match(parsed: ParsedMatch, result: Option<&str>) -> Stmt {
+    let arms = parsed
+        .arms
+        .into_iter()
+        .map(|arm| {
+            let mut body = arm.body;
+            match (arm.tail, result) {
+                (Some(Tail::Match(inner)), _) => body.push(lower_match(inner, result)),
+                (Some(Tail::Value(value)), Some(name)) => body.push(Stmt {
+                    span: value.span,
+                    kind: StmtKind::AssignName {
+                        name: name.into(),
+                        value,
+                    },
+                }),
+                (Some(Tail::Value(_)), None) => unreachable!("a value tail makes a value match"),
+                (None, Some(name)) if may_complete(&body) => body.push(Stmt {
+                    span: arm.span,
+                    kind: StmtKind::AssignName {
+                        name: name.into(),
+                        value: Expr {
+                            checked_ty: None,
+                            kind: ExprKind::Unit,
+                            span: arm.span,
+                        },
+                    },
+                }),
+                (None, _) => {}
+            }
+            Arm {
+                pattern: arm.pattern,
+                body,
+                reachable: true,
+                members: Vec::new(),
+                span: arm.span,
+            }
+        })
+        .collect();
+    Stmt {
+        kind: StmtKind::Match {
+            value: parsed.value,
+            arms,
+            result: result.map(|name| MatchResult {
+                name: name.into(),
+                local: usize::MAX,
+            }),
+        },
+        span: parsed.span,
+    }
+}
+
+/// Whether a block can complete normally, judged from its statements and
+/// constant conditions only: member facts do not decide an arm's ordinary
+/// result type (§2.6.1). This covers every normal edge the checker keeps.
+fn may_complete(body: &[Stmt]) -> bool {
+    body.iter().all(|stmt| match &stmt.kind {
+        StmtKind::Return(_) => false,
+        StmtKind::Block(body) => may_complete(body),
+        StmtKind::If {
+            condition,
+            then_body,
+            else_body,
+        } => match known_bool(condition) {
+            Some(true) => may_complete(then_body),
+            Some(false) => may_complete(else_body),
+            None => may_complete(then_body) || may_complete(else_body),
+        },
+        StmtKind::While { condition, .. } => known_bool(condition) != Some(true),
+        StmtKind::Match { arms, .. } => arms.iter().any(|arm| may_complete(&arm.body)),
+        _ => true,
+    })
+}
+
+/// Tokens that continue an expression after a match, making it an operand.
+const CONTINUE: &[&str] = &[
+    "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^", "<<",
+    ">>", "(", ".", "[", "as", "=", "+=", "-=", "*=", "/=", "%=", "?",
+];
 
 impl Parser {
     fn token(&self) -> &Token {
@@ -1509,48 +1652,164 @@ impl Parser {
         Ok((ty, consumed))
     }
     fn block(&mut self) -> Result<Block, Diagnostic> {
-        self.block_of(false)
+        Ok(self.block_of(false)?.0)
     }
-    fn block_of(&mut self, arm: bool) -> Result<Block, Diagnostic> {
+    /// A block; only a match arm body (`arm`) may end in a value tail.
+    fn block_of(&mut self, arm: bool) -> Result<(Block, Option<Tail>), Diagnostic> {
         self.enter()?;
         self.expect("{")?;
         self.arm_blocks.push(arm);
         let mut body = Vec::new();
+        let mut tail = None;
         while !self.take("}") {
             if self.is("") {
                 return Err(self.syntax("expected '}' before end of file"));
             }
-            body.push(self.stmt()?);
+            match self.item()? {
+                Item::Stmts(stmts) => body.extend(stmts),
+                Item::Tail(value) => tail = Some(value),
+            }
         }
         self.arm_blocks.pop();
         self.depth -= 1;
-        Ok(body)
+        Ok((body, tail))
     }
-    // A match is an ordinary expression (v0.4.30 proposal). As a statement
-    // it needs `;`, except as the last item of a match arm body. Anything
-    // that continues an expression makes the match an operand, whose value
-    // this bootstrap subset does not support; it is never split into a
-    // second statement.
+    /// The next token closes a match arm body, so the expression before it
+    /// is the arm's value tail.
+    fn at_arm_tail(&self) -> bool {
+        self.is("}") && self.arm_blocks.last() == Some(&true)
+    }
+    // A match is an ordinary expression (v0.4.30). As a statement it needs
+    // `;`, except as the value tail of a match arm body. Anything that
+    // continues an expression makes the match an operand, whose value this
+    // bootstrap subset does not support; it is never split into a second
+    // statement.
     fn finish_match_statement(&mut self) -> Result<(), Diagnostic> {
         if self.take(";") {
             return Ok(());
         }
-        if self.is("}") && self.arm_blocks.last() == Some(&true) {
-            return Ok(());
-        }
-        const CONTINUE: &[&str] = &[
-            "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "&", "|", "^",
-            "<<", ">>", "(", ".", "[", "as", "=", "+=", "-=", "*=", "/=", "%=", "?",
-        ];
+        self.match_operand()?;
+        Err(self.syntax("expected ';' after match expression"))
+    }
+    fn match_operand(&self) -> Result<(), Diagnostic> {
         if CONTINUE.contains(&self.token().text.as_str()) {
             return Err(Diagnostic::unsupported(
                 self.token().span,
                 "using a match result as an operand is not implemented",
             ));
         }
-        Err(self.syntax("expected ';' after match expression"))
+        Ok(())
     }
-    fn stmt(&mut self) -> Result<Stmt, Diagnostic> {
+    /// `match operand { arms }` after the `match` keyword at `span`. An arm
+    /// body is a block, whose last unterminated expression is the arm value,
+    /// a nested match, or another expression (§2.6.1).
+    fn match_expr(&mut self, span: Span) -> Result<ParsedMatch, Diagnostic> {
+        self.enter()?;
+        let value = self.condition()?;
+        self.expect("{")?;
+        let mut arms = Vec::new();
+        while !self.take("}") {
+            let arm_span = self.token().span;
+            let pattern = if self.take("_") {
+                Pattern::Wildcard
+            } else {
+                let case = if self.qualified("Some")? {
+                    "Option.Some".into()
+                } else if self.qualified("None")? {
+                    "Option.None".into()
+                } else {
+                    self.match_case_name()?
+                };
+                let with_payload = self.take("(");
+                let name = if with_payload {
+                    let name = if self.take("_") {
+                        None
+                    } else {
+                        Some(self.name()?)
+                    };
+                    self.expect(")")?;
+                    name
+                } else {
+                    None
+                };
+                Pattern::Member {
+                    case,
+                    name,
+                    local: usize::MAX,
+                    with_payload,
+                }
+            };
+            self.expect("=>")?;
+            let (body, tail) = if self.is("{") {
+                self.block_of(true)?
+            } else if self.is("match") {
+                let inner_span = self.token().span;
+                self.at += 1;
+                let inner = self.match_expr(inner_span)?;
+                self.match_operand()?;
+                (Vec::new(), Some(Tail::Match(inner)))
+            } else {
+                (Vec::new(), Some(Tail::Value(self.expr()?)))
+            };
+            arms.push(ParsedArm {
+                pattern,
+                body,
+                tail,
+                span: arm_span,
+            });
+            if !self.is("}") {
+                self.expect(",")?;
+            } else {
+                self.take(",");
+            }
+        }
+        self.depth -= 1;
+        Ok(ParsedMatch { value, arms, span })
+    }
+    fn fresh_result(&mut self) -> String {
+        self.next_result += 1;
+        format!("$m{}", self.next_result - 1)
+    }
+    /// A value match in a `let`, `return` or expression statement: storage
+    /// declared before the operand, the match storing into it, then `then`
+    /// reading it as the whole initializer, return value or discarded value.
+    fn value_match(
+        &mut self,
+        parsed: ParsedMatch,
+        annotation: Option<Ty>,
+        returned: bool,
+        named: bool,
+        then: impl FnOnce(Expr) -> Stmt,
+    ) -> Vec<Stmt> {
+        let name = self.fresh_result();
+        let span = parsed.span;
+        vec![
+            Stmt {
+                kind: StmtKind::Declare {
+                    name: name.clone(),
+                    local: usize::MAX,
+                    annotation,
+                    returned,
+                    named,
+                    ty: None,
+                },
+                span,
+            },
+            lower_match(parsed, Some(&name)),
+            then(Expr {
+                checked_ty: None,
+                kind: ExprKind::Name(name),
+                span,
+            }),
+        ]
+    }
+    fn stmts(&mut self) -> Result<Vec<Stmt>, Diagnostic> {
+        match self.item()? {
+            Item::Stmts(stmts) => Ok(stmts),
+            Item::Tail(_) => unreachable!("only arm bodies have value tails"),
+        }
+    }
+    fn item(&mut self) -> Result<Item, Diagnostic> {
         let span = self.token().span;
         let kind = if self.take("let") {
             let mutable = self.take("mut");
@@ -1565,6 +1824,30 @@ impl Parser {
                 None
             };
             self.expect("=")?;
+            if self.is("match") {
+                let match_span = self.token().span;
+                self.at += 1;
+                let parsed = self.match_expr(match_span)?;
+                self.match_operand()?;
+                self.expect(";")?;
+                let declared = annotation.clone();
+                return Ok(Item::Stmts(self.value_match(
+                    parsed,
+                    declared,
+                    false,
+                    true,
+                    |value| Stmt {
+                        kind: StmtKind::Let {
+                            mutable,
+                            name,
+                            local: usize::MAX,
+                            annotation,
+                            value,
+                        },
+                        span,
+                    },
+                )));
+            }
             let value = self.expr()?;
             self.expect(";")?;
             StmtKind::Let {
@@ -1579,7 +1862,7 @@ impl Parser {
             let then_body = self.block()?;
             let else_body = if self.take("else") {
                 if self.is("if") {
-                    vec![self.stmt()?]
+                    self.stmts()?
                 } else {
                     self.block()?
                 }
@@ -1631,6 +1914,23 @@ impl Parser {
                 StmtKind::While { condition, body }
             }
         } else if self.take("return") {
+            if self.is("match") {
+                let match_span = self.token().span;
+                self.at += 1;
+                let parsed = self.match_expr(match_span)?;
+                self.match_operand()?;
+                self.expect(";")?;
+                return Ok(Item::Stmts(self.value_match(
+                    parsed,
+                    None,
+                    true,
+                    false,
+                    |value| Stmt {
+                        kind: StmtKind::Return(value),
+                        span,
+                    },
+                )));
+            }
             let value = if self.is(";") {
                 Expr {
                     checked_ty: None,
@@ -1643,68 +1943,34 @@ impl Parser {
             self.expect(";")?;
             StmtKind::Return(value)
         } else if self.take("match") {
-            let value = self.condition()?;
-            self.expect("{")?;
-            let mut arms = Vec::new();
-            while !self.take("}") {
-                let arm_span = self.token().span;
-                let pattern = if self.take("_") {
-                    Pattern::Wildcard
-                } else {
-                    let case = if self.qualified("Some")? {
-                        "Option.Some".into()
-                    } else if self.qualified("None")? {
-                        "Option.None".into()
-                    } else {
-                        self.match_case_name()?
-                    };
-                    let with_payload = self.take("(");
-                    let name = if with_payload {
-                        let name = if self.take("_") {
-                            None
-                        } else {
-                            Some(self.name()?)
-                        };
-                        self.expect(")")?;
-                        name
-                    } else {
-                        None
-                    };
-                    Pattern::Member {
-                        case,
-                        name,
-                        local: usize::MAX,
-                        with_payload,
-                    }
-                };
-                self.expect("=>")?;
-                let body = self.block_of(true)?;
-                arms.push(Arm {
-                    pattern,
-                    body,
-                    reachable: true,
-                    members: Vec::new(),
-                    span: arm_span,
-                });
-                if !self.is("}") {
-                    self.expect(",")?;
-                } else {
-                    self.take(",");
-                }
-            }
+            let parsed = self.match_expr(span)?;
             // The last item of a match arm body is its value tail and keeps
             // no `;`, so the migration locator does not report it.
-            if !(self.is("}") && self.arm_blocks.last() == Some(&true)) {
-                let close = &self.tokens[self.at - 1];
-                self.match_ends.push(close.span.offset + close.text.len());
+            if self.at_arm_tail() {
+                return Ok(Item::Tail(Tail::Match(parsed)));
             }
+            let close = &self.tokens[self.at - 1];
+            self.match_ends.push(close.span.offset + close.text.len());
             if self.strict_match {
                 self.finish_match_statement()?;
             } else {
                 // The locator also reads partly migrated sources.
                 self.take(";");
             }
-            StmtKind::Match { value, arms }
+            // An expression statement discards a produced value.
+            if parsed.produces_value() {
+                return Ok(Item::Stmts(self.value_match(
+                    parsed,
+                    None,
+                    false,
+                    false,
+                    |value| Stmt {
+                        kind: StmtKind::Eval(value),
+                        span,
+                    },
+                )));
+            }
+            return Ok(Item::Stmts(vec![lower_match(parsed, None)]));
         } else if self.is("unsafe")
             && self.tokens.get(self.at + 1).map(|t| t.text.as_str()) == Some("{")
         {
@@ -1736,12 +2002,14 @@ impl Parser {
                 } else {
                     StmtKind::AssignPlace { target, value }
                 }
+            } else if self.at_arm_tail() {
+                return Ok(Item::Tail(Tail::Value(value)));
             } else {
                 self.expect(";")?;
                 StmtKind::Eval(value)
             }
         };
-        Ok(Stmt { kind, span })
+        Ok(Item::Stmts(vec![Stmt { kind, span }]))
     }
     fn condition(&mut self) -> Result<Expr, Diagnostic> {
         let previous = self.record_literals;
@@ -2888,6 +3156,7 @@ fn parse_with_scope(
         match_ends: Vec::new(),
         arm_blocks: Vec::new(),
         strict_match: true,
+        next_result: 0,
     };
     let program = parser.program()?;
     *next_parameter = parser.next_parameter;
@@ -2908,6 +3177,7 @@ pub fn match_statement_ends(source: &str, project: bool) -> Result<Vec<usize>, D
         match_ends: Vec::new(),
         arm_blocks: Vec::new(),
         strict_match: false,
+        next_result: 0,
     };
     parser.program()?;
     let mut ends = parser.match_ends;

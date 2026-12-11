@@ -1200,7 +1200,20 @@ impl Emitter<'_> {
                     self.line("}");
                     normal
                 }
-                StmtKind::Match { value, arms } => {
+                StmtKind::Declare { local, ty, .. } => {
+                    // Zeroed storage with clear initialization flags; an arm
+                    // stores the result through the ordinary assignment path.
+                    let ty = ty.as_ref().expect("checked match result");
+                    if ty.has_storage() {
+                        let ty = self.types.name(ty);
+                        self.line(format!(
+                            "{ty} v{local};\nmemset(&v{local}, 0, sizeof v{local});"
+                        ));
+                    }
+                    self.declare_cleanup(*local, stmt.span);
+                    true
+                }
+                StmtKind::Match { value, arms, .. } => {
                     let (name, cleanup) = self.full_expression(value);
                     let name = name.unwrap();
                     let ty = value.checked_ty.as_ref().unwrap();

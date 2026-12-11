@@ -100,7 +100,10 @@ pub(crate) fn local_types(function: &Function) -> Vec<Option<Ty>> {
                     }
                     block(&arm.body, locals);
                 }
-                StmtKind::Match { value, arms } => {
+                StmtKind::Declare { local, ty, .. } => {
+                    locals[*local] = ty.clone();
+                }
+                StmtKind::Match { value, arms, .. } => {
                     for arm in arms {
                         if let Some(local) = arm.pattern.local() {
                             let operand = value.checked_ty.as_ref();
