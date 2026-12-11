@@ -1,6 +1,6 @@
 # match 表达式结果：提案与验收计划
 
-状态：**用户采纳已有交接记录**，见 [#69 的采纳记录](https://github.com/akemimadoka/Cappu/pull/69#issuecomment-7508966117)；严格分号已随 [#84](https://github.com/akemimadoka/Cappu/pull/84) 在两份解析器整合，Stage 0 产值 match 第 1 单元已实现（见[当前实现](#当前实现与证明覆盖)），其余单元、F0 语义与形式化未完成。本页配合 [§2.6.1 / L94](../language-design.md#261-match-的表达式结果v0430-提案)和 [D054](../design-discussions.md#d054)记录产值规则；ME 矩阵本身不是通过报告。
+状态：**已采纳 v0.4.30**，见 [#69 的采纳记录](https://github.com/akemimadoka/Cappu/pull/69#issuecomment-7508966117)；严格分号已随 [#84](https://github.com/akemimadoka/Cappu/pull/84) 在两份解析器整合，Stage 0 产值 match 第 1 单元已实现（见[当前实现](#当前实现与证明覆盖)），其余单元、F0 语义与形式化未完成。本页配合 [§2.6.1 / L94](../language-design.md#261-match-的表达式结果v0430)和 [D054](../design-discussions.md#d054)记录产值规则；ME 矩阵本身不是通过报告。
 
 ## 规则边界
 
