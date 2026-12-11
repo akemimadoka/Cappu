@@ -900,6 +900,12 @@ impl Checker<'_> {
         }
     }
     fn hint(&self, expr: &Expr) -> Option<Ty> {
+        self.typed_hint(expr, true)
+    }
+    /// The type an expression has without its context. Without `defaults`,
+    /// a generic call whose type parameters only an unsuffixed literal fixes
+    /// has no type yet (§2.7).
+    fn typed_hint(&self, expr: &Expr, defaults: bool) -> Option<Ty> {
         match &expr.kind {
             ExprKind::Unit => Some(Ty::Unit),
             ExprKind::Vector { op, element, args } => {
@@ -911,10 +917,14 @@ impl Checker<'_> {
                 }
                 let item = match element {
                     Some(item) => item.as_ref().clone(),
-                    None => crate::vector::operand_item(*op, &self.hint(args.first()?)?)?.clone(),
+                    None => crate::vector::operand_item(
+                        *op,
+                        &self.typed_hint(args.first()?, defaults)?,
+                    )?
+                    .clone(),
                 };
                 if *op == crate::vector::Op::NewIn {
-                    let Ty::ArenaHandle(brand) = self.hint(args.first()?)? else {
+                    let Ty::ArenaHandle(brand) = self.typed_hint(args.first()?, defaults)? else {
                         return None;
                     };
                     return Some(Ty::Vector(Box::new(item), Some(brand)));
@@ -924,7 +934,7 @@ impl Checker<'_> {
             ExprKind::Alloc {
                 op: crate::alloc::Op::ArenaHandle,
                 args,
-            } => match self.hint(args.first()?)? {
+            } => match self.typed_hint(args.first()?, defaults)? {
                 Ty::SharedRef(inner) | Ty::MutRef(inner) => match *inner {
                     Ty::Arena(brand) => Some(Ty::ArenaHandle(brand)),
                     _ => None,
@@ -933,16 +943,18 @@ impl Checker<'_> {
             },
             ExprKind::Alloc { op, .. } => Some(op.result(expr.span)),
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
-            ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
+            ExprKind::HeapInit { slot, .. } => match self.typed_hint(slot, defaults)? {
                 Ty::HeapSlot(item) => Some(Ty::Owned(item)),
                 _ => None,
             },
-            ExprKind::HeapTake(owner) => match self.hint(owner)? {
+            ExprKind::HeapTake(owner) => match self.typed_hint(owner, defaults)? {
                 Ty::Owned(item) => Some(*item),
                 _ => None,
             },
             ExprKind::HeapBorrow { owner, mutable } => {
-                let (Ty::SharedRef(handle) | Ty::MutRef(handle)) = self.hint(owner)? else {
+                let (Ty::SharedRef(handle) | Ty::MutRef(handle)) =
+                    self.typed_hint(owner, defaults)?
+                else {
                     return None;
                 };
                 let Ty::Owned(item) = *handle else {
@@ -956,7 +968,7 @@ impl Checker<'_> {
             }
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
-                let mut ty = self.hint(value)?;
+                let mut ty = self.typed_hint(value, defaults)?;
                 if let Ty::SharedRef(inner) | Ty::MutRef(inner) = ty {
                     ty = *inner;
                 }
@@ -979,7 +991,7 @@ impl Checker<'_> {
                 .selected(*local, path, true, expr.span)
                 .ok()
                 .map(|v| v.ty),
-            ExprKind::Deref(value) => match self.hint(value)? {
+            ExprKind::Deref(value) => match self.typed_hint(value, defaults)? {
                 Ty::SharedRef(inner) | Ty::MutRef(inner) => Some(*inner),
                 _ => None,
             },
@@ -992,12 +1004,16 @@ impl Checker<'_> {
                 if f.generics.is_empty() && f.brands.is_empty() {
                     return Some(f.result.clone());
                 }
-                let hints: Vec<_> = args.iter().map(|a| self.hint(a)).collect();
+                let hints: Vec<_> = args.iter().map(|a| self.typed_hint(a, defaults)).collect();
                 let instantiated;
                 let f = if f.generics.is_empty() {
                     f
                 } else {
-                    let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
+                    let defaults: Vec<_> = if defaults {
+                        args.iter().map(Self::default_hint).collect()
+                    } else {
+                        vec![None; args.len()]
+                    };
                     let types =
                         crate::generics::infer(f, types, &hints, &defaults, None, expr.span)
                             .ok()?;
@@ -1012,8 +1028,11 @@ impl Checker<'_> {
                 // callee's own rigid parameters.
                 Some(Self::bind_brands(f, &hints, expr.span).ok()?.result)
             }
-            ExprKind::Some(e) => Some(Ty::Option(Box::new(self.hint(e)?), Cases::SOME)),
-            ExprKind::Borrow(e) => Some(Ty::SharedRef(Box::new(self.hint(e)?))),
+            ExprKind::Some(e) => Some(Ty::Option(
+                Box::new(self.typed_hint(e, defaults)?),
+                Cases::SOME,
+            )),
+            ExprKind::Borrow(e) => Some(Ty::SharedRef(Box::new(self.typed_hint(e, defaults)?))),
             ExprKind::BorrowMut(e) => {
                 let place = self.place(e).ok()??;
                 self.env.slots.get(&place.local)?.as_ref()?;
@@ -1046,10 +1065,10 @@ impl Checker<'_> {
                 op: UnaryOp::Cast(kind),
                 ..
             } => Some(Ty::Int(*kind)),
-            ExprKind::Unary { value, .. } => self.hint(value),
-            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
-                self.hint(left).or_else(|| self.hint(right))
-            }
+            ExprKind::Unary { value, .. } => self.typed_hint(value, defaults),
+            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => self
+                .typed_hint(left, defaults)
+                .or_else(|| self.typed_hint(right, defaults)),
             ExprKind::Binary { .. } => Some(Ty::Bool),
             _ => None,
         }
@@ -3456,10 +3475,14 @@ impl Checker<'_> {
     /// one do the defaults apply (§4.1). Arm order never matters.
     fn store_result(&mut self, local: usize, value: &mut Expr) -> Result<(), Diagnostic> {
         let fresh = fresh_vector(value);
-        if self.inference && self.results[&local].inferred && self.hint(value).is_none() {
-            // Typed in the second pass, once every arm has been seen.
+        if self.inference
+            && self.results[&local].inferred
+            && self.typed_hint(value, false).is_none()
+        {
+            // Typed in the second pass, once every arm has been seen. Its
+            // type with defaults applies only if no arm has one of its own.
             self.results.get_mut(&local).unwrap().waiting = true;
-            if let Some(ty) = Self::default_hint(value) {
+            if let Some(ty) = self.hint(value).or_else(|| Self::default_hint(value)) {
                 self.result_defaults
                     .entry(local)
                     .or_default()

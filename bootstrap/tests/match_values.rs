@@ -539,6 +539,28 @@ fn unannotated_results_combine_arm_constraints() {
             &[],
         );
     }
+    // A generic call fixed only by an unsuffixed literal takes the type of
+    // the other arm as well (§2.7); explicit type arguments do not.
+    for arms in ["Some(n) => n, None => id(1)", "None => id(1), Some(n) => n"] {
+        let source = format!(
+            "fn id<T: Copy>(x: T) -> T {{ return x; }}
+            fn value(o: Option<u8>) -> u8 {{ let x = match o {{ {arms} }}; return x; }}
+            fn main() -> u8 {{ return value(Some(7u8)) * 10 + value(None); }}"
+        );
+        run(&source, Value::Integer(71, IntTy::U8), &[]);
+        rejects(&source.replace("id(1)", "id::<i32>(1)"), "E2001");
+    }
+    // Without another constraint the call keeps its default i32.
+    run(
+        "fn id<T: Copy>(x: T) -> T { return x; }
+        fn main() -> i32 {
+            let o: Option<u8> = None;
+            let x = match o { Some(_) => id(1), None => id(-2) };
+            return x;
+        }",
+        Value::Integer(-2, IntTy::I32),
+        &[],
+    );
     // A discarded result without any typed arm needs a type as well.
     rejects(
         "fn main() { let o: Option<u8> = None; match o { Some(_) => None, None => None }; }",
@@ -563,11 +585,17 @@ fn unannotated_results_combine_arm_constraints() {
         Value::Integer(-2, IntTy::I32),
         &[],
     );
-    // A finite tagged class, both arm orders.
-    for arms in ["A(n) => n, B(_) => 1", "B(_) => 1, A(n) => n"] {
+    // A finite tagged class, both arm orders, with a literal or generic call.
+    for arms in [
+        "A(n) => n, B(_) => 1",
+        "B(_) => 1, A(n) => n",
+        "A(n) => n, B(_) => id(1)",
+        "B(_) => id(1), A(n) => n",
+    ] {
         run(
             &format!(
-                "union U {{ a: u8, b: bool }}
+                "fn id<T: Copy>(x: T) -> T {{ return x; }}
+                union U {{ a: u8, b: bool }}
                 class V {{
                     priv tag: u8,
                     priv payload: U,
