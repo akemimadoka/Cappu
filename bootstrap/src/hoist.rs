@@ -9,14 +9,24 @@
 //! Hidden storage is ordinary block-local storage numbered in creation order.
 //! A `return` in an arm therefore cleans the arm locals, then the earlier
 //! operands, then the enclosing locals, all in reverse creation order (ME20,
-//! ME22–ME26), and no later pass sees an operand match. Shapes that would
-//! evaluate an operand unconditionally or move a temporary past the end of
-//! its full expression stay unsupported: a conditionally evaluated operand, a
-//! loop condition, an earlier operand that projects a field out of a
-//! temporary with cleanup, and the remainder of a projected match result with
-//! cleanup.
+//! ME22–ME26), and no later pass sees an operand match.
+//!
+//! An operand that runs only on some edges keeps that edge. `a && b` with a
+//! match in `b` stores `a` into its hidden result `$s` and evaluates `b`,
+//! with its statements, only under `if $s`; `a || b` does so under the
+//! `else` edge. A loop condition with a match runs on every round:
+//! `while c { body }` becomes `let mut $w = true; while $w { if c { body }
+//! else { $w = false; } }`, so the condition's statements run before each
+//! body and once more before the loop ends. Shapes that would move a
+//! temporary past the end of its full expression, or end it early, stay
+//! unsupported: an earlier operand that projects a field out of a temporary
+//! with cleanup, either operand of such a short circuit doing so (`$s = a`
+//! and `$s = b` end before the original expression), and the remainder of a
+//! projected match result with cleanup. So does a match in a `while let`
+//! value.
 
 use crate::destruction::needs_cleanup;
+use crate::scalar::BinaryOp;
 use crate::syntax::*;
 use crate::Diagnostic;
 
@@ -58,11 +68,43 @@ impl Hoister {
                 self.block(else_body)?;
             }
             StmtKind::While { condition, body } => {
-                unsupported_in(condition, "a match in a loop condition")?;
-                self.block(body)?;
+                // Name resolution gave a condition with a match the flag.
+                if let ExprKind::Hoisted { local, value } = &mut condition.kind {
+                    let flag = *local;
+                    let span = condition.span;
+                    let test = std::mem::replace(value.as_mut(), unit(span));
+                    before.push(Stmt {
+                        kind: StmtKind::Let {
+                            mutable: true,
+                            name: format!("$w{flag}"),
+                            local: flag,
+                            annotation: Some(Ty::Bool),
+                            value: boolean(true, span),
+                        },
+                        span,
+                    });
+                    *condition = read(flag, span);
+                    let round = Stmt {
+                        kind: StmtKind::If {
+                            condition: test,
+                            then_body: std::mem::take(body),
+                            else_body: vec![Stmt {
+                                kind: StmtKind::Assign {
+                                    local: flag,
+                                    value: boolean(false, span),
+                                },
+                                span,
+                            }],
+                        },
+                        span: stmt.span,
+                    };
+                    self.stmt(round, body)?;
+                } else {
+                    self.block(body)?;
+                }
             }
             StmtKind::WhileLet { value, arm } => {
-                unsupported_in(value, "a match in a loop condition")?;
+                unsupported_in(value, "a match in a `while let` value")?;
                 self.block(&mut arm.body)?;
             }
             StmtKind::Block(body) => self.block(body)?,
@@ -94,6 +136,68 @@ impl Hoister {
                 self.stmt(statement, before)?;
                 expr.kind = ExprKind::Read { local, copy: None };
             }
+            ExprKind::Hoisted { value, .. } if short_circuit(value) => {
+                let ExprKind::Hoisted { local, value } =
+                    std::mem::replace(&mut expr.kind, ExprKind::Unit)
+                else {
+                    unreachable!()
+                };
+                let Expr {
+                    kind:
+                        ExprKind::Binary {
+                            op,
+                            mut left,
+                            mut right,
+                        },
+                    span,
+                    ..
+                } = *value
+                else {
+                    unreachable!()
+                };
+                self.expr(&mut left, before)?;
+                let mut edge = Vec::new();
+                self.expr(&mut right, &mut edge)?;
+                // `$s = a` and `$s = b` end before the original full
+                // expression does, so a remainder with cleanup left by
+                // either operand would be cleaned early (§2.3.1).
+                if let Some(span) = temporary_projection(&left).or(temporary_projection(&right)) {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "projecting a field out of a temporary with cleanup in a short circuit with a match is not implemented",
+                    ));
+                }
+                edge.push(Stmt {
+                    span: right.span,
+                    kind: StmtKind::Assign {
+                        local,
+                        value: *right,
+                    },
+                });
+                before.push(Stmt {
+                    kind: StmtKind::Let {
+                        mutable: true,
+                        name: format!("$s{local}"),
+                        local,
+                        annotation: Some(Ty::Bool),
+                        value: *left,
+                    },
+                    span,
+                });
+                let (then_body, else_body) = match op {
+                    BinaryOp::And => (edge, Vec::new()),
+                    _ => (Vec::new(), edge),
+                };
+                before.push(Stmt {
+                    kind: StmtKind::If {
+                        condition: read(local, span),
+                        then_body,
+                        else_body,
+                    },
+                    span,
+                });
+                expr.kind = ExprKind::Read { local, copy: None };
+            }
             ExprKind::Hoisted { value, .. } => self.expr(value, before)?,
             ExprKind::Call { args, .. }
             | ExprKind::Vector { args, .. }
@@ -102,8 +206,9 @@ impl Hoister {
                 self.operands(fields.iter_mut().map(|(_, value)| value).collect(), before)?
             }
             ExprKind::Binary { op, left, right } if op.logical() => {
+                // A match in `right` made the operation a short circuit above.
+                debug_assert!(!contains_match(right));
                 self.expr(left, before)?;
-                unsupported_in(right, "a match in a conditionally evaluated operand")?;
             }
             ExprKind::Binary { left, right, .. } => {
                 self.operands(vec![left.as_mut(), right.as_mut()], before)?
@@ -219,18 +324,49 @@ fn hoist(operand: &mut Expr, before: &mut Vec<Stmt>) -> Result<(), Diagnostic> {
 }
 
 /// An operand that no statement can change and whose evaluation has no
-/// effect: it stays in place after an operand match. A match itself becomes
-/// a read of its hidden result.
+/// effect: it stays in place after an operand match. A match itself, and a
+/// short circuit with a match, become reads of their hidden results.
 pub(crate) fn stable(expr: &Expr) -> bool {
-    matches!(
-        expr.kind,
+    match &expr.kind {
         ExprKind::Unit
-            | ExprKind::Boolean(_)
-            | ExprKind::ByteString(_)
-            | ExprKind::Integer { .. }
-            | ExprKind::None
-            | ExprKind::MatchValue(_)
-    )
+        | ExprKind::Boolean(_)
+        | ExprKind::ByteString(_)
+        | ExprKind::Integer { .. }
+        | ExprKind::None
+        | ExprKind::MatchValue(_) => true,
+        ExprKind::Hoisted { value, .. } => short_circuit(value),
+        _ => false,
+    }
+}
+
+/// A logical operation whose right operand holds a match; name resolution
+/// reserved its result storage.
+fn short_circuit(expr: &Expr) -> bool {
+    matches!(&expr.kind, ExprKind::Binary { op, right, .. } if op.logical() && contains_match(right))
+}
+
+fn unit(span: Span) -> Expr {
+    Expr {
+        checked_ty: None,
+        kind: ExprKind::Unit,
+        span,
+    }
+}
+
+fn boolean(value: bool, span: Span) -> Expr {
+    Expr {
+        checked_ty: Some(Ty::Bool),
+        kind: ExprKind::Boolean(value),
+        span,
+    }
+}
+
+fn read(local: usize, span: Span) -> Expr {
+    Expr {
+        checked_ty: Some(Ty::Bool),
+        kind: ExprKind::Read { local, copy: None },
+        span,
+    }
 }
 
 /// Each operand match in the expressions of `stmt`, outside nested
