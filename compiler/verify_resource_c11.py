@@ -6,9 +6,10 @@ stdout and exit code must equal both the cleanup prior and the Stage 0 reference
 run, including cases whose cleanup is guarded by runtime flags and cases that
 issue and consume capability resources: the printed ledger must equal the
 reference byte for byte. Finite-tagged classes clean only the payload member
-their own tag selects. An entry result that holds a resource or a union, and a
-union needing cleanup outside a tagged payload, stay outside this unit (stage
-5, code 10) and are never emitted.
+their own tag selects, and a discarded expression result is cleaned whole by
+the discard. An entry result that holds a resource or a union, and a union
+needing cleanup outside a tagged payload, stay outside this unit (stage 5,
+code 10) and are never emitted.
 """
 import argparse
 import json
@@ -156,6 +157,32 @@ MATCH_PROBES = {
                              'let b=mw(2);match b{A(x)=>{observe(3);},_=>{observe(4);}};'
                              'match mw(0){B(y)=>{observe(5);},_=>{observe(6);}};observe(7);}', [11, 2, 4, 10, 6, 7]),
 }
+# Discarded expression results: (source, prior observe events), each also
+# equal to the Stage 0 run. The discarded Value has already left every checked
+# cell, so the discard itself cleans the whole owner, before the statement's
+# own B1 residue: a call result, `let _`, a projected member ahead of its
+# temporary's remainder, aggregates in reverse field order, a moved local, a
+# local's field, and a finite-tagged class by its own tag. Copy values clean
+# nothing.
+DISCARD_PRELUDE = (NOTE + 'struct Pair{a:Note,b:Note}struct Box2{p:Pair,n:Note}struct P{x:usize,y:usize}'
+                   'fn mkn(t:usize)->Note{return Note{tag:t};}fn mkp()->Pair{return Pair{a:Note{tag:1},b:Note{tag:2}};}'
+                   'fn relay(n:Note)->Note{return n;}fn cp()->P{return P{x:1,y:2};}')
+DISCARD_PROBES = {
+    'discard-call': (DISCARD_PRELUDE + 'fn main(){mkn(1);observe(9);}', [1, 9]),
+    'discard-binding': (DISCARD_PRELUDE + 'fn main(){let _=mkn(1);observe(9);}', [1, 9]),
+    'discard-projection-residue': (DISCARD_PRELUDE + 'fn main(){Pair{a:Note{tag:1},b:Note{tag:2}}.a;observe(9);}', [1, 2, 9]),
+    'discard-relay': (DISCARD_PRELUDE + 'fn main(){relay(Note{tag:1});observe(9);}', [1, 9]),
+    'discard-aggregate': (DISCARD_PRELUDE + 'fn main(){mkp();observe(9);}', [2, 1, 9]),
+    'discard-copy': (DISCARD_PRELUDE + 'fn main(){cp();let _=cp();observe(9);}', [9]),
+    'discard-nested': (DISCARD_PRELUDE + 'fn main(){let k=Note{tag:7};mkn(1);let _=Box2{p:mkp(),n:mkn(3)};observe(9);}',
+                       [1, 3, 2, 1, 9, 7]),
+    'discard-moved-local': (DISCARD_PRELUDE + 'fn main(){let x=Note{tag:4};let _=x;observe(9);}', [4, 9]),
+    'discard-local-field': (DISCARD_PRELUDE + 'fn main(){let b=Box2{p:mkp(),n:mkn(3)};b.p.b;observe(9);}', [2, 9, 3, 1]),
+    'discard-tagged': (TAGGED_PRELUDE + 'fn main(){mk(true);mk(false);let _=mk(true);observe(9);}', [5, 5, 9]),
+}
+# A discarded bare union needing cleanup has no active-member witness: the
+# emitter reports it at the union Value, outside this unit.
+DISCARD_UNION = ('discard-bare-union', NOTE + 'union U{a:Note,b:usize}fn main(){U{a:Note{tag:1}};observe(9);}', 'U{a:Note{tag:1}}')
 # A tag that selects no case reaches the invariant trap (E4003 at the match
 # keyword) before any arm runs.
 MATCH_MUTATION = ('match-binding-field', re.compile(r'(if\(cap_v\[[0-9]+\]\.t[0-9]+\.f[0-9]+==UINT8_C\()[0-9]+\)'), r'\g<1>7)', [])
@@ -357,7 +384,7 @@ def accept(recorder, compiler, cc, result):
             f'{name}: a held entry resource must be outside this unit: {outcome}')
     result['controls'].append(name)
     events = lambda text: [int(x) for x in re.findall(r'observe\[([0-9]+)\]', text)]
-    for name, (source, prior) in {**TAGGED_PROBES, **MATCH_PROBES}.items():
+    for name, (source, prior) in {**TAGGED_PROBES, **MATCH_PROBES, **DISCARD_PROBES}.items():
         folder, outcome, target = emit(name, source)
         require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
         _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
@@ -394,6 +421,12 @@ def accept(recorder, compiler, cc, result):
     folder, outcome, _ = emit(name, source)
     require(outcome['stage'] == 5 and outcome['code'] == 10 and not any(folder.glob('*.c')),
             f'{name}: a union outside a tagged payload must be outside this unit: {outcome}')
+    result['controls'].append(name)
+    name, source, at = DISCARD_UNION
+    folder, outcome, _ = emit(name, source)
+    require(outcome['stage'] == 5 and outcome['code'] == 10 and not any(folder.glob('*.c'))
+            and outcome['position'] == {'Some': position(source.encode(), source.encode().index(at.encode()))},
+            f'{name}: a discarded bare union must be outside this unit at its Value: {outcome}')
     result['controls'].append(name)
     for name, body in TRAP_PROBES.items():
         source = PRELUDE + body

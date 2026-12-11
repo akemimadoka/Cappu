@@ -766,6 +766,15 @@ fn instruction(w: &mut out::Buffer, q: &plan::Program, s: &Slots, st: nodes::Ste
     if st.op == 7 {
         let ty = checked::node(p, st.node).type_id;
         if !stored(ty) { c::unit_statement(w); return true; }
+        // The discarded Value already moved out of every checked cell, so no
+        // boundary item sees it: clean the whole owner here. A union has no
+        // cleanup of its own (union_scope rejects that shape first).
+        if vec_get_copy(&s.needs, ty) {
+            if checked::type_info(p, ty).kind == 3 { return false; }
+            clean_name(&mut *w, ty); c::resource_address(&mut *w);
+            if !variable(&mut *w, s, st.node, ty) { return false; }
+            c::aggregate_call_end(w); return true;
+        }
         c::discard_begin(&mut *w);
         if !variable(&mut *w, s, st.node, ty) { return false; }
         end_statement(w); return true;
@@ -1127,10 +1136,20 @@ fn uses_ledger(p: &checked::Checked) -> bool {
 }
 // Unions that need cleanup are dispatched only through the tag of their own
 // finite-tagged class: a bare union owner, a union member that is itself such
-// a union, a cleanup item on a union cell, or a runtime flag inside a union
-// subtree has no active-member witness here. First such position, or None.
+// a union, a cleanup item on a union cell, a runtime flag inside a union
+// subtree, or a discarded union Value has no active-member witness here.
+// First such position, or None.
 fn union_scope(k: &clean::Cleanup, s: &Slots) -> Option<usize> {
-    let p = &k.program.checked; let mut i = 7usize;
+    let p = &k.program.checked; let q = &k.program; let mut i = 0usize;
+    while i < plan::step_count(q) {
+        let st = plan::instruction(q, i);
+        if st.op == 7 && st.node < checked::value_count(p) {
+            let n = checked::node(p, st.node);
+            if n.type_id >= 7 && checked::type_info(p, n.type_id).kind == 3 && vec_get_copy(&s.needs, n.type_id) { return Some(n.start); }
+        }
+        i = i + 1;
+    }
+    i = 7;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i); let mut j = 0usize;
         while j < t.fields.count {
