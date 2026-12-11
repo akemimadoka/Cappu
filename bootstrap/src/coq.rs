@@ -115,7 +115,10 @@ impl Shapes<'_> {
                 }
                 signature.result.clone()
             }
-            ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+            ExprKind::Name(_)
+            | ExprKind::CallName { .. }
+            | ExprKind::MatchValue(_)
+            | ExprKind::Hoisted { .. } => unreachable!(),
         };
         if crate::heap::owns_heap(&ty) {
             return Err(outside(
@@ -600,7 +603,10 @@ impl Lower<'_> {
                             tasks.push(Task::Eval(arg, frame.clone()));
                         }
                     }
-                    ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+                    ExprKind::Name(_)
+                    | ExprKind::CallName { .. }
+                    | ExprKind::MatchValue(_)
+                    | ExprKind::Hoisted { .. } => unreachable!(),
                 },
                 Task::Mark(key) => {
                     let Some(top) = stack.first_mut() else {

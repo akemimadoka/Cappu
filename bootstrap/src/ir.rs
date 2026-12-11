@@ -184,7 +184,10 @@ fn expression(expr: &Expr) -> String {
             "call @{function}({})",
             args.iter().map(expression).collect::<Vec<_>>().join(", ")
         ),
-        ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+        ExprKind::Name(_)
+        | ExprKind::CallName { .. }
+        | ExprKind::MatchValue(_)
+        | ExprKind::Hoisted { .. } => unreachable!(),
     }
 }
 

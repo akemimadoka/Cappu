@@ -841,6 +841,34 @@ pub enum ExprKind {
         types: Vec<Ty>,
         args: Vec<Expr>,
     },
+    /// A value-producing match used as an operand (§2.6.1). The ordinary
+    /// type pass reads it in place, with the operand's context; afterwards
+    /// [`crate::hoist`] moves its storage and statement before the full
+    /// expression, so no later pass sees this node.
+    MatchValue(Box<ValueMatch>),
+    /// An operand evaluated before a later operand match, with the hidden
+    /// storage that name resolution reserved for it in creation order.
+    /// [`crate::hoist`] evaluates it into that storage ahead of the match.
+    Hoisted {
+        local: usize,
+        value: Box<Expr>,
+    },
+}
+
+/// The result storage and the lowered statement of an operand match.
+#[derive(Clone, Debug)]
+pub struct ValueMatch {
+    pub declare: Stmt,
+    pub statement: Stmt,
+}
+
+impl ValueMatch {
+    pub fn local(&self) -> usize {
+        match &self.declare.kind {
+            StmtKind::Declare { local, .. } => *local,
+            _ => unreachable!("operand match storage"),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1166,6 +1194,9 @@ struct Parser {
     strict_match: bool,
     // Next hidden `$m` result storage of a value-producing match.
     next_result: usize,
+    // A match already parsed at the start of an expression that continues
+    // with an operator: the next atom, taken before any prefix operator.
+    pending_atom: Option<Expr>,
 }
 
 /// A parsed `match` expression before it is lowered into statements.
@@ -1288,6 +1319,12 @@ fn may_complete(body: &[Stmt]) -> bool {
         _ => true,
     })
 }
+
+/// Operators after a match that this bootstrap parses as an expression with
+/// the match as its first operand (§2.6.1, ME30 / ME32).
+const OPERAND: &[&str] = &[
+    "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||", ".", "as",
+];
 
 /// Tokens that continue an expression after a match, making it an operand.
 const CONTINUE: &[&str] = &[
@@ -1692,25 +1729,62 @@ impl Parser {
         self.is("}") && self.arm_blocks.last() == Some(&true)
     }
     // A match is an ordinary expression (v0.4.30). As a statement it needs
-    // `;`, except as the value tail of a match arm body. Anything that
-    // continues an expression makes the match an operand, whose value this
-    // bootstrap subset does not support; it is never split into a second
-    // statement.
+    // `;`, except as the value tail of a match arm body. An operator after
+    // it makes the match the first operand of a longer expression; it is
+    // never split into a second statement.
     fn finish_match_statement(&mut self) -> Result<(), Diagnostic> {
         if self.take(";") {
             return Ok(());
         }
-        self.match_operand()?;
+        self.continues_match()?;
         Err(self.syntax("expected ';' after match expression"))
     }
-    fn match_operand(&self) -> Result<(), Diagnostic> {
-        if CONTINUE.contains(&self.token().text.as_str()) {
+    /// After a complete match: whether an operator continues the expression
+    /// with the match as its first operand. Calls, indexing, `?` and
+    /// assignment to a match result stay unsupported.
+    fn continues_match(&self) -> Result<bool, Diagnostic> {
+        let text = self.token().text.as_str();
+        if OPERAND.contains(&text) {
+            return Ok(true);
+        }
+        if CONTINUE.contains(&text) {
             return Err(Diagnostic::unsupported(
                 self.token().span,
-                "using a match result as an operand is not implemented",
+                "this use of a match result is not implemented",
             ));
         }
-        Ok(())
+        Ok(false)
+    }
+    /// A match as an operand: hidden result storage and the match storing
+    /// into it, kept in place until the type pass has read the context.
+    fn operand_match(&mut self, parsed: ParsedMatch) -> Expr {
+        let name = self.fresh_result();
+        let span = parsed.span;
+        let declare = Stmt {
+            kind: StmtKind::Declare {
+                name: name.clone(),
+                local: usize::MAX,
+                annotation: None,
+                returned: false,
+                named: false,
+                target: None,
+                ty: None,
+            },
+            span,
+        };
+        Expr {
+            checked_ty: None,
+            kind: ExprKind::MatchValue(Box::new(ValueMatch {
+                declare,
+                statement: lower_match(parsed, Some(&name)),
+            })),
+            span,
+        }
+    }
+    /// The rest of an expression whose first operand is `parsed`.
+    fn after_match(&mut self, parsed: ParsedMatch) -> Result<Expr, Diagnostic> {
+        self.pending_atom = Some(self.operand_match(parsed));
+        self.expr()
     }
     /// `match operand { arms }` after the `match` keyword at `span`. An arm
     /// body is a block, whose last unterminated expression is the arm value,
@@ -1758,8 +1832,11 @@ impl Parser {
                 let inner_span = self.token().span;
                 self.at += 1;
                 let inner = self.match_expr(inner_span)?;
-                self.match_operand()?;
-                (Vec::new(), Some(Tail::Match(inner)))
+                if self.continues_match()? {
+                    (Vec::new(), Some(Tail::Value(self.after_match(inner)?)))
+                } else {
+                    (Vec::new(), Some(Tail::Match(inner)))
+                }
             } else {
                 (Vec::new(), Some(Tail::Value(self.expr()?)))
             };
@@ -1836,30 +1913,33 @@ impl Parser {
                 None
             };
             self.expect("=")?;
-            if self.is("match") {
+            let value = if self.is("match") {
                 let match_span = self.token().span;
                 self.at += 1;
                 let parsed = self.match_expr(match_span)?;
-                self.match_operand()?;
-                self.expect(";")?;
-                let declared = annotation.clone();
-                let site = ResultSite {
-                    annotation: declared,
-                    named: true,
-                    ..ResultSite::default()
-                };
-                return Ok(Item::Stmts(self.value_match(parsed, site, |value| Stmt {
-                    kind: StmtKind::Let {
-                        mutable,
-                        name,
-                        local: usize::MAX,
-                        annotation,
-                        value,
-                    },
-                    span,
-                })));
-            }
-            let value = self.expr()?;
+                if !self.continues_match()? {
+                    self.expect(";")?;
+                    let declared = annotation.clone();
+                    let site = ResultSite {
+                        annotation: declared,
+                        named: true,
+                        ..ResultSite::default()
+                    };
+                    return Ok(Item::Stmts(self.value_match(parsed, site, |value| Stmt {
+                        kind: StmtKind::Let {
+                            mutable,
+                            name,
+                            local: usize::MAX,
+                            annotation,
+                            value,
+                        },
+                        span,
+                    })));
+                }
+                self.after_match(parsed)?
+            } else {
+                self.expr()?
+            };
             self.expect(";")?;
             StmtKind::Let {
                 mutable,
@@ -1925,22 +2005,23 @@ impl Parser {
                 StmtKind::While { condition, body }
             }
         } else if self.take("return") {
-            if self.is("match") {
+            let value = if self.is("match") {
                 let match_span = self.token().span;
                 self.at += 1;
                 let parsed = self.match_expr(match_span)?;
-                self.match_operand()?;
-                self.expect(";")?;
-                let site = ResultSite {
-                    returned: true,
-                    ..ResultSite::default()
-                };
-                return Ok(Item::Stmts(self.value_match(parsed, site, |value| Stmt {
-                    kind: StmtKind::Return(value),
-                    span,
-                })));
-            }
-            let value = if self.is(";") {
+                if !self.continues_match()? {
+                    self.expect(";")?;
+                    let site = ResultSite {
+                        returned: true,
+                        ..ResultSite::default()
+                    };
+                    return Ok(Item::Stmts(self.value_match(parsed, site, |value| Stmt {
+                        kind: StmtKind::Return(value),
+                        span,
+                    })));
+                }
+                self.after_match(parsed)?
+            } else if self.is(";") {
                 Expr {
                     checked_ty: None,
                     kind: ExprKind::Unit,
@@ -1953,6 +2034,25 @@ impl Parser {
             StmtKind::Return(value)
         } else if self.take("match") {
             let parsed = self.match_expr(span)?;
+            // The locator reads the old grammar, where a match never
+            // continues as an operand.
+            if self.strict_match && self.continues_match()? {
+                let value = self.after_match(parsed)?;
+                if self.at_arm_tail() {
+                    return Ok(Item::Tail(Tail::Value(value)));
+                }
+                if self.is("=") {
+                    return Err(Diagnostic::unsupported(
+                        self.token().span,
+                        "assigning to a match result is not implemented",
+                    ));
+                }
+                self.expect(";")?;
+                return Ok(Item::Stmts(vec![Stmt {
+                    kind: StmtKind::Eval(value),
+                    span,
+                }]));
+            }
             // The last item of a match arm body is its value tail and keeps
             // no `;`, so the migration locator does not report it.
             if self.at_arm_tail() {
@@ -2006,20 +2106,22 @@ impl Parser {
                     let match_span = self.token().span;
                     self.at += 1;
                     let parsed = self.match_expr(match_span)?;
-                    self.match_operand()?;
-                    self.expect(";")?;
-                    let site = ResultSite {
-                        target: Some(Box::new(target.clone())),
-                        ..ResultSite::default()
-                    };
-                    return Ok(Item::Stmts(self.value_match(parsed, site, |value| {
-                        let kind = if let ExprKind::Name(name) = target.kind {
-                            StmtKind::AssignName { name, value }
-                        } else {
-                            StmtKind::AssignPlace { target, value }
+                    if !self.continues_match()? {
+                        self.expect(";")?;
+                        let site = ResultSite {
+                            target: Some(Box::new(target.clone())),
+                            ..ResultSite::default()
                         };
-                        Stmt { kind, span }
-                    })));
+                        return Ok(Item::Stmts(self.value_match(parsed, site, |value| {
+                            let kind = if let ExprKind::Name(name) = target.kind {
+                                StmtKind::AssignName { name, value }
+                            } else {
+                                StmtKind::AssignPlace { target, value }
+                            };
+                            Stmt { kind, span }
+                        })));
+                    }
+                    self.pending_atom = Some(self.operand_match(parsed));
                 }
                 let value = self.expr()?;
                 self.expect(";")?;
@@ -2213,7 +2315,9 @@ impl Parser {
 
     fn expr_prefix(&mut self) -> Result<Expr, Diagnostic> {
         let mut operators = Vec::new();
-        while ["-", "!", "&", "*"].contains(&self.token().text.as_str()) {
+        while self.pending_atom.is_none()
+            && ["-", "!", "&", "*"].contains(&self.token().text.as_str())
+        {
             let span = self.token().span;
             let mut op = self.token().text.clone();
             self.at += 1;
@@ -2305,7 +2409,20 @@ impl Parser {
         Ok(value)
     }
     fn expr_atom(&mut self) -> Result<Expr, Diagnostic> {
+        if let Some(atom) = self.pending_atom.take() {
+            return Ok(atom);
+        }
         let span = self.token().span;
+        if self.take("match") {
+            let parsed = self.match_expr(span)?;
+            if ["(", "[", "?"].contains(&self.token().text.as_str()) {
+                return Err(Diagnostic::unsupported(
+                    self.token().span,
+                    "this use of a match result is not implemented",
+                ));
+            }
+            return Ok(self.operand_match(parsed));
+        }
         let kind = if self.take("(") {
             self.expr_group()?
         } else if self.is("true") || self.is("false") {
@@ -2342,7 +2459,7 @@ impl Parser {
         } else if self.take("None") || self.qualified("None")? {
             ExprKind::None
         } else {
-            if ["if", "match"].contains(&self.token().text.as_str()) {
+            if self.is("if") {
                 return Err(Diagnostic::unsupported(
                     span,
                     "this expression form is not implemented",
@@ -3183,6 +3300,7 @@ fn parse_with_scope(
         arm_blocks: Vec::new(),
         strict_match: true,
         next_result: 0,
+        pending_atom: None,
     };
     let program = parser.program()?;
     *next_parameter = parser.next_parameter;
@@ -3204,6 +3322,7 @@ pub fn match_statement_ends(source: &str, project: bool) -> Result<Vec<usize>, D
         arm_blocks: Vec::new(),
         strict_match: false,
         next_result: 0,
+        pending_atom: None,
     };
     parser.program()?;
     let mut ends = parser.match_ends;

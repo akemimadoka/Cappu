@@ -953,7 +953,10 @@ impl Emitter<'_> {
                     Some(self.temporary(ty, &call))
                 }
             }
-            ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+            ExprKind::Name(_)
+            | ExprKind::CallName { .. }
+            | ExprKind::MatchValue(_)
+            | ExprKind::Hoisted { .. } => unreachable!(),
         }
     }
 

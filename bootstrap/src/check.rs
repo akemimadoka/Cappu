@@ -74,6 +74,17 @@ struct Checker<'a> {
     /// Results whose type the inference pass fixed; the second ordinary
     /// type pass checks every arm against it.
     settled: BTreeSet<usize>,
+    /// Results settled by the integer defaults rather than by an arm value
+    /// with a type of its own.
+    defaulted: BTreeSet<usize>,
+    /// Operand matches already inferred ahead of their full expression.
+    provisional: BTreeSet<usize>,
+    /// Operand matches being inferred ahead: only arm values with a type of
+    /// their own settle them.
+    ahead: BTreeSet<usize>,
+    /// The agreed default type of an operand match inferred ahead without an
+    /// arm value that has a type of its own.
+    ahead_defaults: BTreeMap<usize, Ty>,
 }
 
 #[derive(Clone, Copy)]
@@ -1010,7 +1021,7 @@ impl Checker<'_> {
                     f
                 } else {
                     let defaults: Vec<_> = if defaults {
-                        args.iter().map(Self::default_hint).collect()
+                        args.iter().map(|arg| self.default_hint(arg)).collect()
                     } else {
                         vec![None; args.len()]
                     };
@@ -1070,20 +1081,36 @@ impl Checker<'_> {
                 .typed_hint(left, defaults)
                 .or_else(|| self.typed_hint(right, defaults)),
             ExprKind::Binary { .. } => Some(Ty::Bool),
+            ExprKind::Hoisted { value, .. } => self.typed_hint(value, defaults),
+            ExprKind::MatchValue(value) => {
+                let local = value.local();
+                if let StmtKind::Declare {
+                    annotation: Some(ty),
+                    ..
+                } = &value.declare.kind
+                {
+                    return Some(ty.clone());
+                }
+                if !defaults && self.defaulted.contains(&local) {
+                    return None;
+                }
+                self.result_types.get(&local).cloned()
+            }
             _ => None,
         }
     }
-    fn default_hint(expr: &Expr) -> Option<Ty> {
+    fn default_hint(&self, expr: &Expr) -> Option<Ty> {
         match &expr.kind {
             ExprKind::Integer { suffix: None, .. } => Some(Ty::Int(IntTy::I32)),
-            ExprKind::Unary { value, .. } => Self::default_hint(value),
-            ExprKind::Some(value) => Some(Ty::Option(
-                Box::new(Self::default_hint(value)?),
-                Cases::SOME,
-            )),
-            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
-                Self::default_hint(left).or_else(|| Self::default_hint(right))
+            ExprKind::Unary { value, .. } => self.default_hint(value),
+            ExprKind::Some(value) => {
+                Some(Ty::Option(Box::new(self.default_hint(value)?), Cases::SOME))
             }
+            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
+                self.default_hint(left).or_else(|| self.default_hint(right))
+            }
+            ExprKind::Hoisted { value, .. } => self.default_hint(value),
+            ExprKind::MatchValue(value) => self.ahead_defaults.get(&value.local()).cloned(),
             _ => None,
         }
     }
@@ -2351,7 +2378,7 @@ impl Checker<'_> {
                 let loans_before = self.loans.len();
                 let template = &self.signatures[*function];
                 let hints: Vec<_> = args.iter().map(|a| self.hint(a)).collect();
-                let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
+                let defaults: Vec<_> = args.iter().map(|arg| self.default_hint(arg)).collect();
                 let inferred = crate::generics::infer(
                     template, types, &hints, &defaults, expected, expr.span,
                 )?;
@@ -2583,6 +2610,14 @@ impl Checker<'_> {
             }
             ExprKind::Name(_) | ExprKind::CallName { .. } => {
                 unreachable!("name resolution must precede checking")
+            }
+            ExprKind::MatchValue(value) => self.operand_match(value, expected)?,
+            ExprKind::Hoisted { value, .. } => {
+                assert!(
+                    self.types_only,
+                    "operands are hoisted before ownership checking"
+                );
+                self.expr_with_cleanup(value, expected, covered_union)?
             }
         };
         let value = self.expect(value, expected, expr.span)?;
@@ -2885,6 +2920,9 @@ impl Checker<'_> {
         Ok(normal)
     }
     fn stmt(&mut self, stmt: &mut Stmt) -> Result<bool, Diagnostic> {
+        if self.inference {
+            self.infer_ahead(stmt)?;
+        }
         let point = liveness::key(stmt);
         let before = self.loans.len();
         if !self.types_only {
@@ -3508,7 +3546,7 @@ impl Checker<'_> {
             // Typed in the second pass, once every arm has been seen. Its
             // type with defaults applies only if no arm has one of its own.
             self.results.get_mut(&local).unwrap().waiting = true;
-            if let Some(ty) = self.hint(value).or_else(|| Self::default_hint(value)) {
+            if let Some(ty) = self.hint(value).or_else(|| self.default_hint(value)) {
                 self.result_defaults
                     .entry(local)
                     .or_default()
@@ -3547,12 +3585,83 @@ impl Checker<'_> {
         }
         Ok(())
     }
+    /// The ordinary type of a match used as an operand: its context is the
+    /// operand's, as for an initializer. The ownership pass never sees it;
+    /// `hoist` lowers it into statements in between (§2.6.1).
+    fn operand_match(
+        &mut self,
+        value: &mut ValueMatch,
+        expected: Option<&Ty>,
+    ) -> Result<ValueInfo, Diagnostic> {
+        assert!(
+            self.types_only,
+            "operand matches are lowered before ownership checking"
+        );
+        let local = value.local();
+        if let StmtKind::Declare { annotation, .. } = &mut value.declare.kind {
+            if annotation.is_none() {
+                *annotation = expected.cloned();
+            }
+        }
+        self.stmt(&mut value.declare)?;
+        self.stmt(&mut value.statement)?;
+        let ty = self
+            .mutable_storage
+            .get(&local)
+            .or_else(|| self.result_types.get(&local))
+            .cloned()
+            .ok_or_else(|| {
+                Diagnostic::error(
+                    "E2003",
+                    value.statement.span,
+                    "a match without a normally completing arm needs a type from its context",
+                )
+            })?;
+        Ok(ValueInfo::new(ty))
+    }
+    /// Before the inference pass reads a statement, infer each operand match
+    /// in it whose arm values have a type of their own, so that type is a
+    /// hint for the operands around the match, as a typed operand is (§2.6.1:
+    /// the arms constrain the result together with its context).
+    fn infer_ahead(&mut self, stmt: &mut Stmt) -> Result<(), Diagnostic> {
+        crate::hoist::each_match(stmt, &mut |value| {
+            let local = value.local();
+            let annotated = matches!(
+                value.declare.kind,
+                StmtKind::Declare {
+                    annotation: Some(_),
+                    ..
+                }
+            );
+            if annotated || !self.provisional.insert(local) {
+                return Ok(());
+            }
+            self.ahead.insert(local);
+            self.stmt(&mut value.declare)?;
+            self.stmt(&mut value.statement)?;
+            self.ahead.remove(&local);
+            Ok(())
+        })
+    }
     /// After the ordinary type pass of a value match: the result is available
     /// to the reading statement, or a named result has no type at all.
     fn finish_result(&mut self, local: usize, span: Span) -> Result<(), Diagnostic> {
         let slot = self.results[&local];
         if self.inference && slot.inferred {
-            if !self.result_types.contains_key(&local) {
+            if self.ahead.contains(&local) {
+                // Settled ahead only by arm values with a type of their own;
+                // otherwise the context decides later, and the defaults apply
+                // only where an unsuffixed literal's would.
+                let defaults = self.result_defaults.remove(&local).unwrap_or_default();
+                if let Some((first, _)) = defaults.first() {
+                    if defaults
+                        .iter()
+                        .all(|(ty, _)| ty.fits(first) && first.fits(ty))
+                    {
+                        self.ahead_defaults.insert(local, first.clone());
+                    }
+                }
+            } else if !self.result_types.contains_key(&local) {
                 // No arm value has a type of its own: the defaults must agree.
                 let defaults = self.result_defaults.remove(&local).unwrap_or_default();
                 if let Some((first, _)) = defaults.first() {
@@ -3569,6 +3678,7 @@ impl Checker<'_> {
                         ));
                     }
                     self.result_types.insert(local, first.clone());
+                    self.defaulted.insert(local);
                 } else if slot.waiting {
                     return Err(Diagnostic::error(
                         "E2003",
@@ -3839,6 +3949,10 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             inference: true,
             result_defaults: BTreeMap::new(),
             settled: BTreeSet::new(),
+            defaulted: BTreeSet::new(),
+            provisional: BTreeSet::new(),
+            ahead: BTreeSet::new(),
+            ahead_defaults: BTreeMap::new(),
         };
         // Check every ordinary type before selecting ownership paths. Reuse
         // the same expression rules, but keep all values available in this pass.
@@ -3851,9 +3965,12 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             checker.env = env.clone();
             checker.block(body)?;
         }
+        // Operand matches become statements before their full expression.
+        crate::hoist::lower(body)?;
         checker.types_only = false;
         checker.mutable_storage.clear();
         checker.loans.clear();
+        checker.loop_starts.clear();
         checker.env = env;
         for param in &function.params {
             if matches!(

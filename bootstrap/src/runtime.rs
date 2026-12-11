@@ -2183,7 +2183,10 @@ impl<'a> Vm<'a> {
                             tasks.push(Task::Invoke(*function, expr.span));
                             tasks.extend(args.iter().rev().map(Task::Eval));
                         }
-                        ExprKind::Name(_) | ExprKind::CallName { .. } => unreachable!(),
+                        ExprKind::Name(_)
+                        | ExprKind::CallName { .. }
+                        | ExprKind::MatchValue(_)
+                        | ExprKind::Hoisted { .. } => unreachable!(),
                     }
                 }
                 Task::Wrap => {
