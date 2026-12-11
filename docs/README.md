@@ -33,7 +33,7 @@
 
 ## F0 编译器（[compiler/](../compiler/)）
 
-[match 表达式结果提案与验收计划](compiler/match-expressions.md)列出 S5 / L94 的拟议结果规则、独立场景及未实现 / 未证明边界。
+[match 表达式结果规则与验收计划](compiler/match-expressions.md)列出 S5 / L94 的结果规则、独立场景、Stage 0 第 1 单元的实现范围及未实现 / 未证明边界。
 
 | 文档 | 内容 |
 | --- | --- |

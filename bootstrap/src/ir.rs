@@ -261,8 +261,25 @@ fn block(out: &mut String, body: &Block, depth: usize) {
                 block(out, body, depth + 1);
                 writeln!(out, "{indent}}}").unwrap();
             }
-            StmtKind::Match { value, arms } => {
-                writeln!(out, "{indent}match {} {{", expression(value)).unwrap();
+            StmtKind::Declare { local, ty, .. } => {
+                let ty = ty.as_ref().expect("checked match result");
+                writeln!(out, "{indent}%{local}: {ty} = uninit").unwrap();
+            }
+            StmtKind::Match {
+                value,
+                arms,
+                result,
+            } => {
+                match result {
+                    Some(result) => writeln!(
+                        out,
+                        "{indent}match {} -> %{} {{",
+                        expression(value),
+                        result.local
+                    ),
+                    None => writeln!(out, "{indent}match {} {{", expression(value)),
+                }
+                .unwrap();
                 for arm in arms {
                     let label = match (&value.checked_ty, &arm.pattern) {
                         (Some(Ty::Option(..)), pattern) if pattern.option_case() == Some(1) => {

@@ -436,7 +436,25 @@ impl Resolver<'_> {
                 }
 
                 StmtKind::Block(body) => self.block(body)?,
-                StmtKind::Match { value, arms } => {
+                StmtKind::Declare {
+                    name,
+                    local,
+                    annotation,
+                    ..
+                } => {
+                    if let Some(ty) = annotation {
+                        self.prepare_ty(ty, stmt.span)?;
+                    }
+                    *local = self.bind(name, stmt.span);
+                }
+                StmtKind::Match {
+                    value,
+                    arms,
+                    result,
+                } => {
+                    if let Some(result) = result {
+                        result.local = self.find(&result.name).expect("declared match result");
+                    }
                     self.expr(value)?;
                     for arm in arms {
                         self.scopes.push(BTreeMap::new());

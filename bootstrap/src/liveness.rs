@@ -172,7 +172,11 @@ impl Liveness {
                 before = header;
             }
             StmtKind::Block(body) => before = self.block(body, after),
-            StmtKind::Match { value, arms } => {
+            // Undefined until an arm stores the result.
+            StmtKind::Declare { local, .. } => {
+                before.remove(local);
+            }
+            StmtKind::Match { value, arms, .. } => {
                 before.clear();
                 for arm in arms {
                     let mut entry = self.block(&arm.body, after.clone());

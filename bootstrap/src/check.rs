@@ -60,6 +60,30 @@ struct Checker<'a> {
     env: Env,
     /// Per loop statement: the last entry state and the header it reached.
     loop_starts: BTreeMap<usize, (Env, Env)>,
+    /// Value-producing match results declared so far (§2.6.1).
+    results: BTreeMap<usize, ResultSlot>,
+    /// Result types inferred from the arms in the ordinary type pass.
+    result_types: BTreeMap<usize, Ty>,
+    /// Results whose outermost match is being checked.
+    open_results: BTreeSet<usize>,
+    /// The first ordinary type pass, which infers unannotated results: arm
+    /// values without a type of their own wait for the other arms.
+    inference: bool,
+    /// Default types of the waiting arm values, per result.
+    result_defaults: BTreeMap<usize, Vec<(Ty, Span)>>,
+    /// Results whose type the inference pass fixed; the second ordinary
+    /// type pass checks every arm against it.
+    settled: BTreeSet<usize>,
+}
+
+#[derive(Clone, Copy)]
+struct ResultSlot {
+    /// Bound by `let`: without any arm value it needs a type annotation.
+    named: bool,
+    /// No annotation or function result supplies the result type.
+    inferred: bool,
+    /// Some arm value waited for the type of the other arms.
+    waiting: bool,
 }
 
 impl Checker<'_> {
@@ -876,6 +900,12 @@ impl Checker<'_> {
         }
     }
     fn hint(&self, expr: &Expr) -> Option<Ty> {
+        self.typed_hint(expr, true)
+    }
+    /// The type an expression has without its context. Without `defaults`,
+    /// a generic call whose type parameters only an unsuffixed literal fixes
+    /// has no type yet (§2.7).
+    fn typed_hint(&self, expr: &Expr, defaults: bool) -> Option<Ty> {
         match &expr.kind {
             ExprKind::Unit => Some(Ty::Unit),
             ExprKind::Vector { op, element, args } => {
@@ -887,10 +917,14 @@ impl Checker<'_> {
                 }
                 let item = match element {
                     Some(item) => item.as_ref().clone(),
-                    None => crate::vector::operand_item(*op, &self.hint(args.first()?)?)?.clone(),
+                    None => crate::vector::operand_item(
+                        *op,
+                        &self.typed_hint(args.first()?, defaults)?,
+                    )?
+                    .clone(),
                 };
                 if *op == crate::vector::Op::NewIn {
-                    let Ty::ArenaHandle(brand) = self.hint(args.first()?)? else {
+                    let Ty::ArenaHandle(brand) = self.typed_hint(args.first()?, defaults)? else {
                         return None;
                     };
                     return Some(Ty::Vector(Box::new(item), Some(brand)));
@@ -900,7 +934,7 @@ impl Checker<'_> {
             ExprKind::Alloc {
                 op: crate::alloc::Op::ArenaHandle,
                 args,
-            } => match self.hint(args.first()?)? {
+            } => match self.typed_hint(args.first()?, defaults)? {
                 Ty::SharedRef(inner) | Ty::MutRef(inner) => match *inner {
                     Ty::Arena(brand) => Some(Ty::ArenaHandle(brand)),
                     _ => None,
@@ -909,16 +943,18 @@ impl Checker<'_> {
             },
             ExprKind::Alloc { op, .. } => Some(op.result(expr.span)),
             ExprKind::HeapReserve(item) => Some(crate::heap::reserve_type(item)),
-            ExprKind::HeapInit { slot, .. } => match self.hint(slot)? {
+            ExprKind::HeapInit { slot, .. } => match self.typed_hint(slot, defaults)? {
                 Ty::HeapSlot(item) => Some(Ty::Owned(item)),
                 _ => None,
             },
-            ExprKind::HeapTake(owner) => match self.hint(owner)? {
+            ExprKind::HeapTake(owner) => match self.typed_hint(owner, defaults)? {
                 Ty::Owned(item) => Some(*item),
                 _ => None,
             },
             ExprKind::HeapBorrow { owner, mutable } => {
-                let (Ty::SharedRef(handle) | Ty::MutRef(handle)) = self.hint(owner)? else {
+                let (Ty::SharedRef(handle) | Ty::MutRef(handle)) =
+                    self.typed_hint(owner, defaults)?
+                else {
                     return None;
                 };
                 let Ty::Owned(item) = *handle else {
@@ -932,7 +968,7 @@ impl Checker<'_> {
             }
             ExprKind::Record { record, .. } => Some(Ty::Record(record.clone())),
             ExprKind::Field { value, name, .. } => {
-                let mut ty = self.hint(value)?;
+                let mut ty = self.typed_hint(value, defaults)?;
                 if let Ty::SharedRef(inner) | Ty::MutRef(inner) = ty {
                     ty = *inner;
                 }
@@ -955,7 +991,7 @@ impl Checker<'_> {
                 .selected(*local, path, true, expr.span)
                 .ok()
                 .map(|v| v.ty),
-            ExprKind::Deref(value) => match self.hint(value)? {
+            ExprKind::Deref(value) => match self.typed_hint(value, defaults)? {
                 Ty::SharedRef(inner) | Ty::MutRef(inner) => Some(*inner),
                 _ => None,
             },
@@ -968,12 +1004,16 @@ impl Checker<'_> {
                 if f.generics.is_empty() && f.brands.is_empty() {
                     return Some(f.result.clone());
                 }
-                let hints: Vec<_> = args.iter().map(|a| self.hint(a)).collect();
+                let hints: Vec<_> = args.iter().map(|a| self.typed_hint(a, defaults)).collect();
                 let instantiated;
                 let f = if f.generics.is_empty() {
                     f
                 } else {
-                    let defaults: Vec<_> = args.iter().map(Self::default_hint).collect();
+                    let defaults: Vec<_> = if defaults {
+                        args.iter().map(Self::default_hint).collect()
+                    } else {
+                        vec![None; args.len()]
+                    };
                     let types =
                         crate::generics::infer(f, types, &hints, &defaults, None, expr.span)
                             .ok()?;
@@ -988,8 +1028,11 @@ impl Checker<'_> {
                 // callee's own rigid parameters.
                 Some(Self::bind_brands(f, &hints, expr.span).ok()?.result)
             }
-            ExprKind::Some(e) => Some(Ty::Option(Box::new(self.hint(e)?), Cases::SOME)),
-            ExprKind::Borrow(e) => Some(Ty::SharedRef(Box::new(self.hint(e)?))),
+            ExprKind::Some(e) => Some(Ty::Option(
+                Box::new(self.typed_hint(e, defaults)?),
+                Cases::SOME,
+            )),
+            ExprKind::Borrow(e) => Some(Ty::SharedRef(Box::new(self.typed_hint(e, defaults)?))),
             ExprKind::BorrowMut(e) => {
                 let place = self.place(e).ok()??;
                 self.env.slots.get(&place.local)?.as_ref()?;
@@ -1022,10 +1065,10 @@ impl Checker<'_> {
                 op: UnaryOp::Cast(kind),
                 ..
             } => Some(Ty::Int(*kind)),
-            ExprKind::Unary { value, .. } => self.hint(value),
-            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => {
-                self.hint(left).or_else(|| self.hint(right))
-            }
+            ExprKind::Unary { value, .. } => self.typed_hint(value, defaults),
+            ExprKind::Binary { op, left, right } if !op.comparison() && !op.logical() => self
+                .typed_hint(left, defaults)
+                .or_else(|| self.typed_hint(right, defaults)),
             ExprKind::Binary { .. } => Some(Ty::Bool),
             _ => None,
         }
@@ -2789,12 +2832,25 @@ impl Checker<'_> {
     fn block(&mut self, body: &mut Block) -> Result<bool, Diagnostic> {
         let before: BTreeSet<_> = self.env.slots.keys().copied().collect();
         let mut normal = true;
-        for stmt in body {
+        for stmt in body.iter_mut() {
             if !normal && !self.types_only {
                 break;
             }
             let next = self.stmt(stmt)?;
             normal = self.types_only || next;
+        }
+        // Record each match result's storage type, also behind a return.
+        for stmt in body.iter_mut() {
+            if let StmtKind::Declare {
+                local,
+                annotation,
+                returned,
+                ty,
+                ..
+            } = &mut stmt.kind
+            {
+                *ty = self.declared_result(*local, annotation.as_ref(), *returned);
+            }
         }
         if normal {
             let introduced: Vec<_> = self
@@ -2876,18 +2932,7 @@ impl Checker<'_> {
                 mutable,
             } => {
                 if let Some(annotation) = annotation {
-                    let mut brands = BTreeSet::new();
-                    annotation.brands(&mut brands);
-                    if let Some(Brand::Param(name)) = brands
-                        .iter()
-                        .find(|b| !matches!(b, Brand::Param(n) if self.brands.contains(n)))
-                    {
-                        return Err(Diagnostic::error(
-                            "E2018",
-                            stmt.span,
-                            format!("undeclared region brand @{name}"),
-                        ));
-                    }
+                    self.declared_brands(annotation, stmt.span)?;
                 }
                 let fresh = fresh_vector(value);
                 let mut value = self.expr(value, annotation.as_ref())?;
@@ -2918,6 +2963,36 @@ impl Checker<'_> {
                         self.env.empty.insert(*local);
                     }
                 }
+            }
+            StmtKind::Declare {
+                local,
+                annotation,
+                returned,
+                named,
+                ..
+            } => {
+                if let Some(annotation) = annotation {
+                    self.declared_brands(annotation, stmt.span)?;
+                }
+                self.results.insert(
+                    *local,
+                    ResultSlot {
+                        named: *named,
+                        inferred: annotation.is_none()
+                            && !*returned
+                            && !self.settled.contains(local),
+                        waiting: false,
+                    },
+                );
+                if let Some(ty) = self.declared_result(*local, annotation.as_ref(), *returned) {
+                    Self::storable_result(&ty, stmt.span)?;
+                    self.mutable_storage.insert(*local, ty);
+                }
+                self.env.slots.insert(*local, None);
+                self.env.empty.remove(local);
+            }
+            StmtKind::Assign { local, value } if self.results.contains_key(local) => {
+                self.store_result(*local, value)?;
             }
             StmtKind::Assign { local, value } => {
                 let storage = self.mutable_storage.get(local).cloned().ok_or_else(|| {
@@ -3219,125 +3294,286 @@ impl Checker<'_> {
                 return Ok(false);
             }
             StmtKind::Block(body) => return self.block(body),
-            StmtKind::Match { value, arms } => {
-                let explicit_borrow = matches!(
-                    value.kind,
-                    ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::BorrowPlace { .. }
-                );
-                let loans_before = self.loans.len();
-                let scrutinee = value;
-                let value = self.expr(scrutinee, None)?;
-                let popped = popped_local(scrutinee);
-                let ty = value.ty.clone();
-                if let Some(operand) = crate::tagged::MatchOperand::of(&ty) {
-                    if let crate::tagged::MatchOperand::Borrowed { .. } = operand {
-                        if !explicit_borrow {
-                            return Err(Diagnostic::unsupported(
-                                stmt.span,
-                                "a borrowed match names its place explicitly, as in 'match &*reference'",
-                            ));
-                        }
-                        // Arm bindings carry the operand loan; arms without a
-                        // binding leave the variant unborrowed.
-                        self.loans.truncate(loans_before);
-                    }
-                    return self.check_tagged_match(&value, operand, arms, stmt.span);
-                }
-                if matches!(&value.ty, Ty::SharedRef(inner) | Ty::MutRef(inner) if matches!(inner.as_ref(), Ty::Option(..)))
-                {
-                    return Err(Diagnostic::unsupported(
-                        stmt.span,
-                        "borrowed match on the built-in logical Option is not supported; use the library Option",
-                    ));
-                }
-                let cases = match &value.ty {
-                    Ty::Option(_, cases) => *cases,
-                    other => {
-                        return Err(Diagnostic::error(
-                            "E2001",
-                            stmt.span,
-                            format!("match requires Option or a tagged class, found {other}"),
-                        ))
-                    }
-                };
-                let original = self.env.clone();
-                if self.types_only {
-                    // All arms have ordinary types, even when tags or earlier
-                    // patterns make them unreachable. No linear payload is made.
-                    for arm in arms {
-                        if arm.pattern.option_case().is_none() {
-                            return Err(Diagnostic::error(
-                                "E2004",
-                                arm.span,
-                                "unknown Option match case",
-                            ));
-                        }
-                        self.env = original.clone();
-                        if let Some(local) = arm.pattern.local() {
-                            self.env
-                                .slots
-                                .insert(local, Some(ValueInfo::new(value.payload().ty.widened())));
-                        }
-                        self.block(&mut arm.body)?;
-                    }
-                    self.env = original;
-                    return Ok(true);
-                }
-                let mut remaining = cases.0;
-                let mut normal_envs = Vec::new();
-                for arm in arms {
-                    let selected =
-                        remaining & arm.pattern.option_case().expect("checked Option pattern");
-                    remaining &= !selected;
-                    arm.reachable = selected != 0;
-                    for tag in [1, 2] {
-                        if selected & tag == 0 {
-                            continue;
-                        }
-                        self.env = original.clone();
-                        let mut payload_local = None;
-                        if tag == 1 {
-                            let payload = value.payload();
-                            if let Some(local) = arm.pattern.local() {
-                                self.env.slots.insert(local, Some(payload));
-                                self.env.empty.remove(&local);
-                                payload_local = Some(local);
-                            } else {
-                                self.drop_value(&payload, arm.span, "unbound Some payload")?;
-                            }
-                        }
-                        if tag == 2 {
-                            self.env.absent.extend(value.origins());
-                            if let Some(local) = popped {
-                                self.env.empty.insert(local);
-                            }
-                        }
-                        let normal = self.block(&mut arm.body)?;
-                        if normal {
-                            if let Some(local) = payload_local {
-                                if let Some(payload) = self.env.slots.remove(&local).flatten() {
-                                    self.drop_value(
-                                        &payload,
-                                        arm.span,
-                                        "Some payload at arm exit",
-                                    )?;
-                                }
-                            }
-                            normal_envs.push(self.env.clone());
-                        }
+            StmtKind::Match {
+                value,
+                arms,
+                result,
+            } => {
+                // Nested tail matches share the result of the outermost one.
+                let outermost = result
+                    .as_ref()
+                    .map(|result| result.local)
+                    .filter(|local| self.open_results.insert(*local));
+                let normal = self.match_statement(value, arms, stmt.span)?;
+                if let Some(local) = outermost {
+                    self.open_results.remove(&local);
+                    if self.types_only {
+                        self.finish_result(local, stmt.span)?;
                     }
                 }
-                if remaining != 0 {
-                    return Err(Diagnostic::error(
-                        "E2004",
-                        stmt.span,
-                        "match does not cover all reachable Option cases",
-                    ));
-                }
-                return self.join_match_arms(normal_envs, stmt.span);
+                return Ok(normal);
             }
         }
         Ok(true)
+    }
+    fn match_statement(
+        &mut self,
+        value: &mut Expr,
+        arms: &mut [Arm],
+        span: Span,
+    ) -> Result<bool, Diagnostic> {
+        let explicit_borrow = matches!(
+            value.kind,
+            ExprKind::Borrow(_) | ExprKind::BorrowMut(_) | ExprKind::BorrowPlace { .. }
+        );
+        let loans_before = self.loans.len();
+        let scrutinee = value;
+        let value = self.expr(scrutinee, None)?;
+        let popped = popped_local(scrutinee);
+        let ty = value.ty.clone();
+        if let Some(operand) = crate::tagged::MatchOperand::of(&ty) {
+            if let crate::tagged::MatchOperand::Borrowed { .. } = operand {
+                if !explicit_borrow {
+                    return Err(Diagnostic::unsupported(
+                        span,
+                        "a borrowed match names its place explicitly, as in 'match &*reference'",
+                    ));
+                }
+                // Arm bindings carry the operand loan; arms without a
+                // binding leave the variant unborrowed.
+                self.loans.truncate(loans_before);
+            }
+            return self.check_tagged_match(&value, operand, arms, span);
+        }
+        if matches!(&value.ty, Ty::SharedRef(inner) | Ty::MutRef(inner) if matches!(inner.as_ref(), Ty::Option(..)))
+        {
+            return Err(Diagnostic::unsupported(
+                    span,
+                    "borrowed match on the built-in logical Option is not supported; use the library Option",
+                ));
+        }
+        let cases = match &value.ty {
+            Ty::Option(_, cases) => *cases,
+            other => {
+                return Err(Diagnostic::error(
+                    "E2001",
+                    span,
+                    format!("match requires Option or a tagged class, found {other}"),
+                ))
+            }
+        };
+        let original = self.env.clone();
+        if self.types_only {
+            // All arms have ordinary types, even when tags or earlier
+            // patterns make them unreachable. No linear payload is made.
+            for arm in arms {
+                if arm.pattern.option_case().is_none() {
+                    return Err(Diagnostic::error(
+                        "E2004",
+                        arm.span,
+                        "unknown Option match case",
+                    ));
+                }
+                self.env = original.clone();
+                if let Some(local) = arm.pattern.local() {
+                    self.env
+                        .slots
+                        .insert(local, Some(ValueInfo::new(value.payload().ty.widened())));
+                }
+                self.block(&mut arm.body)?;
+            }
+            self.env = original;
+            return Ok(true);
+        }
+        let mut remaining = cases.0;
+        let mut normal_envs = Vec::new();
+        for arm in arms {
+            let selected = remaining & arm.pattern.option_case().expect("checked Option pattern");
+            remaining &= !selected;
+            arm.reachable = selected != 0;
+            for tag in [1, 2] {
+                if selected & tag == 0 {
+                    continue;
+                }
+                self.env = original.clone();
+                let mut payload_local = None;
+                if tag == 1 {
+                    let payload = value.payload();
+                    if let Some(local) = arm.pattern.local() {
+                        self.env.slots.insert(local, Some(payload));
+                        self.env.empty.remove(&local);
+                        payload_local = Some(local);
+                    } else {
+                        self.drop_value(&payload, arm.span, "unbound Some payload")?;
+                    }
+                }
+                if tag == 2 {
+                    self.env.absent.extend(value.origins());
+                    if let Some(local) = popped {
+                        self.env.empty.insert(local);
+                    }
+                }
+                let normal = self.block(&mut arm.body)?;
+                if normal {
+                    if let Some(local) = payload_local {
+                        if let Some(payload) = self.env.slots.remove(&local).flatten() {
+                            self.drop_value(&payload, arm.span, "Some payload at arm exit")?;
+                        }
+                    }
+                    normal_envs.push(self.env.clone());
+                }
+            }
+        }
+        if remaining != 0 {
+            return Err(Diagnostic::error(
+                "E2004",
+                span,
+                "match does not cover all reachable Option cases",
+            ));
+        }
+        self.join_match_arms(normal_envs, span)
+    }
+    fn declared_brands(&self, annotation: &Ty, span: Span) -> Result<(), Diagnostic> {
+        let mut brands = BTreeSet::new();
+        annotation.brands(&mut brands);
+        if let Some(Brand::Param(name)) = brands
+            .iter()
+            .find(|b| !matches!(b, Brand::Param(n) if self.brands.contains(n)))
+        {
+            return Err(Diagnostic::error(
+                "E2018",
+                span,
+                format!("undeclared region brand @{name}"),
+            ));
+        }
+        Ok(())
+    }
+    /// The storage type of a match result: its `let` annotation, the function
+    /// result for `return`, or the type the arms agreed on.
+    fn declared_result(&self, local: usize, annotation: Option<&Ty>, returned: bool) -> Option<Ty> {
+        if returned {
+            Some(self.result.clone())
+        } else {
+            annotation
+                .cloned()
+                .or_else(|| self.result_types.get(&local).cloned())
+        }
+    }
+    fn storable_result(ty: &Ty, span: Span) -> Result<(), Diagnostic> {
+        if ty.contains_reference() || matches!(ty, Ty::Arena(_)) {
+            return Err(Diagnostic::unsupported(
+                span,
+                "a match result holding a reference or an arena is not implemented",
+            ));
+        }
+        Ok(())
+    }
+    /// An arm stores its value once into the match result (§2.6.1). Without
+    /// an annotation or function result, the arms together fix the result
+    /// type: arm values with a type of their own must agree, and an
+    /// unsuffixed literal or `None` takes that type. Only when no arm has
+    /// one do the defaults apply (§4.1). Arm order never matters.
+    fn store_result(&mut self, local: usize, value: &mut Expr) -> Result<(), Diagnostic> {
+        let fresh = fresh_vector(value);
+        if self.inference
+            && self.results[&local].inferred
+            && self.typed_hint(value, false).is_none()
+        {
+            // Typed in the second pass, once every arm has been seen. Its
+            // type with defaults applies only if no arm has one of its own.
+            self.results.get_mut(&local).unwrap().waiting = true;
+            if let Some(ty) = self.hint(value).or_else(|| Self::default_hint(value)) {
+                self.result_defaults
+                    .entry(local)
+                    .or_default()
+                    .push((ty.widened(), value.span));
+            }
+            return Ok(());
+        }
+        let stored = if self.types_only && self.results[&local].inferred {
+            let stored = self.expr(value, None)?;
+            let ty = stored.ty.widened();
+            Self::storable_result(&ty, value.span)?;
+            match self.result_types.get(&local) {
+                Some(previous) if !(ty.fits(previous) && previous.fits(&ty)) => {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        value.span,
+                        format!(
+                            "match arms produce {previous} and {ty}; annotate the match result type"
+                        ),
+                    ));
+                }
+                Some(_) => {}
+                None => {
+                    self.result_types.insert(local, ty);
+                }
+            }
+            stored
+        } else {
+            let storage = self.mutable_storage[&local].clone();
+            self.expr(value, Some(&storage))?
+        };
+        self.env.slots.insert(local, Some(stored));
+        self.env.empty.remove(&local);
+        if fresh {
+            self.env.empty.insert(local);
+        }
+        Ok(())
+    }
+    /// After the ordinary type pass of a value match: the result is available
+    /// to the reading statement, or a named result has no type at all.
+    fn finish_result(&mut self, local: usize, span: Span) -> Result<(), Diagnostic> {
+        let slot = self.results[&local];
+        if self.inference && slot.inferred {
+            if !self.result_types.contains_key(&local) {
+                // No arm value has a type of its own: the defaults must agree.
+                let defaults = self.result_defaults.remove(&local).unwrap_or_default();
+                if let Some((first, _)) = defaults.first() {
+                    if let Some((other, span)) = defaults
+                        .iter()
+                        .find(|(ty, _)| !(ty.fits(first) && first.fits(ty)))
+                    {
+                        return Err(Diagnostic::error(
+                            "E2001",
+                            *span,
+                            format!(
+                                "match arms produce {first} and {other}; annotate the match result type"
+                            ),
+                        ));
+                    }
+                    self.result_types.insert(local, first.clone());
+                } else if slot.waiting {
+                    return Err(Diagnostic::error(
+                        "E2003",
+                        span,
+                        "the match arms have no type without context; annotate the match result type",
+                    ));
+                }
+            }
+            if self.result_types.contains_key(&local) {
+                self.settled.insert(local);
+            }
+        }
+        let ty = self
+            .mutable_storage
+            .get(&local)
+            .or_else(|| self.result_types.get(&local))
+            .cloned();
+        match ty {
+            Some(ty) => {
+                self.env.slots.insert(local, Some(ValueInfo::new(ty)));
+            }
+            None if self.results[&local].named => {
+                return Err(Diagnostic::error(
+                    "E2003",
+                    span,
+                    "a match without a normally completing arm needs a type annotation to name its result",
+                ));
+            }
+            None => {}
+        }
+        Ok(())
     }
 }
 
@@ -3571,10 +3807,24 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             live: BTreeSet::new(),
             env: env.clone(),
             loop_starts: BTreeMap::new(),
+            results: BTreeMap::new(),
+            result_types: BTreeMap::new(),
+            open_results: BTreeSet::new(),
+            inference: true,
+            result_defaults: BTreeMap::new(),
+            settled: BTreeSet::new(),
         };
         // Check every ordinary type before selecting ownership paths. Reuse
         // the same expression rules, but keep all values available in this pass.
         checker.block(body)?;
+        checker.inference = false;
+        if checker.results.values().any(|slot| slot.inferred) {
+            // Check every arm again, now against the inferred result types.
+            checker.mutable_storage.clear();
+            checker.loans.clear();
+            checker.env = env.clone();
+            checker.block(body)?;
+        }
         checker.types_only = false;
         checker.mutable_storage.clear();
         checker.loans.clear();

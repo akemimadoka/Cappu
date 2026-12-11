@@ -149,6 +149,12 @@ impl Shapes<'_> {
                         "M1 control flow is outside this projection",
                     ))
                 }
+                StmtKind::Declare { .. } => {
+                    return Err(outside(
+                        stmt.span,
+                        "value-producing match is outside this projection",
+                    ))
+                }
                 StmtKind::Let {
                     name,
                     local,
@@ -177,7 +183,7 @@ impl Shapes<'_> {
                     false
                 }
                 StmtKind::Block(body) => self.block(body)?,
-                StmtKind::Match { value, arms } => {
+                StmtKind::Match { value, arms, .. } => {
                     let Ty::Option(inner, cases) = self.expr(value, None)? else {
                         return Err(outside(stmt.span, "match must inspect Option"));
                     };
@@ -465,6 +471,12 @@ impl Lower<'_> {
                             "M1 control flow is outside this projection",
                         ))
                     }
+                    StmtKind::Declare { .. } => {
+                        return Err(outside(
+                            stmt.span,
+                            "value-producing match is outside this projection",
+                        ))
+                    }
                     StmtKind::Let {
                         name, local, value, ..
                     } => {
@@ -490,7 +502,7 @@ impl Lower<'_> {
                                 .map(|s| Task::Statement(s, frame.clone())),
                         );
                     }
-                    StmtKind::Match { value, arms } => {
+                    StmtKind::Match { value, arms, .. } => {
                         tasks.push(Task::Dispatch(arms, frame.clone(), stmt.span));
                         tasks.push(Task::Eval(value, frame));
                     }

@@ -164,6 +164,19 @@ impl Emitter<'_> {
         }
     }
 
+    /// Storage declared before its first value, such as a match result.
+    pub(super) fn declare_cleanup(&mut self, local: usize, span: Span) {
+        let roots = self.local_roots(local, span);
+        if roots.is_empty() {
+            return;
+        }
+        self.cleanup.slots.push((local, span));
+        for index in 0..roots.len() {
+            self.line(format!("int cp_init_{local}_{index} = 0;"));
+            self.line(format!("(void)cp_init_{local}_{index};"));
+        }
+    }
+
     pub(super) fn mark_moved(&mut self, local: usize, path: &[usize], span: Span) {
         for (index, root) in self.local_roots(local, span).iter().enumerate() {
             if root.path.starts_with(path) {

@@ -2347,7 +2347,9 @@ impl<'a> Vm<'a> {
                             tasks.push(Task::Eval(value));
                         }
                         StmtKind::Block(body) => tasks.push(Task::Block(body)),
-                        StmtKind::Match { value, arms } => {
+                        // The slot stays empty until an arm stores the result.
+                        StmtKind::Declare { .. } => {}
+                        StmtKind::Match { value, arms, .. } => {
                             tasks.push(Task::Match(
                                 arms,
                                 value.checked_ty.as_ref().unwrap(),
@@ -2366,10 +2368,14 @@ impl<'a> Vm<'a> {
                     let frame = frames.last_mut().unwrap();
                     let types = &self.checked.cleanup_locals[frame.function];
                     for statement in body {
-                        if let StmtKind::Let { name, local, .. } = &statement.kind {
-                            if name != "_" {
+                        match &statement.kind {
+                            StmtKind::Let { name, local, .. } if name != "_" => {
                                 drop_slot(frame, types, &mut tasks, *local, statement.span);
                             }
+                            StmtKind::Declare { local, .. } => {
+                                drop_slot(frame, types, &mut tasks, *local, statement.span);
+                            }
+                            _ => {}
                         }
                     }
                 }
