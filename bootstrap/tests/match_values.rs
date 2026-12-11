@@ -1,7 +1,8 @@
 //! v0.4.30 (§2.6.1) value-producing `match` in Stage 0: the whole
 //! initializer of `let`, the whole value of `return` or an assignment, an
 //! expression statement, the value tail of a match arm, and an operand of a
-//! call, operator, constructor or condition. Every runnable case runs the
+//! call, operator, constructor or condition, including the right operand of
+//! `&&` / `||` and a loop condition. Every runnable case runs the
 //! interpreter and the actual C11 binary against hand-written events. The
 //! remaining positions stay unsupported (E0002).
 mod common;
@@ -1012,11 +1013,143 @@ fn earlier_linear_operands_need_every_reachable_edge() {
 }
 
 #[test]
+fn short_circuit_operands_run_only_on_their_edge() {
+    // ME25: `&&` evaluates the match only after a true left operand, `||`
+    // only after a false one; a skipped match neither runs nor cleans.
+    run(
+        &format!(
+            "{NOTE}
+            fn both(flag: bool, n: usize) -> bool {{
+                return flag && match pick(n) {{ Some(x) => {{ observe(x.tag + 10); x.tag > 1 }}, None => false }};
+            }}
+            fn either(flag: bool, n: usize) -> bool {{
+                return flag || match pick(n) {{ Some(x) => {{ observe(x.tag + 10); x.tag > 1 }}, None => false }};
+            }}
+            fn main() -> usize {{
+                let mut r: usize = 0;
+                if both(false, 2) {{ r = r + 1; }}
+                if both(true, 2) {{ r = r + 10; }}
+                if both(true, 0) {{ r = r + 100; }}
+                if either(true, 3) {{ r = r + 1000; }}
+                if either(false, 3) {{ r = r + 10000; }}
+                return r;
+            }}"
+        ),
+        Value::Integer(11010, IntTy::Usize),
+        &[12, 2, 13, 3],
+    );
+    // After an earlier argument: the argument is created first, a skipped
+    // match leaves it to the callee, and a return in the evaluated arm
+    // cleans it (ME23 / ME25).
+    run(
+        &format!(
+            "{NOTE}
+            fn take(a: Note, b: bool) -> usize {{ observe(a.tag); if b {{ return 1; }} return 0; }}
+            fn f(flag: bool, n: usize) -> usize {{
+                return take(note(1), flag && match pick(n) {{ Some(x) => x.tag > 1, None => {{ return 7; }} }});
+            }}
+            fn main() -> usize {{ return f(false, 0) * 100 + f(true, 0) * 10 + f(true, 2); }}"
+        ),
+        Value::Integer(71, IntTy::Usize),
+        &[1, 1, 1, 2, 1, 1],
+    );
+    // ME25: the return cleans the created earlier argument; the later linear
+    // argument was never evaluated, so it has no cleanup or obligation.
+    run(
+        &format!(
+            "{NOTE}{TICKET}
+            fn take(a: Note, b: usize, t: Ticket ~Live) -> usize {{ release(t); return a.tag + b; }}
+            fn f(o: Option<usize>) -> usize {{
+                return take(note(1), match o {{ Some(n) => n, None => {{ return 9; }} }}, issue());
+            }}
+            fn main() -> usize {{ return f(None) * 10 + f(Some(2)); }}"
+        ),
+        Value::Integer(93, IntTy::Usize),
+        &[1, 1],
+    );
+    // Nested: a match on the left of `&&`, another under the `||` on its
+    // right; each runs only when the operators reach it.
+    run(
+        &format!(
+            "{NOTE}
+            fn mix(a: bool, n: usize) -> bool {{
+                return match pick(n) {{ Some(x) => x.tag > 2, None => false }} && (a || match pick(n + 1) {{ Some(y) => y.tag > 3, None => false }});
+            }}
+            fn main() -> usize {{
+                let mut r: usize = 0;
+                if mix(false, 3) {{ r = r + 1; }}
+                if mix(true, 3) {{ r = r + 10; }}
+                if mix(false, 1) {{ r = r + 100; }}
+                return r;
+            }}"
+        ),
+        Value::Integer(11, IntTy::Usize),
+        &[3, 4, 3, 1],
+    );
+}
+
+#[test]
+fn loop_conditions_run_every_round() {
+    // The condition, with its arm locals and temporaries, runs before every
+    // round and once more before the loop ends; with `&&` the match runs
+    // only while the left operand holds.
+    run(
+        &format!(
+            "{NOTE}
+            fn main() -> usize {{
+                let mut i: usize = 3;
+                let mut total: usize = 0;
+                while match pick(i) {{ Some(x) => {{ observe(x.tag + 10); true }}, None => false }} {{
+                    total = total + i;
+                    i = i - 1;
+                }}
+                let mut j: usize = 1;
+                while j < 3 && match pick(j) {{ Some(x) => x.tag > 0, None => false }} {{ j = j + 1; }}
+                return total * 10 + j;
+            }}"
+        ),
+        Value::Integer(63, IntTy::Usize),
+        &[13, 3, 12, 2, 11, 1, 1, 2],
+    );
+    // A return in a condition arm cleans the arm local, then the function
+    // locals.
+    run(
+        &format!(
+            "{NOTE}
+            fn f(n: usize) -> usize {{
+                let early = note(1);
+                let mut i = n;
+                while match pick(i) {{ Some(x) => x.tag > 2, None => {{ let inner = note(9); return 5; }} }} {{ i = i - 1; }}
+                return i;
+            }}
+            fn main() -> usize {{ let a = f(4); let b = f(0); return a * 10 + b; }}"
+        ),
+        Value::Integer(25, IntTy::Usize),
+        &[4, 3, 2, 1, 9, 1],
+    );
+    // A destructor traps when a condition arm exits: execution stops there.
+    trap(
+        &format!(
+            "{NOTE}
+            class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
+            fn bomb() -> Bomb {{ return Bomb{{field:0}}; }}
+            fn main() -> usize {{
+                let early = note(1);
+                let mut i: usize = 2;
+                while match pick(i) {{ Some(x) => {{ let b = bomb(); x.tag > 1 }}, None => false }} {{ i = i - 1; }}
+                return i;
+            }}"
+        ),
+        "E4010",
+        &[8],
+    );
+}
+
+#[test]
 fn other_positions_remain_unsupported() {
     for body in [
-        // A conditionally evaluated operand or a loop condition.
-        "let b = true && match o { Some(_) => true, None => false };",
-        "while match o { Some(_) => false, None => false } {}",
+        // A `while let` value.
+        "while let Some(n) = match o { Some(n) => Some(n), None => None } {}",
         // Builtins read some operands as places.
         "let mut v: Vec<u8> = vec_new::<u8>(); vec_set_copy(&mut v, 0, match o { Some(n) => n, None => 1 });",
         // Calling or borrowing a match result, or assigning to it.

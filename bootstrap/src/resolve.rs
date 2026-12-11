@@ -127,6 +127,24 @@ struct Resolver<'a> {
     calls: BTreeSet<usize>,
 }
 
+/// Give `expr` the hidden storage `local`: [`crate::hoist`] evaluates it
+/// there ahead of the operand match that needs it, and `expr` then reads it.
+fn reserve(expr: &mut Expr, local: usize) {
+    let span = expr.span;
+    let value = std::mem::replace(
+        expr,
+        Expr {
+            checked_ty: None,
+            kind: ExprKind::Unit,
+            span,
+        },
+    );
+    expr.kind = ExprKind::Hoisted {
+        local,
+        value: Box::new(value),
+    };
+}
+
 impl Resolver<'_> {
     fn find(&self, name: &str) -> Option<usize> {
         self.scopes
@@ -152,6 +170,7 @@ impl Resolver<'_> {
     }
 
     fn expr(&mut self, expr: &mut Expr) -> Result<(), Diagnostic> {
+        let mut result = None;
         match &mut expr.kind {
             ExprKind::Construct {
                 name,
@@ -180,6 +199,12 @@ impl Resolver<'_> {
             ExprKind::Unary { value, .. } => self.expr(value)?,
             ExprKind::Binary { op, left, right } if op.logical() => {
                 self.expr(left)?;
+                // A match in the right operand runs only on the edge that
+                // evaluates it, so the whole operation gets hidden result
+                // storage, bound before the operand's own (§2.6.1, ME25).
+                if crate::hoist::contains_match(right) {
+                    result = Some(self.bind(&format!("$s{}", self.locals.len()), expr.span));
+                }
                 self.expr(right)?;
             }
             ExprKind::Binary { left, right, .. } => {
@@ -369,6 +394,9 @@ impl Resolver<'_> {
                 unreachable!()
             }
         }
+        if let Some(local) = result {
+            reserve(expr, local);
+        }
         Ok(())
     }
     /// Operands evaluated left to right (§4.1). Each operand evaluated before
@@ -389,27 +417,8 @@ impl Resolver<'_> {
                     "a match after an operand of this operation is not implemented",
                 ));
             }
-            let span = operand.span;
-            let local = self.bind(&format!("$t{}", self.locals.len()), span);
-            let value = std::mem::replace(
-                operand,
-                Expr {
-                    checked_ty: None,
-                    kind: ExprKind::Hoisted {
-                        local,
-                        value: Box::new(Expr {
-                            checked_ty: None,
-                            kind: ExprKind::Unit,
-                            span,
-                        }),
-                    },
-                    span,
-                },
-            );
-            let ExprKind::Hoisted { value: slot, .. } = &mut operand.kind else {
-                unreachable!()
-            };
-            **slot = value;
+            let local = self.bind(&format!("$t{}", self.locals.len()), operand.span);
+            reserve(operand, local);
         }
         Ok(())
     }
@@ -467,7 +476,15 @@ impl Resolver<'_> {
                     self.block(else_body)?;
                 }
                 StmtKind::While { condition, body } => {
+                    // A match in the condition runs on every round: the loop
+                    // then tests a hidden flag, bound before the condition's
+                    // own storage.
+                    let flag = crate::hoist::contains_match(condition)
+                        .then(|| self.bind(&format!("$w{}", self.locals.len()), stmt.span));
                     self.expr(condition)?;
+                    if let Some(local) = flag {
+                        reserve(condition, local);
+                    }
                     self.block(body)?;
                 }
                 StmtKind::WhileLet { value, arm } => {
