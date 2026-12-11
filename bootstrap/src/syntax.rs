@@ -1793,6 +1793,10 @@ impl Parser {
         self.enter()?;
         let value = self.condition()?;
         self.expect("{")?;
+        // The braces delimit the arms: a constructor there never opens the
+        // body of an enclosing condition (as in F0).
+        let records = self.record_literals;
+        self.record_literals = true;
         let mut arms = Vec::new();
         while !self.take("}") {
             let arm_span = self.token().span;
@@ -1852,6 +1856,7 @@ impl Parser {
                 self.take(",");
             }
         }
+        self.record_literals = records;
         self.depth -= 1;
         Ok(ParsedMatch { value, arms, span })
     }

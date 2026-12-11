@@ -1146,6 +1146,32 @@ fn loop_conditions_run_every_round() {
 }
 
 #[test]
+fn condition_arms_accept_constructor_literals() {
+    // The match braces delimit its arms, so a constructor there is not the
+    // body of the enclosing condition; one written directly in the condition
+    // still is (E0001).
+    run(
+        &format!(
+            "{NOTE}
+            struct P {{ x: usize }}
+            fn main() -> usize {{
+                let o: Option<usize> = Some(3);
+                let mut i: usize = 0;
+                while match o {{ Some(n) => {{ let z = Note {{ tag: n }}; i < 1 }}, None => false }} {{ i = i + 1; }}
+                if match o {{ Some(n) => P {{ x: n }}.x == 3, None => false }} {{ i = i + 10; }}
+                return i;
+            }}"
+        ),
+        Value::Integer(11, IntTy::Usize),
+        &[3, 3],
+    );
+    rejects(
+        "struct P { x: usize } fn main() { if P { x: 3 }.x == 3 {} }",
+        "E0001",
+    );
+}
+
+#[test]
 fn other_positions_remain_unsupported() {
     for body in [
         // A `while let` value.
