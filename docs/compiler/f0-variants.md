@@ -31,6 +31,12 @@
 
 ## 已有规则与实现顺序
 
+### Copy 与自定义析构
+
+类的 Copy 声明与自定义析构在定义期互斥（§2.3 / L90），不因类型未使用、零存储或声明顺序而放宽。联合前端在完整类型层以 phase4/code11 指向 Copy 关键字拒绝，不能产生 Model 或 Checked。`copy` / `drop` 字段名仍按字段解析；合法 Copy 类和无 Copy 的析构类保留原规则。
+
+[C4400–C4412](../../compiler/fixtures/variants/copy-destructor.json)与[专项](../../compiler/verify_copy_destructor.py)通过 Model / Checked 的 VM 和隔离本机查询核对定义拒绝及对照，接入普通资源类型门槛。Stage 0 对同样的冲突定义拒绝；无字段 Copy 类的 Stage 0 E0002 单列为范围边界，不能替代 F0 的合法预期。本专项不证明用户析构执行。
+
 共享路径状态模块跟进 A4b `4c8cc69` 的函数内 Cell / Boundary 范围，额外存在性、union 选择和候选成员也按函数分组。全局 Root / Union / 成员与 Source 路径身份保留，通过私有索引访问紧凑状态；接口和上限见[检查后消费约定](resource-checked-interface.md)。普通移动观察、union 观察、标签 / 能力分支和规模回归须分别验证，不能仅以无 union 的规模输入证明额外状态已经改为局部范围。
 
 依据规范 [§2.3](../language-design.md#23-复合值变体与复制丢弃的递归组合规则)、[§2.5](../language-design.md#25-无隐藏标签的-union-与-active-member)、[§2.6](../language-design.md#26-标准库变体与首版显式表示)，及 [D041](../design-discussions.md#d041)、[D047](../design-discussions.md#d047)。Stage 0 的[裸 union、标签与借用匹配](../bootstrap/union.md)提供当前独立参考。

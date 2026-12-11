@@ -215,6 +215,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_named_match_types
     result['named_match_types'] = {}
     verify_named_match_types.accept(recorder, compiler, cc, result['named_match_types'])
+    from compiler import verify_copy_destructor
+    result['copy_destructor'] = {}
+    verify_copy_destructor.accept(recorder, compiler, cc, result['copy_destructor'])
 
 
 def main(argv=None):
