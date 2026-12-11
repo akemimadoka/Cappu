@@ -534,8 +534,8 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
             let result_feature_at = match_value_boundary(&ast);
-            // Ordinary result types are inspectable before ownership/cleanup
-            // supports result slots. The contract source factory stays closed.
+            // The ordinary types-only source entry rejects result slots; contract
+            // entries preserve them for later ownership and capability checks.
             if !values { match result_feature_at {
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             }; }
