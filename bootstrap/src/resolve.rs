@@ -440,10 +440,14 @@ impl Resolver<'_> {
                     name,
                     local,
                     annotation,
+                    target,
                     ..
                 } => {
                     if let Some(ty) = annotation {
                         self.prepare_ty(ty, stmt.span)?;
+                    }
+                    if let Some(target) = target {
+                        self.expr(target)?;
                     }
                     *local = self.bind(name, stmt.span);
                 }
