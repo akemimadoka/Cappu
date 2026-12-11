@@ -25,9 +25,9 @@
 原始 / 调用点来源记录、调用可达性与正常出口，两条入口各自比较检查器的 VM / 空 PATH 本机观察。
 调用点来源记录包括静态存在但运行不可达的调用，不能把其数量当作实际签发次数。
 普通输出的条件输入覆盖不全仍按既有 7/10 边界拒绝；空入口的新建对照通过显式变体返回。
-借用结果、一般品牌及执行计划未在本单元开放。旧 `evaluation_input::from_checked` 因不携带
-尾值 / 独立结果槽而拒绝结果特性，`resource_plan::lower` 报 10/10；静态通过不构成
-用户 match 清理、C11 执行或 Coq 证明已完成的证据。
+借用结果与一般品牌未在本单元开放。`evaluation_input::from_checked` 携带臂尾值与 B14 预留，
+共用计划只为整体位置的产值 match 生成 Action，操作数位置在该 match 处报 10/10，执行见
+[清理 IR 的 C11 生成](f0-cleanup-ir.md#c11-生成)（B31）；静态通过不构成 Coq 证明已完成的证据。
 
 ## 已有规则与实现顺序
 
@@ -108,7 +108,7 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 `arm_result` 保留原臂尾 Value 与可选 kind=14 结果预留锚点。只有 first-cover 且普通正常完成的臂在其 B2 前预留结果；return、死路径、重复臂和完全覆盖后的通配臂不产生 B14。B14 引用本臂 Scope、原尾值及外层结果 Place（void 无 Place），不合成 let 或重用臂局部存储。无尾值的正常 void 使用原箭头位置；有尾值时使用原表达式来源。全局锚点表仍不是执行顺序；消费者先转移 / 预留结果，再按 B1 口径清理尾值表达式的临时余项，最后沿 B2 清理臂局部与绑定载荷。B14 对应已预留、尾值临时尚待清理的边界，B2 对应尾值临时已退休、臂局部 / 绑定尚待清理的边界，不另加一个 B1；判别余项已在 B12 臂前处理。
 
-结果位置及 B14 本身不证明初始化、移动、能力归宿或清理。正常源码与显式模型入口均须逐层建立 Contracts / Moves / Checked；支持范围见后续各节。`Moves` 和 `Checked` 的只读 `match_result` / `arm_result` / `scope_tail` 从各自保留的同一个 owner 转发，消费者可直接取得结果槽、原臂尾 Value 与词法块尾值，无须重新解析源码。Prepared 或 Moves 不能升格为 Checked，执行输入及资源计划仍对产值 match 以 phase10/code10 拒绝。
+结果位置及 B14 本身不证明初始化、移动、能力归宿或清理。正常源码与显式模型入口均须逐层建立 Contracts / Moves / Checked；支持范围见后续各节。`Moves` 和 `Checked` 的只读 `match_result` / `arm_result` / `scope_tail` 从各自保留的同一个 owner 转发，消费者可直接取得结果槽、原臂尾 Value 与词法块尾值，无须重新解析源码。Prepared 或 Moves 不能升格为 Checked；资源计划对操作数位置的产值 match 仍以 phase10/code10 拒绝。
 
 [C3900–C3917](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)对 Prepared / Moves / Checked 分别比较同一组正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并核对 `scope_tail` 与原臂尾 Value 一致及工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
 
@@ -142,9 +142,9 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 [C3200–C3233](../../compiler/fixtures/variants/named-match-capabilities.json)固定 34 项先验，17 项接受、17 项拒绝，覆盖双能力 / 部分核销、条件载荷、原身份返回与条件核销、聚合载荷、循环补回、死路径、授权错误、12 个函数的独立身份组，以及各匹配臂对外层票据处置不一致的正常 / 返回路径。[专项](../../compiler/verify_named_match_capabilities.py)比较 VM 与实际隔离空 PATH 本机检查程序，查询真实载荷叶路径 / 完整能力、rigid / 新建来源数、调用身份和可达性，并经资源流门槛强制执行。原类型场景的合法无能力匹配现在可进入 Checked；重复消费及未支持契约仍保留原诊断。
 
-Checked 仍不是执行计划。`resource_plan.lower` 对含 match 的 Checked 在原 match token 以 phase10/code10 明确拒绝；专项实际检查该消费边界。匹配 Actions、用户 C11、可观察析构 / Trap 顺序、借用匹配和完整产值规则仍待各自实现与验收。
+Checked 仍不是执行计划。匹配 Actions 由下段的共用计划生成，清理与用户 C11 执行见 [F0 清理 IR](f0-cleanup-ir.md)。
 
-后续[共用计划输入](resource-checked-interface.md#共用求值计划)接收同一 Checked 的匹配、首覆盖 case / arm、独立判别与载荷存储及 B10–13 元数据。完整 SourcePlace 路径使用自己的 arena，原字段 / 类型 / 存储身份保持；旧 from_moves 不带这组数据。输入已经可以交给计划侧查询，但旧规划器及资源 Program 的匹配入口继续关闭；它不执行匹配或清理。[C3300–C3319](../../compiler/fixtures/variants/match-evaluation-input.json)及[专项](../../compiler/verify_match_evaluation_input.py)经匹配能力流强制接线，验收结果另记证据段。
+后续[共用计划输入](resource-checked-interface.md#共用求值计划)接收同一 Checked 的匹配、首覆盖 case / arm、独立判别与载荷存储及 B10–13 元数据。完整 SourcePlace 路径使用自己的 arena，原字段 / 类型 / 存储身份保持；旧 from_moves 不带这组数据。计划侧据此生成[匹配 Actions](resource-checked-interface.md#匹配-actions)。[C3300–C3319](../../compiler/fixtures/variants/match-evaluation-input.json)及[专项](../../compiler/verify_match_evaluation_input.py)经匹配能力流强制接线，验收结果另记证据段。
 
 ## match 清理消费接口
 
@@ -160,7 +160,7 @@ Claude 对 `f360d9d` 的[消费侧复审](https://github.com/akemimadoka/Cappu/p
 
 每个源码臂只保留一对静态 B11 / B12 和一份臂代码。通配臂覆盖多个成员时，运行期按当前判别存储自己的标签选择清理路径；静态逐成员检查合并到同一边界视图，不生成同一次运行中连续执行的多份清理。边界中多个候选表示不同可能执行，不能作为多个同时存在的 union 成员。标签读取只用于分派 / 选择，不重新求值操作数。
 
-这些次序是生产者 / 消费者的对接要求。当前最终 Checked 已检查匹配能力流，共用计划仍在 phase10/code10 关闭，尚未生成匹配 Actions；清理端不得从 Prepared / Moves 自行重建执行计划。接通计划时必须以手写 Action 先验验证 B10–13、共用通配臂、return 与全部无正常后继，再由解释器及 C11 实际执行验证可观察析构顺序和 Trap；本节不宣称这些检查已经通过。`#69` 中的产值 / 尾值表达式与其结果预留继续属于待审提案。
+这些次序是生产者 / 消费者的对接要求。共用计划已按此生成匹配 Actions，清理端不得从 Prepared / Moves 自行重建执行计划；手写 Action 先验见[匹配 Actions](resource-checked-interface.md#匹配-actions)，解释器与 C11 的实际执行对照见 [F0 清理 IR](f0-cleanup-ir.md)。
 
 [C3180–C3193](../../compiler/fixtures/variants/named-match-cleanup-views.json)独立列出 14 份真实边界视图先验，包含成员丢弃、绑定、通配共用、已知成员、void、全返回 / 部分返回、死匹配、循环重建、改变字段声明顺序及臂内部分移动。[专项](../../compiler/verify_named_match_cleanup_views.py)检查 B11 / B12 中根、tag、payload union、每个成员与其候选、前后余项字段及绑定的状态，并沿实际作用域检查臂体已不再拥有判别存储。它经原 match 移动专项集成，不增加重复 Full 门槛。验证状态与失败记录另见证据段；这些状态查询不证明析构、能力核销或 Action 执行。
 

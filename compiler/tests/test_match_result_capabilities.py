@@ -28,11 +28,17 @@ class MatchResultCapabilityProtocolTests(unittest.TestCase):
         raw=json.dumps(v.protocol.returned(case['expected'])).replace('"rigid": 2','"rigid": 2, "rigid": 2')
         with self.assertRaises(ValueError):v.check(case,raw)
 
-    def test_boundary_witness_is_required_on_every_accepted_result(self):
+    def test_plan_outcome_is_part_of_every_accepted_result(self):
+        # Whole-position results plan (B31); operand positions report 10/10 at
+        # their match. Flipping either outcome must not pass.
+        planned=rejected=0
         for case in v.fixtures():
             if case['expected']['phase']==0:
-                bad=copy.deepcopy(case['expected']);bad.update(input_code=0,plan_phase=0,plan_code=0)
+                bad=copy.deepcopy(case['expected'])
+                if bad['plan_code']==0:planned+=1;bad.update(plan_phase=10,plan_code=10,plan_at=1)
+                else:rejected+=1;bad.update(plan_phase=0,plan_code=0,plan_at=0)
                 with self.assertRaises(ValueError):v.check(case,json.dumps(v.protocol.returned(bad)))
+        self.assertTrue(planned and rejected)
 
 
 if __name__=='__main__':unittest.main()

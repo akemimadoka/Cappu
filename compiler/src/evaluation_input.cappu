@@ -16,10 +16,12 @@ pub struct MatchInput {
     transfer:Option<usize>, join:Option<usize>, arms:parser::Range, cases:parser::Range,
     reachable:bool, normal:bool
 }
+// value is the arm scope's tail Value; reserve is its B14 result reservation,
+// present for every reachable normal arm once the program has result slots.
 pub struct ArmInput {
     owner:usize, scope:usize, member:Option<usize>, binding:Option<usize>,
     entry:Option<usize>, residual:Option<usize>, pattern:usize, arrow:usize,
-    entry_reachable:bool, residual_reachable:bool
+    entry_reachable:bool, residual_reachable:bool, value:Option<usize>, reserve:Option<usize>
 }
 pub struct CaseInput { owner:usize, case_id:usize, arm:usize, member:usize, value:usize, negative:bool, reachable:bool }
 pub class Input {
@@ -31,7 +33,8 @@ pub class Input {
     priv paths: Vec<usize>, priv values: Vec<Option<usize>>,
     priv local_places: Vec<Option<usize>>, priv anchors: Vec<storage::Boundary>,
     priv source_places:Vec<SourcePlace>, priv source_paths:Vec<usize>,
-    priv matches:Vec<MatchInput>, priv arms:Vec<ArmInput>, priv cases:Vec<CaseInput>, priv arm_links:Vec<usize>
+    priv matches:Vec<MatchInput>, priv arms:Vec<ArmInput>, priv cases:Vec<CaseInput>, priv arm_links:Vec<usize>,
+    priv results:bool
 }
 pub struct Failure { code: u8, at: usize }
 fn empty() -> Input {
@@ -43,7 +46,7 @@ fn empty() -> Input {
         paths: vec_new::<usize>(), values: vec_new::<Option<usize>>(),
         local_places: vec_new::<Option<usize>>(), anchors: vec_new::<storage::Boundary>(),
         source_places:vec_new::<SourcePlace>(),source_paths:vec_new::<usize>(),
-        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>() };
+        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>(),results:false };
 }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
     match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
@@ -64,9 +67,10 @@ fn copy_matches(data:&mut Input,p:&checked::Checked) -> bool {
             transfer:m.transfer,join:m.join,arms:parser::Range{start:first,count:s.arms.count},cases:checked::match_cases(p,i),
             reachable:boundary_reachable(p,m.transfer),normal:boundary_reachable(p,m.join)}){return false;}i=i+1;
     }
-    i=0;while i<checked::match_arm_count(p){let a=checked::match_arm(p,i);let s=checked::match_arm_syntax(p,i);
+    i=0;while i<checked::match_arm_count(p){let a=checked::match_arm(p,i);let s=checked::match_arm_syntax(p,i);let r=checked::arm_result(p,i);
         if !push(&mut data.arms,ArmInput{owner:a.owner,scope:a.scope,member:a.member,binding:a.binding,entry:a.entry,residual:a.residual,
-            pattern:s.pattern.start,arrow:s.arrow.start,entry_reachable:boundary_reachable(p,a.entry),residual_reachable:boundary_reachable(p,a.residual)}){return false;}i=i+1;
+            pattern:s.pattern.start,arrow:s.arrow.start,entry_reachable:boundary_reachable(p,a.entry),residual_reachable:boundary_reachable(p,a.residual),
+            value:r.value,reserve:r.reserve}){return false;}i=i+1;
     }
     i=0;while i<checked::match_case_count(p){let c=checked::match_case(p,i);let t=checked::tag_case(p,c.case_id);
         if !push(&mut data.cases,CaseInput{owner:c.owner,case_id:c.case_id,arm:c.arm,member:t.member,value:t.value,negative:t.negative,reachable:c.reachable}){return false;}i=i+1;
@@ -106,10 +110,10 @@ pub fn from_moves(p: &old::Program) -> result::Result<Input, Failure> {
     return result::ok::<Input, Failure>(data);
 }
 pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
-    // Result tails and independent result places have no execution mapping yet.
-    // Reject before copying an incomplete old match plan from the checked owner.
-    match checked::result_feature_at(p){Some(at)=>{return result::err::<Input,Failure>(Failure{code:10,at:at});},None=>{},};
+    // With result slots, arms carry their tail Value and B14 reservation; the
+    // planner decides which match positions it can execute.
     let mut data = empty(); let mut i = 0usize;
+    match checked::result_feature_at(p){Some(_)=>{data.results=true;},None=>{},};
     while i < checked::value_count(p) {
         if !push(&mut data.nodes, checked::node(p, i)) || !push(&mut data.values, checked::value(p, i).place)
             || !push(&mut data.projections, blank()) { return allocation(); } i = i + 1;
@@ -199,3 +203,4 @@ pub fn match_arm(p:&Input,i:usize) -> ArmInput{return vec_get_copy(&p.arms,i);}
 pub fn match_link(p:&Input,i:usize) -> usize{return vec_get_copy(&p.arm_links,i);}
 pub fn match_case_count(p:&Input) -> usize{return vec_len(&p.cases);}
 pub fn match_case(p:&Input,i:usize) -> CaseInput{return vec_get_copy(&p.cases,i);}
+pub fn results(p:&Input) -> bool{return p.results;}

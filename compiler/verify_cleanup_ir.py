@@ -1,8 +1,8 @@
 """Check the F0 cleanup IR producer against hand-written priors.
 
 The priors in cleanup-ir.json give, per function, every cleanup boundary
-(B1-B4) in plan Action order with its ordered items, and the runtime flag
-table. A separately compiled query program reads the private Cleanup owner
+(B1-B4, B12 and B14) in plan Action order with its ordered items, and the
+runtime flag table. A separately compiled query program reads the private Cleanup owner
 through its public accessors in the VM and as a copied native executable with
 an empty PATH. Mutations of the observation must be rejected, and the owner
 must not be constructible, readable or replaceable from outside. Executing the
@@ -42,7 +42,8 @@ def fixtures():
     data = json.loads(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('component') == 'cleanup-ir', 'wrong cleanup IR fixture scope')
     ids = [c['id'] for c in data['cases']] + [c['id'] for c in data['rejected']]
-    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, *range(918, 933), 913, 914, 915)], 'missing cleanup IR cases')
+    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, *range(918, 933), *range(4600, 4608), 913, 914, 915)],
+            'missing cleanup IR cases')
     return data['cases'], data['rejected']
 
 
@@ -82,7 +83,7 @@ fn dump(c:&clean::Cleanup,rows:&mut Vec<Row>)->bool{
   let acts=plan::function_actions(&c.program,f);let mut k=acts.start;
   while k<acts.start+acts.count{let a=plan::action(&c.program,k);
    if a.kind==3{let b=r::anchor(&c.program.checked,a.index);let g=clean::boundary_items(c,a.index);
-    if (b.kind>=1&&b.kind<=4)||b.kind==12{if !add(rows,row(1,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
+    if (b.kind>=1&&b.kind<=4)||b.kind==12||b.kind==14{if !add(rows,row(1,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
     else if g.count!=0{if !add(rows,row(6,b.kind as usize,f,g.count,a.index,0,0,0,0,0)){return false;}}
     let mut i=0usize;
     while i<g.count{let it=clean::item(c,g.start+i);let mut guard=0usize;match it.guard{Some(x)=>{guard=x+1;},None=>{},};
@@ -241,14 +242,38 @@ def controls(case, observed):
 NOTE = 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
 
 
+VALUE = (NOTE + 'union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,'
+         'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
+         'fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}'
+         'struct Box{n:Note,m:usize}fn sink(a:Note,b:Note){}')
+# Value-producing matches are planned as whole statement values and arm tails.
+# Every operand position reports 10/10 at the offending match keyword: an
+# earlier argument, operand or field is not yet owned across the arms.
+OPERANDS = (
+    ('value-match-argument', 'fn main(){sink(Note{tag:1},match mkt(true,5){A(n)=>n,B(_)=>Note{tag:2}});}', 'match mkt'),
+    ('value-match-binary', 'fn main(){let x=1+match mkt(true,5){A(n)=>n.tag,B(b)=>b};observe(x);}', 'match mkt'),
+    ('value-match-condition', 'fn main(){if match mkt(true,5){A(n)=>true,B(_)=>false}{observe(1);}}', 'match mkt'),
+    ('value-match-operand', 'fn main(){match match mkt(true,5){A(n)=>mkt(false,n.tag),B(b)=>mkt(true,b)}{A(n)=>{},B(_)=>{}};}', 'match mkt'),
+    ('value-match-short-circuit', 'fn f(c:bool){let b=c&&match mkt(true,5){A(n)=>true,B(_)=>false};}fn main(){f(true);}', 'match mkt'),
+    ('value-match-field', 'fn main(){let b=Box{n:Note{tag:1},m:match mkt(true,5){A(n)=>n.tag,B(b)=>b}};observe(b.m);}', 'match mkt'),
+    ('value-match-later-operand', 'fn main(){let x=match mkt(true,1){A(n)=>n,B(_)=>Note{tag:2}};'
+     'sink(x,match mkt(false,3){A(n)=>n,B(_)=>Note{tag:4}});}', 'match mkt(false'),
+)
+
+
 def scope_cases():
-    """Programs outside the cleanup IR, with the expected 11/10 position.
+    """Programs outside the cleanup IR, with the expected phase/code/position.
 
     A bare union needing cleanup has no active-member witness; its owner's
-    scope exit reports.
+    scope exit reports 11/10. A value-producing match in an operand position
+    reports 10/10 at its keyword.
     """
     union = NOTE + 'union U{a:Note,b:usize}fn main(){let u=U{a:Note{tag:1}};observe(7);}'
-    return [('bare-union-owner', union, [11, 10, union.index('main')])]
+    cases = [('bare-union-owner', union, [11, 10, union.index('main')])]
+    for name, body, at in OPERANDS:
+        source = VALUE + body
+        cases.append((name, source, [10, 10, source.index(at, len(VALUE))]))
+    return cases
 
 
 OWNER_CONTROLS = [

@@ -101,7 +101,7 @@ fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
     while i < plan::step_count(q) {
         let st = plan::instruction(q, i);
         if st.function >= checked::function_count(&q.checked) { return result::err::<Slots, u8>(4); }
-        if (st.op >= 1 && st.op <= 3) || st.op == 11 {
+        if (st.op >= 1 && st.op <= 3) || st.op == 11 || st.op == 15 || st.op == 16 {
             if st.node >= checked::value_count(&q.checked) { return result::err::<Slots, u8>(4); }
             let node = checked::node(&q.checked, st.node);
             if stored(node.type_id) && vec_get_copy(&s.node_slot, st.node) == 0 {
@@ -701,8 +701,9 @@ fn dispatch(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots, st: nodes::Step)
     c::resource_guard_close(w);
     return true;
 }
-// Core steps that complete an original Value: evaluation (1) and place load (11).
-fn completes_value(op: u8) -> bool { return op == 1 || op == 11; }
+// Core steps that complete an original Value: evaluation (1), place load (11)
+// and a match result after its join (16).
+fn completes_value(op: u8) -> bool { return op == 1 || op == 11 || op == 16; }
 fn instruction(w: &mut out::Buffer, q: &plan::Program, s: &Slots, st: nodes::Step) -> bool {
     let p = &q.checked;
     if st.op == 4 {
@@ -723,6 +724,19 @@ fn instruction(w: &mut out::Buffer, q: &plan::Program, s: &Slots, st: nodes::Ste
         return copy_end(w, ty);
     }
     if st.op == 1 { return evaluate(w, p, s, st.function, st.node); }
+    // Op 15: the arm's tail Value becomes the match result, held in the match
+    // Value's own slot (its result temporary). Op 16 only completes that Value.
+    if st.op == 15 {
+        let ty = checked::node(p, st.node).type_id;
+        if st.label >= checked::value_count(p) || checked::node(p, st.label).type_id != ty { return false; }
+        if !stored(ty) { c::unit_statement(w); return true; }
+        copy_begin(&mut *w, ty);
+        if !variable(&mut *w, s, st.node, ty) { return false; }
+        copy_middle(&mut *w, ty);
+        if !variable(&mut *w, s, st.label, ty) { return false; }
+        return copy_end(w, ty);
+    }
+    if st.op == 16 { c::unit_statement(w); return true; }
     if st.op == 2 || st.op == 3 {
         let node = checked::node(p, st.node);
         if node.kind != 3 || node.type_id != 2 { return false; }

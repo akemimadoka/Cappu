@@ -38,11 +38,11 @@
         "reachable": 2,
         "dead": 0,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 368,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 368
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {
@@ -80,11 +80,11 @@
         "reachable": 0,
         "dead": 0,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 452,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 452
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {
@@ -122,11 +122,11 @@
         "reachable": 2,
         "dead": 0,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 502,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 502
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {
@@ -332,8 +332,8 @@
         "reachable": 4,
         "dead": 0,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 441,
+        "input_code": 0,
+        "input_at": 0,
         "plan_phase": 10,
         "plan_code": 10,
         "plan_at": 441
@@ -500,11 +500,11 @@
         "reachable": 0,
         "dead": 0,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 623,
+        "input_code": 0,
+        "input_at": 0,
         "plan_phase": 10,
         "plan_code": 10,
-        "plan_at": 623
+        "plan_at": 630
       }
     },
     {
@@ -542,11 +542,11 @@
         "reachable": 1,
         "dead": 0,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 442,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 442
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {
@@ -626,8 +626,8 @@
         "reachable": 0,
         "dead": 4,
         "exits": 2,
-        "input_code": 10,
-        "input_at": 389,
+        "input_code": 0,
+        "input_at": 0,
         "plan_phase": 10,
         "plan_code": 10,
         "plan_at": 389
@@ -668,8 +668,8 @@
         "reachable": 0,
         "dead": 4,
         "exits": 2,
-        "input_code": 10,
-        "input_at": 392,
+        "input_code": 0,
+        "input_at": 0,
         "plan_phase": 10,
         "plan_code": 10,
         "plan_at": 392
@@ -710,11 +710,11 @@
         "reachable": 1,
         "dead": 2,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 358,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 358
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {
@@ -752,11 +752,11 @@
         "reachable": 1,
         "dead": 0,
         "exits": 1,
-        "input_code": 10,
-        "input_at": 464,
-        "plan_phase": 10,
-        "plan_code": 10,
-        "plan_at": 464
+        "input_code": 0,
+        "input_at": 0,
+        "plan_phase": 0,
+        "plan_code": 0,
+        "plan_at": 0
       }
     },
     {

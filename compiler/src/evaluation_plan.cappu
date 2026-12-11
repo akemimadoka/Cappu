@@ -15,6 +15,11 @@ pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, ty
 // tag selects that case), Core op 14 (node = match Node; no case matched is
 // an invariant trap), then per reachable arm: label, B11, B12, body, jump to
 // the end label when the body falls through; finally the end label and B13.
+// With result slots a falling arm body ends with its tail Value, Core op 15
+// (node = match Node, label = tail Value: the tail becomes the match result),
+// its B14 reservation and then its B2; after B13, Core op 16 (node = match
+// Node) completes the match Value. Only whole-statement values and arm tails
+// are planned; other match positions report code 10 at the keyword.
 pub struct Action { kind: u8, index: usize, function: usize, byte_offset: usize }
 pub class Plan {
     priv steps: Vec<typed::Step>, priv places: Vec<Place>, priv labels: usize,
@@ -25,7 +30,8 @@ pub class Plan {
 struct Work { kind: u8, index: usize, label: usize, at: usize }
 class Context {
     data: Plan, work: Vec<Work>, local_map: Vec<usize>, target_map: Vec<usize>,
-    sites: Vec<usize>, place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: input::Failure
+    sites: Vec<usize>, place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: input::Failure,
+    block_arm: Vec<usize>, positions: Vec<bool>
 }
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
     match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
@@ -51,7 +57,7 @@ fn site(c: &mut Context, p: &input::Input, index: usize, kind: u8, function: usi
     if id == 0 { return true; }
     return placed(c, p, id - 1, function);
 }
-// Match boundaries (10-13) have no statement site; their records name them.
+// Match boundaries (10-14) have no statement site; their records name them.
 fn placed(c: &mut Context, p: &input::Input, boundary: usize, function: usize) -> bool {
     let anchor = input::anchor(p, boundary);
     if anchor.function != function { return fail(c, 9, anchor.at); }
@@ -71,7 +77,7 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
     i = 0;
     while i < input::boundary_count(p) {
         let anchor = input::anchor(p, i); let mut index = anchor.scope;
-        if anchor.kind < 10 || anchor.kind > 13 {
+        if anchor.kind < 10 || anchor.kind > 14 {
             if anchor.kind != 2 { match anchor.statement { Some(s) => { index = s; }, None => { return fail(c, 9, anchor.at); }, }; }
             let key = site_key(p, anchor.kind, index);
             if vec_get_copy(&c.sites, key) != 0 { return fail(c, 9, anchor.at); }
@@ -125,7 +131,22 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
         i = i + 1;
     }
     i = 0;
-    while i < input::block_count(p) { if !push(&mut c.falls, true) { return fail(c, 7, 0); } i = i + 1; }
+    while i < input::block_count(p) { if !push(&mut c.falls, true) || !push(&mut c.block_arm, 0) { return fail(c, 7, 0); } i = i + 1; }
+    i = 0;
+    while i < input::node_count(p) { if !push(&mut c.positions, false) { return fail(c, 7, 0); } i = i + 1; }
+    i = 0;
+    while i < input::statement_count(p) {
+        match whole_match(p, input::statement(p, i)) { Some(m) => { vec_set_copy(&mut c.positions, m.expression, true); }, None => {}, };
+        i = i + 1;
+    }
+    i = 0;
+    while i < input::match_arm_count(p) {
+        let arm = input::match_arm(p, i);
+        if arm.scope >= input::block_count(p) { return fail(c, 9, arm.pattern); }
+        vec_set_copy(&mut c.block_arm, arm.scope, i + 1);
+        match arm.value { Some(v) => { if input::node(p, v).kind == 14 { vec_set_copy(&mut c.positions, v, true); } }, None => {}, };
+        i = i + 1;
+    }
     return true;
 }
 
@@ -186,20 +207,14 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
                                 match s.then_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, };
                                 match s.else_block { Some(child) => { if !work(&mut *c, 20, child, 0, 0) { return false; } }, None => {}, };
                             }
-                            match statement_match(p, s) {
-                                Some(m) => {
-                                    let mut a = 0usize;
-                                    while a < m.arms.count {
-                                        let arm = input::match_arm(p, input::match_link(p, m.arms.start + a));
-                                        if !work(&mut *c, 20, arm.scope, 0, 0) { return false; } a = a + 1;
-                                    }
-                                }, None => {},
-                            };
+                            match whole_match(p, s) { Some(m) => { if !arm_scopes(&mut *c, p, m) { return false; } }, None => {}, };
                             i = i + 1;
                         }
+                        match tail_match(&*c, p, item.index) { Some(m) => { if !arm_scopes(&mut *c, p, m) { return false; } }, None => {}, };
                     } else {
                         let mut normal = true; let mut i = 0usize;
                         while i < block.count && normal { normal = statement_normal(&*c, p, input::link(p, block.start + i)); i = i + 1; }
+                        if normal { match tail_match(&*c, p, item.index) { Some(m) => { normal = arms_fall(&*c, p, m); }, None => {}, }; }
                         vec_set_copy(&mut c.falls, item.index, normal);
                     }
                 }, None => {},
@@ -209,9 +224,28 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
     }
     return true;
 }
-// A standalone match is an expression statement whose value is a match node.
-fn statement_match(p: &input::Input, s: parser::Statement) -> Option<input::MatchInput> {
-    if s.kind != 2 { return None; }
+fn arm_scopes(c: &mut Context, p: &input::Input, m: input::MatchInput) -> bool {
+    let mut a = 0usize;
+    while a < m.arms.count {
+        let arm = input::match_arm(p, input::match_link(p, m.arms.start + a));
+        if !work(&mut *c, 20, arm.scope, 0, 0) { return false; } a = a + 1;
+    }
+    return true;
+}
+// An arm scope's tail Value when it is itself a match.
+fn tail_match(c: &Context, p: &input::Input, block: usize) -> Option<input::MatchInput> {
+    let arm = vec_get_copy(&c.block_arm, block);
+    if arm == 0 { return None; }
+    match input::match_arm(p, arm - 1).value {
+        Some(v) => { let n = input::node(p, v); if n.kind == 14 && n.index < input::match_count(p) { return Some(input::match_info(p, n.index)); } },
+        None => {},
+    };
+    return None;
+}
+// A match that is the whole value of a return, expression statement, let or
+// assignment (a standalone match is an expression statement).
+fn whole_match(p: &input::Input, s: parser::Statement) -> Option<input::MatchInput> {
+    if s.kind == 3 || s.kind == 7 || s.kind == 8 || s.kind > 9 { return None; }
     match s.item {
         Some(value) => {
             let n = input::node(p, value);
@@ -232,7 +266,7 @@ fn arms_fall(c: &Context, p: &input::Input, m: input::MatchInput) -> bool {
 fn statement_normal(c: &Context, program: &input::Input, index: usize) -> bool {
     let s = input::statement(program, index);
     if s.kind == 1 { return false; }
-    match statement_match(program, s) { Some(m) => { return arms_fall(c, program, m); }, None => {}, };
+    match whole_match(program, s) { Some(m) => { return arms_fall(c, program, m); }, None => {}, };
     if s.kind == 3 { match s.item { Some(child) => { return vec_get_copy(&c.falls, child); }, None => {}, }; }
     if s.kind == 7 || s.kind == 8 {
         let mut known = 0u8;
@@ -256,10 +290,12 @@ fn plan_match(c: &mut Context, p: &input::Input, index: usize) -> bool {
     if n.index >= input::match_count(p) { return fail(c, 9, n.start); }
     let m = input::match_info(p, n.index);
     if m.expression != index { return fail(c, 9, n.start); }
+    if !vec_get_copy(&c.positions, index) { return fail(c, 10, m.at); }
     let base = c.data.labels; c.data.labels = base + m.arms.count + 1; let end = base + m.arms.count;
     let normal = arms_fall(&*c, p, m);
     if normal != m.normal { return fail(c, 9, m.at); }
     // Work is a stack: push in reverse execution order.
+    if normal && input::results(p) && !work(&mut *c, 24, index, 0, m.at) { return false; }
     if normal {
         match m.join { Some(b) => { if !work(&mut *c, 22, b, 0, m.at) { return false; } }, None => { return fail(c, 9, m.at); }, };
         if !work(&mut *c, 7, index, end, m.at) { return false; }
@@ -295,7 +331,26 @@ fn plan_block(c: &mut Context, program: &input::Input, index: usize) -> bool {
     while count < block.count && normal {
         normal = statement_normal(&*c, program, input::link(program, block.start + count)); count = count + 1;
     }
-    if normal && !marker(&mut *c, index, 2, 0) { return false; }
+    // An arm body evaluates its tail after the statements; a falling arm then
+    // reserves the match result (B14) before its own scope exit (B2).
+    let arm = vec_get_copy(&c.block_arm, index); let mut tail: Option<usize> = None;
+    if normal && arm != 0 { tail = input::match_arm(program, arm - 1).value; }
+    let mut falls = normal;
+    match tail_match(&*c, program, index) { Some(m) => { if normal { falls = arms_fall(&*c, program, m); } }, None => {}, };
+    if falls != vec_get_copy(&c.falls, index) { return fail(c, 9, 0); }
+    if falls && !marker(&mut *c, index, 2, 0) { return false; }
+    if falls && arm != 0 {
+        let a = input::match_arm(program, arm - 1);
+        match a.reserve {
+            Some(b) => { if !work(&mut *c, 22, b, 0, a.arrow) { return false; } },
+            None => { if input::results(program) { return fail(c, 9, a.arrow); } },
+        };
+        match tail {
+            Some(v) => { if !work(&mut *c, 23, input::match_info(program, a.owner).expression, v, a.arrow) { return false; } },
+            None => {},
+        };
+    }
+    match tail { Some(v) => { if !work(&mut *c, 3, v, 0, 0) { return false; } }, None => {}, };
     while count != 0 {
         count = count - 1;
         if !work(&mut *c, 2, input::link(program, block.start + count), 0, 0) { return false; }
@@ -424,6 +479,7 @@ fn plan(c: &mut Context, program: &input::Input, function: usize) -> bool {
                     if item.kind == 11 { op = 8; } if item.kind == 12 { op = 9; } if item.kind == 13 { op = 10; }
                     if item.kind == 14 { op = 11; } if item.kind == 15 { op = 12; }
                     if item.kind == 18 { op = 13; } if item.kind == 19 { op = 14; }
+                    if item.kind == 23 { op = 15; } if item.kind == 24 { op = 16; }
                     if !step(&mut *c, op, item.index, function, item.label, item.at) { return false; }
                 }
             }, None => {},
@@ -439,7 +495,8 @@ pub fn build(p: &input::Input) -> result::Result<Plan, input::Failure> {
         actions: vec_new::<Action>(), boundary_actions: vec_new::<Option<usize>>(),
         function_steps: vec_new::<parser::Range>(), function_actions: vec_new::<parser::Range>() },
         work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), sites: vec_new::<usize>(),
-        place_map: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(), error: input::Failure { code: 0, at: 0 } };
+        place_map: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(), error: input::Failure { code: 0, at: 0 },
+        block_arm: vec_new::<usize>(), positions: vec_new::<bool>() };
     if !prepare(&mut c, p) || !flow(&mut c, p) { return result::err::<Plan, input::Failure>(c.error); }
     let mut i = 0usize;
     while i < input::function_count(p) {
