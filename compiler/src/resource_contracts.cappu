@@ -176,13 +176,6 @@ fn output_under_union(b:&Builder,p:&model::Types,leaf:Leaf) -> bool {
         ty=model::field(p,vec_get_copy(&b.data.paths,leaf.path.start+i)).type_id;i=i+1;
     }return false;
 }
-fn output_is_conditional(b:&Builder,p:&model::Types,leaf:Leaf) -> bool {
-    let mut ty=model::function(p,leaf.function).result_type;let mut i=0usize;
-    while i<leaf.path.count{let t=model::type_info(p,ty);
-        if ty>=7&&t.kind==3&&t.fields.count>1{return true;}
-        ty=model::field(p,vec_get_copy(&b.data.paths,leaf.path.start+i)).type_id;i=i+1;
-    }return false;
-}
 fn guarded_union(p:&model::Types,parent:usize,field:usize,ty:usize) -> bool {
     let mut i=0usize;while i<model::tagged_count(p){let t=model::tagged(p,i);
         if t.type_id==parent && t.payload==field && t.payload_type==ty{return true;}i=i+1;
@@ -231,14 +224,17 @@ fn same_output_choice(b:&Builder,a:Leaf,c:Leaf,x:InputCase,y:InputCase) -> bool 
     if !x.conditional||!y.conditional||x.union_type!=y.union_type||x.depth!=y.depth{return false;}let mut i=0usize;
     while i<x.depth{if vec_get_copy(&b.data.paths,a.path.start+i)!=vec_get_copy(&b.data.paths,c.path.start+i){return false;}i=i+1;}return true;
 }
-// A routed optional output may be freshly produced when its input is absent.
+// A routed output may be freshly produced when its conditional input is absent,
+// including an ordinary output that must exist on every normal return.
 // Exclude only input cases made impossible by the other remaining resources'
 // public routes into a different member of this same output union.
 fn may_fresh(b:&mut Builder,p:&model::Types,output:usize) -> Option<bool> {
-    let target=vec_get_copy(&b.data.leaves,output);let choice=output_choice(&*b,p,target);if !choice.conditional{return Some(false);}
+    let target=vec_get_copy(&b.data.leaves,output);let choice=output_choice(&*b,p,target);
     let mut source=vec_len(&b.data.leaves);let mut j=0usize;
     while j<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,j);if r.output==output{source=r.input;}j=j+1;}
-    if source==vec_len(&b.data.leaves){return Some(true);}let input=vec_get_copy(&b.data.input_cases,source);if !input.conditional{return Some(false);}
+    // Unrouted ordinary outputs already use the call's unconditional fresh
+    // origin; preserve the public query's existing meaning for that case.
+    if source==vec_len(&b.data.leaves){return Some(choice.conditional);}let input=vec_get_copy(&b.data.input_cases,source);if !input.conditional{return Some(false);}
     let f=vec_get_copy(&b.data.functions,target.function);let count=model::type_info(p,input.union_type).fields.count;
     let mut possible=vec_new::<bool>();let mut supplied=vec_new::<bool>();let mut member=0usize;
     while member<count{if !push(&mut possible,true)||!push(&mut supplied,false){let _=fail(b,7,target.at);return None;}member=member+1;}
@@ -323,24 +319,10 @@ fn finish_function(b: &mut Builder, p: &model::Types, f: usize) -> bool {
         }
         i=i+1;
     }
-    // An unconditional output from a conditional input is supported only
-    // when every member supplies one of its mutually exclusive input leaves.
-    // Partial coverage needs a later optional-origin/fresh-output contract.
-    i=0;while i<function.outputs.count{let output=function.outputs.start+i;let mut j=0usize;
-        while j<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,j);
-            if r.output==output && !output_is_conditional(&*b,p,vec_get_copy(&b.data.leaves,output)){let condition=vec_get_copy(&b.data.input_cases,r.input);
-                if condition.conditional{let mut member=0usize;let count=model::type_info(p,condition.union_type).fields.count;
-                    while member<count{let mut found=false;let mut k=0usize;
-                        while k<vec_len(&b.data.routes){let other=vec_get_copy(&b.data.routes,k);
-                            if other.output==output && vec_get_copy(&b.data.input_cases,other.input).member==member{found=true;}k=k+1;
-                        }
-                        if !found{return fail(b,10,function.at);}member=member+1;
-                    }
-                    j=vec_len(&b.data.routes);
-                }
-            }j=j+1;
-        }i=i+1;
-    }return true;
+    // An absent conditional source has no original identity obligation.
+    // may_fresh publishes that case; the body checker still requires a
+    // present ordinary output and preserves the original on present entrances.
+    return true;
 }
 // A stable counting index; neither the Route table nor owner-relative Leaf IDs
 // are reordered. Each input group references original Route IDs in table order.

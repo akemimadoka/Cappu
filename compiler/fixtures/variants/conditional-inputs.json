@@ -2045,7 +2045,7 @@
     },
     {
       "id": "C2627",
-      "name": "incomplete-input-coverage-needs-optional-origin-model",
+      "name": "ordinary-output-from-present-original-or-authorized-fresh",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.ticket;}{if v.tag==1{return v.payload.ticket;}return issue();}fn main(){}",
       "bits": 64,
       "grants": [
@@ -2068,11 +2068,7 @@
       ],
       "queries": [],
       "expected": {
-        "error": {
-          "phase": 7,
-          "code": 10,
-          "byte_offset": 327
-        }
+        "queries": []
       },
       "seed_exit": 0,
       "seed_diagnostics": [],
