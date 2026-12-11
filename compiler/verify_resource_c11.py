@@ -7,7 +7,8 @@ run, including cases whose cleanup is guarded by runtime flags and cases that
 issue and consume capability resources: the printed ledger must equal the
 reference byte for byte. Finite-tagged classes clean only the payload member
 their own tag selects, and a discarded expression result is cleaned whole by
-the discard. An entry result that holds a resource or a union, and a union
+the discard. A value-producing match as a whole statement value or arm tail
+moves its tail into the result before the arm's own cleanup. An entry result that holds a resource or a union, and a union
 needing cleanup outside a tagged payload, stay outside this unit (stage 5,
 code 10) and are never emitted.
 """
@@ -35,7 +36,8 @@ FIXTURES = cleanup.FIXTURES
 # This unit: cleanup with and without runtime flags, and the capability ledger.
 SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C908', 'C909', 'C910', 'C911',
              'C912', 'C916', 'C917', 'C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925',
-             'C926', 'C927', 'C928', 'C929', 'C930', 'C931', 'C932')
+             'C926', 'C927', 'C928', 'C929', 'C930', 'C931', 'C932',
+             'C4600', 'C4601', 'C4602', 'C4603', 'C4604', 'C4605', 'C4606', 'C4607')
 # Cleanup cases outside this unit; they must report 5/10 without output.
 PENDING = ()
 VM_CASES = ('C900', 'C905', 'C912', 'C921')
@@ -63,9 +65,12 @@ SCALE_PROBE = ('scale-receiver', 'extern fn observe(tag:usize);class Note{pub ta
 # no-set (initialization leaves it clear) skips a cell still owned at cleanup.
 # Declarations ("unsigned char cap_flagN=0;") are kept.
 FLAG_MUTATIONS = {
-    'no-clear': ((re.compile(r'(?<!unsigned char )(cap_flag[0-9]+)=0;'), r'\1=1;'), ('C900', 'C902', 'C904', 'C909', 'C921', 'C923')),
-    'no-set': ((re.compile(r'(cap_flag[0-9]+)=1;'), r'\1=0;'), ('C901', 'C902', 'C904', 'C908', 'C932')),
+    'no-clear': ((re.compile(r'(?<!unsigned char )(cap_flag[0-9]+)=0;'), r'\1=1;'),
+                 ('C900', 'C902', 'C904', 'C909', 'C921', 'C923', 'C4607')),
+    'no-set': ((re.compile(r'(cap_flag[0-9]+)=1;'), r'\1=0;'), ('C901', 'C902', 'C904', 'C908', 'C932', 'C4605', 'C4607')),
 }
+# C4605 moves the outer binding only on the inner arm not taken, so leaving
+# the flag set is invisible; C4607 runs both the moving and the keeping path.
 # C911 traps before the scope cleanup, so neither mutation is observable.
 FLAG_SILENT = ('C911',)
 # A void field has no C storage; the struct and its JSON printer must still
@@ -180,6 +185,39 @@ DISCARD_PROBES = {
     'discard-local-field': (DISCARD_PRELUDE + 'fn main(){let b=Box2{p:mkp(),n:mkn(3)};b.p.b;observe(9);}', [2, 9, 3, 1]),
     'discard-tagged': (TAGGED_PRELUDE + 'fn main(){mk(true);mk(false);let _=mk(true);observe(9);}', [5, 5, 9]),
 }
+# Value-producing match probes: (source, prior observe events), each also
+# equal to the Stage 0 run. Op 15 moves the arm's tail into the match result
+# before B14 and the arm's B2; op 16 completes the match after B13. They cover
+# both arms of a let, a place assignment, Copy results, a nested tail on the
+# outer path, a non-falling tail whose inner arms return, a let inside an arm,
+# a statement match beside a value match, and a loop reassigning its own
+# operand.
+VALUE_PRELUDE = (TAGGED_PRELUDE.replace('fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}}};}return V{tag:1,payload:U{b:9}};}',
+                 'fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}')
+                 + 'struct Pair{a:Note,b:Note}struct Box{n:Note,m:usize}')
+VALUE_PROBES = {
+    'value-let-bound': (VALUE_PRELUDE + 'fn main(){let x=match mkt(true,5){A(n)=>n,B(_)=>Note{tag:2}};observe(9);}', [9, 5]),
+    'value-let-constructed': (VALUE_PRELUDE + 'fn main(){let x=match mkt(false,5){A(n)=>n,B(_)=>Note{tag:2}};observe(9);}', [9, 2]),
+    'value-assign-place': (VALUE_PRELUDE + 'fn main(){let mut b=Box{n:Note{tag:1},m:0};'
+                           'b.n=match mkt(false,7){A(n)=>n,B(k)=>Note{tag:k}};observe(9);}', [1, 9, 7]),
+    'value-copy-results': (VALUE_PRELUDE + 'fn main(){let k:usize=match mkt(true,5){A(n)=>{observe(n.tag);1},B(b)=>b};observe(k);'
+                           'let j=match mkt(false,7){A(n)=>{observe(n.tag);1},B(b)=>b};observe(j);}', [5, 5, 1, 7]),
+    'value-nested-outer-path': (VALUE_PRELUDE + 'fn main(){let x=match mkt(true,1){A(n)=>match mkt(false,2){A(m)=>m,B(_)=>n},'
+                                'B(_)=>Note{tag:3}};observe(9);}', [9, 1]),
+    'value-diverging-tail': (VALUE_PRELUDE + 'fn g(c:bool)->usize{let x=match mkt(true,4){A(n)=>match mkt(c,5){A(m)=>{return 1;},'
+                             'B(_)=>{return 2;}},B(_)=>Note{tag:3}};observe(x.tag);return 0;}fn main(){observe(g(true));observe(g(false));}',
+                             [5, 4, 1, 4, 2]),
+    'value-let-in-arm': (VALUE_PRELUDE + 'fn main(){let x=match mkt(true,1){A(n)=>{let y=match mkt(false,2){A(m)=>m,B(k)=>Note{tag:k}};'
+                         'observe(7);n},B(_)=>Note{tag:3}};observe(9);}', [7, 2, 9, 1]),
+    'value-beside-statement-match': (VALUE_PRELUDE + 'fn main(){match mkt(true,1){A(n)=>{observe(2);},B(_)=>{}};'
+                                     'let x=match mkt(false,3){A(n)=>n,B(k)=>Note{tag:k}};observe(9);}', [2, 1, 9, 3]),
+    'value-loop-assign': (VALUE_PRELUDE + 'fn main(){let mut i:usize=0;let mut q=Note{tag:1};'
+                          'while i<2{q=match mkt(i==0,i+10){A(n)=>n,B(k)=>Note{tag:k}};i=i+1;}observe(9);}', [1, 10, 9, 11]),
+}
+# A Trap in an arm's tail stops before the result reservation: no arm local,
+# binding or outer local is cleaned afterwards.
+VALUE_TRAP = ('trap-value-arm-tail', VALUE_PRELUDE + 'fn main(){let k=Note{tag:1};let x:usize=match mkt(true,2){'
+              'A(n)=>{let j=Note{tag:3};observe(4);n.tag/(n.tag-2)},B(b)=>b};observe(x);}')
 # A discarded bare union needing cleanup has no active-member witness: the
 # emitter reports it at the union Value, outside this unit.
 DISCARD_UNION = ('discard-bare-union', NOTE + 'union U{a:Note,b:usize}fn main(){U{a:Note{tag:1}};observe(9);}', 'U{a:Note{tag:1}}')
@@ -384,7 +422,7 @@ def accept(recorder, compiler, cc, result):
             f'{name}: a held entry resource must be outside this unit: {outcome}')
     result['controls'].append(name)
     events = lambda text: [int(x) for x in re.findall(r'observe\[([0-9]+)\]', text)]
-    for name, (source, prior) in {**TAGGED_PROBES, **MATCH_PROBES, **DISCARD_PROBES}.items():
+    for name, (source, prior) in {**TAGGED_PROBES, **MATCH_PROBES, **DISCARD_PROBES, **VALUE_PROBES}.items():
         folder, outcome, target = emit(name, source)
         require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
         _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
@@ -428,8 +466,7 @@ def accept(recorder, compiler, cc, result):
             and outcome['position'] == {'Some': position(source.encode(), source.encode().index(at.encode()))},
             f'{name}: a discarded bare union must be outside this unit at its Value: {outcome}')
     result['controls'].append(name)
-    for name, body in TRAP_PROBES.items():
-        source = PRELUDE + body
+    for name, source in [*((n, PRELUDE + b) for n, b in TRAP_PROBES.items()), VALUE_TRAP]:
         folder, outcome, target = emit(name, source)
         require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
         _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
@@ -438,6 +475,7 @@ def accept(recorder, compiler, cc, result):
         require(ref[2] == 3 and len(where(ref[1])) == 1, f'{name}: reference did not trap once')
         require(generated[2] == 3 and where(generated[1]) == where(ref[1]) and events(generated[1]) == events(ref[1])
                 and not generated[0].strip(), f'{name}: generated Trap differs from the reference')
+        require(name != VALUE_TRAP[0] or events(ref[1]) == ['4'], f'{name}: cleanup ran after the Trap: {events(ref[1])}')
         result['controls'].append(name)
     require(successful is not None, 'missing successful execution control')
     verify_c11.check_resource('resource-fuel', recorder.run([successful, '--fuel', '0'], expected=3, cwd=isolated, env=native_env))

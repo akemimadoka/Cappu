@@ -3,7 +3,7 @@
  "component": "cleanup-ir",
  "implementation_status": "planned",
  "notation": {
-  "boundaries": "per function, every cleanup boundary (B1-B4, and B12 before each reachable match arm) in plan action order as [kind, items]; B12 cleans the match input residual, then the operand's remaining temporaries in reverse completion order",
+  "boundaries": "per function, every cleanup boundary (B1-B4, B12 before each reachable match arm, and B14 after each falling arm of a program with match results) in plan action order as [kind, items]; B12 cleans the match input residual, then the operand's remaining temporaries in reverse completion order; B14 cleans the arm tail's remaining temporaries before the arm scope's own B2",
   "item": "[place, guard, action]; place = local, parameter or match payload binding name with field path, or $<byte offset of the temporary root expression> or #<byte offset of the match keyword> (match input storage) with field path",
   "guard": "null for unconditional, otherwise the place whose runtime flag guards the item",
   "action": "drop: custom destructor body, then members; object: complete aggregate, fields in reverse declaration order; a finite-tagged class cleans the payload member selected by its own tag",
@@ -3075,6 +3075,838 @@
     3,
     5,
     7
+   ]
+  },
+  {
+   "id": "C4600",
+   "name": "value-match-arm-local-after-result",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn main(){let x=match mkt(true,5){A(n)=>{let k=Note{tag:3};n},B(_)=>Note{tag:2}};observe(9);}",
+   "functions": {
+    "main": [
+     [
+      12,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#401",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    3,
+    9,
+    5
+   ]
+  },
+  {
+   "id": "C4601",
+   "name": "value-match-tail-residue-before-arm-local",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn main(){let x=match mkt(false,5){A(n)=>n,B(_)=>{let k=Note{tag:4};Pair{a:Note{tag:1},b:Note{tag:2}}.a}};observe(9);}",
+   "functions": {
+    "main": [
+     [
+      12,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      12,
+      [
+       [
+        "#401",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      14,
+      [
+       [
+        "$453.b",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      2,
+      [
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    2,
+    4,
+    9,
+    1
+   ]
+  },
+  {
+   "id": "C4602",
+   "name": "value-match-return-and-mid-arm-return",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn g(c:bool)->Note{let k=Note{tag:8};return match mkt(c,5){A(n)=>{let j=Note{tag:6};n},B(_)=>{let j=Note{tag:7};return Note{tag:1};}};}fn main(){let a=g(true);observe(9);let b=g(false);observe(10);}",
+   "functions": {
+    "g": [
+     [
+      1,
+      []
+     ],
+     [
+      12,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "j",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#429",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      [
+       [
+        "j",
+        null,
+        "drop"
+       ],
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      3,
+      [
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "b",
+        null,
+        "drop"
+       ],
+       [
+        "a",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    6,
+    8,
+    9,
+    7,
+    8,
+    10,
+    1,
+    5
+   ]
+  },
+  {
+   "id": "C4603",
+   "name": "value-match-assignment-replaces-after-arm",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn main(){let mut x=Note{tag:1};x=match mkt(true,5){A(n)=>{let k=Note{tag:3};n},B(_)=>Note{tag:2}};observe(9);}",
+   "functions": {
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      12,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#419",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      4,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    3,
+    1,
+    9,
+    5
+   ]
+  },
+  {
+   "id": "C4604",
+   "name": "value-match-discarded-result",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn main(){match mkt(true,5){A(n)=>n,B(_)=>Note{tag:2}};observe(9);}",
+   "functions": {
+    "main": [
+     [
+      12,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      12,
+      [
+       [
+        "#395",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    5,
+    9
+   ]
+  },
+  {
+   "id": "C4605",
+   "name": "value-match-nested-tail-flags-outer-binding",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn main(){let x=match mkt(true,1){A(n)=>match mkt(true,2){A(m)=>m,B(_)=>n},B(_)=>Note{tag:3}};observe(9);}",
+   "functions": {
+    "main": [
+     [
+      12,
+      []
+     ],
+     [
+      12,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      12,
+      [
+       [
+        "#425",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "n",
+        "n",
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#401",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "x",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {
+    "main": [
+     "n"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    1,
+    9,
+    2
+   ]
+  },
+  {
+   "id": "C4606",
+   "name": "value-match-void-result-reserves",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn main(){let u:void=match mkt(true,1){A(_)=>{let k=Note{tag:3};},B(_)=>{}};observe(9);}",
+   "functions": {
+    "main": [
+     [
+      12,
+      [
+       [
+        "#406",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "k",
+        null,
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      [
+       [
+        "#406",
+        null,
+        "object"
+       ]
+      ]
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {},
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    1,
+    3,
+    9
+   ]
+  },
+  {
+   "id": "C4607",
+   "name": "value-match-copy-result-flagged-binding",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}struct Pair{a:Note,b:Note}fn eat(n:Note){}fn g(c:bool,d:bool)->usize{let x:usize=match mkt(c,4){A(n)=>{if d{eat(n);}1},B(b)=>b};observe(x);return 0;}fn main(){g(true,true);g(true,false);g(false,true);}",
+   "functions": {
+    "eat": [
+     [
+      2,
+      [
+       [
+        "n",
+        null,
+        "drop"
+       ]
+      ]
+     ]
+    ],
+    "g": [
+     [
+      12,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      [
+       [
+        "n",
+        "n",
+        "drop"
+       ]
+      ]
+     ],
+     [
+      12,
+      []
+     ],
+     [
+      14,
+      []
+     ],
+     [
+      2,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ],
+    "main": [
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      1,
+      []
+     ],
+     [
+      2,
+      []
+     ]
+    ],
+    "mkt": [
+     [
+      1,
+      []
+     ],
+     [
+      3,
+      []
+     ],
+     [
+      3,
+      []
+     ]
+    ]
+   },
+   "flags": {
+    "g": [
+     "n"
+    ]
+   },
+   "destructors": {
+    "Note": "empty"
+   },
+   "events": [
+    4,
+    1,
+    4,
+    1,
+    4
    ]
   }
  ],

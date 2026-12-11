@@ -125,7 +125,7 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 
 ### 匹配 Actions
 
-`resource_plan::lower` 现在接受含具名按值无尾值匹配的 Checked。B10–B13 没有语句位置，计划器不经语句站点表，而是按 `match_info` / `match_arm` 记录中的 Boundary ID 直接放置；每个可达候选仍恰有一个 Action，不可达臂的 B11 / B12 可以没有位置。一次匹配的执行顺序如下：
+`resource_plan::lower` 接受含具名按值匹配的 Checked：无尾值的语句匹配，以及整体位置上的产值匹配（见本节末段）。B10–B13 没有语句位置，计划器不经语句站点表，而是按 `match_info` / `match_arm` 记录中的 Boundary ID 直接放置；每个可达候选仍恰有一个 Action，不可达臂的 B11 / B12 可以没有位置。一次匹配的执行顺序如下：
 
 1. 求值操作数，然后 B10：消费者把操作数结果转入 `MatchInput.storage`。
 2. 每个可达 case 一条 Core op 13：`node` 是 `evaluation_input` 的 case ID（**不是** Node ID），`label` 是其首个覆盖臂的标签；存储对象自身的显式标签等于该 case 的值时跳转。通配臂可收到多条 op 13。
@@ -133,9 +133,11 @@ Checked 已拒绝正常退出时未转交 / 核销的线性义务；它不等于
 4. 每个入口可达的臂：label，B11（有绑定时把所选成员载荷转入绑定 Place），B12（清理残余 owner 并退役存储），臂体（含其块末 B2）；臂体可正常落出时跳到结束标签。
 5. 至少一臂可落出时：结束标签，然后 B13。这一点与 Checked 的 `normal` 交叉核对，不一致报 phase 10 / code 9。
 
-每个匹配预留 `臂数 + 1` 个标签，不可达臂的标签不使用。循环体内的匹配仍是一段静态序列，可随回边多次执行。嵌套于臂体内的匹配目前在上游被拒绝（2 / 10），本单元不改变该范围。op 13 / 14 只出现在资源计划中；旧 `from_moves` 输入没有匹配记录，旧 IR / 聚合端的 Step 流不变。
+每个匹配预留 `臂数 + 1` 个标签，不可达臂的标签不使用。循环体内的匹配仍是一段静态序列，可随回边多次执行；臂体内可以嵌套匹配。op 13 / 14 只出现在资源计划中；旧 `from_moves` 输入没有匹配记录，旧 IR / 聚合端的 Step 流不变。
 
 [C3600–C3608](../../compiler/fixtures/variants/match-plan.json)以手写动作序列覆盖：已知标签只规划可达臂、未知标签逐 case 测试、全部返回无汇合、单臂返回保留汇合、相邻匹配的标签互不重叠、臂内分支、循环体内匹配，以及通配臂接收多个 case。它们由共用计划专项与原 30 份序列同一消费者核对（VM / 空 PATH 原生）。消费者另导出 Checked 的 case / 臂 / 匹配表：每条 op 13 记为 `C<标签>=<标签值>`，标签值取自它所指的 case 条目，由夹具手写；还要求该 case 属于其后 op 14 所在的匹配、跳转标签开启的正是该 case 所属臂（其 B11），且每个可达 case 恰测试一次。每个匹配用例另有三项变异控制：改写跳转目标、换成另一个合法 case ID、越界 case ID，均须被拒绝。`verify_match_evaluation_input` 与 `verify_named_match_capabilities` 原先断言的 10 / 10 关闭改为要求计划成功。运行期执行（标签读取、绑定转移、残余清理）仍由 B 的清理消费者实现，本单元不宣称用户资源程序已生成或执行。
+
+**产值匹配（B31）。** 程序带结果槽（`result_feature_at` 有值）时，`ArmInput` 另带臂尾 Value 与 B14 预留，每个可达且可正常落出的臂都有 B14。这样的臂体在语句之后求值尾值，接 Core op 15（`node` 为 match Node，`label` 为尾值 Node：尾值成为匹配结果，存入 match Value 自己的值槽），再依次是 B14（清理尾值表达式的临时余项）和臂作用域的 B2，然后跳到结束标签；B13 之后，Core op 16（`node` 为 match Node）完成 match Value。尾值本身是匹配时，该臂能否落出取决于内层匹配。B14 与 B10–B13 一样不经语句站点表。计划只为 let / 赋值 / return / 表达式语句的整体值及臂尾规划产值匹配；实参、运算子项、条件、判别对象、构造字段等操作数位置在该 match 关键字处报 phase 10 / code 10，原因见 [F0 清理 IR](f0-cleanup-ir.md)。
 
 ```powershell
 python compiler/verify_evaluation_plan.py --cappu <stage0-cappu.exe>

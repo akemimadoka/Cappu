@@ -7,7 +7,7 @@ import std::result as result;
 
 // Checked cleanup items for the shared evaluation plan. Every item belongs to
 // one plan boundary Action (B1 expression end, B2 scope exit, B3 return,
-// B4 overwrite, B12 pre-arm match residual). Items reuse the plan owner's
+// B4 overwrite, B12 pre-arm match residual, B14 arm result reservation). Items reuse the plan owner's
 // Checked cells and states; they never re-derive initialization. This owner
 // is cleanup input for C11, not an execution trace: flag set/clear operations
 // are emitted with that unit.
@@ -97,7 +97,10 @@ fn owner(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize
 }
 // Temporaries alive at this boundary, latest completed first. Completion order
 // comes from the plan's Core steps up to the boundary Action, not from IDs.
-fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: usize, upto: usize, at: usize) -> bool {
+// With `owned`, only the roots this boundary retires afterwards: an expression
+// end (B1) or arm reservation (B14) leaves the operands of enclosing, still
+// pending expressions to their own boundaries.
+fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: usize, upto: usize, at: usize, owned: bool) -> bool {
     let mut temps = vec_new::<Temp>();
     let cells = checked::function_cells(&q.checked, function); let mut i = 0usize;
     while i < cells.count {
@@ -107,7 +110,9 @@ fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: us
                 if checked::place_info(&q.checked, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
                     let mut now = 0u8;
                     match checked::boundary_state(&q.checked, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
-                    if now != 0 { if !push(&mut temps, Temp { cell: id, order: 0 }) { return fail(b, 7, at); } }
+                    if now != 0 && (!owned || retires(&q.checked, checked::boundary_effects(&q.checked, boundary, true), id)) {
+                        if !push(&mut temps, Temp { cell: id, order: 0 }) { return fail(b, 7, at); }
+                    }
                 }
             },
             Some(_) => {},
@@ -209,14 +214,16 @@ fn parameters(b: &mut Builder, p: &checked::Checked, boundary: usize, function: 
 fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) -> bool {
     let anchor = checked::anchor(&q.checked, index); let f = anchor.function;
     let start = vec_len(&b.data.items);
-    if anchor.kind == 1 {
-        if !temporaries(b, q, index, f, action_at, anchor.at) { return false; }
+    if anchor.kind == 1 || anchor.kind == 14 {
+        // B14: the tail Value already moved into the result; its remaining
+        // operands clean here, before the arm scope's own B2.
+        if !temporaries(b, q, index, f, action_at, anchor.at, true) { return false; }
     } else if anchor.kind == 2 {
         if !scope(b, &q.checked, index, f, anchor.scope, anchor.at) { return false; }
         if anchor.scope == checked::signature(&q.checked, f).body && !parameters(b, &q.checked, index, f, anchor.at) { return false; }
     } else if anchor.kind == 3 {
         // Return: remaining temporaries, exited scopes inside out, parameters.
-        if !temporaries(b, q, index, f, action_at, anchor.at) { return false; }
+        if !temporaries(b, q, index, f, action_at, anchor.at, false) { return false; }
         let mut cursor: Option<usize> = Some(anchor.scope); let mut more = true;
         while more {
             match cursor {
@@ -239,10 +246,7 @@ fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) 
             Some(storage) => { if !owner(b, &q.checked, index, f, checked::place_cell(&q.checked, storage), anchor.at) { return false; } },
             None => { return fail(b, 9, anchor.at); },
         };
-        if !operand_retired(b, &q.checked, index, f, anchor.at) || !temporaries(b, q, index, f, action_at, anchor.at) { return false; }
-    } else if anchor.kind == 14 {
-        // Arm result reservation belongs to value-producing matches.
-        return fail(b, 10, anchor.at);
+        if !operand_retired(b, &q.checked, index, f, anchor.at) || !temporaries(b, q, index, f, action_at, anchor.at, false) { return false; }
     }
     return close(b, index, start);
 }
