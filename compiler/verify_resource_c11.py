@@ -9,9 +9,11 @@ reference byte for byte. Finite-tagged classes clean only the payload member
 their own tag selects, and a discarded expression result is cleaned whole by
 the discard. A value-producing match moves its tail into the result before
 the arm's own cleanup, also in operand positions where earlier operands stay
-in flight across the arms. An entry result that holds a resource or a union, and a union
-needing cleanup outside a tagged payload, stay outside this unit (stage 5,
-code 10) and are never emitted.
+in flight across the arms, in loop conditions that run it every round and in
+short-circuit right operands that run it only on their edge. An entry result
+that holds a resource or a union, and a union needing cleanup outside a
+tagged payload, stay outside this unit (stage 5, code 10) and are never
+emitted.
 """
 import argparse
 import json
@@ -39,7 +41,8 @@ SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C9
              'C912', 'C916', 'C917', 'C918', 'C919', 'C920', 'C921', 'C922', 'C923', 'C924', 'C925',
              'C926', 'C927', 'C928', 'C929', 'C930', 'C931', 'C932',
              'C4600', 'C4601', 'C4602', 'C4603', 'C4604', 'C4605', 'C4606', 'C4607',
-             'C4608', 'C4609', 'C4610', 'C4611', 'C4612', 'C4613', 'C4614', 'C4615')
+             'C4608', 'C4609', 'C4610', 'C4611', 'C4612', 'C4613', 'C4614', 'C4615',
+             'C4616', 'C4617', 'C4618', 'C4619', 'C4620', 'C4621')
 # Cleanup cases outside this unit; they must report 5/10 without output.
 PENDING = ()
 VM_CASES = ('C900', 'C905', 'C912', 'C921')
@@ -231,12 +234,32 @@ VALUE_PROBES.update({
     'operand-unary': (OPERAND_PRELUDE + 'fn main(){let b=!match mkt(true,5){A(n)=>n.tag==5,B(_)=>false};if b{observe(1);}observe(9);}',
                       [5, 9]),
 })
+# Conditional operand positions (beyond C4616-C4621): both edges of && and ||
+# with an arm local, a loop condition that runs several rounds before an arm
+# returns, || inside an if within a loop, and constant short circuits whose
+# right match is never evaluated.
+VALUE_PROBES.update({
+    'operand-and-edges': (OPERAND_PRELUDE + 'fn f(c:bool,d:bool)->bool{return c&&match mkt(d,5){A(n)=>n.tag==5,'
+                          'B(b)=>{let z=Note{tag:3};b==1}};}fn main(){if f(false,true){observe(1);}if f(true,true){observe(2);}'
+                          'if f(true,false){observe(3);}observe(9);}', [5, 2, 3, 9]),
+    'operand-or-edges': (OPERAND_PRELUDE + 'fn f(c:bool,d:bool)->bool{return c||match mkt(d,5){A(n)=>n.tag==5,'
+                         'B(b)=>{let z=Note{tag:3};b==1}};}fn main(){if f(true,true){observe(1);}if f(false,true){observe(2);}'
+                         'if f(false,false){observe(3);}observe(9);}', [1, 5, 2, 3, 9]),
+    'operand-loop-condition-rounds-return': (OPERAND_PRELUDE + 'fn g(k:usize)->usize{let e=Note{tag:1};let mut i:usize=0;'
+                                             'while match mkt(i<k,i+20){A(n)=>n.tag<30,B(_)=>{let z=Note{tag:3};return i;}}{i=i+1;}'
+                                             'return 0;}fn main(){observe(g(2));}', [20, 21, 3, 1, 2]),
+    'operand-or-in-loop': (OPERAND_PRELUDE + 'fn main(){let mut i:usize=0;while i<2{if i==0||match mkt(true,i+4){A(n)=>n.tag==5,'
+                           'B(_)=>false}{observe(i+20);}i=i+1;}observe(9);}', [20, 5, 21, 9]),
+    'operand-known-short-circuit': (OPERAND_PRELUDE + 'fn main(){let b=false&&match mkt(true,5){A(n)=>true,B(_)=>false};'
+                                    'let d=true||match mkt(true,6){A(n)=>true,B(_)=>false};observe(9);}', [9]),
+})
 # Traps inside value-producing matches, with the events before the Trap; no
 # cleanup runs afterwards. A Trap in an arm's tail stops before the result
 # reservation (no arm local, binding or outer local is cleaned); a destructor
 # Trap while B14 cleans the tail's residue, or while B2 cleans an arm local,
 # stops the remaining cleanup; a Trap in an operand match's arm leaves the
-# earlier argument in flight uncleaned.
+# earlier argument in flight uncleaned; a destructor Trap at a loop-condition
+# arm's exit stops before the loop body and the function locals.
 VALUE_TRAPS = {
     'trap-value-arm-tail': (VALUE_PRELUDE + 'fn main(){let k=Note{tag:1};let x:usize=match mkt(true,2){'
                             'A(n)=>{let j=Note{tag:3};observe(4);n.tag/(n.tag-2)},B(b)=>b};observe(x);}', ['4']),
@@ -246,6 +269,8 @@ VALUE_TRAPS = {
                                 'A(n)=>{let i=Note{tag:3};let j=Bomb{tag:7};n},B(_)=>Note{tag:2}};observe(9);}', ['7']),
     'trap-operand-inflight': (OPERAND_PRELUDE + 'fn main(){sink(Note{tag:1},match mkt(true,2){'
                               'A(n)=>{observe(4);Note{tag:n.tag/(n.tag-2)}},B(_)=>Note{tag:3}});observe(9);}', ['4']),
+    'trap-loop-condition-arm-local': (OPERAND_PRELUDE + 'fn main(){let k=Note{tag:1};let mut i:usize=0;while match mkt(true,7){'
+                                      'A(n)=>{let b=Bomb{tag:n.tag};i<1},B(_)=>false}{i=i+1;}observe(9);}', ['7']),
 }
 # A discarded bare union needing cleanup has no active-member witness: the
 # emitter reports it at the union Value, outside this unit.

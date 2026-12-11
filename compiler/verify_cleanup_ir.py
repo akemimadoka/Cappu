@@ -42,7 +42,7 @@ def fixtures():
     data = json.loads(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('component') == 'cleanup-ir', 'wrong cleanup IR fixture scope')
     ids = [c['id'] for c in data['cases']] + [c['id'] for c in data['rejected']]
-    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, *range(918, 933), *range(4600, 4616), 913, 914, 915)],
+    require(ids == [f'C{i}' for i in (*range(900, 913), 916, 917, *range(918, 933), *range(4600, 4622), 913, 914, 915)],
             'missing cleanup IR cases')
     return data['cases'], data['rejected']
 
@@ -245,19 +245,20 @@ NOTE = 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){ob
 VALUE = (NOTE + 'union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,'
          'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
          'fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}'
-         'struct Box{n:Note,m:usize}struct Pair{a:Note,b:Note}fn sink(a:Note,b:Note){}fn one(a:Note){}')
+         'struct Box{n:Note,m:usize}struct Pair{a:Note,b:Note}fn sink(a:Note,b:Note){}fn one(a:Note){}fn h(a:Note,b:bool){}')
 # Value-producing matches are planned as whole statement values, arm tails and
-# operand positions. These operand positions stay outside the unit (phase,
-# code, anchor; the reported position is the first anchor after VALUE): a loop
-# condition or short-circuit right operand; an arm that may return while an
-# earlier non-Copy operand of an enclosing expression is in flight (the checker
-# does not own it, so the return could not clean it), also from a nested
-# statement match or a later constructor field; a match with no normal arm; and
-# an earlier operand whose temporary leaves a residue, which B12 must not clean.
+# operand positions, including loop conditions and short-circuit right
+# operands. These operand positions stay outside the unit (phase, code,
+# anchor; the reported position is the first anchor after VALUE): an arm that
+# may return while an earlier non-Copy operand of an enclosing expression is in
+# flight (the checker does not own it, so the return could not clean it), also
+# from a nested statement match, a later constructor field or a short-circuit
+# right operand; a match with no normal arm, also in a loop condition; and an
+# earlier operand whose temporary leaves a residue, which B12 must not clean.
 OPERANDS = (
-    ('value-match-short-circuit', 'fn f(c:bool){let b=c&&match mkt(true,5){A(n)=>true,B(_)=>false};}fn main(){f(true);}',
-     10, 'match mkt'),
-    ('value-match-loop-condition', 'fn main(){let mut i:usize=0;while match mkt(i==0,5){A(n)=>true,B(_)=>false}{i=i+1;}}',
+    ('value-match-inflight-short-circuit-return', 'fn g(c:bool){h(Note{tag:1},c&&match mkt(c,5){A(n)=>true,B(_)=>{return;}});}'
+     'fn main(){g(true);}', 10, 'match mkt'),
+    ('value-match-loop-no-normal', 'fn g(c:bool){while match mkt(c,5){A(_)=>{return;},B(_)=>{return;}}{}}fn main(){g(true);}',
      10, 'match mkt'),
     ('value-match-inflight-return', 'fn g(c:bool){sink(Note{tag:1},match mkt(c,5){A(n)=>n,B(_)=>{return;}});}fn main(){g(true);}',
      10, 'match mkt'),
