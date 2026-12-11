@@ -200,12 +200,14 @@ def accept(recorder,compiler,cc,result):
         expected=dict(ordinary=dict(phase=1,code=10,at=case.get('ordinary_guard_at',case['guard_at'])),
                       signature=dict(phase=2,code=10,at=case['guard_at']),checked=dict(phase=2,code=10,at=case['guard_at']))
         if 'semantic_guard' in case:
-            expected['signature']=case['semantic_guard'];expected['checked']=case['semantic_guard']
+            expected['signature']=case['semantic_guard']
+            expected['checked']=case['semantic_guard']
+        expected['checked']=case.get('checked_guard',expected['checked'])
         source=root/case['id']/'source.cappu'
         for mode,cmd in [('vm',[compiler,'run',manifest]),('native',[guarded])]:
             raw=recorder.run([*cmd,'--input',source,'--fuel',str(case.get('fuel',50000000))],cwd=isolated,
                              env={**os.environ,'PATH':''} if mode=='native' else None)
-            aggregate.require(protocol.exact(protocol.decode(raw),protocol.returned(expected)),'unchecked match entered a semantic owner')
+            aggregate.require(protocol.exact(protocol.decode(raw),protocol.returned(expected)),case['id']+' match owner factory boundary differs')
         result['guards'].append(case['id'])
     accept_boundaries(recorder,compiler,cc,root,isolated,rows,result)
     result.update(status='passed',syntax_verified=True)

@@ -8,9 +8,11 @@
 
 ## 产值匹配的能力流
 
-显式 `resource_model::analyze_results` → `resource_contracts::resolve` → `resource_flow::check`
-接通产值 match 的原身份与逐能力检查。结果源码保留公开拥有条款，仍须经过契约解析；
-普通 `analyze` 入口保持 2/10 的范围拒绝。每个正常臂先把尾值的原有叶 / 成员事实转入臂外结果，
+正常 `resource_contracts::analyze` / `resource_moves::analyze` / `resource_flow::analyze`
+接通产值 match 的契约、移动及原身份 / 逐能力检查，与显式
+`resource_model::analyze_results` → `resource_contracts::resolve` → `resource_flow::check`
+使用同一组前置规则。结果源码保留公开拥有条款，仍须经过契约解析。
+每个正常臂先把尾值的原有叶 / 成员事实转入臂外结果，
 再检查尾值余项及臂局部，读取结果不生成另一份票据。嵌套结果、投影和循环使用同一组原身份。
 
 臂内语句只退役自身作用域的临时值；操作数边界只检查该操作数及其嵌套求值的余项。
@@ -20,7 +22,7 @@
 
 [C4300–C4319](../../compiler/fixtures/variants/match-result-capabilities.json)及
 [专项](../../compiler/verify_match_result_capabilities.py)核对接受 / 拒绝、剩余能力、
-原始 / 调用点来源记录、调用可达性与正常出口，并比较检查器的 VM / 空 PATH 本机观察。
+原始 / 调用点来源记录、调用可达性与正常出口，两条入口各自比较检查器的 VM / 空 PATH 本机观察。
 调用点来源记录包括静态存在但运行不可达的调用，不能把其数量当作实际签发次数。
 普通输出的条件输入覆盖不全仍按既有 7/10 边界拒绝；空入口的新建对照通过显式变体返回。
 借用结果、一般品牌及执行计划未在本单元开放。旧 `evaluation_input::from_checked` 因不携带
@@ -68,9 +70,9 @@
 
 只读 `match_result` 返回可选的普通结果类型和正常完成标记。无正常结果、也没有上下文的独立 match 没有虚构的结果类型；正常 void 明确为类型 0。需命名且没有上下文的无正常结果要求注解。旧 `Match.type_id` 继续表示判别对象类型，不能当作结果类型。Node 的内部占位不替代 `match_result` 的类型见证。
 
-这些视图不证明结果已初始化、原身份与逐能力归宿、借用存活或清理。默认 `resource_types::analyze` / 契约源码入口仍以 phase2/code10 拒绝产值语法；显式 `parse_result_source` / `analyze_results` 保留私有范围标记。Prepared 的只读准备与 Moves 的逐路径支持见下节；结果的原身份 / 逐能力归宿、最终 Checked、用户 match C11 与完整 L94 验收继续待做。
+这些视图不证明结果已初始化、原身份与逐能力归宿、借用存活或清理。独立的 `resource_types::analyze` 签名视图仍以 phase2/code10 拒绝产值语法；正常契约源码入口与显式 `parse_result_source` / `analyze_results` 接通后续检查。Prepared 的只读准备与 Moves 的逐路径支持见下节；原身份 / 逐能力归宿另由本页开头的 Checked 检查，用户 match C11 与完整 L94 验收继续待做。
 
-[C3800–C3839](../../compiler/fixtures/variants/match-result-types.json)及[专项](../../compiler/verify_match_result_types.py)冻结普通结果类型、正常完成、局部身份和工厂边界，解释器与实际空 PATH 本机查询比较同一先验；专项由原 named-match-types 入口调用。C2912、C2942–C2945 的 Source 保持，原“产值范围不支持”先验按新普通类型入口升级；默认签名 / Checked 的拒绝与 Prepared 的阶段边界分别检查。聚合类型编号先验按既有依赖顺序修正，透明 struct 与名义 class 的对照保持区分。
+[C3800–C3839](../../compiler/fixtures/variants/match-result-types.json)及[专项](../../compiler/verify_match_result_types.py)冻结普通结果类型、正常完成、局部身份和工厂边界，解释器与实际空 PATH 本机查询比较同一先验；专项由原 named-match-types 入口调用。C2912、C2942–C2945 的 Source 保持，原“产值范围不支持”先验按新普通类型入口升级；独立签名的范围拒绝与 Prepared / Contracts / Checked 的阶段边界分别检查。聚合类型编号先验按既有依赖顺序修正，透明 struct 与名义 class 的对照保持区分。
 
 ## 具名 match 的普通静态检查
 
@@ -106,9 +108,9 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 `arm_result` 保留原臂尾 Value 与可选 kind=14 结果预留锚点。只有 first-cover 且普通正常完成的臂在其 B2 前预留结果；return、死路径、重复臂和完全覆盖后的通配臂不产生 B14。B14 引用本臂 Scope、原尾值及外层结果 Place（void 无 Place），不合成 let 或重用臂局部存储。无尾值的正常 void 使用原箭头位置；有尾值时使用原表达式来源。全局锚点表仍不是执行顺序；消费者先转移 / 预留结果，再按 B1 口径清理尾值表达式的临时余项，最后沿 B2 清理臂局部与绑定载荷。B14 对应已预留、尾值临时尚待清理的边界，B2 对应尾值临时已退休、臂局部 / 绑定尚待清理的边界，不另加一个 B1；判别余项已在 B12 臂前处理。
 
-结果位置及 B14 本身不证明初始化、移动、能力归宿或清理。显式 `Contracts.resolve(analyze_results)` 可以构造普通数据；初始化与移动须另经共享路径检查器建立同 owner 的 Moves，支持范围见下节。尚未实现原身份 / 逐能力结果归宿前，最终 Checked 工厂对结果范围标记以 phase9/code10 拒绝，默认源码入口仍在签名阶段拒绝。消费者不能将 Prepared 或 Moves 升格为可执行程序。
+结果位置及 B14 本身不证明初始化、移动、能力归宿或清理。正常源码与显式模型入口均须逐层建立 Contracts / Moves / Checked；支持范围见后续各节。`Moves` 和 `Checked` 的只读 `match_result` / `arm_result` / `scope_tail` 从各自保留的同一个 owner 转发，消费者可直接取得结果槽、原臂尾 Value 与词法块尾值，无须重新解析源码。Prepared 或 Moves 不能升格为 Checked，执行输入及资源计划仍对产值 match 以 phase10/code10 拒绝。
 
-[C3900–C3917](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)比较正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并检查工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
+[C3900–C3917](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)对 Prepared / Moves / Checked 分别比较同一组正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并核对 `scope_tail` 与原臂尾 Value 一致及工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
 
 ## match 的逐成员初始化与移动
 
@@ -116,7 +118,7 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 嵌套 return 会停止后续实参、构造字段和投影；未知短路的未求值路径仍可正常继续。臂内语句只退休本词法范围的求值临时值，保留外层较早实参及部分构造的余项；操作数 B12 之后则只退休本次操作数树及其内部臂作用域的临时拥有者，不清掉同一外层作用域中较早实参的包装余项。这些是路径状态及清理候选边界，实际清理执行与 Trap 顺序仍由后续消费者实现。
 
-[C4000–C4039](../../compiler/fixtures/variants/match-result-moves.json)及[结果移动专项](../../compiler/verify_match_result_moves.py)由原 named-match-moves 入口调用，比较 B14 / B2 / B13 的初始化、尾值移动、无正常后继、结果成员候选和指定真实根的余项状态，并覆盖非 Copy 二次读取反例。VM 与实际空 PATH 本机检查的是 F0 路径算法；即使 Moves 构造成功，最终结果能力流仍显式关闭，不表示用户 match 已经生成或执行。
+[C4000–C4039](../../compiler/fixtures/variants/match-result-moves.json)及[结果移动专项](../../compiler/verify_match_result_moves.py)由原 named-match-moves 入口调用，比较 B14 / B2 / B13 的初始化、尾值移动、无正常后继、结果成员候选和指定真实根的余项状态，并覆盖非 Copy 二次读取反例。VM 与实际空 PATH 本机检查的是 F0 路径算法；Moves 本身不证明能力归宿，该职责由 Checked 承担，也不表示用户 match 已经生成或执行。
 
 共享路径状态引擎为真实载荷根和独立判别根建立普通初始化、存在性、union 选择及候选成员记录，并继续按函数分组；原参数 / 局部 / Value 的逻辑根编号保留，新根追加。Node.kind15 是对载荷存储的别名读取，与普通局部一样检查当前路径是否完整，不创建另一份值。别名 Value 的候选缓存仍与真实存储分开，不作为独立拥有者保存。
 

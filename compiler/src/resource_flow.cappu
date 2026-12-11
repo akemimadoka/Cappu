@@ -1032,6 +1032,8 @@ pub fn exit_count(p:&Checked) -> usize{return vec_len(&p.data.exits);}
 pub fn exit_info(p:&Checked,i:usize) -> Exit{return vec_get_copy(&p.data.exits,i);}
 pub fn match_count(p:&Checked) -> usize{return moves::match_count(&p.moved);}
 pub fn result_feature_at(p:&Checked) -> Option<usize>{return moves::result_feature_at(&p.moved);}
+pub fn match_result(p:&Checked,i:usize) -> storage::MatchResult{return moves::match_result(&p.moved,i);}
+pub fn arm_result(p:&Checked,i:usize) -> storage::ArmResult{return moves::arm_result(&p.moved,i);}
 pub fn match_info(p:&Checked,i:usize) -> storage::Match{return moves::match_info(&p.moved,i);}
 pub fn match_syntax(p:&Checked,i:usize) -> parser::MatchExpression{return moves::match_syntax(&p.moved,i);}
 pub fn match_link(p:&Checked,i:usize) -> usize{return moves::match_link(&p.moved,i);}
@@ -1073,6 +1075,7 @@ pub fn constructor(p:&Checked,i:usize) -> common::Constructor{return moves::cons
 pub fn initializer(p:&Checked,i:usize) -> common::Initializer{return moves::initializer(&p.moved,i);}
 pub fn scope(p:&Checked,i:usize) -> storage::Scope{return moves::scope(&p.moved,i);}
 pub fn scope_statements(p:&Checked,i:usize) -> parser::Range{return moves::scope_statements(&p.moved,i);}
+pub fn scope_tail(p:&Checked,i:usize) -> Option<usize>{return moves::scope_tail(&p.moved,i);}
 pub fn link(p:&Checked,i:usize) -> usize{return moves::link(&p.moved,i);}
 pub fn link_count(p:&Checked) -> usize{return moves::link_count(&p.moved);}
 pub fn target_count(p:&Checked) -> usize{return moves::target_count(&p.moved);}

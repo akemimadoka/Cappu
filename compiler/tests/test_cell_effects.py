@@ -72,4 +72,13 @@ class CellEffectProtocolTests(unittest.TestCase):
                 cell=dict(kind='parameter',function='main',path=[],name='other'))])])
         self.assertEqual(q.mutation_controls(case,observed),1)
 
+    def test_nested_source_effects_do_not_claim_user_execution(self):
+        case=q.fixtures()[-1]
+        self.assertEqual(case['id'],'C4118')
+        self.assertNotIn('unsupported',case)
+        self.assertNotIn('events',case)
+        self.assertEqual(case['planned_events'],[7,25,23])
+        self.assertTrue(case['source_runtime'].startswith('not-supported-by-Stage0'))
+        self.assertEqual(len(case['queries']),4)
+
 if __name__=='__main__':unittest.main()

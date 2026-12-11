@@ -534,8 +534,8 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
             let result_feature_at = match_value_boundary(&ast);
-            // Ordinary result types are inspectable before ownership/cleanup
-            // supports result slots. The contract source factory stays closed.
+            // The ordinary types-only source entry rejects result slots; contract
+            // entries preserve them for later ownership and capability checks.
             if !values { match result_feature_at {
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             }; }
@@ -575,9 +575,10 @@ pub fn parse_result_type_source(source: text::Source) -> result::Result<Signatur
 // Explicit result source keeps public clauses for later contract resolution.
 // This owner alone proves neither body obligations nor capability flow.
 pub fn parse_result_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, true, true); }
-// Preserve public clauses for resource_contracts. Signatures still proves only
-// declaration/type names; the returned owner is neither contract- nor body-checked.
-pub fn parse_contract_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, true, false); }
+// The normal contract source uses the same parser options as the explicit
+// result factory. Contract resolution and body / path / capability checks still
+// establish their own witnesses; this signature owner does not replace them.
+pub fn parse_contract_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return parse_result_source(source); }
 pub fn use_count(p: &Signatures) -> usize { return vec_len(&p.data.uses); }
 pub fn type_use(p: &Signatures, i: usize) -> TypeUse { return vec_get_copy(&p.data.uses, i); }
 pub fn capability_count(p: &Signatures) -> usize { return vec_len(&p.data.capabilities); }
