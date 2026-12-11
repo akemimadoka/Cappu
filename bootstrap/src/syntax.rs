@@ -657,6 +657,9 @@ pub enum StmtKind {
         returned: bool,
         /// The result is bound by `let`, so without context it needs a type.
         named: bool,
+        /// The result is assigned to this place, whose storage type is the
+        /// context. The place is not evaluated here.
+        target: Option<Box<Expr>>,
         /// The checked storage type.
         ty: Option<Ty>,
     },
@@ -1199,6 +1202,15 @@ impl ParsedMatch {
 enum Item {
     Stmts(Vec<Stmt>),
     Tail(Tail),
+}
+
+/// Where a value match's result goes; this decides its type context.
+#[derive(Default)]
+struct ResultSite {
+    annotation: Option<Ty>,
+    returned: bool,
+    named: bool,
+    target: Option<Box<Expr>>,
 }
 
 /// Lower a parsed match into a statement. With `result`, every normally
@@ -1770,15 +1782,14 @@ impl Parser {
         self.next_result += 1;
         format!("$m{}", self.next_result - 1)
     }
-    /// A value match in a `let`, `return` or expression statement: storage
-    /// declared before the operand, the match storing into it, then `then`
-    /// reading it as the whole initializer, return value or discarded value.
+    /// A value match in a `let`, `return`, assignment or expression
+    /// statement: storage declared before the operand, the match storing
+    /// into it, then `then` reading it as the whole initializer, return
+    /// value, assigned value or discarded value.
     fn value_match(
         &mut self,
         parsed: ParsedMatch,
-        annotation: Option<Ty>,
-        returned: bool,
-        named: bool,
+        site: ResultSite,
         then: impl FnOnce(Expr) -> Stmt,
     ) -> Vec<Stmt> {
         let name = self.fresh_result();
@@ -1788,9 +1799,10 @@ impl Parser {
                 kind: StmtKind::Declare {
                     name: name.clone(),
                     local: usize::MAX,
-                    annotation,
-                    returned,
-                    named,
+                    annotation: site.annotation,
+                    returned: site.returned,
+                    named: site.named,
+                    target: site.target,
                     ty: None,
                 },
                 span,
@@ -1831,22 +1843,21 @@ impl Parser {
                 self.match_operand()?;
                 self.expect(";")?;
                 let declared = annotation.clone();
-                return Ok(Item::Stmts(self.value_match(
-                    parsed,
-                    declared,
-                    false,
-                    true,
-                    |value| Stmt {
-                        kind: StmtKind::Let {
-                            mutable,
-                            name,
-                            local: usize::MAX,
-                            annotation,
-                            value,
-                        },
-                        span,
+                let site = ResultSite {
+                    annotation: declared,
+                    named: true,
+                    ..ResultSite::default()
+                };
+                return Ok(Item::Stmts(self.value_match(parsed, site, |value| Stmt {
+                    kind: StmtKind::Let {
+                        mutable,
+                        name,
+                        local: usize::MAX,
+                        annotation,
+                        value,
                     },
-                )));
+                    span,
+                })));
             }
             let value = self.expr()?;
             self.expect(";")?;
@@ -1920,16 +1931,14 @@ impl Parser {
                 let parsed = self.match_expr(match_span)?;
                 self.match_operand()?;
                 self.expect(";")?;
-                return Ok(Item::Stmts(self.value_match(
-                    parsed,
-                    None,
-                    true,
-                    false,
-                    |value| Stmt {
-                        kind: StmtKind::Return(value),
-                        span,
-                    },
-                )));
+                let site = ResultSite {
+                    returned: true,
+                    ..ResultSite::default()
+                };
+                return Ok(Item::Stmts(self.value_match(parsed, site, |value| Stmt {
+                    kind: StmtKind::Return(value),
+                    span,
+                })));
             }
             let value = if self.is(";") {
                 Expr {
@@ -1961,9 +1970,7 @@ impl Parser {
             if parsed.produces_value() {
                 return Ok(Item::Stmts(self.value_match(
                     parsed,
-                    None,
-                    false,
-                    false,
+                    ResultSite::default(),
                     |value| Stmt {
                         kind: StmtKind::Eval(value),
                         span,
@@ -1995,6 +2002,25 @@ impl Parser {
             let value = self.expr()?;
             if self.take("=") {
                 let target = value;
+                if self.is("match") {
+                    let match_span = self.token().span;
+                    self.at += 1;
+                    let parsed = self.match_expr(match_span)?;
+                    self.match_operand()?;
+                    self.expect(";")?;
+                    let site = ResultSite {
+                        target: Some(Box::new(target.clone())),
+                        ..ResultSite::default()
+                    };
+                    return Ok(Item::Stmts(self.value_match(parsed, site, |value| {
+                        let kind = if let ExprKind::Name(name) = target.kind {
+                            StmtKind::AssignName { name, value }
+                        } else {
+                            StmtKind::AssignPlace { target, value }
+                        };
+                        Stmt { kind, span }
+                    })));
+                }
                 let value = self.expr()?;
                 self.expect(";")?;
                 if let ExprKind::Name(name) = target.kind {

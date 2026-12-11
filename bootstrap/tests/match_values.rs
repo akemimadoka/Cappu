@@ -1,6 +1,6 @@
-//! v0.4.30 (§2.6.1) value-producing `match`, Stage 0 unit 1: the whole
-//! initializer of `let`, the whole value of `return`, an expression
-//! statement, and the value tail of a match arm. Every runnable case runs
+//! v0.4.30 (§2.6.1) value-producing `match` in Stage 0: the whole
+//! initializer of `let`, the whole value of `return` or an assignment, an
+//! expression statement, and the value tail of a match arm. Every runnable case runs
 //! the interpreter and the actual C11 binary against hand-written events.
 //! Other expression positions stay unsupported (E0002).
 mod common;
@@ -644,9 +644,107 @@ fn tagged_class_operands_produce_values() {
 }
 
 #[test]
+fn assignment_targets_give_context() {
+    // ME02 (assignment): the target's storage type types every arm value.
+    run(
+        "fn update(o: Option<u8>) -> u8 {
+            let mut x: u8 = 1;
+            x = match o { Some(n) => n, None => x + 1 };
+            return x;
+        }
+        fn main() -> u8 { return update(Some(5u8)) * 10 + update(None); }",
+        Value::Integer(52, IntTy::U8),
+        &[],
+    );
+    trap(
+        "fn main() -> u8 {
+            let o: Option<u8> = Some(1u8);
+            let mut x: u8 = 0;
+            x = match o { Some(_) => 250 + 10, None => 1 };
+            return x;
+        }",
+        "E4010",
+        &[],
+    );
+    // The right side finishes first: the result is reserved and the arm
+    // local cleaned, then the old value of `x` is replaced.
+    run(
+        &format!(
+            "{NOTE}
+            fn main() -> usize {{
+                let mut x = note(1);
+                x = match pick(2) {{ Some(n) => {{ let local = note(3); n }}, None => note(4) }};
+                observe(5);
+                return x.tag;
+            }}"
+        ),
+        Value::Integer(2, IntTy::Usize),
+        &[3, 1, 5, 2],
+    );
+    // An arm that moves the target out leaves nothing to replace.
+    run(
+        &format!(
+            "{NOTE}
+            fn main() -> usize {{
+                let mut x = note(1);
+                let o: Option<u8> = Some(0u8);
+                x = match o {{ Some(_) => x, None => note(4) }};
+                observe(5);
+                return x.tag;
+            }}"
+        ),
+        Value::Integer(1, IntTy::Usize),
+        &[5, 1],
+    );
+    // Field and reference targets.
+    run(
+        &format!(
+            "{NOTE}
+            class Pair {{ a: Note, b: usize }}
+            fn main() -> usize {{
+                let o: Option<u8> = None;
+                let mut p = Pair {{ a: note(1), b: 0 }};
+                p.b = match o {{ Some(_) => 3, None => 7 }};
+                p.a = match pick(2) {{ Some(n) => n, None => note(4) }};
+                observe(5);
+                return p.a.tag + p.b;
+            }}"
+        ),
+        Value::Integer(9, IntTy::Usize),
+        &[1, 5, 2],
+    );
+    run(
+        "fn set(r: &mut u8, o: Option<u8>) { *r = match o { Some(n) => n, None => 9 }; }
+        fn main() -> u8 {
+            let mut v: u8 = 0;
+            set(&mut v, None);
+            let a = v;
+            set(&mut v, Some(4u8));
+            return a * 10 + v;
+        }",
+        Value::Integer(94, IntTy::U8),
+        &[],
+    );
+    run(
+        "union U { x: i32, y: u8 }
+        fn main() -> u8 {
+            let o: Option<u8> = Some(3u8);
+            let mut u = U { x: 1 };
+            u.y = match o { Some(n) => n, None => 9 };
+            return u.y;
+        }",
+        Value::Integer(3, IntTy::U8),
+        &[],
+    );
+    rejects(
+        "fn main() { let o: Option<u8> = None; let x: u8 = 0; x = match o { Some(n) => n, None => 1 }; }",
+        "E2007",
+    );
+}
+
+#[test]
 fn other_positions_remain_unsupported() {
     for body in [
-        "let mut x: u8 = 0; x = match o { Some(n) => n, None => 1 };",
         "let x: u8 = id(match o { Some(n) => n, None => 1 });",
         "let x: u8 = match o { Some(n) => n, None => 1 } + 1;",
         "let x: u8 = 1 + match o { Some(n) => n, None => 1 };",

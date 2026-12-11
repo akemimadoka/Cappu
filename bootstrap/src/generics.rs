@@ -468,9 +468,17 @@ fn block_types(
                 block_types(&mut arm.body, map, context)?;
             }
             StmtKind::Block(b) => block_types(b, map, context)?,
-            StmtKind::Declare { annotation, ty, .. } => {
+            StmtKind::Declare {
+                annotation,
+                target,
+                ty,
+                ..
+            } => {
                 for ty in [annotation, ty].into_iter().flatten() {
                     *ty = crate::records::substitute(ty, map, context, Span::default())?;
+                }
+                if let Some(target) = target {
+                    expr_types(target, map, context)?;
                 }
             }
             StmtKind::Match { value, arms, .. } => {
@@ -623,7 +631,11 @@ impl Instances<'_> {
                     self.block(&mut arm.body)?;
                 }
                 StmtKind::Block(b) => self.block(b)?,
-                StmtKind::Declare { .. } => {}
+                StmtKind::Declare { target, .. } => {
+                    if let Some(target) = target {
+                        self.expr(target)?;
+                    }
+                }
                 StmtKind::Match { value, arms, .. } => {
                     self.expr(value)?;
                     for a in arms {

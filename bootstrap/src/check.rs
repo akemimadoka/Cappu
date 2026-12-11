@@ -2969,10 +2969,15 @@ impl Checker<'_> {
                 annotation,
                 returned,
                 named,
+                target,
                 ..
             } => {
                 if let Some(annotation) = annotation {
                     self.declared_brands(annotation, stmt.span)?;
+                }
+                if let Some(target) = target {
+                    let ty = self.target_storage(target)?;
+                    self.result_types.insert(*local, ty);
                 }
                 self.results.insert(
                     *local,
@@ -2980,6 +2985,7 @@ impl Checker<'_> {
                         named: *named,
                         inferred: annotation.is_none()
                             && !*returned
+                            && target.is_none()
                             && !self.settled.contains(local),
                         waiting: false,
                     },
@@ -3458,6 +3464,26 @@ impl Checker<'_> {
                 .cloned()
                 .or_else(|| self.result_types.get(&local).cloned())
         }
+    }
+    /// The storage type an assignment to `target` accepts, without
+    /// evaluating or accessing the place; the assignment checks that later.
+    fn target_storage(&self, target: &Expr) -> Result<Ty, Diagnostic> {
+        let place = self.place(target)?.ok_or_else(|| {
+            Diagnostic::unsupported(
+                target.span,
+                "assignment requires a local, field or reference place",
+            )
+        })?;
+        if place.path.is_empty() && !place.indirect {
+            return self
+                .mutable_storage
+                .get(&place.local)
+                .cloned()
+                .ok_or_else(|| {
+                    Diagnostic::error("E2007", target.span, "assignment requires a mutable local")
+                });
+        }
+        Ok(self.storage_type(place.local, &place.path, place.indirect))
     }
     fn storable_result(ty: &Ty, span: Span) -> Result<(), Diagnostic> {
         if ty.contains_reference() || matches!(ty, Ty::Arena(_)) {
