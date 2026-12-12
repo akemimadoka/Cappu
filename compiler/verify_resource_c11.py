@@ -10,7 +10,10 @@ their own tag selects, and a discarded expression result is cleaned whole by
 the discard. A value-producing match moves its tail into the result before
 the arm's own cleanup, also in operand positions where earlier operands stay
 in flight across the arms, in loop conditions that run it every round and in
-short-circuit right operands that run it only on their edge. An entry result
+short-circuit right operands that run it only on their edge. An arm return
+while earlier call arguments or constructor fields wait for their consumer
+cleans each pending operand with its own evaluation frame (the C4700-C4716
+in-flight priors), interleaved with the arm and function locals. An entry result
 that holds a resource or a union, and a union needing cleanup outside a
 tagged payload, stay outside this unit (stage 5, code 10) and are never
 emitted.
@@ -30,6 +33,7 @@ if str(ROOT) not in sys.path:
 
 from compiler import verify_c11
 from compiler import verify_cleanup_ir as cleanup
+from compiler import verify_inflight_values as inflight
 from compiler import verify_resource_reference as reference
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position
@@ -46,6 +50,12 @@ SUPPORTED = ('C900', 'C901', 'C902', 'C903', 'C904', 'C905', 'C906', 'C907', 'C9
 # Cleanup cases outside this unit; they must report 5/10 without output.
 PENDING = ()
 VM_CASES = ('C900', 'C905', 'C912', 'C921')
+INFLIGHT_VM = ('C4703',)
+# Static in-flight priors: (stage, code, byte offset) of the emitter's frontend
+# failure. C4708 is the checker's live linear obligation at the prior's return;
+# C4712's Copy projection leaves its temporary's residue to the arm's B12,
+# outside this unit, where Stage 0 reports E0002 at the projection instead.
+INFLIGHT_STATIC = {'C4708': (4, 2, 762), 'C4712': (4, 10, 735)}
 # The driver exits 10 + stage on failure.
 EMITTER_EXITS = (0, 11, 12, 13, 14, 15, 16)
 EMPTY_LEDGER = dict(issued=[], consumed=[], capabilities_consumed=[], choices_used=0)
@@ -252,6 +262,21 @@ VALUE_PROBES.update({
                            'B(_)=>false}{observe(i+20);}i=i+1;}observe(9);}', [20, 5, 21, 9]),
     'operand-known-short-circuit': (OPERAND_PRELUDE + 'fn main(){let b=false&&match mkt(true,5){A(n)=>true,B(_)=>false};'
                                     'let d=true||match mkt(true,6){A(n)=>true,B(_)=>false};observe(9);}', [9]),
+})
+# In-flight operands beside existing storage: a conditionally moved local keeps
+# its runtime flag and cleans after the pending argument; a field moved out of
+# a local is pending on its own while the rest of the local stays; a return on
+# the second round of a loop cleans only that round's pending argument.
+VALUE_PROBES.update({
+    'inflight-flagged-local': (OPERAND_PRELUDE + 'fn eat(n:Note){}fn g(c:bool)->usize{let x=Note{tag:1};if c{eat(x);}'
+                               'sink(Note{tag:2},match mkt(false,3){A(n)=>n,B(_)=>{return 7;}});return 0;}'
+                               'fn main(){observe(g(true));observe(g(false));}', [1, 2, 7, 2, 1, 7]),
+    'inflight-projected-local': (OPERAND_PRELUDE + 'fn g()->usize{let p=Pair{a:Note{tag:1},b:Note{tag:2}};let k=Note{tag:3};'
+                                 'sink(p.a,match mkt(false,4){A(n)=>n,B(_)=>{return 7;}});return 0;}fn main(){observe(g());}',
+                                 [1, 3, 2, 7]),
+    'inflight-loop-return': (OPERAND_PRELUDE + 'fn g()->usize{let mut i:usize=0;let k=Note{tag:9};while i<3{'
+                             'sink(Note{tag:i+1},match mkt(i<1,5){A(n)=>n,B(_)=>{return 7;}});i=i+1;}return 0;}'
+                             'fn main(){observe(g());}', [15, 5, 1, 2, 9, 7]),
 })
 # Traps inside value-producing matches, with the events before the Trap; no
 # cleanup runs afterwards. A Trap in an arm's tail stops before the result
@@ -530,6 +555,28 @@ def accept(recorder, compiler, cc, result):
                 and not generated[0].strip(), f'{name}: generated Trap differs from the reference')
         require(prior is None or events(ref[1]) == prior, f'{name}: cleanup ran after the Trap: {events(ref[1])}')
         result['controls'].append(name)
+    for case in inflight.fixtures():
+        modes = ('vm', 'native') if case['id'] in INFLIGHT_VM else ('native',)
+        folder, outcome, target = emit(case['id'], case['source'], modes, bindings=case['bindings'])
+        row = dict(id=case['id'], directory=folder.relative_to(recorder.directory).as_posix(),
+                   input_sha256=digest(folder / 'input.bin'))
+        status = case['expected']['status']
+        if status in ('rejected', 'unsupported'):
+            stage, code, at = INFLIGHT_STATIC[case['id']]
+            require(outcome == dict(stage=stage, code=code, position={'Some': position(case['source'].encode(), at)}),
+                    f"{case['id']}: in-flight static prior differs: {outcome}")
+            row['status'] = status
+        else:
+            require(outcome['stage'] == 0, f"{case['id']}: emitter failed: {outcome}")
+            standalone, generated, ref = execute(case['id'], folder, target, case['source'], case['bindings'])
+            exit_code = 0 if status == 'returned' else 3
+            for stdout, stderr, code in (generated, ref):
+                require(code == exit_code, f"{case['id']}: exit {code}, expected {exit_code}")
+                inflight.check(case, stdout, stderr)
+            row.update(status='passed', c_sha256=digest(target), binary_sha256=digest(standalone))
+        result['cases'].append(row)
+    require(set(INFLIGHT_STATIC) == {c['id'] for c in inflight.fixtures() if c['expected']['status'] in ('rejected', 'unsupported')},
+            'in-flight static priors do not cover the static cases')
     require(successful is not None, 'missing successful execution control')
     verify_c11.check_resource('resource-fuel', recorder.run([successful, '--fuel', '0'], expected=3, cwd=isolated, env=native_env))
     recorder.run([successful, '--fuel', 'bad'], expected=2, cwd=isolated, env=native_env)

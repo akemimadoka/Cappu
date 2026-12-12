@@ -61,6 +61,19 @@ class ResourceC11Tests(unittest.TestCase):
         self.assertNotEqual(v.TAG_MUTATION[3], v.TAGGED_PROBES[v.TAG_MUTATION[0]][1])
         self.assertIn('union', v.UNION_SCOPE[1])
 
+    def test_inflight_priors_route_static_cases_and_a_vm_emitter(self):
+        cases = v.inflight.fixtures()
+        static = {c['id'] for c in cases if c['expected']['status'] in ('rejected', 'unsupported')}
+        self.assertEqual(set(v.INFLIGHT_STATIC), static)
+        for case in cases:
+            if case['id'] in v.INFLIGHT_STATIC:
+                stage, code, at = v.INFLIGHT_STATIC[case['id']]
+                self.assertEqual(stage, 4)
+                self.assertLess(at, len(case['source'].encode()))
+        # C4708's rejection stays at the prior's own return.
+        self.assertEqual(v.INFLIGHT_STATIC['C4708'][2], next(c for c in cases if c['id'] == 'C4708')['expected']['byte_offset'])
+        self.assertTrue(set(v.INFLIGHT_VM) and set(v.INFLIGHT_VM) <= {c['id'] for c in cases} - static)
+
     def test_driver_outcome_requires_a_returned_envelope(self):
         self.assertEqual(v.driver_outcome('{"status":"returned","value":{"stage":0}}'), {'stage': 0})
         with self.assertRaises(Exception):

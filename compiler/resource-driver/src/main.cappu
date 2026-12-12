@@ -37,7 +37,8 @@ fn main() -> Outcome {
     match text::from_bytes(bytes) {
         Err(at) => { return outcome(2, 1, Some(at)); },
         Ok(source) => {
-            match clean::analyze(source, 64, &grants) {
+            // In-flight input lets an arm return clean pending operands.
+            match clean::analyze_inflight(source, 64, &grants) {
                 Err(error) => {
                     let mut stage = 3u8;
                     if error.phase >= 2 { stage = 4; }
