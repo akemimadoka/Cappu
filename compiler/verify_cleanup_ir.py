@@ -253,7 +253,8 @@ VALUE = (NOTE + 'union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,'
 # may return while an earlier non-Copy operand of an enclosing expression is in
 # flight (the checker does not own it, so the return could not clean it), also
 # from a nested statement match, a later constructor field or a short-circuit
-# right operand; a match with no normal arm, also in a loop condition; and an
+# right operand; a match with no normal arm in an if / while condition or an
+# && / || / ! operand (elsewhere the plan ends the path there, B35); and an
 # earlier operand whose temporary leaves a residue, which B12 must not clean.
 OPERANDS = (
     ('value-match-inflight-short-circuit-return', 'fn g(c:bool){h(Note{tag:1},c&&match mkt(c,5){A(n)=>true,B(_)=>{return;}});}'
@@ -266,8 +267,12 @@ OPERANDS = (
      'let y=match mkt(c,6){A(m)=>m,B(_)=>{return;}};n},B(_)=>Note{tag:2}});}fn main(){g(true);}', 10, 'match mkt'),
     ('value-match-inflight-field-return', 'fn g(c:bool){sink(Note{tag:1},Note{tag:match mkt(c,5){A(n)=>n.tag,B(_)=>{return;}}});}'
      'fn main(){g(true);}', 10, 'match mkt'),
-    ('value-match-no-normal-operand', 'fn g(c:bool){one(match mkt(c,5){A(_)=>{return;},B(_)=>{return;}});}fn main(){g(true);}',
-     10, 'match mkt'),
+    ('value-match-no-normal-if', 'fn g(c:bool){if match mkt(c,5){A(_)=>{return;},B(_)=>{return;}}{one(Note{tag:1});}}'
+     'fn main(){g(true);}', 10, 'match mkt'),
+    ('value-match-no-normal-and', 'fn g(c:bool)->bool{return c&&match mkt(c,5){A(_)=>{return true;},B(_)=>{return false;}};}'
+     'fn main(){let _=g(true);}', 10, 'match mkt'),
+    ('value-match-no-normal-not', 'fn g(c:bool)->bool{return !match mkt(c,5){A(_)=>{return true;},B(_)=>{return false;}};}'
+     'fn main(){let _=g(true);}', 10, 'match mkt'),
     ('value-match-operand-residue', 'fn main(){sink(Pair{a:Note{tag:1},b:Note{tag:2}}.a,match mkt(true,5){A(n)=>n,B(_)=>Note{tag:3}});}',
      11, '=>'),
 )

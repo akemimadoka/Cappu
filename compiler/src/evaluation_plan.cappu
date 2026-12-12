@@ -21,11 +21,15 @@ pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, ty
 // Node) completes the match Value. Whole statement values, arm tails and
 // operand positions, including loop conditions and short-circuit right
 // operands, are planned. An operand match reports code 10 at its keyword when
-// it has no normal arm, or may return from an arm while an earlier non-Copy
-// operand of an enclosing expression is in flight without an in-flight record:
-// the checker would not own that value, so the return could not clean it.
-// Recorded call arguments and constructor fields (in-flight input only) have
-// their own storage state, which the return cleanup reads.
+// it may return from an arm while an earlier non-Copy operand of an enclosing
+// expression is in flight without an in-flight record (the checker would not
+// own that value, so the return could not clean it), or has no normal arm in
+// an if / while condition or under && / || / ! (the checker refines those
+// paths). Recorded call arguments and constructor fields (in-flight input
+// only) have their own storage state, which the return cleanup reads.
+// A Value with no normal completion ends its path: like the checker, the plan
+// evaluates operands up to the first such operand and nothing after it, so
+// neither its consumer nor the rest of the statement or block is planned.
 pub struct Action { kind: u8, index: usize, function: usize, byte_offset: usize }
 pub class Plan {
     priv steps: Vec<typed::Step>, priv places: Vec<Place>, priv labels: usize,
@@ -36,13 +40,15 @@ pub class Plan {
 struct Work { kind: u8, index: usize, label: usize, at: usize }
 // Per match Node: block holding its statement or tail (+1), next match of that
 // block (+1), and the facts its position is judged by.
-struct Site { block: usize, next: usize, inflight: bool, whole: bool, returns: bool }
-struct Visit { node: usize, inflight: bool, whole: bool }
+struct Site { block: usize, next: usize, inflight: bool, whole: bool, returns: bool, strict: bool }
+// strict: an if / while condition or an && / || / ! operand, at any depth.
+struct Visit { node: usize, inflight: bool, whole: bool, strict: bool }
 class Context {
     data: Plan, work: Vec<Work>, local_map: Vec<usize>, target_map: Vec<usize>,
     sites: Vec<usize>, place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: input::Failure,
     block_arm: Vec<usize>, positions: Vec<bool>, matches: Vec<Site>, first: Vec<usize>,
-    statement_block: Vec<usize>, block_parent: Vec<usize>, visits: Vec<Visit>, recorded: Vec<bool>
+    statement_block: Vec<usize>, block_parent: Vec<usize>, visits: Vec<Visit>, recorded: Vec<bool>,
+    normals: Vec<bool>
 }
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
     match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
@@ -125,6 +131,9 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
             else if left != 0 { truth = vec_get_copy(&c.truths, n.right); }
         }
         if !push(&mut c.truths, truth) || !push(&mut c.place_map, 0) { return fail(c, 7, n.start); }
+        let mut normal = true;
+        match node_normal(&*c, p, i) { Some(x) => { normal = x; }, None => { return fail(c, 9, n.start); }, };
+        if !push(&mut c.normals, normal) { return fail(c, 7, n.start); }
         if n.kind == 9 {
             let projection = input::projection(p, n.index); let base = input::node(p, n.left);
             let mut place = Place { kind: 3, root: n.left, parent: 0, path: projection.path, type_id: n.type_id };
@@ -151,15 +160,52 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
     }
     return locate(c, p);
 }
-fn visit(c: &mut Context, node: usize, inflight: bool, whole: bool) -> bool {
-    return push(&mut c.visits, Visit { node: node, inflight: inflight, whole: whole }) || fail(c, 7, 0);
+// Whether evaluating node i can complete normally, from its earlier operands
+// (Node IDs are post-order). A match takes its input normality, which planning
+// the match checks; a short-circuit right operand may be skipped.
+fn node_normal(c: &Context, p: &input::Input, i: usize) -> Option<bool> {
+    let n = input::node(p, i);
+    if n.kind == 14 {
+        if n.index >= input::match_count(p) { return None; }
+        return Some(input::match_info(p, n.index).normal);
+    }
+    if n.kind == 3 {
+        if n.left >= i || n.right >= i { return None; }
+        let left = vec_get_copy(&c.normals, n.left); let right = vec_get_copy(&c.normals, n.right);
+        if n.operator >= 12 {
+            let known = vec_get_copy(&c.truths, n.left);
+            let short = (n.operator == 12 && known == 1) || (n.operator == 13 && known == 2);
+            return Some(left && (right || short || known == 0));
+        }
+        return Some(left && right);
+    }
+    if n.kind == 4 || n.kind == 8 {
+        let mut k = 0usize;
+        while k < n.arguments.count {
+            let mut argument = 0usize;
+            if n.kind == 4 { argument = input::link(p, n.arguments.start + k); }
+            else { argument = input::initializer(p, n.arguments.start + k).value; }
+            if argument >= i { return None; }
+            if !vec_get_copy(&c.normals, argument) { return Some(false); }
+            k = k + 1;
+        }
+        return Some(true);
+    }
+    if n.kind == 9 || n.kind == 10 {
+        if n.left >= i { return None; }
+        return Some(vec_get_copy(&c.normals, n.left));
+    }
+    return Some(true);
+}
+fn visit(c: &mut Context, node: usize, inflight: bool, whole: bool, strict: bool) -> bool {
+    return push(&mut c.visits, Visit { node: node, inflight: inflight, whole: whole, strict: strict }) || fail(c, 7, 0);
 }
 // Record the match Nodes of one statement item or arm tail, in evaluation
 // order of their enclosing operands. Arm bodies are walked as their own blocks.
 fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: bool) -> bool {
-    if !visit(&mut *c, root, false, whole) { return false; }
+    if !visit(&mut *c, root, false, whole, !whole) { return false; }
     while vec_len(&c.visits) != 0 {
-        let mut v = Visit { node: 0, inflight: false, whole: false };
+        let mut v = Visit { node: 0, inflight: false, whole: false, strict: false };
         match vec_pop(&mut c.visits) { Some(x) => { v = x; }, None => { return fail(c, 9, 0); }, };
         if v.node >= input::node_count(p) { return fail(c, 9, 0); }
         let n = input::node(p, v.node);
@@ -168,20 +214,21 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
             let mut site = vec_get_copy(&c.matches, v.node);
             if site.block != 0 { return fail(c, 9, n.start); }
             site.block = block + 1; site.next = vec_get_copy(&c.first, block);
-            site.inflight = v.inflight; site.whole = v.whole;
+            site.inflight = v.inflight; site.whole = v.whole; site.strict = v.strict;
             vec_set_copy(&mut c.matches, v.node, site); vec_set_copy(&mut c.first, block, v.node + 1);
-            if !visit(&mut *c, input::match_info(p, n.index).operand, v.inflight, false) { return false; }
+            if !visit(&mut *c, input::match_info(p, n.index).operand, v.inflight, false, v.strict) { return false; }
         } else if n.kind == 3 {
             // The right operand runs after the left one (&& / || may skip it).
             let later = v.inflight || !input::copyable(p, input::node(p, n.left).type_id);
-            if !visit(&mut *c, n.left, v.inflight, false) || !visit(&mut *c, n.right, later, false) { return false; }
+            let strict = v.strict || n.operator >= 12;
+            if !visit(&mut *c, n.left, v.inflight, false, strict) || !visit(&mut *c, n.right, later, false, strict) { return false; }
         } else if n.kind == 4 || n.kind == 8 {
             let mut inflight = v.inflight; let mut i = 0usize;
             while i < n.arguments.count {
                 let mut argument = 0usize;
                 if n.kind == 4 { argument = input::link(p, n.arguments.start + i); }
                 else { argument = input::initializer(p, n.arguments.start + i).value; }
-                if !visit(&mut *c, argument, inflight, false) { return false; }
+                if !visit(&mut *c, argument, inflight, false, v.strict) { return false; }
                 if !input::copyable(p, input::node(p, argument).type_id) && !vec_get_copy(&c.recorded, argument) { inflight = true; }
                 i = i + 1;
             }
@@ -189,9 +236,9 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
             let identity = vec_get_copy(&c.place_map, v.node);
             if identity == 0 { return fail(c, 9, n.start); }
             let place = vec_get_copy(&c.data.places, identity - 1);
-            if place.kind == 3 && !visit(&mut *c, place.root, v.inflight, false) { return false; }
+            if place.kind == 3 && !visit(&mut *c, place.root, v.inflight, false, v.strict) { return false; }
         } else if n.kind == 10 {
-            if !visit(&mut *c, n.left, v.inflight, false) { return false; }
+            if !visit(&mut *c, n.left, v.inflight, false, v.strict || n.operator == 2) { return false; }
         }
     }
     return true;
@@ -199,7 +246,7 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
 // Locate every match, mark the matches whose arms (at any depth) hold a
 // return, then decide which positions the plan executes.
 fn locate(c: &mut Context, p: &input::Input) -> bool {
-    let blank = Site { block: 0, next: 0, inflight: false, whole: false, returns: false };
+    let blank = Site { block: 0, next: 0, inflight: false, whole: false, returns: false, strict: false };
     let mut i = 0usize;
     while i < input::node_count(p) {
         if !push(&mut c.positions, false) || !push(&mut c.matches, blank) || !push(&mut c.recorded, false) { return fail(c, 7, 0); } i = i + 1;
@@ -262,7 +309,7 @@ fn locate(c: &mut Context, p: &input::Input) -> bool {
         let n = input::node(p, i);
         if n.kind == 14 && n.index < input::match_count(p) {
             let site = vec_get_copy(&c.matches, i);
-            let operand = input::match_info(p, n.index).normal && !(site.returns && site.inflight);
+            let operand = (input::match_info(p, n.index).normal || !site.strict) && !(site.returns && site.inflight);
             vec_set_copy(&mut c.positions, i, site.block != 0 && (site.whole || operand));
         }
         i = i + 1;
@@ -282,11 +329,23 @@ fn expression_work(c: &mut Context, p: &input::Input, index: usize) -> bool {
             if !short && (!work(&mut *c, 4, index, 0, n.start) || !work(&mut *c, 3, n.right, 0, 0)) { return false; }
             return work(&mut *c, guard, index, label, n.start) && work(c, 3, n.left, 0, 0);
         }
+        // An operand with no normal completion ends the path. (&& / || keep
+        // their shape: such an operand is rejected at its match.)
+        if !vec_get_copy(&c.normals, n.left) { return work(c, 3, n.left, 0, 0); }
+        if !vec_get_copy(&c.normals, n.right) { return work(&mut *c, 3, n.right, 0, 0) && work(c, 3, n.left, 0, 0); }
         return work(&mut *c, 4, index, 0, n.start) && work(&mut *c, 3, n.right, 0, 0) && work(c, 3, n.left, 0, 0);
     }
     if n.kind == 4 || n.kind == 8 {
-        if !work(&mut *c, 4, index, 0, n.start) { return false; }
-        let mut remaining = n.arguments.count;
+        // Operands up to the first one with no normal completion; the
+        // consumer runs only when every operand completes.
+        let mut remaining = 0usize; let mut normal = true;
+        while remaining < n.arguments.count && normal {
+            let mut argument = 0usize;
+            if n.kind == 4 { argument = input::link(p, n.arguments.start + remaining); }
+            else { argument = input::initializer(p, n.arguments.start + remaining).value; }
+            normal = vec_get_copy(&c.normals, argument); remaining = remaining + 1;
+        }
+        if normal && !work(&mut *c, 4, index, 0, n.start) { return false; }
         while remaining != 0 {
             remaining = remaining - 1; let mut argument = 0usize;
             if n.kind == 4 { argument = input::link(p, n.arguments.start + remaining); }
@@ -299,11 +358,15 @@ fn expression_work(c: &mut Context, p: &input::Input, index: usize) -> bool {
         let identity = vec_get_copy(&c.place_map, index);
         if identity == 0 { return fail(c, 9, n.start); }
         let place = vec_get_copy(&c.data.places, identity - 1);
+        if place.kind == 3 && !vec_get_copy(&c.normals, place.root) { return work(c, 3, place.root, 0, 0); }
         if !work(&mut *c, 14, index, identity - 1, n.start) { return false; }
         if place.kind == 3 { return work(c, 3, place.root, 0, 0); }
         return true;
     }
-    if n.kind == 10 { return work(&mut *c, 4, index, 0, n.start) && work(c, 3, n.left, 0, 0); }
+    if n.kind == 10 {
+        if !vec_get_copy(&c.normals, n.left) { return work(c, 3, n.left, 0, 0); }
+        return work(&mut *c, 4, index, 0, n.start) && work(c, 3, n.left, 0, 0);
+    }
     if n.kind == 13 { return fail(c, 9, n.start); }
     if n.kind == 14 { return plan_match(c, p, index); }
     return work(c, 4, index, 0, n.start);
@@ -338,7 +401,7 @@ fn flow(c: &mut Context, p: &input::Input) -> bool {
                     } else {
                         let mut normal = true; let mut i = 0usize;
                         while i < block.count && normal { normal = statement_normal(&*c, p, input::link(p, block.start + i)); i = i + 1; }
-                        if normal { match tail_match(&*c, p, item.index) { Some(m) => { normal = arms_fall(&*c, p, m); }, None => {}, }; }
+                        if normal { normal = tail_falls(&*c, p, item.index); }
                         vec_set_copy(&mut c.falls, item.index, normal);
                     }
                 }, None => {},
@@ -366,6 +429,17 @@ fn tail_match(c: &Context, p: &input::Input, block: usize) -> Option<input::Matc
     };
     return None;
 }
+// An arm scope's tail Value, if any, completes normally.
+fn tail_falls(c: &Context, p: &input::Input, block: usize) -> bool {
+    match tail_match(c, p, block) { Some(m) => { return match_falls(c, p, m); }, None => {}, };
+    let arm = vec_get_copy(&c.block_arm, block);
+    if arm == 0 { return true; }
+    match input::match_arm(p, arm - 1).value { Some(v) => { return vec_get_copy(&c.normals, v); }, None => { return true; }, };
+}
+// A match completes normally iff its operand does and an arm falls through.
+fn match_falls(c: &Context, p: &input::Input, m: input::MatchInput) -> bool {
+    return vec_get_copy(&c.normals, m.operand) && arms_fall(c, p, m);
+}
 // A match that is the whole value of a return, expression statement, let or
 // assignment (a standalone match is an expression statement).
 fn whole_match(p: &input::Input, s: parser::Statement) -> Option<input::MatchInput> {
@@ -390,8 +464,9 @@ fn arms_fall(c: &Context, p: &input::Input, m: input::MatchInput) -> bool {
 fn statement_normal(c: &Context, program: &input::Input, index: usize) -> bool {
     let s = input::statement(program, index);
     if s.kind == 1 { return false; }
-    match whole_match(program, s) { Some(m) => { return arms_fall(c, program, m); }, None => {}, };
+    match whole_match(program, s) { Some(m) => { return match_falls(c, program, m); }, None => {}, };
     if s.kind == 3 { match s.item { Some(child) => { return vec_get_copy(&c.falls, child); }, None => {}, }; }
+    match s.item { Some(value) => { if !vec_get_copy(&c.normals, value) { return false; } }, None => {}, };
     if s.kind == 7 || s.kind == 8 {
         let mut known = 0u8;
         match s.item { Some(value) => { known = vec_get_copy(&c.truths, value); }, None => {}, };
@@ -415,9 +490,11 @@ fn plan_match(c: &mut Context, p: &input::Input, index: usize) -> bool {
     let m = input::match_info(p, n.index);
     if m.expression != index { return fail(c, 9, n.start); }
     if !vec_get_copy(&c.positions, index) { return fail(c, 10, m.at); }
-    let base = c.data.labels; c.data.labels = base + m.arms.count + 1; let end = base + m.arms.count;
-    let normal = arms_fall(&*c, p, m);
+    let normal = match_falls(&*c, p, m);
     if normal != m.normal { return fail(c, 9, m.at); }
+    // An operand that never completes leaves no transfer, dispatch or arms.
+    if !vec_get_copy(&c.normals, m.operand) { return work(c, 3, m.operand, 0, 0); }
+    let base = c.data.labels; c.data.labels = base + m.arms.count + 1; let end = base + m.arms.count;
     // Work is a stack: push in reverse execution order.
     if normal && input::results(p) && !work(&mut *c, 24, index, 0, m.at) { return false; }
     if normal {
@@ -460,7 +537,7 @@ fn plan_block(c: &mut Context, program: &input::Input, index: usize) -> bool {
     let arm = vec_get_copy(&c.block_arm, index); let mut tail: Option<usize> = None;
     if normal && arm != 0 { tail = input::match_arm(program, arm - 1).value; }
     let mut falls = normal;
-    match tail_match(&*c, program, index) { Some(m) => { if normal { falls = arms_fall(&*c, program, m); } }, None => {}, };
+    if normal { falls = tail_falls(&*c, program, index); }
     if falls != vec_get_copy(&c.falls, index) { return fail(c, 9, 0); }
     if falls && !marker(&mut *c, index, 2, 0) { return false; }
     if falls && arm != 0 {
@@ -543,6 +620,8 @@ fn plan_statement(c: &mut Context, program: &input::Input, index: usize) -> bool
     match s.item {
         Some(value) => {
             if s.kind == 3 { return work(c, 1, value, 0, 0); }
+            // A value that never completes is the statement's last step.
+            if !vec_get_copy(&c.normals, value) && s.kind != 7 && s.kind != 8 { return work(c, 3, value, 0, 0); }
             if s.kind == 7 { return plan_if(c, s, value, index); }
             if s.kind == 8 { return plan_while(c, s, value, index); }
             if s.kind == 9 {
@@ -621,7 +700,8 @@ pub fn build(p: &input::Input) -> result::Result<Plan, input::Failure> {
         work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), sites: vec_new::<usize>(),
         place_map: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(), error: input::Failure { code: 0, at: 0 },
         block_arm: vec_new::<usize>(), positions: vec_new::<bool>(), matches: vec_new::<Site>(), first: vec_new::<usize>(),
-        statement_block: vec_new::<usize>(), block_parent: vec_new::<usize>(), visits: vec_new::<Visit>(), recorded: vec_new::<bool>() };
+        statement_block: vec_new::<usize>(), block_parent: vec_new::<usize>(), visits: vec_new::<Visit>(), recorded: vec_new::<bool>(),
+        normals: vec_new::<bool>() };
     if !prepare(&mut c, p) || !flow(&mut c, p) { return result::err::<Plan, input::Failure>(c.error); }
     let mut i = 0usize;
     while i < input::function_count(p) {

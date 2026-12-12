@@ -907,6 +907,20 @@ fn clean_bodies(w: &mut out::Buffer, p: &checked::Checked, s: &Slots) -> bool {
 }
 fn functions(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots) -> bool {
     let q = &k.program; let mut i = 0usize;
+    // Labels no jump targets (a loop head whose body never falls through) are
+    // not emitted: an unused C label is a -Wunused-label warning.
+    let mut targets = vec_new::<bool>();
+    while i < plan::label_count(q) { if !push(&mut targets, false) { return false; } i = i + 1; }
+    i = 0;
+    while i < plan::step_count(q) {
+        let st = plan::instruction(q, i);
+        if st.op == 2 || st.op == 3 || st.op == 9 || st.op == 10 || st.op == 13 {
+            if st.label >= vec_len(&targets) { return false; }
+            vec_set_copy(&mut targets, st.label, true);
+        }
+        i = i + 1;
+    }
+    i = 0;
     while i < checked::function_count(&q.checked) && !out::failed(&*w) {
         if !checked::external(&q.checked, i) {
             let actions = plan::function_actions(q, i);
@@ -942,7 +956,9 @@ fn functions(w: &mut out::Buffer, k: &clean::Cleanup, s: &Slots) -> bool {
                     let st = plan::instruction(q, a.index);
                     if st.op == 13 || st.op == 14 {
                         if !dispatch(&mut *w, k, s, st) { return false; }
-                    } else if !instruction(&mut *w, q, s, st) { return false; }
+                    } else if st.op == 4 && st.label >= vec_len(&targets) { return false; }
+                    else if st.op == 4 && !vec_get_copy(&targets, st.label) {}
+                    else if !instruction(&mut *w, q, s, st) { return false; }
                     if completes_value(st.op) && !effects(&mut *w, k, checked::value_effects(&q.checked, st.node)) { return false; }
                 } else if a.kind == 3 {
                     let anchor = checked::anchor(&q.checked, a.index);
