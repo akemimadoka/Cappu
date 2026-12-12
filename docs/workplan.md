@@ -153,14 +153,14 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 
 | 优先级 | 项目 | 位置 | 说明 |
 | --- | --- | --- | --- |
-| P0 · 可立即开始 | 小型输出函数：整数十进制 / 十六进制、字节转义、JSON 片段 | stdlib | 可先于字节串字面量交付，替代 `c11_text.cappu` 等处的手写字节拼接 |
-| P0 · 可立即开始 | `Bytes` 追加缓冲：`push_byte`、`push_bytes`、`len`、只读视图 | stdlib | 基于 `Vec<u8>` / `Global`；带 UTF-8 不变量的 `String` 另作后续单元 |
-| P0 | 字节串字面量（`b"..."`，[D058](design-discussions.md#d058) / v0.4.33 / L97，Stage 0 已实现） | 规范 + Stage 0 | 复用 D048 / L91 的共享视图与 D049 转义规则，静态只读存储 `&[u8]`（`Slice<@static, u8>`）与 Option (a) 静态返回规则 |
-| P0 | 首批 I/O：argv、按路径整文件读写、stdout / stderr、可区分错误值（已合入 #136）；原子发布（`mkdir` / `rename` / `remove_file` + `write_file_atomic*`）实现中（#142） | B 目录 + stdlib | 按 F10 实际需求；失败时交还拥有缓冲独立验收。外部进程与路径别名守卫留给后续单元，此前由 `compiler/f0_build.py` 承担 |
+| P0 | 小型输出函数：整数十进制 / 十六进制、字节转义、JSON 片段。**已合入**（#129，`stdlib/bytes.cappu`） | stdlib | 可先于字节串字面量交付，替代 `c11_text.cappu` 等处的手写字节拼接 |
+| P0 | `Bytes` 追加缓冲：`push_byte`、`push_bytes`、`len`、只读视图。**已合入**（#129） | stdlib | 基于 `Vec<u8>` / `Global`；带 UTF-8 不变量的 `String` 另作后续单元 |
+| P0 | 字节串字面量（`b"..."`，[D058](design-discussions.md#d058) / v0.4.33 / L97，Stage 0 已实现，F0 待补） | 规范 + Stage 0 | 复用 D048 / L91 的共享视图与 D049 转义规则，静态只读存储 `&[u8]`（`Slice<@static, u8>`）与 Option (a) 静态返回规则 |
+| P0 | 首批 I/O：argv、按路径整文件读写、stdout / stderr、可区分错误值（已合入 #136）；原子发布（`mkdir` / `rename` / `remove_file` + `write_file_atomic*`）已合入（#142） | B 目录 + stdlib | 按 F10 实际需求；失败时交还拥有缓冲独立验收。外部进程与路径别名守卫留给后续单元，此前由 `compiler/f0_build.py` 承担 |
 | P0 | 视图增量：F0 接通共享视图、可变元素借用、最小迭代协议 | 规范 + 实现 | 三项分别交付与验收，随 B4 / B5 排队；可变元素借用已采纳 [D057](design-discussions.md#d057)（v0.4.32 / L96），Stage 0 已接通，F0 待做 |
 | P0 | 分配器句柄落地（[D056](design-discussions.md#d056) / L95，已采纳）：① `Global` ZST + 线性 `Block<A>` + `Owned/Vec<T, A = Global>`（已实现）；② 2a `Arena<@r>` 最小区域核心与 2b `ArenaHandle<@r>` 后备存储租约（已实现） | B 目录 + stdlib | 分两单元实现，不扩大当前 F0 主线 P0；`split`/`merge` 协议另行冻结 |
-| P1 | 名字表：bytes → id 驻留表 | stdlib | 先固定比较与哈希；泛型 `HashMap` 依赖比较 / 哈希 / 回调签名，不作纯库承诺 |
-| P1 | 固定比较的排序与二分查找 | stdlib | 高阶 `sort_by` 依赖回调支持 |
+| P1 | 名字表：bytes → id 驻留表。**已合入**（#134） | stdlib | 先固定比较与哈希；泛型 `HashMap` 依赖比较 / 哈希 / 回调签名，不作纯库承诺 |
+| P1 | 固定比较的排序与二分查找。**已合入**（#135） | stdlib | 高阶 `sort_by` 依赖回调支持 |
 | P2 | 自写 LSP 所需：JSON 解析、`Content-Length` 分帧与流式 stdin、UTF-8 / UTF-16 列号换算、顺序事件循环 | stdlib / tools | 编译器自举后再评估；此前继续维护 `tools/lsp/` 的 Python 实现 |
 
 ### 依赖图与阶段

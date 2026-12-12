@@ -21,15 +21,15 @@ flowchart LR
 
 ## 实现顺序
 
-B01 单文件绑定、B02 标量类型化 IR、B03 标量 / 控制流及普通聚合 C11 已合入。A4b 的公开拥有摘要、完整类型、初始化 / 移动及能力检查已通过 [#46](https://github.com/akemimadoka/Cappu/pull/46)合入；检查后 owner 和消费约定见[资源接口](resource-checked-interface.md)。它不包含用户资源清理 / C11 执行。A4c 正分为 [#75](https://github.com/akemimadoka/Cappu/pull/75) union / 有限标签静态检查、[#76](https://github.com/akemimadoka/Cappu/pull/76)匹配及计划输入、[#78](https://github.com/akemimadoka/Cappu/pull/78)双端路由 / 字节整合；#75 / #76 已合入，最新 main 为 `8d8f60c`；#78 的双端路由 / 字节整合尚未合入；B 的[匹配 Actions 原型 #79](https://github.com/akemimadoka/Cappu/pull/79)也尚未合入，其范围是计划而非用户匹配执行 / 残余清理。B04–B06 的整体退出条件仍未满足，已复现的 P0 优先处理。
+B01 单文件绑定、B02 标量类型化 IR、B03 标量 / 控制流及普通聚合 C11 已合入。A4b 的公开拥有摘要、完整类型、初始化 / 移动及能力检查已通过 [#46](https://github.com/akemimadoka/Cappu/pull/46)合入；检查后 owner 和消费约定见[资源接口](resource-checked-interface.md)。它不包含用户资源清理 / C11 执行。A4c 的 union / 有限标签静态检查（[#75](https://github.com/akemimadoka/Cappu/pull/75)）、匹配及计划输入（[#76](https://github.com/akemimadoka/Cappu/pull/76)）、双端路由 / 字节整合（[#78](https://github.com/akemimadoka/Cappu/pull/78)）与 B 的匹配 Actions 计划（[#79](https://github.com/akemimadoka/Cappu/pull/79)）均已合入；资源 / 变体程序在当前支持范围内的清理 IR 与 C11 执行见[清理 IR](f0-cleanup-ir.md)。B04–B06 的整体退出条件仍未满足，已复现的 P0 优先处理。
 
 | 阶段 | 工作与交付 | 必须验证的边界 |
 | --- | --- | --- |
 | B01 名称与签名 | 已接通单文件函数 / 参数顺序表、内建类型名、原字节位置、前向调用及无环依赖顺序 | 重名、未知名称、参数重名、类型名类别、无环调用限制；诊断不得靠 C 编译器补报 |
 | B02 类型化 IR | 已接通现有函数 / 表达式语法中的标量子集，检查实参、运算、返回类型和整数值域；构建显式求值指令 | 参数数量 / 类型、运算数类型、返回路径、短路、不可达代码的普通类型检查；固定输入另验证求值顺序和 Trap |
 | B03 首个 C11 后端 | [标量生成器与独立入口](f0-codegen.md)已通过 [#31](https://github.com/akemimadoka/Cappu/pull/31)合入；控制流及[普通聚合 C11](f0-aggregate-layout.md)随后通过 #33 / #36 合入 | 左到右求值、整数 Trap、源码位置与独立运行；拒绝未支持构造。此时 F0 仍未完成 |
-| B04 选定资源与聚合 | 沿 M1 冻结子集推进：普通聚合布局 / 部分移动与 C11、A4b 资源静态前端已合入；A4c 变体分段尚待合入，资源 / 变体的清理 IR、C11 与实际用户执行由 B 继续交付 | 同一原值与逐能力归宿、分支 / 回边、选定 Option 路径、真实有序布局、活跃成员和清理顺序。静态 Checked 不等于已有执行支持 |
-| B05 检查与构建驱动 | [A5.1 模块图](module-graph.md)已通过 #56、[J1 v1 单态标量接口](interface-artifacts.md)已通过 [#60](https://github.com/akemimadoka/Cappu/pull/60)合入；泛型 / 聚合 / 资源接口和 Stage 0 B6 联调未完成，多文件构建 [#62](https://github.com/akemimadoka/Cappu/pull/62)仍待合入 / 收口 | 私有字段及模块身份、接口不一致、工具缺失 / 编译失败、既有产物保持、错误前端不产生目标 |
+| B04 选定资源与聚合 | 沿 M1 冻结子集推进：普通聚合布局 / 部分移动与 C11、A4b 资源静态前端、A4c 变体静态前端已合入；资源 / 变体的清理 IR 与 C11 已执行当前支持范围，在途非 Copy 值上的臂内 return 等待接口 | 同一原值与逐能力归宿、分支 / 回边、选定 Option 路径、真实有序布局、活跃成员和清理顺序。静态 Checked 不等于已有执行支持 |
+| B05 检查与构建驱动 | [A5.1 模块图](module-graph.md)已通过 #56、[J1 v1 单态标量接口](interface-artifacts.md)已通过 [#60](https://github.com/akemimadoka/Cappu/pull/60)合入，Stage 0 侧 [B6 读写器](../bootstrap/interface.md)与之联调；多文件构建（A5.3，[#62](https://github.com/akemimadoka/Cappu/pull/62)）与扁平 import（A5.4）已合入；泛型 / 聚合 / 资源接口未完成 | 私有字段及模块身份、接口不一致、工具缺失 / 编译失败、既有产物保持、错误前端不产生目标 |
 | B06 综合验收 | 固定源码分别对照 Rust stage 0 解释器及 Cappu 编译器产生的实际本机程序 | 正反例、运行值 / 资源轨迹 / Trap、独立运行及证据保存；列明支持范围和证明边界 |
 
 A0 算法与规模验收已通过 [#6](https://github.com/akemimadoka/Cappu/pull/6)合入，B 车道的 #4 最小 Copy 索引写入也已在 main。A1 / B03 使用同一 Program 的表达式来源生成标量 C11，并与实际用户二进制对照；独立入口保留原 AST 驱动。后续按[并行计划](../workplan.md)由 A 交付静态语义、B 交付清理 / 执行、C 交付模块与构建；各段按自身精确头的复审与验收合入。
