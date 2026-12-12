@@ -184,7 +184,7 @@ impl Resolver<'_> {
                     modules.constructor(name, self.generics, expr.span)?;
                 }
                 let record = records::construct(name, types, self.aliases, expr.span)?;
-                self.operands(fields.iter_mut().map(|(_, value)| value).collect(), true)?;
+                self.operands(fields.iter_mut().map(|(_, value)| value).collect())?;
                 expr.kind = ExprKind::Record {
                     record,
                     fields: std::mem::take(fields),
@@ -208,7 +208,7 @@ impl Resolver<'_> {
                 self.expr(right)?;
             }
             ExprKind::Binary { left, right, .. } => {
-                self.operands(vec![left.as_mut(), right.as_mut()], true)?
+                self.operands(vec![left.as_mut(), right.as_mut()])?
             }
             ExprKind::Name(name) => {
                 let local = self.find(name).ok_or_else(|| {
@@ -245,7 +245,7 @@ impl Resolver<'_> {
                             format!("invalid type or value argument count for {name}"),
                         ));
                     }
-                    self.operands(args.iter_mut().collect(), false)?;
+                    self.operands(args.iter_mut().collect())?;
                     expr.kind = ExprKind::Alloc {
                         op,
                         args: std::mem::take(args),
@@ -268,7 +268,7 @@ impl Resolver<'_> {
                             format!("invalid type or value argument count for {name}"),
                         ));
                     }
-                    self.operands(args.iter_mut().collect(), false)?;
+                    self.operands(args.iter_mut().collect())?;
                     expr.kind = ExprKind::Vector {
                         op,
                         element: types.pop().map(Box::new),
@@ -295,7 +295,7 @@ impl Resolver<'_> {
                         return Err(Diagnostic::error("E2012", expr.span,
                             format!("{name} expects {arity} value arguments and infers the element type")));
                     }
-                    self.operands(args.iter_mut().collect(), false)?;
+                    self.operands(args.iter_mut().collect())?;
                     let mut args = std::mem::take(args).into_iter();
                     let owner = Box::new(args.next().unwrap());
                     expr.kind = if initialize {
@@ -337,7 +337,7 @@ impl Resolver<'_> {
                             "replace expects an exclusive reference and a replacement value",
                         ));
                     }
-                    self.operands(args.iter_mut().collect(), false)?;
+                    self.operands(args.iter_mut().collect())?;
                     let mut args = std::mem::take(args);
                     let value = Box::new(args.pop().unwrap());
                     let target = Box::new(args.pop().unwrap());
@@ -364,7 +364,7 @@ impl Resolver<'_> {
                         "explicit type arguments must match the function's type parameter count",
                     ));
                 }
-                self.operands(args.iter_mut().collect(), true)?;
+                self.operands(args.iter_mut().collect())?;
                 self.calls.insert(function);
                 expr.kind = ExprKind::Call {
                     function,
@@ -399,10 +399,12 @@ impl Resolver<'_> {
         }
         Ok(())
     }
-    /// Operands evaluated left to right (§4.1). Each operand evaluated before
-    /// a later operand match gets hidden storage, bound right after it so
-    /// local numbers keep creation order; `hoist` evaluates it there.
-    fn operands(&mut self, operands: Vec<&mut Expr>, movable: bool) -> Result<(), Diagnostic> {
+    /// Operands evaluated left to right (§4.1), for calls, builtins,
+    /// constructors and operators alike. Each operand evaluated before a
+    /// later operand match gets hidden storage, bound right after it so
+    /// local numbers keep creation order; `hoist` evaluates it there. A
+    /// borrow operand thus stays live while the match runs (D019).
+    fn operands(&mut self, operands: Vec<&mut Expr>) -> Result<(), Diagnostic> {
         let last = operands
             .iter()
             .rposition(|operand| crate::hoist::contains_match(operand));
@@ -410,12 +412,6 @@ impl Resolver<'_> {
             self.expr(operand)?;
             if last.is_none_or(|last| index >= last) || crate::hoist::stable(operand) {
                 continue;
-            }
-            if !movable {
-                return Err(Diagnostic::unsupported(
-                    operand.span,
-                    "a match after an operand of this operation is not implemented",
-                ));
             }
             let local = self.bind(&format!("$t{}", self.locals.len()), operand.span);
             reserve(operand, local);

@@ -1,12 +1,12 @@
 //! v0.4.30 (§2.6.1) value-producing `match` in Stage 0: the whole
 //! initializer of `let`, the whole value of `return` or an assignment, an
 //! expression statement, the value tail of a match arm, and an operand of a
-//! call, operator, constructor or condition, including the right operand of
-//! `&&` / `||` and a loop condition, together with the operand boundary
-//! and the cleanup of earlier operands and partial constructions on an arm
-//! return. Every runnable case runs the interpreter and the actual C11
-//! binary against hand-written events. The remaining positions stay
-//! unsupported (E0002).
+//! call, builtin operation, operator, constructor or condition, including
+//! the right operand of `&&` / `||` and a loop condition, together with the
+//! operand boundary and the cleanup of earlier operands and partial
+//! constructions on an arm return. Every runnable case runs the interpreter
+//! and the actual C11 binary against hand-written events. The remaining
+//! positions stay unsupported (E0002).
 mod common;
 
 use cappu_bootstrap::{
@@ -1533,10 +1533,105 @@ fn while_let_values_run_every_round() {
 }
 
 #[test]
+fn builtin_operands_take_hidden_storage() {
+    let prelude = format!(
+        "{NOTE}
+        fn keep(v: &mut Vec<usize>, x: usize) {{ match vec_try_push(v, x) {{ Some(_) => {{}}, None => {{}}, }}; }}"
+    );
+    // Operands before the match, references and locals alike, are evaluated
+    // into hidden storage first, as for an ordinary call; each arm local
+    // ends before the operation runs.
+    run(
+        &format!(
+            "{prelude}
+            fn main() -> usize {{
+                let mut v = vec_new::<usize>();
+                match vec_try_push(&mut v, match pick(3) {{ Some(n) => n.tag, None => 0 }}) {{ Some(_) => {{ return 100; }}, None => {{}}, }};
+                let i: usize = 0;
+                vec_set_copy(&mut v, i, match pick(0) {{ Some(n) => n.tag, None => 9 }});
+                let x = vec_get_copy(&v, match pick(0) {{ Some(_) => 1, None => 0 }});
+                let mut y: usize = 4;
+                let old = replace(&mut y, match pick(2) {{ Some(n) => n.tag, None => 0 }});
+                keep(&mut v, 1);
+                return x * 1000 + y * 100 + old * 10 + vec_len(&v);
+            }}"
+        ),
+        Value::Integer(9242, IntTy::Usize),
+        &[3, 2],
+    );
+    // Element references from a hoisted slice operand stay usable after the
+    // operation, shared and exclusive.
+    run(
+        &format!(
+            "{prelude}
+            fn main() -> usize {{
+                let mut v = vec_new::<usize>();
+                keep(&mut v, 3);
+                keep(&mut v, 4);
+                let s = vec_as_slice(&v);
+                let r = slice_get(s, match pick(1) {{ Some(n) => n.tag, None => 0 }});
+                let a = *r;
+                let m = vec_as_mut_slice(&mut v);
+                let w = slice_get_mut(m, match pick(0) {{ Some(n) => n.tag, None => 0 }});
+                *w = a + 10;
+                return vec_get_copy(&v, 0) * 10 + vec_len(&v);
+            }}"
+        ),
+        Value::Integer(142, IntTy::Usize),
+        &[1],
+    );
+    // An owned earlier operand moves into hidden storage like any other.
+    run(
+        &format!(
+            "{prelude}
+            fn main() -> u32 {{
+                let size: usize = 8;
+                if !block_layout_valid(size, match pick(0) {{ Some(_) => 3, None => 8 }}) {{ return 0; }}
+                match heap_reserve::<u32>() {{
+                    Some(slot) => {{
+                        let o: Owned<u32> = heap_init(slot, match pick(5) {{ Some(_) => 40, None => 1 }});
+                        return owned_into_inner(o) + 2;
+                    }},
+                    None => {{ return 1; }},
+                }};
+            }}"
+        ),
+        Value::Integer(42, IntTy::U32),
+        &[5],
+    );
+    // An arm return ends the arm local, then the enclosing locals; the
+    // hidden reference operand has no cleanup of its own.
+    run(
+        &format!(
+            "{prelude}
+            fn f(t: usize) -> usize {{
+                let mut holder = note(1);
+                let old = replace(&mut holder, match pick(t) {{ Some(n) => n, None => {{ let g = note(5); return 7; }} }});
+                observe(old.tag + 10);
+                return holder.tag;
+            }}
+            fn main() -> usize {{ return f(2) * 10 + f(0); }}"
+        ),
+        Value::Integer(27, IntTy::Usize),
+        &[11, 1, 2, 5, 1],
+    );
+    // The earlier borrow is live while the match runs (§4.1, D019).
+    rejects(
+        &format!(
+            "{prelude}
+            fn main() -> usize {{
+                let mut v = vec_new::<usize>();
+                match vec_try_push(&mut v, match pick(vec_len(&v)) {{ Some(n) => n.tag, None => 0 }}) {{ Some(_) => {{}}, None => {{}}, }};
+                return vec_len(&v);
+            }}"
+        ),
+        "E3006",
+    );
+}
+
+#[test]
 fn other_positions_remain_unsupported() {
     for body in [
-        // Builtins read some operands as places.
-        "let mut v: Vec<u8> = vec_new::<u8>(); vec_set_copy(&mut v, 0, match o { Some(n) => n, None => 1 });",
         // Calling or borrowing a match result, or assigning to it.
         "let r = &match o { Some(n) => n, None => 1 };",
         "match o { Some(n) => n, None => 1 } = 2;",
