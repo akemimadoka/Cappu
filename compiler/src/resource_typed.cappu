@@ -9,7 +9,8 @@ import std::result as result;
 // Nodes: integer=1, parameter=2, binary=3, call=4, bool=5,
 // call target=6, local read=7. Type-resolution-only additions: constructor=8,
 // projection=9, unary=10, unit=11, negative constant=12, magnitude token=13,
-// match expression=14, arm payload read=15. The latter are not storage proofs.
+// match expression=14, arm payload read=15, dereference=16 (type-only).
+// These additions are not storage or borrow proofs.
 // Binary operators: + - * / % == != < <= > >= && || are 1..13.
 pub struct Node {
     kind: u8, type_id: usize, operator: u8, index: usize, scope: usize,
@@ -44,7 +45,7 @@ class Context {
     result_values: Vec<bool>, unvalued_roots: Vec<bool>, arm_constraints: Vec<bool>,
     result_heads: Vec<usize>, result_links: Vec<ResultLink>, domain_work: Vec<usize>, normal_dirty: bool,
     pending_projections: Vec<PendingProjection>, projection_heads: Vec<usize>,
-    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, error: Failure
+    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, references: bool, error: Failure
 }
 // Ordinary body types only: moves, obligations, layout and cleanup are pending.
 pub class BodyTypes { priv model: bind::Types, priv data: Data, priv bits: u8 }
@@ -204,6 +205,12 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
             return fail(c, 7, start);
         }
     } else if raw.kind == 7 {
+        if c.references && bind::source_byte(program, start) == 42 {
+            node.kind = 16; candidates = domain::any();
+            if !push(&mut c.pending_projections, PendingProjection { kind: 2, node: index, base: raw.left, member: start, end: end, next: 0 }) {
+                return fail(c, 7, start);
+            }
+        } else {
         // Do not interpret a parsed borrow/dereference as scalar negation.
         if bind::source_byte(program, start) != 45 && bind::source_byte(program, start) != 33 { return fail(c, 10, start); }
         node.kind = 10; candidates = domain::exact(1); node.operator = 1;
@@ -219,6 +226,7 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
             if !edge(&mut *c, index, raw.left, start) { return false; }
         }
         if !anchor(&mut *c, raw.left, candidates, 1, start) { return false; }
+        }
     } else if raw.kind == 8 {
         node.kind = 11; candidates = domain::exact(0);
     } else if raw.kind == 9 {
@@ -303,7 +311,7 @@ fn expression_work(c: &mut Context, program: &bind::Types, index: usize) -> bool
             else { value = bind::initializer(program, n.arguments.start + remaining).value; }
             if !work(&mut *c, 3, value, 0, 0) { return false; }
         }
-    } else if n.kind == 9 || n.kind == 10 || n.kind == 12 {
+    } else if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 {
         return work(c, 3, n.left, 0, 0);
     } else if n.kind == 14 {
         let m = bind::match_info(program, n.index); let mut remaining = m.arms.count;
@@ -428,7 +436,7 @@ fn normal_expression(c: &Context, program: &bind::Types, index: usize) -> u8 {
         }
         return normal;
     }
-    if n.kind == 9 || n.kind == 10 || n.kind == 12 { return expression_state(c, n.left); }
+    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 { return expression_state(c, n.left); }
     if n.kind == 14 {
         let m = bind::match_info(program, n.index); let checked = vec_get_copy(&c.data.matches, n.index);
         let resolved = checked.relation < bind::tagged_count(program);
@@ -754,9 +762,20 @@ fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
             if item.kind == 1 {
                 if !match_member(&mut *c, program, item.node, receiver) { return false; }
                 next = item.next;
+            } else if item.kind == 2 {
+                let ty = bind::type_info(program, receiver);
+                if ty.kind != 4 && ty.kind != 5 { return fail(c, 1, item.member); }
+                let target = representative(&mut *c, item.node);
+                let candidates = domain::intersect(vec_get_copy(&c.domains, target), domain::exact(ty.base));
+                if domain::empty(candidates) { return fail(c, 1, item.member); }
+                vec_set_copy(&mut c.domains, target, candidates);
+                if !queue_root(&mut *c, target) { return false; }
+                next = item.next;
             } else {
             if receiver < 7 || receiver >= bind::type_count(program) { return fail(c, 13, item.member); }
-            let ty = bind::type_info(program, receiver); let end = ty.projections.start + ty.projections.count;
+            let mut viewed = receiver; let descriptor = bind::type_info(program, receiver);
+            if c.references && (descriptor.kind == 4 || descriptor.kind == 5) { viewed = descriptor.base; }
+            let ty = bind::type_info(program, viewed); let end = ty.projections.start + ty.projections.count;
             let mut found = ty.projections.start; let mut matched = false;
             while found < end && !matched {
                 let token = bind::projection(program, found).name;
@@ -764,7 +783,7 @@ fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
                 else { found = found + 1; }
             }
             if found == end { return fail(c, 13, item.member); }
-            let projection = bind::projection(program, found); let mut result_type = receiver;
+            let projection = bind::projection(program, found); let mut result_type = viewed;
             let mut step = 0usize;
             while step < projection.path.count {
                 result_type = bind::field(program, bind::path_step(program, projection.path.start + step)).type_id;
@@ -843,7 +862,12 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
         i = i + 1;
     }
     if !result_saturation(&mut *c, program) { return false; }
-    if vec_len(&c.data.projections) + vec_len(&c.data.matches) != vec_len(&c.pending_projections) { return fail(c, 9, 0); }
+    let mut dereferences = 0usize; i = 0;
+    while i < vec_len(&c.pending_projections) {
+        if vec_get_copy(&c.pending_projections, i).kind == 2 { dereferences = dereferences + 1; }
+        i = i + 1;
+    }
+    if vec_len(&c.data.projections) + vec_len(&c.data.matches) + dereferences != vec_len(&c.pending_projections) { return fail(c, 9, 0); }
     i = 0;
     while i < vec_len(&c.data.matches) {
         let m = vec_get_copy(&c.data.matches, i);
@@ -956,11 +980,11 @@ fn receivers(c: &mut Context, program: &bind::Types) -> bool {
     }
     return true;
 }
-fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> {
+fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Result<Data, Failure> {
     // A complete descriptor identity does not prove any borrowed path, alias
     // permission, or call effect. Guard the explicit model factory as well.
     let mut use = 0usize;
-    while use < bind::use_count(program) {
+    while !references && use < bind::use_count(program) {
         match bind::type_reference(program, use) {
             Some(reference) => { return result::err::<Data, Failure>(Failure { code: 10, at: reference.borrow.start }); },
             None => {},
@@ -979,7 +1003,7 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
         result_heads: vec_new::<usize>(), result_links: vec_new::<ResultLink>(), domain_work: vec_new::<usize>(), normal_dirty: true,
         payload_heads: vec_new::<usize>(), payload_uses: vec_new::<LocalUse>(),
         pending_projections: vec_new::<PendingProjection>(), projection_heads: vec_new::<usize>(),
-        ready_roots: vec_new::<usize>(), queued_roots: vec_new::<bool>(), ready_at: 0,
+        ready_roots: vec_new::<usize>(), queued_roots: vec_new::<bool>(), ready_at: 0, references: references,
         error: Failure { code: 0, at: 0 }
     };
     if bits != 64 { return result::err::<Data, Failure>(Failure { code: 9, at: 0 }); }
@@ -1017,11 +1041,28 @@ fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> 
     return result::ok::<Data, Failure>(c.data);
 }
 // Ordinary types only; member/initialization facts are checked separately.
-pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
-    match check_data(&model, bits) {
+fn check_mode(model: bind::Types, bits: u8, references: bool) -> result::Result<BodyTypes, Diagnostic> {
+    match check_data(&model, bits, references) {
         Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },
         Ok(data) => { return result::ok::<BodyTypes, Diagnostic>(BodyTypes { model: model, data: data, bits: bits }); },
     };
+}
+pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> { return check_mode(model, bits, false); }
+// Ordinary types only; no reference storage or borrow permission witness.
+pub fn check_reference_types(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> { return check_mode(model, bits, true); }
+pub fn analyze_reference_types(source: text::Source, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
+    match bind::analyze_reference_types(source) {
+        Err(e) => { return result::err::<BodyTypes, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(model) => { return check_reference_types(model, bits); },
+    };
+}
+pub fn reference_boundary(p: &BodyTypes) -> Option<usize> {
+    let mut i = 0usize;
+    while i < bind::use_count(&p.model) {
+        match bind::type_reference(&p.model, i) { Some(r) => { return Some(r.borrow.start); }, None => {}, };
+        i = i + 1;
+    }
+    return None;
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
     match bind::analyze_result_types(source) {

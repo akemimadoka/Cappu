@@ -218,6 +218,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_copy_destructor
     result['copy_destructor'] = {}
     verify_copy_destructor.accept(recorder, compiler, cc, result['copy_destructor'])
+    from compiler import verify_reference_body
+    result['reference_body'] = {}
+    verify_reference_body.accept(recorder, compiler, cc, result['reference_body'])
 
 
 def main(argv=None):

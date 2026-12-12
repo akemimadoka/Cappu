@@ -1,6 +1,6 @@
 # F0 引用实现前的调用期参考先验
 
-状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名及显式完整类型身份；借用检查、引用执行及借用匹配尚未接通。
+状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名、显式完整类型身份及普通函数体类型；借用检查、引用执行及借用匹配尚未接通。
 本单元沿用 [D018 / D019](../design-discussions.md#d018) 和
 [Stage 0 引用子集](../bootstrap/references.md)，不新增语言裁决。
 
@@ -72,4 +72,25 @@ python -m compiler.verify_reference_signatures --cappu <stage0-cappu> --output b
 
 ```text
 python -m compiler.verify_reference_model --cappu <stage0-cappu> --output build/verification/reference-model
+```
+
+## 显式普通函数体类型
+
+`resource_typed::analyze_reference_types` / `check_reference_types` 在显式 Model 上解析引用参数的普通类型，
+包括 `*p`、自动解引用的字段投影 `p.x`、显式 `(*p).x`、真实嵌入字段路径，以及相同完整引用类型的参数转发。
+解引用使用独立 kind 16 节点，其结果类型是描述符 base；字段路径继续引用同一 owner 的真实字段，
+不会将描述符当成包含这些字段的拥有聚合。其正常完成状态沿用被解引用操作数。
+
+本单元不检查借用权限、独占重借用、初始化 / 移动、可写性或所有者能力，不能将普通类型成功当作允许读取 / 写入所指值。
+取引用表达式与共享弱化转换仍未接通；参数转发只支持完整类型完全一致的情况。
+普通 BodyTypes 入口保持原有 5/10 守门；显式 BodyTypes 尝试 `resource_storage::prepare` 时，
+中央工厂在 6/10 指向 `&` 拒绝，所以不能升级到 Prepared / Checked 或执行计划。
+
+[C4860–C4872](../../compiler/fixtures/references/body-types.json) 和
+[专项](../../compiler/verify_reference_body.py) 对直接 / 显式工厂的节点类型及真实字段路径比较固定先验，
+核对非引用解引用、错误字段、结果类型冲突和未实现弱化的诊断位置，并尝试升级 Prepared。
+VM 与空 PATH 本机查询分别验收，专项接入普通资源类型检查门槛；`reference_borrowing_verified=false`。
+
+```text
+python -m compiler.verify_reference_body --cappu <stage0-cappu> --output build/verification/reference-body
 ```

@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "scope": "reference-body-types-only",
+  "cases": [
+    {
+      "id": "C4860",
+      "source": "fn f(p:&usize)->usize{return *p;}",
+      "source_sha256": "f60dc47a1a1fe6f3551589a26c9a7ae9e38c0fbc5113217edafd3fd22d855dcb",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ]
+        ],
+        "paths": []
+      }
+    },
+    {
+      "id": "C4861",
+      "source": "struct Pair{x:usize,y:usize} fn f(p:&Pair)->usize{return p.x;}",
+      "source_sha256": "f6806bef15ca4a14367db2f03cc23f8d646a21e4575c331f5bbeb9fb690a680f",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            8
+          ],
+          [
+            9,
+            5
+          ]
+        ],
+        "paths": [
+          [
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4862",
+      "source": "struct Pair{x:usize,y:usize} fn f(p:&Pair)->usize{return (*p).y;}",
+      "source_sha256": "68527636729d91c02eddf14da01a346eef0ff03cb84e40ecdaf1dd24f96c62c4",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            8
+          ],
+          [
+            16,
+            7
+          ],
+          [
+            9,
+            5
+          ]
+        ],
+        "paths": [
+          [
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4863",
+      "source": "struct Point{x:usize,y:usize} struct Outer{tag:usize,..Point} fn f(p:&Outer)->usize{return p.x;}",
+      "source_sha256": "8cecee086c8146364dad2804d63c9f52a094cd1366be8e74cc21dcc64b6b7291",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            9
+          ],
+          [
+            9,
+            5
+          ]
+        ],
+        "paths": [
+          [
+            3,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4864",
+      "source": "struct Point{x:usize,y:usize} struct Outer{tag:usize,..Point} fn f(p:&Outer)->usize{return p.Point.x;}",
+      "source_sha256": "582144f7cbffb1b2823cf6bc5c3f5bfe8b95e6b9a854c17c2fb6222cbc85d30d",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            9
+          ],
+          [
+            9,
+            7
+          ],
+          [
+            9,
+            5
+          ]
+        ],
+        "paths": [
+          [
+            3
+          ],
+          [
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4865",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(p:&usize)->usize{return read(p);}",
+      "source_sha256": "c621fb1a245add11aa2fea239f17ba43f78cf716bb2a7d5977a7e8e94a523bbe",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            2,
+            7
+          ],
+          [
+            4,
+            5
+          ]
+        ],
+        "paths": []
+      }
+    },
+    {
+      "id": "C4866",
+      "source": "fn read(p:&mut usize)->usize{return *p;} fn f(p:&mut usize)->usize{return read(p);}",
+      "source_sha256": "23ec89ce6ae656271a1690adb1b7bbe3a4680fa4181238817efcef7d39bdd1d1",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            2,
+            7
+          ],
+          [
+            4,
+            5
+          ]
+        ],
+        "paths": []
+      }
+    },
+    {
+      "id": "C4867",
+      "source": "fn f(p:&usize)->usize{let n=*p;return n;}",
+      "source_sha256": "13ed5448b32343c48a6dbe1c859bc53bef25fa4da0752b74ace2906edef88500",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            7,
+            5
+          ]
+        ],
+        "paths": []
+      }
+    },
+    {
+      "id": "C4868",
+      "source": "fn f(p:&bool)->bool{return !*p;}",
+      "source_sha256": "5c82f081b57b54f7e3826d70ecdb7ccf809da97d30d5b476bc1b4ae13904db65",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            2
+          ],
+          [
+            10,
+            2
+          ]
+        ],
+        "paths": []
+      }
+    },
+    {
+      "id": "C4869",
+      "source": "fn f(x:usize)->usize{return *x;}",
+      "source_sha256": "f7f40123fc038b7bdfbbc230779295978a89abe9c17194bc09f3a54b3c4b7c18",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 1,
+          "byte_offset": 28
+        }
+      }
+    },
+    {
+      "id": "C4870",
+      "source": "struct Pair{x:usize} fn f(p:&Pair)->usize{return p.y;}",
+      "source_sha256": "40f3906ee1ea10e176cf6cd7528ffdbe97114af8256d9c48b1704b5c431dc88f",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 13,
+          "byte_offset": 51
+        }
+      }
+    },
+    {
+      "id": "C4871",
+      "source": "fn f(p:&bool)->usize{return *p;}",
+      "source_sha256": "9e5600ff3cd164eb9149ada707a6825b943d91599f98a9c0af068730f9d32ee9",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 1,
+          "byte_offset": 28
+        }
+      }
+    },
+    {
+      "id": "C4872",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(p:&mut usize)->usize{return read(p);}",
+      "source_sha256": "90c29b765867df45828cadd7a2fcba2ca5c8a0441e5d6ddf78623488d71873ee",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 8,
+          "byte_offset": 75
+        }
+      }
+    }
+  ]
+}
