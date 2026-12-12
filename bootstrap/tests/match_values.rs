@@ -2,9 +2,11 @@
 //! initializer of `let`, the whole value of `return` or an assignment, an
 //! expression statement, the value tail of a match arm, and an operand of a
 //! call, operator, constructor or condition, including the right operand of
-//! `&&` / `||` and a loop condition. Every runnable case runs the
-//! interpreter and the actual C11 binary against hand-written events. The
-//! remaining positions stay unsupported (E0002).
+//! `&&` / `||` and a loop condition, together with the operand boundary
+//! and the cleanup of earlier operands and partial constructions on an arm
+//! return. Every runnable case runs the interpreter and the actual C11
+//! binary against hand-written events. The remaining positions stay
+//! unsupported (E0002).
 mod common;
 
 use cappu_bootstrap::{
@@ -953,6 +955,78 @@ fn arm_returns_clean_earlier_operands() {
         Value::Integer(0, IntTy::Usize),
         &[1, 3],
     );
+    // ME24 contrasts. A completed Record runs its destructor and then cleans
+    // its fields in declaration order reversed, not in initialization order.
+    // An unfinished sub-construction cleans its own initialized field first,
+    // before the outer fields, and neither destructor runs. A construction
+    // that is itself a later argument leaves its frame before the earlier
+    // argument of the enclosing call.
+    let record = format!(
+        "{NOTE}
+        class Record {{ a: Note, b: Note, c: Note, drop(&mut self) {{ observe(9); }} }}
+        class Inner {{ p: Note, q: Note, drop(&mut self) {{ observe(98); }} }}
+        class Outer {{ a: Note, b: Inner, c: Note, drop(&mut self) {{ observe(97); }} }}
+        fn take(a: Note, r: Record) -> usize {{ return 0; }}"
+    );
+    run(
+        &format!(
+            "{record}
+            fn f(o: Option<usize>) -> usize {{
+                let r = Record {{ c: note(3), a: note(1), b: match o {{ Some(n) => note(n), None => {{ return 0; }} }} }};
+                return 7;
+            }}
+            fn main() -> usize {{ return f(Some(2)); }}"
+        ),
+        Value::Integer(7, IntTy::Usize),
+        &[9, 3, 2, 1],
+    );
+    run(
+        &format!(
+            "{record}
+            fn f(o: Option<usize>) -> usize {{
+                let early = note(6);
+                let r = Outer {{ c: note(3), a: note(1), b: Inner {{ q: note(5), p: match o {{
+                    Some(n) => note(n),
+                    None => {{ let inner = note(4); return 7; }},
+                }} }} }};
+                return 0;
+            }}
+            fn main() -> usize {{ return f(None); }}"
+        ),
+        Value::Integer(7, IntTy::Usize),
+        &[4, 5, 1, 3, 6],
+    );
+    run(
+        &format!(
+            "{record}
+            fn f(o: Option<usize>) -> usize {{
+                let early = note(6);
+                return take(note(2), Record {{ c: note(3), a: note(1), b: match o {{
+                    Some(n) => note(n),
+                    None => {{ let inner = note(4); return 7; }},
+                }} }});
+            }}
+            fn main() -> usize {{ return f(None); }}"
+        ),
+        Value::Integer(7, IntTy::Usize),
+        &[4, 1, 3, 2, 6],
+    );
+    // An arm local traps on the return edge: the reserved function result is
+    // never delivered and the earlier argument is never cleaned.
+    trap(
+        &format!(
+            "{NOTE}
+            class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
+            fn take(a: Note, c: u8) -> u8 {{ return c; }}
+            fn f(o: Option<u8>) -> u8 {{
+                let early = note(1);
+                return take(note(2), match o {{ Some(n) => n, None => {{ let inner = Bomb{{field:0}}; return 9; }} }});
+            }}
+            fn main() -> u8 {{ let x = f(None); observe(6); return x; }}"
+        ),
+        "E4010",
+        &[8],
+    );
     // ME34: a destructor traps while the return cleans the earlier operand;
     // the cleanup stops there and the function result is never delivered.
     trap(
@@ -968,6 +1042,91 @@ fn arm_returns_clean_earlier_operands() {
         ),
         "E4010",
         &[4, 8],
+    );
+}
+
+#[test]
+fn operand_boundaries_clean_before_the_arm() {
+    // `T` keeps a Note beside its payload, so the discriminant remainder is
+    // observable apart from the wrapper's `guard`.
+    let shapes = format!(
+        "{NOTE}
+        class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
+        union U {{ a: usize, b: usize }}
+        class T {{
+            priv tag: u8,
+            priv payload: U,
+            extra: Note,
+            invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b)))
+            pub match {{ A: a, B: b }}
+        }}
+        fn mk(c: bool) -> T {{
+            if c {{ return T {{ tag: 0, payload: U {{ a: 5 }}, extra: note(11) }}; }}
+            return T {{ tag: 1, payload: U {{ b: 0 }}, extra: note(11) }};
+        }}
+        class Wrap {{ guard: Note, inner: T }}
+        fn wrap(c: bool) -> Wrap {{ return Wrap {{ guard: note(10), inner: mk(c) }}; }}
+        class Armed {{ guard: Bomb, inner: T }}
+        fn armed(c: bool) -> Armed {{ return Armed {{ guard: Bomb {{ field: 0 }}, inner: mk(c) }}; }}
+        fn later() -> usize {{ observe(5); return 1; }}
+        fn take(g: Note, n: usize, m: usize) -> usize {{ observe(4); return n + m; }}"
+    );
+    // ME27: after the payload moves to `n`, the discriminant remainder (11)
+    // and then the wrapper remainder (10) are cleaned before the arm body;
+    // the earlier argument waits for the call to consume it.
+    run(
+        &format!(
+            "{shapes}
+            fn main() -> usize {{
+                return take(note(1), match wrap(true).inner {{ A(n) => {{ observe(3); n }}, B(_) => 0 }}, later());
+            }}"
+        ),
+        Value::Integer(6, IntTy::Usize),
+        &[11, 10, 3, 5, 4, 1],
+    );
+    // ME29: the wrapper remainder traps; the arm body, the later argument and
+    // the earlier argument's cleanup never happen.
+    trap(
+        &format!(
+            "{shapes}
+            fn main() -> usize {{
+                return take(note(1), match armed(true).inner {{ A(n) => {{ observe(3); n }}, B(_) => 0 }}, later());
+            }}"
+        ),
+        "E4010",
+        &[11, 8],
+    );
+    // ME28: Stage 0 reports a borrowed temporary operand as outside the
+    // subset (E0002); naming the owner first is accepted.
+    for borrow in ["&", "&mut "] {
+        rejects(
+            &format!(
+                "{shapes}
+                fn main() -> usize {{ match {borrow}mk(true) {{ A(n) => {{ observe(*n); }}, B(_) => {{}} }}; return 0; }}"
+            ),
+            "E0002",
+        );
+    }
+    rejects(
+        &format!(
+            "{shapes}
+            fn main() -> usize {{ let x = match &wrap(true).inner {{ A(n) => *n, B(_) => 0 }}; return x; }}"
+        ),
+        "E0002",
+    );
+    run(
+        &format!(
+            "{shapes}
+            fn main() -> usize {{
+                let mut m = mk(true);
+                match &mut m {{ A(n) => {{ *n = 7; }}, B(_) => {{}} }};
+                let x = match &m {{ A(n) => *n, B(_) => 0 }};
+                observe(x);
+                return x;
+            }}"
+        ),
+        Value::Integer(7, IntTy::Usize),
+        &[7, 11],
     );
 }
 
