@@ -1,6 +1,16 @@
 # A4b Checked 与清理消费者接口
 
-状态：单文件静态检查后 owner 的只读接口、共用求值计划及查询消费者；实际清理 IR / 用户资源 C11 未接通。生产者为 [resource_flow.cappu](../../compiler/src/resource_flow.cappu)，职责沿 [workplan](../workplan.md)：Codex 提供静态前端与本接口，Claude 实现清理 / 执行并复审消费约定。上游阶段和验收历史见 [A4b 说明](f0-resource-cleanup.md)。本文不新增语言规则。
+状态：单文件静态检查后 owner 的只读接口、共用求值计划及查询消费者；当前支持范围的清理 IR / 用户资源 C11 见 [清理与执行](f0-cleanup-ir.md)，在途操作数的中途返回仍待交付。生产者为 [resource_flow.cappu](../../compiler/src/resource_flow.cappu)，职责沿 [workplan](../workplan.md)：Codex 提供静态前端与本接口，Claude 实现清理 / 执行并复审消费约定。上游阶段和验收历史见 [A4b 说明](f0-resource-cleanup.md)。本文不新增语言规则。
+
+## 在途操作数与中途返回：待交付边界
+
+较早实参或构造字段的 Value 已求值、但外层调用或对象尚未接收时，仍须有可检查的拥有位置。当前 F0 在非 Copy 值在途且臂内可能 return 的操作数 match 处报 10/10；取消这个守门之前，须交付在途值的初始化 / 移动、原身份与逐能力状态，以及它与实际词法 / 求值帧的关系。返回清理必须交错处理内层臂局部、内层在途值、外层臂局部与外层在途值，不能把全部临时值和全部局部分组；部分构造不调用完整对象的析构器，未求值的较晚实参不产生义务，Trap 后不继续清理。
+
+[C4700–C4712](../../compiler/fixtures/variants/inflight-values.json)冻结正常移交、嵌套 return、非声明顺序的部分构造、短路与较晚线性实参、三个 Trap 位置及两个静态边界的独立先验。[参考专项](../../compiler/verify_inflight_values.py)实际运行 Stage 0 解释器和空 PATH 本机程序，并接入 resource-flow 的 Full 子套件；报告始终为 `reference-only` / `f0_inflight_verified=false`，不证明上述 F0 接口或清理已完成。后续生产交接须另核对同一 Checked 的真实位置及状态，不能以这些参考执行替代。
+
+```powershell
+python -m compiler.verify_inflight_values --cappu <Stage0> --output <隔离目录>
+```
 
 ## 创建与身份
 
