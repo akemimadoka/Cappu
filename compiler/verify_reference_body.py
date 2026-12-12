@@ -24,7 +24,7 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1
             and data.get('scope') == 'reference-body-types-only', 'wrong body type scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(4860, 4873)], 'missing body type cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in range(4860, 4874)], 'missing body type cases')
     for c in cases:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'frozen source changed')
     return cases

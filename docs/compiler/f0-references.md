@@ -86,9 +86,10 @@ python -m compiler.verify_reference_model --cappu <stage0-cappu> --output build/
 普通 BodyTypes 入口保持原有 5/10 守门；显式 BodyTypes 尝试 `resource_storage::prepare` 时，
 中央工厂在 6/10 指向 `&` 拒绝，所以不能升级到 Prepared / Checked 或执行计划。
 
-[C4860–C4872](../../compiler/fixtures/references/body-types.json) 和
+[C4860–C4873](../../compiler/fixtures/references/body-types.json) 和
 [专项](../../compiler/verify_reference_body.py) 对直接 / 显式工厂的节点类型及真实字段路径比较固定先验，
 核对非引用解引用、错误字段、结果类型冲突和未实现弱化的诊断位置，并尝试升级 Prepared。
+直接按值匹配引用描述符（`match p`，`p: &V`）也显式拒绝；不能沿描述符 base 冒充拥有型变体，借用匹配仍待接通。
 VM 与空 PATH 本机查询分别验收，专项接入普通资源类型检查门槛；`reference_borrowing_verified=false`。
 
 ```text

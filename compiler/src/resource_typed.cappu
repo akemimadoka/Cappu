@@ -689,7 +689,11 @@ fn member_name(program: &bind::Types, at: usize, end: usize, token_start: usize,
 fn match_member(c: &mut Context, program: &bind::Types, index: usize, receiver: usize) -> bool {
     let syntax = bind::match_info(program, index); let at = syntax.keyword.start;
     if receiver < 7 || receiver >= bind::type_count(program) { return fail(c, 15, at); }
-    let base = bind::type_info(program, receiver).base; let mut relation = bind::tagged_count(program); let mut i = 0usize;
+    let complete = bind::type_info(program, receiver);
+    // A reference's base is its referent, not an owning class alias. Borrowed
+    // matching needs its own syntax/bindings and remains outside this factory.
+    if complete.kind == 4 || complete.kind == 5 { return fail(c, 10, at); }
+    let base = complete.base; let mut relation = bind::tagged_count(program); let mut i = 0usize;
     while i < bind::tagged_count(program) {
         if bind::tagged(program, i).type_id == base { relation = i; } i = i + 1;
     }
