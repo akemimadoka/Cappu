@@ -278,6 +278,37 @@ VALUE_PROBES.update({
                              'sink(Note{tag:i+1},match mkt(i<1,5){A(n)=>n,B(_)=>{return 7;}});i=i+1;}return 0;}'
                              'fn main(){observe(g());}', [15, 5, 1, 2, 9, 7]),
 })
+# A match with no normal arm ends its path (B35): nothing after it is planned.
+# Covered: after an argument in flight (with an arm local), as a whole let /
+# return / assignment, as a Copy operand, after a constructor field in flight,
+# inside an arm tail, in a nested block whose if still falls through, and in a
+# loop body that never reaches its back edge (no unused head label).
+NO_NORMAL_PRELUDE = OPERAND_PRELUDE + 'fn one(a:Note){observe(a.tag);}'
+NO_NORMAL = 'match mkt(c,3){A(n)=>{return n.tag;},B(_)=>{return 5;}}'
+NO_NORMAL_MAIN = 'fn main(){observe(g(true));observe(g(false));}'
+VALUE_PROBES.update({
+    'no-normal-after-inflight': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};sink(Note{tag:2},match mkt(c,3){'
+                                 'A(n)=>{let j=Note{tag:4};return n.tag;},B(_)=>{return 5;}});observe(8);return 0;}' + NO_NORMAL_MAIN,
+                                 [4, 3, 2, 1, 3, 2, 1, 5]),
+    'no-normal-whole-let': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};let y:Note=' + NO_NORMAL + ';observe(8);return 0;}'
+                            + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-whole-return': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};return ' + NO_NORMAL + ';}' + NO_NORMAL_MAIN,
+                               [3, 1, 3, 1, 5]),
+    'no-normal-whole-assign': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let mut q=Note{tag:1};q=' + NO_NORMAL + ';observe(8);return 0;}'
+                               + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-copy-operand': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};let s:usize=2+' + NO_NORMAL + ';observe(s);return 0;}'
+                               + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-after-inflight-field': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};let b=Box{n:Note{tag:2},m:' + NO_NORMAL
+                                       + '};observe(8);return 0;}' + NO_NORMAL_MAIN, [3, 2, 1, 3, 2, 1, 5]),
+    'no-normal-arm-tail': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let x=match mkt(true,4){A(n)=>Note{tag:n.tag+match mkt(c,5){'
+                           'A(m)=>{return m.tag;},B(_)=>{return 2;}}},B(_)=>Note{tag:3}};observe(x.tag);return 0;}' + NO_NORMAL_MAIN,
+                           [5, 4, 5, 4, 2]),
+    'no-normal-nested-block': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};if c{one(' + NO_NORMAL + ');observe(8);}'
+                               'observe(9);return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 9, 1, 0]),
+    'no-normal-loop-body': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};let mut i:usize=0;while i<3{'
+                            'one(match mkt(i==1,3){A(n)=>{return n.tag;},B(_)=>{return 5+i;}});i=i+1;}return 0;}' + NO_NORMAL_MAIN,
+                            [1, 5, 1, 5]),
+})
 # Traps inside value-producing matches, with the events before the Trap; no
 # cleanup runs afterwards. A Trap in an arm's tail stops before the result
 # reservation (no arm local, binding or outer local is cleaned); a destructor
