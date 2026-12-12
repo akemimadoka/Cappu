@@ -352,15 +352,18 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     // Version 5 always includes the five ownership arenas and appends finite
     // invariant roots, public tables and entries. Old formats stay unchanged.
     // Version 6 adds match expressions/arms/arm IDs and arm-block results.
+    // Version 7 keeps all version 6 arenas and appends reference type syntax.
     let extended = parser::extended(&tree);
     let resources = parser::resources(&tree);
     let mut tagged=false;match parser::tagged_start(&tree){Some(_)=>{tagged=true;},None=>{},};
     let matched=parser::match_count(&tree)!=0;
+    let referenced=parser::reference_type_count(&tree)!=0;
     if extended {
         let mut version = 2usize; if resources { version = 3; }
         if parser::ownership_count(&tree) != 0 { version = 4; }
         if tagged{version=5;}
         if matched{version=6;}
+        if referenced{version=7;}
         put(&mut writer, 91); number(&mut writer, version); put(&mut writer, 44);
     }
     put(&mut writer, 91);
@@ -385,9 +388,17 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
             put(&mut writer, 44); externals(&mut writer, &tree);
             put(&mut writer, 44); type_uses(&mut writer, &tree);
             put(&mut writer, 44); capabilities(&mut writer, &tree);
-            if parser::ownership_count(&tree) != 0 || tagged || matched { put(&mut writer, 44); ownership(&mut writer, &tree); }
-            if tagged || matched{put(&mut writer,44);tagged_syntax(&mut writer,&tree);}
-            if matched{put(&mut writer,44);match_syntax(&mut writer,&tree);}
+            if parser::ownership_count(&tree) != 0 || tagged || matched || referenced { put(&mut writer, 44); ownership(&mut writer, &tree); }
+            if tagged || matched || referenced{put(&mut writer,44);tagged_syntax(&mut writer,&tree);}
+            if matched || referenced{put(&mut writer,44);match_syntax(&mut writer,&tree);}
+            if referenced {
+                put(&mut writer,44);put(&mut writer,91);let mut i=0usize;
+                while i<parser::reference_type_count(&tree) && !writer.failed {
+                    let entry=parser::reference_type(&tree,i);comma(&mut writer,i);put(&mut writer,91);
+                    token(&mut writer,entry.type_name);put(&mut writer,44);token(&mut writer,entry.borrow);
+                    put(&mut writer,44);optional_token(&mut writer,entry.mutable);put(&mut writer,93);i=i+1;
+                }put(&mut writer,93);
+            }
         }
         put(&mut writer, 93);
     }

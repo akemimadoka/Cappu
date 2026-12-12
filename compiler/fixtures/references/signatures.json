@@ -1,0 +1,350 @@
+{
+  "schema": 1,
+  "scope": "reference-signatures-only",
+  "cases": [
+    {
+      "id": "C4820",
+      "source": "fn f(p:&usize,q:&mut usize,v:usize){}",
+      "source_sha256": "7ebf5bf5120dc7fa7b35280ccf3a5c377e0256aa4a4d65966c6032699638977b",
+      "expected": {
+        "uses": [
+          {
+            "kind": 0,
+            "index": 5,
+            "at": 8,
+            "reference": 1,
+            "borrow": 7,
+            "mutable": 0,
+            "caps": 0,
+            "c0": 0,
+            "c1": 0,
+            "consumed": false
+          },
+          {
+            "kind": 0,
+            "index": 5,
+            "at": 21,
+            "reference": 2,
+            "borrow": 16,
+            "mutable": 17,
+            "caps": 0,
+            "c0": 0,
+            "c1": 0,
+            "consumed": false
+          },
+          {
+            "kind": 0,
+            "index": 5,
+            "at": 29,
+            "reference": 0,
+            "borrow": 0,
+            "mutable": 0,
+            "caps": 0,
+            "c0": 0,
+            "c1": 0,
+            "consumed": false
+          }
+        ],
+        "references": [
+          [
+            [
+              1,
+              8,
+              13
+            ],
+            [
+              3,
+              7,
+              8
+            ],
+            null
+          ],
+          [
+            [
+              1,
+              21,
+              26
+            ],
+            [
+              3,
+              16,
+              17
+            ],
+            [
+              1,
+              17,
+              20
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4821",
+      "source": "struct A{} fn f(p:&A){}",
+      "source_sha256": "9ba592c74b6e38ed3db192bc1936e379dc0f7e0bb12125ed6949ae6c1fad4fc9",
+      "expected": {
+        "uses": [
+          {
+            "kind": 1,
+            "index": 0,
+            "at": 19,
+            "reference": 1,
+            "borrow": 18,
+            "mutable": 0,
+            "caps": 0,
+            "c0": 0,
+            "c1": 0,
+            "consumed": false
+          }
+        ],
+        "references": [
+          [
+            [
+              1,
+              19,
+              20
+            ],
+            [
+              3,
+              18,
+              19
+            ],
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4822",
+      "source": "linear concept A{} linear concept B{} class Ticket{} fn f(p:&Ticket +A +B){}",
+      "source_sha256": "afea3a4a6e36f4039baaf5c1c863e7b2c549e06c528ead89894014c5108016dc",
+      "expected": {
+        "uses": [
+          {
+            "kind": 2,
+            "index": 0,
+            "at": 61,
+            "reference": 1,
+            "borrow": 60,
+            "mutable": 0,
+            "caps": 2,
+            "c0": 1,
+            "c1": 2,
+            "consumed": false
+          }
+        ],
+        "references": [
+          [
+            [
+              1,
+              61,
+              67
+            ],
+            [
+              3,
+              60,
+              61
+            ],
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4823",
+      "source": "fn f(p:&u8){} fn g(p:&mut u32){}",
+      "source_sha256": "4b1e0427aa50acd750fd24fa937295f7c5844e889c30ded18b3d37e72d967026",
+      "expected": {
+        "uses": [
+          {
+            "kind": 0,
+            "index": 3,
+            "at": 8,
+            "reference": 1,
+            "borrow": 7,
+            "mutable": 0,
+            "caps": 0,
+            "c0": 0,
+            "c1": 0,
+            "consumed": false
+          },
+          {
+            "kind": 0,
+            "index": 4,
+            "at": 26,
+            "reference": 2,
+            "borrow": 21,
+            "mutable": 22,
+            "caps": 0,
+            "c0": 0,
+            "c1": 0,
+            "consumed": false
+          }
+        ],
+        "references": [
+          [
+            [
+              1,
+              8,
+              10
+            ],
+            [
+              3,
+              7,
+              8
+            ],
+            null
+          ],
+          [
+            [
+              1,
+              26,
+              29
+            ],
+            [
+              3,
+              21,
+              22
+            ],
+            [
+              1,
+              22,
+              25
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4824",
+      "source": "linear concept A{} fn f(p:&A){}",
+      "source_sha256": "7a0a717837f407fd2f46fa0c5ab197f8f3d0b3718c78d1c35d4562bf0840250f",
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 3,
+          "byte_offset": 27
+        }
+      }
+    },
+    {
+      "id": "C4825",
+      "source": "fn f(p:&Missing){}",
+      "source_sha256": "8a8cec5a80b6009266243ebb3bb9e0fa3de5fee1e07e3e9a287afee4f01bf32d",
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 2,
+          "byte_offset": 8
+        }
+      }
+    },
+    {
+      "id": "C4826",
+      "source": "linear concept A{} class Ticket{} fn f(p:&Ticket ~A){}",
+      "source_sha256": "2bb3b0b7a3bd8b24530a75f34692e3b3b28e4b76f1fb80631f82758045d2ee76",
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 6,
+          "byte_offset": 49
+        }
+      }
+    },
+    {
+      "id": "C4827",
+      "source": "fn f(p:& &usize){}",
+      "source_sha256": "2a4159f7b5ac383e979b971eeb722448141ae2598712ae184785080167fca695",
+      "expected": {
+        "diagnostic": {
+          "phase": 0,
+          "code": 3,
+          "byte_offset": 9
+        }
+      }
+    },
+    {
+      "id": "C4828",
+      "source": "fn f(p:&mut){}",
+      "source_sha256": "98c761154746b6e8bad741ceb66ae1b06578ebba79c3f58c1175f3ba9d8f8476",
+      "expected": {
+        "diagnostic": {
+          "phase": 0,
+          "code": 3,
+          "byte_offset": 11
+        }
+      }
+    },
+    {
+      "id": "C4829",
+      "source": "linear concept A{} class Ticket{} fn f(p:Ticket ~A){}",
+      "source_sha256": "5e246f62f33ac513b76f969416aba2b6e4fe2a84853507b907a3f87f31dbdf40",
+      "expected": {
+        "uses": [
+          {
+            "kind": 2,
+            "index": 0,
+            "at": 41,
+            "reference": 0,
+            "borrow": 0,
+            "mutable": 0,
+            "caps": 1,
+            "c0": 1,
+            "c1": 0,
+            "consumed": true
+          }
+        ],
+        "references": []
+      }
+    },
+    {
+      "id": "C4830",
+      "source": "linear concept A{} fn f(p:&usize +A){}",
+      "source_sha256": "782e5d7f93c5a8c24a3a6e91a89c9fe5f4640a864768991a7407e8f8bd4a50bb",
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 10,
+          "byte_offset": 33
+        }
+      }
+    },
+    {
+      "id": "C4831",
+      "source": "fn f(p:&usize){match 1{_=>{},};}",
+      "source_sha256": "3c3957a54a40f6ac4576f09bfbea953c8cbc4346e658d894e3d0f21afabf3f5e",
+      "expected": {
+        "uses": [
+          {
+            "kind": 0,
+            "index": 5,
+            "at": 8,
+            "reference": 1,
+            "borrow": 7,
+            "mutable": 0,
+            "caps": 0,
+            "c0": 0,
+            "c1": 0,
+            "consumed": false
+          }
+        ],
+        "references": [
+          [
+            [
+              1,
+              8,
+              13
+            ],
+            [
+              3,
+              7,
+              8
+            ],
+            null
+          ]
+        ]
+      }
+    }
+  ]
+}

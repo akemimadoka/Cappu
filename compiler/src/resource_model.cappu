@@ -56,6 +56,15 @@ fn equal(p: &bound::Bound, a: lex::Token, c: lex::Token) -> bool {
 
 fn prepare(b: &mut Builder, p: &bound::Bound) -> bool {
     let mut i = 0usize;
+    // Signature metadata is not a complete reference storage identity or a
+    // borrow proof. Keep every downstream factory closed until both exist.
+    while i < bound::type_use_count(p) {
+        match bound::type_reference(p, i) {
+            Some(reference) => { return fail(b, 10, reference.borrow.start); }, None => {},
+        };
+        i = i + 1;
+    }
+    i = 0;
     while i < 7 {
         let mut kind = 0u8; if i == 6 { kind = 3; }
         if !push(&mut b.data.types, Type {
