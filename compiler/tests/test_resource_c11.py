@@ -1,5 +1,6 @@
 """Tool-independent controls for the resource C11 verifier."""
 import json
+import re
 import unittest
 from compiler import verify_cleanup_ir as cleanup
 from compiler import verify_resource_c11 as v
@@ -60,6 +61,22 @@ class ResourceC11Tests(unittest.TestCase):
         self.assertIn(v.TAG_MUTATION[0], v.TAGGED_PROBES)
         self.assertNotEqual(v.TAG_MUTATION[3], v.TAGGED_PROBES[v.TAG_MUTATION[0]][1])
         self.assertIn('union', v.UNION_SCOPE[1])
+
+    def test_refined_probes_pair_a_compound_condition_with_a_nested_if(self):
+        # The compound source keeps the no-normal match in a condition operand;
+        # the equivalent source runs it as a statement, which Stage 0 accepts.
+        for name, (source, equivalent, prior) in v.REFINED_PROBES.items():
+            self.assertNotIn(name, v.VALUE_PROBES)
+            self.assertEqual(cleanup.function_names(source), cleanup.function_names(equivalent))
+            self.assertRegex(source, r'(\|\||&&)\(?' + re.escape(v.NO_NORMAL) + r'\)?[{)]')
+            self.assertIn(v.NO_NORMAL + ';', equivalent)
+            self.assertNotIn('||', equivalent.split('fn g(')[1])
+            self.assertNotIn('&&', equivalent.split('fn g(')[1])
+            self.assertIn('payload.a.tag', source)
+            self.assertTrue(prior and all(type(e) is int for e in prior))
+        name, source, at = v.REFINED_WRONG
+        self.assertEqual(source.count(at), 1)
+        self.assertIn('v.tag==1||' + v.NO_NORMAL, source)
 
     def test_inflight_priors_route_static_cases_and_a_vm_emitter(self):
         cases = v.inflight.fixtures()
