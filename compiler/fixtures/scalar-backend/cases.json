@@ -1321,6 +1321,78 @@
           "byte_offset": 21
         }
       }
+    },
+    {
+      "id": "C1195",
+      "group": "N01",
+      "name": "slice-count-subslice-empty",
+      "extension": "B38",
+      "source": "fn count(s:&[u8],b:u8)->usize{let mut i:usize=0;let mut n:usize=0;while i<slice_len(s){if *slice_get(s,i)==b{n=n+1;}i=i+1;}return n;} fn word()->&[u8]{let w=b\"hello\";return slice_subslice(w,1,4);} fn main()->usize{return count(b\"hello\\n\",*slice_get(word(),2))+slice_len(b\"\");}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 2
+        }
+      }
+    },
+    {
+      "id": "C1196",
+      "group": "N01",
+      "name": "slice-get-escaped-byte",
+      "extension": "B38",
+      "source": "fn at(s:&[u8],i:usize)->u8{let r=slice_get(s,i);return *r;} fn main()->u8{return at(b\"\\x41\\t\",1);}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 9
+        }
+      }
+    },
+    {
+      "id": "C1197",
+      "group": "N03",
+      "name": "slice-get-out-of-bounds-parenthesized",
+      "extension": "B38",
+      "source": "fn main()->u8{let s=b\"ab\";return *(slice_get(s,2));}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4006",
+          "byte_offset": 34
+        }
+      }
+    },
+    {
+      "id": "C1198",
+      "group": "N03",
+      "name": "slice-subslice-reversed-range",
+      "extension": "B38",
+      "source": "fn main()->usize{return slice_len(slice_subslice(b\"ab\",2,1));}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "trapped",
+          "code": "E4006",
+          "byte_offset": 34
+        }
+      }
+    },
+    {
+      "id": "C1199",
+      "group": "entry-boundary",
+      "name": "slice-entry-result",
+      "extension": "B38",
+      "source": "fn main()->&[u8]{return b\"a\";}",
+      "target_bits": 64,
+      "expected": {
+        "backend_diagnostic": {
+          "code": 6,
+          "byte_offset": 3
+        }
+      }
     }
   ]
 }

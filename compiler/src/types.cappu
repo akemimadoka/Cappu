@@ -432,6 +432,7 @@ pub fn path_step(program: &Program, at: usize) -> usize { return vec_get_copy(&p
 pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
 pub fn byte_literal(program: &Program, at: usize) -> u8 { return lex::byte_value_at(&program.source, at); }
+pub fn string_item(program: &Program, at: usize) -> lex::StringItem { return lex::string_item(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
 // Shared `&[u8]` and `&u8` (D058) take IDs 7 and 8. Only scalar programs
 // type them, and those declare no aggregate that could own these IDs.

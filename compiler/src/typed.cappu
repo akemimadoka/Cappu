@@ -961,6 +961,10 @@ pub fn argument(program: &Program, at: usize) -> usize { return bind::link(&prog
 pub fn source_byte(program: &Program, at: usize) -> u8 { return bind::source_byte(&program.bound, at); }
 // The decoded value of the byte literal `b'c'` whose `b` is at `at` (L92).
 pub fn byte_literal(program: &Program, at: usize) -> u8 { return bind::byte_literal(&program.bound, at); }
+// The byte at item offset `at` inside a byte string token and the offset of
+// the next item; items run from the token start + 2 to its closing quote (D058).
+pub fn string_byte(program: &Program, at: usize) -> u8 { return bind::string_item(&program.bound, at).value; }
+pub fn string_next(program: &Program, at: usize) -> usize { return bind::string_item(&program.bound, at).next; }
 pub fn source_length(program: &Program) -> usize { return bind::source_length(&program.bound); }
 pub fn position(program: &Program, at: usize) -> text::Position { return bind::position(&program.bound, at); }
 

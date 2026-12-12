@@ -12,7 +12,7 @@ def render():
     lines = ["// Generated fixed text; update with compiler/tools/pack_c11_templates.py.",
              "import root::c11_writer as out;", ""]
     pieces = [(name, (ROOT / "templates/c11" / (name + ".c.inc")).read_text(encoding="ascii"))
-              for name in ("headers", "scalar_value", "runtime")]
+              for name in ("headers", "scalar_value", "runtime", "scalar_slice")]
     pieces += list(json.loads((ROOT / "templates/c11/tokens.json").read_text(encoding="ascii")).items())
     for name, value in pieces:
         data = value.encode("ascii")
