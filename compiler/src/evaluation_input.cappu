@@ -24,6 +24,11 @@ pub struct ArmInput {
     entry_reachable:bool, residual_reachable:bool, value:Option<usize>, reserve:Option<usize>
 }
 pub struct CaseInput { owner:usize, case_id:usize, arm:usize, member:usize, value:usize, negative:bool, reachable:bool }
+// Logical positions, not a requirement to allocate separate runtime slots.
+// Return rows contain only nonempty same-function positions, with the exact
+// path-state flag (1 partial/conditional, 2 initialized), before B3 cleanup.
+pub struct InflightReturn { boundary:usize, live:parser::Range }
+pub struct InflightLive { record:usize, flag:u8 }
 pub class Input {
     priv nodes: Vec<typed::Node>, priv locals: Vec<typed::Local>,
     priv functions: Vec<bind::Signature>, priv externs: Vec<bool>,
@@ -34,7 +39,8 @@ pub class Input {
     priv local_places: Vec<Option<usize>>, priv anchors: Vec<storage::Boundary>,
     priv source_places:Vec<SourcePlace>, priv source_paths:Vec<usize>,
     priv matches:Vec<MatchInput>, priv arms:Vec<ArmInput>, priv cases:Vec<CaseInput>, priv arm_links:Vec<usize>,
-    priv results:bool, priv copyable:Vec<bool>
+    priv results:bool, priv copyable:Vec<bool>,
+    priv inflight:Vec<storage::Inflight>, priv inflight_returns:Vec<InflightReturn>, priv inflight_live:Vec<InflightLive>
 }
 pub struct Failure { code: u8, at: usize }
 fn empty() -> Input {
@@ -46,7 +52,8 @@ fn empty() -> Input {
         paths: vec_new::<usize>(), values: vec_new::<Option<usize>>(),
         local_places: vec_new::<Option<usize>>(), anchors: vec_new::<storage::Boundary>(),
         source_places:vec_new::<SourcePlace>(),source_paths:vec_new::<usize>(),
-        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>(),results:false,copyable:vec_new::<bool>() };
+        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>(),results:false,copyable:vec_new::<bool>(),
+        inflight:vec_new::<storage::Inflight>(),inflight_returns:vec_new::<InflightReturn>(),inflight_live:vec_new::<InflightLive>() };
 }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
     match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
@@ -57,6 +64,29 @@ fn blank() -> typed::Projection {
 }
 fn boundary_reachable(p:&checked::Checked,boundary:Option<usize>) -> bool {
     match boundary{Some(i)=>{return checked::boundary(p,i).reachable;},None=>{return false;}};
+}
+fn copy_inflight(data:&mut Input,p:&checked::Checked) -> u8 {
+    if checked::inflight_count(p)==0{return 0;}
+    // Stable counting partition prevents comparing every function's records
+    // against every return in a file. Record IDs themselves never change.
+    let mut groups=vec_new::<parser::Range>();let mut cursor=vec_new::<usize>();let mut ids=vec_new::<usize>();let mut i=0usize;
+    while i<checked::function_count(p){if !push(&mut groups,parser::Range{start:0,count:0})||!push(&mut cursor,0){return 7;}i=i+1;}
+    i=0;while i<checked::inflight_count(p){let x=checked::inflight(p,i);let f=checked::value(p,x.value).function;let g=vec_get_copy(&groups,f);
+        vec_set_copy(&mut groups,f,parser::Range{start:0,count:g.count+1});
+        if !push(&mut data.inflight,x)||!push(&mut ids,0){return 7;}i=i+1;
+    }
+    i=0;let mut start=0usize;while i<vec_len(&groups){let g=vec_get_copy(&groups,i);vec_set_copy(&mut groups,i,parser::Range{start:start,count:g.count});vec_set_copy(&mut cursor,i,start);start=start+g.count;i=i+1;}
+    i=0;while i<checked::inflight_count(p){let f=checked::value(p,checked::inflight(p,i).value).function;let next=vec_get_copy(&cursor,f);vec_set_copy(&mut ids,next,i);vec_set_copy(&mut cursor,f,next+1);i=i+1;}
+    i=0;while i<checked::boundary_count(p){let a=checked::anchor(p,i);
+        if a.kind==3&&checked::boundary(p,i).reachable{let g=vec_get_copy(&groups,a.function);let first=vec_len(&data.inflight_live);let mut j=0usize;
+            while j<g.count{let id=vec_get_copy(&ids,g.start+j);let x=checked::inflight(p,id);
+                match checked::boundary_state(p,i,checked::place_cell(p,x.place)){None=>{return 9;},Some(flag)=>{
+                    if flag!=0&&!push(&mut data.inflight_live,InflightLive{record:id,flag:flag}){return 7;}
+                },};j=j+1;
+            }
+            if !push(&mut data.inflight_returns,InflightReturn{boundary:i,live:parser::Range{start:first,count:vec_len(&data.inflight_live)-first}}){return 7;}
+        }i=i+1;
+    }return 0;
 }
 fn copy_matches(data:&mut Input,p:&checked::Checked) -> bool {
     let mut i=0usize;
@@ -170,6 +200,7 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     i = 0;
     while i < checked::boundary_count(p) { if !push(&mut data.anchors, checked::anchor(p, i)) { return allocation(); } i = i + 1; }
     if !copy_matches(&mut data,p){return allocation();}
+    let failure=copy_inflight(&mut data,p);if failure!=0{return result::err::<Input,Failure>(Failure{code:failure,at:0});}
     return result::ok::<Input, Failure>(data);
 }
 pub fn node_count(p: &Input) -> usize { return vec_len(&p.nodes); }
@@ -206,5 +237,10 @@ pub fn match_link(p:&Input,i:usize) -> usize{return vec_get_copy(&p.arm_links,i)
 pub fn match_case_count(p:&Input) -> usize{return vec_len(&p.cases);}
 pub fn match_case(p:&Input,i:usize) -> CaseInput{return vec_get_copy(&p.cases,i);}
 pub fn results(p:&Input) -> bool{return p.results;}
+pub fn inflight_count(p:&Input) -> usize{return vec_len(&p.inflight);}
+pub fn inflight(p:&Input,i:usize) -> storage::Inflight{return vec_get_copy(&p.inflight,i);}
+pub fn inflight_return_count(p:&Input) -> usize{return vec_len(&p.inflight_returns);}
+pub fn inflight_return(p:&Input,i:usize) -> InflightReturn{return vec_get_copy(&p.inflight_returns,i);}
+pub fn inflight_live(p:&Input,i:usize) -> InflightLive{return vec_get_copy(&p.inflight_live,i);}
 // Whether values of a type are Copy; unknown types (and from_moves input) are not.
 pub fn copyable(p:&Input,t:usize) -> bool{if t >= vec_len(&p.copyable) { return false; } return vec_get_copy(&p.copyable,t);}

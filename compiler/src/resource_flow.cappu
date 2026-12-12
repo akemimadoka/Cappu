@@ -995,6 +995,13 @@ fn build(p:&input::Contracts,grants:&Vec<Grant>) -> result::Result<Data,Failure>
     return result::ok::<Data,Failure>(c.data);
 }
 
+fn inflight_roots(p:&input::Contracts,data:&Data) -> bool {
+    let mut i=0usize;while i<input::inflight_count(p){let x=input::inflight(p,i);let place=input::place(p,x.place);
+        let root=vec_get_copy(&data.roots,value_root(p,x.value));let ty=input::value(p,x.value).type_id;
+        if place.kind!=3||place.root!=x.value||place.path.count!=0||place.type_id!=ty||root.kind!=3||root.index!=x.value||root.type_id!=ty{return false;}
+        match place.parent{Some(_)=>{return false;},None=>{},};i=i+1;
+    }return true;
+}
 pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
     let mut p=source;
     // Ordinary-input diagnostics retain their existing capability-first
@@ -1010,11 +1017,27 @@ pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Check
             Ok(_)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:9,position:text::Position{byte_offset:0,line:1,column:1}});},};
     }
     match build(&p,grants){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:e.code,position:input::position(&p,e.at)});},
-        Ok(data)=>{match moves::check(p){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+        Ok(data)=>{if !inflight_roots(&p,&data){return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:9,position:input::position(&p,0)});}
+            match moves::check(p){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
             Ok(moved)=>{return result::ok::<Checked,Diagnostic>(Checked{moved:moved,data:data});},}},};
 }
 pub fn analyze(source:text::Source,bits:u8,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
     match input::analyze(source,bits){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p,grants);},};
+}
+pub fn check_inflight(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
+    match input::with_inflight(source){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+        Ok(p)=>{return check(p,grants);},};
+}
+pub fn analyze_inflight(source:text::Source,bits:u8,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
+    match input::analyze(source,bits){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+        Ok(p)=>{return check_inflight(p,grants);},};
+}
+pub fn inflight_mode(p:&Checked) -> bool{return moves::inflight_mode(&p.moved);}
+pub fn inflight_count(p:&Checked) -> usize{return moves::inflight_count(&p.moved);}
+pub fn inflight(p:&Checked,i:usize) -> storage::Inflight{return moves::inflight(&p.moved,i);}
+pub fn inflight_for_value(p:&Checked,value:usize) -> Option<usize>{return moves::inflight_for_value(&p.moved,value);}
+pub fn inflight_root(p:&Checked,i:usize) -> usize{
+    return moves::parameter_count(&p.moved)+moves::local_count(&p.moved)+moves::inflight(&p.moved,i).value;
 }
 pub fn root_count(p:&Checked) -> usize{return vec_len(&p.data.roots);}
 pub fn root_info(p:&Checked,i:usize) -> Root{return vec_get_copy(&p.data.roots,i);}
