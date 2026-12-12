@@ -221,6 +221,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_reference_body
     result['reference_body'] = {}
     verify_reference_body.accept(recorder, compiler, cc, result['reference_body'])
+    from compiler import verify_reference_paths
+    result['reference_paths'] = {}
+    verify_reference_paths.accept(recorder, compiler, cc, result['reference_paths'])
 
 
 def main(argv=None):

@@ -1,0 +1,350 @@
+{
+  "schema": 1,
+  "scope": "reference-source-paths-only",
+  "cases": [
+    {
+      "id": "C4880",
+      "source": "fn f(p:&usize)->usize{return *p;}",
+      "source_sha256": "f60dc47a1a1fe6f3551589a26c9a7ae9e38c0fbc5113217edafd3fd22d855dcb",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4881",
+      "source": "struct Pair{x:usize,y:usize} fn f(p:&Pair)->usize{return p.x+(*p).x;}",
+      "source_sha256": "7e05794365b1a6fc5ce0a8800c9c0a965b8b3c3a774f26c372d8ab6f7d607fd4",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 7,
+            "path": []
+          },
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": [
+              0
+            ]
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            1
+          ],
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            1
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4882",
+      "source": "struct Point{x:usize,y:usize} struct Outer{tag:usize,..Point} fn f(p:&Outer)->usize{return p.x+p.Point.x;}",
+      "source_sha256": "5627a737683615c77354262a92a4a5dd49cd60a0e3566573f31338a1ed20077f",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 8,
+            "path": []
+          },
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": [
+              3,
+              0
+            ]
+          },
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 7,
+            "path": [
+              3
+            ]
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            1
+          ],
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            2
+          ],
+          [
+            null,
+            1
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4883",
+      "source": "fn f(p:&usize)->usize{return *p;} fn g(p:&usize)->usize{return *p;}",
+      "source_sha256": "bda130b6e7e876de694d4d3a0d87c56c41c4a8be25be4c57328ab831f9d1404c",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          },
+          {
+            "parameter": 1,
+            "function": 1,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            1,
+            null
+          ],
+          [
+            null,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4884",
+      "source": "struct Pair{x:usize,y:usize} fn f(p:&mut Pair)->usize{return p.x+p.y;}",
+      "source_sha256": "b2f39ff291179cfb48aa432b8bea2d6935edb5ed8b68e1a16ebfa455ad2e952d",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 2,
+            "type_id": 7,
+            "path": []
+          },
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 2,
+            "type_id": 5,
+            "path": [
+              0
+            ]
+          },
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 2,
+            "type_id": 5,
+            "path": [
+              1
+            ]
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            1
+          ],
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            2
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4885",
+      "source": "fn f(p:&usize)->usize{let q=p;return *q;}",
+      "source_sha256": "5f096e78ccf18f17e088c65375bb4e9bffad2ee7b01add1a1d27c2663ab54a16",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4886",
+      "source": "fn f(p:&usize)->usize{let n=*p;return n;}",
+      "source_sha256": "13ed5448b32343c48a6dbe1c859bc53bef25fa4da0752b74ace2906edef88500",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4887",
+      "source": "fn f(p:usize)->usize{return p;}",
+      "source_sha256": "b05793b944aa0df58a8d684212750eb099bdff9ee93de8fc6bedc2d524a08af7",
+      "expected": {
+        "places": [],
+        "values": [
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4888",
+      "source": "linear concept A{} class Ticket{} struct Owned{n:usize,ticket:Ticket +A} fn f(p:&Owned)->usize{return p.n;}",
+      "source_sha256": "6a3dcf54cf3c6c76e8670fba1cb04ebcf843830d2616c0b91d72b109b6c181ff",
+      "expected": {
+        "places": [
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 9,
+            "path": []
+          },
+          {
+            "parameter": 0,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": [
+              0
+            ]
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            1
+          ]
+        ]
+      }
+    }
+  ]
+}
