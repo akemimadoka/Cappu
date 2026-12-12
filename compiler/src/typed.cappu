@@ -643,9 +643,9 @@ fn finish(c: &mut Context, program: &bind::Program, bits: u8) -> bool {
 }
 fn reference(id: usize) -> bool { return id == types::slice_type() || id == types::byte_reference_type(); }
 // Shared references (D058). A reference local must be immutable: Stage 0
-// reports reassignable reference storage as unsupported. A returned
-// reference must be static, since F0 functions have no ensures-borrows
-// summary. Byte strings and call results are static; immutable locals,
+// reports reassignable reference storage as unsupported. A reference
+// returned on a normal path must be static, since F0 functions have no
+// ensures-borrows summary. Byte strings and call results are static; immutable locals,
 // slice_get and slice_subslice keep their source's provenance.
 fn references(c: &mut Context, program: &bind::Program) -> bool {
     let mut statics = vec_new::<bool>();
@@ -672,17 +672,14 @@ fn references(c: &mut Context, program: &bind::Program) -> bool {
         if s.kind == 5 && reference(local.type_id) { return fail(c, 10, s.byte_offset); }
         i = i + 1;
     }
+    // Only reachable returns are normal exits: the planned return-value steps
+    // already omit statically dead code (`if false`, `while false`, code after
+    // a return), which keeps its ordinary name and type checks.
     i = 0;
-    while i < bind::statement_count(program) {
-        let s = bind::statement(program, i);
-        if s.kind == 1 {
-            match s.item {
-                Some(value) => {
-                    if reference(vec_get_copy(&c.data.nodes, value).type_id) && !vec_get_copy(&statics, value) {
-                        return fail(c, 15, s.byte_offset);
-                    }
-                }, None => {},
-            };
+    while i < vec_len(&c.data.steps) {
+        let s = vec_get_copy(&c.data.steps, i);
+        if s.op == 5 && reference(vec_get_copy(&c.data.nodes, s.node).type_id) && !vec_get_copy(&statics, s.node) {
+            return fail(c, 15, s.byte_offset);
         }
         i = i + 1;
     }
@@ -863,7 +860,6 @@ fn check_data(program: &bind::Program, bits: u8, instructions: bool) -> result::
     if !assignment_uses(&mut c, program) || !flow(&mut c, program) || !solve(&mut c, program) || !finish(&mut c, program, bits) {
         return result::err::<Data, Failure>(c.error);
     }
-    if c.slices && c.referenced && !references(&mut c, program) { return result::err::<Data, Failure>(c.error); }
     if instructions {
         i = 0;
         while i < bind::function_count(program) {
@@ -871,6 +867,8 @@ fn check_data(program: &bind::Program, bits: u8, instructions: bool) -> result::
             i = i + 1;
         }
     }
+    // Slices are typed only when instructions are planned, so the steps exist.
+    if c.slices && c.referenced && !references(&mut c, program) { return result::err::<Data, Failure>(c.error); }
     return result::ok::<Data, Failure>(c.data);
 }
 pub fn check(program: bind::Program, bits: u8) -> result::Result<Program, Diagnostic> {

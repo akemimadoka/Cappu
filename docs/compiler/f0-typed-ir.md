@@ -53,7 +53,7 @@ fn main() -> bool { return eq(3); }
 
 按 D058，标量流水线把字节串（节点 14）定为 `&[u8]`。被调名字绑定到内建时节点为 16，与函数描述记录同样不占值槽；调用节点为 15，operator 1–3 依次为 `slice_len(&[u8]) -> usize`、`slice_get(&[u8], usize) -> &u8` 与 `slice_subslice(&[u8], usize, usize) -> &[u8]`。实参数量不符报 code 2，实参类型不符报 code 8；前缀 `*` 为一元节点 operator 3，操作数须为 `&u8`，否则报 code 1。切片与引用不参与比较或算术，条件位置仍报 code 12。越界不是静态错误：`slice_get` 的下标须小于长度，`slice_subslice` 须满足 a ≤ b ≤ 长度，否则以 E4006 Trap，位置与整数 Trap 一样取调用表达式的起点（含外层括号）。
 
-F0 函数没有借用摘要，因此返回值为引用时必须来自静态数据。来源按节点顺序计算：字节串与调用结果是静态的，局部读取、`slice_get` 和 `slice_subslice` 继承其来源；形参不是静态的。返回非静态引用在 return 处报 code 15（Stage 0 E3010），`let mut` 的引用局部在 let 处报 code 10（Stage 0 E0002）。只有出现引用类型节点时才执行这一来源检查。
+F0 函数没有借用摘要，因此返回值为引用时必须来自静态数据。来源按节点顺序计算：字节串与调用结果是静态的，局部读取、`slice_get` 和 `slice_subslice` 继承其来源；形参不是静态的。正常路径上可达的 return 返回非静态引用时在 return 处报 code 15（Stage 0 E3010）；可达性取规划后的 return-value 指令，`if false`、`while false` 及 return 之后的死代码仍做普通名字与类型检查，但不承担来源义务。`let mut` 的引用局部在 let 处报 code 10（Stage 0 E0002）。只有出现引用类型节点时才执行这一来源检查。
 
 ## 显式指令
 

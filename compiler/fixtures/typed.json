@@ -1659,6 +1659,122 @@
         "byte_offset": 23
       },
       "bootstrap_decision": "accepted"
+    },
+    {
+      "id": "C1400",
+      "component": "typed",
+      "source": "fn f(s:&[u8])->&[u8]{if false{return s;}return b\"ok\";} fn main()->usize{return slice_len(f(b\"x\"));}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          2,
+          7,
+          7,
+          6,
+          6,
+          7,
+          7,
+          5
+        ],
+        "steps": 8,
+        "functions": [
+          "f",
+          "main"
+        ],
+        "parameters": 1,
+        "links": 6,
+        "locals": 0,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 2
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1401",
+      "component": "typed",
+      "source": "fn f(s:&[u8])->&[u8]{while false{return s;}return b\"ok\";} fn main()->usize{return slice_len(f(b\"x\"));}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          2,
+          7,
+          7,
+          6,
+          6,
+          7,
+          7,
+          5
+        ],
+        "steps": 8,
+        "functions": [
+          "f",
+          "main"
+        ],
+        "parameters": 1,
+        "links": 6,
+        "locals": 0,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 2
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1402",
+      "component": "typed",
+      "source": "fn f(s:&[u8])->&[u8]{return b\"ok\";return s;} fn main()->usize{return slice_len(f(b\"x\"));}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          7,
+          7,
+          6,
+          6,
+          7,
+          7,
+          5
+        ],
+        "steps": 6,
+        "functions": [
+          "f",
+          "main"
+        ],
+        "parameters": 1,
+        "links": 5,
+        "locals": 0,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 2
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1403",
+      "component": "typed",
+      "source": "fn f(s:&[u8],c:bool)->&[u8]{if c{return s;}return b\"ok\";} fn main()->usize{return slice_len(f(b\"x\",false));}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 15,
+        "byte_offset": 33
+      },
+      "bootstrap_accepts": false
     }
   ]
 }

@@ -26,7 +26,7 @@ FIXTURES = ROOT / "compiler/fixtures/scalar-backend/cases.json"
 # them. They follow the same per-group checks; B38 adds slice-bound E4006
 # Traps and the entry boundary for a reference result (backend code 6).
 EXTENSIONS = {"C1120": "B7", "C1121": "B7", "C1195": "B38", "C1196": "B38", "C1197": "B38",
-              "C1198": "B38", "C1199": "B38"}
+              "C1198": "B38", "C1199": "B38", "C1404": "B38"}
 
 
 class ReferenceFailure(verify_lexer.LexerFailure):

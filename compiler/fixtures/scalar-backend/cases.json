@@ -1393,6 +1393,20 @@
           "byte_offset": 3
         }
       }
+    },
+    {
+      "id": "C1404",
+      "group": "N01",
+      "name": "slice-dead-parameter-return",
+      "extension": "B38",
+      "source": "fn f(s:&[u8])->&[u8]{if false{return s;}return b\"ok\";} fn main()->usize{return slice_len(f(b\"x\"));}",
+      "target_bits": 64,
+      "expected": {
+        "outcome": {
+          "status": "returned",
+          "value": 2
+        }
+      }
     }
   ]
 }
