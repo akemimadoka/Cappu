@@ -12,7 +12,7 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/variants/inflight-values.json'
-COUNTS = {'returned': 8, 'trapped': 3, 'rejected': 1, 'unsupported': 1}
+COUNTS = {'returned': 11, 'trapped': 4, 'rejected': 1, 'unsupported': 1}
 
 
 def require(ok, message):
@@ -26,7 +26,7 @@ def validate(data):
             and data.get('scope') == 'stage0-reference-only'
             and data.get('range') == 'C4700-C4799', 'wrong in-flight reference scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(4700, 4713)], 'missing in-flight cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in range(4700, 4717)], 'missing in-flight cases')
     require(len({c['name'] for c in cases}) == len(cases), 'duplicate case name')
     counts = dict.fromkeys(COUNTS, 0)
     for c in cases:
@@ -48,14 +48,28 @@ def validate(data):
             require(set(e) == {'status', 'code', 'byte_offset'} and e['code'] == 'E4010'
                     and type(e['byte_offset']) is int and 0 <= e['byte_offset'] < len(c['source'].encode()), 'invalid Trap prior')
         else:
-            require(not c['events'] and set(e) == {'status', 'code'}
-                    and e['code'] == ('E3002' if e['status'] == 'rejected' else 'E0002'), 'invalid static prior')
+            require(not c['events'] and set(e) == {'status', 'code', 'byte_offset'}
+                    and e['code'] == ('E3002' if e['status'] == 'rejected' else 'E0002')
+                    and type(e['byte_offset']) is int and 0 <= e['byte_offset'] < len(c['source'].encode()), 'invalid static prior')
     require(counts == COUNTS, 'incomplete outcome matrix')
     return cases
 
 
 def fixtures():
     return validate(protocol.decode(FIXTURES.read_text(encoding='utf-8')))
+
+
+def check(case, stdout, stderr):
+    reference.check(case, stdout, stderr)
+    e = case['expected']
+    if e['status'] in ('rejected', 'unsupported'):
+        protocol.check_diagnostic(case, stderr, {**reference.position(case['source'].encode(), e['byte_offset']), 'code': e['code']})
+
+
+def run_checked(recorder, case, command, *, expected, **kwargs):
+    stdout = recorder.run(command, expected=expected, separate_stderr=True, **kwargs)
+    stderr = (recorder.directory / recorder.commands[-1]['stderr_log']).read_text(encoding='utf-8')
+    check(case, stdout, stderr)
 
 
 def accept(recorder, compiler, cc, result):
@@ -79,15 +93,15 @@ def accept(recorder, compiler, cc, result):
         status = case['expected']['status']
         if status in ('rejected', 'unsupported'):
             for command in ([compiler, 'check', source], [compiler, 'build', source, '-o', binary, '--cc', cc, *bindings]):
-                reference.run_checked(recorder, case, command, expected=(1, 2))
+                run_checked(recorder, case, command, expected=(1, 2))
             require(not binary.exists() and not binary.with_suffix('.c').exists(), 'static rejection emitted artifacts')
         else:
             code = 3 if status == 'trapped' else 0
-            reference.run_checked(recorder, case, [compiler, 'run', source, *bindings], expected=code)
+            run_checked(recorder, case, [compiler, 'run', source, *bindings], expected=code)
             recorder.run([compiler, 'build', source, '-o', binary, '--cc', cc, *bindings], kind='native_build_failure')
             copied = standalone / (case['id'] + suffix)
             shutil.copy2(binary, copied)
-            reference.run_checked(recorder, case, [copied], expected=code, cwd=standalone, env={**os.environ, 'PATH': ''})
+            run_checked(recorder, case, [copied], expected=code, cwd=standalone, env={**os.environ, 'PATH': ''})
         row['status'] = 'passed'
     result.update(status='passed', native_reference_programs_verified=True)
 

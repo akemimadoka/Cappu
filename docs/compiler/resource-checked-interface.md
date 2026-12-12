@@ -6,7 +6,7 @@
 
 较早实参或构造字段的 Value 已求值、但外层调用或对象尚未接收时，仍须有可检查的拥有位置。当前 F0 在非 Copy 值在途且臂内可能 return 的操作数 match 处报 10/10；取消这个守门之前，须交付在途值的初始化 / 移动、原身份与逐能力状态，以及它与实际词法 / 求值帧的关系。返回清理必须交错处理内层臂局部、内层在途值、外层臂局部与外层在途值，不能把全部临时值和全部局部分组；部分构造不调用完整对象的析构器，未求值的较晚实参不产生义务，Trap 后不继续清理。
 
-[C4700–C4712](../../compiler/fixtures/variants/inflight-values.json)冻结正常移交、嵌套 return、非声明顺序的部分构造、短路与较晚线性实参、三个 Trap 位置及两个静态边界的独立先验。[参考专项](../../compiler/verify_inflight_values.py)实际运行 Stage 0 解释器和空 PATH 本机程序，并接入 resource-flow 的 Full 子套件；报告始终为 `reference-only` / `f0_inflight_verified=false`，不证明上述 F0 接口或清理已完成。后续生产交接须另核对同一 Checked 的真实位置及状态，不能以这些参考执行替代。
+[C4700–C4716](../../compiler/fixtures/variants/inflight-values.json)冻结正常移交、嵌套 return、非声明顺序的部分构造、短路与较晚线性实参、四个 Trap 位置及两个静态边界的独立先验。部分子构造逐层按实际初始化逆序退出，构造作为较晚实参时先于外层早期实参清理；return 边上的臂局部析构 Trap 不交付函数结果，也不继续清理在途值。局部读取移入在途位置后按求值位置退出，不能仍按旧局部的声明顺序清理。[参考专项](../../compiler/verify_inflight_values.py)实际运行 Stage 0 解释器和空 PATH 本机程序，并接入 resource-flow 的 Full 子套件；报告始终为 `reference-only` / `f0_inflight_verified=false`，不证明上述 F0 接口或清理已完成。后续生产交接须另核对同一 Checked 的真实位置及状态，不能以这些参考执行替代。C4712 的 E0002 是当前 Stage 0 范围边界；将来 F0 接通该形状时应验收轨迹 `[2]`、返回值 7，不能沿用 E0002 作为执行预期。
 
 ```powershell
 python -m compiler.verify_inflight_values --cappu <Stage0> --output <隔离目录>
