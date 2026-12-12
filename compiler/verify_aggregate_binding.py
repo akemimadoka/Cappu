@@ -38,10 +38,14 @@ CAPS = {"f": 8, "p": 16, "b": 64, "t": 16, "o": 8, "c": 8, "i": 16}
 COUNTS = {"f": "functions", "p": "parameters", "b": "bindings", "t": "targets", "o": "functions", "c": "constructors", "i": "initializers"}
 
 
+# B38 (D058): byte strings and builtin slice calls stay outside aggregate binding.
+EXTENSIONS = ["C1193", "C1194"]
+
+
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     if (data["component"] != "aggregate-binding" or type(data["schema"]) is not int or data["schema"] != 1
-            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in range(459, 481)]):
+            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in range(459, 481)] + EXTENSIONS):
         raise ValueError("invalid aggregate binding manifest")
     return data["cases"]
 

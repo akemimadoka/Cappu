@@ -1326,6 +1326,339 @@
         "byte_offset": 25
       },
       "bootstrap_accepts": false
+    },
+    {
+      "id": "C1177",
+      "component": "typed",
+      "source": "fn count(s:&[u8],b:u8)->usize{let mut i:usize=0;let mut n:usize=0;while i<slice_len(s){if *slice_get(s,i)==b{n=n+1;}i=i+1;}return n;} fn main()->usize{return count(b\"banana\",b'a');}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          5,
+          5,
+          5,
+          6,
+          7,
+          5,
+          2,
+          6,
+          7,
+          5,
+          8,
+          3,
+          3,
+          2,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          6,
+          7,
+          3,
+          5
+        ],
+        "steps": 34,
+        "functions": [
+          "count",
+          "main"
+        ],
+        "parameters": 2,
+        "links": 13,
+        "locals": 2,
+        "labels": 3,
+        "runs": [
+          {
+            "value": 3
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1178",
+      "component": "typed",
+      "source": "fn word()->&[u8]{let w=b\"hello\";return slice_subslice(w,1,4);} fn main()->u8{let s=word();let r=slice_get(s,2);return *r;}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          7,
+          6,
+          7,
+          5,
+          5,
+          7,
+          6,
+          7,
+          6,
+          7,
+          5,
+          8,
+          8,
+          3
+        ],
+        "steps": 16,
+        "functions": [
+          "word",
+          "main"
+        ],
+        "parameters": 0,
+        "links": 10,
+        "locals": 3,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 108
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1179",
+      "component": "typed",
+      "source": "fn main()->u8{let s=b\"ab\";return *slice_get(s,2);}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          7,
+          6,
+          7,
+          5,
+          8,
+          3
+        ],
+        "steps": 7,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 4,
+        "locals": 1,
+        "labels": 0,
+        "runs": [
+          {
+            "trap": "E4006",
+            "byte_offset": 34
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1180",
+      "component": "typed",
+      "source": "fn main()->usize{return slice_len(slice_subslice(b\"ab\",2,1));}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          6,
+          6,
+          7,
+          5,
+          5,
+          7,
+          5
+        ],
+        "steps": 6,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 5,
+        "locals": 0,
+        "labels": 0,
+        "runs": [
+          {
+            "trap": "E4006",
+            "byte_offset": 34
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1181",
+      "component": "typed",
+      "source": "fn main()->usize{let e:&[u8]=b\"\";let x:&[u8]=slice_subslice(b\"abc\",3,3);return slice_len(e)+slice_len(x);}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "bootstrap_accepts": true,
+      "expected": {
+        "types": [
+          7,
+          6,
+          7,
+          5,
+          5,
+          7,
+          6,
+          7,
+          5,
+          6,
+          7,
+          5,
+          5
+        ],
+        "steps": 13,
+        "functions": [
+          "main"
+        ],
+        "parameters": 0,
+        "links": 8,
+        "locals": 2,
+        "labels": 0,
+        "runs": [
+          {
+            "value": 0
+          }
+        ]
+      },
+      "control_ir": true
+    },
+    {
+      "id": "C1182",
+      "component": "typed",
+      "source": "fn f(s:&[u8])->&[u8]{return s;} fn main(){}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 15,
+        "byte_offset": 21
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1183",
+      "component": "typed",
+      "source": "fn f(s:&[u8])->&[u8]{let t=slice_subslice(s,0,1);return t;} fn main(){}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 15,
+        "byte_offset": 49
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1184",
+      "component": "typed",
+      "source": "fn f(s:&[u8])->&u8{return slice_get(s,0);} fn main(){}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 15,
+        "byte_offset": 19
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1185",
+      "component": "typed",
+      "source": "fn main()->usize{let mut t=b\"x\";return slice_len(t);}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 10,
+        "byte_offset": 17
+      },
+      "bootstrap_decision": "unsupported"
+    },
+    {
+      "id": "C1186",
+      "component": "typed",
+      "source": "fn f(x:u8)->u8{return *x;} fn main(){}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 1,
+        "byte_offset": 22
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1187",
+      "component": "typed",
+      "source": "fn f(s:&[u8])->bool{return s==s;} fn main(){}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 1,
+        "byte_offset": 28
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1188",
+      "component": "typed",
+      "source": "fn main()->usize{return slice_len(b\"a\",1);}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 2,
+        "byte_offset": 33
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1189",
+      "component": "typed",
+      "source": "fn main()->usize{return slice_len(1);}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 8,
+        "byte_offset": 34
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1190",
+      "component": "typed",
+      "source": "fn main()->u8{if b\"a\" {return 1;} return 0;}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "diagnostic": 12,
+        "byte_offset": 17
+      },
+      "bootstrap_accepts": false
+    },
+    {
+      "id": "C1191",
+      "component": "typed",
+      "source": "fn f(s:&[i32])->usize{return 0;} fn main(){}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "phase": 1,
+        "diagnostic": 74,
+        "byte_offset": 7
+      },
+      "bootstrap_decision": "accepted"
+    },
+    {
+      "id": "C1192",
+      "component": "typed",
+      "source": "struct P{x:i32} fn f(s:&[u8])->usize{return 0;} fn main(){}",
+      "target_bits": 64,
+      "fuel": 50000000,
+      "expected": {
+        "phase": 1,
+        "diagnostic": 74,
+        "byte_offset": 23
+      },
+      "bootstrap_decision": "accepted"
     }
   ]
 }

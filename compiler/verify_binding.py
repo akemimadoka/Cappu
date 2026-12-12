@@ -3,8 +3,9 @@
 from compiler.verify_lexer import LexerFailure, accept_component, position
 
 
-TYPES = {0: "void", 1: "i32", 2: "bool", 3: "u8", 4: "u32", 5: "usize"}
-KINDS = {1: "parameter", 2: "function", 3: "boolean", 4: "local"}
+TYPES = {0: "void", 1: "i32", 2: "bool", 3: "u8", 4: "u32", 5: "usize", 7: "&[u8]", 8: "&u8"}
+# Builtin slice operations (D058) keep their operation number as the index.
+KINDS = {1: "parameter", 2: "function", 3: "boolean", 4: "local", 5: "builtin"}
 
 
 def driver(case, source):

@@ -541,6 +541,34 @@
         "7": "C"
       },
       "blocked": true
+    },
+    {
+      "id": "C1193",
+      "name": "builtin-slice-call-outside-scalar",
+      "source": "struct P{x:i32} fn main()->usize{return slice_len(b\"a\");}",
+      "expected": {
+        "diagnostic": 12,
+        "byte_offset": 40
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C1194",
+      "name": "byte-string-outside-scalar",
+      "source": "struct P{x:i32} fn main()->usize{let s=b\"a\";return 0;}",
+      "expected": {
+        "diagnostic": 12,
+        "byte_offset": 39
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
     }
   ]
 }

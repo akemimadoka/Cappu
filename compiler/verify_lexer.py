@@ -30,7 +30,8 @@ REQUIRED["parser"].update({"C1112", "C1113"})
 # B38 D058 / L97 byte strings register C1150-C1199.
 REQUIRED["lexer"].update(f"C{i}" for i in [*range(1150, 1164), 1166])
 REQUIRED["parser"].update(f"C{i}" for i in [1164, *range(1167, 1173)])
-REQUIRED["binding"].update({"C1165", "C1173"})
+REQUIRED["binding"].update(f"C{i}" for i in [1165, 1173, 1174, 1175, 1176])
+REQUIRED["typed"].update(f"C{i}" for i in range(1177, 1193))
 REQUIRED["typed"].update(f"C{i}" for i in range(1114, 1120))
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
