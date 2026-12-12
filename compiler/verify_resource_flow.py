@@ -195,6 +195,7 @@ SUB_SUITES = (
     ('named-match-capabilities', 'verify_named_match_capabilities', 'named_match_capabilities'),
     ('match-result-capabilities', 'verify_match_result_capabilities', 'match_result_capabilities'),
     ('inflight-reference', 'verify_inflight_values', 'inflight_reference'),
+    ('inflight-storage', 'verify_inflight_storage', 'inflight_storage'),
 )
 
 

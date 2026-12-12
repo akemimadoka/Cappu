@@ -1,0 +1,346 @@
+{
+  "schema": 1,
+  "scope": "prepared-positions-only",
+  "cases": [
+    {
+      "id": "C4720",
+      "name": "fresh call arguments reuse their complete value roots",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}fn main(){sink(make(),make());}",
+      "source_sha256": "56360f512e07cc582103fcf253e61baccf9110d4db9882cfc2c21a5d6b698c69",
+      "rows": [
+        {
+          "value": 77,
+          "consumer": 72,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 84,
+          "consumer": 72,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 0
+    },
+    {
+      "id": "C4721",
+      "name": "parameter reads get positions distinct from the parameters",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}fn relay(a:N,b:N){sink(a,b);}fn main(){relay(make(),make());}",
+      "source_sha256": "44a6e41834d469e2a40f5c4f76cc4c5b58472dedb9f40ae7d3eec12e80210ac5",
+      "rows": [
+        {
+          "value": 85,
+          "consumer": 80,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 1,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 87,
+          "consumer": 80,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 1,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 107,
+          "consumer": 101,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 94,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 114,
+          "consumer": 101,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 94,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 2
+    },
+    {
+      "id": "C4722",
+      "name": "local reads get positions distinct from local storage",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}fn main(){let a=make();let b=make();sink(a,b);}",
+      "source_sha256": "45b03cb96e3a9c9da1567711b21074c071d74c4d2b43e5ef0e798dc1dbc519fe",
+      "rows": [
+        {
+          "value": 103,
+          "consumer": 98,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 2,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 105,
+          "consumer": 98,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 2,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 2
+    },
+    {
+      "id": "C4723",
+      "name": "projected fields use real field identities and distinct value roots",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}struct Pair{a:N,b:N}fn main(){let p=Pair{a:make(),b:make()};sink(p.a,p.b);}",
+      "source_sha256": "d3c87c8aa19edcbdaf09dc805c1db3b192379aec60b2035edd2d47abec459be1",
+      "rows": [
+        {
+          "value": 105,
+          "consumer": 98,
+          "ordinal": 0,
+          "field": 75,
+          "scope": 85,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 114,
+          "consumer": 98,
+          "ordinal": 1,
+          "field": 79,
+          "scope": 85,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 127,
+          "consumer": 122,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 85,
+          "source_kind": 2,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 131,
+          "consumer": 122,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 85,
+          "source_kind": 2,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 2
+    },
+    {
+      "id": "C4724",
+      "name": "constructor order differs from declaration order and skips Copy fields",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}struct Trio{a:N,b:usize,c:N}fn main(){let t=Trio{c:make(),b:2,a:make()};}",
+      "source_sha256": "0994bafdcc86002416ea5a94953eabfeb0bc74a848380e139fbd140c5bac9892",
+      "rows": [
+        {
+          "value": 113,
+          "consumer": 106,
+          "ordinal": 0,
+          "field": 87,
+          "scope": 93,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 126,
+          "consumer": 106,
+          "ordinal": 2,
+          "field": 75,
+          "scope": 93,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 0
+    },
+    {
+      "id": "C4725",
+      "name": "preparation does not mistake duplicate source reads for move proofs",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}fn main(){let n=make();sink(n,n);}",
+      "source_sha256": "a6efe7d4038bdb70c9034795fe79ebba748823f450a590b0aeed80d7e97b7298",
+      "rows": [
+        {
+          "value": 90,
+          "consumer": 85,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 2,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 92,
+          "consumer": 85,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 65,
+          "source_kind": 2,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 2
+    },
+    {
+      "id": "C4726",
+      "name": "operand lifetime follows its arm scope rather than source owner scope",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:1}};}fn main(){let outer=make();let x:usize=match choose(){A(_)=>{sink(outer,make());1},B(_)=>0};}",
+      "source_sha256": "450c5ceaf67665a0ba0fae664ade4ca1370b7f86b6c272a37fc6ebb3a6ff5775",
+      "rows": [
+        {
+          "value": 340,
+          "consumer": 335,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 328,
+          "source_kind": 2,
+          "new_place": true,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 346,
+          "consumer": 335,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 328,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 1
+    },
+    {
+      "id": "C4727",
+      "name": "Copy-only inputs need no pending position or state boundary",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}fn add(a:usize,b:usize)->usize{return a+b;}fn main()->usize{return add(1,2);}",
+      "source_sha256": "e7c2d6c3c4d5e41f460c7d54ab2421c6224a448015a97d475b13942b1b152c36",
+      "rows": [],
+      "added": 0
+    },
+    {
+      "id": "C4728",
+      "name": "conditional match operand has an outer-scope pending result",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,b:N){}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:1}};}fn main(){sink(make(),match choose(){A(_)=>{return;},B(_)=>make()});}",
+      "source_sha256": "c5ac7c22309619d8caa1b4036d0d8f69afadc930fb67d9982bea3756927b31e2",
+      "rows": [
+        {
+          "value": 289,
+          "consumer": 284,
+          "ordinal": 0,
+          "field": 0,
+          "scope": 277,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        },
+        {
+          "value": 296,
+          "consumer": 284,
+          "ordinal": 1,
+          "field": 0,
+          "scope": 277,
+          "source_kind": 3,
+          "new_place": false,
+          "root_ok": true,
+          "scope_ok": true,
+          "lookup_ok": true,
+          "distinct": true
+        }
+      ],
+      "added": 0
+    }
+  ]
+}

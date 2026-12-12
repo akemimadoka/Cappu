@@ -12,6 +12,16 @@
 python -m compiler.verify_inflight_values --cappu <Stage0> --output <隔离目录>
 ```
 
+### 显式准备在途位置
+
+`resource_storage::with_inflight(Prepared)` 消耗并返回同一输入 owner，为可正常完成的非 Copy 调用实参和构造字段准备位置。默认 `prepare` / `analyze` 不启用此模式。`inflight_count/inflight/inflight_for_value` 返回 Value、消费者 Value、源码求值序号、构造的真实字段、目标 Place 与词法 Scope；序号保留 Copy 实参 / 字段占据的位置，不按字段声明顺序重排，也不承诺表中不同消费者的记录就是动态执行顺序。
+
+完整临时值复用其自身 kind=3 根位置；参数、局部和投影读取使用独立的新根位置，原 Value.place 继续表示读取来源。位置关联表达式的实际词法 Scope，因此读取外层局部的 arm 实参仍归 arm 的求值帧。再次启用保持位置与记录数量不变。表中包含尚未做可达性 / 移动检查的静态位置，不能把存在一条记录视作已初始化或已转移。
+
+此单元只交付 Prepared 位置，不发布 Moves / Checked 见证。存在在途记录时，逐路径检查显式报 phase=8 / code=10，位置为首个记录的 Value.origin；没有记录的 Copy 输入继续使用既有路径。后续须接通从来源到在途位置、再到实际消费者的初始化 / 移动和身份 / 能力转移，才可解除守门，不能直接以新位置替代旧来源。
+
+[C4720–C4728](../../compiler/fixtures/variants/inflight-storage.json)冻结临时值复用、参数 / 局部 / 字段读取、非声明顺序构造、重复来源尚未证明、arm 作用域、Copy 零位置及含 return 的 match 实参。[位置专项](../../compiler/verify_inflight_storage.py)在解释器及空 PATH 本机查询中核对位置、反查、幂等和阶段拒绝，并接入 resource-flow 子套件。报告范围为 `prepared-positions-only`，不宣称初始化 / 移动或用户资源执行已接通。
+
 ## 创建与身份
 
 `analyze(Source, 64, &grants)` 或 `check(Contracts, &grants)` 成功才产生 `Checked`。它私有持有同一输入的 `Moves` 和能力流数据；失败只返回原 phase / code / Source 位置。`Prepared`、`Contracts`、`Moves` 不能传给要求 `&Checked` 的消费者，外部不能构造其字段或按布尔标志升级阶段。
