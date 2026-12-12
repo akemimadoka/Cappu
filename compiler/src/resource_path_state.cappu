@@ -687,7 +687,12 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
     i = 0; let presence = vec_len(&c.presence); let selections = vec_len(&c.selection);
     while i < vec_len(&c.data.unions) {
         let f = vec_get_copy(&c.data.unions, i); let root = vec_get_copy(&c.data.roots, f.root); let mut keep = true;
-        if root.kind == 3 { keep = owns_value(input::node(p, root.index).kind); }
+        if root.kind == 3 {
+            keep = owns_value(input::node(p, root.index).kind);
+            // A read normally has cached logical facts only. Once prepared
+            // as an in-flight value, its separate root owns physical storage.
+            match input::inflight_for_value(p, root.index) { Some(_) => { keep = true; }, None => {}, };
+        }
         if keep {
             if !push(&mut c.save_ids, presence + i) { return fail(c, 7, 0); } let mut j = 0usize;
             while j < f.members.count { if !push(&mut c.save_ids, presence + selections + f.members.start + j) { return fail(c, 7, 0); } j = j + 1; }
@@ -969,6 +974,19 @@ fn complete_value(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool
         if n.kind==14&&n.type_id==0&&result_enabled(p){return true;}return fail(c,9,n.start);
     },};
     let effect_site=c.data.value_effect_base+index;effect_begin(c,effect_site);
+    // Arguments/fields remain initialized until this consumer actually
+    // receives them. A return from a later argument never reaches this site.
+    if n.kind==4||n.kind==8 {
+        let mut i=0usize;while i<n.arguments.count {
+            let mut child=0usize;
+            if n.kind==4{child=input::link(p,n.arguments.start+i);}else{child=input::initializer(p,n.arguments.start+i).value;}
+            match input::inflight_for_value(p,child){Some(id)=>{
+                let target=cell_of_place(&*c,input::inflight(p,id).place);
+                if vec_get_copy(&c.live,target)!=2{return fail(c,9,n.start);}
+                take_cell(c,p,target);if !note_effect(c,p,target,2){return false;}
+            },None=>{},};i=i+1;
+        }
+    }
     if owns_value(n.kind) && (n.kind!=14||!result_enabled(p)) {if !fresh_value(c,p,index,cell)||!note_effect(c,p,cell,1){return false;}}
     if mode==0 {
         if !require_access(c,p,cell,input::value(p,index).origin){return false;}
@@ -976,7 +994,13 @@ fn complete_value(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool
         if !cache_value(c,p,index,cell){return false;}
         if !input::type_info(p,n.type_id).copyable {
             if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,index).origin);}
-            take_cell(c,p,cell);if !note_effect(c,p,cell,2){return false;}
+            match input::inflight_for_value(p,index){Some(id)=>{
+                let target=cell_of_place(&*c,input::inflight(p,id).place);
+                if target!=cell {
+                    take_cell(c,p,cell);if !note_effect(c,p,cell,2){return false;}
+                    if !store_cache(c,p,index,target)||!fill_complete(c,p,target)||!note_effect(c,p,target,1){return false;}
+                }
+            },None=>{take_cell(c,p,cell);if !note_effect(c,p,cell,2){return false;}},};
         }
     }
     return true;
@@ -1199,9 +1223,10 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
     }
     else {return fail(c,9,0);}return true;
 }
-fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
-    // Positions exist, but no transfer/initialization proof is published yet.
-    if input::inflight_count(p) != 0 {
+fn build(p:&input::Prepared,inflight:bool) -> result::Result<Data,Failure> {
+    // Default Moves/Checked factories still reject this mode until identity
+    // and capability flow are connected to the new physical positions.
+    if !inflight&&input::inflight_count(p) != 0 {
         return result::err::<Data,Failure>(Failure{code:10,at:input::value(p,input::inflight(p,0).value).origin});
     }
     let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),functions:vec_new::<parser::Range>(),
@@ -1232,7 +1257,16 @@ fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
     return result::ok::<Data,Failure>(c.data);
 }
 pub fn check(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
-    match build(p) {
+    match build(p,false) {
+        Err(e)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
+        Ok(data)=>{return result::ok::<Data,Diagnostic>(data);},
+    };
+}
+// Inspection of ordinary initialized/moved state only. This result holds no
+// source/contract owner and cannot replace the guarded Moves/Checked factory.
+pub fn check_inflight(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
+    if !input::inflight_mode(p){return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:10,position:input::position(p,0)});}
+    match build(p,true){
         Err(e)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
         Ok(data)=>{return result::ok::<Data,Diagnostic>(data);},
     };
