@@ -32,6 +32,10 @@ pub fn analyze(source:text::Source,bits:u8) -> result::Result<Moves,Diagnostic> 
     match input::analyze(source,bits){Err(e)=>{return result::err::<Moves,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p);},};
 }
 pub fn cell_count(p:&Moves) -> usize {return states::cell_count(&p.data);}
+pub fn inflight_mode(p:&Moves) -> bool{return input::inflight_mode(&p.contracts);}
+pub fn inflight_count(p:&Moves) -> usize{return input::inflight_count(&p.contracts);}
+pub fn inflight(p:&Moves,i:usize) -> storage::Inflight{return input::inflight(&p.contracts,i);}
+pub fn inflight_for_value(p:&Moves,value:usize) -> Option<usize>{return input::inflight_for_value(&p.contracts,value);}
 pub fn match_count(p:&Moves) -> usize{return input::match_count(&p.contracts);}
 pub fn result_feature_at(p:&Moves) -> Option<usize>{return input::result_feature_at(&p.contracts);}
 pub fn match_result(p:&Moves,i:usize) -> storage::MatchResult{return input::match_result(&p.contracts,i);}

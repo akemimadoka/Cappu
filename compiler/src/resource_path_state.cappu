@@ -1224,8 +1224,8 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
     else {return fail(c,9,0);}return true;
 }
 fn build(p:&input::Prepared,inflight:bool) -> result::Result<Data,Failure> {
-    // Default Moves/Checked factories still reject this mode until identity
-    // and capability flow are connected to the new physical positions.
+    // A raw check does not opt in. Owner factories must request the explicit
+    // analysis and compute it against their own private Prepared.
     if !inflight&&input::inflight_count(p) != 0 {
         return result::err::<Data,Failure>(Failure{code:10,at:input::value(p,input::inflight(p,0).value).origin});
     }

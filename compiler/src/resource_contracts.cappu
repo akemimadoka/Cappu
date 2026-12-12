@@ -463,6 +463,19 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Contracts,Diagn
         }},
     };
 }
+// Opt in on the same consumed owner. Discard any cached default path data:
+// it predates the additional positions and cannot witness this Prepared.
+pub fn with_inflight(source:Contracts) -> result::Result<Contracts,Diagnostic> {
+    let p=source;
+    match storage::with_inflight(p.prepared){
+        Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+        Ok(prepared)=>{return result::ok::<Contracts,Diagnostic>(Contracts{prepared:prepared,data:p.data,paths:empty_paths(),paths_ready:false});},
+    };
+}
+pub fn inflight_mode(p:&Contracts) -> bool{return storage::inflight_mode(&p.prepared);}
+pub fn inflight_count(p:&Contracts) -> usize{return storage::inflight_count(&p.prepared);}
+pub fn inflight(p:&Contracts,i:usize) -> storage::Inflight{return storage::inflight(&p.prepared,i);}
+pub fn inflight_for_value(p:&Contracts,value:usize) -> Option<usize>{return storage::inflight_for_value(&p.prepared,value);}
 pub fn function_count(p: &Contracts) -> usize { return vec_len(&p.data.functions); }
 pub fn function(p: &Contracts,i:usize) -> Function { return vec_get_copy(&p.data.functions,i); }
 pub fn leaf_count(p: &Contracts) -> usize { return vec_len(&p.data.leaves); }
@@ -571,7 +584,11 @@ fn empty_paths() -> result::Result<states::Data,states::Diagnostic> {
     return result::err::<states::Data,states::Diagnostic>(states::Diagnostic{phase:8,code:9,position:text::Position{byte_offset:0,line:1,column:1}});
 }
 pub fn cache_paths(p:&mut Contracts) -> bool {
-    if !p.paths_ready{p.paths=states::check(&p.prepared);p.paths_ready=true;}
+    if !p.paths_ready{
+        if storage::inflight_mode(&p.prepared){p.paths=states::check_inflight(&p.prepared);}
+        else{p.paths=states::check(&p.prepared);}
+        p.paths_ready=true;
+    }
     match &p.paths{Ok(_)=>{return true;},Err(_)=>{return false;},};
 }
 pub fn control_ready(p:&Contracts) -> bool {

@@ -1,0 +1,850 @@
+{
+  "schema": 1,
+  "scope": "checked-inflight-owner",
+  "cases": [
+    {
+      "id": "C4750",
+      "name": "reachable return cannot abandon an earlier live ticket",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(t:T ~A ~B,n:usize)->usize{clear(t);return n;}fn f()->usize{return take(issue(),match choose(){A(_)=>1,B(_)=>{return 7;}});}",
+      "source_sha256": "f3db69b087e625e80b0d36a3eb3b841415f4b9270cc9b60d885501ef32d8a391",
+      "function": 426,
+      "focus": {
+        "kind": 3,
+        "at": 487
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 9,
+        "code": 2,
+        "at": 487
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4751",
+      "name": "normal nested consumption keeps the original remainder capability",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(t:T ~B,n:usize)->usize{release(t);return n;}fn f()->usize{return take(strip(issue()),match choose(){A(_)=>1,B(_)=>2});}",
+      "source_sha256": "f9f97406637b832e3f4c39ab273c99d54003a472210e050232cceba6f5c0969f",
+      "function": 425,
+      "focus": {
+        "kind": 3,
+        "at": 436
+      },
+      "rows": [
+        {
+          "value": 454,
+          "slots": 1,
+          "caps": 2,
+          "pending": 0,
+          "separate_source": false
+        },
+        {
+          "value": 448,
+          "slots": 1,
+          "caps": 1,
+          "pending": 0,
+          "separate_source": false
+        }
+      ],
+      "rigid": 0,
+      "fresh": 1,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4752",
+      "name": "rigid input moves through its own pending logical root",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn keep(t:T +B,n:usize)->T +B{return t;}fn f(t:T +B)->T +B{return keep(t,match choose(){A(_)=>1,B(_)=>2});}",
+      "source_sha256": "dfc0d7d406e2fae6edf66cad60da6fc5391686397d70746a3eaba9eae02cd554",
+      "function": 413,
+      "focus": {
+        "kind": 3,
+        "at": 429
+      },
+      "rows": [
+        {
+          "value": 441,
+          "slots": 1,
+          "caps": 1,
+          "pending": 0,
+          "separate_source": true
+        }
+      ],
+      "rigid": 1,
+      "fresh": 0,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4753",
+      "name": "unrelated input cannot replace the promised original identity",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);fn keep(t:T +B,n:usize)->T +B{return t;}fn f(t:T +B,u:T ~B)->T +B{return keep(u,1);}",
+      "source_sha256": "f974ca7274f745bd432d017595afd680a517ba47836ec24a466a400be9d48c6b",
+      "function": 201,
+      "focus": {
+        "kind": 3,
+        "at": 224
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 9,
+        "code": 4,
+        "at": 224
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4754",
+      "name": "remaining B cannot be consumed while only A is declared consumed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);fn f(t:T ~A +B)->T +B{clear(t);return strip(issue());}",
+      "source_sha256": "560aa0afd5819db759ac7da60e6dac2a6471cb88811b42cdb7dd8fdd1557c5a6",
+      "function": 161,
+      "focus": {
+        "kind": 3,
+        "at": 189
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 9,
+        "code": 3,
+        "at": 180
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4755",
+      "name": "duplicate source is rejected before it can create two checked roots",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(a:T ~A ~B,b:T ~A ~B,n:usize)->usize{clear(a);clear(b);return n;}fn f()->usize{let t=issue();return take(t,t,match choose(){A(_)=>1,B(_)=>2});}",
+      "source_sha256": "39a0503740d9fe043f31bbd1042f86cff1ad01cd28c1d4e46136023c76870a3d",
+      "function": 445,
+      "focus": {
+        "kind": 3,
+        "at": 470
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 8,
+        "code": 1,
+        "at": 484
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4756",
+      "name": "consumer handoff never revives the original storage",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(t:T ~A ~B,n:usize)->usize{clear(t);return n;}fn f()->usize{let t=issue();let n=take(t,match choose(){A(_)=>1,B(_)=>2});clear(t);return n;}",
+      "source_sha256": "2651788755722a757bc74acf193f07be6ea6042e7e0cdee1d1ceaacf66c44d86",
+      "function": 426,
+      "focus": {
+        "kind": 3,
+        "at": 413
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 8,
+        "code": 1,
+        "at": 503
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4757",
+      "name": "skipped return does not invent a later ticket obligation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(b:bool,t:T ~A ~B)->usize{clear(t);return 0;}fn f()->usize{return take(false&&match choose(){A(_)=>true,B(_)=>{return 7;}},issue());}",
+      "source_sha256": "e602645bbf4faba96dc4116b12fd4dd5379f48c5dfdf4d5bf266b410236cf9fa",
+      "function": 425,
+      "focus": {
+        "kind": 3,
+        "at": 488
+      },
+      "rows": [
+        {
+          "value": 500,
+          "slots": 1,
+          "caps": 2,
+          "pending": 0,
+          "separate_source": false
+        }
+      ],
+      "rigid": 0,
+      "fresh": 1,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": false
+    },
+    {
+      "id": "C4758",
+      "name": "reachable return before a later ticket creates no obligation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(b:bool,t:T ~A ~B)->usize{clear(t);return 0;}fn f()->usize{return take(match choose(){A(_)=>true,B(_)=>{return 7;}},issue());}",
+      "source_sha256": "2c8c30a96e3d44ce7fe2a050e27b376ce94cc614554575a6a59e71c8f4572098",
+      "function": 425,
+      "focus": {
+        "kind": 3,
+        "at": 481
+      },
+      "rows": [
+        {
+          "value": 493,
+          "slots": 1,
+          "caps": 2,
+          "pending": 0,
+          "separate_source": false
+        }
+      ],
+      "rigid": 0,
+      "fresh": 1,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4759",
+      "name": "an earlier partially consumed ticket still owes its remaining B",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(t:T ~B,n:usize)->usize{release(t);return n;}fn f()->usize{return take(strip(issue()),match choose(){A(_)=>1,B(_)=>{return 7;}});}",
+      "source_sha256": "f330b5adadd62fe9dacea51c18ac715273a3f1b16ed7d334494d6aa1220f5e8a",
+      "function": 425,
+      "focus": {
+        "kind": 3,
+        "at": 493
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 9,
+        "code": 2,
+        "at": 493
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4760",
+      "name": "affine pending read survives return but execution remains guarded",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}class N{x:usize}fn make()->N{return N{x:1};}fn take(a:N,n:usize)->usize{return n;}fn f()->usize{let a=make();return take(a,match choose(){A(_)=>1,B(_)=>{return 7;}});}",
+      "source_sha256": "7188460b527ff65bc7fa0ff554037d48ad1387f4d2d2ffc1eb73a7e196186894",
+      "function": 455,
+      "focus": {
+        "kind": 3,
+        "at": 523
+      },
+      "rows": [
+        {
+          "value": 491,
+          "slots": 0,
+          "caps": 0,
+          "pending": 2,
+          "separate_source": true
+        }
+      ],
+      "rigid": 0,
+      "fresh": 0,
+      "error": null,
+      "plan": {
+        "phase": 10,
+        "code": 10,
+        "at": 493
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4761",
+      "name": "partial constructor checked owner carries only initialized earlier fields",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}class N{x:usize}fn make()->N{return N{x:1};}class R{a:N,b:N,c:N}fn f()->usize{let r=R{c:make(),a:make(),b:match choose(){A(_)=>make(),B(_)=>{return 7;}}};return 0;}",
+      "source_sha256": "190244e466dc8ff9a03ca713729daa9d6a2bf80cbc52228696924c31c98e039e",
+      "function": 437,
+      "focus": {
+        "kind": 3,
+        "at": 511
+      },
+      "rows": [
+        {
+          "value": 458,
+          "slots": 0,
+          "caps": 0,
+          "pending": 2,
+          "separate_source": false
+        },
+        {
+          "value": 467,
+          "slots": 0,
+          "caps": 0,
+          "pending": 2,
+          "separate_source": false
+        },
+        {
+          "value": 476,
+          "slots": 0,
+          "caps": 0,
+          "pending": 0,
+          "separate_source": false
+        }
+      ],
+      "rigid": 0,
+      "fresh": 0,
+      "error": null,
+      "plan": {
+        "phase": 10,
+        "code": 10,
+        "at": 476
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4762",
+      "name": "cached default state is invalidated before the new owner is sealed",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);class N{x:usize}fn make()->N{return N{x:1};}fn take(a:N,n:usize)->usize{return n;}fn f()->usize{let a=make();let r=take(a,1);return r;}",
+      "source_sha256": "dc31d3835160b6e265aca19bcf98f537211807a068f397445dea5dae38b2e9f9",
+      "function": 243,
+      "focus": {
+        "kind": 5,
+        "at": 267
+      },
+      "rows": [
+        {
+          "value": 278,
+          "slots": 0,
+          "caps": 0,
+          "pending": 0,
+          "separate_source": true
+        }
+      ],
+      "rigid": 0,
+      "fresh": 0,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4763",
+      "name": "Copy-only opt-in leaves no pending owning root",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);fn add(a:usize,b:usize)->usize{return a+b;}fn f()->usize{return add(1,2);}",
+      "source_sha256": "5ac882a81acdaad2d1b77b6a8a5399f8eda53485ab6c0610ca02a4c011a81596",
+      "function": 204,
+      "focus": {
+        "kind": 3,
+        "at": 215
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4764",
+      "name": "absent issue authorization still blocks normal fresh creation",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(t:T ~B,n:usize)->usize{release(t);return n;}fn f()->usize{return take(strip(issue()),match choose(){A(_)=>1,B(_)=>2});}",
+      "source_sha256": "f9f97406637b832e3f4c39ab273c99d54003a472210e050232cceba6f5c0969f",
+      "function": 425,
+      "focus": {
+        "kind": 3,
+        "at": 436
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 9,
+        "code": 5,
+        "at": 55
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4765",
+      "name": "aggregate pending root preserves two independent token leaves",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);struct Pair{a:T +A +B,b:T +A +B}fn take(p:Pair,n:usize)->usize ensures ownership{consume p.a ~A ~B;consume p.b ~A ~B;}{clear(p.a);clear(p.b);return n;}fn f()->usize{return take(Pair{a:issue(),b:issue()},1);}",
+      "source_sha256": "4979b58bb2ed329f131f77d1456b3e915ca1d7eee16245783c415cb4bc1182fe",
+      "function": 312,
+      "focus": {
+        "kind": 3,
+        "at": 323
+      },
+      "rows": [
+        {
+          "value": 342,
+          "slots": 1,
+          "caps": 2,
+          "pending": 0,
+          "separate_source": false
+        },
+        {
+          "value": 352,
+          "slots": 1,
+          "caps": 2,
+          "pending": 0,
+          "separate_source": false
+        },
+        {
+          "value": 335,
+          "slots": 2,
+          "caps": 4,
+          "pending": 0,
+          "separate_source": false
+        }
+      ],
+      "rigid": 0,
+      "fresh": 2,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4766",
+      "name": "partial constructor cannot abandon an earlier live token field",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}struct Pair{a:T +A +B,b:T +A +B}fn take(p:Pair,n:usize)->usize ensures ownership{consume p.a ~A ~B;consume p.b ~A ~B;}{clear(p.a);clear(p.b);return n;}fn f()->usize{let p=Pair{a:issue(),b:match choose(){A(_)=>issue(),B(_)=>{return 7;}}};return 0;}",
+      "source_sha256": "4aa3060aba9a535822b6a66f85ed5db4a0f47f817ada48cafda7dc0e4b3e5339",
+      "function": 524,
+      "focus": {
+        "kind": 3,
+        "at": 594
+      },
+      "rows": [],
+      "rigid": 0,
+      "fresh": 0,
+      "error": {
+        "phase": 9,
+        "code": 2,
+        "at": 594
+      },
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    },
+    {
+      "id": "C4767",
+      "name": "rigid identity survives A consumption and pending B transfer",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn keep(t:T +B,n:usize)->T +B{return t;}fn f(t:T ~A +B)->T +B{return keep(strip(t),match choose(){A(_)=>1,B(_)=>2});}",
+      "source_sha256": "c11c29068947e92676b5a6533bfe3525d61f358345faa140ffe0289739a3a46e",
+      "function": 413,
+      "focus": {
+        "kind": 3,
+        "at": 432
+      },
+      "rows": [
+        {
+          "value": 450,
+          "slots": 1,
+          "caps": 2,
+          "pending": 0,
+          "separate_source": true
+        },
+        {
+          "value": 444,
+          "slots": 1,
+          "caps": 1,
+          "pending": 0,
+          "separate_source": false
+        }
+      ],
+      "rigid": 1,
+      "fresh": 0,
+      "error": null,
+      "plan": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      },
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        },
+        {
+          "function": 2,
+          "operation": 2
+        },
+        {
+          "function": 3,
+          "operation": 2
+        }
+      ],
+      "reachable": true
+    }
+  ]
+}

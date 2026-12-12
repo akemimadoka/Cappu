@@ -18,19 +18,31 @@ python -m compiler.verify_inflight_values --cappu <Stage0> --output <隔离目�
 
 完整临时值复用其自身 kind=3 根位置；参数、局部和投影读取使用独立的新根位置，原 Value.place 继续表示读取来源。位置关联表达式的实际词法 Scope，因此读取外层局部的 arm 实参仍归 arm 的求值帧。再次启用保持位置与记录数量不变。表中包含尚未做可达性 / 移动检查的静态位置，不能把存在一条记录视作已初始化或已转移。
 
-此单元只交付 Prepared 位置，不发布 Moves / Checked 见证。存在在途记录时，逐路径检查显式报 phase=8 / code=10，位置为首个记录的 Value.origin；没有记录的 Copy 输入继续使用既有路径。后续须接通从来源到在途位置、再到实际消费者的初始化 / 移动和身份 / 能力转移，才可解除守门，不能直接以新位置替代旧来源。
+单独的 Prepared 位置不发布 Moves / Checked 见证。存在在途记录时，直接逐路径 `check` 显式报 phase=8 / code=10，位置为首个记录的 Value.origin；没有记录的 Copy 输入继续使用既有路径。只有下述显式 owner 工厂才将位置、初始化 / 移动和身份 / 能力检查封装在一起，不能直接以新位置替代旧来源。
 
 [C4720–C4728](../../compiler/fixtures/variants/inflight-storage.json)冻结临时值复用、参数 / 局部 / 字段读取、非声明顺序构造、重复来源尚未证明、arm 作用域、Copy 零位置及含 return 的 match 实参。[位置专项](../../compiler/verify_inflight_storage.py)在解释器及空 PATH 本机查询中核对位置、反查、幂等和阶段拒绝，并接入 resource-flow 子套件。报告范围为 `prepared-positions-only`，不宣称初始化 / 移动或用户资源执行已接通。
 
 ### 在途位置的逐路径状态查询
 
-`resource_path_state::check_inflight(&Prepared)` 仅接受显式启用的位置模式，计算普通初始化 / 移动与活跃成员状态，返回仅对该输入有效的查询数据 `Data`。Data 本身不持有 Prepared owner，不创建 Moves / Checked，也不能代替这些 owner 的既有工厂。默认 `check` 对有在途记录的输入继续报 8/10，身份 / 能力检查与执行尚待接通。
+`resource_path_state::check_inflight(&Prepared)` 仅接受显式启用的位置模式，计算普通初始化 / 移动与活跃成员状态，返回仅对该输入有效的查询数据 `Data`。Data 本身不持有 Prepared owner，不创建 Moves / Checked，也不能代替这些 owner 的工厂。直接 `check` 对有在途记录的输入继续报 8/10。
 
 较早非 Copy 值完成时，读取来源被移出，独立在途目标初始化；完整临时根则保持已初始化。只有实际完成的外层调用 / 构造才移出这些目标。调用 / 构造未完成时，其较早实参 / 字段保留在中途 return 的 Boundary 快照里，尚未求值的字段和未完成的完整对象不被标为初始化。Value 的效果记录发布来源移出与目标初始化；消费者 Value 的效果记录发布在途目标移出。match 结果仍在既有 B14 处初始化，不伪造额外的 Value 初始化事件。
 
 独立目标也保留完整的活跃成员事实，并参与分支恢复与循环定点快照；不能沿用“读取只产生逻辑缓存”的优化而漏存它们。跨函数位置在另一个函数的 Boundary 中返回无状态（`None`），不能把默认零解释为该函数拥有它。
 
-[C4730–C4743](../../compiler/fixtures/variants/inflight-state.json)与[状态专项](../../compiler/verify_inflight_state.py)核对上述状态和真实 Cell 效果，包括嵌套部分构造、构造作为较晚实参、未执行短路、重复移动 / 移交后读取拒绝及分支 / 循环中的活跃成员事实。专项在 VM / 空 PATH 本机查询中执行，并接入 resource-flow 子套件；报告为 `inflight-path-state-only`。这不是完整的身份 / 逐能力证明、逐边线性义务检查或用户资源执行验收；父求值帧、创建 / 移交步骤与 B 的交错清理仍须后续对接。
+[C4730–C4743](../../compiler/fixtures/variants/inflight-state.json)与[状态专项](../../compiler/verify_inflight_state.py)核对上述状态和真实 Cell 效果，包括嵌套部分构造、构造作为较晚实参、未执行短路、重复移动 / 移交后读取拒绝及分支 / 循环中的活跃成员事实。专项在 VM / 空 PATH 本机查询中执行，并接入 resource-flow 子套件；报告为 `inflight-path-state-only`。单独查询不是身份 / 逐能力证明或用户资源执行验收；同 owner 的身份 / 能力封装见下节。
+
+### 显式 Checked 交接与计划输入
+
+`resource_contracts::with_inflight(Contracts)` 消耗同一 owner，启用位置并丢弃旧的路径缓存；即使旧缓存已成功，也必须针对新增位置重新计算。缓存由该 owner 内部调用 `check_inflight` 生成，不接受外部 Data。`resource_flow::check_inflight(Contracts, &grants)` 与 `analyze_inflight(Source, bits, &grants)` 使用此路径，再完成既有原身份 / 逐能力检查与 Moves 封装，成功才返回 Checked。普通 `analyze` 仍不主动启用在途模式。
+
+`inflight_mode/count/inflight/inflight_for_value` 经 Contracts → Moves → Checked 只读转发；`Checked.inflight_root` 给同一 owner 中的逻辑 Root。工厂核对目标 Place 与该 Value 的 kind=3 逻辑根及类型一致。读取的原 `Value.place` 仍指来源，不能拿它当作在途归宿。既有能力流把来源的原身份 / 剩余能力转入 Value 根，再由实际消费者接收；可达 return 之前仍有线性义务时拒绝，未执行的较晚实参不产生义务，已消费的来源不恢复。
+
+`evaluation_input::from_checked` 复制位置记录，以及可达 B3 上的非空在途状态：`inflight_return` 给 Boundary 与 live 范围，`inflight_live` 给原记录 ID 和原始状态 flag（1 为部分 / 条件初始化，2 为完全初始化）。只列同一函数中的记录，保留原 ID 和 `Scope + consumer + ordinal`，不将全部临时值集中清理，也不新增父帧推导规则。按函数分组后复制，避免每个 return 扫描全文件的记录。无输入 owner 的 Data 或复制后的 Input 都不能作为 Checked 或 Moves 工厂参数。
+
+这些位置是逻辑状态键，不规定独立 alloca 或额外内存复制；消费者可在创建和移交间没有 return 点时直接移交，但须保持相同的抽象状态与效果。B 尚未消费新表生成交错清理链，较早非 Copy 值在途时的臂内 return 仍由计划报 10/10；Copy 投影的拥有者余项继续保持既有范围拒绝，不因没有在途记录而放行。接口成功不代表上述用户程序已有 F0 执行支持。
+
+[C4750–C4767](../../compiler/fixtures/variants/inflight-checked.json)与[Checked 专项](../../compiler/verify_inflight_checked.py)在显式 / 正常源码工厂、VM / 空 PATH 本机查询中对照 Cell / Root、线性叶 / 能力数量、刚性 / 新建来源、返回状态转发、精确拒绝和计划守门；显式工厂先填充旧缓存，以核对启用后重新计算。专项还检查 Data / Input 不能升级 owner，接入 resource-flow 子套件，报告为 `checked-inflight-owner` / `user_execution_verified=false`。
 
 ## 创建与身份
 
