@@ -488,7 +488,14 @@ impl Resolver<'_> {
                     self.block(body)?;
                 }
                 StmtKind::WhileLet { value, arm } => {
+                    // Like a loop condition, a value with a match runs on
+                    // every round under a hidden flag.
+                    let flag = crate::hoist::contains_match(value)
+                        .then(|| self.bind(&format!("$w{}", self.locals.len()), stmt.span));
                     self.expr(value)?;
+                    if let Some(local) = flag {
+                        reserve(value, local);
+                    }
                     self.scopes.push(BTreeMap::new());
                     if let Some((name, local)) = arm.pattern.named_binding() {
                         *local = self.bind(name, arm.span);
