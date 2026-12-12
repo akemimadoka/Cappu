@@ -457,7 +457,7 @@
     },
     {
       "id": "C4760",
-      "name": "affine pending read survives return but execution remains guarded",
+      "name": "affine pending read survives return and its return plans",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}class N{x:usize}fn make()->N{return N{x:1};}fn take(a:N,n:usize)->usize{return n;}fn f()->usize{let a=make();return take(a,match choose(){A(_)=>1,B(_)=>{return 7;}});}",
       "source_sha256": "7188460b527ff65bc7fa0ff554037d48ad1387f4d2d2ffc1eb73a7e196186894",
       "function": 455,
@@ -478,9 +478,9 @@
       "fresh": 0,
       "error": null,
       "plan": {
-        "phase": 10,
-        "code": 10,
-        "at": 493
+        "phase": 0,
+        "code": 0,
+        "at": 0
       },
       "grants": [
         {
@@ -539,9 +539,9 @@
       "fresh": 0,
       "error": null,
       "plan": {
-        "phase": 10,
-        "code": 10,
-        "at": 476
+        "phase": 0,
+        "code": 0,
+        "at": 0
       },
       "grants": [
         {

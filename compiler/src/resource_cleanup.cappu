@@ -10,7 +10,9 @@ import std::result as result;
 // B4 overwrite, B12 pre-arm match residual, B14 arm result reservation). Items reuse the plan owner's
 // Checked cells and states; they never re-derive initialization. This owner
 // is cleanup input for C11, not an execution trace: flag set/clear operations
-// are emitted with that unit.
+// are emitted with that unit. With in-flight input, completed call arguments
+// and constructor fields are temporary roots of their own evaluation Scope
+// until the consumer receives them; a return cleans them with that Scope.
 //
 // Item actions: drop=1 runs the custom body and then the members;
 // object=2 cleans a complete aggregate in reverse field declaration order.
@@ -22,7 +24,7 @@ class Data { items: Vec<Item>, groups: Vec<parser::Range>, flags: Vec<Flag>, cel
 pub class Cleanup { pub read program: plan::Program, priv data: Data }
 struct Failure { code: u8, at: usize }
 struct Temp { cell: usize, order: usize }
-class Builder { data: Data, needs: Vec<bool>, stack: Vec<usize>, error: Failure }
+class Builder { data: Data, needs: Vec<bool>, stack: Vec<usize>, pending: Vec<bool>, error: Failure }
 
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
     match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
@@ -97,10 +99,12 @@ fn owner(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize
 }
 // Temporaries alive at this boundary, latest completed first. Completion order
 // comes from the plan's Core steps up to the boundary Action, not from IDs.
-// With `owned`, only the roots this boundary retires afterwards: an expression
-// end (B1) or arm reservation (B14) leaves the operands of enclosing, still
-// pending expressions to their own boundaries.
-fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: usize, upto: usize, at: usize, owned: bool) -> bool {
+// Selection: owned=1 takes only the roots this boundary retires afterwards
+// (an expression end B1 or arm reservation B14 leaves the operands of
+// enclosing, still pending expressions to their own boundaries); residual=2
+// takes every live root except in-flight ones, which belong to an enclosing
+// consumer (B12); return=3 takes the live roots evaluated in Scope `scope`.
+fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: usize, upto: usize, at: usize, select: u8, scope: usize) -> bool {
     let mut temps = vec_new::<Temp>();
     let cells = checked::function_cells(&q.checked, function); let mut i = 0usize;
     while i < cells.count {
@@ -110,7 +114,11 @@ fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: us
                 if checked::place_info(&q.checked, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
                     let mut now = 0u8;
                     match checked::boundary_state(&q.checked, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
-                    if now != 0 && (!owned || retires(&q.checked, checked::boundary_effects(&q.checked, boundary, true), id)) {
+                    let mut take = now != 0;
+                    if select == 1 { take = take && retires(&q.checked, checked::boundary_effects(&q.checked, boundary, true), id); }
+                    else if select == 2 { take = take && !vec_get_copy(&b.pending, cell.place); }
+                    else { take = take && root_scope(&q.checked, cell.place) == scope; }
+                    if take {
                         if !push(&mut temps, Temp { cell: id, order: 0 }) { return fail(b, 7, at); }
                     }
                 }
@@ -152,7 +160,8 @@ fn temporaries(b: &mut Builder, q: &plan::Program, boundary: usize, function: us
 }
 // B12 cleans every temporary root still live; each must be one the checker
 // retires after this B12 in every reachable case of the arm (the operand's own
-// temporaries). Anything else is outside this unit.
+// temporaries). In-flight roots wait for their enclosing consumer instead; a
+// match operand is never such a consumer. Anything else is outside this unit.
 fn operand_retired(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, at: usize) -> bool {
     let mut arm = checked::match_arm_count(p); let mut i = 0usize;
     while i < checked::match_arm_count(p) {
@@ -166,7 +175,7 @@ fn operand_retired(b: &mut Builder, p: &checked::Checked, boundary: usize, funct
         let id = cells.start + i; let cell = checked::cell(p, id);
         match cell.parent {
             None => {
-                if checked::place_info(p, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
+                if checked::place_info(p, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) && !vec_get_copy(&b.pending, cell.place) {
                     let mut now = 0u8;
                     match checked::boundary_state(p, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
                     let mut j = 0usize;
@@ -174,6 +183,36 @@ fn operand_retired(b: &mut Builder, p: &checked::Checked, boundary: usize, funct
                         let x = checked::match_case(p, cases.start + j);
                         if x.arm == arm && x.reachable && !retires(p, checked::case_effects(p, cases.start + j, true), id) { return fail(b, 10, at); }
                         j = j + 1;
+                    }
+                }
+            },
+            Some(_) => {},
+        };
+        i = i + 1;
+    }
+    return true;
+}
+// The evaluation Scope of a temporary root's Value: its full expression's
+// statement, or the arm tail's own block. In-flight roots keep it too.
+fn root_scope(p: &checked::Checked, place: usize) -> usize {
+    return checked::value(p, checked::place_info(p, place).root).scope;
+}
+// Every live temporary root at a return must be evaluated in one of the
+// Scopes the return exits, or nothing would clean it.
+fn return_roots(b: &mut Builder, p: &checked::Checked, boundary: usize, function: usize, at: usize) -> bool {
+    let cells = checked::function_cells(p, function); let mut i = 0usize;
+    while i < cells.count {
+        let id = cells.start + i; let cell = checked::cell(p, id);
+        match cell.parent {
+            None => {
+                if checked::place_info(p, cell.place).kind == 3 && vec_get_copy(&b.needs, cell.type_id) {
+                    let mut now = 0u8;
+                    match checked::boundary_state(p, boundary, id) { Some(s) => { now = s; }, None => { return fail(b, 9, at); }, };
+                    if now != 0 {
+                        let target = root_scope(p, cell.place); let mut cursor: Option<usize> = Some(checked::anchor(p, boundary).scope); let mut found = false;
+                        while !found {
+                            match cursor { Some(s) => { found = s == target; cursor = checked::scope(p, s).parent; }, None => { return fail(b, 9, at); }, };
+                        }
                     }
                 }
             },
@@ -217,17 +256,24 @@ fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) 
     if anchor.kind == 1 || anchor.kind == 14 {
         // B14: the tail Value already moved into the result; its remaining
         // operands clean here, before the arm scope's own B2.
-        if !temporaries(b, q, index, f, action_at, anchor.at, true) { return false; }
+        if !temporaries(b, q, index, f, action_at, anchor.at, 1, 0) { return false; }
     } else if anchor.kind == 2 {
         if !scope(b, &q.checked, index, f, anchor.scope, anchor.at) { return false; }
         if anchor.scope == checked::signature(&q.checked, f).body && !parameters(b, &q.checked, index, f, anchor.at) { return false; }
     } else if anchor.kind == 3 {
-        // Return: remaining temporaries, exited scopes inside out, parameters.
-        if !temporaries(b, q, index, f, action_at, anchor.at, false) { return false; }
+        // Return: exited scopes inside out, each with the temporaries and
+        // in-flight operands evaluated in it (created after its live locals)
+        // before those locals, then parameters. Nested evaluation frames thus
+        // interleave: inner arm locals, inner pending operands, outer arm
+        // locals, outer pending operands.
+        if !return_roots(b, &q.checked, index, f, anchor.at) { return false; }
         let mut cursor: Option<usize> = Some(anchor.scope); let mut more = true;
         while more {
             match cursor {
-                Some(s) => { if !scope(b, &q.checked, index, f, s, anchor.at) { return false; } cursor = checked::scope(&q.checked, s).parent; },
+                Some(s) => {
+                    if !temporaries(b, q, index, f, action_at, anchor.at, 3, s) || !scope(b, &q.checked, index, f, s, anchor.at) { return false; }
+                    cursor = checked::scope(&q.checked, s).parent;
+                },
                 None => { more = false; },
             };
         }
@@ -246,7 +292,7 @@ fn boundary(b: &mut Builder, q: &plan::Program, index: usize, action_at: usize) 
             Some(storage) => { if !owner(b, &q.checked, index, f, checked::place_cell(&q.checked, storage), anchor.at) { return false; } },
             None => { return fail(b, 9, anchor.at); },
         };
-        if !operand_retired(b, &q.checked, index, f, anchor.at) || !temporaries(b, q, index, f, action_at, anchor.at, false) { return false; }
+        if !operand_retired(b, &q.checked, index, f, anchor.at) || !temporaries(b, q, index, f, action_at, anchor.at, 2, 0) { return false; }
     }
     return close(b, index, start);
 }
@@ -255,9 +301,17 @@ fn close(b: &mut Builder, index: usize, start: usize) -> bool {
 }
 fn build(q: &plan::Program) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { items: vec_new::<Item>(), groups: vec_new::<parser::Range>(), flags: vec_new::<Flag>(), cell_flags: vec_new::<usize>() },
-        needs: vec_new::<bool>(), stack: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
+        needs: vec_new::<bool>(), stack: vec_new::<usize>(), pending: vec_new::<bool>(), error: Failure { code: 0, at: 0 } };
     if !needs(&mut b, &q.checked) { return result::err::<Data, Failure>(b.error); }
     let mut i = 0usize;
+    while i < checked::place_count(&q.checked) { if !push(&mut b.pending, false) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } i = i + 1; }
+    i = 0;
+    while i < checked::inflight_count(&q.checked) {
+        let place = checked::inflight(&q.checked, i).place;
+        if place >= vec_len(&b.pending) { return result::err::<Data, Failure>(Failure { code: 9, at: 0 }); }
+        vec_set_copy(&mut b.pending, place, true); i = i + 1;
+    }
+    i = 0;
     while i < checked::boundary_count(&q.checked) { if !push(&mut b.data.groups, blank()) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } i = i + 1; }
     i = 0;
     while i < checked::cell_count(&q.checked) { if !push(&mut b.data.cell_flags, 0) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } i = i + 1; }
@@ -277,6 +331,12 @@ pub fn lower(q: plan::Program) -> result::Result<Cleanup, typed::Diagnostic> {
 }
 pub fn analyze(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> result::Result<Cleanup, typed::Diagnostic> {
     match plan::analyze(source, bits, grants) {
+        Err(e) => { return result::err::<Cleanup, typed::Diagnostic>(e); },
+        Ok(q) => { return lower(q); },
+    };
+}
+pub fn analyze_inflight(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> result::Result<Cleanup, typed::Diagnostic> {
+    match plan::analyze_inflight(source, bits, grants) {
         Err(e) => { return result::err::<Cleanup, typed::Diagnostic>(e); },
         Ok(q) => { return lower(q); },
     };
