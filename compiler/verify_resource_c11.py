@@ -359,6 +359,58 @@ VALUE_PROBES.update({
                                 'while i<2||match mkt(c,3){A(n)=>{return n.tag;},B(_)=>{return 5;}}{observe(i);i=i+1;}return 0;}'
                                 + NO_NORMAL_MAIN, [0, 1, 3, 1, 3, 0, 1, 1, 5]),
 })
+# A tag test refines each edge of the condition it is part of, and an operand
+# that never completes normally adds no state to an edge (B36): after
+# `v.tag==0||m` with such an m only the left operand reaches the true edge, so
+# member a is proven there. Covered: || then, && else, ! over ||, while over ||
+# and over ! / &&, a refined operand inside && beside a second object, and a
+# right operand (c&&m) whose false edge proves member b on else. Each call
+# takes the left edge, then m's returning arms A and B.
+#
+# Stage 0 refines a compound condition only when no operand has effects
+# (bootstrap/union.md), so it rejects every compound source here with E3013:
+# a pinned reference difference. The prior is instead the Stage 0 run of an
+# equivalent nested-if source, which the generated program must equal.
+REFINED_MAIN = 'fn main(){observe(g(true,true));observe(g(true,false));observe(g(false,false));}'
+
+
+def refined(body):
+    return NO_NORMAL_PRELUDE + 'fn g(c:bool,d:bool)->usize{' + body + '}' + REFINED_MAIN
+
+
+REFINED_PROBES = {
+    'refined-or-then': (refined('let v=mkt(d,6);if v.tag==0||' + NO_NORMAL + '{observe(v.payload.a.tag);}return 0;'),
+                        refined('let v=mkt(d,6);if v.tag==0{observe(v.payload.a.tag);}else{' + NO_NORMAL + ';}return 0;'),
+                        [6, 6, 0, 3, 3, 5]),
+    'refined-and-else': (refined('let v=mkt(d,6);if v.tag!=0&&' + NO_NORMAL + '{observe(1);}else{observe(v.payload.a.tag);}return 0;'),
+                         refined('let v=mkt(d,6);if v.tag!=0{' + NO_NORMAL + ';}else{observe(v.payload.a.tag);}return 0;'),
+                         [6, 6, 0, 3, 3, 5]),
+    'refined-not-or': (refined('let v=mkt(d,6);if !(v.tag==0||' + NO_NORMAL + '){observe(1);}else{observe(v.payload.a.tag);}return 0;'),
+                       refined('let v=mkt(d,6);if v.tag==0{observe(v.payload.a.tag);}else{' + NO_NORMAL + ';}return 0;'),
+                       [6, 6, 0, 3, 3, 5]),
+    'refined-while-or': (refined('let mut v=mkt(d,6);while v.tag==0||' + NO_NORMAL + '{observe(v.payload.a.tag);v=mkt(false,7);}return 0;'),
+                         refined('let mut v=mkt(d,6);while v.tag==0{observe(v.payload.a.tag);v=mkt(false,7);}' + NO_NORMAL + ';return 0;'),
+                         [6, 6, 3, 3, 3, 3, 5]),
+    'refined-while-not-and': (refined('let mut v=mkt(d,4);while !(v.tag!=0&&' + NO_NORMAL + '){observe(v.payload.a.tag);v=mkt(false,7);}'
+                                      'return 0;'),
+                              refined('let mut v=mkt(d,4);while v.tag==0{observe(v.payload.a.tag);v=mkt(false,7);}' + NO_NORMAL
+                                      + ';return 0;'),
+                              [4, 4, 3, 3, 3, 3, 5]),
+    'refined-nested-and': (refined('let v=mkt(d,6);let w=mkt(false,8);if (v.tag==0||' + NO_NORMAL + ')&&w.tag==1{'
+                                   'observe(v.payload.a.tag+w.payload.b);}return 0;'),
+                           refined('let v=mkt(d,6);let w=mkt(false,8);if v.tag==0{if w.tag==1{observe(v.payload.a.tag+w.payload.b);}}'
+                                   'else{' + NO_NORMAL + ';}return 0;'),
+                           [14, 6, 0, 3, 3, 5]),
+    'refined-or-and-both': (refined('let v=mkt(d,6);if v.tag==0||(c&&' + NO_NORMAL + '){observe(v.payload.a.tag);}'
+                                    'else{observe(v.payload.b+1);}return 0;'),
+                            refined('let v=mkt(d,6);if v.tag==0{observe(v.payload.a.tag);}else{if c{' + NO_NORMAL + ';}'
+                                    'else{observe(v.payload.b+1);}}return 0;'),
+                            [6, 6, 0, 3, 3, 7, 0]),
+}
+# The left operand's false edge does not prove member a: both implementations
+# reject the read on the true edge.
+REFINED_WRONG = ('refined-wrong-member', refined('let v=mkt(d,6);if v.tag==1||' + NO_NORMAL + '{observe(v.payload.a.tag);}return 0;'),
+                 'v.payload.a.tag')
 # Traps inside value-producing matches, with the events before the Trap; no
 # cleanup runs afterwards. A Trap in an arm's tail stops before the result
 # reservation (no arm local, binding or outer local is cleaned); a destructor
@@ -466,7 +518,7 @@ def accept(recorder, compiler, cc, result):
             require(not any(t.exists() for t in targets), f'{name}: failed emitter wrote output')
         return folder, outcomes[0], targets[-1]
 
-    def execute(name, folder, target, source, bindings):
+    def execute(name, folder, target, source, bindings, reference_input=None):
         binary = folder / ('program' + suffix)
         recorder.run([cc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', target, '-o', binary],
                      kind='generated_c_build_failure')
@@ -480,7 +532,7 @@ def accept(recorder, compiler, cc, result):
         require('\r' not in generated and '\r' not in generated_err,
                 f'{name}: generated program translated LF on stdout / stderr')
         arguments = [a for k, v in bindings.items() for a in ('--bind', f'{k}={v}')]
-        ref = recorder.run([compiler, 'run', folder / 'input.cappu', *arguments], expected=(0, 3), separate_stderr=True,
+        ref = recorder.run([compiler, 'run', reference_input or folder / 'input.cappu', *arguments], expected=(0, 3), separate_stderr=True,
                            kind='reference_execution_failure')
         ref_code = recorder.commands[-1]['exit']
         ref_err = (recorder.directory / recorder.commands[-1]['stderr_log']).read_bytes().decode('utf-8')
@@ -613,6 +665,28 @@ def accept(recorder, compiler, cc, result):
                     and f'input:1:{at + 1}: error[E4003]: invalid or impossible tagged match case' in changed[1],
                     f'{mutant}: the invariant trap was not observed: {changed[1]}')
             result['controls'].append(mutant)
+    def stage0_rejects(folder, code):
+        recorder.run([compiler, 'run', folder / 'input.cappu', '--bind', 'observe=observe'], expected=(1,),
+                     separate_stderr=True, kind='reference_difference_changed')
+        text = (recorder.directory / recorder.commands[-1]['stderr_log']).read_bytes().decode('utf-8')
+        return f'error[{code}]' in text
+    for name, (source, equivalent, prior) in REFINED_PROBES.items():
+        folder, outcome, target = emit(name, source)
+        require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
+        require(stage0_rejects(folder, 'E3013'), f'{name}: Stage 0 no longer rejects the compound condition')
+        (folder / 'equivalent.cappu').write_bytes(equivalent.encode('utf-8'))
+        _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'}, folder / 'equivalent.cappu')
+        require(ref[2] == 0 and events(ref[1]) == prior, f'{name}: equivalent reference differs from the prior: {events(ref[1])}')
+        require(generated[2] == 0 and events(generated[1]) == prior and generated[0] == ref[0],
+                f'{name}: generated cleanup differs from the prior / equivalent reference: {events(generated[1])}')
+        result['controls'].append(name)
+    name, source, at = REFINED_WRONG
+    folder, outcome, _ = emit(name, source)
+    require(outcome['stage'] == 4 and outcome['code'] == 11 and not any(folder.glob('*.c'))
+            and outcome['position'] == {'Some': position(source.encode(), source.encode().index(at.encode()))},
+            f'{name}: the unproven member read must be rejected at the read: {outcome}')
+    require(stage0_rejects(folder, 'E3013'), f'{name}: Stage 0 must reject the unproven member read')
+    result['controls'].append(name)
     name, source = UNION_SCOPE
     folder, outcome, _ = emit(name, source)
     require(outcome['stage'] == 5 and outcome['code'] == 10 and not any(folder.glob('*.c')),
