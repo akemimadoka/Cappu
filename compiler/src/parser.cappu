@@ -64,7 +64,7 @@ struct Unary { operator: lex::Token, value: usize }
 struct MatchNode { index: usize, keyword: lex::Token, value: usize }
 union ExprPayload {
     integer: lex::Token, name: lex::Token, binary: Binary, call: Call,
-    record: Record, projection: Projection, unary: Unary, unit: lex::Token, matched: MatchNode
+    record: Record, projection: Projection, unary: Unary, unit: lex::Token, matched: MatchNode, bytes: lex::Token
 }
 class Expr {
     priv tag: u8, priv payload: ExprPayload, priv origin: lex::Token,
@@ -76,14 +76,18 @@ class Expr {
         || (self.tag == 6 && active(self.payload.projection))
         || (self.tag == 7 && active(self.payload.unary))
         || (self.tag == 8 && active(self.payload.unit))
-        || (self.tag == 9 && active(self.payload.matched)))
+        || (self.tag == 9 && active(self.payload.matched))
+        || (self.tag == 10 && active(self.payload.bytes)))
     pub match {
         Integer: integer, Name: name, BinaryExpr: binary, CallExpr: call,
-        RecordExpr: record, ProjectionExpr: projection, UnaryExpr: unary, UnitExpr: unit, MatchExpr: matched
+        RecordExpr: record, ProjectionExpr: projection, UnaryExpr: unary, UnitExpr: unit, MatchExpr: matched,
+        ByteStringExpr: bytes
     }
 }
 
 // The shallow observation contains indices into the original flat arenas.
+// Kinds: integer=1, name=2, binary=3, call=4, record=5, projection=6,
+// unary=7, unit=8, match=9, byte string=10 (its token is the literal).
 pub struct Expression {
     kind: u8, token: Option<lex::Token>,
     left: usize, right: usize, arguments: Range, origin: lex::Token
@@ -210,6 +214,8 @@ fn atom(p: &mut Parser, source: &text::Source, token: lex::Token) -> Option<Expr
     // A byte literal is an integer expression whose token keeps the
     // original spelling; its value comes from lex::byte_value.
     if token.kind == 4 { return Some(Expr { tag: 1, payload: ExprPayload { integer: token }, origin: token }); }
+    // A byte string `b"..."` (D058) keeps its token; lex::string_item decodes it.
+    if token.kind == 5 { return Some(Expr { tag: 10, payload: ExprPayload { bytes: token }, origin: token }); }
     if token.kind != 2 { let _ = fail(p, 1, token.start); return None; }
     let mut at = token.start;
     while at < token.end {
@@ -241,7 +247,8 @@ fn precedence(source: &text::Source, token: lex::Token) -> u8 {
 fn emit(p: &mut Parser, stack: &mut ExpressionStack, node: Expr, at: usize) -> bool {
     let index = vec_len(&p.ast.expressions);
     let origin = node.origin;
-    if node.tag >= 5 { p.ast.extended = true; }
+    // Byte strings (tag 10) stay in the scalar AST format.
+    if node.tag >= 5 && node.tag != 10 { p.ast.extended = true; }
     if !push(&mut p.ast.expressions, node) || !push(&mut stack.values, Operand { index: index, origin: origin }) {
         return fail(p, 5, at);
     }
@@ -1343,6 +1350,7 @@ fn observe(expression: Expr) -> Expression {
             kind: 8, token: Some(token), left: 0, right: 0, arguments: blank, origin: origin
         }; },
         MatchExpr(matched) => {return Expression{kind:9,token:Some(matched.keyword),left:matched.value,right:matched.index,arguments:blank,origin:origin};},
+        ByteStringExpr(token) => { return Expression { kind: 10, token: Some(token), left: 0, right: 0, arguments: blank, origin: origin }; },
     };
 }
 

@@ -1,6 +1,6 @@
 """Execute the F0 parser and reconstruct its public flat AST for verification."""
 
-from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value
+from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value, byte_string_value
 
 
 ARENAS = {
@@ -158,6 +158,14 @@ class AstReader:
             callee = self.expression(value["left"])
             args = self.take_range("links", value["arguments"])
             return {"call": callee.get("name", callee), "args": [self.expression(i) for i in args]}
+        if kind == 10:
+            # A byte string keeps its literal token (D058); decoding is the lexer's.
+            token = value["token"]["Some"]
+            spelling = self.spelling(token)
+            # The file driver serializes no origin; the query driver must match the token.
+            if token["kind"] != 5 or byte_string_value(spelling) is None or value.get("origin", token) != token:
+                raise ValueError("byte string node does not keep its literal token")
+            return {"bytes": spelling}
         raise ValueError("unknown expression")
 
     def block(self, index):

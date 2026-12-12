@@ -1330,6 +1330,44 @@
           }
         ]
       }
+    },
+    {
+      "id": "C1164",
+      "component": "parser",
+      "source": "fn main()->u8{let s=b\"hi\\n\\x41\";let e=b\"\";return b'x';}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "u8",
+            "body": [
+              {
+                "let": "s",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "bytes": "b\"hi\\n\\x41\""
+                }
+              },
+              {
+                "let": "e",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "bytes": "b\"\""
+                }
+              },
+              {
+                "return": {
+                  "integer": 120
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

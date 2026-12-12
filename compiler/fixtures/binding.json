@@ -1019,6 +1019,16 @@
         "diagnostic": 4,
         "byte_offset": 51
       }
+    },
+    {
+      "id": "C1165",
+      "component": "binding",
+      "source": "fn main()->u8{let s=b\"hi\";return b'x';}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "diagnostic": 12,
+        "byte_offset": 20
+      }
     }
   ]
 }
