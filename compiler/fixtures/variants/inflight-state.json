@@ -1,0 +1,449 @@
+{
+  "schema": 1,
+  "scope": "inflight-path-state-only",
+  "cases": [
+    {
+      "id": "C4730",
+      "name": "normal call consumes a separately stored local read",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,n:usize)->usize{return n;}fn main()->usize{let a=make();let r=sink(a,1);return r;}",
+      "source_sha256": "bfd100e3a2b9ff7ab54fba6a1b2d07e5586e411d7cc8e96635a03e7ff982ba12",
+      "focus": {
+        "kind": 5,
+        "at": 112
+      },
+      "rows": [
+        {
+          "value": 123,
+          "pending": 0,
+          "source": 0,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 1
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4731",
+      "name": "earlier fresh argument remains initialized on arm return",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn sink(a:N,n:usize)->usize{return n;}fn main()->usize{return sink(make(),match choose(){A(_)=>1,B(_)=>{return 7;}});}",
+      "source_sha256": "bbfede0a1b3d301c4d3fcd4d9ee85c0a3affdaed1f85c09b6b7f98e38c634cdb",
+      "focus": {
+        "kind": 3,
+        "at": 360
+      },
+      "rows": [
+        {
+          "value": 323,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4732",
+      "name": "local source is moved while the pending target survives return",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn sink(a:N,n:usize)->usize{return n;}fn main()->usize{let a=make();return sink(a,match choose(){A(_)=>1,B(_)=>{return 7;}});}",
+      "source_sha256": "4c0e0c2225f2f8ca20327d4d8ac6471aac35c014d2df3f5208843f534a28083b",
+      "focus": {
+        "kind": 3,
+        "at": 368
+      },
+      "rows": [
+        {
+          "value": 336,
+          "pending": 2,
+          "source": 0,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 1
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4733",
+      "name": "partial construction keeps earlier fields but not its incomplete result",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}class R{a:N,b:N,c:N}fn main()->usize{let r=R{c:make(),a:make(),b:match choose(){A(_)=>make(),B(_)=>{return 7;}}};return 0;}",
+      "source_sha256": "a5e0c78a6c090285c9b3cc07e66b64b2fe254fe3ab8bb0f755074688ab410833",
+      "focus": {
+        "kind": 3,
+        "at": 356
+      },
+      "rows": [
+        {
+          "value": 303,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 312,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 321,
+          "pending": 0,
+          "source": 255,
+          "created": 0,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4734",
+      "name": "unfinished nested construction retains each existing inner and outer field",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}class W{p:N,q:N}class R{a:N,b:W,c:N}fn main()->usize{let r=R{c:make(),a:make(),b:W{q:make(),p:match choose(){A(_)=>make(),B(_)=>{return 7;}}}};return 0;}",
+      "source_sha256": "d7c4e0884ac8c3e3d0366d49ccbfbbfa7739bb8cdde1e33e0f518cb468dec730",
+      "focus": {
+        "kind": 3,
+        "at": 385
+      },
+      "rows": [
+        {
+          "value": 341,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 350,
+          "pending": 0,
+          "source": 255,
+          "created": 0,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 319,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 328,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 337,
+          "pending": 0,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4735",
+      "name": "constructor frame and earlier enclosing argument coexist at return",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}class R{a:N,b:N,c:N}fn take(a:N,r:R)->usize{return 0;}fn main()->usize{return take(make(),R{c:make(),a:make(),b:match choose(){A(_)=>make(),B(_)=>{return 7;}}});}",
+      "source_sha256": "0a87f44d0891f5054091b0cf4d45f639e99057d3d0220a158de8b9a2dc6f4fa1",
+      "focus": {
+        "kind": 3,
+        "at": 403
+      },
+      "rows": [
+        {
+          "value": 350,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 359,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 368,
+          "pending": 0,
+          "source": 255,
+          "created": 0,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 339,
+          "pending": 2,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        },
+        {
+          "value": 346,
+          "pending": 0,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4736",
+      "name": "duplicate source is still a move error",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn take(a:N,b:N){}fn main(){let a=make();take(a,a);}",
+      "source_sha256": "dae3141435212cca1d6d16d50702e35f89ccdaf176aceef777a0194d812c3625",
+      "focus": {
+        "kind": 1,
+        "at": 85
+      },
+      "rows": [],
+      "error": {
+        "phase": 8,
+        "code": 1,
+        "at": 92
+      },
+      "reachable": true
+    },
+    {
+      "id": "C4737",
+      "name": "normal handoff does not revive its original local",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn sink(a:N,n:usize)->usize{return n;}fn main()->usize{let a=make();let r=sink(a,1);let b=a;return r;}",
+      "source_sha256": "ac81737990f508a9195ab92c8ae208870450dcb85caaf71750699c224ef22903",
+      "focus": {
+        "kind": 1,
+        "at": 128
+      },
+      "rows": [],
+      "error": {
+        "phase": 8,
+        "code": 1,
+        "at": 134
+      },
+      "reachable": true
+    },
+    {
+      "id": "C4738",
+      "name": "pending read retains active union facts across match alternative restores",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(v:V,n:usize)->usize{return n;}fn main()->usize{let v=V{tag:0,payload:U{a:5}};return take(v,match choose(){A(_)=>1,B(_)=>{return 7;}});}",
+      "source_sha256": "498c219414deba4b6508aee7018a40fe67b8b3dbda613f19ef1c2d4dce4d3fe7",
+      "focus": {
+        "kind": 3,
+        "at": 385
+      },
+      "rows": [
+        {
+          "value": 353,
+          "pending": 2,
+          "source": 0,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 2,
+          "members": 1,
+          "source_moved": 1
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4739",
+      "name": "pending union storage survives loop fixed-point snapshots",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(v:V,n:usize)->usize{return n;}fn main()->usize{let mut i:usize=0;while i<2{let v=V{tag:0,payload:U{a:5}};let n=take(v,match choose(){A(_)=>1,B(_)=>{return 7;}});i=i+1;}return 0;}",
+      "source_sha256": "952c9ff9c3c545273dd7f69f17a491983316efff8485cc41d858dfac059b0735",
+      "focus": {
+        "kind": 3,
+        "at": 412
+      },
+      "rows": [
+        {
+          "value": 380,
+          "pending": 2,
+          "source": 0,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 2,
+          "members": 1,
+          "source_moved": 1
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4740",
+      "name": "skipped short circuit arm has no reachable return snapshot",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(a:N,b:bool)->usize{return 0;}fn main()->usize{return take(make(),false&&match choose(){A(_)=>true,B(_)=>{return 7;}});}",
+      "source_sha256": "6e5215c6c254671f2f4ebc26cd8e757d81ffa42664c66cd8bf57830f072a6927",
+      "focus": {
+        "kind": 3,
+        "at": 369
+      },
+      "rows": [
+        {
+          "value": 322,
+          "pending": 0,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        }
+      ],
+      "error": null,
+      "reachable": false
+    },
+    {
+      "id": "C4741",
+      "name": "consuming a pending union clears its initialized and active state",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn take(v:V,n:usize)->usize{return n;}fn main()->usize{let v=V{tag:0,payload:U{a:5}};let r=take(v,1);return r;}",
+      "source_sha256": "2333044284d82ca014f390ab5b5a62d940bbf94b55964aaf130dca90a476543e",
+      "focus": {
+        "kind": 5,
+        "at": 341
+      },
+      "rows": [
+        {
+          "value": 352,
+          "pending": 0,
+          "source": 0,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 1
+        }
+      ],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4742",
+      "name": "Copy-only explicit mode has no owning transfer",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}fn add(a:usize,b:usize)->usize{return a+b;}fn main()->usize{return add(1,2);}",
+      "source_sha256": "431e4ad6f88349248f877f9a971fba907c66437b08758e248421556fe8b11ace",
+      "focus": {
+        "kind": 3,
+        "at": 104
+      },
+      "rows": [],
+      "error": null,
+      "reachable": true
+    },
+    {
+      "id": "C4743",
+      "name": "parameter move has separate pending storage and real function scope",
+      "source": "class N{x:usize}fn make()->N{return N{x:1};}union U{a:usize,b:usize}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn choose()->V{return V{tag:0,payload:U{a:5}};}fn sink(a:N,n:usize)->usize{return n;}fn relay(a:N)->usize{return sink(a,match choose(){A(_)=>1,B(_)=>{return 7;}});}fn main()->usize{return relay(make());}",
+      "source_sha256": "01633d699a8436578cba163bb0aa1029e7d9744fc7f796a5e0d725954630d3df",
+      "focus": {
+        "kind": 3,
+        "at": 359
+      },
+      "rows": [
+        {
+          "value": 327,
+          "pending": 2,
+          "source": 0,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 1
+        },
+        {
+          "value": 403,
+          "pending": 255,
+          "source": 255,
+          "created": 1,
+          "retired": 0,
+          "consumed": 1,
+          "selection": 0,
+          "members": 0,
+          "source_moved": 0
+        }
+      ],
+      "error": null,
+      "reachable": true
+    }
+  ]
+}

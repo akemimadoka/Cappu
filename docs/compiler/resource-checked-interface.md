@@ -22,6 +22,16 @@ python -m compiler.verify_inflight_values --cappu <Stage0> --output <隔离目�
 
 [C4720–C4728](../../compiler/fixtures/variants/inflight-storage.json)冻结临时值复用、参数 / 局部 / 字段读取、非声明顺序构造、重复来源尚未证明、arm 作用域、Copy 零位置及含 return 的 match 实参。[位置专项](../../compiler/verify_inflight_storage.py)在解释器及空 PATH 本机查询中核对位置、反查、幂等和阶段拒绝，并接入 resource-flow 子套件。报告范围为 `prepared-positions-only`，不宣称初始化 / 移动或用户资源执行已接通。
 
+### 在途位置的逐路径状态查询
+
+`resource_path_state::check_inflight(&Prepared)` 仅接受显式启用的位置模式，计算普通初始化 / 移动与活跃成员状态，返回仅对该输入有效的查询数据 `Data`。Data 本身不持有 Prepared owner，不创建 Moves / Checked，也不能代替这些 owner 的既有工厂。默认 `check` 对有在途记录的输入继续报 8/10，身份 / 能力检查与执行尚待接通。
+
+较早非 Copy 值完成时，读取来源被移出，独立在途目标初始化；完整临时根则保持已初始化。只有实际完成的外层调用 / 构造才移出这些目标。调用 / 构造未完成时，其较早实参 / 字段保留在中途 return 的 Boundary 快照里，尚未求值的字段和未完成的完整对象不被标为初始化。Value 的效果记录发布来源移出与目标初始化；消费者 Value 的效果记录发布在途目标移出。match 结果仍在既有 B14 处初始化，不伪造额外的 Value 初始化事件。
+
+独立目标也保留完整的活跃成员事实，并参与分支恢复与循环定点快照；不能沿用“读取只产生逻辑缓存”的优化而漏存它们。跨函数位置在另一个函数的 Boundary 中返回无状态（`None`），不能把默认零解释为该函数拥有它。
+
+[C4730–C4743](../../compiler/fixtures/variants/inflight-state.json)与[状态专项](../../compiler/verify_inflight_state.py)核对上述状态和真实 Cell 效果，包括嵌套部分构造、构造作为较晚实参、未执行短路、重复移动 / 移交后读取拒绝及分支 / 循环中的活跃成员事实。专项在 VM / 空 PATH 本机查询中执行，并接入 resource-flow 子套件；报告为 `inflight-path-state-only`。这不是完整的身份 / 逐能力证明、逐边线性义务检查或用户资源执行验收；父求值帧、创建 / 移交步骤与 B 的交错清理仍须后续对接。
+
 ## 创建与身份
 
 `analyze(Source, 64, &grants)` 或 `check(Contracts, &grants)` 成功才产生 `Checked`。它私有持有同一输入的 `Moves` 和能力流数据；失败只返回原 phase / code / Source 位置。`Prepared`、`Contracts`、`Moves` 不能传给要求 `&Checked` 的消费者，外部不能构造其字段或按布尔标志升级阶段。
