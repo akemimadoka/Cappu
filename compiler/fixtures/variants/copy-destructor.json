@@ -1,0 +1,189 @@
+{
+  "schema": 1,
+  "component": "copy-destructor",
+  "scope": "definition-time-copy-destructor-exclusion",
+  "cases": [
+    {
+      "id": "C4400",
+      "name": "copy before destructor",
+      "source": "class G{pub n:i32,copy,drop(&mut self){}}fn f(){}",
+      "source_sha256": "b3781f2d5bad2aff22f7e6b9ff15a2f992e78e9d0a5b7b05742a7bc3a6f753eb",
+      "stage0_exit": 1,
+      "expected": {
+        "phase": 4,
+        "code": 11,
+        "at": 18,
+        "destructors": 0,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4401",
+      "name": "destructor before copy",
+      "source": "class G{pub n:i32,drop(&mut self){},copy}fn f(){}",
+      "source_sha256": "b79ed8e01cb39739b2414ffbcfba8693db4249e740c4f5d040bc45f7866f48a1",
+      "stage0_exit": 1,
+      "expected": {
+        "phase": 4,
+        "code": 11,
+        "at": 36,
+        "destructors": 0,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4402",
+      "name": "public copy declaration",
+      "source": "class G{pub n:i32,pub copy,drop(&mut self){}}fn f(){}",
+      "source_sha256": "59e10a9591f54af22c8a7993852748a7ecc8aae08e7ecbd759e0eb8987a086a8",
+      "stage0_exit": 1,
+      "expected": {
+        "phase": 4,
+        "code": 11,
+        "at": 22,
+        "destructors": 0,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4403",
+      "name": "unused zero storage declaration",
+      "source": "class G{copy,drop(&mut self){}}fn f(){}",
+      "source_sha256": "f66a2aeb5714fccdbd1754f7289e474764102620a7754c6d37766adf29a64cd5",
+      "stage0_exit": 1,
+      "expected": {
+        "phase": 4,
+        "code": 11,
+        "at": 8,
+        "destructors": 0,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4404",
+      "name": "invalid definition cannot enable repeated reads",
+      "source": "class G{pub n:i32,copy,drop(&mut self){}}fn f()->i32{let x=G{n:1};let y=x;return x.n+y.n;}",
+      "source_sha256": "5c25538b377f3274d784908464a615a0dfee2fcbeece57b2744bf91094300881",
+      "stage0_exit": 1,
+      "expected": {
+        "phase": 4,
+        "code": 11,
+        "at": 18,
+        "destructors": 0,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4405",
+      "name": "invalid inner definition remains rejected",
+      "source": "class G{pub n:i32,copy,drop(&mut self){}}struct R{g:G}fn f(){}",
+      "source_sha256": "51494af23308fd80e0b300afa512c349de034892d05ab9109f93871279c80082",
+      "stage0_exit": 1,
+      "expected": {
+        "phase": 4,
+        "code": 11,
+        "at": 18,
+        "destructors": 0,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4406",
+      "name": "valid copy class used twice",
+      "source": "class G{pub n:i32,copy}fn f()->i32{let x=G{n:1};let y=x;return x.n+y.n;}",
+      "source_sha256": "daf6f4d6d6d405b1a8b05bd5a966997895561341c066a6bc4e9977601877c014",
+      "stage0_exit": 0,
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "destructors": 0,
+        "copyable": true
+      }
+    },
+    {
+      "id": "C4407",
+      "name": "valid affine destructor class",
+      "source": "class G{pub n:i32,drop(&mut self){}}fn f(){let x=G{n:1};}",
+      "source_sha256": "6d82a5b01715a59b7938c96dad81d3423c745b5b8d1b4c7ed89435a1be558c0e",
+      "stage0_exit": 0,
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "destructors": 1,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4408",
+      "name": "field named drop is not a destructor",
+      "source": "class G{pub drop:i32,copy}fn f()->i32{let x=G{drop:1};let y=x;return x.drop+y.drop;}",
+      "source_sha256": "230310c957ff446653e3bdc618960f9587ddc8c32a45da840c1078c2bb7fd5c3",
+      "stage0_exit": 0,
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "destructors": 0,
+        "copyable": true
+      }
+    },
+    {
+      "id": "C4409",
+      "name": "field named copy is not a copy declaration",
+      "source": "class G{pub copy:i32,drop(&mut self){}}fn f(){let x=G{copy:1};}",
+      "source_sha256": "bd6d8c825cfb8213d3ce78d76588f1beba98f201239577b0519f7015b6e67047",
+      "stage0_exit": 0,
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "destructors": 1,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4410",
+      "name": "zero storage copy class",
+      "source": "class G{copy}fn f(){}",
+      "source_sha256": "89e862672ef089a3c86a122a1043b0d9d58c1ece4785c9e461eb670bf23bb147",
+      "stage0_exit": 2,
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "destructors": 0,
+        "copyable": true
+      }
+    },
+    {
+      "id": "C4411",
+      "name": "zero storage affine destructor class",
+      "source": "class G{drop(&mut self){}}fn f(){}",
+      "source_sha256": "19c3cd1a51059e36fe98d094662270b5516efe91655efcd995ff8852947bba5d",
+      "stage0_exit": 0,
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "destructors": 1,
+        "copyable": false
+      }
+    },
+    {
+      "id": "C4412",
+      "name": "UTF8 and CRLF rejection position",
+      "source": "// 中文 🚀\r\nclass G{pub n:i32,drop(&mut self){},copy}fn f(){}",
+      "source_sha256": "15b557409ecd56a3e1305368fbfc0e33b5e2c3de79bcf5aea4030f2e8c4b3be0",
+      "stage0_exit": 1,
+      "expected": {
+        "phase": 4,
+        "code": 11,
+        "at": 52,
+        "destructors": 0,
+        "copyable": false
+      }
+    }
+  ]
+}
