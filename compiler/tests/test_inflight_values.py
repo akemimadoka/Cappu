@@ -15,7 +15,7 @@ class InflightValuePriors(unittest.TestCase):
 
     def test_matrix_and_frozen_sources(self):
         cases = v.validate(self.data)
-        self.assertEqual(len(cases), 13)
+        self.assertEqual(len(cases), 17)
         self.assertEqual({k: sum(c['expected']['status'] == k for c in cases) for k in v.COUNTS}, v.COUNTS)
         for change in [lambda d: d['cases'].pop(),
                        lambda d: d['cases'][0].update(source=d['cases'][0]['source'] + ' '),
@@ -66,6 +66,28 @@ class InflightValuePriors(unittest.TestCase):
             self.assertEqual(result['mode'], 'reference-only')
             self.assertIs(result['f0_inflight_verified'], False)
             self.assertIs(result['native_reference_programs_verified'], False)
+
+    def test_partial_frames_and_moved_local_have_distinct_cleanup_priors(self):
+        cases = {c['id']: c for c in v.fixtures()}
+        for cid, events in [('C4713', [4, 5, 1, 3, 9]), ('C4714', [4, 1, 3, 2, 9]),
+                            ('C4716', [2, 1])]:
+            case = cases[cid]
+            self.assertEqual(case['events'], events)
+            v.reference.check(case, json.dumps(case['expected']), ''.join(f'observe[{x}]\n' for x in events))
+            bad = ([4, 97, 98, 5, 1, 3, 9] if cid == 'C4713' else list(reversed(events)))
+            with self.subTest(case=cid), self.assertRaises(ValueError):
+                v.reference.check(case, json.dumps(case['expected']), ''.join(f'observe[{x}]\n' for x in bad))
+
+    def test_return_edge_trap_delivers_no_result_or_pending_cleanup(self):
+        case = v.fixtures()[15]
+        self.assertEqual(case['expected']['status'], 'trapped')
+        pos = v.reference.position(case['source'].encode(), case['expected']['byte_offset'])
+        stderr = f"observe[8]\ninput:{pos['line']}:{pos['column']}: error[E4010]: trap\n"
+        v.reference.check(case, '', stderr)
+        for output, diagnostic in [('7', stderr), ('', stderr + 'observe[2]\n'),
+                                   ('', stderr.replace('observe[8]', 'observe[8]\nobserve[1]'))]:
+            with self.assertRaises(ValueError):
+                v.reference.check(case, output, diagnostic)
 
 
 if __name__ == '__main__':

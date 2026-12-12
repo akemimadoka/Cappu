@@ -12,7 +12,7 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/variants/inflight-values.json'
-COUNTS = {'returned': 8, 'trapped': 3, 'rejected': 1, 'unsupported': 1}
+COUNTS = {'returned': 11, 'trapped': 4, 'rejected': 1, 'unsupported': 1}
 
 
 def require(ok, message):
@@ -26,7 +26,7 @@ def validate(data):
             and data.get('scope') == 'stage0-reference-only'
             and data.get('range') == 'C4700-C4799', 'wrong in-flight reference scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(4700, 4713)], 'missing in-flight cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in range(4700, 4717)], 'missing in-flight cases')
     require(len({c['name'] for c in cases}) == len(cases), 'duplicate case name')
     counts = dict.fromkeys(COUNTS, 0)
     for c in cases:
