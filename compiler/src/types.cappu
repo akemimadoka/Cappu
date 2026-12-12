@@ -401,6 +401,12 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
             if parser::resources(&ast) { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: 10, position: text::position(&source, parser::resource_start(&ast))
             }); }
+            // Shared reference types (D058) parse, but no F0 pipeline types them yet.
+            match parser::reference_start(&ast) {
+                Some(at) => { return result::err::<Program, Diagnostic>(Diagnostic {
+                    phase: 1, code: 10, position: text::position(&source, at)
+                }); }, None => {},
+            };
             match build(&source, &ast) {
             Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: error.code, position: text::position(&source, error.at)

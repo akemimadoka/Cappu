@@ -104,7 +104,10 @@ pub class Ast {
     priv matches: Vec<MatchExpression>, priv match_arms: Vec<MatchArm>, priv match_links: Vec<usize>, priv block_results: Vec<BlockResult>,
     priv destructors: Vec<Destructor>,
     priv reference_types: Vec<ReferenceType>,
-    priv resources: bool, priv resource_start: usize
+    priv resources: bool, priv resource_start: usize,
+    // Earliest shared reference type, and earliest one outside the supported
+    // `&[u8]` / `&u8` forms (D058).
+    priv references: Option<usize>, priv unsupported_reference: Option<usize>
 }
 struct MatchSite { token: usize, end: usize, ready: bool, used: bool }
 class Parser { at: usize, error: Diagnostic, ast: Ast, match_sites:Vec<MatchSite>, match_index:Vec<usize> }
@@ -187,6 +190,39 @@ fn resource_syntax(p: &mut Parser, at: usize) {
     p.ast.resources = true; p.ast.extended = true;
 }
 
+fn earliest(current: Option<usize>, at: usize) -> Option<usize> {
+    match current { Some(old) => { if old <= at { return Some(old); } }, None => {}, };
+    return Some(at);
+}
+
+// A type is a name, a shared reference `&T` or a shared slice `&[T]` (D058).
+// A reference becomes one synthetic token spanning the whole type, kind 7 for
+// `&T` and kind 6 for `&[T]`, so name lookups never mistake it for its
+// element. `&mut` and elements other than u8 are recorded as unsupported.
+fn parse_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<lex::Token> {
+    let first = peek(tokens, p.at);
+    if identifier(source, first) { p.at = p.at + 1; return Some(first); }
+    if !symbol(source, first, 38) { let _ = fail(p, 3, first.start); return None; }
+    p.at = p.at + 1;
+    let mut supported = true;
+    if keyword(source, peek(tokens, p.at)) == 4 { supported = false; p.at = p.at + 1; }
+    let mut kind = 7u8;
+    if symbol(source, peek(tokens, p.at), 91) { kind = 6; p.at = p.at + 1; }
+    let element = peek(tokens, p.at);
+    if !identifier(source, element) { let _ = fail(p, 3, element.start); return None; }
+    p.at = p.at + 1;
+    if !spelled(source, element, 117, 56, 0, 0, 0, 2) { supported = false; }
+    let mut end = element.end;
+    if kind == 6 {
+        let close = peek(tokens, p.at);
+        if !symbol(source, close, 93) { let _ = fail(p, 3, close.start); return None; }
+        p.at = p.at + 1; end = close.end;
+    }
+    p.ast.references = earliest(p.ast.references, first.start);
+    if !supported { p.ast.unsupported_reference = earliest(p.ast.unsupported_reference, first.start); }
+    return Some(lex::Token { kind: kind, start: first.start, end: end });
+}
+
 // Keep each modifier attached to its source type occurrence. Type checking
 // must reject resource syntax until it can interpret these records.
 fn type_modifiers(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, base: lex::Token) -> bool {
@@ -245,10 +281,15 @@ fn precedence(source: &text::Source, token: lex::Token) -> u8 {
 }
 
 fn emit(p: &mut Parser, stack: &mut ExpressionStack, node: Expr, at: usize) -> bool {
+    // Byte strings (tag 10) stay in the scalar AST format.
+    let extended = node.tag >= 5 && node.tag != 10;
+    return emit_node(p, stack, node, at, extended);
+}
+
+fn emit_node(p: &mut Parser, stack: &mut ExpressionStack, node: Expr, at: usize, extended: bool) -> bool {
     let index = vec_len(&p.ast.expressions);
     let origin = node.origin;
-    // Byte strings (tag 10) stay in the scalar AST format.
-    if node.tag >= 5 && node.tag != 10 { p.ast.extended = true; }
+    if extended { p.ast.extended = true; }
     if !push(&mut p.ast.expressions, node) || !push(&mut stack.values, Operand { index: index, origin: origin }) {
         return fail(p, 5, at);
     }
@@ -257,11 +298,13 @@ fn emit(p: &mut Parser, stack: &mut ExpressionStack, node: Expr, at: usize) -> b
 
 fn reduce(p: &mut Parser, s: &mut ExpressionStack, operator: Operator) -> bool {
     if operator.frame == 4 {
+        // Unary frames set base 1 for a dereference `*e`, the only prefix
+        // operator the scalar AST keeps (D058).
         match vec_pop(&mut s.values) {
-            Some(value) => { return emit(p, s, Expr {
+            Some(value) => { return emit_node(p, s, Expr {
                 tag: 7, payload: ExprPayload { unary: Unary { operator: operator.token, value: value.index } },
                 origin: operator.token
-            }, operator.token.start); },
+            }, operator.token.start, operator.base != 1); },
             None => { return fail(p, 1, operator.token.start); },
         };
     }
@@ -504,8 +547,9 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                 }) { return None; }
             } else if symbol(source, token, 45) || symbol(source, token, 33)
                 || symbol(source, token, 42) || symbol(source, token, 38) {
+                let mut deref = 0usize; if symbol(source, token, 42) { deref = 1; }
                 if !append_operator(&mut *p, &mut s, Operator {
-                    token: token, precedence: 7, frame: 4, base: 0, callee: Operand { index: 0, origin: token }
+                    token: token, precedence: 7, frame: 4, base: deref, callee: Operand { index: 0, origin: token }
                 }) { return None; }
             } else {
                 match atom(&mut *p, source, token) {
@@ -739,11 +783,13 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
             let mut type_name: Option<lex::Token> = None;
             if symbol(source, peek(tokens, p.at), 58) {
                 p.at = p.at + 1;
-                let annotation = peek(tokens, p.at);
-                if !identifier(source, annotation) { let _ = fail(p, 3, annotation.start); return None; }
-                p.at = p.at + 1;
-                if !type_modifiers(&mut *p, source, tokens, annotation) { return None; }
-                type_name = Some(annotation);
+                match parse_type(&mut *p, source, tokens) {
+                    Some(annotation) => {
+                        if !type_modifiers(&mut *p, source, tokens, annotation) { return None; }
+                        type_name = Some(annotation);
+                    },
+                    None => { return None; },
+                };
             }
             if !take_symbol(&mut *p, source, tokens, 61) { return None; }
             match parse_expression(&mut *p, source, tokens, true) {
@@ -902,25 +948,9 @@ fn parse_parameters(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens)
         if !identifier(source, name) { let _ = fail(p, 3, name.start); return None; }
         p.at = p.at + 1;
         if !take_symbol(&mut *p, source, tokens, 58) { return None; }
-        let mut borrow: Option<lex::Token> = None;
-        let mut mutable: Option<lex::Token> = None;
-        if symbol(source, peek(tokens, p.at), 38) {
-            let token = peek(tokens, p.at); borrow = Some(token);
-            resource_syntax(&mut *p, token.start); p.at = p.at + 1;
-            if keyword(source, peek(tokens, p.at)) == 4 {
-                mutable = Some(peek(tokens, p.at)); p.at = p.at + 1;
-            }
-        }
-        let type_name = peek(tokens, p.at);
-        if !identifier(source, type_name) { let _ = fail(p, 3, type_name.start); return None; }
-        p.at = p.at + 1;
+        let mut type_name = name;
+        match parse_type(&mut *p, source, tokens) { Some(found) => { type_name = found; }, None => { return None; }, };
         if !type_modifiers(&mut *p, source, tokens, type_name) { return None; }
-        match borrow {
-            Some(token) => { if !push(&mut p.ast.reference_types, ReferenceType {
-                type_name: type_name, borrow: token, mutable: mutable
-            }) { let _ = fail(p, 5, token.start); return None; } },
-            None => {},
-        };
         if !push(&mut p.ast.parameters, Parameter { name: name, type_name: type_name }) {
             let _ = fail(p, 5, name.start);
             return None;
@@ -1034,9 +1064,8 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
             if arrow.kind == 3 && arrow.end - arrow.start == 2
                 && text::byte_at(source, arrow.start) == 45 && text::byte_at(source, arrow.start + 1) == 62 {
                 p.at = p.at + 1;
-                let type_name = peek(tokens, p.at);
-                if !identifier(source, type_name) { return fail(p, 3, type_name.start); }
-                p.at = p.at + 1;
+                let mut type_name = arrow;
+                match parse_type(&mut *p, source, tokens) { Some(found) => { type_name = found; }, None => { return false; }, };
                 if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
                 result_type = Some(type_name);
             }
@@ -1165,9 +1194,7 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
             let mut type_name = field_name;
             if !embedded {
                 if !take_symbol(&mut *p, source, tokens, 58) { return false; }
-                type_name = peek(tokens, p.at);
-                if !identifier(source, type_name) { return fail(p, 3, type_name.start); }
-                p.at = p.at + 1;
+                match parse_type(&mut *p, source, tokens) { Some(found) => { type_name = found; }, None => { return false; }, };
                 if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
             }
             if !push(&mut p.ast.fields, Field {
@@ -1220,7 +1247,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             matches:vec_new::<MatchExpression>(),match_arms:vec_new::<MatchArm>(),match_links:vec_new::<usize>(),block_results:vec_new::<BlockResult>(),
             destructors:vec_new::<Destructor>(),
             reference_types:vec_new::<ReferenceType>(),
-            resources: false, resource_start: 0
+            resources: false, resource_start: 0, references: None, unsupported_reference: None
         }, match_sites:vec_new::<MatchSite>(),match_index:vec_new::<usize>()
     };
     if !prepare_matches(&mut p,source,tokens){return result::err::<Ast,Diagnostic>(p.error);}
@@ -1264,6 +1291,8 @@ pub fn field(ast: &Ast, at: usize) -> Field { return vec_get_copy(&ast.fields, a
 pub fn initializer(ast: &Ast, at: usize) -> Initializer { return vec_get_copy(&ast.initializers, at); }
 pub fn extended(ast: &Ast) -> bool { return ast.extended; }
 pub fn resources(ast: &Ast) -> bool { return ast.resources; }
+pub fn reference_start(ast: &Ast) -> Option<usize> { return ast.references; }
+pub fn unsupported_reference(ast: &Ast) -> Option<usize> { return ast.unsupported_reference; }
 pub fn resource_start(ast: &Ast) -> usize { return ast.resource_start; }
 pub fn invariant_count(ast:&Ast) -> usize{return vec_len(&ast.invariants);}
 pub fn invariant_info(ast:&Ast,i:usize) -> Invariant{return vec_get_copy(&ast.invariants,i);}

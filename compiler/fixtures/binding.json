@@ -1029,6 +1029,16 @@
         "diagnostic": 12,
         "byte_offset": 20
       }
+    },
+    {
+      "id": "C1173",
+      "component": "binding",
+      "source": "fn f(s:&[u8])->usize{return 0;} fn main(){}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "diagnostic": 74,
+        "byte_offset": 7
+      }
     }
   ]
 }

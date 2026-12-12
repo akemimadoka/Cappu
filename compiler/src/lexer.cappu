@@ -179,7 +179,9 @@ fn single_symbol(byte: u8) -> bool {
         || byte == 60 || byte == 62 || byte == 58 || byte == 59
         || byte == 44 || byte == 61 || byte == 43 || byte == 126
         || byte == 46 || byte == 33 || byte == 45 || byte == 42
-        || byte == 47 || byte == 37 || byte == 38;
+        || byte == 47 || byte == 37 || byte == 38
+        // `[` and `]` spell shared slice types `&[T]` (D058).
+        || byte == 91 || byte == 93;
 }
 
 fn scan(source: &text::Source, at: usize, limit: usize) -> result::Result<Token, Diagnostic> {

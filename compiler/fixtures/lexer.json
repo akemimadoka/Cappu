@@ -666,6 +666,43 @@
         "line": 1,
         "column": 19
       }
+    },
+    {
+      "id": "C1166",
+      "component": "lexer",
+      "source": "fn f(s:&[u8]){}",
+      "bootstrap_decision": "accepted",
+      "expected": {
+        "tokens": [
+          "fn",
+          "f",
+          "(",
+          "s",
+          ":",
+          "&",
+          "[",
+          "u8",
+          "]",
+          ")",
+          "{",
+          "}"
+        ],
+        "eof_byte_offset": 15,
+        "positions": [
+          {
+            "text": "[",
+            "byte_offset": 8,
+            "line": 1,
+            "column": 9
+          },
+          {
+            "text": "]",
+            "byte_offset": 11,
+            "line": 1,
+            "column": 12
+          }
+        ]
+      }
     }
   ]
 }

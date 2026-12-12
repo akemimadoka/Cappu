@@ -1,5 +1,7 @@
 """Execute the F0 parser and reconstruct its public flat AST for verification."""
 
+import re
+
 from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value, byte_string_value
 
 
@@ -28,6 +30,8 @@ def sizes(expected):
         if "binary" in node:
             expression(node["left"])
             expression(node["right"])
+        if "unary" in node:
+            expression(node["value"])
         if "call" in node:
             counts["links"] += len(node["args"])
             callee = node["call"]
@@ -123,6 +127,16 @@ class AstReader:
             raise ValueError("token span is outside the source")
         return self.source[start:end].decode("ascii")
 
+    def type_spelling(self, token):
+        # A shared reference type (D058) is one synthetic token over the whole
+        # type: kind 6 for `&[T]`, kind 7 for `&T`; names keep kind 1.
+        text = self.spelling(token)
+        pattern = {1: r"[A-Za-z_]\w*", 6: r"&\s*(mut\s+)?\[\s*[A-Za-z_]\w*\s*\]",
+                   7: r"&\s*(mut\s+)?[A-Za-z_]\w*"}.get(token["kind"])
+        if pattern is None or not re.fullmatch(pattern, text):
+            raise ValueError("type token kind does not match its spelling")
+        return text
+
     def take_range(self, arena, span):
         start = span["start"]
         end = start + span["count"]
@@ -158,6 +172,12 @@ class AstReader:
             callee = self.expression(value["left"])
             args = self.take_range("links", value["arguments"])
             return {"call": callee.get("name", callee), "args": [self.expression(i) for i in args]}
+        if kind == 7:
+            # The scalar AST keeps only the dereference prefix (D058).
+            token = value["token"]["Some"]
+            if token["kind"] != 3 or self.spelling(token) != "*":
+                raise ValueError("scalar unary node is not a dereference")
+            return {"unary": "*", "value": self.expression(value["left"])}
         if kind == 10:
             # A byte string keeps its literal token (D058); decoding is the lexer's.
             token = value["token"]["Some"]
@@ -183,7 +203,7 @@ class AstReader:
             elif kind in (4, 5):
                 annotation = statement["type_name"].get("Some")
                 body.append({"let": self.spelling(statement["name"]["Some"]), "mut": kind == 5,
-                             "type": self.spelling(annotation) if annotation else None,
+                             "type": self.type_spelling(annotation) if annotation else None,
                              "value": self.expression(item["Some"])})
             elif kind == 6:
                 body.append({"assign": self.spelling(statement["name"]["Some"]),
@@ -208,8 +228,8 @@ class AstReader:
             result = function["result_type"].get("Some")
             functions.append({
                 "name": self.spelling(function["name"]),
-                "params": [{"name": self.spelling(p["name"]), "type": self.spelling(p["type_name"])} for p in params],
-                "result": self.spelling(result) if result else None,
+                "params": [{"name": self.spelling(p["name"]), "type": self.type_spelling(p["type_name"])} for p in params],
+                "result": self.type_spelling(result) if result else None,
                 "body": self.block(function["body"]),
             })
         if any(self.arenas.values()):

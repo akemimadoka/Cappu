@@ -537,6 +537,10 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
+            // Shared reference types (D058) are outside the resource pipeline.
+            match parser::reference_start(&ast) {
+                Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+            };
             match match_borrow_boundary(&ast) {
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
