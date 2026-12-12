@@ -1,10 +1,10 @@
 # A4b Checked 与清理消费者接口
 
-状态：单文件静态检查后 owner 的只读接口、共用求值计划及查询消费者；当前支持范围的清理 IR / 用户资源 C11 见 [清理与执行](f0-cleanup-ir.md)，在途操作数的中途返回仍待交付。生产者为 [resource_flow.cappu](../../compiler/src/resource_flow.cappu)，职责沿 [workplan](../workplan.md)：Codex 提供静态前端与本接口，Claude 实现清理 / 执行并复审消费约定。上游阶段和验收历史见 [A4b 说明](f0-resource-cleanup.md)。本文不新增语言规则。
+状态：单文件静态检查后 owner 的只读接口、共用求值计划及查询消费者；当前支持范围的清理 IR / 用户资源 C11 见 [清理与执行](f0-cleanup-ir.md)，在途操作数的中途返回由其 B34 执行。生产者为 [resource_flow.cappu](../../compiler/src/resource_flow.cappu)，职责沿 [workplan](../workplan.md)：Codex 提供静态前端与本接口，Claude 实现清理 / 执行并复审消费约定。上游阶段和验收历史见 [A4b 说明](f0-resource-cleanup.md)。本文不新增语言规则。
 
 ## 在途操作数与中途返回：待交付边界
 
-较早实参或构造字段的 Value 已求值、但外层调用或对象尚未接收时，仍须有可检查的拥有位置。当前 F0 在非 Copy 值在途且臂内可能 return 的操作数 match 处报 10/10；取消这个守门之前，须交付在途值的初始化 / 移动、原身份与逐能力状态，以及它与实际词法 / 求值帧的关系。返回清理必须交错处理内层臂局部、内层在途值、外层臂局部与外层在途值，不能把全部临时值和全部局部分组；部分构造不调用完整对象的析构器，未求值的较晚实参不产生义务，Trap 后不继续清理。
+较早实参或构造字段的 Value 已求值、但外层调用或对象尚未接收时，仍须有可检查的拥有位置。普通输入仍在非 Copy 值在途且臂内可能 return 的操作数 match 处报 10/10；下述在途输入交付了在途值的初始化 / 移动、原身份与逐能力状态，以及它与实际词法 / 求值帧的关系，计划据此对有在途记录的值解除守门。返回清理必须交错处理内层臂局部、内层在途值、外层臂局部与外层在途值，不能把全部临时值和全部局部分组；部分构造不调用完整对象的析构器，未求值的较晚实参不产生义务，Trap 后不继续清理。
 
 [C4700–C4716](../../compiler/fixtures/variants/inflight-values.json)冻结正常移交、嵌套 return、非声明顺序的部分构造、短路与较晚线性实参、四个 Trap 位置及两个静态边界的独立先验。部分子构造逐层按实际初始化逆序退出，构造作为较晚实参时先于外层早期实参清理；return 边上的臂局部析构 Trap 不交付函数结果，也不继续清理在途值。局部读取移入在途位置后按求值位置退出，不能仍按旧局部的声明顺序清理。[参考专项](../../compiler/verify_inflight_values.py)实际运行 Stage 0 解释器和空 PATH 本机程序，并接入 resource-flow 的 Full 子套件；报告始终为 `reference-only` / `f0_inflight_verified=false`，不证明上述 F0 接口或清理已完成。后续生产交接须另核对同一 Checked 的真实位置及状态，不能以这些参考执行替代。C4712 的 E0002 是当前 Stage 0 范围边界；将来 F0 接通该形状时应验收轨迹 `[2]`、返回值 7，不能沿用 E0002 作为执行预期。
 
@@ -40,9 +40,9 @@ python -m compiler.verify_inflight_values --cappu <Stage0> --output <隔离目�
 
 `evaluation_input::from_checked` 复制位置记录，以及可达 B3 上的非空在途状态：`inflight_return` 给 Boundary 与 live 范围，`inflight_live` 给原记录 ID 和原始状态 flag（1 为部分 / 条件初始化，2 为完全初始化）。只列同一函数中的记录，保留原 ID 和 `Scope + consumer + ordinal`，不将全部临时值集中清理，也不新增父帧推导规则。按函数分组后复制，避免每个 return 扫描全文件的记录。无输入 owner 的 Data 或复制后的 Input 都不能作为 Checked 或 Moves 工厂参数。
 
-这些位置是逻辑状态键，不规定独立 alloca 或额外内存复制；消费者可在创建和移交间没有 return 点时直接移交，但须保持相同的抽象状态与效果。B 尚未消费新表生成交错清理链，较早非 Copy 值在途时的臂内 return 仍由计划报 10/10；Copy 投影的拥有者余项继续保持既有范围拒绝，不因没有在途记录而放行。接口成功不代表上述用户程序已有 F0 执行支持。
+这些位置是逻辑状态键，不规定独立 alloca 或额外内存复制；消费者可在创建和移交间没有 return 点时直接移交，但须保持相同的抽象状态与效果。B 的清理 owner 直接读取同一 Checked 的 Cell 状态与 Value 求值 Scope，生成[交错清理链](f0-cleanup-ir.md#c11-生成)（B34）；`inflight_return` 是同一状态的计划侧视图，不另行规定次序。计划对有在途记录的实参 / 字段解除 10/10，没有在途记录的较早非 Copy 操作数仍报 10/10；Copy 投影的拥有者余项继续保持既有范围拒绝（B12 报 11/10），不因没有在途记录而放行。
 
-[C4750–C4767](../../compiler/fixtures/variants/inflight-checked.json)与[Checked 专项](../../compiler/verify_inflight_checked.py)在显式 / 正常源码工厂、VM / 空 PATH 本机查询中对照 Cell / Root、线性叶 / 能力数量、刚性 / 新建来源、返回状态转发、精确拒绝和计划守门；显式工厂先填充旧缓存，以核对启用后重新计算。专项还检查 Data / Input 不能升级 owner，接入 resource-flow 子套件，报告为 `checked-inflight-owner` / `user_execution_verified=false`。
+[C4750–C4767](../../compiler/fixtures/variants/inflight-checked.json)与[Checked 专项](../../compiler/verify_inflight_checked.py)在显式 / 正常源码工厂、VM / 空 PATH 本机查询中对照 Cell / Root、线性叶 / 能力数量、刚性 / 新建来源、返回状态转发、精确拒绝和计划结果（C4760 / C4761 在 B34 后规划成功）；显式工厂先填充旧缓存，以核对启用后重新计算。专项还检查 Data / Input 不能升级 owner，接入 resource-flow 子套件，报告为 `checked-inflight-owner` / `user_execution_verified=false`。
 
 ## 创建与身份
 

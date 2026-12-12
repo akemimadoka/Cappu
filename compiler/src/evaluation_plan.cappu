@@ -22,8 +22,10 @@ pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, ty
 // operand positions, including loop conditions and short-circuit right
 // operands, are planned. An operand match reports code 10 at its keyword when
 // it has no normal arm, or may return from an arm while an earlier non-Copy
-// operand of an enclosing expression is in flight: the checker does not own
-// that value, so the return could not clean it.
+// operand of an enclosing expression is in flight without an in-flight record:
+// the checker would not own that value, so the return could not clean it.
+// Recorded call arguments and constructor fields (in-flight input only) have
+// their own storage state, which the return cleanup reads.
 pub struct Action { kind: u8, index: usize, function: usize, byte_offset: usize }
 pub class Plan {
     priv steps: Vec<typed::Step>, priv places: Vec<Place>, priv labels: usize,
@@ -40,7 +42,7 @@ class Context {
     data: Plan, work: Vec<Work>, local_map: Vec<usize>, target_map: Vec<usize>,
     sites: Vec<usize>, place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: input::Failure,
     block_arm: Vec<usize>, positions: Vec<bool>, matches: Vec<Site>, first: Vec<usize>,
-    statement_block: Vec<usize>, block_parent: Vec<usize>, visits: Vec<Visit>
+    statement_block: Vec<usize>, block_parent: Vec<usize>, visits: Vec<Visit>, recorded: Vec<bool>
 }
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
     match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
@@ -180,7 +182,7 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
                 if n.kind == 4 { argument = input::link(p, n.arguments.start + i); }
                 else { argument = input::initializer(p, n.arguments.start + i).value; }
                 if !visit(&mut *c, argument, inflight, false) { return false; }
-                if !input::copyable(p, input::node(p, argument).type_id) { inflight = true; }
+                if !input::copyable(p, input::node(p, argument).type_id) && !vec_get_copy(&c.recorded, argument) { inflight = true; }
                 i = i + 1;
             }
         } else if n.kind == 9 {
@@ -199,7 +201,15 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
 fn locate(c: &mut Context, p: &input::Input) -> bool {
     let blank = Site { block: 0, next: 0, inflight: false, whole: false, returns: false };
     let mut i = 0usize;
-    while i < input::node_count(p) { if !push(&mut c.positions, false) || !push(&mut c.matches, blank) { return fail(c, 7, 0); } i = i + 1; }
+    while i < input::node_count(p) {
+        if !push(&mut c.positions, false) || !push(&mut c.matches, blank) || !push(&mut c.recorded, false) { return fail(c, 7, 0); } i = i + 1;
+    }
+    i = 0;
+    while i < input::inflight_count(p) {
+        let value = input::inflight(p, i).value;
+        if value >= input::node_count(p) { return fail(c, 9, 0); }
+        vec_set_copy(&mut c.recorded, value, true); i = i + 1;
+    }
     i = 0;
     while i < input::block_count(p) { if !push(&mut c.first, 0) || !push(&mut c.block_parent, 0) { return fail(c, 7, 0); } i = i + 1; }
     i = 0;
@@ -611,7 +621,7 @@ pub fn build(p: &input::Input) -> result::Result<Plan, input::Failure> {
         work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), sites: vec_new::<usize>(),
         place_map: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(), error: input::Failure { code: 0, at: 0 },
         block_arm: vec_new::<usize>(), positions: vec_new::<bool>(), matches: vec_new::<Site>(), first: vec_new::<usize>(),
-        statement_block: vec_new::<usize>(), block_parent: vec_new::<usize>(), visits: vec_new::<Visit>() };
+        statement_block: vec_new::<usize>(), block_parent: vec_new::<usize>(), visits: vec_new::<Visit>(), recorded: vec_new::<bool>() };
     if !prepare(&mut c, p) || !flow(&mut c, p) { return result::err::<Plan, input::Failure>(c.error); }
     let mut i = 0usize;
     while i < input::function_count(p) {

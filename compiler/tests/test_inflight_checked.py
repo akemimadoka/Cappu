@@ -24,11 +24,13 @@ class InflightCheckedProtocolTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 v.check(case, json.dumps(bad))
 
-    def test_return_state_handoff_and_backend_guard_are_required(self):
+    def test_return_state_handoff_and_plan_result_are_required(self):
         case = v.fixtures()[10]
         good = v.protocol.returned(v.expected(case))
         self.assertEqual(good['value']['input_pending'], 1)
-        for key, value in [('input_pending', 0), ('plan_code', 0), ('plan_at', 0), ('rigid', True)]:
+        self.assertEqual((good['value']['plan_phase'], good['value']['plan_code']), (0, 0))
+        # The in-flight return plans; reporting the former 10/10 guard is a forgery.
+        for key, value in [('input_pending', 0), ('plan_phase', 10), ('plan_code', 10), ('plan_at', 493), ('rigid', True)]:
             bad = copy.deepcopy(good)
             bad['value'][key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
