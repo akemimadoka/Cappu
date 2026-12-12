@@ -957,6 +957,16 @@ fn receivers(c: &mut Context, program: &bind::Types) -> bool {
     return true;
 }
 fn check_data(program: &bind::Types, bits: u8) -> result::Result<Data, Failure> {
+    // A complete descriptor identity does not prove any borrowed path, alias
+    // permission, or call effect. Guard the explicit model factory as well.
+    let mut use = 0usize;
+    while use < bind::use_count(program) {
+        match bind::type_reference(program, use) {
+            Some(reference) => { return result::err::<Data, Failure>(Failure { code: 10, at: reference.borrow.start }); },
+            None => {},
+        };
+        use = use + 1;
+    }
     let mut c = Context {
         data: Data { nodes: vec_new::<Node>(), locals: vec_new::<Local>(), projections: vec_new::<Projection>(),
             matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<Payload>(), normal: vec_new::<bool>(), results: vec_new::<MatchResult>(), block_normal: vec_new::<bool>() },
