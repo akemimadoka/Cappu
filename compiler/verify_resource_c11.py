@@ -335,6 +335,30 @@ VALUE_PROBES.update({
                             'one(match mkt(i==1,3){A(n)=>{return n.tag;},B(_)=>{return 5+i;}});i=i+1;}return 0;}' + NO_NORMAL_MAIN,
                             [1, 5, 1, 5]),
 })
+# B36: the same match as an if / while condition and as an && / || / !
+# operand. A right operand that never completes leaves only the short-circuit
+# edge; a loop passes its head once and never reaches its body.
+VALUE_PROBES.update({
+    'no-normal-if-condition': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};if ' + NO_NORMAL
+                               + '{observe(8);}else{observe(9);}observe(7);return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-while-condition': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};while ' + NO_NORMAL
+                                  + '{observe(8);}observe(7);return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-not-condition': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};if !' + NO_NORMAL
+                                + '{observe(8);}observe(7);return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-and-left': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};if ' + NO_NORMAL
+                           + '&&c{observe(8);}observe(7);return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-and-right': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};if c&&' + NO_NORMAL
+                            + '{observe(8);}observe(7);return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 7, 1, 0]),
+    'no-normal-or-right': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};if c||' + NO_NORMAL
+                           + '{observe(8);}observe(7);return 0;}' + NO_NORMAL_MAIN, [8, 7, 1, 0, 1, 5]),
+    'no-normal-and-value': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};let b:bool=c&&' + NO_NORMAL
+                            + ';observe(7);if b{observe(8);}return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 7, 1, 0]),
+    'no-normal-not-value': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};let b:bool=!' + NO_NORMAL
+                            + ';observe(7);return 0;}' + NO_NORMAL_MAIN, [3, 1, 3, 1, 5]),
+    'no-normal-loop-or-right': (NO_NORMAL_PRELUDE + 'fn g(c:bool)->usize{let k=Note{tag:1};let mut i:usize=0;'
+                                'while i<2||match mkt(c,3){A(n)=>{return n.tag;},B(_)=>{return 5;}}{observe(i);i=i+1;}return 0;}'
+                                + NO_NORMAL_MAIN, [0, 1, 3, 1, 3, 0, 1, 1, 5]),
+})
 # Traps inside value-producing matches, with the events before the Trap; no
 # cleanup runs afterwards. A Trap in an arm's tail stops before the result
 # reservation (no arm local, binding or outer local is cleaned); a destructor

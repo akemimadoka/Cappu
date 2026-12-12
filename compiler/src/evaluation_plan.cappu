@@ -40,9 +40,8 @@ pub class Plan {
 struct Work { kind: u8, index: usize, label: usize, at: usize }
 // Per match Node: block holding its statement or tail (+1), next match of that
 // block (+1), and the facts its position is judged by.
-struct Site { block: usize, next: usize, inflight: bool, whole: bool, returns: bool, strict: bool }
-// strict: an if / while condition or an && / || / ! operand, at any depth.
-struct Visit { node: usize, inflight: bool, whole: bool, strict: bool }
+struct Site { block: usize, next: usize, inflight: bool, whole: bool, returns: bool }
+struct Visit { node: usize, inflight: bool, whole: bool }
 class Context {
     data: Plan, work: Vec<Work>, local_map: Vec<usize>, target_map: Vec<usize>,
     sites: Vec<usize>, place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: input::Failure,
@@ -197,15 +196,15 @@ fn node_normal(c: &Context, p: &input::Input, i: usize) -> Option<bool> {
     }
     return Some(true);
 }
-fn visit(c: &mut Context, node: usize, inflight: bool, whole: bool, strict: bool) -> bool {
-    return push(&mut c.visits, Visit { node: node, inflight: inflight, whole: whole, strict: strict }) || fail(c, 7, 0);
+fn visit(c: &mut Context, node: usize, inflight: bool, whole: bool) -> bool {
+    return push(&mut c.visits, Visit { node: node, inflight: inflight, whole: whole }) || fail(c, 7, 0);
 }
 // Record the match Nodes of one statement item or arm tail, in evaluation
 // order of their enclosing operands. Arm bodies are walked as their own blocks.
 fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: bool) -> bool {
-    if !visit(&mut *c, root, false, whole, !whole) { return false; }
+    if !visit(&mut *c, root, false, whole) { return false; }
     while vec_len(&c.visits) != 0 {
-        let mut v = Visit { node: 0, inflight: false, whole: false, strict: false };
+        let mut v = Visit { node: 0, inflight: false, whole: false };
         match vec_pop(&mut c.visits) { Some(x) => { v = x; }, None => { return fail(c, 9, 0); }, };
         if v.node >= input::node_count(p) { return fail(c, 9, 0); }
         let n = input::node(p, v.node);
@@ -214,21 +213,20 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
             let mut site = vec_get_copy(&c.matches, v.node);
             if site.block != 0 { return fail(c, 9, n.start); }
             site.block = block + 1; site.next = vec_get_copy(&c.first, block);
-            site.inflight = v.inflight; site.whole = v.whole; site.strict = v.strict;
+            site.inflight = v.inflight; site.whole = v.whole;
             vec_set_copy(&mut c.matches, v.node, site); vec_set_copy(&mut c.first, block, v.node + 1);
-            if !visit(&mut *c, input::match_info(p, n.index).operand, v.inflight, false, v.strict) { return false; }
+            if !visit(&mut *c, input::match_info(p, n.index).operand, v.inflight, false) { return false; }
         } else if n.kind == 3 {
             // The right operand runs after the left one (&& / || may skip it).
             let later = v.inflight || !input::copyable(p, input::node(p, n.left).type_id);
-            let strict = v.strict || n.operator >= 12;
-            if !visit(&mut *c, n.left, v.inflight, false, strict) || !visit(&mut *c, n.right, later, false, strict) { return false; }
+            if !visit(&mut *c, n.left, v.inflight, false) || !visit(&mut *c, n.right, later, false) { return false; }
         } else if n.kind == 4 || n.kind == 8 {
             let mut inflight = v.inflight; let mut i = 0usize;
             while i < n.arguments.count {
                 let mut argument = 0usize;
                 if n.kind == 4 { argument = input::link(p, n.arguments.start + i); }
                 else { argument = input::initializer(p, n.arguments.start + i).value; }
-                if !visit(&mut *c, argument, inflight, false, v.strict) { return false; }
+                if !visit(&mut *c, argument, inflight, false) { return false; }
                 if !input::copyable(p, input::node(p, argument).type_id) && !vec_get_copy(&c.recorded, argument) { inflight = true; }
                 i = i + 1;
             }
@@ -236,9 +234,9 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
             let identity = vec_get_copy(&c.place_map, v.node);
             if identity == 0 { return fail(c, 9, n.start); }
             let place = vec_get_copy(&c.data.places, identity - 1);
-            if place.kind == 3 && !visit(&mut *c, place.root, v.inflight, false, v.strict) { return false; }
+            if place.kind == 3 && !visit(&mut *c, place.root, v.inflight, false) { return false; }
         } else if n.kind == 10 {
-            if !visit(&mut *c, n.left, v.inflight, false, v.strict || n.operator == 2) { return false; }
+            if !visit(&mut *c, n.left, v.inflight, false) { return false; }
         }
     }
     return true;
@@ -246,7 +244,7 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
 // Locate every match, mark the matches whose arms (at any depth) hold a
 // return, then decide which positions the plan executes.
 fn locate(c: &mut Context, p: &input::Input) -> bool {
-    let blank = Site { block: 0, next: 0, inflight: false, whole: false, returns: false, strict: false };
+    let blank = Site { block: 0, next: 0, inflight: false, whole: false, returns: false };
     let mut i = 0usize;
     while i < input::node_count(p) {
         if !push(&mut c.positions, false) || !push(&mut c.matches, blank) || !push(&mut c.recorded, false) { return fail(c, 7, 0); } i = i + 1;
@@ -309,8 +307,7 @@ fn locate(c: &mut Context, p: &input::Input) -> bool {
         let n = input::node(p, i);
         if n.kind == 14 && n.index < input::match_count(p) {
             let site = vec_get_copy(&c.matches, i);
-            let operand = (input::match_info(p, n.index).normal || !site.strict) && !(site.returns && site.inflight);
-            vec_set_copy(&mut c.positions, i, site.block != 0 && (site.whole || operand));
+            vec_set_copy(&mut c.positions, i, site.block != 0 && (site.whole || !(site.returns && site.inflight)));
         }
         i = i + 1;
     }
@@ -320,18 +317,20 @@ fn locate(c: &mut Context, p: &input::Input) -> bool {
 fn expression_work(c: &mut Context, p: &input::Input, index: usize) -> bool {
     let n = input::node(p, index);
     if n.kind == 3 {
+        // An operand with no normal completion ends the path.
+        if !vec_get_copy(&c.normals, n.left) { return work(c, 3, n.left, 0, 0); }
         if n.operator >= 12 {
             let label = c.data.labels; c.data.labels = label + 1;
             let mut guard = 5u8; if n.operator == 13 { guard = 6; }
             if !work(&mut *c, 7, index, label, n.start) { return false; }
             let known = vec_get_copy(&c.truths, n.left);
             let short = (n.operator == 12 && known == 1) || (n.operator == 13 && known == 2);
-            if !short && (!work(&mut *c, 4, index, 0, n.start) || !work(&mut *c, 3, n.right, 0, 0)) { return false; }
+            // A right operand with no normal completion ends its own path;
+            // only the short-circuit edge reaches the label.
+            if !short && vec_get_copy(&c.normals, n.right) && !work(&mut *c, 4, index, 0, n.start) { return false; }
+            if !short && !work(&mut *c, 3, n.right, 0, 0) { return false; }
             return work(&mut *c, guard, index, label, n.start) && work(c, 3, n.left, 0, 0);
         }
-        // An operand with no normal completion ends the path. (&& / || keep
-        // their shape: such an operand is rejected at its match.)
-        if !vec_get_copy(&c.normals, n.left) { return work(c, 3, n.left, 0, 0); }
         if !vec_get_copy(&c.normals, n.right) { return work(&mut *c, 3, n.right, 0, 0) && work(c, 3, n.left, 0, 0); }
         return work(&mut *c, 4, index, 0, n.start) && work(&mut *c, 3, n.right, 0, 0) && work(c, 3, n.left, 0, 0);
     }
@@ -620,8 +619,12 @@ fn plan_statement(c: &mut Context, program: &input::Input, index: usize) -> bool
     match s.item {
         Some(value) => {
             if s.kind == 3 { return work(c, 1, value, 0, 0); }
-            // A value that never completes is the statement's last step.
-            if !vec_get_copy(&c.normals, value) && s.kind != 7 && s.kind != 8 { return work(c, 3, value, 0, 0); }
+            // A value that never completes is the statement's last step; a
+            // loop still passes its head boundary (B7) before the condition.
+            if !vec_get_copy(&c.normals, value) {
+                if s.kind == 8 { return work(&mut *c, 3, value, 0, 0) && marker(c, index, 7, s.byte_offset); }
+                return work(c, 3, value, 0, 0);
+            }
             if s.kind == 7 { return plan_if(c, s, value, index); }
             if s.kind == 8 { return plan_while(c, s, value, index); }
             if s.kind == 9 {
