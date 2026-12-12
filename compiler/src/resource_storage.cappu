@@ -42,10 +42,15 @@ pub struct MatchArm {
 // no physical slot: void and no-normal-successor are distinguished by type/normal.
 pub struct MatchResult { type_id: Option<usize>, normal: bool, place: Option<usize> }
 pub struct ArmResult { value: Option<usize>, reserve: Option<usize> }
+// A completed non-Copy call argument / constructor field, before its consumer
+// receives it. This is a prepared position, not an initialized-state witness.
+// ordinal is source evaluation order; field is the real field for constructors.
+pub struct Inflight { value: usize, consumer: usize, ordinal: usize, field: Option<usize>, place: usize, scope: usize }
 class Data {
     places: Vec<Place>, values: Vec<Value>, scopes: Vec<Scope>, members: Vec<usize>, boundaries: Vec<Boundary>,
     generated_paths: Vec<usize>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<usize>,
-    results: Vec<MatchResult>, arm_results: Vec<ArmResult>
+    results: Vec<MatchResult>, arm_results: Vec<ArmResult>,
+    inflight: Vec<Inflight>, inflight_values: Vec<Option<usize>>, inflight_mode: bool
 }
 // Ordinary types and real storage identities only. Capability flow, moves,
 // initialized flags, reachability and cleanup selection are still unchecked.
@@ -371,7 +376,8 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
 }
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { places: vec_new::<Place>(), values: vec_new::<Value>(), scopes: vec_new::<Scope>(), members: vec_new::<usize>(), boundaries: vec_new::<Boundary>(),
-        generated_paths: vec_new::<usize>(), matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<usize>(), results: vec_new::<MatchResult>(), arm_results: vec_new::<ArmResult>() },
+        generated_paths: vec_new::<usize>(), matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<usize>(), results: vec_new::<MatchResult>(), arm_results: vec_new::<ArmResult>(),
+        inflight: vec_new::<Inflight>(), inflight_values: vec_new::<Option<usize>>(), inflight_mode: false },
         work: vec_new::<Task>(), locals: vec_new::<usize>(), targets: vec_new::<usize>(), visited: vec_new::<bool>(), scope_arms: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
     if !initialize(&mut b, body) { return result::err::<Data, Failure>(b.error); }
     let mut f = 0usize;
@@ -401,6 +407,68 @@ pub fn prepare(body: typed::BodyTypes) -> result::Result<Prepared, typed::Diagno
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Prepared, typed::Diagnostic> {
     match typed::analyze(source, bits) { Err(e) => { return result::err::<Prepared, typed::Diagnostic>(e); }, Ok(body) => { return prepare(body); }, };
+}
+// Explicit preparation only: default factories keep their original places and
+// path-state consumers refuse the unimplemented transfer into these positions.
+pub fn with_inflight(source: Prepared) -> result::Result<Prepared, typed::Diagnostic> {
+    let mut p = source;
+    if p.data.inflight_mode { return result::ok::<Prepared, typed::Diagnostic>(p); }
+    p.data.inflight_mode = true;
+    let mut i = 0usize;
+    while i < typed::node_count(&p.body) {
+        if !push(&mut p.data.inflight_values, None) {
+            return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, 0) });
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < typed::node_count(&p.body) {
+        let n = typed::node(&p.body, i);
+        if n.kind == 4 || n.kind == 8 {
+            let mut j = 0usize;
+            while j < n.arguments.count {
+                let mut value = 0usize; let mut field: Option<usize> = None;
+                if n.kind == 4 { value = typed::link(&p.body, n.arguments.start + j); }
+                else { let init = typed::initializer(&p.body, n.arguments.start + j); value = init.value; field = Some(init.field); }
+                let v = vec_get_copy(&p.data.values, value);
+                if !typed::type_info(&p.body, v.type_id).copyable && typed::expression_normal(&p.body, value) {
+                    let at = v.origin;
+                    match vec_get_copy(&p.data.inflight_values, value) {
+                        Some(_) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 9, position: typed::position(&p.body, at) }); },
+                        None => {},
+                    };
+                    let mut destination: Option<usize> = None;
+                    match v.place { Some(old) => {
+                        let slot = vec_get_copy(&p.data.places, old);
+                        if slot.kind == 3 && slot.root == value && slot.path.count == 0 { destination = Some(old); }
+                    }, None => {}, };
+                    match destination { Some(_) => {}, None => {
+                        destination = Some(vec_len(&p.data.places));
+                        if !push(&mut p.data.places, Place { kind: 3, root: value, parent: None, path: blank(), type_id: v.type_id }) {
+                            return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, at) });
+                        }
+                    }, };
+                    match destination { Some(slot) => {
+                        let id = vec_len(&p.data.inflight);
+                        if !push(&mut p.data.inflight, Inflight { value: value, consumer: i, ordinal: j, field: field, place: slot, scope: v.scope }) {
+                            return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, at) });
+                        }
+                        vec_set_copy(&mut p.data.inflight_values, value, Some(id));
+                    }, None => {}, };
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return result::ok::<Prepared, typed::Diagnostic>(p);
+}
+pub fn inflight_mode(p: &Prepared) -> bool { return p.data.inflight_mode; }
+pub fn inflight_count(p: &Prepared) -> usize { return vec_len(&p.data.inflight); }
+pub fn inflight(p: &Prepared, i: usize) -> Inflight { return vec_get_copy(&p.data.inflight, i); }
+pub fn inflight_for_value(p: &Prepared, value: usize) -> Option<usize> {
+    if value >= vec_len(&p.data.inflight_values) { return None; }
+    return vec_get_copy(&p.data.inflight_values, value);
 }
 pub fn place_count(p: &Prepared) -> usize { return vec_len(&p.data.places); }
 pub fn match_count(p: &Prepared) -> usize { return vec_len(&p.data.matches); }

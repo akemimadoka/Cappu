@@ -1200,6 +1200,10 @@ fn dispatch(c:&mut Context,p:&input::Prepared,t:Work) -> bool {
     else {return fail(c,9,0);}return true;
 }
 fn build(p:&input::Prepared) -> result::Result<Data,Failure> {
+    // Positions exist, but no transfer/initialization proof is published yet.
+    if input::inflight_count(p) != 0 {
+        return result::err::<Data,Failure>(Failure{code:10,at:input::value(p,input::inflight(p,0).value).origin});
+    }
     let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),functions:vec_new::<parser::Range>(),
         effects:vec_new::<Effect>(),effect_ranges:vec_new::<parser::Range>(),value_effect_base:0,boundary_effect_base:0,case_effect_base:0,
         boundary_functions:vec_new::<usize>(),boundary_extras:vec_new::<parser::Range>(),

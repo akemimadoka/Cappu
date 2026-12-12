@@ -46,7 +46,7 @@
 | [聚合与布局实现及验收](compiler/f0-aggregate-layout.md) | A4a 的检查后聚合 C11、大聚合返回修复与其 Full 证据；待更新基线合入 |
 | [资源、部分移动与清理](compiler/f0-resource-cleanup.md) | A4b 的完整类型、拥有签名、逐路径移动及原身份 / 能力流检查；清理 IR 与用户程序执行待接通 |
 | [清理 IR](compiler/f0-cleanup-ir.md) | A4b 检查后清理 IR 与资源 C11：清理项、运行时标记、能力账本、有限标签及语句级 match 已生成并执行；产值 match 待接通 |
-| [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤、有序 Boundary 事件及在途操作数待交付边界 |
+| [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤、有序 Boundary 事件、显式在途位置及尚未接通的状态证明 |
 | [A4c 变体静态前端与验收](compiler/f0-variants.md) | union / 有限标签、具名匹配、条件原身份路由与 match 结果源码检查；用户匹配执行待接通 |
 | [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
