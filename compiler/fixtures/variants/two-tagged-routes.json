@@ -1060,7 +1060,7 @@
     },
     {
       "id": "C3416",
-      "name": "ordinary-output-still-requires-all-input-cases",
+      "name": "ordinary-output-from-present-original-or-authorized-fresh",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}fn unpack(v:V)->T +A +B ensures ownership{return <- v.payload.ticket;}{if v.tag==1{return v.payload.ticket;}return issue();}fn main(){}",
       "source_sha256": "519951bebe7d916c85156b6395c74f17cafc1187b3371d3155006ac7b6e941e3",
       "bits": 64,
@@ -1084,11 +1084,7 @@
       ],
       "queries": [],
       "expected": {
-        "error": {
-          "phase": 7,
-          "code": 10,
-          "byte_offset": 327
-        }
+        "queries": []
       },
       "fuel": 50000000,
       "seed_exit": 0,
@@ -1392,7 +1388,7 @@
     },
     {
       "id": "C3422",
-      "name": "one-member-output-is-not-an-optional-output",
+      "name": "one-member-output-remains-ordinary-and-can-be-fresh",
       "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{empty:void,ticket:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))}union X{ticket:T +A +B}class W{priv tag:u8,priv payload:X,invariant(self.tag==2&&active(self.payload.ticket))}fn relay(v:V)->W ensures ownership{return.payload.ticket <- v.payload.ticket;}{if v.tag==1{return W{tag:2,payload:X{ticket:v.payload.ticket}};}return W{tag:2,payload:X{ticket:issue()}};}fn main(){}",
       "source_sha256": "8028248566fa2a78db5f66a9c95bad5037262f69eb55b61b1f594e47702f2cc8",
       "bits": 64,
@@ -1417,11 +1413,7 @@
       "fuel": 50000000,
       "queries": [],
       "expected": {
-        "error": {
-          "phase": 7,
-          "code": 10,
-          "byte_offset": 437
-        }
+        "queries": []
       },
       "seed_exit": 2,
       "seed_diagnostics": [

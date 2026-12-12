@@ -133,6 +133,7 @@ pub fn presence_at(p:&Moves,b:usize,cell:usize) -> u8{return states::presence_at
 pub fn selection_at(p:&Moves,b:usize,union_id:usize) -> u8{return states::selection_at(&p.data,b,union_id);}
 pub fn member_possible(p:&Moves,b:usize,union_id:usize,member:usize) -> bool{return states::member_at(&p.data,b,union_id,member);}
 pub fn conditional_output(p:&Moves,i:usize) -> bool{return input::conditional_output(&p.contracts,i);}
+pub fn output_may_be_fresh(p:&Moves,i:usize) -> bool{return input::output_may_be_fresh(&p.contracts,i);}
 pub fn route_count(p:&Moves) -> usize{return input::route_count(&p.contracts);}
 pub fn route_info(p:&Moves,i:usize) -> input::Route{return input::route_info(&p.contracts,i);}
 pub fn leaf_routes(p:&Moves,i:usize) -> Option<parser::Range>{return input::leaf_routes(&p.contracts,i);}

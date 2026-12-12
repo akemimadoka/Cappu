@@ -1,0 +1,818 @@
+{
+  "schema": 1,
+  "component": "conditional-fresh-output",
+  "scope": "checked-ordinary-output-not-user-execution",
+  "cases": [
+    {
+      "id": "C4500",
+      "name": "ordinary output fresh only on absent entrance",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}",
+      "source_sha256": "c7317d45478d0dd17a6d216d1b6943d2d41bc6cae887824ee4299660dc0b91e5",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 1,
+        "outputs": 1,
+        "may_fresh": 1,
+        "caps": 2,
+        "rigid": 1,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4501",
+      "name": "match result preserves original or creates fresh",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{return match v{Full(t)=>t,Empty=>issue()};}",
+      "source_sha256": "30fbcb255460d3996ff32c1192b80d760c68679cd78a81d6db43cb2d23b90ceb",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 1,
+        "outputs": 1,
+        "may_fresh": 1,
+        "caps": 2,
+        "rigid": 1,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4502",
+      "name": "present input cannot be replaced",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return issue();}return issue();}",
+      "source_sha256": "0b4c87d6c5e6edafb3b2d097c7d221ba5d6d19fad6291d0e62e4215610ad6b48",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 4,
+        "at": 428,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4503",
+      "name": "present input cannot be consumed before replacement",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{let t=v.payload.live;clear(t);return issue();}return issue();}",
+      "source_sha256": "cccdc833a4aeb106ae4a1e20b37cab18f599313e66f6c6a2160ab375108e8e58",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 3,
+        "at": 449,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4504",
+      "name": "unrelated consumed input cannot supply absent route",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V,other:T +A +B)->T +A +B ensures ownership{consume other ~A ~B;return <- v.payload.live;}{if v.tag==0{clear(other);return v.payload.live;}return other;}",
+      "source_sha256": "80ec3ffce955f670780e003b8efdf368d00062183417133e129b0baa54131705",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 4,
+        "at": 498,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4505",
+      "name": "partial consumption keeps original remaining B",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +B ensures ownership{consume v.payload.live ~A;return <- v.payload.live;}{return match v{Full(t)=>strip(t),Empty=>strip(issue())};}",
+      "source_sha256": "af5bd9e3dad501b4eaf24d4d0ae61567ad7843852fecd00b6e96c0fd027290b2",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 1,
+        "outputs": 1,
+        "may_fresh": 1,
+        "caps": 1,
+        "rigid": 1,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4506",
+      "name": "remaining B cannot be consumed before fresh replacement",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +B ensures ownership{consume v.payload.live ~A;return <- v.payload.live;}{if v.tag==0{let t=strip(v.payload.live);release(t);return strip(issue());}return strip(issue());}",
+      "source_sha256": "de00c8bd07e125a58becb0aeb5efe12d0e783323eafd47506c8a6808a93dad95",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 3,
+        "at": 479,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4507",
+      "name": "opaque forwarding combines original and fresh summaries",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn take(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{return take(v);}",
+      "source_sha256": "09ceaa3934a8b1499bf356b2e61ef5b131c6be827e28abfbd8848da5a25fe04e",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 1,
+        "outputs": 1,
+        "may_fresh": 1,
+        "caps": 2,
+        "rigid": 1,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4508",
+      "name": "known present call retains original identity",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn take(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}fn f(t:T +A +B)->T +A +B ensures ownership{return <- t;}{return take(V{tag:0,payload:U{live:t}});}",
+      "source_sha256": "4cdbc0703bebce488ddc12791def923ebadf226761e7f43d0dc46d4cba69ba1c",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 1,
+        "outputs": 1,
+        "may_fresh": 0,
+        "caps": 2,
+        "rigid": 1,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4509",
+      "name": "known absent call provides fresh ordinary value",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn take(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}fn f()->T +A +B{return take(V{tag:1,payload:U{empty:()}});}",
+      "source_sha256": "b022a3fe835fc837807bcd6f681da57962885d2b9c832d1168b81f201000f4f0",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 0,
+        "outputs": 1,
+        "may_fresh": 0,
+        "caps": 2,
+        "rigid": 0,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4510",
+      "name": "private nonreturning absent body does not narrow caller summary",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn take(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}while true{}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{return take(v);}",
+      "source_sha256": "2842b0e8ad2a8a7fa94ec3d412204332aa2427d51284d95a8770d84619fb8710",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 1,
+        "outputs": 1,
+        "may_fresh": 1,
+        "caps": 2,
+        "rigid": 1,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4511",
+      "name": "full coverage never needs a fresh source",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{left:T +A +B,right:T +A +B}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.left;return <- v.payload.right;}{if v.tag==0{return v.payload.left;}return v.payload.right;}",
+      "source_sha256": "13bea36985325f7deb9830805389874757541febcaafb3fdd5dc3d75fc73ee7c",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 2,
+        "outputs": 1,
+        "may_fresh": 0,
+        "caps": 2,
+        "rigid": 2,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 0,
+        "code": 0,
+        "at": 0
+      }
+    },
+    {
+      "id": "C4512",
+      "name": "ordinary input replacement remains rejected",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(t:T +A +B)->T +A +B ensures ownership{return <- t;}{return issue();}",
+      "source_sha256": "7ef2629dac914f02474d3ab5e5b003a093a24f55fd41b76e19aa73bba184181c",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 4,
+        "at": 409,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 9,
+        "code": 4,
+        "at": 409
+      }
+    },
+    {
+      "id": "C4513",
+      "name": "coexistent inputs cannot share output",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V,other:T +A +B)->T +A +B ensures ownership{return <- v.payload.live;return <- other;}{return other;}",
+      "source_sha256": "3a473d330c98816b2ebf1e6ddb8514b010c0deaaf42cc9bd16c5a3bd347ce493",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 7,
+        "code": 5,
+        "at": 428,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 5,
+        "at": 428
+      }
+    },
+    {
+      "id": "C4514",
+      "name": "moved original is not an absent entrance",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{let saved=v.payload.live;return issue();}return issue();}",
+      "source_sha256": "a862a85be34603cac09cab686d99a4f73de5584c7b17997479bc830a7464d642",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 4,
+        "at": 453,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4515",
+      "name": "implicit conditional route stays unsupported",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B{if v.tag==0{return v.payload.live;}return issue();}",
+      "source_sha256": "2ca1399d7a588a46c2ab698ceec08ca2d4bbcda76ef61310e060bed532d48202",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 7,
+        "code": 10,
+        "at": 355,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4516",
+      "name": "independent inputs choose fresh separately",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn take(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}struct Pair{a:T +A +B,b:T +A +B}fn f(l:V,r:V)->Pair ensures ownership{return.a <- l.payload.live;return.b <- r.payload.live;}{return Pair{a:take(l),b:take(r)};}",
+      "source_sha256": "48914c212cb4afcf08cc7c8c07473d76df7d774caaf2c3ab97b9cfc0e48e7ff7",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 2,
+        "outputs": 2,
+        "may_fresh": 2,
+        "caps": 4,
+        "rigid": 2,
+        "fresh": 2
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4517",
+      "name": "ordinary aggregate leaf can be freshly filled",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}struct Box{ticket:T +A +B}fn f(v:V)->Box ensures ownership{return.ticket <- v.payload.live;}{if v.tag==0{return Box{ticket:v.payload.live};}return Box{ticket:issue()};}",
+      "source_sha256": "e3e33f7b5a119da07b9ddf237d0ae62f37fedd31da3f51b0b90becc1cdba78df",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "routes": 1,
+        "outputs": 1,
+        "may_fresh": 1,
+        "caps": 2,
+        "rigid": 1,
+        "fresh": 1
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 381
+      }
+    },
+    {
+      "id": "C4518",
+      "name": "eleven independent choices preserve entry bound",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn take(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}struct Many{x0:T +A +B,x1:T +A +B,x2:T +A +B,x3:T +A +B,x4:T +A +B,x5:T +A +B,x6:T +A +B,x7:T +A +B,x8:T +A +B,x9:T +A +B,x10:T +A +B}fn f(v0:V,v1:V,v2:V,v3:V,v4:V,v5:V,v6:V,v7:V,v8:V,v9:V,v10:V)->Many ensures ownership{return.x0 <- v0.payload.live;return.x1 <- v1.payload.live;return.x2 <- v2.payload.live;return.x3 <- v3.payload.live;return.x4 <- v4.payload.live;return.x5 <- v5.payload.live;return.x6 <- v6.payload.live;return.x7 <- v7.payload.live;return.x8 <- v8.payload.live;return.x9 <- v9.payload.live;return.x10 <- v10.payload.live;}{return Many{x0:take(v0),x1:take(v1),x2:take(v2),x3:take(v3),x4:take(v4),x5:take(v5),x6:take(v6),x7:take(v7),x8:take(v8),x9:take(v9),x10:take(v10)};}",
+      "source_sha256": "bdb4eb4e27b67e1cd3ff71b5913c4149d5bc4d148f57409b947cee1bf7a3f2b1",
+      "focus": "f",
+      "grants": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 10,
+        "at": 607,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      },
+      "baseline": {
+        "phase": 7,
+        "code": 10,
+        "at": 355
+      }
+    },
+    {
+      "id": "C4519",
+      "name": "absent input cannot authorize a fresh source",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}",
+      "source_sha256": "c7317d45478d0dd17a6d216d1b6943d2d41bc6cae887824ee4299660dc0b91e5",
+      "focus": "f",
+      "grants": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 5,
+        "at": 55,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      }
+    }
+  ]
+}

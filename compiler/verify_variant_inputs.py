@@ -76,7 +76,8 @@ def accept(recorder,compiler,cc,result):
         for command in ([compiler,'check',manifest],[compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]):
             raw=recorder.run(command,expected=1);flow.require('error['+code+']' in raw and not target.exists() and not target.with_suffix('.c').exists(),'input metadata forged checked owner')
         result['owner_controls'].append(name)
-    result.update(conditional_input_routes_verified=True,optional_input_consumption_verified=True)
+    result.update(conditional_input_routes_verified=True,optional_input_consumption_verified=True,
+                  partial_input_coverage_verified=True)
     from compiler import verify_variant_transfers
     result['two_tagged_endpoints'] = {}
     verify_variant_transfers.accept(recorder, compiler, cc, result['two_tagged_endpoints'])
