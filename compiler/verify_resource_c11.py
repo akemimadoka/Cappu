@@ -284,6 +284,32 @@ VALUE_PROBES.update({
 # inside an arm tail, in a nested block whose if still falls through, and in a
 # loop body that never reaches its back edge (no unused head label).
 NO_NORMAL_PRELUDE = OPERAND_PRELUDE + 'fn one(a:Note){observe(a.tag);}'
+# Also on the in-flight prelude, as lane A described them on #181 (both paths
+# each): a later argument that would issue a Ticket never runs, so the ledger
+# stays empty; a constructor initialised out of declaration order (c, a, then
+# b) cleans its completed fields in reverse completion order and never runs
+# the unfinished object's destructor.
+
+
+def no_normal_inflight_cases():
+    base = inflight.fixtures()[0]['source']
+    prelude = base[:base.index('fn take(')]
+    bindings = {'observe': 'observe', 'issue': 'issue', 'release': 'consume'}
+    cases = []
+    for c, events, value in (('true', [3, 2, 1], 7), ('false', [4, 2, 1], 8)):
+        cases.append((f'no-normal-later-issue-{c}', 'fn take3(a:Note,n:usize,t:Ticket ~Live)->usize{release(t);return n;}'
+                      'fn f()->usize{let outer=note(1);return take3(note(2),match choose(' + c + '){A(_)=>{let inner=note(3);'
+                      'return 7;},B(_)=>{let other=note(4);return 8;}},issue());}fn main()->usize{return f();}', events, value))
+    for c, events, value in (('true', [4, 2, 3, 1], 7), ('false', [5, 2, 3, 1], 8)):
+        cases.append((f'no-normal-partial-construct-{c}', 'fn f()->usize{let outer=note(1);let r=R{c:note(3),a:note(2),'
+                      'b:match choose(' + c + '){A(_)=>{let x=note(4);return 7;},B(_)=>{let y=note(5);return 8;}}};return 0;}'
+                      'fn main()->usize{return f();}', events, value))
+    return [dict(id=name, source=prelude + body, bindings=bindings, events=events,
+                 expected=dict(status='returned', value=value, issued=[], consumed=[], capabilities_consumed=[], choices_used=0))
+            for name, body, events, value in cases]
+
+
+
 NO_NORMAL = 'match mkt(c,3){A(n)=>{return n.tag;},B(_)=>{return 5;}}'
 NO_NORMAL_MAIN = 'fn main(){observe(g(true));observe(g(false));}'
 VALUE_PROBES.update({
@@ -586,7 +612,7 @@ def accept(recorder, compiler, cc, result):
                 and not generated[0].strip(), f'{name}: generated Trap differs from the reference')
         require(prior is None or events(ref[1]) == prior, f'{name}: cleanup ran after the Trap: {events(ref[1])}')
         result['controls'].append(name)
-    for case in inflight.fixtures():
+    for case in [*inflight.fixtures(), *no_normal_inflight_cases()]:
         modes = ('vm', 'native') if case['id'] in INFLIGHT_VM else ('native',)
         folder, outcome, target = emit(case['id'], case['source'], modes, bindings=case['bindings'])
         row = dict(id=case['id'], directory=folder.relative_to(recorder.directory).as_posix(),
