@@ -17,13 +17,14 @@
 //! `else` edge. A loop condition with a match runs on every round:
 //! `while c { body }` becomes `let mut $w = true; while $w { if c { body }
 //! else { $w = false; } }`, so the condition's statements run before each
-//! body and once more before the loop ends. Shapes that would move a
+//! body and once more before the loop ends; `while let Some(x) = v` with a
+//! match in `v` likewise becomes a flagged loop around `match v`, whose
+//! `None` arm clears the flag. Shapes that would move a
 //! temporary past the end of its full expression, or end it early, stay
 //! unsupported: an earlier operand that projects a field out of a temporary
 //! with cleanup, either operand of such a short circuit doing so (`$s = a`
 //! and `$s = b` end before the original expression), and the remainder of a
-//! projected match result with cleanup. So does a match in a `while let`
-//! value.
+//! projected match result with cleanup.
 
 use crate::destruction::needs_cleanup;
 use crate::scalar::BinaryOp;
@@ -45,6 +46,11 @@ impl Hoister {
     }
 
     fn stmt(&mut self, mut stmt: Stmt, out: &mut Block) -> Result<(), Diagnostic> {
+        if let StmtKind::WhileLet { value, .. } = &stmt.kind {
+            if matches!(value.kind, ExprKind::Hoisted { .. }) {
+                return self.while_let(stmt, out);
+            }
+        }
         let mut before = Vec::new();
         match &mut stmt.kind {
             StmtKind::Let { value, .. }
@@ -103,10 +109,7 @@ impl Hoister {
                     self.block(body)?;
                 }
             }
-            StmtKind::WhileLet { value, arm } => {
-                unsupported_in(value, "a match in a `while let` value")?;
-                self.block(&mut arm.body)?;
-            }
+            StmtKind::WhileLet { arm, .. } => self.block(&mut arm.body)?,
             StmtKind::Block(body) => self.block(body)?,
             StmtKind::Match { value, arms, .. } => {
                 self.expr(value, &mut before)?;
@@ -118,6 +121,67 @@ impl Hoister {
         }
         out.append(&mut before);
         out.push(stmt);
+        Ok(())
+    }
+
+    /// `while let Some(x) = v { body }` whose value has a match, under the
+    /// flag that name resolution reserved: `let mut $w = true; while $w {
+    /// match v { Some(x) => { body }, None => { $w = false; } } }`. Each round
+    /// runs the value's statements, its operand boundary and either the body
+    /// or the exit edge, as the original loop does.
+    fn while_let(&mut self, stmt: Stmt, out: &mut Block) -> Result<(), Diagnostic> {
+        let StmtKind::WhileLet { value, arm } = stmt.kind else {
+            unreachable!("checked by the caller")
+        };
+        let span = value.span;
+        let ExprKind::Hoisted { local: flag, value } = value.kind else {
+            unreachable!("checked by the caller")
+        };
+        out.push(Stmt {
+            kind: StmtKind::Let {
+                mutable: true,
+                name: format!("$w{flag}"),
+                local: flag,
+                annotation: Some(Ty::Bool),
+                value: boolean(true, span),
+            },
+            span,
+        });
+        let exit = Arm {
+            pattern: Pattern::Member {
+                case: "Option.None".into(),
+                name: None,
+                local: usize::MAX,
+                with_payload: false,
+            },
+            body: vec![Stmt {
+                kind: StmtKind::Assign {
+                    local: flag,
+                    value: boolean(false, span),
+                },
+                span,
+            }],
+            reachable: true,
+            members: Vec::new(),
+            span,
+        };
+        let round = Stmt {
+            kind: StmtKind::Match {
+                value: *value,
+                arms: vec![arm, exit],
+                result: None,
+            },
+            span: stmt.span,
+        };
+        let mut body = Vec::new();
+        self.stmt(round, &mut body)?;
+        out.push(Stmt {
+            kind: StmtKind::While {
+                condition: read(flag, span),
+                body,
+            },
+            span: stmt.span,
+        });
         Ok(())
     }
 

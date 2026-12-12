@@ -1405,10 +1405,136 @@ fn condition_arms_accept_constructor_literals() {
 }
 
 #[test]
+fn while_let_values_run_every_round() {
+    let prelude = format!(
+        "{NOTE}
+        class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
+        fn next(i: usize) -> Option<usize> {{ if i < 3 {{ return Some(i); }} return None; }}"
+    );
+    // The value's arm locals end before each body; the last round's value
+    // runs once more and leaves the loop.
+    run(
+        &format!(
+            "{prelude}
+            fn main() -> usize {{
+                let mut i: usize = 0;
+                let mut total: usize = 0;
+                while let Some(n) = match next(i) {{
+                    Some(k) => {{ let g = note(10 + k); Some(k * 2) }},
+                    None => {{ observe(9); None }},
+                }} {{
+                    observe(n);
+                    total = total + n;
+                    i = i + 1;
+                }}
+                return total;
+            }}"
+        ),
+        Value::Integer(6, IntTy::Usize),
+        &[10, 0, 11, 2, 12, 4, 9],
+    );
+    // A payload with cleanup moves through the result into the loop binding,
+    // which ends with each round.
+    run(
+        &format!(
+            "{prelude}
+            fn main() -> usize {{
+                let mut i: usize = 3;
+                let mut seen: usize = 0;
+                while let Some(n) = match pick(i) {{ Some(n) => {{ observe(20 + n.tag); Some(n) }}, None => None }} {{
+                    seen = seen + n.tag;
+                    i = i - 1;
+                }}
+                return seen;
+            }}"
+        ),
+        Value::Integer(6, IntTy::Usize),
+        &[23, 3, 22, 2, 21, 1],
+    );
+    // The match as an operand of the value: its arm local ends before the
+    // call, every round.
+    run(
+        &format!(
+            "{prelude}
+            fn main() -> usize {{
+                let mut i: usize = 0;
+                let mut total: usize = 0;
+                while let Some(n) = next(match pick(i) {{ Some(g) => g.tag, None => 0 }}) {{
+                    observe(40 + n);
+                    total = total + n;
+                    i = i + 1;
+                }}
+                return total;
+            }}"
+        ),
+        Value::Integer(3, IntTy::Usize),
+        &[40, 1, 41, 2, 42, 3],
+    );
+    // A return in the value's arm cleans its payload, then the function
+    // local, and ends the loop with the function.
+    run(
+        &format!(
+            "{prelude}
+            fn f(limit: usize) -> usize {{
+                let early = note(1);
+                let mut i: usize = 0;
+                while let Some(n) = match pick(i + 2) {{
+                    Some(n) => {{ if n.tag > limit {{ return 7; }} Some(n) }},
+                    None => None,
+                }} {{
+                    i = i + 1;
+                }}
+                return 0;
+            }}
+            fn main() -> usize {{ return f(3); }}"
+        ),
+        Value::Integer(7, IntTy::Usize),
+        &[2, 3, 4, 1],
+    );
+    // A destructor in the value traps on the second round: no body runs
+    // afterwards and nothing else is cleaned.
+    trap(
+        &format!(
+            "{prelude}
+            fn main() -> usize {{
+                let early = note(1);
+                let mut i: usize = 0;
+                while let Some(n) = match next(i) {{
+                    Some(k) => {{ if k == 1 {{ let b = Bomb {{ field: 0 }}; }} Some(k) }},
+                    None => None,
+                }} {{
+                    observe(30 + n);
+                    i = i + 1;
+                }}
+                return 0;
+            }}"
+        ),
+        "E4010",
+        &[30, 8],
+    );
+    // Only a `vec_pop` written directly as the value proves the vector empty
+    // on the exit edge (L28); the None of a match result does not.
+    rejects(
+        &format!(
+            "{TICKET}
+            fn drain(v: Vec<Ticket +Live>, go: Option<u8>) -> u32 {{
+                let mut v = v;
+                let mut n: u32 = 0;
+                while let Some(t) = match go {{ Some(_) => vec_pop(&mut v), None => vec_pop(&mut v) }} {{
+                    release(t);
+                    n = n + 1;
+                }}
+                vec_into_empty(v);
+                return n;
+            }}"
+        ),
+        "E3015",
+    );
+}
+
+#[test]
 fn other_positions_remain_unsupported() {
     for body in [
-        // A `while let` value.
-        "while let Some(n) = match o { Some(n) => Some(n), None => None } {}",
         // Builtins read some operands as places.
         "let mut v: Vec<u8> = vec_new::<u8>(); vec_set_copy(&mut v, 0, match o { Some(n) => n, None => 1 });",
         // Calling or borrowing a match result, or assigning to it.
