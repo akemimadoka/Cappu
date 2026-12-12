@@ -230,7 +230,8 @@
       "events": [],
       "expected": {
         "status": "rejected",
-        "code": "E3002"
+        "code": "E3002",
+        "byte_offset": 762
       }
     },
     {
@@ -304,7 +305,8 @@
       "events": [],
       "expected": {
         "status": "unsupported",
-        "code": "E0002"
+        "code": "E0002",
+        "byte_offset": 699
       }
     },
     {

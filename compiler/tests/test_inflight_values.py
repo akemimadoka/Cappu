@@ -89,6 +89,18 @@ class InflightValuePriors(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.reference.check(case, output, diagnostic)
 
+    def test_static_priors_reject_the_same_code_at_the_wrong_position(self):
+        for index, marker in [(8, b'return 7'), (12, b'note(2).tag')]:
+            case = v.fixtures()[index]
+            e = case['expected']
+            self.assertEqual(case['source'].encode()[e['byte_offset']:e['byte_offset']+len(marker)], marker)
+            pos = v.reference.position(case['source'].encode(), e['byte_offset'])
+            diagnostic = f"input:{pos['line']}:{pos['column']}: error[{e['code']}]: rejected\n"
+            v.check(case, '', diagnostic)
+            bad = diagnostic.replace(f":{pos['column']}:", f":{pos['column']+1}:")
+            with self.subTest(case=case['id']), self.assertRaises(ValueError):
+                v.check(case, '', bad)
+
 
 if __name__ == '__main__':
     unittest.main()
