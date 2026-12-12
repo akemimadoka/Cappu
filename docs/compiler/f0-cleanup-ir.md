@@ -140,7 +140,7 @@ F0 前端尚不解析 `drop(&mut self) { ... }`，也没有引用类型；C900�
   - 状态非 0 的独立 union 拥有者（有限标签载荷以外），以及拆分状态 1 的对象时遇到状态非 0 的 union cell。
 
   Vec 元素与跨模块入口不在当前资源前端范围内。
-- **验收。** [专项](../../compiler/verify_cleanup_ir.py)在 VM 与复制后空 PATH 的本机查询程序中对照 C900–C912、C916–C932、C4600–C4621 的全部先验，C913–C915 须在计划之前被拒绝；另含观察变异、范围对照（独立 union 拥有者报 11/10；普通输入中较早非 Copy 操作数在途时臂内可能 return（直接、经嵌套语句 match、较晚构造字段或短路右项），以及 if / while 条件与 `&&` / `||` / `!` 操作数中没有正常臂的产值 match 在该 match 关键字处报 10/10；较早实参留下投影余项时，B12 在该臂的 `=>` 处报 11/10）及 owner 控制（外部构造、私有字段、以 `Program` 或 `Checked` 代替），作为 `f0-resource-checks` 的 `cleanup-ir` 子套件运行。[析构前端专项](../../compiler/verify_resource_destructors.py)对接受用例改为要求计划与清理 IR 均成功。
+- **验收。** [专项](../../compiler/verify_cleanup_ir.py)在 VM 与复制后空 PATH 的本机查询程序中对照 C900–C912、C916–C932、C4600–C4621 的全部先验，C913–C915 须在计划之前被拒绝；另含观察变异、范围对照（独立 union 拥有者报 11/10；普通输入中较早非 Copy 操作数在途时臂内可能 return（直接、经嵌套语句 match、较晚构造字段或短路右项）时在该 match 关键字处报 10/10；较早实参留下投影余项时，B12 在该臂的 `=>` 处报 11/10）及 owner 控制（外部构造、私有字段、以 `Program` 或 `Checked` 代替），作为 `f0-resource-checks` 的 `cleanup-ir` 子套件运行。[析构前端专项](../../compiler/verify_resource_destructors.py)对接受用例改为要求计划与清理 IR 均成功。
 - **执行。** 标记操作、C11 生成及与 `execution.json` 事件和 Stage 0 结果的执行对照见下一节。
 
 ## C11 生成

@@ -23,13 +23,15 @@ pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, ty
 // operands, are planned. An operand match reports code 10 at its keyword when
 // it may return from an arm while an earlier non-Copy operand of an enclosing
 // expression is in flight without an in-flight record (the checker would not
-// own that value, so the return could not clean it), or has no normal arm in
-// an if / while condition or under && / || / ! (the checker refines those
-// paths). Recorded call arguments and constructor fields (in-flight input
-// only) have their own storage state, which the return cleanup reads.
+// own that value, so the return could not clean it). Recorded call arguments
+// and constructor fields (in-flight input only) have their own storage state,
+// which the return cleanup reads.
 // A Value with no normal completion ends its path: like the checker, the plan
 // evaluates operands up to the first such operand and nothing after it, so
-// neither its consumer nor the rest of the statement or block is planned.
+// neither its consumer nor the rest of the statement or block is planned. In
+// a condition an if plans nothing after it, a while only passes its head B7
+// first, and an && / || whose right operand never completes keeps only the
+// short-circuit edge to its end label (B36).
 pub struct Action { kind: u8, index: usize, function: usize, byte_offset: usize }
 pub class Plan {
     priv steps: Vec<typed::Step>, priv places: Vec<Place>, priv labels: usize,
