@@ -1332,6 +1332,18 @@ const CONTINUE: &[&str] = &[
     ">>", "(", ".", "[", "as", "=", "+=", "-=", "*=", "/=", "%=", "?",
 ];
 
+/// Words that cannot be identifiers, so neither a binding nor an import path
+/// segment; source-root discovery rejects them as module segments (D070).
+/// The editor grammar test reads this `let reserved` list.
+pub(crate) fn reserved(word: &str) -> bool {
+    let reserved = [
+        "class", "linear", "concept", "extern", "fn", "let", "return", "match", "Some", "None",
+        "void", "Option", "if", "else", "while", "for", "struct", "union", "enum", "state", "pure",
+        "ghost", "proof", "impl", "dyn", "mixin", "using", "mut", "pub", "unsafe", "true", "false",
+    ];
+    reserved.contains(&word)
+}
+
 impl Parser {
     fn token(&self) -> &Token {
         &self.tokens[self.at]
@@ -1378,18 +1390,12 @@ impl Parser {
     }
     fn name(&mut self) -> Result<String, Diagnostic> {
         let token = self.token();
-        let reserved = [
-            "class", "linear", "concept", "extern", "fn", "let", "return", "match", "Some", "None",
-            "void", "Option", "if", "else", "while", "for", "struct", "union", "enum", "state",
-            "pure", "ghost", "proof", "impl", "dyn", "mixin", "using", "mut", "pub", "unsafe",
-            "true", "false",
-        ];
         if token.text != "_"
             && token.byte.is_none()
             && !token.text.is_empty()
             && (token.text.bytes().next().unwrap().is_ascii_alphabetic()
                 || token.text.starts_with('_'))
-            && !reserved.contains(&token.text.as_str())
+            && !reserved(&token.text)
         {
             let name = token.text.clone();
             self.at += 1;
