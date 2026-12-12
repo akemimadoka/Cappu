@@ -56,7 +56,17 @@ static inline uint64_t cap_unsigned(unsigned op, uint64_t a, uint64_t b, uint64_
     }
     cap_trap(4004, at);
 }
+/* Results and diagnostics are byte streams: keep LF unchanged on Windows,
+   as the Stage 0 runtime does when it writes stdout / stderr. */
+static void cap_binary_stdio(void) {
+#ifdef _WIN32
+    int out = _fileno(stdout), err = _fileno(stderr);
+    if (out >= 0) (void)_setmode(out, _O_BINARY);
+    if (err >= 0) (void)_setmode(err, _O_BINARY);
+#endif
+}
 static int cap_configure(int argc, char **argv) {
+    cap_binary_stdio();
     if (argc == 1) return 0;
     if (argc != 3 || strcmp(argv[1], "--fuel") != 0 || !argv[2][0]) return 2;
     uint64_t n = 0;

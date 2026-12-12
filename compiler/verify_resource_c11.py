@@ -296,11 +296,6 @@ def require(condition, message):
         raise verify_c11.C11Failure('outcome_mismatch', message)
 
 
-def same_text(a, b):
-    """Equal output, ignoring the C runtime's text-mode line endings."""
-    return a.replace('\r\n', '\n') == b.replace('\r\n', '\n')
-
-
 def expectations():
     """Expected outcomes of the supported cases, keyed by case ID."""
     execution = {c['id']: c for c in reference.fixtures('execution')}
@@ -374,12 +369,15 @@ def accept(recorder, compiler, cc, result):
         generated = recorder.run([standalone], expected=(0, 3), separate_stderr=True, cwd=isolated, env=native_env,
                                  kind='generated_execution_failure')
         generated_code = recorder.commands[-1]['exit']
-        generated_err = (recorder.directory / recorder.commands[-1]['stderr_log']).read_text(encoding='utf-8')
+        # Raw bytes: a text-mode read would hide CRLF translation by the C runtime.
+        generated_err = (recorder.directory / recorder.commands[-1]['stderr_log']).read_bytes().decode('utf-8')
+        require('\r' not in generated and '\r' not in generated_err,
+                f'{name}: generated program translated LF on stdout / stderr')
         arguments = [a for k, v in bindings.items() for a in ('--bind', f'{k}={v}')]
         ref = recorder.run([compiler, 'run', folder / 'input.cappu', *arguments], expected=(0, 3), separate_stderr=True,
                            kind='reference_execution_failure')
         ref_code = recorder.commands[-1]['exit']
-        ref_err = (recorder.directory / recorder.commands[-1]['stderr_log']).read_text(encoding='utf-8')
+        ref_err = (recorder.directory / recorder.commands[-1]['stderr_log']).read_bytes().decode('utf-8')
         return standalone, (generated, generated_err, generated_code), (ref, ref_err, ref_code)
 
     successful = None
@@ -401,7 +399,7 @@ def accept(recorder, compiler, cc, result):
         bindings = execution.get(case['id'], {}).get('bindings', {'observe': 'observe'})
         standalone, generated, ref = execute(case['id'], folder, target, case['source'], bindings)
         if want.get('issued'):
-            require(same_text(generated[0], ref[0]), f"{case['id']}: generated ledger differs from the reference")
+            require(generated[0] == ref[0], f"{case['id']}: generated ledger differs from the reference")
         exit_code = 0 if want['status'] == 'returned' else 3
         for stdout, stderr, code in (generated, ref):
             require(code == exit_code, f"{case['id']}: exit {code}, expected {exit_code}")
@@ -454,7 +452,7 @@ def accept(recorder, compiler, cc, result):
         _, generated, ref = execute(name, folder, target, source, bindings)
         events = lambda text: re.findall(r'observe\[([0-9]+)\]', text)
         require(ref[2] == 0 and '"issued":[{' in ref[0], f'{name}: reference did not issue resources')
-        require(generated[2] == 0 and same_text(generated[0], ref[0]) and events(generated[1]) == events(ref[1]),
+        require(generated[2] == 0 and generated[0] == ref[0] and events(generated[1]) == events(ref[1]),
                 f'{name}: generated ledger differs from the reference')
         result['controls'].append(name)
         if name == 'ledger-sorted-partial':
@@ -481,7 +479,7 @@ def accept(recorder, compiler, cc, result):
         require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
         _, generated, ref = execute(name, folder, target, source, {'observe': 'observe'})
         require(ref[2] == 0 and events(ref[1]) == prior, f'{name}: reference differs from the prior: {events(ref[1])}')
-        require(generated[2] == 0 and events(generated[1]) == prior and same_text(generated[0], ref[0]),
+        require(generated[2] == 0 and events(generated[1]) == prior and generated[0] == ref[0],
                 f'{name}: generated cleanup differs from the prior / reference: {events(generated[1])}')
         result['controls'].append(name)
         if name == TAG_MUTATION[0]:
