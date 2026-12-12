@@ -1003,7 +1003,7 @@ C3180–C3193 的 14 项先验在首次执行前冻结，清单 SHA-256 为 `234
 
 普通输出沿用相同的入口分情况和新建摘要：`return <- v.payload.live` 可在 live 入口返回原值，在 empty 入口返回授权 `issue()` 的新值。调用者根据摘要保留原来源或新建候选，不窥视被调函数体；已知非空实参仍只有原来源。`output_may_be_fresh` 从 Contracts 经 Moves 只读转发到 Checked，表示有路由的输出是否存在新建分支；无路由的普通输出仍使用原有无条件新建规则。两个独立可选输入分别选择来源，组合上限仍为 1,024。隐式条件路由继续不推断。
 
-[条件输入与普通新输出夹具 C4500–C4518](../../compiler/fixtures/variants/conditional-fresh-output.json)分别验证直接分支、match 结果、普通聚合叶、已知 / 未知实参、不透明调用、完整覆盖及部分核销；拒绝替换存在的原身份、将移动当作缺席、借用另一份输入冒充归宿和核销应保留的能力。`python -m compiler.verify_conditional_fresh_output --cappu <Stage0> --output <隔离目录>` 对正常源码入口和显式分层入口运行同一组 VM / 本机查询，并接入资源流专项。这是静态 Contracts / Checked 验证，用户清理与执行仍按资源计划的范围限制单独验收。旧 C2627 / C3416 / C3422 保留原 Source 和 Stage 0 分类，普通输出的新建归宿预期随本次实现开放。
+[条件输入与普通新输出夹具 C4500–C4519](../../compiler/fixtures/variants/conditional-fresh-output.json)分别验证直接分支、match 结果、普通聚合叶、已知 / 未知实参、不透明调用、完整覆盖及部分核销；拒绝替换存在的原身份、将移动当作缺席、借用另一份输入冒充归宿和核销应保留的能力；缺席入口也不能授权未获授权的新建来源。`python -m compiler.verify_conditional_fresh_output --cappu <Stage0> --output <隔离目录>` 对正常源码入口和显式分层入口运行同一组 VM / 本机查询，并接入资源流专项。这是静态 Contracts / Checked 验证，用户清理与执行仍按资源计划的范围限制单独验收。旧 C2627 / C3416 / C3422 保留原 Source 和 Stage 0 分类，普通输出的新建归宿预期随本次实现开放。
 
 入口组合的规模回归 C3434–C3436 同时包含五个独立二成员入口（32 种组合）及八个未知布尔分支，每例固定一亿 fuel。正例保留全部五份原身份，反例只在全部入口均非空的最后一种组合替换第五份原身份或交换首尾身份，必须在原 return 以 phase9/code4 拒绝；不能只检查早期入口组合。该范围已由 `a4c-entry-scale-transfers` 专项通过 VM / 实际编译后空 PATH 本机对照，生产实现未变。
 

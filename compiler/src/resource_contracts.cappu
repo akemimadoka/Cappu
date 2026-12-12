@@ -234,6 +234,8 @@ fn may_fresh(b:&mut Builder,p:&model::Types,output:usize) -> Option<bool> {
     while j<vec_len(&b.data.routes){let r=vec_get_copy(&b.data.routes,j);if r.output==output{source=r.input;}j=j+1;}
     // Unrouted ordinary outputs already use the call's unconditional fresh
     // origin; preserve the public query's existing meaning for that case.
+    // Without a route, keep output_may_be_fresh's existing meaning for an
+    // optional output; this does not claim an absent routed input exists.
     if source==vec_len(&b.data.leaves){return Some(choice.conditional);}let input=vec_get_copy(&b.data.input_cases,source);if !input.conditional{return Some(false);}
     let f=vec_get_copy(&b.data.functions,target.function);let count=model::type_info(p,input.union_type).fields.count;
     let mut possible=vec_new::<bool>();let mut supplied=vec_new::<bool>();let mut member=0usize;

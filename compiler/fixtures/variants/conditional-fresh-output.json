@@ -781,6 +781,38 @@
         "code": 10,
         "at": 355
       }
+    },
+    {
+      "id": "C4519",
+      "name": "absent input cannot authorize a fresh source",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);union U{live:T +A +B,empty:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.live))||(self.tag==1&&active(self.payload.empty)))pub match{Full:live,Empty:empty}}fn f(v:V)->T +A +B ensures ownership{return <- v.payload.live;}{if v.tag==0{return v.payload.live;}return issue();}",
+      "source_sha256": "c7317d45478d0dd17a6d216d1b6943d2d41bc6cae887824ee4299660dc0b91e5",
+      "focus": "f",
+      "grants": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 5,
+        "at": 55,
+        "routes": 0,
+        "outputs": 0,
+        "may_fresh": 0,
+        "caps": 0,
+        "rigid": 0,
+        "fresh": 0
+      }
     }
   ]
 }

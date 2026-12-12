@@ -14,9 +14,24 @@ class ConditionalFreshOutputProtocolTests(unittest.TestCase):
             for factory in ('source', 'explicit'):
                 packed = v.encode(case, factory)
                 self.assertEqual(packed[0], int(factory == 'source'))
-                self.assertEqual(packed[5:], case['source'].encode())
+                self.assertEqual(packed[5], len(case['grants']))
+                offset = 6
+                for function, operation in case['grants']:
+                    self.assertEqual(int.from_bytes(packed[offset:offset + 4], 'little'), function)
+                    self.assertEqual(packed[offset + 4], operation)
+                    offset += 5
+                self.assertEqual(packed[offset:], case['source'].encode())
                 at = int.from_bytes(packed[1:5], 'little')
                 self.assertTrue(case['source'][at:].startswith(case['focus'] + '('))
+
+    def test_absent_input_still_requires_fresh_source_authorization(self):
+        accepted, rejected = v.fixtures()[0], v.fixtures()[-1]
+        self.assertEqual(accepted['source'], rejected['source'])
+        self.assertEqual(rejected['id'], 'C4519')
+        self.assertEqual(rejected['grants'], accepted['grants'][1:])
+        self.assertEqual(rejected['expected']['phase'], 9)
+        self.assertEqual(rejected['expected']['code'], 5)
+        self.assertTrue(rejected['source'][rejected['expected']['at']:].startswith('issue('))
 
     def test_rejects_untyped_or_incomplete_evidence(self):
         case = v.fixtures()[0]

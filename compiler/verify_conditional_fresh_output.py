@@ -21,11 +21,12 @@ def fixtures():
                  and data['component'] == 'conditional-fresh-output'
                  and data['scope'] == 'checked-ordinary-output-not-user-execution', 'wrong fresh output scope')
     rows = data['cases']
-    flow.require([c['id'] for c in rows] == [f'C{i}' for i in range(4500, 4519)]
+    flow.require([c['id'] for c in rows] == [f'C{i}' for i in range(4500, 4520)]
                  and len({c['name'] for c in rows}) == len(rows), 'missing fresh output cases')
     for c in rows:
         flow.require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'fresh output Source changed')
-        flow.require(c['grants'] == [[0, 1], [1, 2], [2, 2], [3, 2]], 'expected four explicit host bindings')
+        expected_grants = [[1, 2], [2, 2], [3, 2]] if c['id'] == 'C4519' else [[0, 1], [1, 2], [2, 2], [3, 2]]
+        flow.require(c['grants'] == expected_grants, 'unexpected explicit host bindings')
         flow.require(c['source'].count('fn ' + c['focus'] + '(') == 1, 'ambiguous focus function')
         flow.require(set(c['expected']) == set(KEYS)
                      and all(type(v) is int and v >= 0 for v in c['expected'].values()), 'invalid exact fresh output prior')
@@ -35,7 +36,11 @@ def fixtures():
 def encode(case, factory='source'):
     flow.require(factory in ('source', 'explicit'), 'unknown factory')
     at = case['source'].index('fn ' + case['focus'] + '(') + 3
-    return bytes([factory == 'source']) + at.to_bytes(4, 'little') + case['source'].encode()
+    grants = case['grants']
+    packed = bytes([factory == 'source']) + at.to_bytes(4, 'little') + bytes([len(grants)])
+    for function, operation in grants:
+        packed += function.to_bytes(4, 'little') + bytes([operation])
+    return packed + case['source'].encode()
 
 
 def driver():
@@ -48,10 +53,13 @@ fn checked(s:text::Source,grants:&Vec<r::Grant>,source:bool)->result::Result<r::
 if source{return r::analyze(s,64,grants);}
 match model::analyze_results(s){Err(e)=>{return result::err::<r::Checked,r::Diagnostic>(r::Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(m)=>{
 match contracts::resolve(m,64){Err(e)=>{return result::err::<r::Checked,r::Diagnostic>(r::Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(c)=>{return r::check(c,grants);}};}};}
-fn main()->Out{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0||vec_len(&raw)<5||vec_get_copy(&raw,0)>1{return out(255,255,0);}
+fn main()->Out{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0||vec_len(&raw)<6||vec_get_copy(&raw,0)>1{return out(255,255,0);}
 let source=vec_get_copy(&raw,0)==1;let focus=(vec_get_copy(&raw,1) as usize)+(vec_get_copy(&raw,2) as usize)*256+(vec_get_copy(&raw,3) as usize)*65536+(vec_get_copy(&raw,4) as usize)*16777216;
-let mut bytes=vec_new::<u8>();let mut i=5usize;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){Some(_)=>{return out(255,252,0);},None=>{}};i=i+1;}
-let mut grants=vec_new::<r::Grant>();i=0;while i<4{let mut op=2u8;if i==0{op=1;}match vec_try_push(&mut grants,r::Grant{function:i,operation:op}){Some(_)=>{return out(255,252,0);},None=>{}};i=i+1;}
+let count=vec_get_copy(&raw,5) as usize;let mut offset=6usize;let mut grants=vec_new::<r::Grant>();let mut i=0usize;
+while i<count{if vec_len(&raw)-offset<5{return out(255,255,0);}
+let f=(vec_get_copy(&raw,offset) as usize)+(vec_get_copy(&raw,offset+1) as usize)*256+(vec_get_copy(&raw,offset+2) as usize)*65536+(vec_get_copy(&raw,offset+3) as usize)*16777216;
+match vec_try_push(&mut grants,r::Grant{function:f,operation:vec_get_copy(&raw,offset+4)}){Some(_)=>{return out(255,252,0);},None=>{}};offset=offset+5;i=i+1;}
+let mut bytes=vec_new::<u8>();i=offset;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){Some(_)=>{return out(255,252,0);},None=>{}};i=i+1;}
 match text::from_bytes(bytes){Err(_)=>{return out(255,254,0);},Ok(s)=>{match checked(s,&grants,source){Err(e)=>{return out(e.phase,e.code,e.position.byte_offset);},Ok(p)=>{
 let mut f=r::function_count(&p);i=0;while i<r::function_count(&p){if r::signature(&p,i).name.start==focus{f=i;}i=i+1;}if f==r::function_count(&p){return out(255,250,0);}
 let mut observed=out(0,0,0);let contract=r::contract(&p,f);observed.outputs=contract.outputs.count;
