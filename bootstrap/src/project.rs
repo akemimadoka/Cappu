@@ -1,4 +1,5 @@
 //! Load a closed project, then bind names against explicit imports.
+mod discover;
 mod file_id;
 mod manifest;
 
@@ -159,8 +160,17 @@ impl Loader {
         self.package_ids.insert(path.clone(), id);
         self.manifests.push(path.clone());
 
-        for (name, (location, span)) in manifest.modules {
-            let candidate = root.join(&location);
+        let modules: Vec<(String, PathBuf, Span)> = match &manifest.source {
+            None => (manifest.modules.into_iter())
+                .map(|(name, (location, span))| (name, root.join(location), span))
+                .collect(),
+            Some((source, span)) => discover::modules(root, source)
+                .map_err(|e| error(&path, &text, Diagnostic::error("E1010", *span, e)))?
+                .into_iter()
+                .map(|(name, candidate)| (name, candidate, *span))
+                .collect(),
+        };
+        for (name, candidate, span) in modules {
             let source_path = fs::canonicalize(&candidate).map_err(|e| {
                 error(
                     &path,

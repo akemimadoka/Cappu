@@ -1,4 +1,6 @@
 //! The Stage 0 project manifest uses path-valued entries in two TOML tables.
+//! Without `[modules]`, the package's modules come from its source root
+//! (v0.4.34 / D070), given by `[package] source` or `src` by default.
 use crate::{Diagnostic, Span};
 use std::collections::BTreeMap;
 
@@ -6,6 +8,8 @@ use std::collections::BTreeMap;
 pub(crate) struct Manifest {
     pub modules: BTreeMap<String, (String, Span)>,
     pub dependencies: BTreeMap<String, (String, Span)>,
+    /// The source root to discover modules from; `None` with `[modules]`.
+    pub source: Option<(String, Span)>,
 }
 
 pub(crate) fn identifier(name: &str) -> bool {
@@ -64,6 +68,7 @@ pub(crate) fn parse(source: &str) -> Result<Manifest, Diagnostic> {
     let mut table = "";
     let mut tables = std::collections::BTreeSet::new();
     let mut package_name = false;
+    let mut root_source = None;
     let mut line_start = 0usize;
     let mut line_number = 0usize;
     while line_start < source.len() {
@@ -117,13 +122,30 @@ pub(crate) fn parse(source: &str) -> Result<Manifest, Diagnostic> {
                 package_name = true;
                 None
             }
+            "package" if name == "source" && root_source.is_none() => {
+                if !source_root(&path) {
+                    return Err(invalid(
+                        "package source must be \".\" or a relative directory of '/'-separated names",
+                    ));
+                }
+                root_source = Some((path, span));
+                None
+            }
             _ => return Err(invalid("invalid or misplaced project manifest key")),
         };
         if previous.is_some() {
             return Err(invalid("duplicate module path or dependency alias"));
         }
     }
-    if output.modules.is_empty() {
+    if !tables.contains("modules") {
+        output.source = Some(root_source.unwrap_or_else(|| ("src".to_owned(), Span::default())));
+    } else if let Some((_, span)) = root_source {
+        return Err(Diagnostic::error(
+            "E1010",
+            span,
+            "a manifest with [modules] cannot also set the package source",
+        ));
+    } else if output.modules.is_empty() {
         return Err(Diagnostic::error(
             "E1010",
             Span::default(),
@@ -131,4 +153,21 @@ pub(crate) fn parse(source: &str) -> Result<Manifest, Diagnostic> {
         ));
     }
     Ok(output)
+}
+
+/// `.` or non-empty `/`-separated segments other than `.` and `..`. A
+/// backslash or a drive prefix would split or root the path differently by
+/// platform, so neither may appear in a segment.
+fn source_root(path: &str) -> bool {
+    path == "."
+        || path.split('/').all(|segment| {
+            !matches!(segment, "" | "." | "..")
+                && !segment.contains(['\\', ':'])
+                && matches!(
+                    std::path::Path::new(segment)
+                        .components()
+                        .collect::<Vec<_>>()[..],
+                    [std::path::Component::Normal(_)]
+                )
+        })
 }

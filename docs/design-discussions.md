@@ -75,7 +75,7 @@
 | [D067](#d067) | `ValueRepresentation` 更名为 `ValueRepr` | 已采纳：仅命名，语义不变 | §2.8、§10、[路线图](roadmap.md) |
 | [D068](#d068) | 封闭世界：检查裁决保持模块化，优化可用全程序信息 | 方向已确认，暂不实现；不改规范 | §1.1、§4.1、[D042](#d042)、[互操作路线](compiler/c-interop-llvm.md) |
 | [D069](#d069) | 编译期求值：常量上下文、计算上限与元编程状态 | 建议，尚未冻结 | §2.7、§4.2、§5.1、L42、RFC [#63](https://github.com/akemimadoka/Cappu/issues/63) |
-| [D070](#d070) | 包源根目录发现：省略 `[modules]` 时由源根确定模块集合 | 已采纳 v0.4.34（Stage 0 / F0 待实现） | §2.9.1、L98、[D051](#d051)、[D028](#d028)、J1 / A5 |
+| [D070](#d070) | 包源根目录发现：省略 `[modules]` 时由源根确定模块集合 | 已采纳 v0.4.34（Stage 0 已实现，F0 待实现） | §2.9.1、L98、[D051](#d051)、[D028](#d028)、J1 / A5 |
 
 ## D001
 
@@ -1326,7 +1326,7 @@ Rust 用户对 `struct` 的预期，在 Cappu 中对应名义 `class`：字段�
 
 **包源根目录发现：省略 `[modules]` 时由源根确定模块集合**
 
-状态：**已采纳 v0.4.34**（[用户确认](https://github.com/akemimadoka/Cappu/pull/175#issuecomment-7651467590)；对应规范 §2.9.1 与 L98；从 [D051](#d051) 拆出，不含 `pub(pkg)`；车道 A 已复审，车道 C 回归后补审；Stage 0 与 F0 尚未实现，实现前工具仍只接受显式 `[modules]`）。
+状态：**已采纳 v0.4.34**（[用户确认](https://github.com/akemimadoka/Cappu/pull/175#issuecomment-7651467590)；对应规范 §2.9.1 与 L98；从 [D051](#d051) 拆出，不含 `pub(pkg)`；车道 A 已复审，车道 C 回归后补审；Stage 0 已实现，F0 尚未实现，实现前仍只接受显式 `[modules]`）。
 
 问题：§2.9.1 要求在 `cappu.toml` 的 `[modules]` 中逐个列出编译单元。`compiler/cappu.toml` 现有 33 项，每项都是 `x = "src/x.cappu"`；标准库的 8 项同样与文件名一一对应。每新增一个模块都要改这张表，各车道并行开 PR 时它是常见的冲突点（workplan 因此要求“新增模块尽量只追加注册”）。D051 在 RFC [#50](https://github.com/akemimadoka/Cappu/issues/50) 中提出源根约定；三车道同意把导入便利、目录发现与包可见性、匿名记录、单位类型分别提案。导入便利已由 D053 采纳，本条是目录发现一项。
 
