@@ -1,4 +1,5 @@
 """Tool-independent controls for the resource C11 verifier."""
+import json
 import unittest
 from compiler import verify_cleanup_ir as cleanup
 from compiler import verify_resource_c11 as v
@@ -35,9 +36,20 @@ class ResourceC11Tests(unittest.TestCase):
             self.assertIn('main', names)
         self.assertIn('C910', v.SUPPORTED)
 
-    def test_ledger_output_ignores_text_mode_line_endings(self):
-        self.assertTrue(v.same_text('{"a":1}\r\n', '{"a":1}\n'))
-        self.assertFalse(v.same_text('{"consumed":[1,0]}\n', '{"consumed":[1, 0]}\n'))
+    def test_generated_stdio_keeps_lf_on_windows(self):
+        # Exact output comparison relies on the shared runtime switching both
+        # streams to binary mode before main writes anything.
+        templates = v.ROOT / 'compiler/templates/c11'
+        headers = (templates / 'headers.c.inc').read_text(encoding='ascii')
+        runtime = (templates / 'runtime.c.inc').read_text(encoding='ascii')
+        tokens = json.loads((templates / 'tokens.json').read_text(encoding='ascii'))
+        self.assertIn('#ifdef _WIN32\n#include <fcntl.h>\n#include <io.h>\n#endif', headers)
+        for stream in ('out', 'err'):
+            self.assertIn(f'if ({stream} >= 0) (void)_setmode({stream}, _O_BINARY);', runtime)
+        configure = runtime.index('static int cap_configure(')
+        self.assertTrue(runtime[configure:].split('\n', 2)[1].strip() == 'cap_binary_stdio();')
+        self.assertTrue(tokens['main_begin'].startswith('int main(int argc,char **argv){if(cap_configure(argc,argv))'))
+        self.assertFalse(hasattr(v, 'same_text'))
 
     def test_tagged_probes_have_priors_and_the_mutation_target(self):
         for source, prior in v.TAGGED_PROBES.values():
