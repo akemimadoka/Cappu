@@ -19,7 +19,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "build-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "multifile-build" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1350, 1383)}
+REQUIRED = {f"C{i}" for i in range(1350, 1388)}
 ENVELOPE_KEYS = frozenset({
     "status",
     "value",
