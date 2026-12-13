@@ -471,8 +471,52 @@ RESOURCE_CHECK_SUITES = (
     ("resource-c11", "compiler.verify_resource_c11"),
 )
 
+# Disjoint, exhaustive partition of RESOURCE_CHECK_SUITES into parallel CI gates.
+# Timed against full CI run 49121766206 so no single runner bottlenecks on flow (~2836 cmd-s).
+RESOURCE_CHECK_GROUPS = {
+    "f0-resource-frontend": (
+        "parser",
+        "ownership-parser",
+        "signatures",
+        "binding",
+        "model",
+    ),
+    "f0-resource-analysis": (
+        "typing",
+        "storage",
+        "contracts",
+        "moves",
+        "destructors",
+        "cleanup-ir",
+        "resource-c11",
+    ),
+    "f0-resource-flow": (
+        "flow",
+    ),
+}
 
-def _run_resource_checks(ctx):
+
+def validate_resource_groups(groups=RESOURCE_CHECK_GROUPS, suites=RESOURCE_CHECK_SUITES):
+    suite_names = [name for name, _ in suites]
+    suite_set = set(suite_names)
+    assigned = []
+    for gate_name, members in groups.items():
+        if not members:
+            raise Failure("registry_error", f"resource check group {gate_name!r} has no suites")
+        for member in members:
+            if member not in suite_set:
+                raise Failure("registry_error", f"resource check group {gate_name!r} references unknown suite {member!r}")
+            if member in assigned:
+                raise Failure("registry_error", f"resource suite {member!r} assigned to multiple groups")
+            assigned.append(member)
+    missing = [name for name in suite_names if name not in assigned]
+    if missing:
+        raise Failure("registry_error", f"resource suites missing from RESOURCE_CHECK_GROUPS: {missing}")
+
+
+def _run_resource_suite_group(ctx, gate_name, suite_names):
+    suite_map = dict(RESOURCE_CHECK_SUITES)
+    selected = [(name, suite_map[name]) for name in suite_names]
     result = {
         "status": "incomplete",
         "scope": "single-file resource frontend with explicit host bindings",
@@ -481,9 +525,9 @@ def _run_resource_checks(ctx):
         "manifests": {},
         "suites": {},
     }
-    ctx.report["f0_resource_checks"] = result
+    ctx.report[gate_name.replace("-", "_")] = result
     tasks = []
-    for name, module_name in RESOURCE_CHECK_SUITES:
+    for name, module_name in selected:
         module = importlib.import_module(module_name)
         result["manifests"][name] = {"fixtures_sha256": digest(module.FIXTURES)}
         if hasattr(module, "OVERLAP"):
@@ -492,7 +536,7 @@ def _run_resource_checks(ctx):
         result["suites"][name] = observed
         tasks.append((name, lambda recorder, accept=module.accept, observed=observed:
                       accept(recorder, ctx.binary, ctx.cc, observed)))
-    print(f"  Resource checks: {len(tasks)} suites in parallel", flush=True)
+    print(f"  {gate_name}: {len(tasks)} suite(s) in parallel", flush=True)
     # The suites are independent; each writes only its own directory and result.
     parallel = getattr(ctx.recorder, "parallel", None)
     if parallel is not None:
@@ -504,6 +548,18 @@ def _run_resource_checks(ctx):
         if observed.get("status") != "passed":
             raise Failure("incomplete_evidence", f"resource suite {name} did not finish", incomplete=True)
     result.update(status="passed", source_frontend_verified=True)
+
+
+def _run_resource_frontend(ctx):
+    _run_resource_suite_group(ctx, "f0-resource-frontend", RESOURCE_CHECK_GROUPS["f0-resource-frontend"])
+
+
+def _run_resource_analysis(ctx):
+    _run_resource_suite_group(ctx, "f0-resource-analysis", RESOURCE_CHECK_GROUPS["f0-resource-analysis"])
+
+
+def _run_resource_flow(ctx):
+    _run_resource_suite_group(ctx, "f0-resource-flow", RESOURCE_CHECK_GROUPS["f0-resource-flow"])
 
 
 def _run_interface(ctx):
@@ -684,9 +740,19 @@ GATES = (
         description="F0 Cappu A5.1 manifest and module dependency graph differential acceptance",
     ),
     Gate(
-        name="f0-resource-checks", run=_run_resource_checks,
+        name="f0-resource-frontend", run=_run_resource_frontend,
         dependencies=("release",), lanes=("a",), tools=("cc",),
-        description="All implemented resource frontend suites with actual VM/native queries and private-owner controls",
+        description="Resource frontend parser, ownership-parser, signatures, binding, and model suites with VM/native queries",
+    ),
+    Gate(
+        name="f0-resource-analysis", run=_run_resource_analysis,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Resource typing, storage, contracts, moves, destructors, cleanup-ir, and resource-c11 suites with VM/native queries",
+    ),
+    Gate(
+        name="f0-resource-flow", run=_run_resource_flow,
+        dependencies=("release",), lanes=("a",), tools=("cc",),
+        description="Resource flow and capability-overlap suites with actual VM/native queries and private-owner controls",
     ),
     Gate(
         name="f0-interface",
@@ -783,13 +849,17 @@ FULL_SHARDS = {
         "f0-c11",
         "f0-control",
         "f0-aggregate-c11",
-    ),
-    "f0-resources-project": (
-        "f0-resource-checks",
+        "f0-resource-frontend",
         "f0-module-graph",
         "f0-interface",
         "stage0-interface",
         "f0-multifile-build",
+    ),
+    "f0-resources-analysis": (
+        "f0-resource-analysis",
+    ),
+    "f0-resources-flow": (
+        "f0-resource-flow",
     ),
 }
 
