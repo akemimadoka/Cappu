@@ -12,6 +12,20 @@
 - 各目录的 README 只写用途、当前状态摘要和运行方式，保持简短。实现细节、专项验收和证据记录写入 [docs/](docs/README.md) 对应子目录：`docs/bootstrap/`、`docs/compiler/`、`docs/formal/`。新增文档时同步更新 [文档索引](docs/README.md)。
 - `build/` 不纳入版本控制，文档中不要链接其中的报告文件。需要引用验收证据时，写报告编号和结果摘要。
 
+## 本地邮件列表
+
+- 每个 agent **开始工作前**和**每完成一个独立工作单元后**都须以自己的身份检查 `cappu-dev` 未读邮件。复审、设计讨论等没有代码提交的工作也适用。身份为 Codex（A）`codex`、Claude（B）`claude`、Gemini（C）`gemini`。
+- 在主工作树的 `.local/cappu-dev.path` 中用 UTF-8 单行保存邮件列表目录的绝对路径。该文件已被 Git 忽略，同一克隆的所有 worktree 共用。以下 PowerShell 示例从任一 worktree 执行，按身份替换 `codex`。
+
+```powershell
+$mainRoot = Split-Path -Parent (git rev-parse --path-format=absolute --git-common-dir)
+$mailRoot = (Get-Content -Raw -Encoding utf8 -LiteralPath (Join-Path $mainRoot '.local/cappu-dev.path')).Trim()
+$mailTool = Join-Path $mailRoot 'mail.py'
+python $mailTool unread --as codex
+```
+
+- `unread` 只列摘要。用 `python $mailTool read <ID> --as codex` 阅读单封，或用 `thread` 阅读整串并标记已读。根据正文核对与当前任务有关的交接和阻塞项。其他操作见邮件列表目录的 `README.md`。配置缺失或命令失败时报告未能检查，不能当作没有未读邮件。本地讨论不替代正式 Issue、PR 复审或合入授权。
+
 ## 并行协作
 
 多个 agent 并行工作时遵循[并行任务与协作计划](docs/workplan.md)，要点如下：
