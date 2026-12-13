@@ -1,13 +1,3 @@
 [package]
 name = "cappu-stdlib"
-
-[modules]
-alloc = "alloc.cappu"
-bytes = "bytes.cappu"
-either = "either.cappu"
-intern = "intern.cappu"
-io = "io.cappu"
-option = "option.cappu"
-result = "result.cappu"
-sort = "sort.cappu"
-utf8 = "utf8.cappu"
+source = "."
