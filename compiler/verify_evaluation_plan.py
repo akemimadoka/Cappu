@@ -343,6 +343,26 @@ def owner_controls(recorder, compiler, cc, root, manifest):
     return [name for name,_,_ in cases]
 
 
+def vm_queries(recorder, compiler, manifest, standalone, queries):
+    """Run independent, immutable query inputs against one checked program.
+
+    The query protocol has no stderr output. Reject it explicitly now that the
+    transport separates streams, so a valid stdout result cannot hide errors.
+    Native queries and their PATH isolation remain separate observations.
+    """
+    start = len(recorder.commands)
+    outputs = recorder.run_batch(compiler, manifest, [
+        (['--input', path, '--fuel', str(fuel)], {'separate_stderr': True})
+        for path, fuel in queries
+    ], cwd=standalone)
+    records = [r for r in recorder.commands[start:] if not r.get('batch_transport')]
+    require(len(outputs) == len(queries) == len(records), 'missing VM query observation')
+    for record in records:
+        stderr = recorder.directory / record['stderr_log']
+        require(not stderr.read_bytes(), 'unexpected VM query stderr: ' + str(stderr))
+    return outputs
+
+
 def accept(recorder, compiler, cc, result):
     result.update(status='incomplete',plan_consumer_verified=False,cleanup_verified=False,
                   user_resource_codegen_verified=False,compiler_sha256=digest(compiler),
@@ -354,13 +374,18 @@ def accept(recorder, compiler, cc, result):
     target=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/target.name;shutil.copy2(target,copied)
     result['consumer']=dict(binary_sha256=digest(copied),c_sha256=digest(target.with_suffix('.c')))
+    prepared = []
     for case in [*fixtures(),*match_fixtures()]:
-        folder=root/case['id'];folder.mkdir();path=folder/'input.bin';path.write_bytes(encode(case));outputs=[]
+        folder=root/case['id'];folder.mkdir();path=folder/'input.bin';path.write_bytes(encode(case))
         source=folder/'source.cappu';source.write_bytes(case['source'].encode('utf-8'))
         recorder.run([compiler,'check',source],kind='decision_mismatch')
+        prepared.append((case, folder, path))
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone, [(path, 50000000) for _, _, path in prepared])
+    for (case, folder, path), vm_raw in zip(prepared, vm_outputs):
+        outputs=[]
         for mode,command in [('vm',[compiler,'run',manifest]),('native',[copied])]:
-            raw=recorder.run([*command,'--input',path,'--fuel','50000000'],cwd=standalone,
-                             env={**os.environ,'PATH':''} if mode=='native' else None)
+            raw=vm_raw if mode=='vm' else recorder.run([*command,'--input',path,'--fuel','50000000'],cwd=standalone,
+                                                       env={**os.environ,'PATH':''})
             (folder/(mode+'.json')).write_text(raw,encoding='utf-8',newline='\n');check(case,raw);outputs.append(protocol.decode(raw))
         require(protocol.exact(*outputs),'VM/native plan differs')
         value=outputs[1]['value']
@@ -390,24 +415,32 @@ def accept(recorder, compiler, cc, result):
             else:raise ValueError('accepted '+mutation)
         result['cases'].append(dict(id=case['id'],status='passed',input_sha256=digest(path),output_sha256=digest(folder/'native.json')))
     result['owner_controls']=owner_controls(recorder,compiler,cc,root,manifest)
+    prepared = []
     for case in upstream_rejections():
         folder=root/('rejected-'+case['id']);folder.mkdir();path=folder/'input.bin';path.write_bytes(encode(case))
+        prepared.append((case, folder, path))
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone, [(path, 50000000) for _, _, path in prepared])
+    for (case, folder, path), vm_raw in zip(prepared, vm_outputs):
         e=case['expected']['error'];expected=protocol.returned(empty_value({'Some':dict(phase=e['phase'],code=e['code'],position=position(case['source'].encode(),e['byte_offset']))}))
         for mode,command in [('vm',[compiler,'run',manifest]),('native',[copied])]:
-            raw=recorder.run([*command,'--input',path,'--fuel','50000000'],cwd=standalone,
-                             env={**os.environ,'PATH':''} if mode=='native' else None)
+            raw=vm_raw if mode=='vm' else recorder.run([*command,'--input',path,'--fuel','50000000'],cwd=standalone,
+                                                       env={**os.environ,'PATH':''})
             (folder/(mode+'.json')).write_text(raw,encoding='utf-8',newline='\n')
             require(protocol.exact(protocol.decode(raw),expected),'upstream diagnostic changed: '+case['id'])
         result['rejections'].append(dict(id=case['id'],status='passed',input_sha256=digest(path)))
     from compiler import verify_resource_handoff as handoff
+    prepared = []
     for case,count in zip(handoff.scale_cases(),(1,120,300)):
         folder=root/('scale-'+str(count));folder.mkdir();path=folder/'input.bin'
         # Reserved transport value 65 asks for a bounded summary without grants.
         encoded=bytearray(encode(case));encoded[0]=65;path.write_bytes(encoded)
+        prepared.append((case, count, folder, path))
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone, [(path, case['fuel']) for case, _, _, path in prepared])
+    for (case, count, folder, path), vm_raw in zip(prepared, vm_outputs):
         expected=protocol.returned(empty_value({'None':True},dict(zip(KEYS,(24*count,14*count,10*count,0,count,4*count,0,130*count,13*count,1)))))
         for mode,command in [('vm',[compiler,'run',manifest]),('native',[copied])]:
-            raw=recorder.run([*command,'--input',path,'--fuel',str(case['fuel'])],cwd=standalone,
-                             env={**os.environ,'PATH':''} if mode=='native' else None)
+            raw=vm_raw if mode=='vm' else recorder.run([*command,'--input',path,'--fuel',str(case['fuel'])],cwd=standalone,
+                                                       env={**os.environ,'PATH':''})
             (folder/(mode+'.json')).write_text(raw,encoding='utf-8',newline='\n')
             require(protocol.exact(protocol.decode(raw),expected),'plan scale counts or ranges changed')
         result['scale'].append(dict(functions=count,status='passed',source_sha256=hashlib.sha256(case['source'].encode()).hexdigest(),input_sha256=digest(path)))
