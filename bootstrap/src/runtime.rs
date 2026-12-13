@@ -51,6 +51,16 @@ pub struct IoOptions {
     pub input: Option<PathBuf>,
     pub output: Option<PathBuf>,
     pub args: Vec<Vec<u8>>,
+    /// When set, program writes to stdout / stderr go to these buffers
+    /// instead of the process streams (`cappu run-batch`).
+    pub capture: Option<std::rc::Rc<std::cell::RefCell<CapturedStreams>>>,
+}
+
+/// Program output captured in place of the process stdout / stderr.
+#[derive(Debug, Default)]
+pub struct CapturedStreams {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -908,8 +918,18 @@ impl<'a> Vm<'a> {
         }
     }
 
-    fn write_stream(source: &VectorState, stderr: bool) -> u8 {
+    fn write_stream(&self, source: &VectorState, stderr: bool) -> u8 {
         let bytes = Self::vector_bytes(source);
+        if let Some(capture) = &self.io.capture {
+            let mut capture = capture.borrow_mut();
+            let stream = if stderr {
+                &mut capture.stderr
+            } else {
+                &mut capture.stdout
+            };
+            stream.extend_from_slice(&bytes);
+            return 0;
+        }
         let result = if stderr {
             let mut out = std::io::stderr().lock();
             out.write_all(&bytes).and_then(|()| out.flush())
@@ -1275,11 +1295,11 @@ impl<'a> Vm<'a> {
                 ))
             }
             Op::WriteStdout => Ok(Value::Integer(
-                i128::from(Self::write_stream(vector, false)),
+                i128::from(self.write_stream(vector, false)),
                 IntTy::U8,
             )),
             Op::WriteStderr => Ok(Value::Integer(
-                i128::from(Self::write_stream(vector, true)),
+                i128::from(self.write_stream(vector, true)),
                 IntTy::U8,
             )),
             Op::Mkdir => Ok(Value::Integer(
