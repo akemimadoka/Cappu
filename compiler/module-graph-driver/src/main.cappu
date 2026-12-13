@@ -1,6 +1,6 @@
 import compiler::module_graph as graph;
 
-struct DriverOutcome {
+type DriverOutcome = {
     stage: u8,
     ok: bool,
     code: u32,
@@ -10,7 +10,7 @@ struct DriverOutcome {
     packages: usize,
     modules: usize,
     imports: usize,
-}
+};
 
 fn main() -> DriverOutcome {
     let mut raw = vec_new::<u8>();

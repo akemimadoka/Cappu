@@ -124,11 +124,11 @@ fn l95_owned_and_vec_global_identity_and_abi_sizes() {
 import std::alloc as alloc;
 
 // Global is a 0-byte ZST: embedding it in a struct adds 0 bytes of storage.
-struct PairWithGlobal {
+type PairWithGlobal = {
     h: Global,
     v: Vec<u32, Global>,
     o: Owned<u32, Global>,
-}
+};
 
 fn take_default_vec(v: Vec<u32>) -> usize {
     return vec_len(&v);

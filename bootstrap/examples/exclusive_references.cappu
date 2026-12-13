@@ -3,7 +3,7 @@ class Ticket {}
 extern fn issue() -> Ticket +Live;
 extern fn release(t: Ticket ~Live);
 
-struct Cursor { position: usize, pending: Option<usize>, ticket: Ticket +Live }
+type Cursor = { position: usize, pending: Option<usize>, ticket: Ticket +Live };
 
 fn read(p: &usize) -> usize { return *p; }
 fn step(cursor: &mut Cursor) {

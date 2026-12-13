@@ -2,10 +2,10 @@
 // wrapper over Stage 0 built-in allocation primitives.
 import root::result as result;
 
-pub struct Layout {
+pub type Layout = {
     size: usize,
     align: usize,
-}
+};
 
 pub class GrowFailure {
     pub block: Block<Global>,

@@ -17,7 +17,7 @@ const PRELUDE: &str = "extern fn observe(tag: usize);
 class Note { pub tag: usize, drop(&mut self) { observe(self.tag); } }
 fn note(tag: usize) -> Note { return Note { tag: tag }; }
 fn sink(n: Note) {}
-struct Pair { a: Note, b: Note }
+type Pair = { a: Note, b: Note };
 fn pair(x: usize, y: usize) -> Pair { return Pair { a: note(x), b: note(y) }; }
 ";
 
@@ -136,7 +136,7 @@ fn conditional_moves_select_the_cleanup_at_run_time() {
 #[test]
 fn nested_references_options_and_destructor_owners() {
     trace(
-        "struct Quad { x: Pair, y: Note }
+        "type Quad = { x: Pair, y: Note };
          fn main() -> usize { let mut q = Quad { x: pair(1, 2), y: note(3) };
          sink(q.x.a); q.x.a = note(4); observe(7); q.x = pair(5, 6); observe(8); return 0; }",
         &[1, 7, 2, 4, 8, 3, 6, 5],
@@ -147,7 +147,7 @@ fn nested_references_options_and_destructor_owners() {
         &[2, 6, 7, 5, 1],
     );
     trace(
-        "struct Slot { o: Option<Note> }
+        "type Slot = { o: Option<Note> };
          fn main() -> usize { let mut s = Slot { o: Some(note(1)) }; s.o = None; observe(7);
          s.o = Some(note(2)); observe(8); return 0; }",
         &[1, 7, 8, 2],
@@ -187,7 +187,7 @@ fn stores_into_missing_or_shared_storage_are_rejected() {
         "E3001",
     );
     rejects(
-        "struct Quad { x: Pair, y: Note }
+        "type Quad = { x: Pair, y: Note };
          fn main() -> usize { let mut q = Quad { x: pair(1, 2), y: note(3) };
          let t = q.x; q.x.a = note(4); return 0; }",
         "E3001",
@@ -215,7 +215,7 @@ fn stores_into_missing_or_shared_storage_are_rejected() {
 
 const TICKETS: &str = "linear concept Live {} class Ticket {}
 extern fn issue() -> Ticket +Live; extern fn release(ticket: Ticket ~Live);
-struct Tickets { left: Ticket +Live, right: Ticket +Live }
+type Tickets = { left: Ticket +Live, right: Ticket +Live };
 ";
 
 #[test]

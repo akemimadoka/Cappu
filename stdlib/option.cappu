@@ -1,4 +1,4 @@
-union OptionPayload<T> { none: void, some: T }
+type OptionPayload<T> = union { none: void, some: T };
 
 pub class Option<T> {
     priv tag: u8,

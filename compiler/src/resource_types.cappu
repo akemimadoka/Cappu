@@ -6,22 +6,22 @@ import std::result as result;
 
 // This owner resolves declarations and explicit signature/annotation types.
 // It is not a body-checked Program and cannot enter either C11 backend.
-pub struct Capability { concept_id: usize, consumed: bool, operator: lex::Token, name: lex::Token }
+pub type Capability = { concept_id: usize, consumed: bool, operator: lex::Token, name: lex::Token };
 // kind=0 uses the existing primitive ID; kinds 1/2/3 use the owning AST's
 // struct/class/union declaration index. Transparent equivalence is checked later.
 // Reference qualifiers are observed with type_reference(owner, use_id); the
 // base record alone is not the complete parameter type.
-pub struct TypeUse { name: lex::Token, kind: u8, index: usize, capabilities: parser::Range }
-pub struct Parameter { name: lex::Token, type_use: usize }
-pub struct Function { name: lex::Token, parameters: parser::Range, result_use: Option<usize>, body: usize, external: bool }
-pub struct Annotation { statement: usize, type_use: usize }
+pub type TypeUse = { name: lex::Token, kind: u8, index: usize, capabilities: parser::Range };
+pub type Parameter = { name: lex::Token, type_use: usize };
+pub type Function = { name: lex::Token, parameters: parser::Range, result_use: Option<usize>, body: usize, external: bool };
+pub type Annotation = { statement: usize, type_use: usize };
 // Declaration/field IDs belong to this signature's AST, not canonical storage
 // types. A valid finite relation is not a proof about any constructed value.
-pub struct Tagged { declaration: usize, tag: usize, payload: usize, union_declaration: usize, cases: parser::Range, public_match: bool, at: usize }
-pub struct TagCase { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize }
-struct TagClause { tag: lex::Token, payload: lex::Token, member: lex::Token, literal: lex::Token, negative: bool }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-struct Failure { phase: u8, code: u8, at: usize }
+pub type Tagged = { declaration: usize, tag: usize, payload: usize, union_declaration: usize, cases: parser::Range, public_match: bool, at: usize };
+pub type TagCase = { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize };
+type TagClause = { tag: lex::Token, payload: lex::Token, member: lex::Token, literal: lex::Token, negative: bool };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+type Failure = { phase: u8, code: u8, at: usize };
 // Signature-local runtime arenas. Invariant predicates remain declaration data;
 // expressions and call-argument links use compact IDs, while statement, block,
 // initializer and declaration identities keep their original AST numbering.

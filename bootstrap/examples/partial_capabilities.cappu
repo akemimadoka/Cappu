@@ -7,16 +7,16 @@ extern fn issue() -> Ticket +Live +Reserved;
 extern fn optional() -> Option<Ticket +Live +Reserved>;
 extern fn activate(ticket: Ticket +Live ~Reserved) -> Ticket +Live;
 
-struct Before {
+type Before = {
     count: usize,
     primary: Ticket +Live +Reserved,
     pending: Option<Ticket +Live +Reserved>,
-}
-struct After {
+};
+type After = {
     count: usize,
     pending: Option<Ticket +Live>,
     primary: Ticket +Live,
-}
+};
 
 fn activate_batch(batch: Before) -> After
     ensures ownership {

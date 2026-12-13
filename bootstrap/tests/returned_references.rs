@@ -59,7 +59,7 @@ extern fn issue() -> Ticket +Live; extern fn release(t: Ticket ~Live);";
 #[test]
 fn shared_return_sources_lock_the_owner_until_the_returned_views_last_use() {
     parity(
-        "struct Pair { x: i32, y: i32 }
+        "type Pair = { x: i32, y: i32 };
 fn first(p: &Pair) -> &i32 ensures borrows { return <- p.x; } { return &p.x; }
 fn main() -> i32 {
     let mut pair = Pair { x: 3, y: 4 };
@@ -69,7 +69,7 @@ fn main() -> i32 {
         Config::default(),
         Value::Integer(11, IntTy::I32),
     );
-    rejects("struct Pair { x: i32, y: i32 }
+    rejects("type Pair = { x: i32, y: i32 };
 fn first(p: &Pair) -> &i32 ensures borrows { return <- p.x; } { return &p.x; }
 fn main() -> i32 { let mut pair = Pair { x: 1, y: 2 }; let view = first(&pair); pair.x = 7; return *view; }",
         "E3006");
@@ -78,7 +78,7 @@ fn main() -> i32 { let mut pair = Pair { x: 1, y: 2 }; let view = first(&pair); 
 #[test]
 fn exclusive_return_sources_update_original_subobjects_and_resume_the_parent() {
     parity(
-        "struct Point { x: usize, y: usize } struct Outer { tag: usize, ..Point }
+        "type Point = { x: usize, y: usize }; type Outer = { tag: usize, ..Point };
 fn first(p: &mut Outer) -> &mut usize
 ensures borrows { return <- p.Point.x; } { return &mut p.x; }
 fn main() -> usize {
@@ -90,7 +90,7 @@ fn main() -> usize {
         Value::Integer(17, IntTy::Usize),
     );
     rejects(
-        "struct Pair { x: i32, y: i32 }
+        "type Pair = { x: i32, y: i32 };
 fn first(p: &mut Pair) -> &mut i32 ensures borrows { return <- p.x; } { return &mut p.x; }
 fn main() { let mut p = Pair { x: 1, y: 2 }; let view = first(&mut p); p.y = 8; *view = 9; }",
         "E3006",
@@ -102,9 +102,9 @@ fn return_contracts_are_checked_for_every_exit_and_unused_definition() {
     for source in [
         "fn bad(p: &i32) -> &i32 ensures borrows { return <- p; } { let local = 3; return &local; }",
         "fn bad(p: &i32, q: &i32) -> &i32 ensures borrows { return <- p; } { return q; }",
-        "struct Pair { x: i32, y: i32 }
+        "type Pair = { x: i32, y: i32 };
 fn bad(p: &Pair) -> &i32 ensures borrows { return <- p.x; } { return &p.y; }",
-        "struct Pair { x: i32, y: i32 }
+        "type Pair = { x: i32, y: i32 };
 fn bad(p: &Pair, flag: bool) -> &i32 ensures borrows { return <- p.x; } {
 if flag { return &p.x; } else { return &p.y; }
 }",
@@ -121,9 +121,9 @@ fn signature_sources_require_a_valid_borrowed_path_and_reference_result() {
         "fn bad(p: &i32) -> &i32 ensures borrows { return <- missing; } { return p; }",
         "fn bad(p: i32) -> &i32 ensures borrows { return <- p; } { return &p; }",
         "fn bad(p: &i32) -> &mut i32 ensures borrows { return <- p; } { return &mut *p; }",
-        "struct Pair { x: i32 }
+        "type Pair = { x: i32 };
 fn bad(p: &Pair) -> &i32 ensures borrows { return <- p.missing; } { return &p.x; }",
-        "struct Pair { x: i32 }
+        "type Pair = { x: i32 };
 fn bad(p: &Pair) -> &bool ensures borrows { return <- p.x; } { return &true; }",
         "fn bad(p: &i32) -> &i32 ensures borrows { return <- p; return <- p; } { return p; }",
         "fn bad(p: &i32) -> &i32 ensures borrows { return <- p; } ensures borrows { return <- p; } { return p; }",
@@ -133,7 +133,7 @@ fn bad(p: &Pair) -> &bool ensures borrows { return <- p.x; } { return &true; }",
 #[test]
 fn identity_and_nested_source_calls_return_caller_storage_after_frames_unwind() {
     parity(
-        "struct Pair { x: i32, y: i32 }
+        "type Pair = { x: i32, y: i32 };
 fn identity(p: &Pair) -> &Pair ensures borrows { return <- p; } { return p; }
 fn first(p: &Pair) -> &i32 ensures borrows { return <- p.x; } {
     let local = identity(p); let field = &local.x; return field;
@@ -147,7 +147,7 @@ fn main() -> i32 { let pair = Pair { x: 4, y: 6 }; let view = first(&pair); retu
 #[test]
 fn temporary_returned_references_support_copy_dereferences_and_field_reads() {
     parity(
-        "struct Pair { x: i32, y: i32 }
+        "type Pair = { x: i32, y: i32 };
 fn identity(p: &Pair) -> &Pair ensures borrows { return <- p; } { return p; }
 fn first(p: &Pair) -> &i32 ensures borrows { return <- p.x; } { return &p.x; }
 fn change(p: &mut Pair) -> i32 { p.x = 9; return p.x; }
@@ -248,7 +248,7 @@ fn main() -> i32 { let ticket = issue(); let borrowed = view(&ticket); let n = i
 fn return_exits_may_use_different_local_descriptors_for_the_same_source() {
     for flag in ["true", "false"] {
         let source = format!(
-            "struct Pair {{ x: i32, y: i32 }}
+            "type Pair = {{ x: i32, y: i32 }};
 fn first(p: &Pair, flag: bool) -> &i32 ensures borrows {{ return <- p.x; }} {{
 if flag {{ return &p.x; }} else {{ let local = &p.x; return local; }}
 }}
@@ -276,7 +276,7 @@ fn main() -> i32 { let mut x = 3; let parent = &mut x; let view = shared(parent)
 
 #[test]
 fn returned_borrows_do_not_implicitly_split_a_parent_across_methods() {
-    rejects("struct Pair { x: i32, y: i32 }
+    rejects("type Pair = { x: i32, y: i32 };
 fn left(p: &mut Pair) -> &mut i32 ensures borrows { return <- p.x; } { return &mut p.x; }
 fn right(p: &mut Pair) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }
 fn main() { let mut pair = Pair { x: 1, y: 2 }; let a = left(&mut pair); let b = right(&mut pair); *a = 3; *b = 4; }",
@@ -310,7 +310,7 @@ fn returned_views_survive_deep_unwinding_and_match_native_fuel_positions() {
     source
         .push_str("fn main() -> usize { let x: usize = 7; let view = same31(&x); return *view; }");
     parity(&source, Config::default(), Value::Integer(7, IntTy::Usize));
-    let source = "struct Pair { x: usize, y: usize }
+    let source = "type Pair = { x: usize, y: usize };
 fn identity(p: &Pair) -> &Pair ensures borrows { return <- p; } { return p; }
 fn first(p: &Pair) -> &usize ensures borrows { return <- p.x; } { return &p.x; }
 fn main() -> usize { let pair = Pair { x: 3, y: 5 }; return *first(&pair) + identity(&pair).y; }";
@@ -356,7 +356,7 @@ fn main() -> usize { let pair = Pair { x: 3, y: 5 }; return *first(&pair) + iden
 
 #[test]
 fn native_guards_detect_a_wrong_but_valid_same_typed_return_address() {
-    let source = "struct Pair { x: i32, y: i32 }
+    let source = "type Pair = { x: i32, y: i32 };
 fn first(p: &Pair) -> &i32 ensures borrows { return <- p.x; } { return &p.x; }
 fn main() -> i32 { let pair = Pair { x: 3, y: 5 }; let view = first(&pair); return *view; }";
     let program = compile(source).unwrap();

@@ -9,9 +9,9 @@ use cappu_bootstrap::{compile, native::BuildConfig, runtime::Config, Category, C
 use std::{path::PathBuf, process::Command};
 
 const ITEMS: &str = "
-struct Item { n: u32, w: u32 }
-struct Bag { items: Vec<u32> }
-struct Zero { unit: void }
+type Item = { n: u32, w: u32 };
+type Bag = { items: Vec<u32> };
+type Zero = { unit: void };
 fn push(v: &mut Vec<u32>, x: u32) {
     match vec_try_push(v, x) { Some(_) => {}, None => {} };
 }
@@ -314,7 +314,7 @@ fn misuse_and_deferred_forms_are_reported() {
             "complete allow drop type",
         ),
         (
-            "struct Holder { s: &mut [u32] } fn main() -> u32 { return 0; }",
+            "type Holder = { s: &mut [u32] }; fn main() -> u32 { return 0; }",
             "stored references",
         ),
         // A whole non-Copy element cannot yet be handed to an `&mut T`

@@ -6,7 +6,7 @@ import compiler::c11_writer as out;
 
 // Input: a 321-byte host grant header (count, then u32 function ID and u8
 // operation per grant), followed by the source bytes.
-struct Outcome { stage: u8, code: u8, position: Option<text::Position> }
+type Outcome = { stage: u8, code: u8, position: Option<text::Position> };
 fn outcome(stage: u8, code: u8, position: Option<text::Position>) -> Outcome {
     let mut status = 0u8;
     if stage != 0 { status = 10 + stage; }

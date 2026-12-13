@@ -84,7 +84,7 @@ fn rejects(body: &str, code: &str) {
 fn moving_one_field_preserves_sibling_access_and_all_resource_identities() {
     let source = format!(
         "{PRELUDE}
-struct Pair {{ count: usize, left: Ticket +Live, right: Ticket +Live }}
+type Pair = {{ count: usize, left: Ticket +Live, right: Ticket +Live }};
 fn main() -> Ticket +Live {{
  let pair = Pair {{ count: 42, left: issue(), right: issue() }};
  let first = pair.left; pair.count; pair.count; release(first);
@@ -106,7 +106,7 @@ fn partial_values_cannot_be_read_whole_or_hide_remaining_obligations() {
     ] {
         rejects(
             &format!(
-                "struct Pair {{ count: usize, left: Ticket +Live, right: Ticket +Live }}
+                "type Pair = {{ count: usize, left: Ticket +Live, right: Ticket +Live }};
 fn main() {{ let pair = Pair {{ count: 1, left: issue(), right: issue() }};
 release(pair.left); {tail} }}"
             ),
@@ -125,8 +125,8 @@ release(pair.left); {tail} }}"
 fn embedded_and_explicit_paths_refer_to_the_same_nested_member() {
     let source = format!(
         "{PRELUDE}
-struct Base {{ pending: Ticket +Live, count: usize }}
-struct Outer {{ ..Base, extra: Ticket +Live }}
+type Base = {{ pending: Ticket +Live, count: usize }};
+type Outer = {{ ..Base, extra: Ticket +Live }};
 fn main() -> usize {{
  let outer = Outer {{ Base: Base {{ pending: issue(), count: 7 }}, extra: issue() }};
  release(outer.pending); release(outer.extra);
@@ -147,7 +147,7 @@ fn main() -> usize {{
 #[test]
 fn known_absent_members_can_drop_but_noncopy_records_still_move() {
     let source = format!("{PRELUDE}
-struct Package {{ pending: Option<Ticket +Live>, nested: Option<Option<Ticket +Live>>, count: usize }}
+type Package = {{ pending: Option<Ticket +Live>, nested: Option<Option<Ticket +Live>>, count: usize }};
 fn main() -> usize {{
  let package = Package {{ pending: None, nested: Some(None), count: 9 }};
  package.pending; return package.count;
@@ -165,7 +165,7 @@ fn main() -> usize {{
 fn option_wrapping_and_pattern_binding_keep_record_member_states() {
     let source = format!(
         "{PRELUDE}
-struct Pair {{ left: Ticket +Live, right: Ticket +Live }}
+type Pair = {{ left: Ticket +Live, right: Ticket +Live }};
 fn main() -> Ticket +Live {{
  let wrapped = Some(Pair {{ left: issue(), right: issue() }});
  match wrapped {{ Some(pair) => {{ release(pair.left); return pair.right; }} }};
@@ -178,7 +178,7 @@ fn main() -> Ticket +Live {{
     );
     let absent = format!(
         "{PRELUDE}
-struct Box {{ item: Option<Ticket +Live> }}
+type Box = {{ item: Option<Ticket +Live> }};
 fn main() {{ match Some(Box {{ item: None }}) {{ Some(box) => {{ box; }} }}; }}"
     );
     assert!(parity(&absent).issued.is_empty());
@@ -188,7 +188,7 @@ fn main() {{ match Some(Box {{ item: None }}) {{ Some(box) => {{ box; }} }}; }}"
 fn input_origins_survive_storage_extraction_and_optional_payloads() {
     let source = format!(
         "{PRELUDE}
-struct Box {{ item: Ticket +Live }}
+type Box = {{ item: Ticket +Live }};
 fn cleanup(ticket: Ticket ~Live) {{ let box = Box {{ item: ticket }}; release(box.item); }}
 fn relay(ticket: Ticket +Live) -> Ticket +Live {{
  let wrapped = Some(Box {{ item: ticket }});
@@ -209,7 +209,7 @@ fn main() -> Ticket +Live {{ cleanup(issue()); return relay(issue()); }}"
 fn temporary_projection_checks_every_discarded_sibling() {
     let source = format!(
         "{PRELUDE}
-struct Box {{ item: Ticket +Live, count: usize }}
+type Box = {{ item: Ticket +Live, count: usize }};
 fn make() -> Box {{ return Box {{ item: issue(), count: 7 }}; }}
 fn main() -> Ticket +Live {{ return make().item; }}"
     );
@@ -223,7 +223,7 @@ fn main() -> Ticket +Live {{ return make().item; }}"
     );
     let direct = format!(
         "{PRELUDE}
-struct Box {{ item: Option<Ticket +Live>, count: usize }}
+type Box = {{ item: Option<Ticket +Live>, count: usize }};
 fn main() -> usize {{ return (Box {{ item: None, count: 7 }}).count; }}"
     );
     assert!(parity(&direct).issued.is_empty());
@@ -233,7 +233,7 @@ fn main() -> usize {{ return (Box {{ item: None, count: 7 }}).count; }}"
 fn branch_join_preserves_per_field_moves_and_live_siblings() {
     let source = format!(
         "{PRELUDE}
-struct Pair {{ left: Ticket +Live, right: Ticket +Live }}
+type Pair = {{ left: Ticket +Live, right: Ticket +Live }};
 fn work(flag: bool) {{
  let pair = Pair {{ left: issue(), right: issue() }};
  if flag {{ release(pair.left); }} else {{ release(pair.left); }}
@@ -248,7 +248,7 @@ fn main() {{ work(false); work(true); }}"
     );
     let absent = format!(
         "{PRELUDE}
-struct Pair {{ absent: Option<Ticket +Live>, right: Ticket +Live }}
+type Pair = {{ absent: Option<Ticket +Live>, right: Ticket +Live }};
 fn work(flag: bool) {{
  let pair = Pair {{ absent: None, right: issue() }};
  if flag {{ pair.absent; }} else {{}}
@@ -263,7 +263,7 @@ fn main() {{ work(true); work(false); }}"
 fn loop_backedges_include_field_moves_and_allow_fresh_cleanup() {
     let source = format!(
         "{PRELUDE}
-struct Pair {{ item: Ticket +Live, count: usize }}
+type Pair = {{ item: Ticket +Live, count: usize }};
 fn main() -> usize {{
  let mut index: usize = 0;
  while index < 3 {{
@@ -274,7 +274,7 @@ fn main() -> usize {{
 }}"
     );
     assert_eq!(parity(&source).consumed, [0, 1, 2]);
-    rejects("struct Box { item: Ticket +Live }
+    rejects("type Box = { item: Ticket +Live };
 fn work(flag: bool) { let box = Box { item: issue() }; while flag { release(box.item); } release(box.item); }", "E3003");
 }
 
@@ -322,7 +322,7 @@ fn m1_pipeline_executes_all_four_data_and_resource_traces() {
 
 #[test]
 fn direct_place_lowering_preserves_fuel_checks_at_every_source_expression() {
-    let source = "struct Base { count: usize } struct Outer { ..Base }
+    let source = "type Base = { count: usize }; type Outer = { ..Base };
 fn main() -> usize { let value = Outer { Base: Base { count: 7 } }; return value.Base.count + value.count; }";
     let (program, output) = artifact(source, BTreeMap::new());
     let minimum = (1..200)
@@ -371,18 +371,18 @@ fn main() -> usize { let value = Outer { Base: Base { count: 7 } }; return value
 fn unique_aggregate_input_routes_can_be_inferred_from_the_signature() {
     let source = format!(
         "{PRELUDE}
-struct Box {{ item: Ticket +Live }} fn relay(value: Box) -> Box {{ return value; }}"
+type Box = {{ item: Ticket +Live }}; fn relay(value: Box) -> Box {{ return value; }}"
     );
     assert!(compile(&source).is_ok());
 }
 
 #[test]
 fn partial_place_states_do_not_eagerly_expand_shared_noncopy_type_graphs() {
-    let mut source = "class Opaque {} struct T0 { item: Opaque }\n".to_owned();
+    let mut source = "class Opaque {} type T0 = { item: Opaque };\n".to_owned();
     let levels = usize::BITS - 7;
     for index in 1..=levels {
         source.push_str(&format!(
-            "struct T{index} {{ left: T{}, right: T{} }}\n",
+            "type T{index} = {{ left: T{}, right: T{} }};\n",
             index - 1,
             index - 1
         ));

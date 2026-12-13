@@ -115,7 +115,7 @@ fn a_specialized_aggregate_keeps_separate_original_leaves_through_case_routes() 
     let source = format!(
         "{head}\n{}",
         "
-        struct Pair { left:Ticket +Mapping +Slot, right:Ticket +Mapping +Slot }
+        type Pair = { left:Ticket +Mapping +Slot, right:Ticket +Mapping +Slot };
         fn main()->u32 {
             let returned = roundtrip(Pair{left:issue(),right:issue()});
             release(returned.right);
@@ -171,8 +171,8 @@ fn tagged_routes_reject_missing_duplicate_and_replacement_identities() {
     assert_eq!(compile(&source).unwrap_err().code, "E3004");
     let source = format!(
         "{LINEAR_ALLOCATION}
-        struct Pair {{ left:Ticket +Mapping +Slot, right:Ticket +Mapping +Slot }}
-        union Payload {{ pair:Pair, single:Ticket +Mapping +Slot }}
+        type Pair = {{ left:Ticket +Mapping +Slot, right:Ticket +Mapping +Slot }};
+        type Payload = union {{ pair:Pair, single:Ticket +Mapping +Slot }};
         class Wrapped {{
             priv tag:u8, priv payload:Payload,
             invariant((self.tag==0 && active(self.payload.pair))
@@ -193,7 +193,7 @@ fn tagged_routes_reject_missing_duplicate_and_replacement_identities() {
 fn a_maybe_absent_case_does_not_promise_an_unconditional_origin() {
     let source = format!(
         "{LINEAR_ALLOCATION}
-        union OptionalTicket {{ held:Ticket +Mapping +Slot, empty:void }}
+        type OptionalTicket = union {{ held:Ticket +Mapping +Slot, empty:void }};
         class Wrapped {{
             priv tag:u8, priv payload:OptionalTicket,
             invariant((self.tag==0 && active(self.payload.held))
@@ -238,7 +238,7 @@ fn a_tagged_match_cannot_discard_a_linear_payload() {
 
 const PRELUDE: &str = "linear concept Live {} class Ticket {}
 extern fn issue() -> Ticket +Live; extern fn release(ticket: Ticket ~Live);";
-const PAIR: &str = "struct Pair { left: Ticket +Live, right: Ticket +Live }";
+const PAIR: &str = "type Pair = { left: Ticket +Live, right: Ticket +Live };";
 
 fn directory() -> PathBuf {
     common::directory("owned summaries")
@@ -377,22 +377,22 @@ fn conflicting_unknown_and_aliased_paths_are_signature_errors() {
     ] {
         rejects(&format!("{PAIR} fn bad(pair: Pair) -> Pair ensures ownership {{ {summary} }} {{ return pair; }}"), "E2009");
     }
-    rejects("struct Base { item: Ticket +Live } struct Outer { ..Base }
+    rejects("type Base = { item: Ticket +Live }; type Outer = { ..Base };
 fn bad(value: Outer) ensures ownership { consume value.item ~Live; consume value.Base.item ~Live; } {}", "E2009");
-    rejects("struct Data { count: usize } fn bad(value: Data) ensures ownership { consume value.count ~Live; } {}", "E2009");
+    rejects("type Data = { count: usize }; fn bad(value: Data) ensures ownership { consume value.count ~Live; } {}", "E2009");
 }
 
 #[test]
 fn embedded_paths_and_multiple_capabilities_keep_one_original_identity() {
     let source = "linear concept Live {} linear concept Reserved {} class Ticket {}
 extern fn issue() -> Ticket +Live +Reserved; extern fn release(t: Ticket ~Live ~Reserved);
-struct Base { item: Ticket +Live +Reserved } struct Outer { ..Base }
+type Base = { item: Ticket +Live +Reserved }; type Outer = { ..Base };
 fn take(value: Outer) -> Ticket +Live +Reserved ensures ownership { return <- value.item; }
 { return value.Base.item; }
 fn main() { release(take(Outer { Base: Base { item: issue() } })); }";
     assert_eq!(parity(source).consumed, [0]);
     rejects(
-        "struct Box { item: Ticket +Live }
+        "type Box = { item: Ticket +Live };
 fn wrong(value: Box) -> Ticket ensures ownership { return <- value.item; } {}",
         "E2009",
     );
@@ -402,7 +402,7 @@ fn wrong(value: Box) -> Ticket ensures ownership { return <- value.item; } {}",
 fn independent_optional_routes_run_every_presence_combination() {
     let source = "linear concept Live {} class Ticket {}
 extern fn acquire() -> Option<Ticket +Live>; extern fn release(t: Ticket ~Live);
-struct Pair { left: Option<Ticket +Live>, right: Option<Ticket +Live> }
+type Pair = { left: Option<Ticket +Live>, right: Option<Ticket +Live> };
 fn combine(a: Option<Ticket +Live>, b: Option<Ticket +Live>) -> Pair
 ensures ownership { return.left.Some <- a.Some; return.right.Some <- b.Some; }
 { return Pair { left: a, right: b }; }
@@ -451,7 +451,7 @@ fn main() -> Option<Ticket +Live> { let pair = combine(acquire(), acquire()); cl
 #[test]
 fn absent_inputs_do_not_force_absent_outputs_or_reveal_private_tags() {
     let source = format!("{PRELUDE}
-struct Box {{ pending: Option<Ticket +Live> }}
+type Box = {{ pending: Option<Ticket +Live> }};
 fn refill(value: Box) -> Box ensures ownership {{ return.pending.Some <- value.pending.Some; }}
 {{ match value.pending {{ Some(t) => {{ return Box {{ pending: Some(t) }}; }}, None => {{ return Box {{ pending: Some(issue()) }}; }}, }}; }}
 fn main() {{ let output = refill(Box {{ pending: None }});
@@ -514,10 +514,10 @@ extern fn step(t: Ticket ~A +B) -> Ticket +B ensures ownership { return <- t; };
 
 #[test]
 fn finite_summary_limit_rejects_shared_linear_graphs_before_expansion() {
-    let mut source = format!("{PRELUDE} struct T0 {{ item: Ticket +Live }}\n");
+    let mut source = format!("{PRELUDE} type T0 = {{ item: Ticket +Live }};\n");
     for index in 1..55 {
         source.push_str(&format!(
-            "struct T{index} {{ left: T{}, right: T{} }}\n",
+            "type T{index} = {{ left: T{}, right: T{} }};\n",
             index - 1,
             index - 1
         ));

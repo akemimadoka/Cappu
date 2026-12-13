@@ -123,7 +123,7 @@ fn capless_opaque_shells_can_be_returned_moved_or_dropped() {
     for body in [
         "fn main() -> Ticket { return shell(issue()); }",
         "fn main() { let empty = shell(issue()); let moved = empty; }",
-        "struct Empty { ticket: Ticket } fn main() -> Empty { return Empty { ticket: shell(issue()) }; }",
+        "type Empty = { ticket: Ticket }; fn main() -> Empty { return Empty { ticket: shell(issue()) }; }",
     ] {
         let result = parity(body);
         assert_eq!(result.consumed, [0]);
@@ -139,8 +139,8 @@ fn capless_opaque_shells_can_be_returned_moved_or_dropped() {
 fn aggregate_partial_routes_keep_independent_conditional_identities() {
     let source = format!(
         "{PRELUDE}
-struct Before {{ first: Ticket +A +B, second: Option<Ticket +A +B> }}
-struct After {{ optional: Option<Ticket +B>, required: Ticket +B }}
+type Before = {{ first: Ticket +A +B, second: Option<Ticket +A +B> }};
+type After = {{ optional: Option<Ticket +B>, required: Ticket +B }};
 fn step(p: Before) -> After
 ensures ownership {{
     consume p.first ~A; consume p.second.Some ~A;
@@ -246,7 +246,7 @@ fn main() -> Ticket +B { return strip(issue()); }";
 #[test]
 fn preservation_cannot_be_satisfied_by_swapping_or_minting_remaining_objects() {
     rejects(
-        "struct Pair { left: Ticket +B, right: Ticket +B }
+        "type Pair = { left: Ticket +B, right: Ticket +B };
 fn wrong(a: Ticket ~A +B, b: Ticket ~A +B) -> Pair
 ensures ownership { return.left <- a; return.right <- b; } {
     let left = strip(a); let right = strip(b);

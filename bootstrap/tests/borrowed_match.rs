@@ -10,8 +10,8 @@ use cappu_bootstrap::{
 use std::{collections::BTreeMap, fs, path::Path, process::Command};
 
 const SHAPE: &str = "
-struct Pair { left: u32, right: u32 }
-union Payload { number: u32, pair: Pair, none: void }
+type Pair = { left: u32, right: u32 };
+type Payload = union { number: u32, pair: Pair, none: void };
 class Shape {
     priv tag: u8,
     priv payload: Payload,
@@ -46,7 +46,7 @@ class Ticket {}
 class Item { count: u32 }
 extern fn issue() -> Ticket +Live;
 extern fn release(t: Ticket ~Live);
-union Slot { held: Ticket +Live, item: Item }
+type Slot = union { held: Ticket +Live, item: Item };
 class Holder {
     priv tag: u8,
     priv payload: Slot,
@@ -123,7 +123,7 @@ fn the_fixed_example_views_updates_and_keeps_linear_ownership() {
 fn views_work_through_parameters_locals_fields_and_loops() {
     let source = shape(
         "
-struct Two { first: Shape, second: Shape }
+type Two = { first: Shape, second: Shape };
 fn main() -> u32 {
     let mut a = number(4);
     let b = both(5, 6);
@@ -318,7 +318,7 @@ fn library_variants_match_by_reference_across_packages() {
         "import std::option as option;
 import std::result as result;
 class Item { number: u32 }
-struct Pair { first: option::Option<Item>, second: result::Result<u32, Item> }
+type Pair = { first: option::Option<Item>, second: result::Result<u32, Item> };
 fn present<T: allow drop>(value: &option::Option<T>) -> u32 {
     match &*value { Some(_) => { return 1; }, None => { return 0; } };
 }
@@ -397,7 +397,7 @@ fn zero_storage_payloads_are_rechecked_after_instantiation() {
         format!(
             "import std::option as option;
 import std::result as result;
-struct Empty {{}}
+type Empty = {{}};
 fn peek<T: allow drop>(o: &option::Option<T>) -> u32 {{
     match &*o {{ {arm} => {{ return 1; }}, None => {{ return 0; }} }};
 }}

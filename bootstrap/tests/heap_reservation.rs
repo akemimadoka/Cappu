@@ -303,7 +303,7 @@ fn zero_storage_owns_a_logical_slot_without_allocating_or_dropping_a_payload() {
 fn empty_slot_cleanup_observes_native_size_alignment_and_lexical_order() {
     let source = "
         extern fn observe(tag:usize);
-        struct Aligned { prefix:bool, item:usize }
+        type Aligned = { prefix:bool, item:usize };
         fn main(){
             { let slot = heap_reserve::<Aligned>(); observe(1); }
             observe(2);
@@ -330,7 +330,7 @@ fn empty_slot_cleanup_observes_native_size_alignment_and_lexical_order() {
 fn replacement_and_partial_moves_release_each_allocation_once() {
     let source = "
         extern fn observe(tag:usize);
-        struct Pair { left: Option<HeapSlot<u32>>, right: Option<HeapSlot<u32>> }
+        type Pair = { left: Option<HeapSlot<u32>>, right: Option<HeapSlot<u32>> };
         fn drop_value<T: allow drop>(value:T){}
         fn main(){
             let mut pair=Pair{left:heap_reserve::<u32>(),right:heap_reserve::<u32>()};
@@ -420,11 +420,11 @@ fn trap_does_not_execute_language_heap_release() {
 #[test]
 fn layouts_beyond_pointer_difference_range_fail_without_emitting_a_giant_c_type() {
     use std::fmt::Write;
-    let mut source = "struct Large0{v:usize}".to_owned();
+    let mut source = "type Large0 = {v:usize};".to_owned();
     let exponent = usize::BITS - 1 - size_of::<usize>().trailing_zeros();
     for i in 1..=exponent {
         let prior = i - 1;
-        write!(source, "struct Large{i}{{a:Large{prior},b:Large{prior}}}").unwrap();
+        write!(source, "type Large{i} = {{a:Large{prior},b:Large{prior}}};").unwrap();
     }
     write!(source, "fn main(){{heap_reserve::<Large{exponent}>();}}").unwrap();
     let config = Config::default();
@@ -444,7 +444,7 @@ fn layouts_beyond_pointer_difference_range_fail_without_emitting_a_giant_c_type(
 #[test]
 fn descriptors_cannot_be_forged_copied_read_as_payload_or_reused() {
     for (source, code) in [
-        ("struct HeapSlot<T>{x:T} fn main(){}", "E1001"),
+        ("type HeapSlot<T> = {x:T}; fn main(){}", "E1001"),
         ("fn main(){let f=HeapSlot::<u32>{};}", "E1003"),
         ("fn main(){let _:HeapSlot<u32>=1;}", "E2001"),
         ("fn main(){heap_reserve::<u32>(1);}", "E2012"),
@@ -683,7 +683,7 @@ fn trap_while_dropping_owned_payload_prevents_release_and_outer_cleanup() {
 fn initialized_descriptors_reject_invalid_transfers_and_incomplete_payloads() {
     for (source, code) in [
         (
-            "struct Owned<T>{x:T} fn main(){owned_into_inner(Owned::<u32>{x:1});}",
+            "type Owned<T> = {x:T}; fn main(){owned_into_inner(Owned::<u32>{x:1});}",
             "E2001",
         ),
         ("fn main(){let x=Owned::<u32>{};}", "E1003"),
@@ -714,7 +714,7 @@ fn initialized_descriptors_reject_invalid_transfers_and_incomplete_payloads() {
         (
             "linear concept Live {} class Ticket {}
              extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live);
-             struct Pair { ticket:Ticket +Live, count:u32 }
+             type Pair = { ticket:Ticket +Live, count:u32 };
              fn main() {
                  match heap_reserve::<Pair>() {
                      Some(s) => {
@@ -813,7 +813,7 @@ fn borrowed_owner_exchange_preserves_the_old_payload_and_restores_storage() {
 #[test]
 fn user_defined_owned_takes_precedence_without_forging_a_heap_owner() {
     let source = r"
-        struct Owned<T> { value:T }
+        type Owned<T> = { value:T };
         fn main()->u32 {
             let label:Owned<u32> = Owned::<u32>{value:7};
             match heap_reserve::<u32>() {
@@ -950,7 +950,7 @@ fn heap_borrow_conflicts_cover_ancestors_and_publicly_returned_loans() {
         ),
         (
             r"
-            struct Box { value: Owned<i32> }
+            type Box = { value: Owned<i32> };
             fn view(p: &Box) -> &i32 ensures borrows { return <- p.value.payload; }
             { return owned_borrow(&p.value); }
             fn bad(o: Box) -> i32 {
@@ -1041,7 +1041,7 @@ fn a_heap_return_borrow_must_match_the_exact_public_source() {
         ),
         (
             r"
-            struct Pair{x:i32,y:i32}
+            type Pair = {x:i32,y:i32};
             fn bad(owner:&Owned<Pair>)->&i32
                 ensures borrows { return <- owner.payload.x; }
             { let pair=owned_borrow(owner); return &pair.y; }

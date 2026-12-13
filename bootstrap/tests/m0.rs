@@ -266,12 +266,12 @@ fn duplicate_capabilities_are_not_multiple_tickets() {
 #[test]
 fn recursive_and_unimplemented_features_have_a_distinct_category() {
     unsupported("fn recurse() { recurse(); }");
-    assert!(compile("struct XY { x: i32, y: i32 }").is_ok());
+    assert!(compile("type XY = { x: i32, y: i32 };").is_ok());
     assert!(compile("class R {} fn f(r: &R) {}").is_ok());
     assert!(compile("class R {} fn f(r: &mut R) {}").is_ok());
     unsupported("class R {} extern fn f(r: &R);");
     assert!(compile("fn f<T>() {}").is_ok());
-    assert!(compile("struct Cell<T> { value: T }").is_ok());
+    assert!(compile("type Cell<T> = { value: T };").is_ok());
     unsupported("class Cell<T> {}");
     assert!(compile("fn main() { while true {} }").is_ok());
     assert!(compile("fn number(x: u32) {}").is_ok());

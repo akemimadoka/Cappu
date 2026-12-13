@@ -81,8 +81,8 @@ fn take_and_reinitialize_a_union_preserves_the_original_ticket() {
 #[test]
 fn native_union_uses_maximum_member_layout_and_offset_zero() {
     let source = r"
-        struct Aligned { flag: bool, code: usize }
-        union Payload { small: u32, nested: Aligned, empty: void }
+        type Aligned = { flag: bool, code: usize };
+        type Payload = union { small: u32, nested: Aligned, empty: void };
         fn main() -> usize {
             let mut v = Payload { empty: () };
             v.nested = Aligned { flag:true, code:13 };
@@ -149,7 +149,7 @@ fn a_byte_tag_and_untagged_payload_use_the_explicit_c11_layout() {
 #[test]
 fn switches_across_branches_and_loop_backedges_preserve_selected_members() {
     let source = r"
-        union Choice<T> { left:T, right:T }
+        type Choice<T> = union { left:T, right:T };
         fn select(flag:bool)->u32 {
             let mut value = Choice::<u32>{left:0};
             if flag { value.right=2; } else { value.left=3; }
@@ -170,7 +170,7 @@ fn switches_across_branches_and_loop_backedges_preserve_selected_members() {
 #[test]
 fn opaque_writes_erase_active_facts_but_writing_through_a_proven_member_keeps_them() {
     let source = r"
-        union U { x:i32,y:i32 }
+        type U = union { x:i32,y:i32 };
         fn bump(p:&mut i32){*p=*p+1;}
         fn identity(p:&U)->&U ensures borrows {return <- p;} {return p;}
         fn choose(p:&mut U)->i32 { p.y=25; return p.y; }
@@ -183,7 +183,7 @@ fn opaque_writes_erase_active_facts_but_writing_through_a_proven_member_keeps_th
     let (result, _) = parity(source, Config::default(), &[]);
     assert_eq!(result.value, Value::Integer(37, IntTy::I32));
     let source = r"
-        union U { x:i32,y:i32 }
+        type U = union { x:i32,y:i32 };
         fn switch(p:&mut U){p.y=11;}
         fn main()->i32 { let mut value=U{x:2}; switch(&mut value); return value.x; }
     ";
@@ -194,9 +194,9 @@ fn opaque_writes_erase_active_facts_but_writing_through_a_proven_member_keeps_th
 fn inactive_or_unknown_members_have_no_proof_even_with_the_same_type() {
     for source in [
         include_str!("acceptance/union_wrong_member.cappu"),
-        "union U { x:i32,y:i32 } fn main()->i32{return U{x:3}.y;}",
-        "union U { x:i32,y:i32 } fn read(v:U)->i32{return v.x;} fn main(){}",
-        r"union U {x:i32,y:i32}
+        "type U = union { x:i32,y:i32 }; fn main()->i32{return U{x:3}.y;}",
+        "type U = union { x:i32,y:i32 }; fn read(v:U)->i32{return v.x;} fn main(){}",
+        r"type U = union {x:i32,y:i32};
           fn read(flag:bool)->i32 {
             let mut v=U{x:0}; if flag { v.y=1; } return v.x;
           }
@@ -210,7 +210,7 @@ fn inactive_or_unknown_members_have_no_proof_even_with_the_same_type() {
 fn construction_and_storage_reject_invalid_union_operations() {
     let preamble = "linear concept Live {} class Ticket {}
         extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live);
-        union Slot{t:Ticket +Live,n:i32}";
+        type Slot = union {t:Ticket +Live,n:i32};";
     for (body, code) in [
         ("fn main(){let _=Slot{};}", "E2008"),
         ("fn main(){let _=Slot{t:issue(),n:0};}", "E2008"),
@@ -227,7 +227,7 @@ fn construction_and_storage_reject_invalid_union_operations() {
         assert_eq!(compile(&source).unwrap_err().code, code, "{source}");
     }
     assert_eq!(
-        compile("struct U{x:i32} union W{x:i32} fn f(a:U){} fn main(){f(W{x:3});}")
+        compile("type U = {x:i32}; type W = union {x:i32}; fn f(a:U){} fn main(){f(W{x:3});}")
             .unwrap_err()
             .code,
         "E2001",
@@ -238,7 +238,7 @@ fn construction_and_storage_reject_invalid_union_operations() {
 fn overlapping_borrows_lock_the_whole_union() {
     for source in [
         include_str!("acceptance/union_switch_live_borrow.cappu"),
-        r"struct Pair{x:i32,y:i32} union Choice{p:Pair,n:i32}
+        r"type Pair = {x:i32,y:i32}; type Choice = union {p:Pair,n:i32};
           fn main()->i32{
             let mut value=Choice{p:Pair{x:1,y:2}};
             let first=&mut value.p.x;
@@ -253,15 +253,15 @@ fn overlapping_borrows_lock_the_whole_union() {
 #[test]
 fn layouts_requiring_dynamic_cleanup_and_entry_serialization_report_boundaries() {
     for source in [
-        "class T { drop(&mut self) {} } union U { t:T, n:i32 } fn take(u:U){} fn main(){}",
-        "union U { t:Owned<i32>, n:i32 } fn main(){let _=U{n:1};}",
-        "union Slot<T>{item:T, n:i32} fn main(){heap_reserve::<Slot<Owned<i32>>>();}",
+        "class T { drop(&mut self) {} } type U = union { t:T, n:i32 }; fn take(u:U){} fn main(){}",
+        "type U = union { t:Owned<i32>, n:i32 }; fn main(){let _=U{n:1};}",
+        "type Slot<T> = union {item:T, n:i32}; fn main(){heap_reserve::<Slot<Owned<i32>>>();}",
     ] {
         assert_eq!(compile(source).unwrap_err().code, "E0002", "{source}");
     }
     for source in [
-        "union U{x:i32,y:i32} fn main()->U {return U{x:3};}",
-        "union U{x:i32,y:i32} fn main()->Option<U> {return Some(U{x:3});}",
+        "type U = union {x:i32,y:i32}; fn main()->U {return U{x:3};}",
+        "type U = union {x:i32,y:i32}; fn main()->Option<U> {return Some(U{x:3});}",
     ] {
         let program = compile(source).unwrap();
         assert_eq!(

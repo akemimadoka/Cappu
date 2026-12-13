@@ -93,7 +93,7 @@ fn children_and_siblings_cannot_name_private_exports() {
     let directory = project(&[
         ("cappu.toml", "[modules]\nmain='main.cappu'\nprotocol='api.cappu'\n'protocol::child'='child.cappu'\n"),
         ("main.cappu", "fn main() {}"),
-        ("api.cappu", "fn hidden()->u32{return 8;} struct Secret{code:u32} pub fn code()->u32{return hidden();}"),
+        ("api.cappu", "fn hidden()->u32{return 8;} type Secret = {code:u32}; pub fn code()->u32{return hidden();}"),
         ("child.cappu", "import root::protocol as proto;\nfn bad()->u32 {return proto::hidden();}"),
     ]);
     let error = rejection(&directory, "E1012");
@@ -460,7 +460,7 @@ fn a_promoted_field_does_not_skip_its_protected_parent() {
         (
             "lib.cappu",
             r"
-            struct Inner { value: u32 }
+            type Inner = { value: u32 };
             pub class Container { priv ..Inner }
             pub fn create() -> Container { return Container { Inner: Inner { value: 8 } }; }
         ",
@@ -511,7 +511,7 @@ fn a_client_cannot_switch_a_union_inside_protected_storage() {
         (
             "lib.cappu",
             r"
-            union Payload { number: u32, flag: bool }
+            type Payload = union { number: u32, flag: bool };
             pub class Box { priv value: Payload }
             pub fn make() -> Box {
                 let mut b=Box { value: Payload { flag: true } };
@@ -685,7 +685,7 @@ fn json_entrypoints_do_not_publish_private_storage() {
     let root = cells(
         r"
         import root::cell as cell;
-        struct Wrapper{field:cell::Cell<u32>}
+        type Wrapper = {field:cell::Cell<u32>};
         fn main()->Option<Wrapper> {return Some(Wrapper{field:cell::make::<u32>(7)});}
     ",
     );
@@ -802,7 +802,7 @@ fn tag_proofs_are_for_one_current_storage_location() {
 fn tag_branches_handle_multiple_cases_and_preserve_the_loop_header() {
     let root = tagged_project(
         r"
-        union Case { a:u32, b:u32, c:u32 }
+        type Case = union { a:u32, b:u32, c:u32 };
         pub class Three {
             priv tag:usize, priv body:Case,
             invariant((self.tag==4 && active(self.body.a))
@@ -845,7 +845,7 @@ fn tag_branches_handle_multiple_cases_and_preserve_the_loop_header() {
 #[test]
 fn compound_tag_conditions_refine_both_results_as_in_f0() {
     let three = r"
-        union Case { a:u32, b:u32, c:u32 }
+        type Case = union { a:u32, b:u32, c:u32 };
         pub class Three {
             priv tag:usize, priv body:Case,
             invariant((self.tag==4 && active(self.body.a))
@@ -1197,8 +1197,8 @@ const TAGGED_DESTRUCTORS: &str = r"
     class Bomb {
         drop(&mut self) { let _=heap_reserve::<u8>(); let zero:i32=0; let _=1/zero; }
     }
-    struct Pair { first:First, second:Second }
-    union Payload { pair:Pair, bomb:Bomb }
+    type Pair = { first:First, second:Second };
+    type Payload = union { pair:Pair, bomb:Bomb };
     class Choice {
         priv code:i32, priv payload:Payload,
         invariant((self.code == -2147483648 && active(self.payload.pair))
@@ -1211,7 +1211,7 @@ fn partial_move_clears_only_the_selected_cleanup_path() {
     let source = format!(
         "{TAGGED_DESTRUCTORS}\n{}",
         r"
-        union Wrapped { choice:Choice, bomb:Bomb }
+        type Wrapped = union { choice:Choice, bomb:Bomb };
         class Envelope {
             priv label:u8, priv body:Wrapped,
             invariant((self.label==4 && active(self.body.choice))
@@ -1254,7 +1254,7 @@ fn a_trapping_tagged_destructor_stops_cleanup_of_surrounding_owners() {
     let source = format!(
         "{TAGGED_DESTRUCTORS}\n{}",
         r"
-        struct Outer { before:Second, choice:Choice }
+        type Outer = { before:Second, choice:Choice };
         fn main()->u32 {
             let _=Some(Outer{before:Second{},choice:Choice{code:91,payload:Payload{bomb:Bomb{}}}});
             return 42;
@@ -1334,7 +1334,7 @@ fn another_module_can_forward_a_linear_input_through_public_tagged_routes() {
 }
 
 const PUBLIC_CASES: &str = r"
-    union Payload { left:u32, right:u32, empty:void }
+    type Payload = union { left:u32, right:u32, empty:void };
     class Choice {
         priv tag:usize, priv payload:Payload,
         invariant((self.tag==1 && active(self.payload.left))
@@ -1541,7 +1541,7 @@ fn tagged_match_evaluates_once_and_cleans_the_remainder_before_the_arm() {
             r"
             class Side { drop(&mut self) { let _=heap_reserve::<u32>(); } }
             class Note { drop(&mut self) { let _=heap_reserve::<u8>(); } }
-            union Payload { note:Note, empty:void }
+            type Payload = union { note:Note, empty:void };
             class Choice {
                 side:Side, priv tag:u8, priv payload:Payload,
                 invariant((self.tag==4 && active(self.payload.note))

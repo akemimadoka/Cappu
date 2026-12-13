@@ -2,7 +2,7 @@ linear concept Live {}
 class Ticket {}
 extern fn issue() -> Ticket +Live;
 extern fn release(t: Ticket ~Live);
-struct Cursor { position: usize, ticket: Ticket +Live }
+type Cursor = { position: usize, ticket: Ticket +Live };
 
 fn inspect(p: &Ticket +Live) -> usize { return 1; }
 fn main() -> usize {

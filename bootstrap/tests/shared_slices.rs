@@ -8,9 +8,9 @@ use cappu_bootstrap::{compile, native::BuildConfig, runtime::Config, Category, C
 use std::{path::PathBuf, process::Command};
 
 const ITEMS: &str = "
-struct Item { n: u32, w: u32 }
+type Item = { n: u32, w: u32 };
 class Boxed { n: u32 }
-struct Zero { unit: void }
+type Zero = { unit: void };
 fn items() -> Vec<Item> {
     let mut v = vec_new::<Item>();
     match vec_try_push(&mut v, Item { n: 1, w: 2 }) { Some(_) => { return v; }, None => {} };
@@ -279,7 +279,7 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
             "fn main() -> u32 { let v = zeros(1); let r = slice_get(vec_as_slice(&v), 0); return 0; }",
             "zero-storage element",
         ),
-        ("struct Holder { s: &[Item] } fn main() -> u32 { return 0; }", "stored references"),
+        ("type Holder = { s: &[Item] }; fn main() -> u32 { return 0; }", "stored references"),
         (
             "fn make(v: &Vec<Item>) -> &[Item] { return vec_as_slice(v); } fn main() -> u32 { return 0; }",
             "explicit ensures borrows source",
@@ -321,7 +321,7 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
 #[test]
 fn borrowed_match_reads_tagged_elements_in_place() {
     let source = "
-union Payload<T> { none: void, some: T }
+type Payload<T> = union { none: void, some: T };
 class Opt<T> {
     priv tag: u8,
     priv payload: Payload<T>,

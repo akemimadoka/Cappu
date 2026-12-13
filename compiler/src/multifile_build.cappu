@@ -14,7 +14,7 @@ import std::result as result;
 //   PROJECT_BUNDLE <len>\n<CAPPU-PROJECT-BUNDLE 1 bytes>\n
 //   END\n
 
-pub struct Outcome {
+pub type Outcome = {
     ok: bool,
     code: u32,
     reason: u8,
@@ -23,24 +23,24 @@ pub struct Outcome {
     modules: usize,
     functions: usize,
     interfaces: usize,
-}
+};
 
-struct Slice { start: usize, end: usize }
+type Slice = { start: usize, end: usize };
 
-struct PkgRec {
+type PkgRec = {
     slot: usize,
     man_raw: Slice,
     canon_s: Slice,
     has_canon: bool,
-}
+};
 
-struct DepEdge {
+type DepEdge = {
     pkg_idx: usize,
     target_idx: usize,
     alias_s: Slice,
-}
+};
 
-struct ModRec {
+type ModRec = {
     pkg_idx: usize,
     path_s: Slice,
     canon_s: Slice,
@@ -54,29 +54,29 @@ struct ModRec {
     iface_sha_s: Slice,
     src_sha_s: Slice,
     man_sha_s: Slice,
-}
+};
 
-struct ImpEdge {
+type ImpEdge = {
     mod_idx: usize,
     alias_s: Slice,
     target_mod: usize,
-}
+};
 
-struct ItemImpEdge {
+type ItemImpEdge = {
     mod_idx: usize,
     local_s: Slice,
     target_mod: usize,
     orig_s: Slice,
     target_fn: usize,
     resolved: bool,
-}
+};
 
-struct ParamRec {
+type ParamRec = {
     name_s: Slice,
     ty: u8, // 1=bool, 2=i32, 3=u8, 4=u32, 5=usize, 6=void
-}
+};
 
-struct FnRec {
+type FnRec = {
     mod_idx: usize,
     is_pub: bool,
     name_s: Slice,
@@ -87,24 +87,24 @@ struct FnRec {
     body_end: usize,
     line: usize,
     column: usize,
-}
+};
 
-struct LocalVar {
+type LocalVar = {
     name_s: Slice,
     ty: u8,
     is_mut: bool,
     c_id: usize,
     depth: usize,
-}
+};
 
-struct ExprVal {
+type ExprVal = {
     ty: u8,       // 0 = unsuffixed int literal, 1..6 = concrete scalar
     c_s: Slice,   // C11 expression text in st.cpool
     int_val: usize,
     const_bool: u8, // 0=unknown, 1=known_false, 2=known_true
-}
+};
 
-struct OpEntry {
+type OpEntry = {
     kind: u8, // 1=binop, 2=unop, 3=lparen, 4=call
     op: u8,   // binop: 1=||, 2=&&, 3===, 4=!=, 5=<, 6=<=, 7=>, 8=>=, 9=+, 10=-, 11=*, 12=/, 13=%; unop: 1=-, 2=!
     prec: u8,
@@ -112,15 +112,15 @@ struct OpEntry {
     arg_count: usize,
     args_s: Slice,
     pre_s: Slice,
-}
+};
 
-struct BlockFrame {
+type BlockFrame = {
     kind: u8, // 1=fn, 2=if, 3=else, 4=while
     saved_locals: usize,
     always_returns: bool,
     then_returns: bool,
     cond_known: u8, // 0=unknown, 1=known_false, 2=known_true
-}
+};
 
 class State {
     raw: Vec<u8>,
@@ -1651,11 +1651,11 @@ fn reduce_top_op(st: &mut State, ops: &mut Vec<OpEntry>, vals: &mut Vec<ExprVal>
     };
 }
 
-struct ExprParseOut {
+type ExprParseOut = {
     ok: bool,
     next: usize,
     val: ExprVal,
-}
+};
 
 // Parse and type-check an expression up to stop_byte (59=';' or 123='{') at paren depth 0.
 fn parse_expr_until(

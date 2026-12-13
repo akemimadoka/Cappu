@@ -12,24 +12,24 @@ import std::result as result;
 // (operator 1 slice_len, 2 slice_get, 3 slice_subslice), builtin target=16;
 // unary operator 3 is a dereference.
 // Binary operators: + - * / % == != < <= > >= && || are 1..13.
-pub struct Node {
+pub type Node = {
     kind: u8, type_id: usize, operator: u8, index: usize, scope: usize,
     left: usize, right: usize, arguments: parser::Range, start: usize, end: usize
-}
+};
 // Steps: evaluate=1, guard-and=2, guard-or=3, label=4,
 // return-value=5, return-void=6, discard=7, store-local=8,
 // branch-false=9, jump=10. Store uses label as its local identity.
-pub struct Step { op: u8, node: usize, function: usize, label: usize, byte_offset: usize }
+pub type Step = { op: u8, node: usize, function: usize, label: usize, byte_offset: usize };
 // Locals are distinct declaration identities; shadowing never aliases storage.
-pub struct Local { statement: usize, function: usize, type_id: usize }
-pub struct Projection { node: usize, base: usize, type_id: usize, path: parser::Range }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-struct Failure { code: u8, at: usize }
-struct Anchor { node: usize, candidates: domain::Domain, code: u8, at: usize }
-struct Edge { left: usize, right: usize, at: usize }
-struct Work { kind: u8, index: usize, label: usize, at: usize }
-struct LocalUse { node: usize, next: usize, at: usize }
-struct PendingProjection { node: usize, base: usize, member: usize, end: usize, next: usize }
+pub type Local = { statement: usize, function: usize, type_id: usize };
+pub type Projection = { node: usize, base: usize, type_id: usize, path: parser::Range };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+type Failure = { code: u8, at: usize };
+type Anchor = { node: usize, candidates: domain::Domain, code: u8, at: usize };
+type Edge = { left: usize, right: usize, at: usize };
+type Work = { kind: u8, index: usize, label: usize, at: usize };
+type LocalUse = { node: usize, next: usize, at: usize };
+type PendingProjection = { node: usize, base: usize, member: usize, end: usize, next: usize };
 class Data { nodes: Vec<Node>, steps: Vec<Step>, locals: Vec<Local>, projections: Vec<Projection>, labels: usize }
 class Context {
     data: Data, domains: Vec<domain::Domain>, parents: Vec<usize>, ranks: Vec<u8>,

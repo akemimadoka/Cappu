@@ -3,11 +3,11 @@ import root::source as text;
 import std::result as result;
 
 // Counts describe only argument protection, never a Checked witness.
-pub struct Counts { calls: usize, shared: usize, exclusive: usize, peak: usize }
-struct Loan { place: usize, exclusive: bool }
-struct Frame { target: usize, next: usize, start: usize }
-struct Visit { kind: u8, index: usize }
-struct Site { call: usize, argument: usize, base: bool }
+pub type Counts = { calls: usize, shared: usize, exclusive: usize, peak: usize };
+type Loan = { place: usize, exclusive: bool };
+type Frame = { target: usize, next: usize, start: usize };
+type Visit = { kind: u8, index: usize };
+type Site = { call: usize, argument: usize, base: bool };
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
 }

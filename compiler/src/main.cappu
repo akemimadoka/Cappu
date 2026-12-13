@@ -2,7 +2,7 @@ import root::source as text;
 import root::parser as parser;
 import root::lexer as lex;
 
-struct Outcome { stage: u8, code: u8, position: Option<text::Position> }
+type Outcome = { stage: u8, code: u8, position: Option<text::Position> };
 
 class Writer { bytes: Vec<u8>, failed: bool }
 

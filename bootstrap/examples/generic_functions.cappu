@@ -3,7 +3,7 @@ class Ticket {}
 extern fn issue() -> Ticket +Live;
 extern fn release(value: Ticket ~Live);
 
-struct Pair { left: Ticket +Live, right: Ticket +Live }
+type Pair = { left: Ticket +Live, right: Ticket +Live };
 
 fn relay<T>(value: T) -> T { return value; }
 fn wrap<T>(value: T) -> Option<T> { return Some(relay(value)); }

@@ -71,9 +71,9 @@ fn main() -> usize { let mut x: usize = 7; let first = forward(&x); x = 9; retur
 #[test]
 fn exact_record_references_use_real_embedded_subobject_layouts() {
     let result = parity(
-        "struct Point { x: i32, y: i32 }
-struct Same { x: i32, y: i32 }
-struct Outer { tag: u32, ..Point, end: usize }
+        "type Point = { x: i32, y: i32 };
+type Same = { x: i32, y: i32 };
+type Outer = { tag: u32, ..Point, end: usize };
 fn sum(p: &Point) -> i32 { return p.x + (*p).y; }
 fn main() -> i32 {
     let outer = Outer { tag: 3, Point: Point { x: 11, y: 17 }, end: 5 };
@@ -91,7 +91,7 @@ fn main() -> i32 {
 #[test]
 fn field_reborrows_keep_the_original_storage_and_read_copy_fields_only() {
     let result = parity(
-        "struct Pair { left: usize, right: usize }
+        "type Pair = { left: usize, right: usize };
 fn read(p: &usize) -> usize { return *p; }
 fn sum(p: &Pair) -> usize { return read(&p.left) + read(&(*p).right); }
 fn main() -> usize { let pair = Pair { left: 5, right: 8 }; return sum(&pair); }",
@@ -106,7 +106,7 @@ fn main() -> usize { let pair = Pair { left: 5, right: 8 }; return sum(&pair); }
 #[test]
 fn borrowed_reads_of_copy_structures_and_options_preserve_values() {
     let result = parity(
-        "struct Pair { a: i32, b: i32 }
+        "type Pair = { a: i32, b: i32 };
 fn copy(p: &Pair) -> Pair { return *p; }
 fn maybe(p: &Option<i32>) -> i32 { match *p { Some(x) => { return x; }, None => { return 0; }, }; }
 fn main() -> i32 {
@@ -127,7 +127,7 @@ fn main() -> i32 {
 #[test]
 fn reordered_fields_and_capability_names_do_not_become_exact_references() {
     rejects(
-        "struct XY { x: i32, y: i32 } struct YX { y: i32, x: i32 }
+        "type XY = { x: i32, y: i32 }; type YX = { y: i32, x: i32 };
 fn read(p: &XY) -> i32 { return p.x; }
 fn main() -> i32 { let value = YX { y: 1, x: 2 }; return read(&value); }",
         "E2001",
@@ -164,7 +164,7 @@ fn shared_resource_records_allow_copy_reads_and_reborrows_without_owning_the_tic
     let result = parity(
         &format!(
             "{RESOURCE}
-struct Owned {{ count: usize, ticket: Ticket +A }}
+type Owned = {{ count: usize, ticket: Ticket +A }};
 fn inspect(p: &Ticket +A) -> usize {{ return 1; }}
 fn read(p: &Owned) -> usize {{ return p.count + inspect(&p.ticket); }}
 fn main() -> usize {{
@@ -184,7 +184,7 @@ fn main() -> usize {{
     rejects(
         &format!(
             "{RESOURCE}
-struct Owned {{ ticket: Ticket +A }}
+type Owned = {{ ticket: Ticket +A }};
 fn steal(p: &Owned) -> Ticket +A {{ return p.ticket; }}"
         ),
         "E3005",
@@ -205,7 +205,7 @@ fn initialized_siblings_remain_borrowable_after_a_partial_move() {
     let result = parity(
         &format!(
             "{RESOURCE}
-struct Pair {{ left: Ticket +A, right: Ticket +A, count: usize }}
+type Pair = {{ left: Ticket +A, right: Ticket +A, count: usize }};
 fn inspect(p: &Ticket +A, n: &usize) -> usize {{ return *n; }}
 fn main() -> usize {{
     let pair = Pair {{ left: issue(), right: issue(), count: 7 }};
@@ -261,7 +261,7 @@ fn main() {{ let t = issue(); observe(&t, release(t)); }}"
     rejects(
         &format!(
             "{RESOURCE}
-struct Pair {{ left: Ticket +A, right: Ticket +A }}
+type Pair = {{ left: Ticket +A, right: Ticket +A }};
 fn observe(p: &Ticket +A, pair: Pair)
 ensures ownership {{ consume pair.left ~A; consume pair.right ~A; }}
 {{ release(pair.left); release(pair.right); }}
@@ -276,7 +276,7 @@ fn disjoint_fields_can_move_and_inner_calls_end_their_own_borrows() {
     let result = parity(
         &format!(
             "{RESOURCE}
-struct Pair {{ left: Ticket +A, right: Ticket +A }}
+type Pair = {{ left: Ticket +A, right: Ticket +A }};
 fn inspect(p: &Ticket +A) -> i32 {{ return 1; }}
 fn observe(p: &Ticket +A, t: Ticket ~A) {{ release(t); }}
 fn finish(n: i32, t: Ticket ~A) {{ release(t); }}
@@ -309,7 +309,7 @@ fn main() {{ let t = issue(); release(t); inspect(&t); }}"
         "E3001",
     );
     rejects(&format!("{RESOURCE}
-struct Pair {{ left: Ticket +A, right: Ticket +A }}
+type Pair = {{ left: Ticket +A, right: Ticket +A }};
 fn inspect(p: &Pair) {{}}
 fn main() {{ let p = Pair {{ left: issue(), right: issue() }}; release(p.left); inspect(&p); release(p.right); }}"), "E3001");
 }
@@ -319,11 +319,11 @@ fn unimplemented_reference_storage_forms_have_a_distinct_category() {
     for source in [
         "fn escape(p: &i32) -> &i32 { return p; }",
         "fn main() { let x = 1; let mut p = &x; }",
-        "struct Bad { value: &i32 } fn main() {}",
+        "type Bad = { value: &i32 }; fn main() {}",
         "fn main() { let x = 1; let p = Some(&x); }",
         "fn read(p: &i32) -> i32 { return *p; } fn main() -> i32 { return read(&(1 + 2)); }",
         "fn f(p: &mut i32) { let mut stored = p; }",
-        "struct Empty {} fn f(p: &Empty) {}",
+        "type Empty = {}; fn f(p: &Empty) {}",
     ] {
         assert_eq!(
             compile(source).unwrap_err().category,
@@ -336,7 +336,7 @@ fn unimplemented_reference_storage_forms_have_a_distinct_category() {
 #[test]
 fn references_keep_zero_storage_fields_logical_without_borrowing_their_address() {
     let result = parity(
-        "struct Empty {} struct Outer { n: i32, empty: Empty }
+        "type Empty = {}; type Outer = { n: i32, empty: Empty };
 fn read(p: &Outer) -> Empty { return p.empty; }
 fn main() -> Empty { let x = Outer { n: 3, empty: Empty {} }; return read(&x); }",
         Config::default(),
@@ -346,7 +346,7 @@ fn main() -> Empty { let x = Outer { n: 3, empty: Empty {} }; return read(&x); }
 
 #[test]
 fn every_reference_expression_preserves_interpreter_and_native_fuel_positions() {
-    let source = "struct Point { x: usize, y: usize }
+    let source = "type Point = { x: usize, y: usize };
 fn read(p: &usize) -> usize { return *p; }
 fn sum(p: &Point) -> usize { return read(&(*p).x) + p.y; }
 fn main() -> usize { let p = Point { x: 2, y: 3 }; return sum(&p); }";
@@ -392,7 +392,7 @@ fn main() -> usize { let p = Point { x: 2, y: 3 }; return sum(&p); }";
 
 #[test]
 fn borrowed_storage_is_an_explicit_boundary_of_both_current_coq_profiles() {
-    let source = "struct Point { x: i32 } fn read(p: &Point) -> i32 { return p.x; }";
+    let source = "type Point = { x: i32 }; fn read(p: &Point) -> i32 { return p.x; }";
     compile(source).unwrap();
     assert_eq!(
         emit_coq(source, &BTreeMap::new()).unwrap_err().category,

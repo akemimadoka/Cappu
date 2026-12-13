@@ -5,28 +5,28 @@ import root::types as types;
 import std::result as result;
 
 // Type IDs: void=0, i32=1, bool=2, u8=3, u32=4, usize=5.
-pub struct Parameter { name: lex::Token, type_id: usize }
-pub struct Signature { name: lex::Token, parameters: parser::Range, result_type: usize, body: usize }
+pub type Parameter = { name: lex::Token, type_id: usize };
+pub type Signature = { name: lex::Token, parameters: parser::Range, result_type: usize, body: usize };
 // Binding kinds: parameter=1, function=2, boolean literal=3, local=4,
 // builtin slice operation=5 (index 1 slice_len, 2 slice_get, 3 slice_subslice).
 // A local binding's index is the statement index of its `let`.
-pub struct Binding { expression: usize, function: usize, token: lex::Token, kind: u8, index: usize }
+pub type Binding = { expression: usize, function: usize, token: lex::Token, kind: u8, index: usize };
 // An assignment statement and the mutable local (kind 4) it writes; writes to
 // parameters, immutable locals and functions are rejected with code 9.
-pub struct Target { statement: usize, kind: u8, index: usize }
+pub type Target = { statement: usize, kind: u8, index: usize };
 // Constructor initializers retain source order and refer to canonical fields.
-pub struct Constructor { expression: usize, type_id: usize, initializers: parser::Range }
-pub struct Initializer { syntax: usize, field: usize, value: usize }
-struct Local { name: lex::Token, statement: usize, mutable: bool }
-struct Failure { code: u8, byte_offset: usize }
+pub type Constructor = { expression: usize, type_id: usize, initializers: parser::Range };
+pub type Initializer = { syntax: usize, field: usize, value: usize };
+type Local = { name: lex::Token, statement: usize, mutable: bool };
+type Failure = { code: u8, byte_offset: usize };
 class Data {
     priv expressions: Vec<parser::Expression>,
     priv signatures: Vec<Signature>, priv parameters: Vec<Parameter>,
     priv bindings: Vec<Binding>, priv targets: Vec<Target>, priv order: Vec<usize>,
     priv constructors: Vec<Constructor>, priv initializers: Vec<Initializer>
 }
-struct Edge { caller: usize, callee: usize }
-struct Task { kind: u8, index: usize }
+type Edge = { caller: usize, callee: usize };
+type Task = { kind: u8, index: usize };
 // Only the scalar binder accepts byte strings and builtin slice operations.
 class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, slices: bool, error: Failure }
 
@@ -605,7 +605,7 @@ fn bind_types(source: &mut types::Program, aggregates: bool) -> result::Result<D
 }
 
 pub class Program { priv syntax: types::Program, priv data: Data }
-pub struct Diagnostic { code: u8, position: text::Position }
+pub type Diagnostic = { code: u8, position: text::Position };
 
 fn analyze(source: text::Source, aggregates: bool) -> result::Result<Program, Diagnostic> {
     match types::analyze(source, 64) {

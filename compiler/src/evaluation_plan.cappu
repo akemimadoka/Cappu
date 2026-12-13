@@ -5,7 +5,7 @@ import std::result as result;
 
 // Core opcodes and Place identity are shared by both consumers. Filtering kind
 // 1 Actions gives exactly the legacy Step stream; labels target Core label Steps.
-pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, type_id: usize }
+pub type Place = { kind: u8, root: usize, parent: usize, path: parser::Range, type_id: usize };
 // Actions: core step=1 (index is Step ID), reserve return value=2 (Value ID),
 // boundary=3 (original Checked Boundary ID). Reserve executes before return
 // cleanup. Core return then consumes the reserved result. Evaluated registers
@@ -32,18 +32,18 @@ pub struct Place { kind: u8, root: usize, parent: usize, path: parser::Range, ty
 // a condition an if plans nothing after it, a while only passes its head B7
 // first, and an && / || whose right operand never completes keeps only the
 // short-circuit edge to its end label (B36).
-pub struct Action { kind: u8, index: usize, function: usize, byte_offset: usize }
+pub type Action = { kind: u8, index: usize, function: usize, byte_offset: usize };
 pub class Plan {
     priv steps: Vec<typed::Step>, priv places: Vec<Place>, priv labels: usize,
     priv paths: Vec<usize>, priv source_places: Vec<Option<usize>>, priv local_places: Vec<Option<usize>>,
     priv actions: Vec<Action>, priv boundary_actions: Vec<Option<usize>>,
     priv function_steps: Vec<parser::Range>, priv function_actions: Vec<parser::Range>
 }
-struct Work { kind: u8, index: usize, label: usize, at: usize }
+type Work = { kind: u8, index: usize, label: usize, at: usize };
 // Per match Node: block holding its statement or tail (+1), next match of that
 // block (+1), and the facts its position is judged by.
-struct Site { block: usize, next: usize, inflight: bool, whole: bool, returns: bool }
-struct Visit { node: usize, inflight: bool, whole: bool }
+type Site = { block: usize, next: usize, inflight: bool, whole: bool, returns: bool };
+type Visit = { node: usize, inflight: bool, whole: bool };
 class Context {
     data: Plan, work: Vec<Work>, local_map: Vec<usize>, target_map: Vec<usize>,
     sites: Vec<usize>, place_map: Vec<usize>, truths: Vec<u8>, falls: Vec<bool>, error: input::Failure,

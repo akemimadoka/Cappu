@@ -245,7 +245,7 @@ fn partial_temporary_cleanup_preserves_siblings_in_reverse_order() {
     run(
         &format!(
             "{NOTE}
-      struct Triple{{a:Note,b:Note,c:Note}}
+      type Triple = {{a:Note,b:Note,c:Note}};
       fn main(){{
         let selected=Triple{{c:note(3),a:note(1),b:note(2)}}.b;
         observe(4);
@@ -263,7 +263,7 @@ fn unselected_assignment_paths_keep_precise_initialization_flags() {
     run(
         &format!(
             "{NOTE}
-      struct Pair{{a:Note,b:Note}}
+      type Pair = {{a:Note,b:Note}};
       fn update(change:bool){{
         let mut owner=Pair{{a:note(1),b:note(2)}};
         if change{{discard(owner.a);}}
@@ -302,7 +302,7 @@ fn native_cleanup_limits_independent_paths_before_emitting_artifacts() {
         let child = i - 1;
         write!(
             source,
-            "struct Nested{i}{{a:Nested{child},b:Nested{child}}}"
+            "type Nested{i} = {{a:Nested{child},b:Nested{child}}};"
         )
         .unwrap();
     }

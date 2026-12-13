@@ -5,7 +5,7 @@ class Ticket {}
 extern fn issue() -> Ticket +Mapping +Slot;
 extern fn release(value: Ticket ~Mapping ~Slot);
 
-union OwnedOutcome<T> { ok: Owned<T>, err: T }
+type OwnedOutcome<T> = union { ok: Owned<T>, err: T };
 class Allocation<T> {
     priv tag: u8,
     priv payload: OwnedOutcome<T>,

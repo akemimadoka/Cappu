@@ -1,2 +1,2 @@
-struct Node<T> { next: Node<Option<T>> }
+type Node<T> = { next: Node<Option<T>> };
 fn main() {}

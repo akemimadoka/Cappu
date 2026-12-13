@@ -5,8 +5,8 @@ class Ticket {}
 extern fn issue() -> Ticket +Live;
 extern fn release(t: Ticket ~Live);
 
-struct Span { start: u32, count: u32 }
-union NodePayload { leaf: u32, range: Span }
+type Span = { start: u32, count: u32 };
+type NodePayload = union { leaf: u32, range: Span };
 class Node {
     priv tag: u8,
     priv payload: NodePayload,
@@ -15,7 +15,7 @@ class Node {
     pub match { Leaf: leaf, Range: range }
 }
 
-union SlotPayload { held: Ticket +Live, idle: u32 }
+type SlotPayload = union { held: Ticket +Live, idle: u32 };
 class Slot {
     priv tag: u8,
     priv payload: SlotPayload,

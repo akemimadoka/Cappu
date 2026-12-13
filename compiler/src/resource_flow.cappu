@@ -12,19 +12,19 @@ import std::result as result;
 
 // Explicit single-file host configuration, not inferred from source names.
 // Operations match Stage 0: issue=1, consume=2, unit=3, observe=4.
-pub struct Grant { function: usize, operation: u8 }
-pub struct Primitive { function: usize, operation: u8, at: usize }
+pub type Grant = { function: usize, operation: u8 };
+pub type Primitive = { function: usize, operation: u8, at: usize };
 // Root kinds: parameter=1, local=2, expression result=3, arm payload=4,
 // independent match input=5. Expression reads own
 // separate logical results after a move, even when their Place names a local.
-pub struct Root { kind: u8, index: usize, type_id: usize, slots: parser::Range }
-pub struct Slot { root: usize, type_id: usize, path: parser::Range }
+pub type Root = { kind: u8, index: usize, type_id: usize, slots: parser::Range };
+pub type Slot = { root: usize, type_id: usize, path: parser::Range };
 // kind=1 is a rigid input-leaf identity. kind=2 is a generative CALL SITE;
 // equal site IDs never prove equal runtime identities across iterations.
-pub struct Origin { kind: u8, function: usize, node: Option<usize>, leaf: usize, at: usize }
-pub struct Call { node: usize, callee: usize, reachable: bool, primitive: Option<usize> }
-pub struct Exit { function: usize, statement: Option<usize>, at: usize }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+pub type Origin = { kind: u8, function: usize, node: Option<usize>, leaf: usize, at: usize };
+pub type Call = { node: usize, callee: usize, reachable: bool, primitive: Option<usize> };
+pub type Exit = { function: usize, statement: Option<usize>, at: usize };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 class Data {
     roots: Vec<Root>, slots: Vec<Slot>, paths: Vec<usize>, origins: Vec<Origin>,
     primitives: Vec<Primitive>, calls: Vec<Call>, exits: Vec<Exit>
@@ -32,11 +32,11 @@ class Data {
 // Both body obligations and ordinary initialization/moves have been checked.
 // This is still frontend data, not cleanup IR or generated user code.
 pub class Checked { priv moved: moves::Moves, priv data: Data }
-struct Failure { code: u8, at: usize }
-struct Chain { parent: Option<usize>, field: usize, depth: usize }
-struct Task { type_id: usize, path: Option<usize> }
-struct Work { kind: u8, index: usize, mode: u8, mark: usize, aux: usize }
-struct BoolStates { base:usize,yes:usize,no:usize,yes_falls:bool,no_falls:bool }
+type Failure = { code: u8, at: usize };
+type Chain = { parent: Option<usize>, field: usize, depth: usize };
+type Task = { type_id: usize, path: Option<usize> };
+type Work = { kind: u8, index: usize, mode: u8, mark: usize, aux: usize };
+type BoolStates = { base:usize,yes:usize,no:usize,yes_falls:bool,no_falls:bool };
 class Context {
     data: Data, chains: Vec<Chain>, tasks: Vec<Task>, calls: Vec<usize>,
     leaf_origins: Vec<usize>, targets: Vec<usize>, truths: Vec<u8>,

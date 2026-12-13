@@ -1,6 +1,6 @@
 linear concept Live {}
 class Ticket {}
-struct Pair { left: Ticket +Live, right: Ticket +Live }
+type Pair = { left: Ticket +Live, right: Ticket +Live };
 extern fn issue() -> Ticket +Live;
 extern fn release(ticket: Ticket ~Live);
 

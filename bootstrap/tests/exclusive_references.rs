@@ -79,8 +79,8 @@ fn main() -> usize {
 #[test]
 fn mutable_field_and_embedded_subobject_updates_change_the_original_storage() {
     parity(
-        "struct Point { x: usize, y: usize }
-struct Outer { tag: usize, ..Point }
+        "type Point = { x: usize, y: usize };
+type Outer = { tag: usize, ..Point };
 fn swap(p: &mut Point) { let old = p.x; p.x = p.y; (*p).y = old; }
 fn main() -> usize {
     let mut outer = Outer { tag: 1, Point: Point { x: 2, y: 7 } };
@@ -95,7 +95,7 @@ fn main() -> usize {
 #[test]
 fn disjoint_fields_allow_exclusive_and_shared_reborrows_together() {
     parity(
-        "struct Pair { x: usize, y: usize }
+        "type Pair = { x: usize, y: usize };
 fn add(a: &mut usize, b: &usize) { *a = *a + *b; }
 fn both(a: &mut usize, b: &mut usize) { *a = *a + 1; *b = *b + 2; }
 fn update(p: &mut Pair) {
@@ -118,7 +118,7 @@ fn overlapping_exclusive_arguments_block_reads_and_other_borrows() {
         "fn f(a: &i32, b: &mut i32) {} fn main() { let mut x = 1; f(&x, &mut x); }",
         "fn f(a: &mut i32, b: &i32) {} fn main() { let mut x = 1; f(&mut x, &x); }",
         "fn f(a: &mut i32, b: i32) {} fn main() { let mut x = 1; f(&mut x, x); }",
-        "struct Pair { x: i32, y: i32 }
+        "type Pair = { x: i32, y: i32 };
 fn f(a: &mut i32, b: Pair) {} fn main() {
     let mut p = Pair { x: 1, y: 2 }; f(&mut p.x, p);
 }",
@@ -130,11 +130,11 @@ fn f(a: &mut i32, b: Pair) {} fn main() {
 #[test]
 fn reborrowed_paths_freeze_overlapping_parent_access() {
     for source in [
-        "struct Pair { x: i32, y: i32 } fn f(a: &mut i32, b: &mut i32) {}
+        "type Pair = { x: i32, y: i32 }; fn f(a: &mut i32, b: &mut i32) {}
 fn bad(p: &mut Pair) { f(&mut p.x, &mut (*p).x); }",
-        "struct Pair { x: i32, y: i32 } fn f(a: &mut i32, n: i32) {}
+        "type Pair = { x: i32, y: i32 }; fn f(a: &mut i32, n: i32) {}
 fn bad(p: &mut Pair) { f(&mut p.x, p.x); }",
-        "struct Pair { x: i32, y: i32 } fn f(a: &mut i32, b: &mut Pair) {}
+        "type Pair = { x: i32, y: i32 }; fn f(a: &mut i32, b: &mut Pair) {}
 fn bad(p: &mut Pair) { f(&mut p.x, p); }",
     ] {
         rejects(source, "E3006");
@@ -147,13 +147,13 @@ fn exclusive_access_requires_a_mutable_owner_or_parent_reference() {
         "fn f(p: &mut i32) {} fn main() { let x = 1; f(&mut x); }",
         "fn f(p: &i32) { *p = 3; }",
         "fn g(p: &mut i32) {} fn f(p: &i32) { g(&mut *p); }",
-        "struct Pair { x: i32 } fn f(p: &Pair) { p.x = 3; }",
-        "struct Pair { x: i32 } fn main() { let p = Pair { x: 1 }; p.x = 2; }",
+        "type Pair = { x: i32 }; fn f(p: &Pair) { p.x = 3; }",
+        "type Pair = { x: i32 }; fn main() { let p = Pair { x: 1 }; p.x = 2; }",
     ] {
         rejects(source, "E2007");
     }
     rejects(
-        "struct XY { x: i32, y: i32 } struct YX { y: i32, x: i32 }
+        "type XY = { x: i32, y: i32 }; type YX = { y: i32, x: i32 };
 fn f(p: &mut XY) {} fn main() { let mut p = YX { y: 1, x: 2 }; f(&mut p); }",
         "E2001",
     );
@@ -163,7 +163,7 @@ fn f(p: &mut XY) {} fn main() { let mut p = YX { y: 1, x: 2 }; f(&mut p); }",
 fn updating_copy_fields_keeps_noncopy_owner_identity_and_linear_obligations() {
     let source = format!(
         "{RESOURCE}
-struct Owned {{ n: usize, ticket: Ticket +A }}
+type Owned = {{ n: usize, ticket: Ticket +A }};
 fn advance(p: &mut Owned) {{ p.n = p.n + 1; }}
 fn main() -> usize {{
     let mut owner = Owned {{ n: 8, ticket: issue() }};
@@ -175,7 +175,7 @@ fn main() -> usize {{
     rejects(
         &format!(
             "{RESOURCE}
-struct Owned {{ n: usize, ticket: Ticket +A }}
+type Owned = {{ n: usize, ticket: Ticket +A }};
 fn advance(p: &mut Owned) {{ p.n = p.n + 1; }}
 fn main() {{ let mut owner = Owned {{ n: 8, ticket: issue() }}; advance(&mut owner); }}"
         ),
@@ -187,7 +187,7 @@ fn main() {{ let mut owner = Owned {{ n: 8, ticket: issue() }}; advance(&mut own
 fn disjoint_owned_moves_and_partial_owner_updates_keep_the_remaining_storage() {
     let source = format!(
         "{RESOURCE}
-struct Owned {{ n: usize, ticket: Ticket +A }}
+type Owned = {{ n: usize, ticket: Ticket +A }};
 fn update(n: &mut usize, ticket: Ticket ~A) {{ *n = 11; release(ticket); }}
 fn main() -> usize {{
     let mut owner = Owned {{ n: 3, ticket: issue() }};
@@ -203,7 +203,7 @@ fn main() -> usize {{
     rejects(
         &format!(
             "{RESOURCE}
-struct Owned {{ n: usize, ticket: Ticket +A }}
+type Owned = {{ n: usize, ticket: Ticket +A }};
 fn wipe(owner: Owned) -> usize
 ensures ownership {{ consume owner.ticket ~A; }}
 {{ release(owner.ticket); return owner.n; }}
@@ -217,7 +217,7 @@ fn main() {{ let mut owner = Owned {{ n: 3, ticket: issue() }}; owner.n = wipe(o
 fn mutable_calls_invalidate_old_copy_payload_facts_in_resource_records() {
     let source = format!(
         "{RESOURCE}
-struct State {{ pending: Option<i32>, ticket: Ticket +A }}
+type State = {{ pending: Option<i32>, ticket: Ticket +A }};
 fn clear(p: &mut State) {{ p.pending = None; }}
 fn main() -> i32 {{
     let mut cursor = State {{ pending: Some(7), ticket: issue() }};
@@ -237,7 +237,7 @@ fn main() -> i32 {{
 fn copy_updates_in_loops_preserve_the_same_resource_shape() {
     let source = format!(
         "{RESOURCE}
-struct Cursor {{ pending: Option<i32>, ticket: Ticket +A }}
+type Cursor = {{ pending: Option<i32>, ticket: Ticket +A }};
 fn clear(p: &mut Cursor) {{ p.pending = None; }}
 fn main() -> i32 {{
     let mut cursor = Cursor {{ pending: Some(7), ticket: issue() }};
@@ -254,7 +254,7 @@ fn main() -> i32 {{
         [0]
     );
     parity(
-        "struct Cursor { position: usize }
+        "type Cursor = { position: usize };
 fn main() -> usize {
     let mut cursor = Cursor { position: 0 };
     while cursor.position < 3 { cursor.position = cursor.position + 1; }
@@ -265,8 +265,8 @@ fn main() -> usize {
     );
     let source = format!(
         "{RESOURCE}
-struct Data {{ position: usize }}
-struct Cursor {{ data: Data, ticket: Ticket +A }}
+type Data = {{ position: usize }};
+type Cursor = {{ data: Data, ticket: Ticket +A }};
 fn walk(input: Cursor)
 ensures ownership {{ consume input.ticket ~A; }}
 {{
@@ -287,7 +287,7 @@ fn mutable_calls_preserve_known_absence_of_unchanged_resource_payloads() {
     parity(
         &format!(
             "{RESOURCE}
-struct State {{ pending: Option<Ticket +A>, count: usize }}
+type State = {{ pending: Option<Ticket +A>, count: usize }};
 fn advance(p: &mut State) {{ p.count = p.count + 1; }}
 fn main() -> usize {{
     let mut cursor = State {{ pending: None, count: 1 }};
@@ -320,7 +320,7 @@ fn noncopy_replacement_and_escaping_exclusive_references_remain_explicit_boundar
 #[test]
 fn zero_storage_copy_fields_can_be_updated_without_inventing_a_native_address() {
     parity(
-        "struct Empty {} struct Outer { empty: Empty, n: usize }
+        "type Empty = {}; type Outer = { empty: Empty, n: usize };
 fn reset(p: &mut Outer) { p.empty = Empty {}; p.n = 2; }
 fn main() -> usize {
     let mut outer = Outer { empty: Empty {}, n: 0 };
@@ -333,7 +333,7 @@ fn main() -> usize {
 
 #[test]
 fn store_evaluates_the_rhs_before_writing_and_matches_native_fuel_positions() {
-    let source = "struct State { n: usize }
+    let source = "type State = { n: usize };
 fn next(p: &mut State) -> usize { p.n = p.n + 1; return p.n; }
 fn update(p: &mut State) { (*p).n = next(p) + 1; }
 fn main() -> usize {
