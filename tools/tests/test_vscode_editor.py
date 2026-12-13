@@ -115,13 +115,14 @@ class VsCodeEditorTests(unittest.TestCase):
             (EXT_DIR / "syntaxes" / "cappu.tmLanguage.json").read_text(encoding="utf-8")
         )
         decls = tm["repository"]["declarations"]["patterns"]
-        type_decl = re.compile(decls[1]["match"])
+        type_decl = re.compile(decls[2]["match"])
         m1 = type_decl.search("pub type Point = { x: i32, y: i32 };")
         self.assertIsNotNone(m1)
         self.assertEqual((m1.group(1), m1.group(2)), ("type", "Point"))
         m2 = type_decl.search("type Raw<T> = union { a: T, b: u8 };")
         self.assertIsNotNone(m2)
         self.assertEqual((m2.group(1), m2.group(2)), ("type", "Raw"))
+        self.assertIsNone(type_decl.search("let k = type as u8;"))
         kw_decl = next(
             p["match"]
             for p in tm["repository"]["keywords"]["patterns"]

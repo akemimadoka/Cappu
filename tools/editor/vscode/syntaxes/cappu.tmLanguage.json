@@ -110,7 +110,18 @@
           }
         },
         {
-          "match": "\\b(class|struct|union|concept|type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(class|struct|union|concept)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.type.cappu"
+            },
+            "2": {
+              "name": "entity.name.type.cappu"
+            }
+          }
+        },
+        {
+          "match": "\\b(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:<[^>]*>)?\\s*=)",
           "captures": {
             "1": {
               "name": "keyword.declaration.type.cappu"

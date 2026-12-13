@@ -205,8 +205,12 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
             tokens.append((";", i, i + 1, brace_depth))
             i += 1
             continue
-        if b == ord("="):
-            tokens.append(("=", i, i + 1, brace_depth))
+        if raw[i:i + 2] in (b"::", b"=="):
+            tokens.append((raw[i:i + 2].decode("ascii"), i, i + 2, brace_depth))
+            i += 2
+            continue
+        if b in (ord("="), ord(":"), ord("<"), ord(">"), ord("("), ord(")"), ord(",")):
+            tokens.append((chr(b), i, i + 1, brace_depth))
             i += 1
             continue
         if (b"A"[0] <= b <= b"Z"[0]) or (b"a"[0] <= b <= b"z"[0]) or b == ord("_"):
@@ -231,14 +235,51 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
         "type": SYMBOL_KIND_STRUCT,
         "concept": SYMBOL_KIND_INTERFACE,
     }
+    total = len(tokens)
+
+    def _is_ident(tok_text: str) -> bool:
+        return bool(tok_text) and (tok_text[0].isalpha() or tok_text[0] == "_")
+
+    def _is_type_decl_head(pos: int) -> bool:
+        tok_text, _s, _e, depth = tokens[pos]
+        if depth != 0 or tok_text != "type":
+            return False
+        if pos > 0 and tokens[pos - 1][0] == "::" and tokens[pos - 1][3] == 0:
+            return False
+        if pos + 1 >= total:
+            return False
+        next_tok, _ns, _ne, next_depth = tokens[pos + 1]
+        if next_depth != 0 or not _is_ident(next_tok):
+            return False
+        cur = pos + 2
+        if cur < total and tokens[cur][0] == "<" and tokens[cur][3] == 0:
+            angle_depth = 0
+            while cur < total:
+                c_tok, _cs, _ce, c_depth = tokens[cur]
+                if c_depth != 0 or c_tok in ("{", "}", ";"):
+                    return False
+                if c_tok == "<":
+                    angle_depth += 1
+                elif c_tok == ">":
+                    angle_depth -= 1
+                    if angle_depth == 0:
+                        cur += 1
+                        break
+                cur += 1
+            else:
+                return False
+        return cur < total and tokens[cur][0] == "=" and tokens[cur][3] == 0
+
     symbols: list[dict[str, Any]] = []
     idx = 0
-    total = len(tokens)
     while idx < total:
         tok, start_b, _end_b, depth = tokens[idx]
         if depth == 0 and tok in decl_kinds and idx + 1 < total:
+            if tok == "type" and not _is_type_decl_head(idx):
+                idx += 1
+                continue
             name_tok, name_start, name_end, name_depth = tokens[idx + 1]
-            if name_depth == 0 and name_tok not in ("{", "}", ";", "=") and (name_tok[0].isalpha() or name_tok.startswith("_")):
+            if name_depth == 0 and _is_ident(name_tok):
                 decl_end = name_end
                 scan = idx + 2
                 saw_block = False
@@ -262,11 +303,11 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
                         if tok == "type" and s_tok == "union" and saw_eq:
                             scan += 1
                             continue
+                        if s_tok == "type" and not _is_type_decl_head(scan):
+                            scan += 1
+                            continue
                         break
                     scan += 1
-                if tok == "type" and not saw_eq:
-                    idx += 1
-                    continue
                 symbols.append({
                     "name": name_tok,
                     "kind": decl_kinds[tok],
