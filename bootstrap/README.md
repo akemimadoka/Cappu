@@ -70,7 +70,7 @@ cargo run --bin cappu -- build bootstrap/examples/p1_cleanup.cappu -o build/nati
 - `emit-coq <file> --bind ...` 在 Rust 所有权检查之前导出受限 P1 栈指令，供 Coq 独立判定。它允许导出错误资源程序，成功生成文件不表示接受源码；超出投影范围会给出 `E0002`。
 - `emit-coq-calls <file> --bind ...` 导出直接拥有调用层的签名、路由与函数体，供 Coq 独立检查签名和调用。
 - `run <file>` 检查后解释执行，支持 `--entry`、重复的 `--bind`、`--choices` 和 `--fuel`。所有 extern 声明均须提供显式且签名匹配的宿主绑定。
-- `run-batch <file> <cases>` 只检查一次，再在各自独立的解释器中逐个执行用例，供验收批量调用。`cases` 每行一个用例，写该用例的 `run` 选项，以制表符分隔；空行表示不带选项。每个用例依次输出一行 `CAPPU-BATCH-CASE <序号> <退出码> <stdout 字节数> <stderr 字节数>`，随后是单独执行 `run <file> <选项>` 时的 stdout 与 stderr 原样字节。命令本身成功时退出码为 0。
+- `run-batch <file> <cases>` 只检查一次，再在各自独立的解释器中逐个执行用例，供验收批量调用。`cases` 每行一个用例，写该用例的 `run` 选项，以制表符分隔；空行表示不带选项。每个用例依次输出一行 `CAPPU-BATCH-CASE <序号> <退出码> <stdout 字节数> <stderr 字节数>`，随后是单独执行 `run <file> <选项>` 时的 stdout 与 stderr 原样字节。命令退出码 0 只表示各用例结果已完整输出，各用例成败看各自的退出码。所有用例共用开始时检查的程序，批次执行期间程序源码与清单须保持不变；用例改写程序输入时，结果不保证等同逐个重新检查。
 - 退出码 0 表示成功，1 表示无效源码，2 表示 M0 未实现的特性或命令行 / I/O 错误，3 表示宿主配置或执行失败，4 表示 C 工具链或产物发布失败（E5001）。源码和运行诊断包含文件、行、列及错误码。
 - 项目入口：`check`、`emit-ir`、`run`、`emit-c` 与 `build` 也接受 `cappu.toml`，运行入口为根包的 `main` 模块。
 - 运行选项：
