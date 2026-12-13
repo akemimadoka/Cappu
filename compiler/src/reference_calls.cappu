@@ -36,6 +36,7 @@ fn conflict(p: &paths::Paths, active: &Vec<Loan>, access: Loan) -> u8 {
 
 pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
     let mut sites = vec_new::<Site>();
+    let mut truths = vec_new::<u8>(); let mut skipped = vec_new::<bool>();
     let mut active = vec_new::<Loan>();
     let mut frames = vec_new::<Frame>();
     let mut counts = Counts { calls: 0, shared: 0, exclusive: 0, peak: 0 };
@@ -45,6 +46,17 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
     while i < paths::value_count(p) {
         let n = paths::body_node(p, i);
         if !push(&mut sites, Site { call: 0, argument: 0, base: false }) { return error(p, 7, n.start); }
+        let mut truth = 0u8;
+        if n.kind == 5 { truth = 1; if n.index == 1 { truth = 2; } }
+        else if n.kind == 10 && n.operator == 2 {
+            let operand = vec_get_copy(&truths, n.left);
+            if operand == 1 { truth = 2; } else if operand == 2 { truth = 1; }
+        } else if n.kind == 3 && n.operator >= 12 {
+            let left = vec_get_copy(&truths, n.left);
+            if (n.operator == 12 && left == 1) || (n.operator == 13 && left == 2) { truth = left; }
+            else if left != 0 { truth = vec_get_copy(&truths, n.right); }
+        }
+        if !push(&mut truths, truth) || !push(&mut skipped, false) { return error(p, 7, n.start); }
         if n.kind == 14 { return error(p, 10, n.start); }
         if n.kind == 9 || n.kind == 16 || n.kind == 17 || n.kind == 18 {
             let mut s = vec_get_copy(&sites, n.left); s.base = true;
@@ -61,8 +73,28 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         }
         i = i + 1;
     }
+    // Parents follow their children. Propagate dead RHS roots backwards,
+    // including nested call targets, arguments and constructor fields.
+    i = paths::value_count(p);
+    while i > 0 {
+        i = i - 1;
+        let n = paths::body_node(p, i);
+        if vec_get_copy(&skipped, i) {
+            let mut j = 0usize;
+            while j < paths::child_count(p, i) {
+                vec_set_copy(&mut skipped, paths::child(p, i, j), true);
+                j = j + 1;
+            }
+        } else if n.kind == 3 && n.operator >= 12 {
+            let truth = vec_get_copy(&truths, n.left);
+            if (n.operator == 12 && truth == 1) || (n.operator == 13 && truth == 2) {
+                vec_set_copy(&mut skipped, n.right, true);
+            }
+        }
+    }
     i = 0;
     while i < paths::value_count(p) {
+        if !vec_get_copy(&skipped, i) {
         let n = paths::body_node(p, i);
         let s = vec_get_copy(&sites, i);
         let v = paths::value(p, i);
@@ -104,6 +136,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
                     if vec_len(&active) > counts.peak { counts.peak = vec_len(&active); }
                 }, None => {},
             };
+        }
         }
         i = i + 1;
     }
