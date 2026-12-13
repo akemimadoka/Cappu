@@ -1,0 +1,264 @@
+// UTF-8 text as a library type (D066 stage 1): validation, Unicode scalar
+// values, scalar decoding / encoding and an owned `String`.
+// Offsets and lengths are byte counts. `String` holds its `Vec<u8>` (Global)
+// privately; every public way to build or change it keeps the bytes valid
+// UTF-8. Arbitrary byte edits go through `into_bytes` and back via `from_utf8`.
+
+import root::result as result;
+
+// A Unicode scalar value: 0..=0x10FFFF excluding the surrogates 0xD800..=0xDFFF.
+pub class Scalar {
+    priv code: u32,
+    pub copy
+}
+
+// The bytes at `at` do not start a valid UTF-8 sequence, or `at` is past the end.
+pub class DecodeError {
+    pub at: usize,
+    pub copy
+}
+
+// `from_utf8` failure: the first invalid offset and the caller's original buffer.
+pub class Utf8Error {
+    pub valid_up_to: usize,
+    pub bytes: Vec<u8>,
+}
+
+// `from_slice` failure: kind 1 = invalid UTF-8 (at `valid_up_to`), 2 = out of memory.
+pub class SliceError {
+    pub kind: u8,
+    pub valid_up_to: usize,
+    pub copy
+}
+
+pub class String {
+    priv buf: Vec<u8>,
+}
+
+pub fn scalar(code: u32) -> Option<Scalar> {
+    if code > 1114111u32 || (code >= 55296u32 && code <= 57343u32) {
+        return None;
+    }
+    return Some(Scalar { code: code });
+}
+
+pub fn code(c: Scalar) -> u32 {
+    return c.code;
+}
+
+// Bytes needed to encode `c` (1..=4).
+pub fn scalar_len(c: Scalar) -> usize {
+    if c.code < 128u32 { return 1; }
+    if c.code < 2048u32 { return 2; }
+    if c.code < 65536u32 { return 3; }
+    return 4;
+}
+
+fn in_range(s: &[u8], i: usize, low: u8, high: u8) -> bool {
+    if i >= slice_len(s) { return false; }
+    let b = *slice_get(s, i);
+    return b >= low && b <= high;
+}
+
+// Length of the well-formed sequence starting at `i` (RFC 3629, Unicode
+// Table 3-7), or 0 when there is none: continuation or C0 / C1 / F5..FF lead
+// bytes, overlong forms, surrogates, values above U+10FFFF and truncation.
+fn sequence_len(s: &[u8], i: usize) -> usize {
+    let b = *slice_get(s, i);
+    if b <= 127u8 { return 1; }
+    if b >= 194u8 && b <= 223u8 {
+        if in_range(s, i + 1, 128u8, 191u8) { return 2; }
+        return 0;
+    }
+    if b >= 224u8 && b <= 239u8 {
+        let mut low = 128u8; let mut high = 191u8;
+        if b == 224u8 { low = 160u8; }
+        if b == 237u8 { high = 159u8; }
+        if in_range(s, i + 1, low, high) && in_range(s, i + 2, 128u8, 191u8) { return 3; }
+        return 0;
+    }
+    if b >= 240u8 && b <= 244u8 {
+        let mut low = 128u8; let mut high = 191u8;
+        if b == 240u8 { low = 144u8; }
+        if b == 244u8 { high = 143u8; }
+        if in_range(s, i + 1, low, high) && in_range(s, i + 2, 128u8, 191u8)
+            && in_range(s, i + 3, 128u8, 191u8) {
+            return 4;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+// Byte offset of the first invalid sequence, or `slice_len(s)` when all of `s` is valid.
+pub fn valid_up_to(s: &[u8]) -> usize {
+    let mut i = 0usize;
+    while i < slice_len(s) {
+        let n = sequence_len(s, i);
+        if n == 0 { return i; }
+        i = i + n;
+    }
+    return i;
+}
+
+pub fn is_valid(s: &[u8]) -> bool {
+    return valid_up_to(s) == slice_len(s);
+}
+
+// Whether `at` is the start of a scalar (or the end) in valid UTF-8 `s`.
+fn boundary(s: &[u8], at: usize) -> bool {
+    if at == slice_len(s) { return true; }
+    if at > slice_len(s) { return false; }
+    let b = *slice_get(s, at);
+    return b < 128u8 || b >= 192u8;
+}
+
+// Decodes the scalar at `*at`. `Ok(None)` means `*at` is exactly the end;
+// `Err` means invalid bytes there or `*at` past the end. `*at` advances only on `Ok(Some)`.
+pub fn next_scalar(s: &[u8], at: &mut usize) -> result::Result<Option<Scalar>, DecodeError> {
+    let i = *at;
+    if i == slice_len(s) { return result::ok::<Option<Scalar>, DecodeError>(None); }
+    if i > slice_len(s) { return result::err::<Option<Scalar>, DecodeError>(DecodeError { at: i }); }
+    let n = sequence_len(s, i);
+    if n == 0 { return result::err::<Option<Scalar>, DecodeError>(DecodeError { at: i }); }
+    let lead = *slice_get(s, i) as u32;
+    let mut value = lead;
+    if n == 2 { value = lead - 192u32; }
+    if n == 3 { value = lead - 224u32; }
+    if n == 4 { value = lead - 240u32; }
+    let mut k = 1usize;
+    while k < n {
+        value = value * 64u32 + (*slice_get(s, i + k) as u32 - 128u32);
+        k = k + 1;
+    }
+    *at = i + n;
+    return result::ok::<Option<Scalar>, DecodeError>(Some(Scalar { code: value }));
+}
+
+pub fn new() -> String {
+    return String { buf: vec_new::<u8>() };
+}
+
+// Takes `buf` as text when it is valid UTF-8; otherwise returns it unchanged in the error.
+pub fn from_utf8(buf: Vec<u8>) -> result::Result<String, Utf8Error> {
+    let n = valid_up_to(vec_as_slice(&buf));
+    if n == vec_len(&buf) {
+        return result::ok::<String, Utf8Error>(String { buf: buf });
+    }
+    return result::err::<String, Utf8Error>(Utf8Error { valid_up_to: n, bytes: buf });
+}
+
+// Copies valid UTF-8 `s` into a new string; `s` is only borrowed.
+pub fn from_slice(s: &[u8]) -> result::Result<String, SliceError> {
+    let n = valid_up_to(s);
+    if n != slice_len(s) {
+        return result::err::<String, SliceError>(SliceError { kind: 1, valid_up_to: n });
+    }
+    let mut buf = vec_new::<u8>();
+    let mut i = 0usize;
+    while i < n {
+        match vec_try_push(&mut buf, *slice_get(s, i)) {
+            Some(_) => { return result::err::<String, SliceError>(SliceError { kind: 2, valid_up_to: n }); },
+            None => {},
+        };
+        i = i + 1;
+    }
+    return result::ok::<String, SliceError>(String { buf: buf });
+}
+
+pub fn as_bytes(s: &String) -> &[u8]
+    ensures borrows { return <- s.buf; }
+{
+    return vec_as_slice(&s.buf);
+}
+
+pub fn into_bytes(s: String) -> Vec<u8> {
+    return s.buf;
+}
+
+pub fn len(s: &String) -> usize {
+    return vec_len(&s.buf);
+}
+
+pub fn is_empty(s: &String) -> bool {
+    return vec_len(&s.buf) == 0;
+}
+
+fn rollback(s: &mut String, target: usize) {
+    while vec_len(&s.buf) > target {
+        match vec_pop(&mut s.buf) {
+            Some(_) => {},
+            None => { return; },
+        };
+    }
+}
+
+fn push_byte(s: &mut String, byte: u8) -> bool {
+    match vec_try_push(&mut s.buf, byte) {
+        Some(_) => { return false; },
+        None => { return true; },
+    };
+}
+
+// Appends `c`; on allocation failure `s` keeps its previous content and this returns false.
+pub fn push_scalar(s: &mut String, c: Scalar) -> bool {
+    let saved = vec_len(&s.buf);
+    let v = c.code;
+    let mut ok = true;
+    if v < 128u32 {
+        ok = push_byte(s, v as u8);
+    } else if v < 2048u32 {
+        ok = push_byte(s, (192u32 + v / 64u32) as u8)
+            && push_byte(s, (128u32 + v % 64u32) as u8);
+    } else if v < 65536u32 {
+        ok = push_byte(s, (224u32 + v / 4096u32) as u8)
+            && push_byte(s, (128u32 + v / 64u32 % 64u32) as u8)
+            && push_byte(s, (128u32 + v % 64u32) as u8);
+    } else {
+        ok = push_byte(s, (240u32 + v / 262144u32) as u8)
+            && push_byte(s, (128u32 + v / 4096u32 % 64u32) as u8)
+            && push_byte(s, (128u32 + v / 64u32 % 64u32) as u8)
+            && push_byte(s, (128u32 + v % 64u32) as u8);
+    }
+    if !ok { rollback(s, saved); }
+    return ok;
+}
+
+// Appends the text of `t`; on allocation failure `s` keeps its previous content.
+pub fn push_str(s: &mut String, t: &String) -> bool {
+    let saved = vec_len(&s.buf);
+    let src = vec_as_slice(&t.buf);
+    let mut i = 0usize;
+    while i < slice_len(src) {
+        if !push_byte(s, *slice_get(src, i)) {
+            rollback(s, saved);
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+// Shortens `s` to `new_len` bytes. Fails and keeps `s` unchanged when
+// `new_len` is past the end or inside a scalar.
+pub fn truncate_at(s: &mut String, new_len: usize) -> bool {
+    if !boundary(vec_as_slice(&s.buf), new_len) { return false; }
+    rollback(s, new_len);
+    return true;
+}
+
+pub fn clear(s: &mut String) {
+    rollback(s, 0);
+}
+
+// Byte equality of the text with `other`.
+pub fn eq_slice(s: &String, other: &[u8]) -> bool {
+    let a = vec_as_slice(&s.buf);
+    if slice_len(a) != slice_len(other) { return false; }
+    let mut i = 0usize;
+    while i < slice_len(a) {
+        if *slice_get(a, i) != *slice_get(other, i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
