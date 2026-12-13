@@ -1,0 +1,144 @@
+import root::resource_typed as typed;
+import root::parser as parser;
+import root::source as text;
+import std::result as result;
+
+// A logical parameter origin and complete real-field path, NOT a runtime
+// address or a non-aliasing/initialization/borrow-permission witness. Different
+// parameter IDs must never be used to infer that their referents are disjoint.
+// mode 1/2 records shared/exclusive signature syntax, not a checked loan.
+pub struct Place { parameter: usize, function: usize, mode: u8, type_id: usize, path: parser::Range }
+// `view` locates a descriptor's referent; `place` locates a value read through
+// a descriptor. A copied ordinary local is fresh storage and has neither.
+pub struct Value { view: Option<usize>, place: Option<usize> }
+pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+struct Failure { code: u8, at: usize }
+class Data { places: Vec<Place>, paths: Vec<usize>, values: Vec<Value> }
+pub class Paths { priv body: typed::BodyTypes, priv data: Data }
+class Builder { data: Data, error: Failure }
+
+fn push<T: Copy>(v: &mut Vec<T>, item: T) -> bool {
+    match vec_try_push(v, item) { None => { return true; }, Some(_) => { return false; }, };
+}
+fn fail(b: &mut Builder, code: u8, at: usize) -> bool {
+    b.error = Failure { code: code, at: at }; return false;
+}
+fn intern(b: &mut Builder, parameter: usize, function: usize, mode: u8, ty: usize, path: &Vec<usize>, at: usize) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&b.data.places) {
+        let before = vec_get_copy(&b.data.places, i);
+        if before.parameter == parameter && before.path.count == vec_len(path) {
+            let mut equal = true; let mut j = 0usize;
+            while j < before.path.count {
+                if vec_get_copy(&b.data.paths, before.path.start + j) != vec_get_copy(path, j) { equal = false; }
+                j = j + 1;
+            }
+            if equal {
+                if before.function != function || before.mode != mode || before.type_id != ty { let _ = fail(b, 9, at); return None; }
+                return Some(i);
+            }
+        }
+        i = i + 1;
+    }
+    let id = vec_len(&b.data.places); let start = vec_len(&b.data.paths); i = 0;
+    while i < vec_len(path) {
+        if !push(&mut b.data.paths, vec_get_copy(path, i)) { let _ = fail(b, 7, at); return None; }
+        i = i + 1;
+    }
+    if !push(&mut b.data.places, Place { parameter: parameter, function: function, mode: mode, type_id: ty,
+        path: parser::Range { start: start, count: vec_len(path) } }) { let _ = fail(b, 7, at); return None; }
+    return Some(id);
+}
+fn project(b: &mut Builder, body: &typed::BodyTypes, parent: usize, projection: typed::Projection, at: usize) -> Option<usize> {
+    let old = vec_get_copy(&b.data.places, parent); let mut path = vec_new::<usize>(); let mut i = 0usize;
+    if old.path.count > 128 || projection.path.count > 128 - old.path.count { let _ = fail(b, 10, at); return None; }
+    while i < old.path.count {
+        if !push(&mut path, vec_get_copy(&b.data.paths, old.path.start + i)) { let _ = fail(b, 7, at); return None; }
+        i = i + 1;
+    }
+    i = 0;
+    while i < projection.path.count {
+        if !push(&mut path, typed::path_step(body, projection.path.start + i)) { let _ = fail(b, 7, at); return None; }
+        i = i + 1;
+    }
+    return intern(b, old.parameter, old.function, old.mode, projection.type_id, &path, at);
+}
+fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
+    let mut b = Builder { data: Data { places: vec_new::<Place>(), paths: vec_new::<usize>(), values: vec_new::<Value>() },
+        error: Failure { code: 0, at: 0 } };
+    let mut i = 0usize;
+    // An initializer identifies every read only for a single-assignment
+    // descriptor. Rebinding needs flow-sensitive origins, even across joins.
+    while i < typed::local_count(body) {
+        let local = typed::local(body, i);
+        let s = typed::statement(body, local.statement);
+        let ty = typed::type_info(body, local.type_id);
+        if s.kind == 5 && (ty.kind == 4 || ty.kind == 5) {
+            return result::err::<Data, Failure>(Failure { code: 10, at: s.byte_offset });
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < typed::node_count(body) {
+        let n = typed::node(body, i); let ty = typed::type_info(body, n.type_id);
+        let reference = ty.kind == 4 || ty.kind == 5;
+        let mut value = Value { view: None, place: None };
+        if n.kind == 2 && reference {
+            let f = typed::function(body, n.scope); let parameter = f.parameters.start + n.index;
+            let mut mode = 1u8; if ty.kind == 5 { mode = 2; }
+            let empty = vec_new::<usize>();
+            value.view = intern(&mut b, parameter, n.scope, mode, ty.base, &empty, n.start);
+            match value.view { None => { return result::err::<Data, Failure>(b.error); }, Some(_) => {}, };
+        } else if n.kind == 7 && reference {
+            let s = typed::statement(body, typed::local(body, n.index).statement);
+            match s.item {
+                Some(source) => {
+                    if source >= i { return result::err::<Data, Failure>(Failure { code: 9, at: n.start }); }
+                    value.view = vec_get_copy(&b.data.values, source).view;
+                }, None => { return result::err::<Data, Failure>(Failure { code: 9, at: n.start }); },
+            };
+        } else if n.kind == 16 {
+            if n.left >= i { return result::err::<Data, Failure>(Failure { code: 9, at: n.start }); }
+            value.place = vec_get_copy(&b.data.values, n.left).view;
+            match value.place { None => { return result::err::<Data, Failure>(Failure { code: 10, at: n.start }); }, Some(_) => {}, };
+        } else if n.kind == 9 {
+            let projection = typed::projection(body, n.index);
+            if projection.base >= i { return result::err::<Data, Failure>(Failure { code: 9, at: n.start }); }
+            let origin = vec_get_copy(&b.data.values, projection.base); let mut parent = origin.view;
+            match parent { None => { parent = origin.place; }, Some(_) => {}, };
+            match parent {
+                Some(id) => {
+                    value.place = project(&mut b, body, id, projection, n.start);
+                    match value.place { None => { return result::err::<Data, Failure>(b.error); }, Some(_) => {}, };
+                }, None => {},
+            };
+        }
+        if reference {
+            match value.view { None => { return result::err::<Data, Failure>(Failure { code: 10, at: n.start }); }, Some(_) => {}, };
+        }
+        if !push(&mut b.data.values, value) { return result::err::<Data, Failure>(Failure { code: 7, at: n.start }); }
+        i = i + 1;
+    }
+    return result::ok::<Data, Failure>(b.data);
+}
+// Own the actual BodyTypes; callers cannot inject tables or cast Paths into
+// Prepared/Checked. The next borrow checker must still establish permissions.
+pub fn resolve(body: typed::BodyTypes) -> result::Result<Paths, Diagnostic> {
+    match build(&body) {
+        Err(e) => { return result::err::<Paths, Diagnostic>(Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
+        Ok(data) => { return result::ok::<Paths, Diagnostic>(Paths { body: body, data: data }); },
+    };
+}
+pub fn analyze(source: text::Source, bits: u8) -> result::Result<Paths, Diagnostic> {
+    match typed::analyze_reference_types(source, bits) {
+        Err(e) => { return result::err::<Paths, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(body) => { return resolve(body); },
+    };
+}
+pub fn place_count(p: &Paths) -> usize { return vec_len(&p.data.places); }
+pub fn place(p: &Paths, i: usize) -> Place { return vec_get_copy(&p.data.places, i); }
+pub fn path_count(p: &Paths) -> usize { return vec_len(&p.data.paths); }
+pub fn path_step(p: &Paths, i: usize) -> usize { return vec_get_copy(&p.data.paths, i); }
+pub fn value_count(p: &Paths) -> usize { return vec_len(&p.data.values); }
+pub fn value(p: &Paths, i: usize) -> Value { return vec_get_copy(&p.data.values, i); }
+pub fn body_node(p: &Paths, i: usize) -> typed::Node { return typed::node(&p.body, i); }

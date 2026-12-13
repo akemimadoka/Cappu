@@ -97,3 +97,27 @@ VM 与空 PATH 本机查询分别验收，专项接入普通资源类型检查�
 ```text
 python -m compiler.verify_reference_body --cappu <stage0-cappu> --output build/verification/reference-body
 ```
+
+## 引用参数的来源路径
+
+`reference_paths::analyze` / `resolve` 消费并拥有显式 BodyTypes，形成独立的 Paths owner。
+每个借用位置记录逻辑参数 ID、所属函数、签名中的共享 / 独占模式、所指类型及完整真实字段路径。
+字段路径规范化后，`p.x` / `(*p).x` 与提升字段 / 显式嵌入字段路径共用位置；解引用本身不创建一份所指对象。
+`Value.view` 表示引用描述符的所指位置，`Value.place` 表示经引用访问的值位置，二者不混用。
+仅一次初始化的引用局部传播来源元数据。可重新绑定的引用局部（含未使用的 let mut）在声明处以 6/10 报范围不支持，避免将初始化来源误当成重赋值或分支汇合后的来源。普通可变局部不受此限制。从借用处复制到普通局部的值不继承原存储地址。
+
+这些参数 ID 是静态来源标签，不是运行时地址：不同参数编号不能证明所指对象不重叠。
+共享 / 独占模式也不是借用权限见证；本单元没有检查初始化、别名冲突、最后使用、独占重借用或实际调用效果。
+同一来源的真实字段路径可以用于后续前缀 / 重叠判断，但这里不提供已判定互不别名的接口。
+完整路径仍沿用 128 步工程上限，不能把前缀截断当作成功。
+
+Paths 的函数体与表均为私有，只提供只读查询，没有转换到 Prepared / Checked 的工厂。
+普通资源存储守门保持，因此本表不进入清理或用户 C11 执行。
+[C4880–C4891](../../compiler/fixtures/references/paths.json) 与
+[专项](../../compiler/verify_reference_paths.py) 核对来源、相同路径去重、两种视图、复制值及非 Copy 宿主的真实字段，
+并实际检查私有表访问与向 Prepared 转换被拒绝。直接 / 显式工厂的 VM 与空 PATH 本机查询分别对照固定先验，
+专项接入资源普通类型检查门槛；`reference_borrowing_verified=false`。
+
+```text
+python -m compiler.verify_reference_paths --cappu <stage0-cappu> --output build/verification/reference-paths
+```
