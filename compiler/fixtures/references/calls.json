@@ -213,6 +213,205 @@
         "code": 11,
         "at": 129
       }
+    },
+    {
+      "id": "C4940",
+      "source": "fn f(a:&mut usize,b:&mut usize){} fn main(){let mut x:usize=1;f(&mut x,&mut x);}",
+      "source_sha256": "b192f0e006a1b35a6146b8cf99b52a07953fc3c2bf6894e78af1ee4618ee7b42",
+      "expected": {
+        "code": 11,
+        "at": 71
+      }
+    },
+    {
+      "id": "C4941",
+      "source": "fn f(a:&usize,b:&mut usize){} fn main(){let mut x:usize=1;f(&x,&mut x);}",
+      "source_sha256": "5d17cbe4b255d514a80cbe2bf5f200104514d15e192c7c3dbe779796a217bc80",
+      "expected": {
+        "code": 11,
+        "at": 63
+      }
+    },
+    {
+      "id": "C4942",
+      "source": "fn f(a:&mut usize,b:&usize){} fn main(){let mut x:usize=1;f(&mut x,&x);}",
+      "source_sha256": "2c3ebc9e1a8b9a62efea4fefad80d523a72744459b6eab59cd825ce755837122",
+      "expected": {
+        "code": 11,
+        "at": 67
+      }
+    },
+    {
+      "id": "C4943",
+      "source": "fn f(a:&mut usize,b:usize){} fn main(){let mut x:usize=1;f(&mut x,x);}",
+      "source_sha256": "3749a3c539f32a8a45187e4d98c7c686b6f28b545e5b1e4c5f710bb392df8102",
+      "expected": {
+        "code": 11,
+        "at": 66
+      }
+    },
+    {
+      "id": "C4944",
+      "source": "fn f(p:&mut usize){} fn main(){let mut x:usize=1;f(&mut x);f(& mut x);}",
+      "source_sha256": "2c6a8f0317a6d524fcc31a589f463c379bc2046a2fdfa5f4ba27be6c6ed02060",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4945",
+      "source": "fn f(p:&mut usize){} fn main(){let x:usize=1;f(&mut x);}",
+      "source_sha256": "0a29f6e100f2fa3e97f3be51a5edca8c3674760033f7becb6c070bfdbf11e483",
+      "expected": {
+        "code": 12,
+        "at": 47
+      }
+    },
+    {
+      "id": "C4946",
+      "source": "fn f(p:&mut usize){} fn test(x:usize){f(&mut x);}",
+      "source_sha256": "828b480d6379990817eefd1c071edac22ec64ad9741da60a8ae4a1b194847ba7",
+      "expected": {
+        "code": 12,
+        "at": 40
+      }
+    },
+    {
+      "id": "C4947",
+      "source": "fn f(p:&mut usize){} fn test(p:&usize){f(&mut *p);}",
+      "source_sha256": "a8615b13c2b5508111c79f96ac33e2549b800e38ae746dff998e094e4d8bacaf",
+      "expected": {
+        "code": 12,
+        "at": 41
+      }
+    },
+    {
+      "id": "C4948",
+      "source": "fn f(p:&mut usize){} fn test(p:&mut usize){f(&mut *p);f(p);}",
+      "source_sha256": "90148701814e3eac8c6d0629e697572422d5fd857b101ba17a3ca7dde44b8ea5",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4949",
+      "source": "struct Pair{x:usize,y:usize} fn both(a:&mut usize,b:&mut usize){} fn main(){let mut v=Pair{x:1,y:2};both(&mut v.x,&mut v.y);}",
+      "source_sha256": "f48ec1fc868f963a38614559391748281c7d2101a94e05b66d913dabb9d32ff8",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C4950",
+      "source": "struct Pair{x:usize,y:usize} fn mixed(a:&mut usize,b:&usize){} fn main(){let mut v=Pair{x:1,y:2};mixed(&mut v.x,&v.y);}",
+      "source_sha256": "0718ef83b8ac2637e982615baddfde3724053b93f83b83f82f1980323ff3d71a",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C4951",
+      "source": "struct Pair{x:usize,y:usize} fn take(a:&mut usize,b:usize){} fn main(){let mut v=Pair{x:1,y:2};take(&mut v.x,v.y);}",
+      "source_sha256": "f245950844877e3761b942a371e96152e6e9c912e14fadd339876238a08c394a",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4952",
+      "source": "struct Pair{x:usize,y:usize} fn take(a:&mut usize,b:usize){} fn main(){let mut v=Pair{x:1,y:2};take(&mut v.x,v.x);}",
+      "source_sha256": "b3b06fb7fc903840204d716c40d3346ff08d0d6839f7cc5a12b61b17572765a9",
+      "expected": {
+        "code": 11,
+        "at": 111
+      }
+    },
+    {
+      "id": "C4953",
+      "source": "struct Pair{x:usize,y:usize} fn mixed(a:&mut usize,b:&usize){} fn test(v:&mut Pair){mixed(&mut v.x,&(*v).y);}",
+      "source_sha256": "7312616dc35c6843082fd717c43dbd2c3a664c01067caed1954300abccf1284f",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C4954",
+      "source": "struct Pair{x:usize,y:usize} fn both(a:&mut usize,b:&mut usize){} fn test(v:&mut Pair){both(&mut v.x,&mut (*v).x);}",
+      "source_sha256": "15264769419748ad073cf7ec60d4877a12bab183cac2c915d8c02fdbe4090098",
+      "expected": {
+        "code": 11,
+        "at": 101
+      }
+    },
+    {
+      "id": "C4955",
+      "source": "struct Pair{x:usize,y:usize} struct Outer{tag:usize,..Pair} fn mixed(a:&mut usize,b:&usize){} fn test(v:&mut Outer){mixed(&mut v.x,&v.Pair.x);}",
+      "source_sha256": "b20d73c20d4c92e2d92b4d4c7e86a39ce159674e89fa7de897be72162980bf82",
+      "expected": {
+        "code": 11,
+        "at": 131
+      }
+    },
+    {
+      "id": "C4956",
+      "source": "struct Pair{x:usize,y:usize} fn f(p:&mut usize){} fn test(v:&Pair){f(&mut v.x);}",
+      "source_sha256": "7791db6578a3fa1e987fec6beccdfc89740e386b127d2566749b46f7c5e90662",
+      "expected": {
+        "code": 12,
+        "at": 69
+      }
+    },
+    {
+      "id": "C4957",
+      "source": "fn first(a:usize,b:&mut usize){} fn main(){let mut x:usize=1;first(x,&mut x);}",
+      "source_sha256": "66cbb384d6d354eb4122091a33275d8e04822c92ec4722f15fd1ecdbd1548764",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4958",
+      "source": "fn read(x:&usize)->usize{return *x;} fn take(a:&mut usize,b:usize){} fn main(){let mut x:usize=0;take(&mut x,read(&x));}",
+      "source_sha256": "b2e74eb8631e6f71181d66481360172355547e37a077052b350f9641711db6c4",
+      "expected": {
+        "code": 11,
+        "at": 114
+      }
     }
   ]
 }

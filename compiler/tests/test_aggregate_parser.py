@@ -31,6 +31,20 @@ def sample():
 
 
 class AggregateParserFailures(unittest.TestCase):
+    def test_mutable_borrow_offset_is_a_separate_keyword(self):
+        source = b"fn f(x:usize)->usize{return &  mut x;}"
+        raw = [2, [
+            [[[1, 3, 4], [0, 1], [1, 15, 20], 0]], [[[1, 5, 6], [1, 7, 12]]], [[0, 1]],
+            [[1, 1, None, None, None, None]],
+            [[1, 7, 0, [3, 28, 29], 0, 31, [0, 0]],
+             [0, 2, 0, [1, 35, 36], 0, 0, [0, 0]]], [0]], [], [], []]
+        expected = next(case["expected"] for case in verifier.fixtures() if case["id"] == "C4959")
+        self.assertEqual(verifier.read_tree(raw, source), expected)
+        for offset in (28, 30, 32, 35, 999):
+            raw[1][4][0][5] = offset
+            with self.assertRaises(ValueError):
+                verifier.read_tree(raw, source)
+
     def test_duplicate_fixture_names_cannot_hide_coverage(self):
         for module in (verifier, reference):
             data = json.loads(module.FIXTURES.read_text(encoding="utf-8"))

@@ -23,7 +23,7 @@
 python -m compiler.verify_reference_values --cappu <stage0-cappu> --output build/verification/reference-values
 ```
 
-后续接通稳定借用路径、调用期共享 / 独占借用检查和消费者接口。
+下文记录稳定借用路径和调用期冲突检查的接入范围，完整消费者接口待做。
 局部引用存活、返回来源、非 Copy 写入、切片、借用匹配及两阶段借用均不能由这些调用期先验推导为已实现；
 [D061](../design-discussions.md#d061) 仍为建议，不能用它放宽当前实参冲突规则。
 
@@ -127,16 +127,16 @@ python -m compiler.verify_reference_paths --cappu <stage0-cappu> --output build/
 显式 BodyTypes 用 kind 17 表示直接调用实参 `&x`、`&x.field` 或 `&*p`。
 `index` 是共享形参的完整描述符类型 ID，`left` 是被借用的位置表达式。
 求解后检查该位置的类型与形参所指类型完全一致。位置必须以参数、普通局部或解引用为根。
-不支持借用临时值、嵌套引用、显式独占借用或隐式改变能力集合。
+不支持借用临时值、嵌套引用或隐式改变能力集合。显式独占实参另见下文。
 [C4910–C4918](../../compiler/fixtures/references/body-types.json) 覆盖上述直接共享实参、类型不符与范围诊断。
 其中 C4916 的局部绑定和 C4917 的立即解引用可通过 Stage 0，F0 在此阶段以 5/10 报范围不支持。
 
 Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自有存储，
-1 / 2 分别表示来源形参的共享 / 独占签名。普通值只在显式借用时建立位置，沿根到叶重放真实字段路径。
+1 / 2 分别表示来源形参的共享 / 独占签名。自有存储按显式借用需求建立位置，沿根到叶重放真实字段路径。
 从引用投影或解引用再次取共享引用时复用原位置，所以 `p: &mut usize` 的 `&*p` 来源仍为模式 2，
 实参类型为 `&usize`。来源模式不能用于授予写权限。
 [C4900–C4904](../../compiler/fixtures/references/paths.json) 核对自有参数、局部副本、重借用与提升字段路径。
-上述两组均由本页对应专项运行。尚未检查调用期重叠、存活与借用权限，普通存储入口继续拒绝升级。
+上述两组均由本页对应专项运行。Paths 本身不判断调用期重叠与存活，普通存储入口继续拒绝升级。
 
 ## 调用期间的实参冲突
 
@@ -148,7 +148,7 @@ Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自
 
 同源重叠且至少一方独占时返回 6/11。不同引用参数之间尚缺入口权限证明，
 遇到独占与潜在别名时返回范围不支持 6/10（C4930 可通过 Stage 0）。
-本入口暂不支持 match，尚未覆盖显式独占实参、非 Copy 移动、局部最后使用与语句写入。
+本入口暂不支持 match，尚未覆盖非 Copy 移动、局部最后使用与语句写入。
 结果只统计调用、共享与独占实参数及同时保护的峰值，不能升级到 Prepared 或 Checked。
 
 [C4920–C4939](../../compiler/fixtures/references/calls.json) 覆盖实参顺序、共享重借用、提升字段、
@@ -159,3 +159,17 @@ Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自
 ```text
 python -m compiler.verify_reference_calls --cappu <stage0-cappu> --output build/verification/reference-calls
 ```
+
+## 直接调用中的显式独占实参
+
+解析器保留 `&` 和 `mut` 两个位置（[C4959](../../compiler/fixtures/aggregate-layout/parser.json)）。
+显式 BodyTypes 用 kind 18 表示 `&mut place`，要求独占形参且所指类型精确一致。
+[C4960](../../compiler/fixtures/references/body-types.json) 固定 `&mut *p` 的节点与类型，并验证普通 Prepared 入口仍拒绝升级。
+
+Paths 允许借用 `let mut` 的自有存储或沿独占引用重借用。不可变局部、按值参数和共享父引用在取借用处报告 6/12。
+对于独占实参涉及的局部，普通读取也记录该局部自己的存储位置；复制出的新局部不会继承原地址。
+调用检查比较最外层的真实投影路径，允许拆借不相交的字段。祖先、后代、提升字段和显式路径重叠时仍报 6/11。
+
+[C4940–C4958](../../compiler/fixtures/references/calls.json) 由调用专项覆盖，前四项复用 C4808–C4811 的源码。
+核对 Stage 0 接受、E2007 或 E3006，并验证 VM 与空 PATH 本机查询的结果和诊断位置。
+仅检查实参期间的来源、可写性及冲突。尚未实现隐式共享弱化、被调函数写入效果或引用程序执行。

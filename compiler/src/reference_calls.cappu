@@ -46,7 +46,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         let n = paths::body_node(p, i);
         if !push(&mut sites, Site { call: 0, argument: 0, base: false }) { return error(p, 7, n.start); }
         if n.kind == 14 { return error(p, 10, n.start); }
-        if n.kind == 9 || n.kind == 16 || n.kind == 17 {
+        if n.kind == 9 || n.kind == 16 || n.kind == 17 || n.kind == 18 {
             let mut s = vec_get_copy(&sites, n.left); s.base = true;
             vec_set_copy(&mut sites, n.left, s);
         }

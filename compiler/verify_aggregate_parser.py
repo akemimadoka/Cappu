@@ -134,6 +134,11 @@ def read_tree(value, source, *, expression_roots=None, match_syntax=None):
                     binding_byte_offset=None if binding is None else binding[1], arrow_byte_offset=arrow[1], body=arm_statements, result=arm_result))
                 last = arrow[2]
             return dict(match=expression(value),mode=mode,keyword_byte_offset=keyword[1],arms=result_arms)
+        if kind == 7 and right != 0:
+            require(spelling(token, 3) == "&" and arguments == [0, 0]
+                    and token[2] <= right and source[right:right + 3] == b"mut",
+                    "invalid mutable borrow prefix")
+            return {"unary": "&mut", "mutable_at": right, "value": expression(left)}
         require(right == 0 and arguments == [0, 0], "unused postfix/unary fields")
         if kind == 6:
             return {"field": spelling(token), "base": expression(left)}
@@ -215,7 +220,7 @@ def read_tree(value, source, *, expression_roots=None, match_syntax=None):
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     if (type(data.get("schema")) is not int or data["schema"] != 1 or data.get("component") != "aggregate-parser"
-            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in (*range(357, 379), *range(424, 437), *range(5012, 5023))]):
+            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in (*range(357, 379), *range(424, 437), 4959, *range(5012, 5023))]):
         raise LexerFailure("manifest_error", "invalid aggregate parser fixtures")
     names = [c.get("name") for c in data["cases"]]
     if any(type(name) is not str or not name for name in names) or len(set(names)) != len(names):
