@@ -84,13 +84,13 @@ python -m compiler.verify_reference_model --cappu <stage0-cappu> --output build/
 不会将描述符当成包含这些字段的拥有聚合。其正常完成状态沿用被解引用操作数。
 
 本单元不检查借用权限、独占重借用、初始化 / 移动、可写性或所有者能力，不能将普通类型成功当作允许读取 / 写入所指值。
-直接转发要求完整类型一致，不做隐式共享弱化。显式共享实参的范围见下文。
+直接转发要求完整类型一致，或满足下文的直接实参共享弱化条件。显式共享实参的范围见下文。
 普通 BodyTypes 入口保持原有 5/10 守门；显式 BodyTypes 尝试 `resource_storage::prepare` 时，
 中央工厂在 6/10 指向 `&` 拒绝，所以不能升级到 Prepared / Checked 或执行计划。
 
 [C4860–C4873](../../compiler/fixtures/references/body-types.json) 和
 [专项](../../compiler/verify_reference_body.py) 对直接 / 显式工厂的节点类型及真实字段路径比较固定先验，
-核对非引用解引用、错误字段、结果类型冲突和未实现弱化的诊断位置，并尝试升级 Prepared。
+核对非引用解引用、错误字段、结果类型冲突的诊断位置与共享转发的来源类型，并尝试升级 Prepared。
 直接按值匹配引用描述符（`match p`，`p: &V`）也显式拒绝；不能沿描述符 base 冒充拥有型变体，借用匹配仍待接通。
 VM 与空 PATH 本机查询分别验收，专项接入普通资源类型检查门槛；`reference_borrowing_verified=false`。
 
@@ -144,7 +144,7 @@ Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自
 它按表达式后序遍历，在调用目标入栈时记下当前借用数，按实参链接校验每个实参完成的次序。
 引用实参完成时立即保护所指位置，调用结束时仅释放该层新增的借用。
 因此 `g(*p,p)` 可以先读后独占，`f(p,*p)` 与 `f(p,read(&*p))` 则在后一个实参冲突。
-借用模式取自实参描述符。投影基底不单独读取，冲突比较使用完整真实字段路径及其前缀。
+借用模式由实参语法和形参模式共同决定。投影基底不单独读取，冲突比较使用完整真实字段路径及其前缀。
 
 同源重叠且至少一方独占时返回 6/11。不同引用参数之间尚缺入口权限证明，
 遇到独占与潜在别名时返回范围不支持 6/10（C4930 可通过 Stage 0）。
@@ -163,7 +163,7 @@ python -m compiler.verify_reference_calls --cappu <stage0-cappu> --output build/
 ## 直接调用中的显式独占实参
 
 解析器保留 `&` 和 `mut` 两个位置（[C4959](../../compiler/fixtures/aggregate-layout/parser.json)）。
-显式 BodyTypes 用 kind 18 表示 `&mut place`，要求独占形参且所指类型精确一致。
+显式 BodyTypes 用 kind 18 表示 `&mut place`，要求引用形参且所指类型精确一致。
 [C4960](../../compiler/fixtures/references/body-types.json) 固定 `&mut *p` 的节点与类型，并验证普通 Prepared 入口仍拒绝升级。
 
 Paths 允许借用 `let mut` 的自有存储或沿独占引用重借用。不可变局部、按值参数和共享父引用在取借用处报告 6/12。
@@ -172,4 +172,19 @@ Paths 允许借用 `let mut` 的自有存储或沿独占引用重借用。不可
 
 [C4940–C4958](../../compiler/fixtures/references/calls.json) 由调用专项覆盖，前四项复用 C4808–C4811 的源码。
 核对 Stage 0 接受、E2007 或 E3006，并验证 VM 与空 PATH 本机查询的结果和诊断位置。
-仅检查实参期间的来源、可写性及冲突。尚未实现隐式共享弱化、被调函数写入效果或引用程序执行。
+仅检查实参期间的来源、可写性及冲突。尚未实现被调函数写入效果或引用程序执行。
+
+## 直接实参的共享弱化
+
+[Stage 0 的独占参数转发](../bootstrap/references.md#独占参数与固定存储更新)区分调用中的两种保护。
+对 `f(a:&usize,b:usize)` 和 `p:&mut usize`，`f(p,*p)` 允许后续读取，
+而 `f(&mut *p,*p)` 在第二个实参报告 6/11，对应 Stage 0 E3006。
+
+- 直接传入形参或局部名时，读取节点保留绑定自身的完整类型。类型求解完成后，
+  仅允许所指类型完全相同的独占描述符向共享形参转发。调用按形参模式建立短重借用。
+- 显式 `&mut place` 仍检查可写性，kind 18 节点的类型表示交给被调函数的视图。
+  即使该视图是共享的，`argument_exclusive` 也会在本次调用结束前保持独占保护。
+
+这项转换不适用于赋值、返回、跨所指类型或共享到独占的转换。路径来源保持原身份。
+[C4872、C4961–C4966](../../compiler/fixtures/references/body-types.json) 核对绑定类型、显式实参类型及不合法的转换。
+[C4967–C4978](../../compiler/fixtures/references/calls.json) 对照调用期间的冲突、可写性、嵌套与调用后再次使用。

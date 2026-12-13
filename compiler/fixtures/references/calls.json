@@ -412,6 +412,134 @@
         "code": 11,
         "at": 114
       }
+    },
+    {
+      "id": "C4967",
+      "source": "fn f(a:&usize,b:usize){} fn test(p:&mut usize){f(p,*p);}",
+      "source_sha256": "18f3e65d5bc11804d6d9fee7ff6d1b117dc6dfbd28e5bb0430f82909efa9ebe9",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 0,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4968",
+      "source": "fn f(a:&usize,b:usize){} fn test(p:&mut usize){f(&mut *p,*p);}",
+      "source_sha256": "c4a887e090e704244c562f2ef847691bbf719c4d46b7549070a19d456ebf6fb2",
+      "expected": {
+        "code": 11,
+        "at": 57
+      }
+    },
+    {
+      "id": "C4969",
+      "source": "fn g(a:&usize,b:&usize){} fn test(p:&mut usize){g(&mut *p,&*p);}",
+      "source_sha256": "d55060fa37d4d53df316a993d51b72601f3db2df4504c7128d6c69030fa23084",
+      "expected": {
+        "code": 11,
+        "at": 58
+      }
+    },
+    {
+      "id": "C4970",
+      "source": "fn g(a:&usize,b:&usize){} fn test(p:&mut usize){g(p,p);}",
+      "source_sha256": "200425cbf8d9c828edccc147a0a1530fbef29b5ad1775e0b20d5ff79f08fa2a5",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 2,
+          "exclusive": 0,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C4971",
+      "source": "fn g(a:&usize,b:&usize){} fn test(p:&mut usize){g(&mut *p,p);}",
+      "source_sha256": "06496f69e8a539d47cd8badb7c96327a8f1b209d3d35974ad76a2c952068587b",
+      "expected": {
+        "code": 11,
+        "at": 58
+      }
+    },
+    {
+      "id": "C4972",
+      "source": "fn g(a:&usize,b:&usize){} fn test(p:&mut usize){g(p,&mut *p);}",
+      "source_sha256": "aceda68f54d311131e65c23e9a4262cfcc12d759760e6542e7f3f483306ad7ab",
+      "expected": {
+        "code": 11,
+        "at": 52
+      }
+    },
+    {
+      "id": "C4973",
+      "source": "fn other(x:&mut usize)->usize{return *x;} fn f(a:&usize,b:usize){} fn test(p:&mut usize){f(p,other(p));}",
+      "source_sha256": "dd7c341f45bb5a20243f1479736c157eb78c76f96954a861133aa92467f6c33a",
+      "expected": {
+        "code": 11,
+        "at": 99
+      }
+    },
+    {
+      "id": "C4974",
+      "source": "fn read(p:&usize)->usize{return *p;} fn test(p:&mut usize){let q=p;let _=read(q);}",
+      "source_sha256": "c488c7b6a6d279f4eec8bc21af5088d36b4fc539ddc076db8c8f86b40469f0ab",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 0,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4975",
+      "source": "fn read(p:&usize)->usize{return *p;} fn main()->usize{let mut x:usize=3;return read(&mut x);}",
+      "source_sha256": "ceb17c564e8ce78cfb65849121e5cb4b6835a85298f81b38cf44f63e684af0ba",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4976",
+      "source": "fn read(p:&usize)->usize{return *p;} fn main()->usize{let x:usize=3;return read(&mut x);}",
+      "source_sha256": "b575f099e2b46bf54cc5c8a07d4693608f746388b32898c903b9fdcb0232948e",
+      "expected": {
+        "code": 12,
+        "at": 80
+      }
+    },
+    {
+      "id": "C4977",
+      "source": "fn f(a:&usize,b:usize){} fn main(){let mut x:usize=3;f(&mut x,x);}",
+      "source_sha256": "6bd412b6802bedab72c3799b3946c8c5c35f68039c24400b5f91e6dc0ea09ef9",
+      "expected": {
+        "code": 11,
+        "at": 62
+      }
+    },
+    {
+      "id": "C4978",
+      "source": "fn other(x:&mut usize)->usize{return *x;} fn read(p:&usize)->usize{return *p;} fn test(p:&mut usize){let _=read(p);let _=other(p);}",
+      "source_sha256": "4b8283e9d19e6592ad492704422631762dbdd7427325e23bf1d8af15ce954f4d",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
     }
   ]
 }

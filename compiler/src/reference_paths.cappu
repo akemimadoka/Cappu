@@ -205,7 +205,12 @@ pub fn body_node(p: &Paths, i: usize) -> typed::Node { return typed::node(&p.bod
 pub fn argument(p: &Paths, call: usize, index: usize) -> usize {
     return typed::link(&p.body, typed::node(&p.body, call).arguments.start + index);
 }
-pub fn exclusive(p: &Paths, i: usize) -> bool {
-    return typed::type_info(&p.body, typed::node(&p.body, i).type_id).kind == 5;
+// Explicit &mut keeps its exclusive loan even when the callee gets &T.
+// A bare descriptor instead reborrows according to the formal parameter.
+pub fn argument_exclusive(p: &Paths, call: usize, index: usize) -> bool {
+    let arg = typed::node(&p.body, argument(p, call, index));
+    let f = typed::function(&p.body, typed::node(&p.body, call).index);
+    let formal = typed::parameter(&p.body, f.parameters.start + index);
+    return arg.kind == 18 || typed::type_info(&p.body, formal.type_id).kind == 5;
 }
 pub fn position(p: &Paths, at: usize) -> text::Position { return typed::position(&p.body, at); }
