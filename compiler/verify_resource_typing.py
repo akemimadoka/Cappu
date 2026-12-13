@@ -225,6 +225,10 @@ def accept(recorder, compiler, cc, result):
     result['reference_paths'] = {}
     verify_reference_paths.accept(recorder, compiler, cc, result['reference_paths'])
 
+    from compiler import verify_reference_calls
+    result['reference_calls'] = {}
+    verify_reference_calls.accept(recorder, compiler, cc, result['reference_calls'])
+
 
 def main(argv=None):
     import verify
