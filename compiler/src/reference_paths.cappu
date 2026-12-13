@@ -231,3 +231,13 @@ pub fn child(p: &Paths, i: usize, index: usize) -> usize {
     if n.kind == 3 && index == 1 { return n.right; }
     return n.left;
 }
+
+pub fn function_count(p: &Paths) -> usize { return typed::function_count(&p.body); }
+pub fn function_body(p: &Paths, i: usize) -> Option<usize> {
+    if typed::external(&p.body, i) { return None; }
+    return Some(typed::function(&p.body, i).body);
+}
+pub fn block(p: &Paths, i: usize) -> parser::Range { return typed::block(&p.body, i); }
+pub fn statement_at(p: &Paths, i: usize) -> parser::Statement { return typed::statement(&p.body, typed::link(&p.body, i)); }
+pub fn block_normal(p: &Paths, i: usize) -> bool { return typed::block_normal(&p.body, i); }
+pub fn expression_normal(p: &Paths, i: usize) -> bool { return typed::expression_normal(&p.body, i); }

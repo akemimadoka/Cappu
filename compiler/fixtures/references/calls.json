@@ -671,6 +671,154 @@
         "code": 11,
         "at": 174
       }
+    },
+    {
+      "id": "C5000",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){if false{f(p,*p);}}",
+      "source_sha256": "89e0e2f304cf69b5510cf9027c0518edb1164bced9b24d43976a5abd7e5315a2",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5001",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){if true{}else{f(p,*p);}}",
+      "source_sha256": "f690f6c559527a6ceceab3b85fe3d2f34df449905a17489df9c8b0d67fd7df35",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5002",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){return;f(p,*p);}",
+      "source_sha256": "a3ae45011ab9100e66498808b6991c61f64896797852a9257124dffb0622fcf0",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5003",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){while false{f(p,*p);}}",
+      "source_sha256": "fc6d2efa62bd67c10fa0391eaf5a7d53517b5ca6e78b66cceeda588bd293d7bc",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5004",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){if true{return;}f(p,*p);}",
+      "source_sha256": "21dbf061de39028df7d22b562272a89f1b73f9d37306b545a681761439fb00fb",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5005",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){if flag{return;}f(p,*p);}",
+      "source_sha256": "6a3141c24bf068cadefbfdf3332c2ff82614c90bf1f5b7f901a8c76ab497dfaa",
+      "expected": {
+        "code": 11,
+        "at": 81
+      }
+    },
+    {
+      "id": "C5006",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){if flag{f(p,1);}else{f(p,2);}}",
+      "source_sha256": "00e06cf36f323d7652e10f94b22dbdb501510952c72401e93701a2d0f1b5f184",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5007",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){while flag{f(p,1);}f(p,2);}",
+      "source_sha256": "81cbac0d5b734e0f55c5917d024c7397d182af9ae25a8705bccaa0c9f38eb004",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5008",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){while true{}f(p,*p);}",
+      "source_sha256": "8b5230cf4e5bf473fd6600477a51f3d6c4f39d2380c85777203b708d657d9066",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5009",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){{return;}f(p,*p);}",
+      "source_sha256": "3e697ff8e8411c6889c5e7022343a0d00b46fdf205fb312a0c4e121c35990b25",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5010",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){if flag{return;}else{return;}f(p,*p);}",
+      "source_sha256": "241a672194f552aa228b73f19acbceeb7e1a7fe98d49bf5b195e97879d28b68b",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5011",
+      "source": "fn f(a:&mut usize,b:usize){} fn test(p:&mut usize,flag:bool){if flag{f(p,*p);}}",
+      "source_sha256": "dd262d0febe8567543a66e44a69a7bd3a275b8988b6cbc22be98518dfd14684c",
+      "expected": {
+        "code": 11,
+        "at": 73
+      }
     }
   ]
 }
