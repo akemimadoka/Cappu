@@ -1,7 +1,7 @@
 // Byte-only output for the C11 emitter. Fixed text lives in c11_text.cappu.
 pub class Buffer { priv bytes: Vec<u8>, priv failed: bool }
 
-pub fn create() -> Buffer { return Buffer { bytes: vec_new::<u8>(), failed: false }; }
+pub fn create() -> Buffer { return Buffer { bytes: vec_new(), failed: false }; }
 pub fn failed(buffer: &Buffer) -> bool { return buffer.failed; }
 pub fn byte(buffer: &mut Buffer, value: u8) {
     if !buffer.failed {

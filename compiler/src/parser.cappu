@@ -515,7 +515,7 @@ fn project(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, token
 }
 
 fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, records: bool, closing: bool, comma_end:bool) -> Option<usize> {
-    let mut s = ExpressionStack { values: vec_new::<Operand>(), operators: vec_new::<Operator>(), names: vec_new::<lex::Token>() };
+    let mut s = ExpressionStack { values: vec_new(), operators: vec_new(), names: vec_new() };
     let mut want_value = true;
     let mut done = false;
     while !done {
@@ -1254,21 +1254,21 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
     let mut p = Parser {
         at: 0, error: Diagnostic { code: 0, byte_offset: 0 },
         ast: Ast {
-            functions: vec_new::<Function>(), parameters: vec_new::<Parameter>(),
-            blocks: vec_new::<Range>(), statements: vec_new::<Statement>(),
-            expressions: vec_new::<Expr>(), links: vec_new::<usize>(),
-            aggregates: vec_new::<Aggregate>(), fields: vec_new::<Field>(), initializers: vec_new::<Initializer>(), extended: false,
-            concepts: vec_new::<Concept>(), externals: vec_new::<External>(), capabilities: vec_new::<Capability>(), type_uses: vec_new::<TypeUse>(),
-            ownership: vec_new::<Ownership>(), ownership_clauses: vec_new::<OwnershipClause>(), ownership_paths: vec_new::<OwnershipPath>(),
-            ownership_steps: vec_new::<lex::Token>(), ownership_capabilities: vec_new::<Capability>(),
-            invariants:vec_new::<Invariant>(),match_tables:vec_new::<MatchTable>(),match_entries:vec_new::<MatchEntry>(),
-            matches:vec_new::<MatchExpression>(),match_arms:vec_new::<MatchArm>(),match_links:vec_new::<usize>(),block_results:vec_new::<BlockResult>(),
-            destructors:vec_new::<Destructor>(),
-            reference_types:vec_new::<ReferenceType>(),
+            functions: vec_new(), parameters: vec_new(),
+            blocks: vec_new(), statements: vec_new(),
+            expressions: vec_new(), links: vec_new(),
+            aggregates: vec_new(), fields: vec_new(), initializers: vec_new(), extended: false,
+            concepts: vec_new(), externals: vec_new(), capabilities: vec_new(), type_uses: vec_new(),
+            ownership: vec_new(), ownership_clauses: vec_new(), ownership_paths: vec_new(),
+            ownership_steps: vec_new(), ownership_capabilities: vec_new(),
+            invariants:vec_new(),match_tables:vec_new(),match_entries:vec_new(),
+            matches:vec_new(),match_arms:vec_new(),match_links:vec_new(),block_results:vec_new(),
+            destructors:vec_new(),
+            reference_types:vec_new(),
             resources: false, resource_start: 0
-        }, match_sites:vec_new::<MatchSite>(),match_index:vec_new::<usize>()
+        }, match_sites:vec_new(),match_index:vec_new()
     };
-    if !prepare_matches(&mut p,source,tokens){return result::err::<Ast,Diagnostic>(p.error);}
+    if !prepare_matches(&mut p,source,tokens){return result::err(p.error);}
     p.at=0;
     while p.at < lex::count(tokens) {
         let kind = aggregate_kind(source, peek(tokens, p.at));
@@ -1281,15 +1281,15 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             valid = parse_function(&mut p, source, tokens, Some(token));
         } else if kind == 0 { valid = parse_function(&mut p, source, tokens, None); }
         else { valid = parse_aggregate(&mut p, source, tokens, kind); }
-        if !valid { return result::err::<Ast, Diagnostic>(p.error); }
+        if !valid { return result::err(p.error); }
     }
-    return result::ok::<Ast, Diagnostic>(p.ast);
+    return result::ok(p.ast);
 }
 
 pub fn parse(source: &text::Source) -> result::Result<Ast, Diagnostic> {
     match lex::tokenize(source) {
         Ok(tokens) => { return parse_tokens(source, &tokens); },
-        Err(error) => { return result::err::<Ast, Diagnostic>(Diagnostic {
+        Err(error) => { return result::err(Diagnostic {
             code: 16 + error.code, byte_offset: error.position.byte_offset
         }); },
     };

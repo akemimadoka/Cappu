@@ -565,21 +565,21 @@ fn order(b: &mut Binder) -> bool {
 
 fn bind_types(source: &mut types::Program, aggregates: bool) -> result::Result<Data, Failure> {
     if !aggregates && types::extended(&*source) {
-        return result::err::<Data, Failure>(Failure { code: 10, byte_offset: 0 });
+        return result::err(Failure { code: 10, byte_offset: 0 });
     }
     // Declaration layouts do not prove active-member or union initialization facts.
     let mut declaration = 0usize;
     while declaration < types::declaration_count(&*source) {
         let entry = types::declaration(&*source, declaration);
-        if entry.kind == 3 { return result::err::<Data, Failure>(Failure { code: 10, byte_offset: entry.name.start }); }
+        if entry.kind == 3 { return result::err(Failure { code: 10, byte_offset: entry.name.start }); }
         declaration = declaration + 1;
     }
     let mut b = Binder {
         program: Data {
-            expressions: vec_new::<parser::Expression>(), signatures: vec_new::<Signature>(),
-            parameters: vec_new::<Parameter>(), bindings: vec_new::<Binding>(), targets: vec_new::<Target>(),
-            order: vec_new::<usize>(), constructors: vec_new::<Constructor>(), initializers: vec_new::<Initializer>()
-        }, edges: vec_new::<Edge>(), work: vec_new::<Task>(), locals: vec_new::<Local>(), slices: !aggregates,
+            expressions: vec_new(), signatures: vec_new(),
+            parameters: vec_new(), bindings: vec_new(), targets: vec_new(),
+            order: vec_new(), constructors: vec_new(), initializers: vec_new()
+        }, edges: vec_new(), work: vec_new(), locals: vec_new(), slices: !aggregates,
         error: Failure { code: 0, byte_offset: 0 }
     };
     let mut remaining = types::expression_count(&*source);
@@ -588,20 +588,20 @@ fn bind_types(source: &mut types::Program, aggregates: bool) -> result::Result<D
         match types::pop_expression(&mut *source) {
             Some(entry) => {
                 if !push(&mut b.program.expressions, entry) {
-                    return result::err::<Data, Failure>(Failure { code: 7, byte_offset: 0 });
+                    return result::err(Failure { code: 7, byte_offset: 0 });
                 }
             },
-            None => { return result::err::<Data, Failure>(Failure { code: 7, byte_offset: 0 }); },
+            None => { return result::err(Failure { code: 7, byte_offset: 0 }); },
         };
     }
-    if !declare(&mut b, &*source) { return result::err::<Data, Failure>(b.error); }
+    if !declare(&mut b, &*source) { return result::err(b.error); }
     let mut function = 0usize;
     while function < vec_len(&b.program.signatures) {
-        if !body(&mut b, &*source, function) { return result::err::<Data, Failure>(b.error); }
+        if !body(&mut b, &*source, function) { return result::err(b.error); }
         function = function + 1;
     }
-    if !order(&mut b) { return result::err::<Data, Failure>(b.error); }
-    return result::ok::<Data, Failure>(b.program);
+    if !order(&mut b) { return result::err(b.error); }
+    return result::ok(b.program);
 }
 
 pub class Program { priv syntax: types::Program, priv data: Data }
@@ -612,15 +612,15 @@ fn analyze(source: text::Source, aggregates: bool) -> result::Result<Program, Di
         Err(error) => {
             let mut code = 64 + error.code;
             if error.phase == 0 { code = 32 + error.code; }
-            return result::err::<Program, Diagnostic>(Diagnostic { code: code, position: error.position });
+            return result::err(Diagnostic { code: code, position: error.position });
         },
         Ok(syntax) => {
             let mut syntax = syntax;
             match bind_types(&mut syntax, aggregates) {
-                Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+                Err(error) => { return result::err(Diagnostic {
                     code: error.code, position: types::position(&syntax, error.byte_offset)
                 }); },
-                Ok(data) => { return result::ok::<Program, Diagnostic>(Program { syntax: syntax, data: data }); },
+                Ok(data) => { return result::ok(Program { syntax: syntax, data: data }); },
             }
         },
     };

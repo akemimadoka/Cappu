@@ -1913,11 +1913,11 @@ fn outcome_err(g: &Graph) -> Outcome {
 pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
     let mut g = Graph {
         raw: raw,
-        pool: vec_new::<u8>(),
-        pkgs: vec_new::<PkgRec>(),
-        deps: vec_new::<DepRec>(),
-        mods: vec_new::<ModRec>(),
-        imps: vec_new::<ImpRec>(),
+        pool: vec_new(),
+        pkgs: vec_new(),
+        deps: vec_new(),
+        mods: vec_new(),
+        imps: vec_new(),
         root_slot: 0,
         has_root: false,
         root_idx: 0,

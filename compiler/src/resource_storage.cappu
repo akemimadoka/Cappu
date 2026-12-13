@@ -377,51 +377,51 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     // An explicit ordinary reference type result has no checked borrow paths.
     match typed::reference_boundary(body) {
-        Some(at) => { return result::err::<Data, Failure>(Failure { code: 10, at: at }); }, None => {},
+        Some(at) => { return result::err(Failure { code: 10, at: at }); }, None => {},
     };
-    let mut b = Builder { data: Data { places: vec_new::<Place>(), values: vec_new::<Value>(), scopes: vec_new::<Scope>(), members: vec_new::<usize>(), boundaries: vec_new::<Boundary>(),
-        generated_paths: vec_new::<usize>(), matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<usize>(), results: vec_new::<MatchResult>(), arm_results: vec_new::<ArmResult>(),
-        inflight: vec_new::<Inflight>(), inflight_values: vec_new::<Option<usize>>(), inflight_mode: false },
-        work: vec_new::<Task>(), locals: vec_new::<usize>(), targets: vec_new::<usize>(), visited: vec_new::<bool>(), scope_arms: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
-    if !initialize(&mut b, body) { return result::err::<Data, Failure>(b.error); }
+    let mut b = Builder { data: Data { places: vec_new(), values: vec_new(), scopes: vec_new(), members: vec_new(), boundaries: vec_new(),
+        generated_paths: vec_new(), matches: vec_new(), arms: vec_new(), payloads: vec_new(), results: vec_new(), arm_results: vec_new(),
+        inflight: vec_new(), inflight_values: vec_new(), inflight_mode: false },
+        work: vec_new(), locals: vec_new(), targets: vec_new(), visited: vec_new(), scope_arms: vec_new(), error: Failure { code: 0, at: 0 } };
+    if !initialize(&mut b, body) { return result::err(b.error); }
     let mut f = 0usize;
     while f < typed::function_count(body) {
         let signature = typed::function(body, f);
-        if !task(&mut b, 1, signature.body, f, signature.body, None, signature.name.start) { return result::err::<Data, Failure>(b.error); }
+        if !task(&mut b, 1, signature.body, f, signature.body, None, signature.name.start) { return result::err(b.error); }
         while vec_len(&b.work) != 0 {
             match vec_pop(&mut b.work) {
                 Some(t) => {
                     let mut ok = false;
                     if t.kind == 1 { ok = block(&mut b, body, t); } else { ok = expression(&mut b, body, t); }
-                    if !ok { return result::err::<Data, Failure>(b.error); }
+                    if !ok { return result::err(b.error); }
                 }, None => {},
             };
         }
         f = f + 1;
     }
     let mut i = 0usize;
-    while i < vec_len(&b.visited) { if !vec_get_copy(&b.visited, i) { return result::err::<Data, Failure>(Failure { code: 9, at: typed::origin(body, i) }); } i = i + 1; }
-    return result::ok::<Data, Failure>(b.data);
+    while i < vec_len(&b.visited) { if !vec_get_copy(&b.visited, i) { return result::err(Failure { code: 9, at: typed::origin(body, i) }); } i = i + 1; }
+    return result::ok(b.data);
 }
 pub fn prepare(body: typed::BodyTypes) -> result::Result<Prepared, typed::Diagnostic> {
     match build(&body) {
-        Err(e) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
-        Ok(data) => { return result::ok::<Prepared, typed::Diagnostic>(Prepared { body: body, data: data }); },
+        Err(e) => { return result::err(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
+        Ok(data) => { return result::ok(Prepared { body: body, data: data }); },
     };
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Prepared, typed::Diagnostic> {
-    match typed::analyze(source, bits) { Err(e) => { return result::err::<Prepared, typed::Diagnostic>(e); }, Ok(body) => { return prepare(body); }, };
+    match typed::analyze(source, bits) { Err(e) => { return result::err(e); }, Ok(body) => { return prepare(body); }, };
 }
 // Explicit preparation only: default factories keep their original places.
 // Positions alone carry no initialized-state or ownership witness.
 pub fn with_inflight(source: Prepared) -> result::Result<Prepared, typed::Diagnostic> {
     let mut p = source;
-    if p.data.inflight_mode { return result::ok::<Prepared, typed::Diagnostic>(p); }
+    if p.data.inflight_mode { return result::ok(p); }
     p.data.inflight_mode = true;
     let mut i = 0usize;
     while i < typed::node_count(&p.body) {
         if !push(&mut p.data.inflight_values, None) {
-            return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, 0) });
+            return result::err(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, 0) });
         }
         i = i + 1;
     }
@@ -438,7 +438,7 @@ pub fn with_inflight(source: Prepared) -> result::Result<Prepared, typed::Diagno
                 if !typed::type_info(&p.body, v.type_id).copyable && typed::expression_normal(&p.body, value) {
                     let at = v.origin;
                     match vec_get_copy(&p.data.inflight_values, value) {
-                        Some(_) => { return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 9, position: typed::position(&p.body, at) }); },
+                        Some(_) => { return result::err(typed::Diagnostic { phase: 6, code: 9, position: typed::position(&p.body, at) }); },
                         None => {},
                     };
                     let mut destination: Option<usize> = None;
@@ -449,13 +449,13 @@ pub fn with_inflight(source: Prepared) -> result::Result<Prepared, typed::Diagno
                     match destination { Some(_) => {}, None => {
                         destination = Some(vec_len(&p.data.places));
                         if !push(&mut p.data.places, Place { kind: 3, root: value, parent: None, path: blank(), type_id: v.type_id }) {
-                            return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, at) });
+                            return result::err(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, at) });
                         }
                     }, };
                     match destination { Some(slot) => {
                         let id = vec_len(&p.data.inflight);
                         if !push(&mut p.data.inflight, Inflight { value: value, consumer: i, ordinal: j, field: field, place: slot, scope: v.scope }) {
-                            return result::err::<Prepared, typed::Diagnostic>(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, at) });
+                            return result::err(typed::Diagnostic { phase: 6, code: 7, position: typed::position(&p.body, at) });
                         }
                         vec_set_copy(&mut p.data.inflight_values, value, Some(id));
                     }, None => {}, };
@@ -465,7 +465,7 @@ pub fn with_inflight(source: Prepared) -> result::Result<Prepared, typed::Diagno
         }
         i = i + 1;
     }
-    return result::ok::<Prepared, typed::Diagnostic>(p);
+    return result::ok(p);
 }
 pub fn inflight_mode(p: &Prepared) -> bool { return p.data.inflight_mode; }
 pub fn inflight_count(p: &Prepared) -> usize { return vec_len(&p.data.inflight); }

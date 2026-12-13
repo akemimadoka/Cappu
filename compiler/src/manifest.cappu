@@ -483,9 +483,9 @@ fn parse_line(
 
 pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
     let mut p = Parser {
-        pool: vec_new::<u8>(),
-        modules: vec_new::<Entry>(),
-        deps: vec_new::<Entry>(),
+        pool: vec_new(),
+        modules: vec_new(),
+        deps: vec_new(),
         has_package_name: false,
         pkg_name_start: 0,
         pkg_name_end: 0,
@@ -509,7 +509,7 @@ pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
     while at < limit {
         if text::byte_at(source, at) == 10 {
             if !parse_line(&mut p, source, line_start, at, line_no) {
-                return result::err::<Manifest, Failure>(Failure {
+                return result::err(Failure {
                     code: p.failed,
                     line: p.err_line,
                     column: p.err_col,
@@ -522,7 +522,7 @@ pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
     }
     if line_start < limit {
         if !parse_line(&mut p, source, line_start, limit, line_no) {
-            return result::err::<Manifest, Failure>(Failure {
+            return result::err(Failure {
                 code: p.failed,
                 line: p.err_line,
                 column: p.err_col,
@@ -531,17 +531,17 @@ pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
     }
     if p.seen_modules {
         if p.has_source {
-            return result::err::<Manifest, Failure>(Failure {
+            return result::err(Failure {
                 code: 1,
                 line: p.source_line,
                 column: p.source_col,
             });
         }
         if vec_len(&p.modules) == 0 {
-            return result::err::<Manifest, Failure>(Failure { code: 1, line: 0, column: 0 });
+            return result::err(Failure { code: 1, line: 0, column: 0 });
         }
     }
-    return result::ok::<Manifest, Failure>(Manifest {
+    return result::ok(Manifest {
         pool: p.pool,
         modules: p.modules,
         deps: p.deps,

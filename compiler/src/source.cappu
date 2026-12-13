@@ -56,11 +56,11 @@ pub fn from_bytes(bytes: Vec<u8>) -> result::Result<Source, Position> {
     while at < limit {
         let width = utf8_width(&bytes, at, limit);
         if width == 0 {
-            return result::err::<Source, Position>(measure(&bytes, at));
+            return result::err(measure(&bytes, at));
         }
         at = at + width;
     }
-    return result::ok::<Source, Position>(Source { bytes: bytes });
+    return result::ok(Source { bytes: bytes });
 }
 
 pub fn length(source: &Source) -> usize {

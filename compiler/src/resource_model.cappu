@@ -305,23 +305,23 @@ fn destructors(b: &mut Builder, p: &bound::Bound) -> bool {
 
 fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data {
-        types: vec_new::<Type>(), fields: vec_new::<Field>(), declarations: vec_new::<usize>(),
-        uses: vec_new::<usize>(), capabilities: vec_new::<usize>(),
-        projections: vec_new::<Projection>(), paths: vec_new::<usize>(),
-        destructors: vec_new::<Destructor>()
-    }, pending: vec_new::<usize>(), heads: vec_new::<usize>(), edges: vec_new::<Edge>(), queue: vec_new::<usize>(),
+        types: vec_new(), fields: vec_new(), declarations: vec_new(),
+        uses: vec_new(), capabilities: vec_new(),
+        projections: vec_new(), paths: vec_new(),
+        destructors: vec_new()
+    }, pending: vec_new(), heads: vec_new(), edges: vec_new(), queue: vec_new(),
        error: Failure { code: 0, at: 0 } };
-    if !prepare(&mut b, p, references) { return result::err::<Data, Failure>(b.error); }
+    if !prepare(&mut b, p, references) { return result::err(b.error); }
     let mut cursor = 0usize;
     while cursor < vec_len(&b.queue) {
         let index = vec_get_copy(&b.queue, cursor);
-        if !declaration(&mut b, p, index) { return result::err::<Data, Failure>(b.error); }
+        if !declaration(&mut b, p, index) { return result::err(b.error); }
         let mut edge = vec_get_copy(&b.heads, index);
         while edge != 0 {
             let item = vec_get_copy(&b.edges, edge - 1);
             let pending = vec_get_copy(&b.pending, item.parent) - 1;
             vec_set_copy(&mut b.pending, item.parent, pending);
-            if pending == 0 && !push(&mut b.queue, item.parent) { return result::err::<Data, Failure>(Failure {
+            if pending == 0 && !push(&mut b.queue, item.parent) { return result::err(Failure {
                 code: 7, at: bound::declaration(p, item.parent).name.start
             }); }
             edge = item.next;
@@ -331,7 +331,7 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
     if cursor != bound::declaration_count(p) {
         let mut i = 0usize;
         while i < bound::declaration_count(p) {
-            if vec_get_copy(&b.pending, i) != 0 { return result::err::<Data, Failure>(Failure {
+            if vec_get_copy(&b.pending, i) != 0 { return result::err(Failure {
                 code: 3, at: bound::declaration(p, i).name.start
             }); }
             i = i + 1;
@@ -340,19 +340,19 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
     let mut i = 0usize;
     while i < bound::type_use_count(p) {
         match resolve_use(&mut b, p, i) {
-            Some(id) => { if !push(&mut b.data.uses, id) { return result::err::<Data, Failure>(Failure { code: 7, at: 0 }); } },
-            None => { return result::err::<Data, Failure>(b.error); },
+            Some(id) => { if !push(&mut b.data.uses, id) { return result::err(Failure { code: 7, at: 0 }); } },
+            None => { return result::err(b.error); },
         };
         i = i + 1;
     }
-    if !destructors(&mut b, p) { return result::err::<Data, Failure>(b.error); }
-    return result::ok::<Data, Failure>(b.data);
+    if !destructors(&mut b, p) { return result::err(b.error); }
+    return result::ok(b.data);
 }
 
 fn resolve_mode(p: bound::Bound, references: bool) -> result::Result<Types, Diagnostic> {
     match build(&p, references) {
-        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: 4, code: e.code, position: bound::position(&p, e.at) }); },
-        Ok(data) => { return result::ok::<Types, Diagnostic>(Types { bound: p, data: data }); },
+        Err(e) => { return result::err(Diagnostic { phase: 4, code: e.code, position: bound::position(&p, e.at) }); },
+        Ok(data) => { return result::ok(Types { bound: p, data: data }); },
     };
 }
 pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> { return resolve_mode(p, false); }
@@ -361,25 +361,25 @@ pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> { return re
 pub fn resolve_reference_types(p: bound::Bound) -> result::Result<Types, Diagnostic> { return resolve_mode(p, true); }
 pub fn analyze_reference_types(source: text::Source) -> result::Result<Types, Diagnostic> {
     match bound::analyze(source) {
-        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => { return resolve_reference_types(p); },
     };
 }
 pub fn analyze(source: text::Source) -> result::Result<Types, Diagnostic> {
     match bound::analyze(source) {
-        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => { return resolve(p); },
     };
 }
 pub fn analyze_results(source: text::Source) -> result::Result<Types, Diagnostic> {
     match bound::analyze_results(source) {
-        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => { return resolve(p); },
     };
 }
 pub fn analyze_result_types(source: text::Source) -> result::Result<Types, Diagnostic> {
     match bound::analyze_result_types(source) {
-        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => { return resolve(p); },
     };
 }

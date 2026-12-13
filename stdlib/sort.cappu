@@ -243,23 +243,23 @@ pub fn lower_bound_i32(s: &[i32], target: i32) -> usize {
 pub fn binary_search_u32(s: &[u32], target: u32) -> result::Result<usize, usize> {
     let idx = lower_bound_u32(s, target);
     if idx < slice_len(s) && *slice_get(s, idx) == target {
-        return result::ok::<usize, usize>(idx);
+        return result::ok(idx);
     }
-    return result::err::<usize, usize>(idx);
+    return result::err(idx);
 }
 
 pub fn binary_search_usize(s: &[usize], target: usize) -> result::Result<usize, usize> {
     let idx = lower_bound_usize(s, target);
     if idx < slice_len(s) && *slice_get(s, idx) == target {
-        return result::ok::<usize, usize>(idx);
+        return result::ok(idx);
     }
-    return result::err::<usize, usize>(idx);
+    return result::err(idx);
 }
 
 pub fn binary_search_i32(s: &[i32], target: i32) -> result::Result<usize, usize> {
     let idx = lower_bound_i32(s, target);
     if idx < slice_len(s) && *slice_get(s, idx) == target {
-        return result::ok::<usize, usize>(idx);
+        return result::ok(idx);
     }
-    return result::err::<usize, usize>(idx);
+    return result::err(idx);
 }

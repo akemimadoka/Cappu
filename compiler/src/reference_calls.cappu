@@ -12,7 +12,7 @@ fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn error(p: &paths::Paths, code: u8, at: usize) -> result::Result<Counts, paths::Diagnostic> {
-    return result::err::<Counts, paths::Diagnostic>(paths::Diagnostic { phase: 6, code: code, position: paths::position(p, at) });
+    return result::err(paths::Diagnostic { phase: 6, code: code, position: paths::position(p, at) });
 }
 // 11: overlap. Different borrowed parameters cannot prove separation here.
 // 10: defer until the caller's entry permissions are known.
@@ -219,11 +219,11 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         i = i + 1;
     }
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
-    return result::ok::<Counts, paths::Diagnostic>(counts);
+    return result::ok(counts);
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::Diagnostic> {
     match paths::analyze(source, bits) {
-        Err(e) => { return result::err::<Counts, paths::Diagnostic>(e); },
+        Err(e) => { return result::err(e); },
         Ok(p) => { return check(&p); },
     };
 }

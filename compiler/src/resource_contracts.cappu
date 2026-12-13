@@ -356,47 +356,47 @@ fn index_routes(b:&mut Builder) -> bool {
     return true;
 }
 fn build(p: &model::Types) -> result::Result<Data,Failure> {
-    let mut b=Builder { data:Data { functions:vec_new::<Function>(),leaves:vec_new::<Leaf>(),paths:vec_new::<usize>(),consumed:vec_new::<Capability>(),routes:vec_new::<Route>(),input_cases:vec_new::<InputCase>(),leaf_routes:vec_new::<parser::Range>(),route_ids:vec_new::<usize>(),fresh_outputs:vec_new::<bool>() },
-        work:vec_new::<Task>(),chains:vec_new::<Chain>(),claims:vec_new::<Claim>(),error:Failure { code:0,at:0 } };
+    let mut b=Builder { data:Data { functions:vec_new(),leaves:vec_new(),paths:vec_new(),consumed:vec_new(),routes:vec_new(),input_cases:vec_new(),leaf_routes:vec_new(),route_ids:vec_new(),fresh_outputs:vec_new() },
+        work:vec_new(),chains:vec_new(),claims:vec_new(),error:Failure { code:0,at:0 } };
     let mut f=0usize;
     while f<model::function_count(p) {
         let sig=model::function(p,f);let start=vec_len(&b.data.leaves);let mut i=0usize;
         while i<sig.parameters.count {
             let id=sig.parameters.start+i;let parameter=model::parameter(p,id);let before=vec_len(&b.data.leaves);
-            if !collect(&mut b,p,f,1,id,parameter.type_id,parameter.name.start,start) { return result::err::<Data,Failure>(b.error); }
+            if !collect(&mut b,p,f,1,id,parameter.type_id,parameter.name.start,start) { return result::err(b.error); }
             let modifiers=model::parameter_modifiers(p,id);let mut j=0usize;
             while j<modifiers.count {
                 let cap=model::signature_capability(p,modifiers.start+j);
                 if cap.consumed {
-                    if vec_len(&b.data.leaves)!=before+1 { return result::err::<Data,Failure>(Failure { code:9,at:cap.operator.start }); }
-                    if !claim(&mut b,before,cap.concept_id,cap.operator.start) { return result::err::<Data,Failure>(b.error); }
+                    if vec_len(&b.data.leaves)!=before+1 { return result::err(Failure { code:9,at:cap.operator.start }); }
+                    if !claim(&mut b,before,cap.concept_id,cap.operator.start) { return result::err(b.error); }
                 }j=j+1;
             }i=i+1;
         }
         let middle=vec_len(&b.data.leaves);
-        if !collect(&mut b,p,f,2,model::parameter_count(p),sig.result_type,sig.name.start,middle) { return result::err::<Data,Failure>(b.error); }
+        if !collect(&mut b,p,f,2,model::parameter_count(p),sig.result_type,sig.name.start,middle) { return result::err(b.error); }
         let mut explicit=false;let mut summary:Option<usize>=None;i=0;
         while i<model::ownership_count(p) {
             let syntax=model::ownership(p,i);
             if syntax.function==f {
-                if explicit { let _=fail(&mut b,1,syntax.ensures.start);return result::err::<Data,Failure>(b.error); }
+                if explicit { let _=fail(&mut b,1,syntax.ensures.start);return result::err(b.error); }
                 explicit=true;summary=Some(i);
             }i=i+1;
         }
         if !push(&mut b.data.functions,Function { inputs:parser::Range { start:start,count:middle-start },
-            outputs:parser::Range { start:middle,count:vec_len(&b.data.leaves)-middle },explicit:explicit,at:sig.name.start }) { return result::err::<Data,Failure>(Failure { code:7,at:sig.name.start }); }
+            outputs:parser::Range { start:middle,count:vec_len(&b.data.leaves)-middle },explicit:explicit,at:sig.name.start }) { return result::err(Failure { code:7,at:sig.name.start }); }
         match summary {
             Some(index)=>{
                 let clauses=model::ownership(p,index).clauses;i=0;
                 while i<clauses.count {
                     let clause=model::ownership_clause(p,clauses.start+i);let mut input=0usize;
-                    match select_leaf(&mut b,p,f,clause.input,false) { Some(id)=>{input=id;},None=>{return result::err::<Data,Failure>(b.error);}, };
+                    match select_leaf(&mut b,p,f,clause.input,false) { Some(id)=>{input=id;},None=>{return result::err(b.error);}, };
                     if clause.kind==1 {
                         match clause.output {
                             Some(path)=>{match select_leaf(&mut b,p,f,path,true) {
-                                Some(output)=>{if !route(&mut b,p,f,input,output,clause.token.start){return result::err::<Data,Failure>(b.error);}},
-                                None=>{return result::err::<Data,Failure>(b.error);},
-                            }},None=>{return result::err::<Data,Failure>(Failure { code:9,at:clause.token.start });},
+                                Some(output)=>{if !route(&mut b,p,f,input,output,clause.token.start){return result::err(b.error);}},
+                                None=>{return result::err(b.error);},
+                            }},None=>{return result::err(Failure { code:9,at:clause.token.start });},
                         };
                     } else {
                         let mut j=0usize;
@@ -405,43 +405,43 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
                             while k<model::concept_count(p) { if same_token(p,syntax.name,model::concept_name(p,k)){capability_id=Some(k);}k=k+1; }
                             match capability_id {
                                 Some(c)=>{
-                                    if !input_capability(p,vec_get_copy(&b.data.leaves,input),c){return result::err::<Data,Failure>(Failure { code:6,at:syntax.name.start });}
-                                    if !claim(&mut b,input,c,syntax.operator.start){return result::err::<Data,Failure>(b.error);}
-                                },None=>{return result::err::<Data,Failure>(Failure { code:6,at:syntax.name.start });},
+                                    if !input_capability(p,vec_get_copy(&b.data.leaves,input),c){return result::err(Failure { code:6,at:syntax.name.start });}
+                                    if !claim(&mut b,input,c,syntax.operator.start){return result::err(b.error);}
+                                },None=>{return result::err(Failure { code:6,at:syntax.name.start });},
                             };j=j+1;
                         }
                     }i=i+1;
                 }
             },None=>{},
         };
-        if !finish_function(&mut b,p,f) { return result::err::<Data,Failure>(b.error); }
+        if !finish_function(&mut b,p,f) { return result::err(b.error); }
         f=f+1;
     }
-    if !index_routes(&mut b){return result::err::<Data,Failure>(b.error);}
+    if !index_routes(&mut b){return result::err(b.error);}
     f=0;while f<vec_len(&b.data.functions){let function=vec_get_copy(&b.data.functions,f);let mut i=0usize;
-        while i<function.outputs.count{let id=function.outputs.start+i;match may_fresh(&mut b,p,id){None=>{return result::err::<Data,Failure>(b.error);},Some(fresh)=>{vec_set_copy(&mut b.data.fresh_outputs,id,fresh);}};i=i+1;}f=f+1;
+        while i<function.outputs.count{let id=function.outputs.start+i;match may_fresh(&mut b,p,id){None=>{return result::err(b.error);},Some(fresh)=>{vec_set_copy(&mut b.data.fresh_outputs,id,fresh);}};i=i+1;}f=f+1;
     }
-    return result::ok::<Data,Failure>(b.data);
+    return result::ok(b.data);
 }
 pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
     match build(&p) {
-        Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
+        Err(e)=>{return result::err(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
         Ok(data)=>{match typed::check(p,bits) {
-            Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+            Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
             Ok(body)=>{match storage::prepare(body) {
-                Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
-                Ok(prepared)=>{return result::ok::<Contracts,Diagnostic>(Contracts { prepared:prepared,data:data,paths:empty_paths(),paths_ready:false });},
+                Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                Ok(prepared)=>{return result::ok(Contracts { prepared:prepared,data:data,paths:empty_paths(),paths_ready:false });},
             }},
         }},
     };
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
     match signatures::parse_contract_source(source) {
-        Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+        Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
         Ok(sig)=>{match bound::bind(sig) {
-            Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+            Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
             Ok(b)=>{match model::resolve(b) {
-                Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
                 Ok(p)=>{return resolve(p,bits);},
             }},
         }},
@@ -452,8 +452,8 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Contracts,Diagn
 pub fn with_inflight(source:Contracts) -> result::Result<Contracts,Diagnostic> {
     let p=source;
     match storage::with_inflight(p.prepared){
-        Err(e)=>{return result::err::<Contracts,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
-        Ok(prepared)=>{return result::ok::<Contracts,Diagnostic>(Contracts{prepared:prepared,data:p.data,paths:empty_paths(),paths_ready:false});},
+        Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+        Ok(prepared)=>{return result::ok(Contracts{prepared:prepared,data:p.data,paths:empty_paths(),paths_ready:false});},
     };
 }
 pub fn inflight_mode(p:&Contracts) -> bool{return storage::inflight_mode(&p.prepared);}
@@ -565,7 +565,7 @@ pub fn conditional_output(p:&Contracts,i:usize) -> bool {
 // Compute only against this owner's Prepared; no externally supplied state
 // result can be substituted when the Moves factory seals its source binding.
 fn empty_paths() -> result::Result<states::Data,states::Diagnostic> {
-    return result::err::<states::Data,states::Diagnostic>(states::Diagnostic{phase:8,code:9,position:text::Position{byte_offset:0,line:1,column:1}});
+    return result::err(states::Diagnostic{phase:8,code:9,position:text::Position{byte_offset:0,line:1,column:1}});
 }
 pub fn cache_paths(p:&mut Contracts) -> bool {
     if !p.paths_ready{

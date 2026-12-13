@@ -34,11 +34,11 @@ pub fn global() -> Global {
 
 pub fn alloc(h: Global, l: Layout) -> result::Result<Block<Global>, u8> {
     if !block_layout_valid(l.size, l.align) {
-        return result::err::<Block<Global>, u8>(2);
+        return result::err(2);
     }
     match block_alloc(h, l.size, l.align) {
-        Some(blk) => { return result::ok::<Block<Global>, u8>(blk); },
-        None => { return result::err::<Block<Global>, u8>(1); },
+        Some(blk) => { return result::ok(blk); },
+        None => { return result::err(1); },
     };
 }
 
@@ -46,9 +46,9 @@ pub fn grow(block: Block<Global>, new_layout: Layout) -> result::Result<Block<Gl
     let mut b = block;
     let status = block_try_grow(&mut b, new_layout.size, new_layout.align);
     if status == 0 {
-        return result::ok::<Block<Global>, GrowFailure>(b);
+        return result::ok(b);
     }
-    return result::err::<Block<Global>, GrowFailure>(GrowFailure { block: b, error: status });
+    return result::err(GrowFailure { block: b, error: status });
 }
 
 pub fn dealloc(b: Block<Global>) {

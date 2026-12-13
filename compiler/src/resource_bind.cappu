@@ -395,26 +395,26 @@ fn order(b: &mut Binder) -> bool {
 }
 
 fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
-    let mut b=Binder{program:Data{expressions:vec_new::<parser::Expression>(),signatures:vec_new::<resource::Function>(),parameters:vec_new::<resource::Parameter>(),bindings:vec_new::<common::Binding>(),targets:vec_new::<common::Target>(),order:vec_new::<usize>(),constructors:vec_new::<Constructor>(),initializers:vec_new::<Initializer>(),payloads:vec_new::<Payload>()},edges:vec_new::<Edge>(),work:vec_new::<Task>(),locals:vec_new::<Local>(),error:Failure{code:0,byte_offset:0}};
+    let mut b=Binder{program:Data{expressions:vec_new(),signatures:vec_new(),parameters:vec_new(),bindings:vec_new(),targets:vec_new(),order:vec_new(),constructors:vec_new(),initializers:vec_new(),payloads:vec_new()},edges:vec_new(),work:vec_new(),locals:vec_new(),error:Failure{code:0,byte_offset:0}};
     let mut i=0usize;
-    while i<resource::function_count(&*source){if !push(&mut b.program.signatures,resource::function(&*source,i)){return result::err::<Data,Failure>(Failure{code:7,byte_offset:0});}i=i+1;}
+    while i<resource::function_count(&*source){if !push(&mut b.program.signatures,resource::function(&*source,i)){return result::err(Failure{code:7,byte_offset:0});}i=i+1;}
     i=0;
-    while i<resource::parameter_count(&*source){if !push(&mut b.program.parameters,resource::parameter(&*source,i)){return result::err::<Data,Failure>(Failure{code:7,byte_offset:0});}i=i+1;}
+    while i<resource::parameter_count(&*source){if !push(&mut b.program.parameters,resource::parameter(&*source,i)){return result::err(Failure{code:7,byte_offset:0});}i=i+1;}
     let mut remaining=resource::expression_count(&*source);
-    while remaining!=0{remaining=remaining-1;if !push(&mut b.program.expressions,resource::expression_at(source,remaining)){return result::err::<Data,Failure>(Failure{code:7,byte_offset:0});}}
+    while remaining!=0{remaining=remaining-1;if !push(&mut b.program.expressions,resource::expression_at(source,remaining)){return result::err(Failure{code:7,byte_offset:0});}}
     i=0;
-    while i<vec_len(&b.program.signatures){if !vec_get_copy(&b.program.signatures,i).external && !body(&mut b,&*source,i){return result::err::<Data,Failure>(b.error);}i=i+1;}
-    if !order(&mut b){return result::err::<Data,Failure>(b.error);}
-    return result::ok::<Data,Failure>(b.program);
+    while i<vec_len(&b.program.signatures){if !vec_get_copy(&b.program.signatures,i).external && !body(&mut b,&*source,i){return result::err(b.error);}i=i+1;}
+    if !order(&mut b){return result::err(b.error);}
+    return result::ok(b.program);
 }
 pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
     // Binding consumes the signature-local runtime arenas. Constructor and
     // protected-write proofs belong to later factories, not to Bound.
-    match build(&signatures){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok::<Bound,Diagnostic>(Bound{signatures:signatures,data:data});},};
+    match build(&signatures){Err(e)=>{return result::err(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok(Bound{signatures:signatures,data:data});},};
 }
-pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
-pub fn analyze_results(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_source(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
-pub fn analyze_result_types(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_type_source(source){Err(e)=>{return result::err::<Bound,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
+pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
+pub fn analyze_results(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_source(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
+pub fn analyze_result_types(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_type_source(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
 pub fn function_count(p:&Bound)->usize{return vec_len(&p.data.signatures);}
 pub fn tagged_count(p:&Bound)->usize{return resource::tagged_count(&p.signatures);}
 pub fn tagged(p:&Bound,i:usize)->resource::Tagged{return resource::tagged(&p.signatures,i);}
