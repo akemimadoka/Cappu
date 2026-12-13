@@ -255,13 +255,14 @@ impl Resolver<'_> {
                 if let Some(op) =
                     crate::vector::Op::by_name(name).filter(|_| !self.functions.contains_key(name))
                 {
-                    if types.len()
-                        != usize::from(matches!(
-                            op,
-                            crate::vector::Op::New | crate::vector::Op::NewIn
-                        ))
-                        || args.len() != op.arity()
-                    {
+                    // `vec_new` / `vec_new_in` take their element type
+                    // explicitly or from the expected type (§2.7); the other
+                    // operations infer it from their operands.
+                    let max_types = usize::from(matches!(
+                        op,
+                        crate::vector::Op::New | crate::vector::Op::NewIn
+                    ));
+                    if types.len() > max_types || args.len() != op.arity() {
                         return Err(Diagnostic::error(
                             "E2012",
                             expr.span,
