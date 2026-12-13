@@ -1507,6 +1507,16 @@ fn apply_unop(st: &mut State, op: u8, v: ExprVal, line: usize, col: usize) -> Op
         if val.int_val == 0 {
             return Some(ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 });
         }
+        if val.int_val == 2147483648usize {
+            let cs = vec_len(&st.cpool);
+            // INT32_MIN
+            if !push_u8(&mut st.cpool, 73) || !push_u8(&mut st.cpool, 78) || !push_u8(&mut st.cpool, 84)
+                || !push_u8(&mut st.cpool, 51) || !push_u8(&mut st.cpool, 50) || !push_u8(&mut st.cpool, 95)
+                || !push_u8(&mut st.cpool, 77) || !push_u8(&mut st.cpool, 73) || !push_u8(&mut st.cpool, 78) {
+                fail(st, 1, 99, 0, 0); return None;
+            }
+            return Some(ExprVal { ty: 2, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 });
+        }
         match materialize_expr_ty(&mut *st, val, 2) { Some(mv) => { val = mv; }, None => { fail(st, 2001, 30, line, col); return None; } };
     }
     if val.ty != 2 { fail(st, 2001, 30, line, col); return None; }
@@ -1766,7 +1776,22 @@ fn parse_expr_until(
                     None => { let _ = fail(st, 1, 34, pos.line, pos.column); return fail_e; },
                     Some(iv) => {
                         let mut v = iv;
-                        if v.ty != 0 {
+                        let mut folded_min = false;
+                        if v.ty == 2 && v.int_val == 2147483648usize && vec_len(&ops) > 0 {
+                            let top = vec_get_copy(&ops, vec_len(&ops) - 1);
+                            if top.kind == 2 && top.op == 1 {
+                                let _ = vec_pop(&mut ops);
+                                let cs = vec_len(&st.cpool);
+                                if !push_u8(&mut st.cpool, 73) || !push_u8(&mut st.cpool, 78) || !push_u8(&mut st.cpool, 84)
+                                    || !push_u8(&mut st.cpool, 51) || !push_u8(&mut st.cpool, 50) || !push_u8(&mut st.cpool, 95)
+                                    || !push_u8(&mut st.cpool, 77) || !push_u8(&mut st.cpool, 73) || !push_u8(&mut st.cpool, 78) {
+                                    let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                                }
+                                v = ExprVal { ty: 2, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 };
+                                folded_min = true;
+                            }
+                        }
+                        if !folded_min && v.ty != 0 {
                             match materialize_expr_ty(&mut *st, ExprVal { ty: 0, c_s: empty_sl(), int_val: v.int_val, const_bool: 0 }, v.ty) {
                                 Some(mv) => { v = mv; },
                                 None => { let _ = fail(st, 2001, 34, pos.line, pos.column); return fail_e; },
