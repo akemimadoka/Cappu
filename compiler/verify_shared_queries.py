@@ -54,6 +54,8 @@ def parser_driver(cases):
         'blocks':('parser::Range','block',RANGE),
         'statements':('parser::Statement','statement','parser::Statement{kind:0,item:None,byte_offset:0,name:None,type_name:None,then_block:None,else_block:None}'),
         'links':('usize','link','0'),
+        'reference_types':('parser::ReferenceType','reference_type',
+            'parser::ReferenceType{type_name:'+TOKEN+',borrow:'+TOKEN+',mutable:None,open:None,close:None}'),
     }
     helpers=[]
     for arena,(ty,accessor,zero) in specs.items():
@@ -133,7 +135,8 @@ def padding_rows(component):
         return dict(functions=dict(name=token,parameters=span,result_type=none,body=0),
                     parameters=dict(name=token,type_name=token),blocks=span,
                     statements=dict(kind=0,item=none,byte_offset=0,name=none,type_name=none,then_block=none,else_block=none),
-                    expressions=none,links=0)
+                    expressions=none,links=0,
+                    reference_types=dict(type_name=token,borrow=token,mutable=none,open=none,close=none))
     return dict(functions=dict(name=token,parameters=span,result_type=0,body=0),
                 parameters=dict(name=token,type_id=0),
                 bindings=dict(binding=dict(expression=0,function=0,token=token,kind=0,index=0),
@@ -154,7 +157,7 @@ def adapt(component,case,output,caps):
         return output
     require(type(owner) is dict and set(owner)=={'Some'} and protocol.exact(value[error],{'None':True}),'wrong query owner result')
     data=owner['Some'];require(type(data) is dict,'wrong query owner data')
-    prefixes={'parser':{'functions':'f','parameters':'p','blocks':'b','statements':'s','expressions':'e','links':'l'},
+    prefixes={'parser':{'functions':'f','parameters':'p','blocks':'b','statements':'s','expressions':'e','links':'l','reference_types':'r'},
               'binding':{'functions':'f','parameters':'p','bindings':'b','targets':'t'},
               'typed':{'nodes':'n','steps':'s','functions':'f','parameters':'p','locals':'l','links':'a','origins':'o'}}[component]
     extras={'parser':set(),'binding':{'source_length'},'typed':{'bits','labels'}}[component]

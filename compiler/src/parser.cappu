@@ -18,9 +18,14 @@ pub struct Concept { linear_keyword: lex::Token, keyword: lex::Token, name: lex:
 pub struct External { keyword: lex::Token, function: usize }
 pub struct Capability { operator: lex::Token, name: lex::Token }
 pub struct TypeUse { type_name: lex::Token, capabilities: Range }
-// Direct parameter syntax, attached to the base type occurrence. Keeping it
-// separate preserves the old non-reference AST arenas and token identities.
-pub struct ReferenceType { type_name: lex::Token, borrow: lex::Token, mutable: Option<lex::Token> }
+// Reference syntax attached to the base type occurrence: `&`, optional `mut`
+// and, for a slice `&[T]`, its brackets. type_name is the element token that
+// parameter/let/result/field records keep, so non-reference arenas and token
+// identities stay unchanged.
+pub struct ReferenceType {
+    type_name: lex::Token, borrow: lex::Token, mutable: Option<lex::Token>,
+    open: Option<lex::Token>, close: Option<lex::Token>
+}
 // Syntax records only: neither a predicate nor a public name table proves
 // a finite tag relation until the declaration checker has validated it.
 pub struct Invariant { aggregate: usize, keyword: lex::Token, predicate: usize }
@@ -104,10 +109,7 @@ pub class Ast {
     priv matches: Vec<MatchExpression>, priv match_arms: Vec<MatchArm>, priv match_links: Vec<usize>, priv block_results: Vec<BlockResult>,
     priv destructors: Vec<Destructor>,
     priv reference_types: Vec<ReferenceType>,
-    priv resources: bool, priv resource_start: usize,
-    // Earliest shared reference type, and earliest one outside the supported
-    // `&[u8]` / `&u8` forms (D058).
-    priv references: Option<usize>, priv unsupported_reference: Option<usize>
+    priv resources: bool, priv resource_start: usize
 }
 struct MatchSite { token: usize, end: usize, ready: bool, used: bool }
 class Parser { at: usize, error: Diagnostic, ast: Ast, match_sites:Vec<MatchSite>, match_index:Vec<usize> }
@@ -190,37 +192,38 @@ fn resource_syntax(p: &mut Parser, at: usize) {
     p.ast.resources = true; p.ast.extended = true;
 }
 
-fn earliest(current: Option<usize>, at: usize) -> Option<usize> {
-    match current { Some(old) => { if old <= at { return Some(old); } }, None => {}, };
-    return Some(at);
-}
-
-// A type is a name, a shared reference `&T` or a shared slice `&[T]` (D058).
-// A reference becomes one synthetic token spanning the whole type, kind 7 for
-// `&T` and kind 6 for `&[T]`, so name lookups never mistake it for its
-// element. `&mut` and elements other than u8 are recorded as unsupported.
+// A type is a name, a reference `&T` / `&mut T` or a slice `&[T]` /
+// `&mut [T]`. A reference returns its element token and records the rest in
+// reference_types. Only shared `&u8` / `&[u8]` (D058) stay outside resource
+// syntax; every other reference keeps the resource pipeline's boundary.
 fn parse_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<lex::Token> {
     let first = peek(tokens, p.at);
     if identifier(source, first) { p.at = p.at + 1; return Some(first); }
     if !symbol(source, first, 38) { let _ = fail(p, 3, first.start); return None; }
     p.at = p.at + 1;
-    let mut supported = true;
-    if keyword(source, peek(tokens, p.at)) == 4 { supported = false; p.at = p.at + 1; }
-    let mut kind = 7u8;
-    if symbol(source, peek(tokens, p.at), 91) { kind = 6; p.at = p.at + 1; }
+    let mut mutable: Option<lex::Token> = None;
+    if keyword(source, peek(tokens, p.at)) == 4 { mutable = Some(peek(tokens, p.at)); p.at = p.at + 1; }
+    let mut open: Option<lex::Token> = None;
+    if symbol(source, peek(tokens, p.at), 91) { open = Some(peek(tokens, p.at)); p.at = p.at + 1; }
     let element = peek(tokens, p.at);
     if !identifier(source, element) { let _ = fail(p, 3, element.start); return None; }
     p.at = p.at + 1;
-    if !spelled(source, element, 117, 56, 0, 0, 0, 2) { supported = false; }
-    let mut end = element.end;
-    if kind == 6 {
-        let close = peek(tokens, p.at);
-        if !symbol(source, close, 93) { let _ = fail(p, 3, close.start); return None; }
-        p.at = p.at + 1; end = close.end;
-    }
-    p.ast.references = earliest(p.ast.references, first.start);
-    if !supported { p.ast.unsupported_reference = earliest(p.ast.unsupported_reference, first.start); }
-    return Some(lex::Token { kind: kind, start: first.start, end: end });
+    let mut close: Option<lex::Token> = None;
+    match open {
+        Some(_) => {
+            let token = peek(tokens, p.at);
+            if !symbol(source, token, 93) { let _ = fail(p, 3, token.start); return None; }
+            close = Some(token); p.at = p.at + 1;
+        },
+        None => {},
+    };
+    let mut shared_byte = spelled(source, element, 117, 56, 0, 0, 0, 2);
+    match mutable { Some(_) => { shared_byte = false; }, None => {}, };
+    if !shared_byte { resource_syntax(&mut *p, first.start); }
+    if !push(&mut p.ast.reference_types, ReferenceType {
+        type_name: element, borrow: first, mutable: mutable, open: open, close: close
+    }) { let _ = fail(p, 5, first.start); return None; }
+    return Some(element);
 }
 
 // Keep each modifier attached to its source type occurrence. Type checking
@@ -1247,7 +1250,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             matches:vec_new::<MatchExpression>(),match_arms:vec_new::<MatchArm>(),match_links:vec_new::<usize>(),block_results:vec_new::<BlockResult>(),
             destructors:vec_new::<Destructor>(),
             reference_types:vec_new::<ReferenceType>(),
-            resources: false, resource_start: 0, references: None, unsupported_reference: None
+            resources: false, resource_start: 0
         }, match_sites:vec_new::<MatchSite>(),match_index:vec_new::<usize>()
     };
     if !prepare_matches(&mut p,source,tokens){return result::err::<Ast,Diagnostic>(p.error);}
@@ -1291,8 +1294,11 @@ pub fn field(ast: &Ast, at: usize) -> Field { return vec_get_copy(&ast.fields, a
 pub fn initializer(ast: &Ast, at: usize) -> Initializer { return vec_get_copy(&ast.initializers, at); }
 pub fn extended(ast: &Ast) -> bool { return ast.extended; }
 pub fn resources(ast: &Ast) -> bool { return ast.resources; }
-pub fn reference_start(ast: &Ast) -> Option<usize> { return ast.references; }
-pub fn unsupported_reference(ast: &Ast) -> Option<usize> { return ast.unsupported_reference; }
+// Rows follow source order, so the first row holds the earliest `&`.
+pub fn reference_start(ast: &Ast) -> Option<usize> {
+    if vec_len(&ast.reference_types) == 0 { return None; }
+    return Some(vec_get_copy(&ast.reference_types, 0).borrow.start);
+}
 pub fn resource_start(ast: &Ast) -> usize { return ast.resource_start; }
 pub fn invariant_count(ast:&Ast) -> usize{return vec_len(&ast.invariants);}
 pub fn invariant_info(ast:&Ast,i:usize) -> Invariant{return vec_get_copy(&ast.invariants,i);}

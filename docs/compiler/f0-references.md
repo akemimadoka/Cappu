@@ -29,13 +29,15 @@ python -m compiler.verify_reference_values --cappu <stage0-cappu> --output build
 
 ## 直接参数的语法与签名
 
-解析器识别直接参数的 `&T` / `&mut T`，通过独立 `ReferenceType` arena 保留所指类型、`&` 与可选 `mut` 的原 token。
-含此语法的序列化 AST 使用版本 7：保留版本 6 的全部 arena，再追加引用记录 `[type_token, borrow_token, mutable_token_or_null]`。
-未含直接引用参数的程序继续使用原格式。引用标记与能力修饰分别按类型出现位置关联，不能因所指类型相同而合并。
+解析器在各类型位置识别 `&T` / `&mut T` 与切片 `&[T]` / `&mut [T]`，通过独立 `ReferenceType` arena 保留所指类型、`&`、可选 `mut` 与切片方括号的原 token；参数等类型记录本身只保留所指类型 token。
+除标量流水线的共享 `&u8` / `&[u8]`（[B38](f0-typed-ir.md#共享切片)）外，引用都计入资源语法。
+含引用记录的序列化 AST 使用版本 8：保留版本 6 的全部 arena，再追加引用记录 `[type_token, borrow_token, mutable_token_or_null, open_token_or_null, close_token_or_null]`；版本 7 的三字段记录不再产生。
+不含引用类型的程序继续使用原格式。引用标记与能力修饰分别按类型出现位置关联，不能因所指类型相同而合并。
 
 `resource_types::type_reference(signatures, use_id)` 返回该类型出现位置的引用修饰；`TypeUse.kind / index` 仍只表示所指的基础类型。
 名称与能力解析继续区分 struct / class / union 和 concept；引用能力是要求而非核销，所以借用参数上的 `~C` 拒绝，拥有参数的既有 `~C` 保留。
-本单元不支持引用嵌套、引用字段 / 返回类型 / 局部类型注解，也没有完成参数存活来源的证明。
+资源签名只开放直接参数：切片以及字段 / 返回类型 / 局部类型注解上的引用由 `resource_types` 以 phase 2 / code 10 指向 `&` 拒绝，引用嵌套是解析错误。
+本单元也没有完成参数存活来源的证明。
 
 `resource_bind` 只读转发修饰信息；`resource_model` 在构造完整存储类型之前以 phase 4 / code 10 指向 `&` 拒绝。
 因此签名元数据成功不能形成借用已验证的 Model / Prepared / Checked，也不能把引用降为拥有值后进入清理或 C11。

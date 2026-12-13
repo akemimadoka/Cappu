@@ -401,15 +401,14 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
             if parser::resources(&ast) { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: 10, position: text::position(&source, parser::resource_start(&ast))
             }); }
-            // Only the scalar pipeline types shared references (D058), and only
-            // `&[u8]` / `&u8`; aggregate programs reject every reference type.
-            let mut reference_boundary = parser::unsupported_reference(&ast);
-            if parser::extended(&ast) { reference_boundary = parser::reference_start(&ast); }
-            match reference_boundary {
+            // Every other reference is resource syntax, rejected above. Only the
+            // scalar pipeline types shared `&[u8]` / `&u8` (D058); aggregate
+            // programs reject every reference type.
+            if parser::extended(&ast) { match parser::reference_start(&ast) {
                 Some(at) => { return result::err::<Program, Diagnostic>(Diagnostic {
                     phase: 1, code: 10, position: text::position(&source, at)
                 }); }, None => {},
-            };
+            }; }
             match build(&source, &ast) {
             Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: error.code, position: text::position(&source, error.at)
@@ -439,8 +438,12 @@ pub fn position(program: &Program, at: usize) -> text::Position { return text::p
 pub fn slice_type() -> usize { return 7; }
 pub fn byte_reference_type() -> usize { return 8; }
 pub fn resolve_type(program: &Program, token: lex::Token) -> Option<usize> {
-    if token.kind == 6 { return Some(slice_type()); }
-    if token.kind == 7 { return Some(byte_reference_type()); }
+    // analyze admits only shared u8 references, so the row decides the ID.
+    match parser::reference_type_at(&program.ast, token.start) {
+        Some(reference) => { match reference.open {
+            Some(_) => { return Some(slice_type()); }, None => { return Some(byte_reference_type()); },
+        }; }, None => {},
+    };
     match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, };
     match named(&program.source, &program.ast, token) {
         Some(index) => { return Some(declaration_type(program, index)); }, None => { return None; },

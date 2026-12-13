@@ -1,7 +1,5 @@
 """Execute the F0 parser and reconstruct its public flat AST for verification."""
 
-import re
-
 from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value, byte_string_value
 
 
@@ -12,6 +10,7 @@ ARENAS = {
     "statements": ("s", "parser::Statement", "statement"),
     "expressions": ("e", "Option<parser::Expression>", "pop_expression"),
     "links": ("l", "usize", "link"),
+    "reference_types": ("r", "parser::ReferenceType", "reference_type"),
 }
 ERRORS = {
     1: "expected_expression", 2: "expected_declaration", 3: "expected_token",
@@ -39,6 +38,10 @@ def sizes(expected):
             for argument in node["args"]:
                 expression(argument)
 
+    def annotation(spelling):
+        if spelling is not None and spelling.startswith("&"):
+            counts["reference_types"] += 1
+
     def block(body):
         counts["blocks"] += 1
         counts["statements"] += len(body)
@@ -47,6 +50,7 @@ def sizes(expected):
             if "block" in statement:
                 block(statement["block"])
             elif "let" in statement or "assign" in statement:
+                annotation(statement.get("type"))
                 expression(statement["value"])
             elif "if" in statement:
                 expression(statement["if"])
@@ -64,6 +68,9 @@ def sizes(expected):
     for function in expected.get("functions", []):
         counts["functions"] += 1
         counts["parameters"] += len(function["params"])
+        for parameter in function["params"]:
+            annotation(parameter["type"])
+        annotation(function["result"])
         block(function["body"])
     return counts
 
@@ -127,14 +134,41 @@ class AstReader:
             raise ValueError("token span is outside the source")
         return self.source[start:end].decode("ascii")
 
-    def type_spelling(self, token):
-        # A shared reference type (D058) is one synthetic token over the whole
-        # type: kind 6 for `&[T]`, kind 7 for `&T`; names keep kind 1.
+    def name(self, token, expected):
         text = self.spelling(token)
-        pattern = {1: r"[A-Za-z_]\w*", 6: r"&\s*(mut\s+)?\[\s*[A-Za-z_]\w*\s*\]",
-                   7: r"&\s*(mut\s+)?[A-Za-z_]\w*"}.get(token["kind"])
-        if pattern is None or not re.fullmatch(pattern, text):
-            raise ValueError("type token kind does not match its spelling")
+        if token["kind"] != 1 or not (text.isidentifier() if expected is None else text == expected):
+            raise ValueError("reference syntax token does not match its spelling")
+        return text
+
+    def type_spelling(self, token):
+        # A type record keeps its base name token; a reference row attached to
+        # that token supplies `&`, optional `mut` and slice brackets.
+        self.name(token, None)
+        rows = [i for i, row in self.arenas["reference_types"].items() if row["type_name"] == token]
+        if len(rows) > 1:
+            raise ValueError("type occurrence has several reference rows")
+        if not rows:
+            return self.spelling(token)
+        row = self.arenas["reference_types"].pop(rows[0])
+        borrow, mutable = row["borrow"], row["mutable"].get("Some")
+        open_, close = row["open"].get("Some"), row["close"].get("Some")
+        if borrow["kind"] != 3 or self.spelling(borrow) != "&" or (open_ is None) != (close is None):
+            raise ValueError("reference row does not match its syntax")
+        order = [borrow]
+        if mutable is not None:
+            self.name(mutable, "mut")
+            order.append(mutable)
+        if open_ is not None:
+            if open_["kind"] != 3 or self.spelling(open_) != "[" or close["kind"] != 3 or self.spelling(close) != "]":
+                raise ValueError("slice brackets do not match their spelling")
+            order += [open_, token, close]
+        else:
+            order.append(token)
+        if any(a["end"] > b["start"] for a, b in zip(order, order[1:])):
+            raise ValueError("reference syntax tokens are out of order")
+        text = self.source[borrow["start"]:order[-1]["end"]].decode("ascii")
+        if "".join(text.split()) != "".join(self.spelling(t) for t in order):
+            raise ValueError("reference type contains unrecorded syntax")
         return text
 
     def take_range(self, arena, span):
