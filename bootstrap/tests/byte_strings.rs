@@ -484,3 +484,42 @@ fn entry_boundary_rejects_reference_results_on_both_backends() {
         assert_eq!(native.message, vm.message);
     }
 }
+
+#[test]
+fn unreachable_functions_emit_no_byte_string_constants() {
+    let dead_only = r#"
+fn unused() -> usize {
+    let s: &[u8] = b"abc";
+    return slice_len(s);
+}
+fn main() -> usize {
+    return 1;
+}
+"#;
+    let c = compile(dead_only)
+        .unwrap()
+        .emit_c11("main", &BTreeMap::new(), "dead-bytes.cappu")
+        .unwrap();
+    assert!(!c.contains("cp_bs"), "{c}");
+    assert!(parity(dead_only, "byte strings dead only").contains(r#""value":1"#));
+
+    // The live constant keeps its emission-order name next to the dead one.
+    let mixed = r#"
+fn unused() -> &[u8] {
+    return b"dead";
+}
+fn live() -> &[u8] {
+    return b"live!";
+}
+fn main() -> usize {
+    return slice_len(live());
+}
+"#;
+    let c = compile(mixed)
+        .unwrap()
+        .emit_c11("main", &BTreeMap::new(), "mixed-bytes.cappu")
+        .unwrap();
+    assert!(!c.contains("cp_bs0"), "{c}");
+    assert!(c.contains("static const uint8_t cp_bs1[5]"), "{c}");
+    assert!(parity(mixed, "byte strings mixed reachability").contains(r#""value":5"#));
+}
