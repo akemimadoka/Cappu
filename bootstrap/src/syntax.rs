@@ -1187,6 +1187,8 @@ struct Parser {
     // Byte offset just after the closing `}` of each match statement, in
     // parse order. Used only by the statement-to-expression migration tool.
     match_ends: Vec<usize>,
+    // Old `struct` / `union` declarations, for the D065 migration tool only.
+    shape_decls: Vec<ShapeDecl>,
     // One entry per open block: whether it is a match arm body, whose last
     // unterminated expression is the arm result.
     arm_blocks: Vec<bool>,
@@ -2950,6 +2952,7 @@ impl Parser {
                 // name the same transparent shapes as the old declarations,
                 // which stay accepted until the source migration.
                 let alias = self.take("type");
+                let keyword = self.token().span.offset;
                 let (kind, name, generics) = if alias {
                     let name = self.name()?;
                     let generics = self.type_generic_params(span)?;
@@ -2975,11 +2978,23 @@ impl Parser {
                     let name = self.name()?;
                     (kind, name, self.type_generic_params(span)?)
                 };
+                let head_end = {
+                    let last = &self.tokens[self.at - 1];
+                    last.span.offset + last.text.len()
+                };
                 let fields = self.fields(false)?.fields;
+                let close = self.tokens[self.at - 1].span.offset;
                 if alias {
                     self.expect(";")?;
                 } else {
-                    self.take(";");
+                    let terminated = self.take(";");
+                    self.shape_decls.push(ShapeDecl {
+                        union: kind == DeclKind::Union,
+                        keyword,
+                        head_end,
+                        close,
+                        terminated,
+                    });
                 }
                 program.types.push(TypeDecl {
                     public,
@@ -3333,6 +3348,7 @@ fn parse_with_scope(
         record_literals: true,
         in_unsafe: false,
         match_ends: Vec::new(),
+        shape_decls: Vec::new(),
         arm_blocks: Vec::new(),
         strict_match: true,
         next_result: 0,
@@ -3341,6 +3357,39 @@ fn parse_with_scope(
     let program = parser.program()?;
     *next_parameter = parser.next_parameter;
     Ok(program)
+}
+
+/// An old `struct` / `union` declaration: byte offsets of its keyword, the
+/// end of its name or generic parameters, its closing `}`, and whether a `;`
+/// already follows. Migration support only (D065).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShapeDecl {
+    pub union: bool,
+    pub keyword: usize,
+    pub head_end: usize,
+    pub close: usize,
+    pub terminated: bool,
+}
+
+/// Old shape declarations in source order (D065 migration support only).
+pub fn shape_declarations(source: &str, project: bool) -> Result<Vec<ShapeDecl>, Diagnostic> {
+    let mut parser = Parser {
+        project,
+        next_parameter: 0,
+        tokens: lex(source, 1)?,
+        at: 0,
+        depth: 0,
+        record_literals: true,
+        in_unsafe: false,
+        match_ends: Vec::new(),
+        shape_decls: Vec::new(),
+        arm_blocks: Vec::new(),
+        strict_match: true,
+        next_result: 0,
+        pending_atom: None,
+    };
+    parser.program()?;
+    Ok(parser.shape_decls)
 }
 
 /// Byte offsets just after each match statement's closing `}`, sorted.
@@ -3355,6 +3404,7 @@ pub fn match_statement_ends(source: &str, project: bool) -> Result<Vec<usize>, D
         record_literals: true,
         in_unsafe: false,
         match_ends: Vec::new(),
+        shape_decls: Vec::new(),
         arm_blocks: Vec::new(),
         strict_match: false,
         next_result: 0,
