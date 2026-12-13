@@ -9,7 +9,8 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 5,
@@ -35,14 +36,16 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 7,
             "path": []
           },
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 5,
@@ -86,14 +89,16 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 8,
             "path": []
           },
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 5,
@@ -103,7 +108,8 @@
             ]
           },
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 7,
@@ -147,14 +153,16 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 5,
             "path": []
           },
           {
-            "parameter": 1,
+            "root": 1,
+            "local": false,
             "function": 1,
             "mode": 1,
             "type_id": 5,
@@ -188,14 +196,16 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 2,
             "type_id": 7,
             "path": []
           },
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 2,
             "type_id": 5,
@@ -204,7 +214,8 @@
             ]
           },
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 2,
             "type_id": 5,
@@ -244,7 +255,8 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 5,
@@ -274,7 +286,8 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 5,
@@ -318,14 +331,16 @@
       "expected": {
         "places": [
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 9,
             "path": []
           },
           {
-            "parameter": 0,
+            "root": 0,
+            "local": false,
             "function": 0,
             "mode": 1,
             "type_id": 5,
@@ -392,6 +407,364 @@
             "column": 27
           }
         }
+      }
+    },
+    {
+      "id": "C4900",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{return read(&x);}",
+      "source_sha256": "8545dd1c594717dac5ceb114065c308a0d0d86808c77eee46e8b4c27840f1c80",
+      "expected": {
+        "places": [
+          {
+            "root": 0,
+            "local": false,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 0,
+            "type_id": 5,
+            "path": []
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            1,
+            null
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4901",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(p:&mut usize)->usize{return read(&*p);}",
+      "source_sha256": "77429df1c14f689d95f919040be05395d1f0319a0031ae4ead9ccb0d4c8aa251",
+      "expected": {
+        "places": [
+          {
+            "root": 0,
+            "local": false,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 2,
+            "type_id": 5,
+            "path": []
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            1,
+            null
+          ],
+          [
+            null,
+            1
+          ],
+          [
+            1,
+            null
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4902",
+      "source": "struct Point{x:usize,y:usize} struct Outer{tag:usize,..Point} fn read(p:&usize)->usize{return *p;} fn f(p:Outer)->usize{return read(&p.x)+read(&p.Point.x);}",
+      "source_sha256": "55126bf7571a8366a9fc36fba55a499b05a7b353ea8db6bc343d8675d9631c6b",
+      "expected": {
+        "places": [
+          {
+            "root": 0,
+            "local": false,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 0,
+            "type_id": 8,
+            "path": []
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 0,
+            "type_id": 5,
+            "path": [
+              3,
+              0
+            ]
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 0,
+            "type_id": 7,
+            "path": [
+              3
+            ]
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            2,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            2,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4903",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{let y=x;return read(&y)+read(&x);}",
+      "source_sha256": "afca938d3e1d55c7d55f860481fed507d697502ed498d9052a932c759f950538",
+      "expected": {
+        "places": [
+          {
+            "root": 0,
+            "local": false,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          },
+          {
+            "root": 0,
+            "local": true,
+            "function": 1,
+            "mode": 0,
+            "type_id": 5,
+            "path": []
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 0,
+            "type_id": 5,
+            "path": []
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            1,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            2,
+            null
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      }
+    },
+    {
+      "id": "C4904",
+      "source": "struct Pair{x:usize,y:usize} fn read(p:&usize)->usize{return *p;} fn f(p:&Pair)->usize{return read(&p.y);}",
+      "source_sha256": "174b96a72a1a8fdb8fb147b1aa576d7bdfe9f0434fac3d52448d148d13b9b9d9",
+      "expected": {
+        "places": [
+          {
+            "root": 0,
+            "local": false,
+            "function": 0,
+            "mode": 1,
+            "type_id": 5,
+            "path": []
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 1,
+            "type_id": 7,
+            "path": []
+          },
+          {
+            "root": 1,
+            "local": false,
+            "function": 1,
+            "mode": 1,
+            "type_id": 5,
+            "path": [
+              1
+            ]
+          }
+        ],
+        "values": [
+          [
+            0,
+            null
+          ],
+          [
+            null,
+            0
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            1,
+            null
+          ],
+          [
+            null,
+            2
+          ],
+          [
+            2,
+            null
+          ],
+          [
+            null,
+            null
+          ]
+        ]
       }
     }
   ]

@@ -11,7 +11,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, QUERY_BUILD, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/paths.json'
-ZERO_PLACE = dict(parameter=0, function=0, mode=0, type_id=0, path=dict(start=0, count=0))
+ZERO_PLACE = dict(root=0, local=False, function=0, mode=0, type_id=0, path=dict(start=0, count=0))
 ZERO_VALUE = dict(view={'None': True}, place={'None': True})
 TABLES = [('places', 'p', 'r::Place', 'place_count', 'place', 8, ZERO_PLACE),
           ('values', 'v', 'r::Value', 'value_count', 'value', 16, ZERO_VALUE),
@@ -28,7 +28,7 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1
             and data.get('scope') == 'reference-source-paths-only', 'wrong reference path scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(4880, 4892)], 'missing reference path cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in (*range(4880, 4892), *range(4900, 4905))], 'missing reference path cases')
     for c in cases:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'frozen source changed')
     return cases
@@ -36,7 +36,7 @@ def fixtures():
 
 def driver(explicit=False):
     fields, values, helpers, limits = [], [], [], []
-    zeros = dict(places='r::Place{parameter:0,function:0,mode:0,type_id:0,path:parser::Range{start:0,count:0}}',
+    zeros = dict(places='r::Place{root:0,local:false,function:0,mode:0,type_id:0,path:parser::Range{start:0,count:0}}',
                  values='r::Value{view:None,place:None}', paths='0')
     for name, prefix, ty, count, get, cap, _ in TABLES:
         fields.append(name + ':usize'); values.append(name + ':r::' + count + '(p)')
@@ -84,7 +84,7 @@ def check(case, output):
             'wrong or unreferenced complete path steps')
     places = []
     for p in tables['places']:
-        require(set(p) == set(ZERO_PLACE) and all(type(p[k]) is int and p[k] >= 0 for k in ('parameter', 'function', 'mode', 'type_id')), 'invalid source place')
+        require(set(p) == set(ZERO_PLACE) and type(p['local']) is bool and all(type(p[k]) is int and p[k] >= 0 for k in ('root', 'function', 'mode', 'type_id')), 'invalid source place')
         path = p['path']; require(set(path) == {'start', 'count'} and all(type(v) is int and v >= 0 for v in path.values())
                                  and path['start'] + path['count'] <= len(tables['paths']), 'path outside source owner')
         places.append({**p, 'path': tables['paths'][path['start']:path['start'] + path['count']]})

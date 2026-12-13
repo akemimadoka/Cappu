@@ -3,11 +3,12 @@ import root::parser as parser;
 import root::source as text;
 import std::result as result;
 
-// A logical parameter origin and complete real-field path, NOT a runtime
+// A logical storage origin and complete real-field path, NOT a runtime
 // address or a non-aliasing/initialization/borrow-permission witness. Different
 // parameter IDs must never be used to infer that their referents are disjoint.
-// mode 1/2 records shared/exclusive signature syntax, not a checked loan.
-pub struct Place { parameter: usize, function: usize, mode: u8, type_id: usize, path: parser::Range }
+// local selects a local ID instead of a global parameter ID. Mode 0 is
+// owned storage, while mode 1/2 records shared/exclusive signature syntax, not a checked loan.
+pub struct Place { root: usize, local: bool, function: usize, mode: u8, type_id: usize, path: parser::Range }
 // `view` locates a descriptor's referent; `place` locates a value read through
 // a descriptor. A copied ordinary local is fresh storage and has neither.
 pub struct Value { view: Option<usize>, place: Option<usize> }
@@ -23,11 +24,11 @@ fn push<T: Copy>(v: &mut Vec<T>, item: T) -> bool {
 fn fail(b: &mut Builder, code: u8, at: usize) -> bool {
     b.error = Failure { code: code, at: at }; return false;
 }
-fn intern(b: &mut Builder, parameter: usize, function: usize, mode: u8, ty: usize, path: &Vec<usize>, at: usize) -> Option<usize> {
+fn intern(b: &mut Builder, root: usize, local: bool, function: usize, mode: u8, ty: usize, path: &Vec<usize>, at: usize) -> Option<usize> {
     let mut i = 0usize;
     while i < vec_len(&b.data.places) {
         let before = vec_get_copy(&b.data.places, i);
-        if before.parameter == parameter && before.path.count == vec_len(path) {
+        if before.local == local && before.root == root && before.path.count == vec_len(path) {
             let mut equal = true; let mut j = 0usize;
             while j < before.path.count {
                 if vec_get_copy(&b.data.paths, before.path.start + j) != vec_get_copy(path, j) { equal = false; }
@@ -45,7 +46,7 @@ fn intern(b: &mut Builder, parameter: usize, function: usize, mode: u8, ty: usiz
         if !push(&mut b.data.paths, vec_get_copy(path, i)) { let _ = fail(b, 7, at); return None; }
         i = i + 1;
     }
-    if !push(&mut b.data.places, Place { parameter: parameter, function: function, mode: mode, type_id: ty,
+    if !push(&mut b.data.places, Place { root: root, local: local, function: function, mode: mode, type_id: ty,
         path: parser::Range { start: start, count: vec_len(path) } }) { let _ = fail(b, 7, at); return None; }
     return Some(id);
 }
@@ -61,7 +62,32 @@ fn project(b: &mut Builder, body: &typed::BodyTypes, parent: usize, projection: 
         if !push(&mut path, typed::path_step(body, projection.path.start + i)) { let _ = fail(b, 7, at); return None; }
         i = i + 1;
     }
-    return intern(b, old.parameter, old.function, old.mode, projection.type_id, &path, at);
+    return intern(b, old.root, old.local, old.function, old.mode, projection.type_id, &path, at);
+}
+// Owned reads have no implicit origin. Materialize storage only for an
+// explicit borrow, replaying projections from the root to the leaf.
+fn borrowed(b: &mut Builder, body: &typed::BodyTypes, child: usize, at: usize) -> Option<usize> {
+    match vec_get_copy(&b.data.values, child).place { Some(id) => { return Some(id); }, None => {}, };
+    let mut n = typed::node(body, child);
+    let mut steps = vec_new::<usize>();
+    while n.kind == 9 {
+        if !push(&mut steps, n.index) { let _ = fail(b, 7, at); return None; }
+        n = typed::node(body, n.left);
+    }
+    let mut root = n.index;
+    if n.kind == 2 { root = typed::function(body, n.scope).parameters.start + n.index; }
+    else if n.kind != 7 { let _ = fail(b, 9, at); return None; }
+    let empty = vec_new::<usize>();
+    let mut place = intern(&mut *b, root, n.kind == 7, n.scope, 0, n.type_id, &empty, at);
+    let mut i = vec_len(&steps);
+    while i > 0 {
+        i = i - 1;
+        match place {
+            Some(parent) => { place = project(&mut *b, body, parent, typed::projection(body, vec_get_copy(&steps, i)), at); },
+            None => { return None; },
+        };
+    }
+    return place;
 }
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { places: vec_new::<Place>(), paths: vec_new::<usize>(), values: vec_new::<Value>() },
@@ -87,7 +113,7 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
             let f = typed::function(body, n.scope); let parameter = f.parameters.start + n.index;
             let mut mode = 1u8; if ty.kind == 5 { mode = 2; }
             let empty = vec_new::<usize>();
-            value.view = intern(&mut b, parameter, n.scope, mode, ty.base, &empty, n.start);
+            value.view = intern(&mut b, parameter, false, n.scope, mode, ty.base, &empty, n.start);
             match value.view { None => { return result::err::<Data, Failure>(b.error); }, Some(_) => {}, };
         } else if n.kind == 7 && reference {
             let s = typed::statement(body, typed::local(body, n.index).statement);
@@ -97,6 +123,9 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
                     value.view = vec_get_copy(&b.data.values, source).view;
                 }, None => { return result::err::<Data, Failure>(Failure { code: 9, at: n.start }); },
             };
+        } else if n.kind == 17 {
+            value.view = borrowed(&mut b, body, n.left, n.start);
+            match value.view { None => { return result::err::<Data, Failure>(b.error); }, Some(_) => {}, };
         } else if n.kind == 16 {
             if n.left >= i { return result::err::<Data, Failure>(Failure { code: 9, at: n.start }); }
             value.place = vec_get_copy(&b.data.values, n.left).view;

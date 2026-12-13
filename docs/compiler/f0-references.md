@@ -84,7 +84,7 @@ python -m compiler.verify_reference_model --cappu <stage0-cappu> --output build/
 不会将描述符当成包含这些字段的拥有聚合。其正常完成状态沿用被解引用操作数。
 
 本单元不检查借用权限、独占重借用、初始化 / 移动、可写性或所有者能力，不能将普通类型成功当作允许读取 / 写入所指值。
-取引用表达式与共享弱化转换仍未接通；参数转发只支持完整类型完全一致的情况。
+直接转发要求完整类型一致，不做隐式共享弱化。显式共享实参的范围见下文。
 普通 BodyTypes 入口保持原有 5/10 守门；显式 BodyTypes 尝试 `resource_storage::prepare` 时，
 中央工厂在 6/10 指向 `&` 拒绝，所以不能升级到 Prepared / Checked 或执行计划。
 
@@ -101,7 +101,7 @@ python -m compiler.verify_reference_body --cappu <stage0-cappu> --output build/v
 ## 引用参数的来源路径
 
 `reference_paths::analyze` / `resolve` 消费并拥有显式 BodyTypes，形成独立的 Paths owner。
-每个借用位置记录逻辑参数 ID、所属函数、签名中的共享 / 独占模式、所指类型及完整真实字段路径。
+每个位置记录来源类别与 ID、所属函数、来源模式、所指类型及完整真实字段路径。
 字段路径规范化后，`p.x` / `(*p).x` 与提升字段 / 显式嵌入字段路径共用位置；解引用本身不创建一份所指对象。
 `Value.view` 表示引用描述符的所指位置，`Value.place` 表示经引用访问的值位置，二者不混用。
 仅一次初始化的引用局部传播来源元数据。可重新绑定的引用局部（含未使用的 let mut）在声明处以 6/10 报范围不支持，避免将初始化来源误当成重赋值或分支汇合后的来源。普通可变局部不受此限制。从借用处复制到普通局部的值不继承原存储地址。
@@ -121,3 +121,19 @@ Paths 的函数体与表均为私有，只提供只读查询，没有转换到 P
 ```text
 python -m compiler.verify_reference_paths --cappu <stage0-cappu> --output build/verification/reference-paths
 ```
+
+## 直接调用中的显式共享借用
+
+显式 BodyTypes 用 kind 17 表示直接调用实参 `&x`、`&x.field` 或 `&*p`。
+`index` 是共享形参的完整描述符类型 ID，`left` 是被借用的位置表达式。
+求解后检查该位置的类型与形参所指类型完全一致。位置必须以参数、普通局部或解引用为根。
+不支持借用临时值、嵌套引用、显式独占借用或隐式改变能力集合。
+[C4910–C4918](../../compiler/fixtures/references/body-types.json) 覆盖上述直接共享实参、类型不符与范围诊断。
+其中 C4916 的局部绑定和 C4917 的立即解引用可通过 Stage 0，F0 在此阶段以 5/10 报范围不支持。
+
+Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自有存储，
+1 / 2 分别表示来源形参的共享 / 独占签名。普通值只在显式借用时建立位置，沿根到叶重放真实字段路径。
+从引用投影或解引用再次取共享引用时复用原位置，所以 `p: &mut usize` 的 `&*p` 来源仍为模式 2，
+实参类型为 `&usize`。来源模式不能用于授予写权限。
+[C4900–C4904](../../compiler/fixtures/references/paths.json) 核对自有参数、局部副本、重借用与提升字段路径。
+上述两组均由本页对应专项运行。尚未检查调用期重叠、存活与借用权限，普通存储入口继续拒绝升级。

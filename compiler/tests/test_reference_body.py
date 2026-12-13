@@ -32,7 +32,9 @@ def observation(case):
 
 class ReferenceBodyTypes(unittest.TestCase):
     def test_node_modes_and_real_projection_paths(self):
-        for case in v.fixtures()[:9]:
+        for case in v.fixtures():
+            if 'diagnostic' in case['expected']:
+                continue
             output = observation(case)
             v.check(case, json.dumps(output))
             for field in ('kind', 'type_id'):
@@ -47,7 +49,9 @@ class ReferenceBodyTypes(unittest.TestCase):
                     v.check(case, json.dumps(bad))
 
     def test_diagnostic_position_is_exact(self):
-        for case in v.fixtures()[9:]:
+        for case in v.fixtures():
+            if 'diagnostic' not in case['expected']:
+                continue
             d = case['expected']['diagnostic']
             error = dict(phase=d['phase'], code=d['code'], position=v.position(case['source'].encode(), d['byte_offset']))
             output = v.protocol.returned(dict(data={'None': True}, error={'Some': error}))

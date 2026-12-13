@@ -41,7 +41,8 @@ class ReferenceSources(unittest.TestCase):
                        lambda d: d['v0'].update(place={'Some': 99}),
                        lambda d: d['v15'].update(view={'Some': 0})]
             if case['expected']['places']:
-                changes.extend([lambda d: d['p0'].update(parameter=99),
+                changes.extend([lambda d: d['p0'].update(root=99),
+                                lambda d: d['p0'].update(local=not d['p0']['local']),
                                 lambda d: d['p0'].update(function=99),
                                 lambda d: d['p0'].update(mode=2 if d['p0']['mode'] == 1 else 1),
                                 lambda d: d['v0'].update(view={'None': True})])
