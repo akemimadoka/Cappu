@@ -2945,17 +2945,42 @@ impl Parser {
             if trusted {
                 self.at += 1;
             }
-            if self.is("struct") || self.is("union") {
-                let kind = if self.take("union") {
-                    DeclKind::Union
+            if self.is("struct") || self.is("union") || self.is("type") {
+                // D065: `type A = { ... };` and `type U = union { ... };`
+                // name the same transparent shapes as the old declarations,
+                // which stay accepted until the source migration.
+                let alias = self.take("type");
+                let (kind, name, generics) = if alias {
+                    let name = self.name()?;
+                    let generics = self.type_generic_params(span)?;
+                    self.expect("=")?;
+                    let kind = if self.take("union") {
+                        DeclKind::Union
+                    } else if self.is("{") {
+                        DeclKind::Struct
+                    } else {
+                        return Err(Diagnostic::unsupported(
+                            self.token().span,
+                            "type aliases of non-shape types are not implemented yet",
+                        ));
+                    };
+                    (kind, name, generics)
                 } else {
-                    self.expect("struct")?;
-                    DeclKind::Struct
+                    let kind = if self.take("union") {
+                        DeclKind::Union
+                    } else {
+                        self.expect("struct")?;
+                        DeclKind::Struct
+                    };
+                    let name = self.name()?;
+                    (kind, name, self.type_generic_params(span)?)
                 };
-                let name = self.name()?;
-                let generics = self.type_generic_params(span)?;
                 let fields = self.fields(false)?.fields;
-                self.take(";");
+                if alias {
+                    self.expect(";")?;
+                } else {
+                    self.take(";");
+                }
                 program.types.push(TypeDecl {
                     public,
                     destructor: None,
