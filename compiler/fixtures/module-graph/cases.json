@@ -622,6 +622,269 @@
         "stage0_exit": 1,
         "line": 1
       }
+    },
+    {
+      "id": "C1035",
+      "name": "d070-explicit-reference-ignores-unlisted-files",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n\n[modules]\nmain = \"src/main.cappu\"\na = \"src/a.cappu\"\n\"a::b\" = \"src/a/b.cappu\"\n",
+        "src/main.cappu": "import root::a;\nimport root::a::b;\nfn main() -> i32 { return a::fa() + b::fb(); }\n",
+        "src/a.cappu": "pub fn fa() -> i32 { return 10; }\n",
+        "src/a/b.cappu": "pub fn fb() -> i32 { return 32; }\n",
+        "src/unlisted.cappu": "pub fn unused() -> i32 { return 0; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::a", "root::a::b", "root::main"],
+        "order": ["root::a", "root::a::b", "root::main"],
+        "imports": [
+          ["root::main", "a", "root::a"],
+          ["root::main", "b", "root::a::b"]
+        ]
+      }
+    },
+    {
+      "id": "C1036",
+      "name": "d070-default-src-discovery-matches-explicit",
+      "manifest": "cappu.toml",
+      "same_canonical_json_as": "C1035",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n",
+        "src/main.cappu": "import root::a;\nimport root::a::b;\nfn main() -> i32 { return a::fa() + b::fb(); }\n",
+        "src/a.cappu": "pub fn fa() -> i32 { return 10; }\n",
+        "src/a/b.cappu": "pub fn fb() -> i32 { return 32; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::a", "root::a::b", "root::main"],
+        "order": ["root::a", "root::a::b", "root::main"],
+        "imports": [
+          ["root::main", "a", "root::a"],
+          ["root::main", "b", "root::a::b"]
+        ]
+      }
+    },
+    {
+      "id": "C1037",
+      "name": "d070-custom-source-lib-skips-hidden-noncappu-and-nested-pkg",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\nsource = \"lib\"\n",
+        "lib/main.cappu": "import root::util;\nfn main() -> i32 { return util::v(); }\n",
+        "lib/util.cappu": "pub fn v() -> i32 { return 7; }\n",
+        "lib/.hidden.cappu": "this is ignored syntax\n",
+        "lib/.git/ignored.cappu": "also ignored\n",
+        "lib/notes.txt": "not a module\n",
+        "lib/nested/cappu.toml": "[package]\nname = \"nested\"\n",
+        "lib/nested/inner.cappu": "fn main() {}\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::main", "root::util"],
+        "order": ["root::util", "root::main"],
+        "imports": [
+          ["root::main", "util", "root::util"]
+        ]
+      }
+    },
+    {
+      "id": "C1038",
+      "name": "d070-source-dot-package-root",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\nsource = \".\"\n",
+        "README.md": "ignored\n",
+        ".dot/ignored.cappu": "ignored\n",
+        "main.cappu": "import root::a::b;\nfn main() -> i32 { return b::v(); }\n",
+        "a/b.cappu": "pub fn v() -> i32 { return 5; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["root"],
+        "modules": ["root::a::b", "root::main"],
+        "order": ["root::a::b", "root::main"],
+        "imports": [
+          ["root::main", "b", "root::a::b"]
+        ]
+      }
+    },
+    {
+      "id": "C1039",
+      "name": "d070-modules-and-source-mutually-exclusive",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nsource = \"src\"\n[modules]\nmain = \"src/main.cappu\"\n",
+        "src/main.cappu": "fn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1,
+        "line": 2,
+        "stage0_file": "cappu.toml"
+      }
+    },
+    {
+      "id": "C1040",
+      "name": "d070-source-parent-traversal-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nsource = \"../x\"\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1,
+        "line": 2,
+        "stage0_file": "cappu.toml"
+      }
+    },
+    {
+      "id": "C1041",
+      "name": "d070-source-dot-prefix-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nsource = \"./src\"\n",
+        "src/main.cappu": "fn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1,
+        "line": 2,
+        "stage0_file": "cappu.toml"
+      }
+    },
+    {
+      "id": "C1042",
+      "name": "d070-source-trailing-slash-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nsource = \"src/\"\n",
+        "src/main.cappu": "fn main() {}\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1,
+        "line": 2,
+        "stage0_file": "cappu.toml"
+      }
+    },
+    {
+      "id": "C1043",
+      "name": "d070-source-points-to-regular-file-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nsource = \"src\"\n",
+        "src": "not a directory\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1044",
+      "name": "d070-empty-discovery-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"empty\"\n",
+        "src/README.md": "no cappu files here\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1045",
+      "name": "d070-invalid-file-segment-hyphen-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n",
+        "src/main.cappu": "fn main() {}\n",
+        "src/my-mod.cappu": "pub fn f() -> i32 { return 1; }\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1046",
+      "name": "d070-invalid-dir-segment-hyphen-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n",
+        "src/main.cappu": "fn main() {}\n",
+        "src/a-b/c.cappu": "pub fn f() -> i32 { return 1; }\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1047",
+      "name": "d070-keyword-module-segment-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n",
+        "src/main.cappu": "fn main() {}\n",
+        "src/match.cappu": "pub fn f() -> i32 { return 1; }\n"
+      },
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1048",
+      "name": "d070-hardlink-alias-in-discovery-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n",
+        "src/main.cappu": "fn main() {}\n",
+        "src/a.cappu": "pub fn f() -> i32 { return 1; }\n"
+      },
+      "hardlinks": [
+        ["src/a.cappu", "src/b.cappu"]
+      ],
+      "expected": {
+        "status": "error",
+        "code": "E1010",
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1049",
+      "name": "d070-discovery-dependency-package",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n\n[dependencies]\nhelper = \"dep/cappu.toml\"\n",
+        "src/main.cappu": "import helper::math;\nfn main() -> i32 { return math::add(1, 2); }\n",
+        "dep/cappu.toml": "[package]\nname = \"helper\"\n",
+        "dep/src/math.cappu": "pub fn add(x: i32, y: i32) -> i32 { return x + y; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "packages": ["dep:helper", "root"],
+        "modules": ["dep:helper::math", "root::main"],
+        "order": ["dep:helper::math", "root::main"],
+        "imports": [
+          ["root::main", "math", "dep:helper::math"]
+        ]
+      }
     }
   ]
 }

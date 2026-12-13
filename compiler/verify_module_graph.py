@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import sys
 import uuid
 
@@ -17,7 +18,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "module-graph-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "module-graph" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1000, 1027)}
+REQUIRED = {f"C{i}" for i in range(1000, 1050)}
 MAX_DEP_DEPTH = 128
 ENVELOPE_KEYS = frozenset({
     "status",
@@ -181,13 +182,15 @@ def _scan_quoted(text, start):
     return None
 
 
-def _host_discover_entries(manifest_bytes):
-    """Best-effort filesystem path discovery only; all semantic/syntax validation runs in Cappu."""
+def _host_parse_manifest_hint(manifest_bytes):
+    """Best-effort manifest hint extraction; all semantic/syntax validation runs in Cappu."""
     try:
         text = manifest_bytes.decode("utf-8")
     except UnicodeDecodeError:
-        return [], []
+        return True, None, [], []
     table = ""
+    seen_modules = False
+    source_root = None
     modules = []
     deps = []
     seen_mod = set()
@@ -201,8 +204,10 @@ def _host_discover_entries(manifest_bytes):
         if line.startswith("["):
             header = line.split("#", 1)[0].strip()
             table = {"[modules]": "modules", "[dependencies]": "dependencies", "[package]": "package"}.get(header, "")
+            if table == "modules":
+                seen_modules = True
             continue
-        if table not in ("modules", "dependencies"):
+        if table not in ("modules", "dependencies", "package"):
             continue
         if line[0] in ('"', "'"):
             parsed = _scan_quoted(line, 0)
@@ -230,7 +235,82 @@ def _host_discover_entries(manifest_bytes):
         elif table == "dependencies" and key not in seen_dep:
             seen_dep.add(key)
             deps.append((key, val))
+        elif table == "package" and key == "source" and source_root is None:
+            source_root = val
+    return seen_modules, source_root, modules, deps
+
+
+def _host_discover_entries(manifest_bytes):
+    """Best-effort filesystem path discovery only; all semantic/syntax validation runs in Cappu."""
+    _, _, modules, deps = _host_parse_manifest_hint(manifest_bytes)
     return modules, deps
+
+
+def _is_valid_source_root_syntax(source):
+    if source == ".":
+        return True
+    for seg in source.split("/"):
+        if seg in ("", ".", "..") or "\\" in seg or ":" in seg:
+            return False
+    return True
+
+
+def _is_link_or_junction(path):
+    if os.path.islink(path):
+        return True
+    if hasattr(os.path, "isjunction") and os.path.isjunction(path):
+        return True
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    attrs = getattr(st, "st_file_attributes", 0)
+    return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
+def _discover_source_root_modules(pkg_root, source_root):
+    """Walk package source root per v0.4.34 §2.9.1 / D070; returns (failed, [(mod_key, Path)])."""
+    directory = Path(pkg_root)
+    if source_root != ".":
+        for seg in source_root.split("/"):
+            directory = directory / seg
+            try:
+                st = os.lstat(directory)
+            except OSError:
+                return True, []
+            if _is_link_or_junction(directory):
+                return True, []
+            if not stat.S_ISDIR(st.st_mode):
+                return True, []
+    found = []
+    pending = [(directory, [])]
+    while pending:
+        cur_dir, prefix = pending.pop()
+        try:
+            names = sorted(os.listdir(cur_dir))
+        except OSError:
+            return True, []
+        if prefix and "cappu.toml" in names:
+            continue
+        subdirs = []
+        for name in names:
+            if name.startswith("."):
+                continue
+            entry_path = cur_dir / name
+            candidate = len(name) > 6 and name.endswith(".cappu")
+            if _is_link_or_junction(entry_path):
+                if candidate or entry_path.is_dir():
+                    return True, []
+                continue
+            if entry_path.is_dir():
+                subdirs.append((entry_path, name))
+            elif candidate:
+                stem = name[:-6]
+                mod_key = "::".join(prefix + [stem])
+                found.append((mod_key, entry_path))
+        for sub_path, sub_name in reversed(subdirs):
+            pending.append((sub_path, prefix + [sub_name]))
+    return False, found
 
 
 def _file_id(path):
@@ -270,29 +350,58 @@ def collect_bundle(root_manifest, reverse_order=False):
         packages.append({"slot": slot, "status": 0, "fid": fid, "raw": raw})
         pkg_root = canonical.parent
 
-        mod_entries, dep_entries = _host_discover_entries(raw)
-        for mod_key, rel_path in mod_entries:
-            candidate = pkg_root / rel_path
-            try:
-                src_canonical = candidate.resolve(strict=True)
-            except OSError:
-                modules.append({"pkg_slot": slot, "status": 1, "fid": "-", "key": mod_key, "raw": b""})
-                continue
-            try:
-                src_canonical.relative_to(pkg_root)
-            except ValueError:
-                modules.append({"pkg_slot": slot, "status": 2, "fid": "-", "key": mod_key, "raw": b""})
-                continue
-            if not src_canonical.is_file():
-                modules.append({"pkg_slot": slot, "status": 1, "fid": "-", "key": mod_key, "raw": b""})
-                continue
-            modules.append({
-                "pkg_slot": slot,
-                "status": 0,
-                "fid": _file_id(src_canonical),
-                "key": mod_key,
-                "raw": src_canonical.read_bytes(),
-            })
+        seen_modules, source_root, mod_entries, dep_entries = _host_parse_manifest_hint(raw)
+        if seen_modules:
+            for mod_key, rel_path in mod_entries:
+                candidate = pkg_root / rel_path
+                try:
+                    src_canonical = candidate.resolve(strict=True)
+                except OSError:
+                    modules.append({"pkg_slot": slot, "status": 1, "fid": "-", "key": mod_key, "raw": b""})
+                    continue
+                try:
+                    src_canonical.relative_to(pkg_root)
+                except ValueError:
+                    modules.append({"pkg_slot": slot, "status": 2, "fid": "-", "key": mod_key, "raw": b""})
+                    continue
+                if not src_canonical.is_file():
+                    modules.append({"pkg_slot": slot, "status": 1, "fid": "-", "key": mod_key, "raw": b""})
+                    continue
+                modules.append({
+                    "pkg_slot": slot,
+                    "status": 0,
+                    "fid": _file_id(src_canonical),
+                    "key": mod_key,
+                    "raw": src_canonical.read_bytes(),
+                })
+        else:
+            effective_source = source_root if source_root is not None else "src"
+            if _is_valid_source_root_syntax(effective_source):
+                disc_failed, disc_mods = _discover_source_root_modules(pkg_root, effective_source)
+                if disc_failed:
+                    packages[slot]["status"] = 3
+                else:
+                    for mod_key, entry_path in disc_mods:
+                        try:
+                            src_canonical = entry_path.resolve(strict=True)
+                        except OSError:
+                            modules.append({"pkg_slot": slot, "status": 1, "fid": "-", "key": mod_key, "raw": b""})
+                            continue
+                        try:
+                            src_canonical.relative_to(pkg_root)
+                        except ValueError:
+                            modules.append({"pkg_slot": slot, "status": 2, "fid": "-", "key": mod_key, "raw": b""})
+                            continue
+                        if not src_canonical.is_file():
+                            modules.append({"pkg_slot": slot, "status": 1, "fid": "-", "key": mod_key, "raw": b""})
+                            continue
+                        modules.append({
+                            "pkg_slot": slot,
+                            "status": 0,
+                            "fid": _file_id(src_canonical),
+                            "key": mod_key,
+                            "raw": src_canonical.read_bytes(),
+                        })
 
         for dep_alias, rel_path in dep_entries:
             dep_candidate = pkg_root / rel_path
@@ -525,15 +634,38 @@ def accept(recorder, binary, cc):
             "bundle_order_invariant": reordered_match,
         })
 
-    # 5. Controls: corrupt header & missing physical file identity metadata must be rejected with E0001 (exit 1).
+    # 5. Controls: corrupt header, missing fid, and platform-independent D070 ASCII case conflicts.
     controls = [
-        ("corrupt-bundle-control", b"CAPPU-PROJECT-BUNDLE 99\nEND\n"),
+        ("corrupt-bundle-control", b"CAPPU-PROJECT-BUNDLE 99\nEND\n", "E0001"),
         (
             "bad-fid-metadata-control",
             b"CAPPU-PROJECT-BUNDLE 1\nROOT 0\nPKG 0 0 - 29\n[modules]\nmain = \"main.cappu\"\n\nEND\n",
+            "E0001",
+        ),
+        (
+            "d070-case-conflict-leaf-control",
+            (
+                b"CAPPU-PROJECT-BUNDLE 1\nROOT 0\n"
+                b"PKG 0 0 1:1 23\n[package]\nname = \"app\"\n\n"
+                b"MOD 0 0 1:2 3 13\nFoo\nfn main() {}\n\n"
+                b"MOD 0 0 1:3 3 13\nfoo\nfn main() {}\n\n"
+                b"END\n"
+            ),
+            "E1010",
+        ),
+        (
+            "d070-case-conflict-prefix-control",
+            (
+                b"CAPPU-PROJECT-BUNDLE 1\nROOT 0\n"
+                b"PKG 0 0 1:1 23\n[package]\nname = \"app\"\n\n"
+                b"MOD 0 0 1:2 4 13\nA::x\nfn main() {}\n\n"
+                b"MOD 0 0 1:3 4 13\na::y\nfn main() {}\n\n"
+                b"END\n"
+            ),
+            "E1010",
         ),
     ]
-    for label, payload_bytes in controls:
+    for label, payload_bytes, exp_err in controls:
         ctrl_dir = root / label
         ctrl_dir.mkdir()
         ctrl_in = ctrl_dir / "input.txt"
@@ -546,7 +678,90 @@ def accept(recorder, binary, cc):
             cwd=standalone,
             env={**os.environ, "PATH": ""},
         ), label)
-        _check_error_control(label, ctrl_res, ctrl_out.read_bytes(), "E0001")
+        _check_error_control(label, ctrl_res, ctrl_out.read_bytes(), exp_err)
+
+    # 6. L98 (4): candidate add/remove changes canonical graph JSON (invalidating .cappui.check);
+    #    editing non-candidate README.md leaves canonical graph JSON byte-for-byte unchanged.
+    inv_dir = root / "d070-graph-invalidation"
+    inv_proj = inv_dir / "project"
+    (inv_proj / "src").mkdir(parents=True)
+    inv_manifest = inv_proj / "cappu.toml"
+    inv_manifest.write_text("[package]\nname = \"inv\"\n", encoding="utf-8", newline="\n")
+    (inv_proj / "src" / "main.cappu").write_text("fn main() {}\n", encoding="utf-8", newline="\n")
+    def _run_inv(tag):
+        b_path = inv_dir / f"{tag}.bundle"
+        o_path = inv_dir / f"{tag}.json"
+        b_path.write_bytes(collect_bundle(inv_manifest, reverse_order=False))
+        res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", b_path, "--output", o_path, "--fuel", "5000000"],
+            expected=0,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"d070-invalidation:{tag}")
+        val = _check_driver_outcome(res, f"d070-invalidation:{tag}")
+        if not val["ok"]:
+            raise LexerFailure("outcome_mismatch", f"d070-invalidation:{tag} failed: {val}")
+        return o_path.read_bytes()
+
+    base_graph = _run_inv("base")
+    (inv_proj / "src" / "README.md").write_text("non-candidate doc\n", encoding="utf-8", newline="\n")
+    after_readme = _run_inv("readme")
+    if after_readme != base_graph:
+        raise LexerFailure("outcome_mismatch", "d070-invalidation: non-candidate README.md changed graph JSON")
+    extra_mod = inv_proj / "src" / "extra.cappu"
+    extra_mod.write_text("pub fn k() -> i32 { return 1; }\n", encoding="utf-8", newline="\n")
+    after_add = _run_inv("add")
+    if after_add == base_graph:
+        raise LexerFailure("outcome_mismatch", "d070-invalidation: adding candidate file did not change graph JSON")
+    extra_mod.unlink()
+    after_del = _run_inv("del")
+    if after_del != base_graph:
+        raise LexerFailure("outcome_mismatch", "d070-invalidation: removing candidate file did not restore graph JSON")
+
+    # 7. L98 (3): symlink / Windows junction under source root must be rejected by both Stage 0 and F0.
+    link_dir = root / "d070-link-rejected"
+    link_proj = link_dir / "project"
+    (link_proj / "src").mkdir(parents=True)
+    (link_proj / "outside").mkdir(parents=True)
+    link_manifest = link_proj / "cappu.toml"
+    link_manifest.write_text("[package]\nname = \"linktest\"\n", encoding="utf-8", newline="\n")
+    (link_proj / "src" / "main.cappu").write_text("fn main() {}\n", encoding="utf-8", newline="\n")
+    (link_proj / "outside" / "ext.cappu").write_text("pub fn f() -> i32 { return 1; }\n", encoding="utf-8", newline="\n")
+    link_dst = link_proj / "src" / "linked"
+    link_created = False
+    if os.name == "nt":
+        try:
+            import _winapi
+            _winapi.CreateJunction(str((link_proj / "outside").resolve()), str(link_dst))
+            link_created = True
+        except (ImportError, OSError):
+            link_created = False
+    else:
+        os.symlink((link_proj / "outside").resolve(), link_dst, target_is_directory=True)
+        link_created = True
+    if link_created:
+        try:
+            s0_link_out = recorder.run([binary, "check", link_manifest], expected=1, kind="decision_mismatch")
+            if not any(d[3] == "E1010" for d in STAGE0_DIAG_RE.findall(s0_link_out)):
+                raise LexerFailure("decision_mismatch", f"d070-link-rejected: Stage 0 lacked E1010: {s0_link_out!r}")
+            link_bundle = link_dir / "bundle.txt"
+            link_bundle.write_bytes(collect_bundle(link_manifest, reverse_order=False))
+            link_out = link_dir / "out.json"
+            link_res = _parse_driver_stdout(recorder.run(
+                [copied, "--input", link_bundle, "--output", link_out, "--fuel", "1000000"],
+                expected=1,
+                kind="execution_failure",
+                cwd=standalone,
+                env={**os.environ, "PATH": ""},
+            ), "d070-link-rejected")
+            _check_error_control("d070-link-rejected", link_res, link_out.read_bytes(), "E1010")
+        finally:
+            if link_dst.exists() or os.path.islink(link_dst):
+                if os.name == "nt":
+                    os.rmdir(link_dst)
+                else:
+                    os.unlink(link_dst)
 
     return {
         "status": "passed",
