@@ -24,6 +24,10 @@ pub class Manifest {
     priv has_package_name: bool,
     priv pkg_name_start: usize,
     priv pkg_name_end: usize,
+    priv uses_discovery: bool,
+    priv has_source: bool,
+    priv source_start: usize,
+    priv source_end: usize,
 }
 
 class Parser {
@@ -33,6 +37,11 @@ class Parser {
     has_package_name: bool,
     pkg_name_start: usize,
     pkg_name_end: usize,
+    has_source: bool,
+    source_start: usize,
+    source_end: usize,
+    source_line: usize,
+    source_col: usize,
     seen_package: bool,
     seen_modules: bool,
     seen_deps: bool,
@@ -193,6 +202,43 @@ fn pool_is_name(pool: &Vec<u8>, start: usize, end: usize) -> bool {
         && vec_get_copy(pool, start + 1) == 97
         && vec_get_copy(pool, start + 2) == 109
         && vec_get_copy(pool, start + 3) == 101;
+}
+
+fn pool_is_source(pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    return end - start == 6
+        && vec_get_copy(pool, start) == 115
+        && vec_get_copy(pool, start + 1) == 111
+        && vec_get_copy(pool, start + 2) == 117
+        && vec_get_copy(pool, start + 3) == 114
+        && vec_get_copy(pool, start + 4) == 99
+        && vec_get_copy(pool, start + 5) == 101;
+}
+
+// Validate `[package] source`: "." or `/`-separated relative segments (no empty, ".", "..", `\`, `:`).
+fn pool_is_valid_source_root(pool: &Vec<u8>, start: usize, end: usize) -> bool {
+    if start >= end { return false; }
+    if end - start == 1 && vec_get_copy(pool, start) == 46 { return true; }
+    let mut seg_start = start;
+    let mut at = start;
+    while at <= end {
+        let is_sep = at == end || vec_get_copy(pool, at) == 47;
+        if is_sep {
+            let seg_len = at - seg_start;
+            if seg_len == 0 { return false; }
+            if seg_len == 1 && vec_get_copy(pool, seg_start) == 46 { return false; }
+            if seg_len == 2
+                && vec_get_copy(pool, seg_start) == 46
+                && vec_get_copy(pool, seg_start + 1) == 46 {
+                return false;
+            }
+            seg_start = at + 1;
+        } else {
+            let b = vec_get_copy(pool, at);
+            if b == 92 || b == 58 { return false; }
+        }
+        at = at + 1;
+    }
+    return true;
 }
 
 fn match_header_modules(source: &text::Source, start: usize, end: usize) -> bool {
@@ -438,13 +484,26 @@ fn parse_line(
         return true;
     }
     if p.table == 1 {
-        if !pool_is_name(&p.pool, key_start, key_end) || p.has_package_name {
-            return fail(p, 1, line, col);
+        if pool_is_name(&p.pool, key_start, key_end) {
+            if p.has_package_name { return fail(p, 1, line, col); }
+            p.has_package_name = true;
+            p.pkg_name_start = val_start;
+            p.pkg_name_end = val_end;
+            return true;
         }
-        p.has_package_name = true;
-        p.pkg_name_start = val_start;
-        p.pkg_name_end = val_end;
-        return true;
+        if pool_is_source(&p.pool, key_start, key_end) {
+            if p.has_source { return fail(p, 1, line, col); }
+            if !pool_is_valid_source_root(&p.pool, val_start, val_end) {
+                return fail(p, 1, line, col);
+            }
+            p.has_source = true;
+            p.source_start = val_start;
+            p.source_end = val_end;
+            p.source_line = line;
+            p.source_col = col;
+            return true;
+        }
+        return fail(p, 1, line, col);
     }
     return fail(p, 1, line, col);
 }
@@ -457,6 +516,11 @@ pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
         has_package_name: false,
         pkg_name_start: 0,
         pkg_name_end: 0,
+        has_source: false,
+        source_start: 0,
+        source_end: 0,
+        source_line: 0,
+        source_col: 0,
         seen_package: false,
         seen_modules: false,
         seen_deps: false,
@@ -492,8 +556,17 @@ pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
             });
         }
     }
-    if vec_len(&p.modules) == 0 {
-        return result::err::<Manifest, Failure>(Failure { code: 1, line: 0, column: 0 });
+    if p.seen_modules {
+        if p.has_source {
+            return result::err::<Manifest, Failure>(Failure {
+                code: 1,
+                line: p.source_line,
+                column: p.source_col,
+            });
+        }
+        if vec_len(&p.modules) == 0 {
+            return result::err::<Manifest, Failure>(Failure { code: 1, line: 0, column: 0 });
+        }
     }
     return result::ok::<Manifest, Failure>(Manifest {
         pool: p.pool,
@@ -502,7 +575,15 @@ pub fn parse(source: &text::Source) -> result::Result<Manifest, Failure> {
         has_package_name: p.has_package_name,
         pkg_name_start: p.pkg_name_start,
         pkg_name_end: p.pkg_name_end,
+        uses_discovery: !p.seen_modules,
+        has_source: p.has_source,
+        source_start: p.source_start,
+        source_end: p.source_end,
     });
+}
+
+pub fn uses_discovery(m: &Manifest) -> bool {
+    return m.uses_discovery;
 }
 
 pub fn module_count(m: &Manifest) -> usize {

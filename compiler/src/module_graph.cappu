@@ -366,7 +366,7 @@ fn parse_bundle(g: &mut Graph) -> bool {
             match parse_uint(&g.raw, f1_s, f1_e) { Some(v) => { slot = v; }, None => { return fail_plain(g, 1, 1); } };
             match parse_uint(&g.raw, f2_s, f2_e) { Some(v) => { status = v; }, None => { return fail_plain(g, 1, 1); } };
             match parse_uint(&g.raw, f4_s, l_trim) { Some(v) => { man_len = v; }, None => { return fail_plain(g, 1, 1); } };
-            if status > 2 || f3_s >= f3_e { return fail_plain(g, 1, 1); }
+            if status > 3 || f3_s >= f3_e { return fail_plain(g, 1, 1); }
             match find_pkg_by_slot(&g.pkgs, slot) {
                 Some(_) => { return fail_plain(g, 1, 1); },
                 None => {},
@@ -382,8 +382,8 @@ fn parse_bundle(g: &mut Graph) -> bool {
             };
             let fid_end = vec_len(&g.pool);
             let is_dash = pool_is_dash(&g.pool, fid_start, fid_end);
-            if status == 0 && is_dash { return fail_plain(g, 1, 1); }
-            if status != 0 && (man_len != 0 || !is_dash) { return fail_plain(g, 1, 1); }
+            if (status == 0 || status == 3) && is_dash { return fail_plain(g, 1, 1); }
+            if (status == 1 || status == 2) && (man_len != 0 || !is_dash) { return fail_plain(g, 1, 1); }
             if !push_pkg(&mut g.pkgs, PkgRec {
                 slot: slot,
                 status: status as u8,
@@ -575,6 +575,150 @@ fn manifest_key_eq_pool(m: &manifest::Manifest, e: manifest::Entry, pool: &Vec<u
     return true;
 }
 
+fn is_ascii_alpha(b: u8) -> bool {
+    return (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95;
+}
+
+fn is_ascii_alnum(b: u8) -> bool {
+    return is_ascii_alpha(b) || (b >= 48 && b <= 57);
+}
+
+fn ascii_lower(b: u8) -> u8 {
+    if b >= 65 && b <= 90 { return b + 32; }
+    return b;
+}
+
+fn pool_eq_lit(pool: &Vec<u8>, s: usize, e: usize, lit: &[u8]) -> bool {
+    let n = slice_len(lit);
+    if e - s != n { return false; }
+    let mut i = 0usize;
+    while i < n {
+        if vec_get_copy(pool, s + i) != *slice_get(lit, i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+// Matches bootstrap/src/syntax.rs::reserved (32 reserved words).
+fn pool_is_reserved_word(pool: &Vec<u8>, s: usize, e: usize) -> bool {
+    let n = e - s;
+    if n == 2 {
+        return pool_eq_lit(pool, s, e, b"fn") || pool_eq_lit(pool, s, e, b"if");
+    }
+    if n == 3 {
+        return pool_eq_lit(pool, s, e, b"let")
+            || pool_eq_lit(pool, s, e, b"for")
+            || pool_eq_lit(pool, s, e, b"dyn")
+            || pool_eq_lit(pool, s, e, b"mut")
+            || pool_eq_lit(pool, s, e, b"pub");
+    }
+    if n == 4 {
+        return pool_eq_lit(pool, s, e, b"Some")
+            || pool_eq_lit(pool, s, e, b"None")
+            || pool_eq_lit(pool, s, e, b"void")
+            || pool_eq_lit(pool, s, e, b"else")
+            || pool_eq_lit(pool, s, e, b"enum")
+            || pool_eq_lit(pool, s, e, b"pure")
+            || pool_eq_lit(pool, s, e, b"impl")
+            || pool_eq_lit(pool, s, e, b"true");
+    }
+    if n == 5 {
+        return pool_eq_lit(pool, s, e, b"class")
+            || pool_eq_lit(pool, s, e, b"match")
+            || pool_eq_lit(pool, s, e, b"while")
+            || pool_eq_lit(pool, s, e, b"union")
+            || pool_eq_lit(pool, s, e, b"state")
+            || pool_eq_lit(pool, s, e, b"ghost")
+            || pool_eq_lit(pool, s, e, b"proof")
+            || pool_eq_lit(pool, s, e, b"mixin")
+            || pool_eq_lit(pool, s, e, b"using")
+            || pool_eq_lit(pool, s, e, b"false");
+    }
+    if n == 6 {
+        return pool_eq_lit(pool, s, e, b"linear")
+            || pool_eq_lit(pool, s, e, b"extern")
+            || pool_eq_lit(pool, s, e, b"return")
+            || pool_eq_lit(pool, s, e, b"Option")
+            || pool_eq_lit(pool, s, e, b"struct")
+            || pool_eq_lit(pool, s, e, b"unsafe");
+    }
+    if n == 7 {
+        return pool_eq_lit(pool, s, e, b"concept");
+    }
+    return false;
+}
+
+fn pool_is_discovery_segment(pool: &Vec<u8>, s: usize, e: usize) -> bool {
+    if s >= e { return false; }
+    let len = e - s;
+    let first = vec_get_copy(pool, s);
+    if len == 1 && first == 95 { return false; }
+    if !is_ascii_alpha(first) { return false; }
+    let mut i = 1usize;
+    while i < len {
+        if !is_ascii_alnum(vec_get_copy(pool, s + i)) { return false; }
+        i = i + 1;
+    }
+    return !pool_is_reserved_word(pool, s, e);
+}
+
+fn pool_is_discovery_module_path(pool: &Vec<u8>, s: usize, e: usize) -> bool {
+    if s >= e { return false; }
+    let mut seg_start = s;
+    let mut at = s;
+    while at < e {
+        if vec_get_copy(pool, at) == 58 {
+            if at + 1 >= e || vec_get_copy(pool, at + 1) != 58 { return false; }
+            if !pool_is_discovery_segment(pool, seg_start, at) { return false; }
+            at = at + 2;
+            seg_start = at;
+            if seg_start >= e { return false; }
+        } else {
+            at = at + 1;
+        }
+    }
+    return pool_is_discovery_segment(pool, seg_start, e);
+}
+
+fn next_mod_seg_end(pool: &Vec<u8>, s: usize, e: usize) -> usize {
+    let mut at = s;
+    while at < e {
+        if vec_get_copy(pool, at) == 58 && at + 1 < e && vec_get_copy(pool, at + 1) == 58 {
+            return at;
+        }
+        at = at + 1;
+    }
+    return e;
+}
+
+fn paths_have_prefix_case_conflict(pool: &Vec<u8>, a_s: usize, a_e: usize, b_s: usize, b_e: usize) -> bool {
+    let mut pa = a_s;
+    let mut pb = b_s;
+    while pa < a_e && pb < b_e {
+        let sa_e = next_mod_seg_end(pool, pa, a_e);
+        let sb_e = next_mod_seg_end(pool, pb, b_e);
+        let len_a = sa_e - pa;
+        let len_b = sb_e - pb;
+        if len_a != len_b { return false; }
+        let mut exact = true;
+        let mut ci = true;
+        let mut i = 0usize;
+        while i < len_a {
+            let ba = vec_get_copy(pool, pa + i);
+            let bb = vec_get_copy(pool, pb + i);
+            if ba != bb { exact = false; }
+            if ascii_lower(ba) != ascii_lower(bb) { ci = false; }
+            i = i + 1;
+        }
+        if !ci { return false; }
+        if !exact { return true; }
+        if sa_e >= a_e || sb_e >= b_e { return false; }
+        pa = sa_e + 2;
+        pb = sb_e + 2;
+    }
+    return false;
+}
+
 fn check_manifests_and_identities(g: &mut Graph) -> bool {
     let pkg_count = vec_len(&g.pkgs);
     let mod_count = vec_len(&g.mods);
@@ -624,38 +768,84 @@ fn check_manifests_and_identities(g: &mut Graph) -> bool {
                         return fail_at(g, 1010, 5, err.line, err.column, 0, 0);
                     },
                     Ok(parsed) => {
-                        let expected_mods = manifest::module_count(&parsed);
                         let expected_deps = manifest::dep_count(&parsed);
-                        p.man_mod_count = expected_mods;
-                        p.man_dep_count = expected_deps;
-                        vec_set_copy(&mut g.pkgs, i, p);
-
-                        // Verify every manifest module entry is present in bundle MOD records for pkg i.
-                        let mut actual_mods = 0usize;
-                        let mut m_idx = 0usize;
-                        while m_idx < mod_count {
-                            if vec_get_copy(&g.mods, m_idx).pkg_idx == i {
-                                actual_mods = actual_mods + 1;
+                        if manifest::uses_discovery(&parsed) {
+                            if p.status == 3 {
+                                return fail_plain(g, 1010, 19);
                             }
-                            m_idx = m_idx + 1;
-                        }
-                        if actual_mods != expected_mods {
-                            return fail_plain(g, 1, 17);
-                        }
-                        let mut em = 0usize;
-                        while em < expected_mods {
-                            let entry = manifest::module_entry(&parsed, em);
-                            let mut found = false;
-                            m_idx = 0;
+                            let mut actual_mods = 0usize;
+                            let mut m_idx = 0usize;
                             while m_idx < mod_count {
                                 let mr = vec_get_copy(&g.mods, m_idx);
-                                if mr.pkg_idx == i && manifest_key_eq_pool(&parsed, entry, &g.pool, mr.path_start, mr.path_end) {
-                                    found = true;
+                                if mr.pkg_idx == i {
+                                    actual_mods = actual_mods + 1;
+                                    if !pool_is_discovery_module_path(&g.pool, mr.path_start, mr.path_end) {
+                                        return fail_at(g, 1010, 21, 0, 0, mr.path_start, mr.path_end);
+                                    }
+                                    let mut prev = 0usize;
+                                    while prev < m_idx {
+                                        let om = vec_get_copy(&g.mods, prev);
+                                        if om.pkg_idx == i {
+                                            if pool_eq(&g.pool, om.path_start, om.path_end, mr.path_start, mr.path_end) {
+                                                return fail_at(g, 1010, 22, 0, 0, mr.path_start, mr.path_end);
+                                            }
+                                            if paths_have_prefix_case_conflict(
+                                                &g.pool,
+                                                om.path_start,
+                                                om.path_end,
+                                                mr.path_start,
+                                                mr.path_end,
+                                            ) {
+                                                return fail_at(g, 1010, 23, 0, 0, mr.path_start, mr.path_end);
+                                            }
+                                        }
+                                        prev = prev + 1;
+                                    }
                                 }
                                 m_idx = m_idx + 1;
                             }
-                            if !found { return fail_plain(g, 1, 17); }
-                            em = em + 1;
+                            if actual_mods == 0 {
+                                return fail_plain(g, 1010, 20);
+                            }
+                            p.man_mod_count = actual_mods;
+                            p.man_dep_count = expected_deps;
+                            vec_set_copy(&mut g.pkgs, i, p);
+                        } else {
+                            if p.status == 3 {
+                                return fail_plain(g, 1, 17);
+                            }
+                            let expected_mods = manifest::module_count(&parsed);
+                            p.man_mod_count = expected_mods;
+                            p.man_dep_count = expected_deps;
+                            vec_set_copy(&mut g.pkgs, i, p);
+
+                            // Verify every manifest module entry is present in bundle MOD records for pkg i.
+                            let mut actual_mods = 0usize;
+                            let mut m_idx = 0usize;
+                            while m_idx < mod_count {
+                                if vec_get_copy(&g.mods, m_idx).pkg_idx == i {
+                                    actual_mods = actual_mods + 1;
+                                }
+                                m_idx = m_idx + 1;
+                            }
+                            if actual_mods != expected_mods {
+                                return fail_plain(g, 1, 17);
+                            }
+                            let mut em = 0usize;
+                            while em < expected_mods {
+                                let entry = manifest::module_entry(&parsed, em);
+                                let mut found = false;
+                                m_idx = 0;
+                                while m_idx < mod_count {
+                                    let mr = vec_get_copy(&g.mods, m_idx);
+                                    if mr.pkg_idx == i && manifest_key_eq_pool(&parsed, entry, &g.pool, mr.path_start, mr.path_end) {
+                                        found = true;
+                                    }
+                                    m_idx = m_idx + 1;
+                                }
+                                if !found { return fail_plain(g, 1, 17); }
+                                em = em + 1;
+                            }
                         }
 
                         // Verify every manifest dependency entry is present in bundle DEP records for pkg i.

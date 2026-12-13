@@ -23,7 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from compiler.verify_module_graph import collect_bundle, _host_discover_entries
+from compiler.verify_module_graph import (
+    collect_bundle,
+    _host_parse_manifest_hint,
+    _is_valid_source_root_syntax,
+    _discover_source_root_modules,
+)
 
 SPEC_VERSION = "0.4.29"
 TARGET_ABI = "c11-v1"
@@ -71,10 +76,19 @@ def _discover_project_files(root_manifest):
         fids.add(_file_identity(canon))
         raw = canon.read_bytes()
         pkg_root = canon.parent
-        mod_entries, dep_entries = _host_discover_entries(raw)
-        for _, rel in mod_entries:
+        seen_modules, source_root, mod_entries, dep_entries = _host_parse_manifest_hint(raw)
+        if seen_modules:
+            mod_paths = [pkg_root / rel for _, rel in mod_entries]
+        else:
+            effective_source = source_root if source_root is not None else "src"
+            if _is_valid_source_root_syntax(effective_source):
+                disc_failed, disc_mods = _discover_source_root_modules(pkg_root, effective_source)
+                mod_paths = [] if disc_failed else [p for _, p in disc_mods]
+            else:
+                mod_paths = []
+        for mp in mod_paths:
             try:
-                mc = (pkg_root / rel).resolve(strict=True)
+                mc = mp.resolve(strict=True)
             except OSError:
                 continue
             if mc.is_file():
