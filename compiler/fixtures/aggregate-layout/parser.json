@@ -1086,6 +1086,135 @@
           }
         ]
       }
+    },
+    {
+      "id": "C5012",
+      "name": "type-shape-5012",
+      "source": "type P = {x:i32,y:i32};fn main()->P{return P{y:2,x:1};}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "P",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "y",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "P",
+            "body": [
+              {
+                "return": {
+                  "record": "P",
+                  "fields": [
+                    {
+                      "name": "y",
+                      "value": {
+                        "integer": 2
+                      }
+                    },
+                    {
+                      "name": "x",
+                      "value": {
+                        "integer": 1
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C5013",
+      "name": "type-shape-5013",
+      "source": "type U = union {x:i32,y:u32};fn main()->i32{return 0;}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "y",
+                "type": "u32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "integer": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C5014",
+      "name": "type-shape-5014",
+      "source": "type P {x:i32};fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 7
+        }
+      }
+    },
+    {
+      "id": "C5015",
+      "name": "type-shape-5015",
+      "source": "type P = {x:i32} fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 17
+        }
+      }
+    },
+    {
+      "id": "C5016",
+      "name": "type-shape-5016",
+      "source": "type P = i32;fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 9
+        }
+      }
     }
   ]
 }

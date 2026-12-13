@@ -1096,6 +1096,7 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
 }
 
 fn aggregate_kind(source: &text::Source, token: lex::Token) -> u8 {
+    if spelled(source, token, 116, 121, 112, 101, 0, 4) { return 4; }
     if spelled(source, token, 115, 116, 114, 117, 99, 6) && text::byte_at(source, token.start + 5) == 116 { return 1; }
     if spelled(source, token, 99, 108, 97, 115, 115, 5) { return 2; }
     if spelled(source, token, 117, 110, 105, 111, 110, 5) { return 3; }
@@ -1148,11 +1149,17 @@ fn parse_destructor(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens,class
     },None=>{return false;},};
 }
 
-fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, kind: u8) -> bool {
+fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, initial_kind: u8) -> bool {
+    let alias = initial_kind == 4; let mut kind = initial_kind;
     p.at = p.at + 1;
     let name = peek(tokens, p.at);
     if !identifier(source, name) { return fail(p, 3, name.start); }
     p.at = p.at + 1;
+    if alias {
+        if !take_symbol(&mut *p, source, tokens, 61) { return false; }
+        kind = 1;
+        if aggregate_kind(source, peek(tokens, p.at)) == 3 { kind = 3; p.at = p.at + 1; }
+    }
     if !take_symbol(&mut *p, source, tokens, 123) { return false; }
     let start = vec_len(&p.ast.fields); let mut copy: Option<lex::Token> = None;
     while !symbol(source, peek(tokens, p.at), 125) {
@@ -1210,6 +1217,7 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
         }
     }
     p.at = p.at + 1;
+    if alias && !take_symbol(&mut *p, source, tokens, 59) { return false; }
     p.ast.extended = true;
     return push(&mut p.ast.aggregates, Aggregate {
         kind: kind, name: name, fields: Range { start: start, count: vec_len(&p.ast.fields) - start }, copy: copy

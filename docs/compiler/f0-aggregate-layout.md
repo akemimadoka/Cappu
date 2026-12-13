@@ -358,3 +358,11 @@ C571 原样源码 SHA `f8226d5767348a9d1949ccc5ec3347edda3fe6987ab474dad2d02e291
 C571 原样输入 SHA-256 仍为 `f8226d5767348a9d1949ccc5ec3347edda3fe6987ab474dad2d02e2911b1fe4e`，双端生成 C 均为 `431bb5af2d897f34fb42653107929d30501730682e5f7dde5c9e7fda350dba6d`。本轮实际隔离二进制 exit 0 / value 7，其 SHA-256 为 `fd41306f92a9c50b2636c03834fb8a1209a2f45355cf200cf96bee7b5649f61f`。对同一 C 另用当前 GCC `-O2 -fstack-usage` 编译观察，`cap_fn_20` 为 96 字节、main 为 64 字节；仅限这个具体 Windows 构建，不构成任意程序栈上界。
 
 上述记录为重基后 core / scoped 的实际证据，`complete_acceptance=false`。本轮最终提交仅在这些未变的实现 / 夹具上增加整合记录；当前头 Full、托管必需检查与 B / C 精确头复审仍按 PR #36 的对应运行记录核对，不能由本段或历史 `400109b` 的 Full 推导合入许可。完成检查期间冻结该提交的全部输入；如后续 main、源码或验收输入改变，另立新头并重新履行门槛。
+
+## D065 形状声明过渡
+
+F0 解析器接受单态 `type P = { ... };` 与 `type U = union { ... };`，
+生成与旧声明相同的 Aggregate / Field 表，构造语法及透明身份不变。
+旧 struct / union 声明暂时保留，最终移除与保留字切换跟随 S7 的全仓迁移。
+新写法要求等号和末尾分号。一般别名、泛型与公开声明仍不在此聚合前端支持范围内。
+[C5012–C5016](../../compiler/fixtures/aggregate-layout/parser.json) 覆盖结构、union 与缺少标点 / 非形状右侧的拒绝。
