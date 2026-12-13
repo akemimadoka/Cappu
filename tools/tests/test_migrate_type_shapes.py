@@ -1,14 +1,16 @@
-"""D065 shape migration: rewrite text, offset map and literal scan."""
+"""D065 shape migration: rewrite text, offset map, literal decoding and scan."""
 import re
 import unittest
 
-from tools.migrate_type_shapes import Decl, OffsetMap, edits_for, is_format, rewrite, scan
+from tools.migrate_type_shapes import (
+    OffsetMap, Undecodable, decode_host, edits_for, is_format, rewrite, rewrite_literal, scan,
+)
 
 TOKEN = re.compile(r'[A-Za-z_][A-Za-z0-9_]*|\d+|\S')
 
 
 def decls_of(source):
-    decls, _, unclosed = scan(source)
+    decls, unclosed = scan(source)
     assert not unclosed
     return decls
 
@@ -56,44 +58,73 @@ class RewriteTests(unittest.TestCase):
         self.assertEqual(offsets(18, inclusive=False), 18)  # just after `}`
         self.assertEqual(offsets(19), 20)             # `fn` moves past the new `;`
 
-    def test_format_strings_use_doubled_braces(self):
-        fragment = 'struct Cell<T>{{value:T}} fn f(x:{name})->Cell<T>{{return Cell::<T>{{value:x}};}}'
-        decls, brace, _ = scan(fragment, doubled=True)
-        self.assertEqual(brace, b'}}')
-        self.assertEqual([d.key() for d in decls], [Decl(False, 0, 14, 23, False).key()])
-        got, _ = rewrite(fragment, decls, brace)
-        self.assertTrue(got.startswith('type Cell<T> = {{value:T}}; fn f(x:{name})'), got)
+    def test_heads_in_cappu_comments_and_literals_are_not_declarations(self):
+        source = ('// struct C { x: u8 }\n/* struct D { /* nested */ y: u8 } */\n'
+                  'fn main(){let s=b"\\n struct Fake { x: u8 }"; let c=b\'{\';}\n'
+                  'struct Real { s: u8 }')
+        decls = decls_of(source)
+        self.assertEqual([source.encode()[d.keyword:d.head_end] for d in decls], [b'struct Real'])
+        got, _ = rewrite(source, decls)
+        self.assertEqual(got, source.replace('struct Real { s: u8 }', 'type Real = { s: u8 };'))
 
-    def test_format_placeholders_in_names_and_unrecognised_doubled_braces(self):
-        fragment = 'struct S{i} {{ left:S{previous}'
-        decls, _, unclosed = scan(fragment, doubled=True)
-        self.assertEqual((decls, unclosed), ([], [0]))
-        fragment = 'struct S{i} {{ left:S{previous} }} fn f(x:S{levels}) {{}}'
-        decls, brace, _ = scan(fragment, doubled=True)
-        got, _ = rewrite(fragment, decls, brace)
-        self.assertEqual(got, 'type S{i} = {{ left:S{previous} }}; fn f(x:S{levels}) {{}}')
-        # A placeholder just before the closing `}}` stays inside the body.
-        fragment = 'struct L{i}{{a:L{prior},b:L{prior}}}'
-        decls, brace, _ = scan(fragment, doubled=True)
-        self.assertEqual(rewrite(fragment, decls, brace)[0], 'type L{i} = {{a:L{prior},b:L{prior}}};')
-        # Doubled braces outside a recognised format string are never rewritten.
-        self.assertEqual(scan('struct A {{ x: u8 }}')[0:3:2], ([], [0]))
+    def test_heads_closed_outside_the_literal_are_reported(self):
+        self.assertEqual(scan('struct A { x: u8,'), ([], [0]))
+
+
+def parse(source):
+    """Stand-in for Stage 0: the masked scan, None if a head is never closed."""
+    decls, unclosed = scan(source)
+    return None if unclosed else decls
+
+
+class LiteralTests(unittest.TestCase):
+    def literal(self, raw, prefix='"', rust=True, fmt=False):
+        return rewrite_literal(parse, raw, prefix, rust, fmt)
+
+    def test_only_parser_confirmed_declarations_are_rewritten(self):
+        # Review counterexample: a Python raw literal whose byte string holds a fake head.
+        raw = 'fn main(){let s=b"\\n struct Fake { x: u8 }";} struct Real { x: u8 }'
+        got, count = self.literal(raw, "r'''", rust=False)
+        self.assertEqual(count, 1)
+        self.assertEqual(got, raw.replace('struct Real { x: u8 }', 'type Real = { x: u8 };'))
+        # Every byte outside the declaration, the fake head included, is unchanged.
+        self.assertEqual(got[:raw.index('struct Real')], raw[:raw.index('struct Real')])
+
+    def test_host_escapes_are_decoded_and_kept(self):
+        got, count = self.literal('struct A {\\n    x: u8,\\n}\\nfn main() {}')
+        self.assertEqual((got, count), ('type A = {\\n    x: u8,\\n};\\nfn main() {}', 1))
+        self.assertEqual(decode_host('a\\u{41}\\\n   b', '"', rust=True), ('aAb', [0, 1, 12, 13]))
+        got, _ = self.literal('struct A{x:u8}\\tfn f(){}', '"', rust=False)
+        self.assertEqual(got, 'type A = {x:u8};\\tfn f(){}')
+        with self.assertRaises(Undecodable):
+            self.literal('struct A{x:u8} \\101', '"', rust=False)  # octal escapes are not modelled
+        with self.assertRaises(Undecodable):
+            self.literal('\\x73truct A{x:u8}')  # keyword written through an escape
+
+    def test_format_strings_use_doubled_braces_and_placeholders(self):
+        got, _ = self.literal('struct L{i}{{a:L{prior},b:L{prior}}}', fmt=True)
+        self.assertEqual(got, 'type L{i} = {{a:L{prior},b:L{prior}}};')
+        got, _ = self.literal('{NOTE}\n struct Pair{{a:Note}}\n fn main(){{}}', fmt=True)
+        self.assertEqual(got, '{NOTE}\n type Pair = {{a:Note}};\n fn main(){{}}')
+        got, _ = self.literal('struct Cell<T> {{ value: {ty} }} fn f(){{}}', 'f"', rust=False, fmt=True)
+        self.assertEqual(got, 'type Cell<T> = {{ value: {ty} }}; fn f(){{}}')
+
+    def test_literals_the_parser_rejects_are_left_alone(self):
+        with self.assertRaises(Undecodable):
+            self.literal('struct A { x: u8,')
 
     def test_rust_format_macros_with_a_destination_argument(self):
         for prefix, expected in [
             ('write!(source, ', True),
             ('writeln!(\n            out,\n            ', True),
             ('format!(', True),
+            ('format!(r#', True),
             ('let text = ', False),
             ('write(source, ', False),
         ]:
             text = prefix + '"struct N{i}{{a:N{child}}}"'
             a = len(prefix) + 1
             self.assertEqual(is_format(text, a, len(text) - 1, rust=True), expected, prefix)
-
-    def test_heads_closed_outside_the_literal_are_reported(self):
-        _, _, unclosed = scan('struct A { x: u8,')
-        self.assertEqual(unclosed, [0])
 
 
 if __name__ == '__main__':
