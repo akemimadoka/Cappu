@@ -215,7 +215,7 @@ def read_tree(value, source, *, expression_roots=None, match_syntax=None):
 def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding="utf-8"))
     if (type(data.get("schema")) is not int or data["schema"] != 1 or data.get("component") != "aggregate-parser"
-            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in (*range(357, 379), *range(424, 437))]):
+            or [c["id"] for c in data["cases"]] != [f"C{i}" for i in (*range(357, 379), *range(424, 437), *range(5012, 5023))]):
         raise LexerFailure("manifest_error", "invalid aggregate parser fixtures")
     names = [c.get("name") for c in data["cases"]]
     if any(type(name) is not str or not name for name in names) or len(set(names)) != len(names):
