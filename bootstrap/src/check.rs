@@ -1791,6 +1791,36 @@ impl Checker<'_> {
                 };
             }
         }
+        if let ExprKind::Vector {
+            op: op @ (crate::vector::Op::New | crate::vector::Op::NewIn),
+            element: element @ None,
+            ..
+        } = &mut expr.kind
+        {
+            // §2.7: an omitted element type comes from the result context.
+            // It is recorded in the tree, so later passes see the same
+            // operation as with explicit `::<T>`.
+            match expected {
+                Some(Ty::Vector(item, _)) => *element = Some(item.clone()),
+                Some(other) => {
+                    return Err(Diagnostic::error(
+                        "E2001",
+                        expr.span,
+                        format!("expected {other}, found Vec<_>"),
+                    ))
+                }
+                None => {
+                    return Err(Diagnostic::error(
+                        "E2012",
+                        expr.span,
+                        format!(
+                            "cannot infer the element type of {}; provide explicit ::<...> type arguments",
+                            op.name()
+                        ),
+                    ))
+                }
+            }
+        }
         let value = match &mut expr.kind {
             ExprKind::Vector { op, element, args } => {
                 self.vector_operation(*op, element.as_deref(), args, expr.span)?
