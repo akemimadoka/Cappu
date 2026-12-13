@@ -27,6 +27,11 @@ REQUIRED["typed"].update(f"C{i}" for i in range(155, 159))
 # B7 / L92 byte literals (registered range C1100-C1149).
 REQUIRED["lexer"].update(f"C{i}" for i in range(1100, 1112))
 REQUIRED["parser"].update({"C1112", "C1113"})
+# B38 D058 / L97 byte strings register C1150-C1199.
+REQUIRED["lexer"].update(f"C{i}" for i in [*range(1150, 1164), 1166])
+REQUIRED["parser"].update(f"C{i}" for i in [1164, *range(1167, 1173)])
+REQUIRED["binding"].update(f"C{i}" for i in [1165, 1173, 1174, 1175, 1176])
+REQUIRED["typed"].update(f"C{i}" for i in [*range(1177, 1193), *range(1400, 1404)])
 REQUIRED["typed"].update(f"C{i}" for i in range(1114, 1120))
 DIAGNOSTICS = {
     1: "unterminated_block_comment",
@@ -35,6 +40,7 @@ DIAGNOSTICS = {
     4: "invalid_utf8",
     5: "malformed_byte_literal",
     6: "reserved_literal",
+    7: "malformed_byte_string",
     255: "fixture_input_allocation_failed",
 }
 
@@ -120,7 +126,7 @@ def driver(source, token_count):
 import compiler::lexer as lexer;
 
 struct Position {{ byte_offset: usize, line: usize, column: usize }}
-struct Observation {{ token: lexer::Token, position: Position, byte: u8 }}
+struct Observation {{ token: lexer::Token, position: Position, byte: u8, length: usize, digest: usize }}
 struct Observed {{
     count: usize,
     eof: Position,
@@ -133,7 +139,19 @@ fn inspect(input: &text::Source, tokens: &lexer::Tokens, index: usize) -> Observ
     let token = lexer::get(tokens, index);
     let mut byte = 0u8;
     if token.kind == 4 {{ byte = lexer::byte_value(input, token); }}
-    return Observation {{ token: token, position: text::position(input, token.start), byte: byte }};
+    let mut length = 0usize;
+    let mut digest = 0usize;
+    if token.kind == 5 {{
+        length = lexer::string_length(input, token);
+        let mut at = token.start + 2;
+        while at + 1 < token.end {{
+            let item = lexer::string_item(input, at);
+            digest = (digest * 257 + item.value as usize + 1) % 1000000007;
+            at = item.next;
+        }}
+    }}
+    return Observation {{ token: token, position: text::position(input, token.start), byte: byte,
+                         length: length, digest: digest }};
 }}
 fn failure(code: u8, at: Position) -> Output {{
     return Output {{ observed: None, failure: Some(Failure {{code:code, position:at}}) }};
@@ -192,6 +210,36 @@ def byte_literal_value(spelling):
     return None
 
 
+def byte_string_value(spelling):
+    """The decoded bytes of a well-formed `b"..."` spelling (D058), else None."""
+    if not (spelling.startswith('b"') and spelling.endswith('"') and len(spelling) >= 3):
+        return None
+    body, out, at = spelling[2:-1], [], 0
+    while at < len(body):
+        c = body[at]
+        if c == '"' or not 0x20 <= ord(c) <= 0x7E:
+            return None
+        if c != "\\":
+            out.append(ord(c))
+            at += 1
+        elif body[at + 1:at + 2] in BYTE_ESCAPES:
+            out.append(BYTE_ESCAPES[body[at + 1]])
+            at += 2
+        elif body[at + 1:at + 2] == "x" and len(body) - at >= 4 and all(c in "0123456789abcdefABCDEF" for c in body[at + 2:at + 4]):
+            out.append(int(body[at + 2:at + 4], 16))
+            at += 4
+        else:
+            return None
+    return bytes(out)
+
+
+def string_digest(data):
+    digest = 0
+    for byte in data:
+        digest = (digest * 257 + byte + 1) % 1000000007
+    return digest
+
+
 def position(source, offset):
     before = source[:offset].decode("utf-8")
     return {"byte_offset": offset, "line": before.count("\n") + 1,
@@ -235,8 +283,11 @@ def check_output(case, data, output):
         first = spelling[0]
         kind = 3
         value = byte_literal_value(spelling)
+        decoded = byte_string_value(spelling)
         if value is not None:
             kind = 4
+        elif decoded is not None:
+            kind = 5
         elif first.isascii() and (first.isalpha() or first == "_"):
             kind = 1
         elif first.isascii() and first.isdigit():
@@ -245,6 +296,10 @@ def check_output(case, data, output):
         observed_byte = entry.get("byte")
         require(type(observed_byte) is int, "byte literal value is not an integer")
         require(observed_byte == (value if value is not None else 0), "wrong byte literal value")
+        require(type(entry.get("length")) is int and type(entry.get("digest")) is int,
+                "byte string observations are not integers")
+        require((entry["length"], entry["digest"]) == ((len(decoded), string_digest(decoded)) if decoded is not None else (0, 0)),
+                "wrong decoded byte string")
         require(entry["position"] == position(data, start), "wrong token position")
         positions.append({"text": spelling, **entry["position"]})
         previous_end = end

@@ -5,11 +5,12 @@ import root::c11_text as c;
 import std::result as result;
 
 // Backend diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
-// 4 inconsistent checked IR, 5 unsupported target width.
+// 4 inconsistent checked IR, 5 unsupported target width, 6 main returns a
+// shared reference (the entry result has no printable form).
 pub struct Diagnostic { code: u8, position: text::Position }
 class Plan {
     node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
-    first: Vec<usize>, end: Vec<usize>, slots: Vec<usize>, arguments: Vec<usize>
+    first: Vec<usize>, end: Vec<usize>, slots: Vec<usize>, arguments: Vec<usize>, slices: bool
 }
 fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(values, value) { None => { return true; }, Some(_) => { return false; }, };
@@ -17,7 +18,8 @@ fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
 fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
     let mut plan = Plan {
         node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(),
-        first: vec_new::<usize>(), end: vec_new::<usize>(), slots: vec_new::<usize>(), arguments: vec_new::<usize>()
+        first: vec_new::<usize>(), end: vec_new::<usize>(), slots: vec_new::<usize>(), arguments: vec_new::<usize>(),
+        slices: false
     };
     let mut i = 0usize;
     while i < typed::node_count(p) {
@@ -59,6 +61,7 @@ fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
                 vec_set_copy(&mut plan.slots, s.function, count);
                 vec_set_copy(&mut plan.node_slot, s.node, count);
             }
+            if s.op == 1 && node.kind == 15 { plan.slices = true; }
             if s.op == 1 && node.kind == 4 {
                 if node.index >= typed::function_count(p) { return result::err::<Plan, u8>(4); }
                 let callee = typed::function(p, node.index);
@@ -90,13 +93,15 @@ fn c_type(w: &mut out::Buffer, ty: usize) -> bool {
     if ty == 0 { c::type_void(w); } else if ty == 1 { c::type_i32(w); }
     else if ty == 2 { c::type_bool(w); } else if ty == 3 { c::type_u8(w); }
     else if ty == 4 { c::type_u32(w); } else if ty == 5 { c::type_usize(w); }
+    else if ty == 7 { c::type_slice(w); } else if ty == 8 { c::type_byte_ref(w); }
     else { return false; }
     return true;
 }
 fn member(w: &mut out::Buffer, ty: usize) -> bool {
     if ty == 1 { c::member_i32(w); } else if ty == 2 { c::member_bool(w); }
     else if ty == 3 { c::member_u8(w); } else if ty == 4 { c::member_u32(w); }
-    else if ty == 5 { c::member_usize(w); } else { return false; }
+    else if ty == 5 { c::member_usize(w); } else if ty == 7 { c::member_slice(w); }
+    else if ty == 8 { c::member_byte_ref(w); } else { return false; }
     return true;
 }
 fn end_statement(w: &mut out::Buffer) { out::byte(&mut *w, 59); out::byte(w, 10); }
@@ -186,9 +191,51 @@ fn call(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usize, i
     else { c::value_call(&mut *w); out::number(&mut *w, base); out::byte(&mut *w, 41); }
     end_statement(w); return true;
 }
+// A byte string gets block-scope static storage, so only evaluated strings
+// are emitted and the slice outlives the function that made it (D058).
+fn byte_string(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, index: usize, node: typed::Node) -> bool {
+    if node.type_id != 7 || node.end < node.start + 3 { return false; }
+    c::bytes_begin(&mut *w);
+    let mut at = node.start + 2; let mut length = 0usize;
+    while at + 1 < node.end {
+        out::number(&mut *w, typed::string_byte(p, at) as usize); out::byte(&mut *w, 44);
+        at = typed::string_next(p, at); length = length + 1;
+    }
+    c::bytes_end(&mut *w);
+    if !variable(&mut *w, plan, index, 7) { return false; }
+    out::byte(&mut *w, 61); c::bytes_value(&mut *w); out::number(&mut *w, length); c::bytes_close(w);
+    return true;
+}
+// slice_len reads the length; slice_get and slice_subslice check bounds and
+// Trap at the call's origin, which covers enclosing parentheses as in Stage 0.
+fn builtin(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, index: usize, node: typed::Node) -> bool {
+    let count = node.arguments.count;
+    if node.operator < 1 || node.operator > 3 || count != node.operator as usize { return false; }
+    if (node.operator == 1 && node.type_id != 5) || (node.operator == 2 && node.type_id != 8)
+        || (node.operator == 3 && node.type_id != 7) { return false; }
+    let slice = typed::argument(p, node.arguments.start);
+    if !variable(&mut *w, plan, index, node.type_id) { return false; }
+    out::byte(&mut *w, 61);
+    if node.operator == 1 {
+        if !variable(&mut *w, plan, slice, 7) { return false; }
+        c::slice_length(&mut *w); end_statement(w); return true;
+    }
+    if node.operator == 2 { c::slice_get(&mut *w); } else { c::slice_sub(&mut *w); }
+    if !variable(&mut *w, plan, slice, 7) { return false; }
+    let mut i = 1usize;
+    while i < count {
+        out::byte(&mut *w, 44);
+        if !variable(&mut *w, plan, typed::argument(p, node.arguments.start + i), 5) { return false; }
+        i = i + 1;
+    }
+    out::byte(&mut *w, 44); out::number(&mut *w, typed::origin(p, index)); out::byte(&mut *w, 41);
+    end_statement(w); return true;
+}
 fn evaluate(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usize, index: usize) -> bool {
     let node = typed::node(p, index);
     if node.kind == 4 { return call(w, p, plan, function, index, node); }
+    if node.kind == 14 { return byte_string(w, p, plan, index, node); }
+    if node.kind == 15 { return builtin(w, p, plan, index, node); }
     if (node.kind == 2 || node.kind == 7) && node.type_id == 0 { c::unit_statement(w); return true; }
     if !variable(&mut *w, plan, index, node.type_id) { return false; }
     out::byte(&mut *w, 61);
@@ -205,6 +252,9 @@ fn evaluate(w: &mut out::Buffer, p: &typed::Program, plan: &Plan, function: usiz
         if !binary(&mut *w, p, plan, index, node) { return false; }
     } else if node.kind == 5 {
         if node.index == 0 { c::boolean_false(&mut *w); } else { c::boolean_true(&mut *w); }
+    } else if node.kind == 10 && node.operator == 3 && node.type_id == 3 {
+        out::byte(&mut *w, 42);
+        if !variable(&mut *w, plan, node.left, 8) { return false; }
     } else { return false; }
     end_statement(w); return true;
 }
@@ -320,10 +370,14 @@ pub fn emit(p: &typed::Program) -> result::Result<out::Buffer, Diagnostic> {
     if selected == typed::function_count(p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 1, 0)); }
     let main_function = typed::function(p, selected);
     if main_function.parameters.count != 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 2, main_function.name.start)); }
+    if main_function.result_type == 7 || main_function.result_type == 8 {
+        return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 6, main_function.name.start));
+    }
     match make_plan(p) {
         Err(code) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, code, 0)); },
         Ok(plan) => {
             let mut w = out::create(); c::includes(&mut w); source(&mut w, p); c::runtime(&mut w);
+            if plan.slices { c::scalar_slice(&mut w); }
             if !functions(&mut w, p, &plan) || !wrapper(&mut w, p, selected) {
                 return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0));
             }

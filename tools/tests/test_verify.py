@@ -273,7 +273,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_f0_split_manifests_load_all_components_without_duplicates(self):
         counts = {comp: len(verify_lexer.fixtures(comp)) for comp in ("lexer", "parser", "binding", "typed")}
-        self.assertEqual(counts, {"lexer": 23, "parser": 53, "binding": 71, "typed": 57})
+        self.assertEqual(counts, {"lexer": 38, "parser": 60, "binding": 76, "typed": 77})
 
     def test_gate_registry_validation_rejects_invalid_definitions(self):
         noop = lambda ctx: None
@@ -381,7 +381,7 @@ class EvidenceTests(unittest.TestCase):
             "positions": [{"text": "x", "byte_offset": 7, "line": 1, "column": 6}],
         }}
         token = {"token": {"kind": 1, "start": 7, "end": 8},
-                 "position": {"byte_offset": 7, "line": 1, "column": 6}, "byte": 0}
+                 "position": {"byte_offset": 7, "line": 1, "column": 6}, "byte": 0, "length": 0, "digest": 0}
         output = {"status": "returned", "value": {
             "failure": {"None": True}, "observed": {"Some": {
                 "count": 1, "eof": {"byte_offset": 8, "line": 1, "column": 7}, "t0": token,
@@ -406,6 +406,15 @@ class EvidenceTests(unittest.TestCase):
             verify_lexer.check_output(case, data, output)
         self.assertEqual(raised.exception.kind, "outcome_mismatch")
         token["byte"] = 0
+        verify_lexer.check_output(case, data, output)
+        # Byte string length and digest (D058) are integers, zero for other tokens.
+        for field in ("length", "digest"):
+            for wrong in (1, False, None):
+                token[field] = wrong
+                with self.assertRaises(verify_lexer.LexerFailure) as raised:
+                    verify_lexer.check_output(case, data, output)
+                self.assertEqual(raised.exception.kind, "outcome_mismatch")
+            token[field] = 0
         verify_lexer.check_output(case, data, output)
 
     def test_f0_parser_rejects_unreferenced_ast_records(self):

@@ -1,6 +1,6 @@
 """Execute the F0 parser and reconstruct its public flat AST for verification."""
 
-from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value
+from compiler.verify_lexer import LexerFailure, accept_component, byte_literal_value, byte_string_value
 
 
 ARENAS = {
@@ -10,6 +10,7 @@ ARENAS = {
     "statements": ("s", "parser::Statement", "statement"),
     "expressions": ("e", "Option<parser::Expression>", "pop_expression"),
     "links": ("l", "usize", "link"),
+    "reference_types": ("r", "parser::ReferenceType", "reference_type"),
 }
 ERRORS = {
     1: "expected_expression", 2: "expected_declaration", 3: "expected_token",
@@ -28,12 +29,18 @@ def sizes(expected):
         if "binary" in node:
             expression(node["left"])
             expression(node["right"])
+        if "unary" in node:
+            expression(node["value"])
         if "call" in node:
             counts["links"] += len(node["args"])
             callee = node["call"]
             expression({"name": callee} if isinstance(callee, str) else callee)
             for argument in node["args"]:
                 expression(argument)
+
+    def annotation(spelling):
+        if spelling is not None and spelling.startswith("&"):
+            counts["reference_types"] += 1
 
     def block(body):
         counts["blocks"] += 1
@@ -43,6 +50,7 @@ def sizes(expected):
             if "block" in statement:
                 block(statement["block"])
             elif "let" in statement or "assign" in statement:
+                annotation(statement.get("type"))
                 expression(statement["value"])
             elif "if" in statement:
                 expression(statement["if"])
@@ -60,6 +68,9 @@ def sizes(expected):
     for function in expected.get("functions", []):
         counts["functions"] += 1
         counts["parameters"] += len(function["params"])
+        for parameter in function["params"]:
+            annotation(parameter["type"])
+        annotation(function["result"])
         block(function["body"])
     return counts
 
@@ -123,6 +134,43 @@ class AstReader:
             raise ValueError("token span is outside the source")
         return self.source[start:end].decode("ascii")
 
+    def name(self, token, expected):
+        text = self.spelling(token)
+        if token["kind"] != 1 or not (text.isidentifier() if expected is None else text == expected):
+            raise ValueError("reference syntax token does not match its spelling")
+        return text
+
+    def type_spelling(self, token):
+        # A type record keeps its base name token; a reference row attached to
+        # that token supplies `&`, optional `mut` and slice brackets.
+        self.name(token, None)
+        rows = [i for i, row in self.arenas["reference_types"].items() if row["type_name"] == token]
+        if len(rows) > 1:
+            raise ValueError("type occurrence has several reference rows")
+        if not rows:
+            return self.spelling(token)
+        row = self.arenas["reference_types"].pop(rows[0])
+        borrow, mutable = row["borrow"], row["mutable"].get("Some")
+        open_, close = row["open"].get("Some"), row["close"].get("Some")
+        if borrow["kind"] != 3 or self.spelling(borrow) != "&" or (open_ is None) != (close is None):
+            raise ValueError("reference row does not match its syntax")
+        order = [borrow]
+        if mutable is not None:
+            self.name(mutable, "mut")
+            order.append(mutable)
+        if open_ is not None:
+            if open_["kind"] != 3 or self.spelling(open_) != "[" or close["kind"] != 3 or self.spelling(close) != "]":
+                raise ValueError("slice brackets do not match their spelling")
+            order += [open_, token, close]
+        else:
+            order.append(token)
+        if any(a["end"] > b["start"] for a, b in zip(order, order[1:])):
+            raise ValueError("reference syntax tokens are out of order")
+        text = self.source[borrow["start"]:order[-1]["end"]].decode("ascii")
+        if "".join(text.split()) != "".join(self.spelling(t) for t in order):
+            raise ValueError("reference type contains unrecorded syntax")
+        return text
+
     def take_range(self, arena, span):
         start = span["start"]
         end = start + span["count"]
@@ -158,6 +206,20 @@ class AstReader:
             callee = self.expression(value["left"])
             args = self.take_range("links", value["arguments"])
             return {"call": callee.get("name", callee), "args": [self.expression(i) for i in args]}
+        if kind == 7:
+            # The scalar AST keeps only the dereference prefix (D058).
+            token = value["token"]["Some"]
+            if token["kind"] != 3 or self.spelling(token) != "*":
+                raise ValueError("scalar unary node is not a dereference")
+            return {"unary": "*", "value": self.expression(value["left"])}
+        if kind == 10:
+            # A byte string keeps its literal token (D058); decoding is the lexer's.
+            token = value["token"]["Some"]
+            spelling = self.spelling(token)
+            # The file driver serializes no origin; the query driver must match the token.
+            if token["kind"] != 5 or byte_string_value(spelling) is None or value.get("origin", token) != token:
+                raise ValueError("byte string node does not keep its literal token")
+            return {"bytes": spelling}
         raise ValueError("unknown expression")
 
     def block(self, index):
@@ -175,7 +237,7 @@ class AstReader:
             elif kind in (4, 5):
                 annotation = statement["type_name"].get("Some")
                 body.append({"let": self.spelling(statement["name"]["Some"]), "mut": kind == 5,
-                             "type": self.spelling(annotation) if annotation else None,
+                             "type": self.type_spelling(annotation) if annotation else None,
                              "value": self.expression(item["Some"])})
             elif kind == 6:
                 body.append({"assign": self.spelling(statement["name"]["Some"]),
@@ -200,8 +262,8 @@ class AstReader:
             result = function["result_type"].get("Some")
             functions.append({
                 "name": self.spelling(function["name"]),
-                "params": [{"name": self.spelling(p["name"]), "type": self.spelling(p["type_name"])} for p in params],
-                "result": self.spelling(result) if result else None,
+                "params": [{"name": self.spelling(p["name"]), "type": self.type_spelling(p["type_name"])} for p in params],
+                "result": self.type_spelling(result) if result else None,
                 "body": self.block(function["body"]),
             })
         if any(self.arenas.values()):

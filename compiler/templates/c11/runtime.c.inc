@@ -2,7 +2,7 @@ typedef struct cap_frame { struct cap_frame *parent; cap_value values[]; } cap_f
 static cap_frame *cap_stack;
 static unsigned cap_depth;
 static uint64_t cap_fuel = UINT64_C(100000);
-static _Noreturn void cap_trap(unsigned code, size_t at) {
+static _Noreturn void cap_fail(unsigned code, size_t at, const char *message) {
     size_t line = 1, column = 1;
     for (size_t i = 0; i < at && i < cap_source_length; ++i) {
         unsigned char b = cap_source[i];
@@ -13,9 +13,11 @@ static _Noreturn void cap_trap(unsigned code, size_t at) {
         cap_frame *p = cap_stack->parent;
         free(cap_stack); cap_stack = p;
     }
-    fprintf(stderr, "input:%zu:%zu: error[E%04u]: %s\n", line, column, code,
-            code == 4010 ? "integer domain error" : "execution resource limit");
+    fprintf(stderr, "input:%zu:%zu: error[E%04u]: %s\n", line, column, code, message);
     exit(3);
+}
+static _Noreturn void cap_trap(unsigned code, size_t at) {
+    cap_fail(code, at, code == 4010 ? "integer domain error" : "execution resource limit");
 }
 static inline void cap_step(size_t at) {
     if (!cap_fuel) cap_trap(4004, at);

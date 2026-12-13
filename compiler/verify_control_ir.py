@@ -3,7 +3,13 @@ from collections import deque
 from compiler import verify_protocol as protocol
 from compiler.verify_typed import OPS, INTS, bounds
 from compiler.verify_lexer import position
-from compiler.verify_lexer import LexerFailure
+from compiler.verify_lexer import LexerFailure, byte_literal_value, byte_string_value
+# Shared `&[u8]` / `&u8` (D058) and the builtin slice operations: name,
+# argument types and result type, keyed by the typed operator number.
+SLICE, BYTE_REF = 7, 8
+VALUE_TYPES = {0, 1, 2, 3, 4, 5, SLICE, BYTE_REF}
+BUILTINS = {1: ('slice_len', [SLICE], 5), 2: ('slice_get', [SLICE, 5], BYTE_REF),
+            3: ('slice_subslice', [SLICE, 5, 5], SLICE)}
 CAPS = {'nodes': 64, 'steps': 256, 'functions': 8, 'parameters': 16, 'locals': 16, 'links': 128, 'origins': 64}
 ZERO = {'node': dict(kind=0, type_id=0, operator=0, index=0, scope=0, left=0, right=0, arguments=dict(start=0, count=0), start=0, end=0), 'instruction': dict(op=0, node=0, function=0, label=0, byte_offset=0), 'function': dict(name=dict(kind=0, start=0, end=0), parameters=dict(start=0, count=0), result_type=0, body=0), 'parameter': dict(name=dict(kind=0, start=0, end=0), type_id=0), 'local': dict(statement=0, function=0, type_id=0), 'argument': 0, 'origin': 0}
 TABLES = [('nodes', 'n', 'Node', 'node'), ('steps', 's', 'Step', 'instruction'), ('functions', 'f', 'bind::Signature', 'function'), ('parameters', 'p', 'bind::Parameter', 'parameter'), ('locals', 'l', 'Local', 'local'), ('links', 'a', 'usize', 'argument'), ('origins', 'o', 'usize', 'origin')]
@@ -84,20 +90,42 @@ def validate(data, source):
     occupied = []
     for f in funcs:
         r = f['parameters']
-        require(f['result_type'] <= 5 and r['start'] + r['count'] <= len(params), 'invalid signature')
+        require(f['result_type'] in VALUE_TYPES and r['start'] + r['count'] <= len(params), 'invalid signature')
         occupied += list(range(r['start'], r['start'] + r['count']))
     require(sorted(occupied) == list(range(len(params))), 'parameter table not partitioned')
     require(len({l['statement'] for l in locals_}) == len(locals_), 'duplicate local identity')
     for l in locals_:
-        require(l['function'] < len(funcs) and l['type_id'] <= 5, 'invalid local type or scope')
+        require(l['function'] < len(funcs) and l['type_id'] in VALUE_TYPES, 'invalid local type or scope')
     for i, n in enumerate(nodes):
         k = n['kind']
         ty = n['type_id']
-        require(1 <= k <= 7 and ty <= 6 and (n['start'] < n['end'] <= len(source)), 'invalid node span or type')
+        require((1 <= k <= 7 or k in {10, 14, 15, 16}) and (ty in VALUE_TYPES or ty == 6)
+                and (n['start'] < n['end'] <= len(source)), 'invalid node span or type')
+        text = source[n['start']:n['end']]
         if k == 1:
-            text = source[n['start']:n['end']]
-            require(text.isdigit() and ty in INTS, 'invalid literal')
-            require(bounds(ty, 64)[0] <= int(text) <= bounds(ty, 64)[1], 'literal outside type')
+            if text[:2] == b"b'":
+                require(byte_literal_value(text.decode('ascii')) is not None and ty == 3, 'invalid byte literal')
+            else:
+                require(text.isdigit() and ty in INTS, 'invalid literal')
+                require(bounds(ty, 64)[0] <= int(text) <= bounds(ty, 64)[1], 'literal outside type')
+        elif k == 10:
+            require(n['operator'] == 3 and text == b'*' and n['left'] < i and nodes[n['left']]['type_id'] == BYTE_REF
+                    and ty == 3, 'invalid dereference')
+        elif k == 14:
+            require(ty == SLICE and byte_string_value(text.decode('ascii')) is not None, 'invalid byte string')
+        elif k == 15:
+            require(n['operator'] in BUILTINS and text == b'(' and n['left'] < i, 'invalid builtin call')
+            name, wanted, result = BUILTINS[n['operator']]
+            target = nodes[n['left']]
+            a = n['arguments']
+            require(target['kind'] == 16 and target['index'] == n['operator'] and ty == result
+                    and a['count'] == len(wanted) and a['start'] + a['count'] <= len(links), 'invalid builtin signature')
+            for j in range(a['count']):
+                child = links[a['start'] + j]
+                require(child < i and nodes[child]['type_id'] == wanted[j], 'invalid builtin argument')
+        elif k == 16:
+            require(ty == 6 and n['index'] in BUILTINS and text.decode('ascii') == BUILTINS[n['index']][0],
+                    'invalid builtin descriptor')
         elif k == 2:
             require(n['scope'] < len(funcs), 'bad parameter scope')
             r = funcs[n['scope']]['parameters']
@@ -158,7 +186,7 @@ def validate(data, source):
             if op in {1, 2, 3, 5, 7, 8, 9}:
                 require(n is not None, 'invalid value index')
             if op == 1:
-                require(n['kind'] != 6, 'descriptor evaluated')
+                require(n['kind'] not in {6, 16}, 'descriptor evaluated')
                 generated.add(s['node'])
                 if n['kind'] == 2:
                     require(n['scope'] == function, 'foreign parameter read')
@@ -167,7 +195,9 @@ def validate(data, source):
                     require(n['scope'] == function, 'foreign local read')
                 if n['kind'] == 3:
                     used |= {n['left'], n['right']}
-                if n['kind'] == 4:
+                if n['kind'] == 10:
+                    used.add(n['left'])
+                if n['kind'] in {4, 15}:
                     a = n['arguments']
                     used |= set(links[a['start']:a['start'] + a['count']])
             elif op in {2, 3}:
@@ -281,7 +311,30 @@ def execute(data, source, entry='main', args=(), fuel=100000):
                 kind, ty = (n['kind'], n['type_id'])
                 origin = data[f"o{s['node']}"]
                 if kind == 1:
-                    value = int(source[n['start']:n['end']])
+                    text = source[n['start']:n['end']].decode('ascii')
+                    byte = byte_literal_value(text)
+                    value = byte if byte is not None else int(text)
+                elif kind == 14:
+                    # A slice is (bytes, start, length); a reference is (bytes, index).
+                    data_bytes = bytes(byte_string_value(source[n['start']:n['end']].decode('ascii')))
+                    value = (data_bytes, 0, len(data_bytes))
+                elif kind == 10:
+                    data_bytes, at = values[n['left']]
+                    value = data_bytes[at]
+                elif kind == 15:
+                    a = n['arguments']
+                    data_bytes, start, length = values[links[a['start']]]
+                    rest = [values[x] for x in links[a['start'] + 1:a['start'] + a['count']]]
+                    if n['operator'] == 1:
+                        value = length
+                    elif n['operator'] == 2:
+                        if rest[0] >= length:
+                            raise ExecutionTrap('E4006', origin)
+                        value = (data_bytes, start + rest[0])
+                    else:
+                        if rest[0] > rest[1] or rest[1] > length:
+                            raise ExecutionTrap('E4006', origin)
+                        value = (data_bytes, start + rest[0], rest[1] - rest[0])
                 elif kind == 2:
                     value = arguments[n['index']]
                 elif kind == 5:
@@ -375,7 +428,10 @@ def check_legacy(case, source, output):
         require(names == expected['functions'], 'function table differs')
         for run in expected['runs']:
             actual, _ = execute(data, source, run.get('entry', 'main'), run.get('args', []))
-            require(protocol.exact(actual, {'status': 'returned', 'value': run['value']}),
-                    'fixed IR execution differs')
+            if 'trap' in run:
+                outcome = {'status': 'trapped', 'code': run['trap'], 'byte_offset': run['byte_offset']}
+            else:
+                outcome = {'status': 'returned', 'value': run['value']}
+            require(protocol.exact(actual, outcome), 'fixed IR execution differs')
     except (KeyError, ValueError, TypeError, IndexError, StopIteration) as error:
         raise LexerFailure('outcome_mismatch', f"{case['id']}: {error}") from error

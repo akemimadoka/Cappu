@@ -23,8 +23,10 @@ FIXTURES = ROOT / "compiler/fixtures/scalar-backend/cases.json"
 
 
 # Cases appended after the frozen C169-C253 block, keyed by the task that owns
-# them. They use only N01 / N03 and follow the same checks.
-EXTENSIONS = {"C1120": "B7", "C1121": "B7"}
+# them. They follow the same per-group checks; B38 adds slice-bound E4006
+# Traps and the entry boundary for a reference result (backend code 6).
+EXTENSIONS = {"C1120": "B7", "C1121": "B7", "C1195": "B38", "C1196": "B38", "C1197": "B38",
+              "C1198": "B38", "C1199": "B38", "C1404": "B38"}
 
 
 class ReferenceFailure(verify_lexer.LexerFailure):
@@ -65,7 +67,8 @@ def fixtures():
                 raise ReferenceFailure("manifest_error", "invalid fixed scalar result")
         elif case["group"] == "N03":
             outcome = expected["outcome"]
-            if outcome["status"] != "trapped" or outcome["code"] != "E4010":
+            codes = {"E4010", "E4006"} if case.get("extension") == "B38" else {"E4010"}
+            if outcome["status"] != "trapped" or outcome["code"] not in codes:
                 raise ReferenceFailure("manifest_error", "invalid fixed scalar Trap")
             at = outcome["byte_offset"]
             if type(at) is not int or not 0 <= at < len(source):
@@ -83,7 +86,10 @@ def fixtures():
                 raise ReferenceFailure("manifest_error", "invalid seed static diagnostic")
         elif case["group"] == "entry-boundary":
             error = expected["backend_diagnostic"]
-            if not exact(error, {"code": 1, "byte_offset": 0}) and not exact(error, {"code": 2, "byte_offset": 3}):
+            boundaries = [{"code": 1, "byte_offset": 0}, {"code": 2, "byte_offset": 3}]
+            if case.get("extension") == "B38":
+                boundaries = [{"code": 6, "byte_offset": 3}]
+            if not any(exact(error, boundary) for boundary in boundaries):
                 raise ReferenceFailure("manifest_error", "invalid fixed entry boundary")
     return cases
 
@@ -136,6 +142,7 @@ fn entry(p:&typed::Program)->Data {
             && typed::source_byte(p,t.start+1)==97 && typed::source_byte(p,t.start+2)==105
             && typed::source_byte(p,t.start+3)==110 {
             if f.parameters.count!=0 { return Data{entry_code:2,entry_byte:t.start}; }
+            if f.result_type==7 || f.result_type==8 { return Data{entry_code:6,entry_byte:t.start}; }
             return Data{entry_code:0,entry_byte:0};
         }
         i=i+1;

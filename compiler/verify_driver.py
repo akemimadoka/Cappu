@@ -9,7 +9,15 @@ from compiler import verify_lexer, verify_parser
 
 
 def read_tree(path):
-    functions, parameters, blocks, statements, expressions, links = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    references = []
+    if type(raw[0]) is int:
+        # Version 8 is the only versioned layout an F0 parser fixture selects:
+        # its reference rows follow the empty declaration/resource arenas.
+        if raw[0] != 8 or len(raw) != 22 or any(raw[i] != [] for i in range(2, 21)):
+            raise ValueError("unexpected versioned AST layout")
+        references, raw = raw[21], raw[1]
+    functions, parameters, blocks, statements, expressions, links = raw
     def token(raw):
         kind, start, end = raw
         return {"kind": kind, "start": start, "end": end}
@@ -42,6 +50,10 @@ def read_tree(path):
                              "left": left, "right": right, "arguments": span(args)}}
     for i, raw in enumerate(links):
         tree[f"l{i}"] = raw
+    tree["reference_types"] = len(references)
+    for i, (type_name, borrow, mutable, open_, close) in enumerate(references):
+        tree[f"r{i}"] = {"type_name": token(type_name), "borrow": token(borrow), "mutable": optional(mutable, token),
+                         "open": optional(open_, token), "close": optional(close, token)}
     return tree
 
 

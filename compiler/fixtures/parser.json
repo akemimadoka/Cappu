@@ -1330,6 +1330,204 @@
           }
         ]
       }
+    },
+    {
+      "id": "C1164",
+      "component": "parser",
+      "source": "fn main()->u8{let s=b\"hi\\n\\x41\";let e=b\"\";return b'x';}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "u8",
+            "body": [
+              {
+                "let": "s",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "bytes": "b\"hi\\n\\x41\""
+                }
+              },
+              {
+                "let": "e",
+                "mut": false,
+                "type": null,
+                "value": {
+                  "bytes": "b\"\""
+                }
+              },
+              {
+                "return": {
+                  "integer": 120
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "component": "parser",
+      "id": "C1167",
+      "source": "fn f(s:&[u8],r:&u8)->&[u8]{let t:&[u8]=s;let x:u8=*r;return b\"k\";} fn main(){}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "s",
+                "type": "&[u8]"
+              },
+              {
+                "name": "r",
+                "type": "&u8"
+              }
+            ],
+            "result": "&[u8]",
+            "body": [
+              {
+                "let": "t",
+                "mut": false,
+                "type": "&[u8]",
+                "value": {
+                  "name": "s"
+                }
+              },
+              {
+                "let": "x",
+                "mut": false,
+                "type": "u8",
+                "value": {
+                  "unary": "*",
+                  "value": {
+                    "name": "r"
+                  }
+                }
+              },
+              {
+                "return": {
+                  "bytes": "b\"k\""
+                }
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      }
+    },
+    {
+      "component": "parser",
+      "id": "C1168",
+      "source": "fn g(a:& mut [ u8 ],b:&i32,c:&[bool])->usize{return 0;} fn main(){}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "g",
+            "params": [
+              {
+                "name": "a",
+                "type": "& mut [ u8 ]"
+              },
+              {
+                "name": "b",
+                "type": "&i32"
+              },
+              {
+                "name": "c",
+                "type": "&[bool]"
+              }
+            ],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "integer": 0
+                }
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      }
+    },
+    {
+      "component": "parser",
+      "id": "C1169",
+      "source": "fn main()->u8{return *slice_get(b\"ab\",1);}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "u8",
+            "body": [
+              {
+                "return": {
+                  "unary": "*",
+                  "value": {
+                    "call": "slice_get",
+                    "args": [
+                      {
+                        "bytes": "b\"ab\""
+                      },
+                      {
+                        "integer": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "component": "parser",
+      "id": "C1170",
+      "source": "fn f(s:&[u8)->u8{return 0;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 11
+      }
+    },
+    {
+      "component": "parser",
+      "id": "C1171",
+      "source": "fn f(s:&)->u8{return 0;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 8
+      }
+    },
+    {
+      "component": "parser",
+      "id": "C1172",
+      "source": "fn f(s:[u8])->u8{return 0;}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": "expected_token",
+        "byte_offset": 7
+      }
     }
   ]
 }

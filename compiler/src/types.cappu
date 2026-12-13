@@ -401,6 +401,14 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
             if parser::resources(&ast) { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: 10, position: text::position(&source, parser::resource_start(&ast))
             }); }
+            // Every other reference is resource syntax, rejected above. Only the
+            // scalar pipeline types shared `&[u8]` / `&u8` (D058); aggregate
+            // programs reject every reference type.
+            if parser::extended(&ast) { match parser::reference_start(&ast) {
+                Some(at) => { return result::err::<Program, Diagnostic>(Diagnostic {
+                    phase: 1, code: 10, position: text::position(&source, at)
+                }); }, None => {},
+            }; }
             match build(&source, &ast) {
             Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
                 phase: 1, code: error.code, position: text::position(&source, error.at)
@@ -423,8 +431,19 @@ pub fn path_step(program: &Program, at: usize) -> usize { return vec_get_copy(&p
 pub fn source_length(program: &Program) -> usize { return text::length(&program.source); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return text::byte_at(&program.source, at); }
 pub fn byte_literal(program: &Program, at: usize) -> u8 { return lex::byte_value_at(&program.source, at); }
+pub fn string_item(program: &Program, at: usize) -> lex::StringItem { return lex::string_item(&program.source, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return text::position(&program.source, at); }
+// Shared `&[u8]` and `&u8` (D058) take IDs 7 and 8. Only scalar programs
+// type them, and those declare no aggregate that could own these IDs.
+pub fn slice_type() -> usize { return 7; }
+pub fn byte_reference_type() -> usize { return 8; }
 pub fn resolve_type(program: &Program, token: lex::Token) -> Option<usize> {
+    // analyze admits only shared u8 references, so the row decides the ID.
+    match parser::reference_type_at(&program.ast, token.start) {
+        Some(reference) => { match reference.open {
+            Some(_) => { return Some(slice_type()); }, None => { return Some(byte_reference_type()); },
+        }; }, None => {},
+    };
     match builtin(&program.source, token) { Some(id) => { return Some(id); }, None => {}, };
     match named(&program.source, &program.ast, token) {
         Some(index) => { return Some(declaration_type(program, index)); }, None => { return None; },

@@ -394,10 +394,30 @@
       "source": "fn main(){let x:u8=b\"AB\";}",
       "bootstrap_decision": "invalid",
       "expected": {
-        "diagnostic": "reserved_literal",
-        "byte_offset": 19,
-        "line": 1,
-        "column": 20
+        "tokens": [
+          "fn",
+          "main",
+          "(",
+          ")",
+          "{",
+          "let",
+          "x",
+          ":",
+          "u8",
+          "=",
+          "b\"AB\"",
+          ";",
+          "}"
+        ],
+        "eof_byte_offset": 26,
+        "positions": [
+          {
+            "text": "b\"AB\"",
+            "byte_offset": 19,
+            "line": 1,
+            "column": 20
+          }
+        ]
       }
     },
     {
@@ -410,6 +430,278 @@
         "byte_offset": 19,
         "line": 1,
         "column": 20
+      }
+    },
+    {
+      "id": "C1150",
+      "component": "lexer",
+      "source": "fn main(){let x=b\"\";let y=b\"AB\";}",
+      "bootstrap_decision": "accepted",
+      "expected": {
+        "tokens": [
+          "fn",
+          "main",
+          "(",
+          ")",
+          "{",
+          "let",
+          "x",
+          "=",
+          "b\"\"",
+          ";",
+          "let",
+          "y",
+          "=",
+          "b\"AB\"",
+          ";",
+          "}"
+        ],
+        "eof_byte_offset": 33,
+        "positions": [
+          {
+            "text": "b\"\"",
+            "byte_offset": 16,
+            "line": 1,
+            "column": 17
+          },
+          {
+            "text": "b\"AB\"",
+            "byte_offset": 26,
+            "line": 1,
+            "column": 27
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1151",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"hi\\0\\n\\r\\t\\\\\\'\\\"\\x00\\xFF\";}",
+      "bootstrap_decision": "accepted",
+      "expected": {
+        "tokens": [
+          "fn",
+          "main",
+          "(",
+          ")",
+          "{",
+          "let",
+          "s",
+          "=",
+          "b\"hi\\0\\n\\r\\t\\\\\\'\\\"\\x00\\xFF\"",
+          ";",
+          "}"
+        ],
+        "eof_byte_offset": 45
+      }
+    },
+    {
+      "id": "C1152",
+      "component": "lexer",
+      "source": "fn main(){let s=b\" ~'x\";\nlet b=1;let t=b;}",
+      "bootstrap_decision": "accepted",
+      "expected": {
+        "tokens": [
+          "fn",
+          "main",
+          "(",
+          ")",
+          "{",
+          "let",
+          "s",
+          "=",
+          "b\" ~'x\"",
+          ";",
+          "let",
+          "b",
+          "=",
+          "1",
+          ";",
+          "let",
+          "t",
+          "=",
+          "b",
+          ";",
+          "}"
+        ],
+        "eof_byte_offset": 42,
+        "positions": [
+          {
+            "text": "b",
+            "byte_offset": 29,
+            "line": 2,
+            "column": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1153",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"a\nb\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1154",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"a\tb\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1155",
+      "component": "lexer",
+      "source": "fn main(){\nlet s=b\"夏\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 17,
+        "line": 2,
+        "column": 7
+      }
+    },
+    {
+      "id": "C1156",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"\\a\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1157",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"\\u{41}\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1158",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"\\x1\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1159",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"\\xGG\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1160",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"abc\"u8;}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1161",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"abc",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1162",
+      "component": "lexer",
+      "source": "fn main(){let s=b\"x\"b\"y\";}",
+      "bootstrap_decision": "invalid",
+      "expected": {
+        "diagnostic": "malformed_byte_string",
+        "byte_offset": 16,
+        "line": 1,
+        "column": 17
+      }
+    },
+    {
+      "id": "C1163",
+      "component": "lexer",
+      "source": "fn main(){let x=b \"a\";}",
+      "bootstrap_decision": "unsupported",
+      "expected": {
+        "diagnostic": "reserved_literal",
+        "byte_offset": 18,
+        "line": 1,
+        "column": 19
+      }
+    },
+    {
+      "id": "C1166",
+      "component": "lexer",
+      "source": "fn f(s:&[u8]){}",
+      "bootstrap_decision": "accepted",
+      "expected": {
+        "tokens": [
+          "fn",
+          "f",
+          "(",
+          "s",
+          ":",
+          "&",
+          "[",
+          "u8",
+          "]",
+          ")",
+          "{",
+          "}"
+        ],
+        "eof_byte_offset": 15,
+        "positions": [
+          {
+            "text": "[",
+            "byte_offset": 8,
+            "line": 1,
+            "column": 9
+          },
+          {
+            "text": "]",
+            "byte_offset": 11,
+            "line": 1,
+            "column": 12
+          }
+        ]
       }
     }
   ]

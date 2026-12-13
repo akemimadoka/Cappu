@@ -523,6 +523,24 @@ fn match_value_boundary(ast: &parser::Ast) -> Option<usize> {
     if parser::block_result_count(ast) != 0 { return Some(parser::match_info(ast, 0).keyword.start); }
     return None;
 }
+// Resource signatures open only direct `&T` / `&mut T` parameters. Slices
+// and let/result/field references (including shared D058 forms) stay closed.
+fn reference_boundary(ast: &parser::Ast) -> Option<usize> {
+    let mut i = 0usize;
+    while i < parser::reference_type_count(ast) {
+        let reference = parser::reference_type(ast, i);
+        match reference.open { Some(_) => { return Some(reference.borrow.start); }, None => {}, };
+        let mut direct = false;
+        let mut j = 0usize;
+        while j < parser::parameter_count(ast) && !direct {
+            if parser::parameter(ast, j).type_name.start == reference.type_name.start { direct = true; }
+            j = j + 1;
+        }
+        if !direct { return Some(reference.borrow.start); }
+        i = i + 1;
+    }
+    return None;
+}
 fn match_borrow_boundary(ast: &parser::Ast) -> Option<usize> {
     let mut i = 0usize;
     while i < parser::match_count(ast) {
@@ -537,6 +555,9 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
     match parser::parse(&source) {
         Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
+            match reference_boundary(&ast) {
+                Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+            };
             match match_borrow_boundary(&ast) {
                 Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };

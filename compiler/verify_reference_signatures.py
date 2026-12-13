@@ -76,13 +76,14 @@ def check(case, output):
 
 
 def check_ast(case, raw):
-    # v7 has every v6 arena, even when the source has no match/ownership syntax.
-    require(type(raw) is list and len(raw) == 22 and type(raw[0]) is int and raw[0] == 7,
+    # v8 has every v6 arena, even when the source has no match/ownership syntax,
+    # and rows [base, borrow, mut|null, open|null, close|null].
+    require(type(raw) is list and len(raw) == 22 and type(raw[0]) is int and raw[0] == 8,
             'wrong reference AST version/arenas')
     require(protocol.exact(raw[21], case['expected']['references']), 'wrong reference AST syntax or positions')
     require(all(type(x) is list for x in raw[1:]), 'non-arena in reference AST')
     parameters = raw[1][1]
-    for base, _, _ in raw[21]:
+    for base, *_ in raw[21]:
         require(sum(protocol.exact(p[1], base) for p in parameters) == 1, 'reference not attached to one parameter occurrence')
     if case['id'] == 'C4831':
         require(len(raw[17]) == 1 and len(raw[18]) == 1 and len(raw[19]) == 1,

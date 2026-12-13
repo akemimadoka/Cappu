@@ -6,7 +6,7 @@ from compiler import verify_shared_queries as q
 from compiler.verify_lexer import LexerFailure,fixtures
 
 
-PREFIXES={'parser':dict(functions='f',parameters='p',blocks='b',statements='s',expressions='e',links='l'),
+PREFIXES={'parser':dict(functions='f',parameters='p',blocks='b',statements='s',expressions='e',links='l',reference_types='r'),
           'binding':dict(functions='f',parameters='p',bindings='b',targets='t'),
           'typed':dict(nodes='n',steps='s',functions='f',parameters='p',locals='l',links='a',origins='o')}
 

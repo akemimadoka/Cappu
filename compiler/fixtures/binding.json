@@ -1019,6 +1019,141 @@
         "diagnostic": 4,
         "byte_offset": 51
       }
+    },
+    {
+      "id": "C1165",
+      "component": "binding",
+      "source": "fn main()->u8{let s=b\"hi\";return b'x';}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "u8"
+          }
+        ],
+        "bindings": [],
+        "order": [
+          0
+        ]
+      }
+    },
+    {
+      "id": "C1173",
+      "component": "binding",
+      "source": "fn f(s:&[u8])->usize{return 0;} fn main(){}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "s",
+                "type": "&[u8]"
+              }
+            ],
+            "result": "usize"
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": "void"
+          }
+        ],
+        "bindings": [],
+        "order": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "component": "binding",
+      "id": "C1174",
+      "source": "fn slice_len(x:u8)->u8{return x;} fn main()->u8{let t=slice_subslice(b\"ab\",0,1);return slice_len(*slice_get(t,0));}",
+      "bootstrap_accepts": true,
+      "expected": {
+        "functions": [
+          {
+            "name": "slice_len",
+            "params": [
+              {
+                "name": "x",
+                "type": "u8"
+              }
+            ],
+            "result": "u8"
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": "u8"
+          }
+        ],
+        "bindings": [
+          {
+            "name": "x",
+            "function": 0,
+            "kind": "parameter",
+            "index": 0,
+            "byte_offset": 30
+          },
+          {
+            "name": "slice_subslice",
+            "function": 1,
+            "kind": "builtin",
+            "index": 3,
+            "byte_offset": 54
+          },
+          {
+            "name": "slice_len",
+            "function": 1,
+            "kind": "function",
+            "index": 0,
+            "byte_offset": 87
+          },
+          {
+            "name": "slice_get",
+            "function": 1,
+            "kind": "builtin",
+            "index": 2,
+            "byte_offset": 98
+          },
+          {
+            "name": "t",
+            "function": 1,
+            "kind": "local",
+            "index": 48,
+            "byte_offset": 108
+          }
+        ],
+        "order": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "component": "binding",
+      "id": "C1175",
+      "source": "fn main()->usize{let f=slice_len;return 0;}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 4,
+        "byte_offset": 23
+      }
+    },
+    {
+      "component": "binding",
+      "id": "C1176",
+      "source": "fn f(slice_len:usize,s:&[u8])->usize{return slice_len(s);} fn main(){}",
+      "bootstrap_accepts": false,
+      "expected": {
+        "diagnostic": 5,
+        "byte_offset": 44
+      }
     }
   ]
 }

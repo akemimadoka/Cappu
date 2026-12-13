@@ -7,7 +7,8 @@ import std::result as result;
 // Type IDs: void=0, i32=1, bool=2, u8=3, u32=4, usize=5.
 pub struct Parameter { name: lex::Token, type_id: usize }
 pub struct Signature { name: lex::Token, parameters: parser::Range, result_type: usize, body: usize }
-// Binding kinds: parameter=1, function=2, boolean literal=3, local=4.
+// Binding kinds: parameter=1, function=2, boolean literal=3, local=4,
+// builtin slice operation=5 (index 1 slice_len, 2 slice_get, 3 slice_subslice).
 // A local binding's index is the statement index of its `let`.
 pub struct Binding { expression: usize, function: usize, token: lex::Token, kind: u8, index: usize }
 // An assignment statement and the mutable local (kind 4) it writes; writes to
@@ -26,7 +27,8 @@ class Data {
 }
 struct Edge { caller: usize, callee: usize }
 struct Task { kind: u8, index: usize }
-class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, error: Failure }
+// Only the scalar binder accepts byte strings and builtin slice operations.
+class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, slices: bool, error: Failure }
 
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {
     match vec_try_push(items, item) { None => { return true; }, Some(_) => { return false; }, };
@@ -207,6 +209,37 @@ fn lookup(b: &Binder, source: &types::Program, function: usize, expression: usiz
     return None;
 }
 
+fn byte_is(source: &types::Program, token: lex::Token, offset: usize, byte: u8) -> bool {
+    return types::source_byte(source, token.start + offset) == byte;
+}
+
+// Builtin slice operations (D058) resolve only as callees and only after
+// locals, parameters and functions, as in Stage 0. The names are compared
+// byte by byte: Stage 0's native backend emits every byte-string constant,
+// and -Werror rejects the ones a query program never reaches.
+fn builtin_operation(source: &types::Program, token: lex::Token) -> usize {
+    let length = token.end - token.start;
+    if length != 9 && length != 14 { return 0; }
+    // slice_
+    if !byte_is(source, token, 0, 115) || !byte_is(source, token, 1, 108) || !byte_is(source, token, 2, 105)
+        || !byte_is(source, token, 3, 99) || !byte_is(source, token, 4, 101) || !byte_is(source, token, 5, 95) {
+        return 0;
+    }
+    if length == 9 {
+        // len, get
+        if byte_is(source, token, 6, 108) && byte_is(source, token, 7, 101) && byte_is(source, token, 8, 110) { return 1; }
+        if byte_is(source, token, 6, 103) && byte_is(source, token, 7, 101) && byte_is(source, token, 8, 116) { return 2; }
+        return 0;
+    }
+    // subslice
+    if byte_is(source, token, 6, 115) && byte_is(source, token, 7, 117) && byte_is(source, token, 8, 98)
+        && byte_is(source, token, 9, 115) && byte_is(source, token, 10, 108) && byte_is(source, token, 11, 105)
+        && byte_is(source, token, 12, 99) && byte_is(source, token, 13, 101) {
+        return 3;
+    }
+    return 0;
+}
+
 fn raw(program: &Data, index: usize) -> parser::Expression {
     let _ = vec_get_copy(&program.expressions, index);
     return vec_get_copy(&program.expressions, vec_len(&program.expressions) - 1 - index);
@@ -229,7 +262,15 @@ fn name(b: &mut Binder, source: &types::Program, function: usize, index: usize, 
             }
             return true;
         },
-        None => { return fail(b, 4, token.start); },
+        None => {
+            let operation = builtin_operation(source, token);
+            if !callable || operation == 0 { return fail(b, 4, token.start); }
+            if !b.slices { return fail(b, 12, token.start); }
+            if !push(&mut b.program.bindings, Binding {
+                expression: index, function: function, token: token, kind: 5, index: operation
+            }) { return fail(b, 7, token.start); }
+            return true;
+        },
     };
 }
 
@@ -263,6 +304,8 @@ fn expression(b: &mut Binder, source: &types::Program, function: usize, index: u
         return bind_constructor(b, source, index, entry);
     } else if entry.kind == 6 || entry.kind == 7 {
         return task(b, 3, entry.left);
+    } else if entry.kind == 10 {
+        if !b.slices { return fail(b, 12, entry.origin.start); }
     } else if entry.kind != 1 && entry.kind != 8 {
         return fail(b, 12, entry.origin.start);
     }
@@ -536,7 +579,7 @@ fn bind_types(source: &mut types::Program, aggregates: bool) -> result::Result<D
             expressions: vec_new::<parser::Expression>(), signatures: vec_new::<Signature>(),
             parameters: vec_new::<Parameter>(), bindings: vec_new::<Binding>(), targets: vec_new::<Target>(),
             order: vec_new::<usize>(), constructors: vec_new::<Constructor>(), initializers: vec_new::<Initializer>()
-        }, edges: vec_new::<Edge>(), work: vec_new::<Task>(), locals: vec_new::<Local>(),
+        }, edges: vec_new::<Edge>(), work: vec_new::<Task>(), locals: vec_new::<Local>(), slices: !aggregates,
         error: Failure { code: 0, byte_offset: 0 }
     };
     let mut remaining = types::expression_count(&*source);
@@ -620,6 +663,7 @@ pub fn link(program: &Program, at: usize) -> usize { return types::link(&program
 pub fn source_length(program: &Program) -> usize { return types::source_length(&program.syntax); }
 pub fn source_byte(program: &Program, at: usize) -> u8 { return types::source_byte(&program.syntax, at); }
 pub fn byte_literal(program: &Program, at: usize) -> u8 { return types::byte_literal(&program.syntax, at); }
+pub fn string_item(program: &Program, at: usize) -> lex::StringItem { return types::string_item(&program.syntax, at); }
 pub fn position(program: &Program, at: usize) -> text::Position { return types::position(&program.syntax, at); }
 
 pub fn statement_type(program: &Program, at: usize) -> Option<usize> {

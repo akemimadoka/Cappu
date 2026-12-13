@@ -60,11 +60,13 @@ class ReferenceSignatures(unittest.TestCase):
 
     def test_ast_reference_arena_preserves_base_borrow_and_mutability(self):
         case = v.fixtures()[0]
-        raw = [7] + [[] for _ in range(21)]
+        raw = [8] + [[] for _ in range(21)]
         raw[1] = [[], [[[1, 0, 1], r[0]] for r in case['expected']['references']], [], [], [], []]
         raw[21] = copy.deepcopy(case['expected']['references'])
         v.check_ast(case, raw)
-        for change in [lambda d: d.__setitem__(0, 6),
+        for change in [lambda d: d.__setitem__(0, 7),
+                       lambda d: d[21][0].__setitem__(3, [3, 0, 1]),
+                       lambda d: d[21][0].pop(),
                        lambda d: d[21].pop(),
                        lambda d: d[21][1].__setitem__(2, None),
                        lambda d: d[21][0][1].__setitem__(1, d[21][0][1][1] + 1),
