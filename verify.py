@@ -370,11 +370,9 @@ class Recorder:
                 raise ValueError("run_batch cases must share the same env")
 
         outputs = [None] * len(normalized)
-        failures = {}
         case_records = []
         case_exec_argvs = []
-        batch_indices = []
-        fallback_indices = []
+        segments = []  # list of ("batch" | "single", [indices]) in exact input order
 
         for idx, (args, options) in enumerate(normalized):
             expected = options.get("expected", 0)
@@ -388,24 +386,49 @@ class Recorder:
             case_records.append(rec)
             case_exec_argvs.append(exec_argv)
             if can_batch:
-                batch_indices.append(idx)
+                if segments and segments[-1][0] == "batch":
+                    segments[-1][1].append(idx)
+                else:
+                    segments.append(("batch", [idx]))
             else:
-                fallback_indices.append(idx)
+                segments.append(("single", [idx]))
 
-        if batch_indices:
+        def _mark_remaining_not_run(seg_pos):
+            for _, rem_indices in segments[seg_pos + 1:]:
+                for r_idx in rem_indices:
+                    case_records[r_idx].update(status="not_run")
+
+        for seg_pos, (seg_kind, seg_indices) in enumerate(segments):
+            if seg_kind == "single":
+                idx = seg_indices[0]
+                _, options = normalized[idx]
+                try:
+                    outputs[idx] = self._execute(
+                        case_records[idx],
+                        expected=options.get("expected", 0),
+                        kind=options.get("kind", "gate_failure"),
+                        cwd=cwd,
+                        env=env,
+                        exec_command=case_exec_argvs[idx],
+                    )
+                except Failure:
+                    _mark_remaining_not_run(seg_pos)
+                    raise
+                continue
+
             with self._lock:
                 batch_tag = f"{self._prefix}batch-{len(self.commands):03d}"
             cases_file = self.directory / f"{batch_tag}.cases.tsv"
             lines = [
                 "\t".join(str(os.fspath(a)) for a in normalized[idx][0]) + "\n"
-                for idx in batch_indices
+                for idx in seg_indices
             ]
             cases_file.write_text("".join(lines), encoding="utf-8", newline="")
             transport_cmd = [str(binary), "run-batch", str(program), str(cases_file)]
             transport_rec = self._allocate(transport_cmd, 0, cwd, True)
             transport_rec.update(
                 batch_transport=True,
-                batch_cases=len(batch_indices),
+                batch_cases=len(seg_indices),
                 cases_file=cases_file.name,
             )
             transport_log = self.directory / transport_rec["log"]
@@ -413,7 +436,7 @@ class Recorder:
 
             batch_failure = None
             retryable = False
-            batch_timeout = self.timeout * len(batch_indices)
+            batch_timeout = self.timeout * len(seg_indices)
             self._slots.acquire()
             started = time.monotonic()
             try:
@@ -434,7 +457,7 @@ class Recorder:
                 transport_rec.update(status="incomplete", kind="timeout")
                 batch_failure = Failure(
                     "timeout",
-                    f"batch exceeded {batch_timeout}s ({len(batch_indices)} cases): {transport_cmd}",
+                    f"batch exceeded {batch_timeout}s ({len(seg_indices)} cases): {transport_cmd}",
                     incomplete=True,
                 )
                 retryable = True
@@ -457,21 +480,21 @@ class Recorder:
                     retryable = True
                 else:
                     try:
-                        parsed = parse_batch_records(result.stdout, len(batch_indices))
+                        parsed = parse_batch_records(result.stdout, len(seg_indices))
                     except Failure as error:
                         transport_rec.update(status="incomplete", kind=error.kind)
                         batch_failure = error
                         retryable = True
 
             if batch_failure is not None:
-                for idx in batch_indices:
+                for idx in seg_indices:
                     case_records[idx].update(
                         status="incomplete",
                         kind=batch_failure.kind,
                         batch_log=transport_rec["log"],
                     )
                 if allow_retry and retryable:
-                    for idx in batch_indices:
+                    for pos_in_seg, idx in enumerate(seg_indices):
                         args, options = normalized[idx]
                         try:
                             outputs[idx] = self.run(
@@ -482,15 +505,16 @@ class Recorder:
                                 env=env,
                                 separate_stderr=options.get("separate_stderr", False),
                             )
-                        except Failure as error:
-                            failures[idx] = error
+                        except Failure:
+                            _mark_remaining_not_run(seg_pos)
+                            raise
                 else:
-                    for idx in fallback_indices:
-                        case_records[idx].update(status="not_run")
+                    _mark_remaining_not_run(seg_pos)
                     raise batch_failure
             else:
                 transport_rec["status"] = "passed"
-                for b_pos, idx in enumerate(batch_indices):
+                seg_failures = {}
+                for b_pos, idx in enumerate(seg_indices):
                     exit_code, case_out, case_err = parsed[b_pos]
                     _, options = normalized[idx]
                     expected = options.get("expected", 0)
@@ -507,30 +531,17 @@ class Recorder:
                         markers = re.findall(r"verification\[([a-z_]+)\]", combined)
                         category = markers[-1] if markers else kind
                         rec.update(status="failed", kind=category)
-                        failures[idx] = Failure(
+                        seg_failures[idx] = Failure(
                             category,
                             f"expected exit {expected}, got {exit_code}; see {log}",
                         )
                     else:
                         rec["status"] = "passed"
                         outputs[idx] = output
+                if seg_failures:
+                    _mark_remaining_not_run(seg_pos)
+                    raise seg_failures[min(seg_failures)]
 
-        for idx in fallback_indices:
-            _, options = normalized[idx]
-            try:
-                outputs[idx] = self._execute(
-                    case_records[idx],
-                    expected=options.get("expected", 0),
-                    kind=options.get("kind", "gate_failure"),
-                    cwd=cwd,
-                    env=env,
-                    exec_command=case_exec_argvs[idx],
-                )
-            except Failure as error:
-                failures[idx] = error
-
-        if failures:
-            raise failures[min(failures)]
         return outputs
 
 

@@ -271,6 +271,113 @@ class RecorderRunBatchTests(unittest.TestCase):
                         (rec_single.directory / rec_single.commands[i]["stderr_log"]).read_bytes(),
                     )
 
+    def test_mixed_fallback_and_batch_preserves_exact_execution_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = verify.Recorder(Path(tmp) / "order", timeout=10, jobs=1)
+            exec_order = []
+
+            def fake_run(cmd, **kwargs):
+                if cmd[1] == "run-batch":
+                    lines = Path(cmd[3]).read_text(encoding="utf-8").splitlines()
+                    exec_order.append(("batch", lines))
+                    payload = b"".join(
+                        _frame(i, 0, f"b:{line}".encode("utf-8"), b"")
+                        for i, line in enumerate(lines)
+                    )
+                    return subprocess.CompletedProcess(cmd, 0, stdout=payload, stderr=b"")
+                exec_order.append(("single", cmd[3:]))
+                return subprocess.CompletedProcess(cmd, 0, stdout=f"s:{cmd[-1]}".encode("utf-8"), stderr=b"")
+
+            with patch("verify.subprocess.run", side_effect=fake_run):
+                outputs = rec.run_batch(
+                    "cappu",
+                    "prog.cappu",
+                    [
+                        (["--", "merged0"], {"separate_stderr": False}),
+                        (["--", "b1"], {"separate_stderr": True}),
+                        (["--", "b2"], {"separate_stderr": True}),
+                        (["--", "has\ttab"], {"separate_stderr": True}),
+                        (["--", "b3"], {"separate_stderr": True}),
+                    ],
+                )
+            self.assertEqual(
+                exec_order,
+                [
+                    ("single", ["--", "merged0"]),
+                    ("batch", ["--\tb1", "--\tb2"]),
+                    ("single", ["--", "has\ttab"]),
+                    ("batch", ["--\tb3"]),
+                ],
+            )
+            self.assertEqual(outputs, ["s:merged0", "b:--\tb1", "b:--\tb2", "s:has\ttab", "b:--\tb3"])
+
+    def test_live_stage0_fallback_writes_file_read_by_subsequent_batch_case(self):
+        candidate = os.environ.get("CAPPU_STAGE0_BIN") or str(
+            verify.ROOT / "build" / "stage0" / "release" / ("cappu.exe" if os.name == "nt" else "cappu")
+        )
+        binary = Path(candidate)
+        if not binary.is_file():
+            self.skipTest("Stage 0 release binary not built")
+        probe = subprocess.run([str(binary), "run-batch"], capture_output=True, text=True)
+        if "unknown" in (probe.stderr or "").lower():
+            self.skipTest("Stage 0 binary predates run-batch")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prog = root / "copy_io.cappu"
+            prog.write_text(
+                "fn main() -> u32 {\n"
+                "    let mut buf = vec_new::<u8>();\n"
+                "    let r = io_read_input(&mut buf);\n"
+                "    if r != 0 {\n"
+                "        return 42u32;\n"
+                "    }\n"
+                "    let w = io_write_output(&buf);\n"
+                "    if w != 0 {\n"
+                "        return 43u32;\n"
+                "    }\n"
+                "    return 0u32;\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            seed = root / "seed.bin"
+            seed.write_bytes(b"hello-order")
+            mid_b = root / "mid_batch.bin"
+            end_b = root / "end_batch.bin"
+            mid_s = root / "mid_single.bin"
+            end_s = root / "end_single.bin"
+
+            rec_batch = verify.Recorder(root / "batch", timeout=30, jobs=1)
+            rec_single = verify.Recorder(root / "single", timeout=30, jobs=1)
+            # Case 0 falls back (tab arg), writes mid; Case 1 is batched, reads mid and writes end.
+            # Case 2 falls back (separate_stderr=False), reads end and writes mid2; Case 3 batched reads mid2.
+            mid2_b = root / "mid2_batch.bin"
+            end2_b = root / "end2_batch.bin"
+            mid2_s = root / "mid2_single.bin"
+            end2_s = root / "end2_single.bin"
+
+            batch_cases = [
+                (["--input", seed, "--output", mid_b, "--", "tab\targ"], {"expected": 0, "separate_stderr": True}),
+                (["--input", mid_b, "--output", end_b], {"expected": 0, "separate_stderr": True}),
+                (["--input", end_b, "--output", mid2_b], {"expected": 0, "separate_stderr": False}),
+                (["--input", mid2_b, "--output", end2_b], {"expected": 0, "separate_stderr": True}),
+            ]
+            single_cases = [
+                (["--input", seed, "--output", mid_s, "--", "tab\targ"], {"expected": 0, "separate_stderr": True}),
+                (["--input", mid_s, "--output", end_s], {"expected": 0, "separate_stderr": True}),
+                (["--input", end_s, "--output", mid2_s], {"expected": 0, "separate_stderr": False}),
+                (["--input", mid2_s, "--output", end2_s], {"expected": 0, "separate_stderr": True}),
+            ]
+            batch_out = rec_batch.run_batch(binary, prog, batch_cases)
+            single_out = [
+                rec_single.run([binary, "run", prog, *args], **opts)
+                for args, opts in single_cases
+            ]
+            self.assertEqual(batch_out, single_out)
+            self.assertEqual(end_b.read_bytes(), b"hello-order")
+            self.assertEqual(end2_b.read_bytes(), b"hello-order")
+            self.assertEqual(end2_s.read_bytes(), b"hello-order")
+
 
 if __name__ == "__main__":
     unittest.main()
