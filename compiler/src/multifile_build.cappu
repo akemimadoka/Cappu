@@ -111,6 +111,7 @@ struct OpEntry {
     fn_idx: usize,
     arg_count: usize,
     args_s: Slice,
+    pre_s: Slice,
 }
 
 struct BlockFrame {
@@ -147,6 +148,7 @@ class State {
     main_fn_idx: usize,
     has_main: bool,
     c_out: Vec<u8>,
+    temps: Vec<u8>,
     // Error tracking
     failed: bool,
     code: u32,
@@ -1519,6 +1521,30 @@ fn apply_unop(st: &mut State, op: u8, v: ExprVal, line: usize, col: usize) -> Op
     return Some(ExprVal { ty: 2, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 });
 }
 
+fn alloc_temp(st: &mut State, ty: u8) -> Option<usize> {
+    let tid = vec_len(&st.temps);
+    if !push_u8(&mut st.temps, ty) {
+        let _ = fail(st, 1, 99, 0, 0);
+        return None;
+    }
+    return Some(tid);
+}
+
+fn put_temp_name(out: &mut Vec<u8>, tid: usize) -> bool {
+    return push_u8(out, 116) && push_u8(out, 95) && put_uint(out, tid);
+}
+
+fn put_temp_assign(pool: &mut Vec<u8>, tid: usize, expr_s: Slice) -> bool {
+    return push_u8(pool, 40)
+        && put_temp_name(pool, tid)
+        && push_u8(pool, 61)
+        && push_u8(pool, 40)
+        && append_pool_slice(pool, expr_s)
+        && push_u8(pool, 41)
+        && push_u8(pool, 41)
+        && push_u8(pool, 44);
+}
+
 fn apply_binop(st: &mut State, op: u8, lhs_in: ExprVal, rhs_in: ExprVal, hint_ty: u8, line: usize, col: usize) -> Option<ExprVal> {
     let mut lhs = lhs_in;
     let mut rhs = rhs_in;
@@ -1553,27 +1579,46 @@ fn apply_binop(st: &mut State, op: u8, lhs_in: ExprVal, rhs_in: ExprVal, hint_ty
     }
     if op >= 3 && op <= 8 {
         if op >= 5 && ty == 1 { fail(st, 2001, 31, line, col); return None; }
-        if !push_u8(&mut st.cpool, 40) || !append_pool_slice(&mut st.cpool, lhs.c_s) { fail(st, 1, 99, 0, 0); return None; }
+        let mut tl = 0usize;
+        let mut tr = 0usize;
+        match alloc_temp(&mut *st, ty) { Some(id) => { tl = id; }, None => { return None; } };
+        match alloc_temp(&mut *st, ty) { Some(id) => { tr = id; }, None => { return None; } };
+        if !push_u8(&mut st.cpool, 40)
+            || !put_temp_assign(&mut st.cpool, tl, lhs.c_s)
+            || !put_temp_assign(&mut st.cpool, tr, rhs.c_s)
+            || !push_u8(&mut st.cpool, 40)
+            || !put_temp_name(&mut st.cpool, tl) {
+            fail(st, 1, 99, 0, 0); return None;
+        }
         if op == 3 { if !push_u8(&mut st.cpool, 61) || !push_u8(&mut st.cpool, 61) { return None; } }
         else if op == 4 { if !push_u8(&mut st.cpool, 33) || !push_u8(&mut st.cpool, 61) { return None; } }
         else if op == 5 { if !push_u8(&mut st.cpool, 60) { return None; } }
         else if op == 6 { if !push_u8(&mut st.cpool, 60) || !push_u8(&mut st.cpool, 61) { return None; } }
         else if op == 7 { if !push_u8(&mut st.cpool, 62) { return None; } }
         else { if !push_u8(&mut st.cpool, 62) || !push_u8(&mut st.cpool, 61) { return None; } }
-        if !append_pool_slice(&mut st.cpool, rhs.c_s) || !push_u8(&mut st.cpool, 41) { fail(st, 1, 99, 0, 0); return None; }
+        if !put_temp_name(&mut st.cpool, tr) || !push_u8(&mut st.cpool, 41) || !push_u8(&mut st.cpool, 41) { fail(st, 1, 99, 0, 0); return None; }
         return Some(ExprVal { ty: 1, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 });
     }
     // Arithmetic 9=+, 10=-, 11=*, 12=/, 13=%
     if ty == 1 { fail(st, 2001, 31, line, col); return None; }
-    if !push_u8(&mut st.cpool, 99) || !push_u8(&mut st.cpool, 97) || !push_u8(&mut st.cpool, 112) || !push_u8(&mut st.cpool, 95) { return None; }
+    let mut tl = 0usize;
+    let mut tr = 0usize;
+    match alloc_temp(&mut *st, ty) { Some(id) => { tl = id; }, None => { return None; } };
+    match alloc_temp(&mut *st, ty) { Some(id) => { tr = id; }, None => { return None; } };
+    if !push_u8(&mut st.cpool, 40)
+        || !put_temp_assign(&mut st.cpool, tl, lhs.c_s)
+        || !put_temp_assign(&mut st.cpool, tr, rhs.c_s)
+        || !push_u8(&mut st.cpool, 99) || !push_u8(&mut st.cpool, 97) || !push_u8(&mut st.cpool, 112) || !push_u8(&mut st.cpool, 95) {
+        fail(st, 1, 99, 0, 0); return None;
+    }
     if op == 9 { if !push_u8(&mut st.cpool, 97) || !push_u8(&mut st.cpool, 100) || !push_u8(&mut st.cpool, 100) { return None; } }
     else if op == 10 { if !push_u8(&mut st.cpool, 115) || !push_u8(&mut st.cpool, 117) || !push_u8(&mut st.cpool, 98) { return None; } }
     else if op == 11 { if !push_u8(&mut st.cpool, 109) || !push_u8(&mut st.cpool, 117) || !push_u8(&mut st.cpool, 108) { return None; } }
     else if op == 12 { if !push_u8(&mut st.cpool, 100) || !push_u8(&mut st.cpool, 105) || !push_u8(&mut st.cpool, 118) { return None; } }
     else { if !push_u8(&mut st.cpool, 114) || !push_u8(&mut st.cpool, 101) || !push_u8(&mut st.cpool, 109) { return None; } }
     if !push_u8(&mut st.cpool, 95) || !c_put_ty_suffix(&mut st.cpool, ty) || !push_u8(&mut st.cpool, 40)
-        || !append_pool_slice(&mut st.cpool, lhs.c_s) || !push_u8(&mut st.cpool, 44)
-        || !append_pool_slice(&mut st.cpool, rhs.c_s) || !push_u8(&mut st.cpool, 41) {
+        || !put_temp_name(&mut st.cpool, tl) || !push_u8(&mut st.cpool, 44)
+        || !put_temp_name(&mut st.cpool, tr) || !push_u8(&mut st.cpool, 41) || !push_u8(&mut st.cpool, 41) {
         fail(st, 1, 99, 0, 0); return None;
     }
     return Some(ExprVal { ty: ty, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 });
@@ -1701,18 +1746,18 @@ fn parse_expr_until(
 
         if expect_atom {
             if tok_byte(src, t, 40) {
-                if !push_op(&mut ops, OpEntry { kind: 3, op: 0, prec: 0, fn_idx: 0, arg_count: 0, args_s: empty_sl() }) {
+                if !push_op(&mut ops, OpEntry { kind: 3, op: 0, prec: 0, fn_idx: 0, arg_count: 0, args_s: empty_sl(), pre_s: empty_sl() }) {
                     let _ = fail(st, 1, 99, 0, 0); return fail_e;
                 }
                 pdepth = pdepth + 1;
                 i = i + 1;
             } else if tok_byte(src, t, 45) {
-                if !push_op(&mut ops, OpEntry { kind: 2, op: 1, prec: 7, fn_idx: 0, arg_count: 0, args_s: empty_sl() }) {
+                if !push_op(&mut ops, OpEntry { kind: 2, op: 1, prec: 7, fn_idx: 0, arg_count: 0, args_s: empty_sl(), pre_s: empty_sl() }) {
                     let _ = fail(st, 1, 99, 0, 0); return fail_e;
                 }
                 i = i + 1;
             } else if tok_byte(src, t, 33) {
-                if !push_op(&mut ops, OpEntry { kind: 2, op: 2, prec: 7, fn_idx: 0, arg_count: 0, args_s: empty_sl() }) {
+                if !push_op(&mut ops, OpEntry { kind: 2, op: 2, prec: 7, fn_idx: 0, arg_count: 0, args_s: empty_sl(), pre_s: empty_sl() }) {
                     let _ = fail(st, 1, 99, 0, 0); return fail_e;
                 }
                 i = i + 1;
@@ -1777,7 +1822,7 @@ fn parse_expr_until(
                         expect_atom = false;
                         i = i + 6;
                     } else {
-                        if !push_op(&mut ops, OpEntry { kind: 4, op: 0, prec: 0, fn_idx: callee, arg_count: 0, args_s: Slice { start: call_start, end: vec_len(&st.cpool) } }) { return fail_e; }
+                        if !push_op(&mut ops, OpEntry { kind: 4, op: 0, prec: 0, fn_idx: callee, arg_count: 0, args_s: Slice { start: call_start, end: vec_len(&st.cpool) }, pre_s: empty_sl() }) { return fail_e; }
                         pdepth = pdepth + 1;
                         i = i + 5;
                     }
@@ -1803,7 +1848,7 @@ fn parse_expr_until(
                         expect_atom = false;
                         i = i + 3;
                     } else {
-                        if !push_op(&mut ops, OpEntry { kind: 4, op: 0, prec: 0, fn_idx: callee, arg_count: 0, args_s: Slice { start: call_start, end: vec_len(&st.cpool) } }) { return fail_e; }
+                        if !push_op(&mut ops, OpEntry { kind: 4, op: 0, prec: 0, fn_idx: callee, arg_count: 0, args_s: Slice { start: call_start, end: vec_len(&st.cpool) }, pre_s: empty_sl() }) { return fail_e; }
                         pdepth = pdepth + 1;
                         i = i + 2;
                     }
@@ -1849,11 +1894,24 @@ fn parse_expr_until(
                         Some(mv) => { arg_v = mv; },
                         None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
                     };
-                    let ns = vec_len(&st.cpool);
-                    if !append_pool_slice(&mut st.cpool, top.args_s) { return fail_e; }
-                    if top.arg_count > 0 && !push_u8(&mut st.cpool, 44) { return fail_e; }
-                    if !append_pool_slice(&mut st.cpool, arg_v.c_s) { return fail_e; }
-                    top.args_s = Slice { start: ns, end: vec_len(&st.cpool) };
+                    if f_rec.param_count >= 2 {
+                        let mut tid = 0usize;
+                        match alloc_temp(&mut *st, exp_ty) { Some(id) => { tid = id; }, None => { return fail_e; } };
+                        let ps = vec_len(&st.cpool);
+                        if !append_pool_slice(&mut st.cpool, top.pre_s) || !put_temp_assign(&mut st.cpool, tid, arg_v.c_s) { return fail_e; }
+                        top.pre_s = Slice { start: ps, end: vec_len(&st.cpool) };
+                        let ns = vec_len(&st.cpool);
+                        if !append_pool_slice(&mut st.cpool, top.args_s) { return fail_e; }
+                        if top.arg_count > 0 && !push_u8(&mut st.cpool, 44) { return fail_e; }
+                        if !put_temp_name(&mut st.cpool, tid) { return fail_e; }
+                        top.args_s = Slice { start: ns, end: vec_len(&st.cpool) };
+                    } else {
+                        let ns = vec_len(&st.cpool);
+                        if !append_pool_slice(&mut st.cpool, top.args_s) { return fail_e; }
+                        if top.arg_count > 0 && !push_u8(&mut st.cpool, 44) { return fail_e; }
+                        if !append_pool_slice(&mut st.cpool, arg_v.c_s) { return fail_e; }
+                        top.args_s = Slice { start: ns, end: vec_len(&st.cpool) };
+                    }
                     top.arg_count = top.arg_count + 1;
                     vec_set_copy(&mut ops, top_idx, top);
                     expect_atom = true;
@@ -1875,11 +1933,26 @@ fn parse_expr_until(
                             Some(mv) => { arg_v = mv; },
                             None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
                         };
-                        let ns = vec_len(&st.cpool);
-                        if !append_pool_slice(&mut st.cpool, top.args_s) { return fail_e; }
-                        if top.arg_count > 0 && !push_u8(&mut st.cpool, 44) { return fail_e; }
-                        if !append_pool_slice(&mut st.cpool, arg_v.c_s) || !push_u8(&mut st.cpool, 41) { return fail_e; }
                         if top.arg_count + 1 != f_rec.param_count { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; }
+                        let ns = vec_len(&st.cpool);
+                        if f_rec.param_count >= 2 {
+                            let mut tid = 0usize;
+                            match alloc_temp(&mut *st, exp_ty) { Some(id) => { tid = id; }, None => { return fail_e; } };
+                            if !push_u8(&mut st.cpool, 40)
+                                || !append_pool_slice(&mut st.cpool, top.pre_s)
+                                || !put_temp_assign(&mut st.cpool, tid, arg_v.c_s)
+                                || !append_pool_slice(&mut st.cpool, top.args_s)
+                                || !push_u8(&mut st.cpool, 44)
+                                || !put_temp_name(&mut st.cpool, tid)
+                                || !push_u8(&mut st.cpool, 41)
+                                || !push_u8(&mut st.cpool, 41) {
+                                return fail_e;
+                            }
+                        } else {
+                            if !append_pool_slice(&mut st.cpool, top.args_s) { return fail_e; }
+                            if top.arg_count > 0 && !push_u8(&mut st.cpool, 44) { return fail_e; }
+                            if !append_pool_slice(&mut st.cpool, arg_v.c_s) || !push_u8(&mut st.cpool, 41) { return fail_e; }
+                        }
                         if !push_val(&mut vals, ExprVal { ty: f_rec.ret_ty, c_s: Slice { start: ns, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 }) { return fail_e; }
                         expect_atom = false;
                         i = i + 1;
@@ -1920,7 +1993,7 @@ fn parse_expr_until(
                         if !reduce_top_op(&mut *st, &mut ops, &mut vals, hint_ty, pos.line, pos.column) { return fail_e; }
                     } else { reducing = false; }
                 }
-                if !push_op(&mut ops, OpEntry { kind: 1, op: op_id, prec: prec, fn_idx: 0, arg_count: 0, args_s: empty_sl() }) { return fail_e; }
+                if !push_op(&mut ops, OpEntry { kind: 1, op: op_id, prec: prec, fn_idx: 0, arg_count: 0, args_s: empty_sl(), pre_s: empty_sl() }) { return fail_e; }
                 expect_atom = true;
                 i = i + 1;
             }
@@ -1954,6 +2027,8 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
         }
     }
     if !push_u8(&mut st.c_out, 41) || !push_u8(&mut st.c_out, 32) || !push_u8(&mut st.c_out, 123) || !push_u8(&mut st.c_out, 10) { return fail(st, 1, 99, 0, 0); }
+    while vec_len(&st.temps) > 0 { let _ = vec_pop(&mut st.temps); }
+    let body_c_start = vec_len(&st.c_out);
 
     let mut blocks = vec_new::<BlockFrame>();
     if !push_blk(&mut blocks, BlockFrame { kind: 1, saved_locals: vec_len(&locals), always_returns: false, then_returns: false, cond_known: 0 }) { return fail(st, 1, 99, 0, 0); }
@@ -2142,6 +2217,32 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
     }
     if f.ret_ty != 6 && !fn_returns {
         return fail(st, 2001, 51, f.line, f.column);
+    }
+    let temp_count = vec_len(&st.temps);
+    if temp_count > 0 {
+        let mut body_buf = vec_new::<u8>();
+        if !append_bytes_to(&mut body_buf, &st.c_out, body_c_start, vec_len(&st.c_out)) {
+            return fail(st, 1, 99, 0, 0);
+        }
+        while vec_len(&st.c_out) > body_c_start { let _ = vec_pop(&mut st.c_out); }
+        let mut ti = 0usize;
+        while ti < temp_count {
+            let tty = vec_get_copy(&st.temps, ti);
+            if !put_c_type(&mut st.c_out, tty) || !push_u8(&mut st.c_out, 32) || !put_temp_name(&mut st.c_out, ti)
+                || !push_u8(&mut st.c_out, 32) || !push_u8(&mut st.c_out, 61) || !push_u8(&mut st.c_out, 32) {
+                return fail(st, 1, 99, 0, 0);
+            }
+            if tty == 1 {
+                if !push_u8(&mut st.c_out, 102) || !push_u8(&mut st.c_out, 97) || !push_u8(&mut st.c_out, 108) || !push_u8(&mut st.c_out, 115) || !push_u8(&mut st.c_out, 101) { return fail(st, 1, 99, 0, 0); }
+            } else {
+                if !push_u8(&mut st.c_out, 48) { return fail(st, 1, 99, 0, 0); }
+            }
+            if !push_u8(&mut st.c_out, 59) || !push_u8(&mut st.c_out, 10) { return fail(st, 1, 99, 0, 0); }
+            ti = ti + 1;
+        }
+        if !append_bytes_to(&mut st.c_out, &body_buf, 0, vec_len(&body_buf)) {
+            return fail(st, 1, 99, 0, 0);
+        }
     }
     return true;
 }
@@ -2505,6 +2606,7 @@ pub fn run_build_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         main_fn_idx: 0,
         has_main: false,
         c_out: vec_new::<u8>(),
+        temps: vec_new::<u8>(),
         failed: false,
         code: 0,
         reason: 0,

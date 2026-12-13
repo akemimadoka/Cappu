@@ -487,6 +487,116 @@
         "runtime_exit": 0,
         "runtime_value": 110
       }
+    },
+    {
+      "id": "C1378",
+      "name": "p0-193-call-args-left-to-right-trap-before-spin",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn spin(b: bool) -> i32 { if b { while true {} } return 0; }\npub fn add(a: i32, b: i32) -> i32 { return a + b; }\n",
+        "main.cappu": "import root::math as m;\nfn main() -> i32 { return m::add(1 / 0, m::spin(true)); }\n"
+      },
+      "runtime_timeout": 5,
+      "check_opt_levels": ["-O0", "-O2"],
+      "expected_modules": [
+        "root::main",
+        "root::math"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 3,
+        "runtime_trap": true
+      }
+    },
+    {
+      "id": "C1379",
+      "name": "p0-193-binop-arith-left-to-right-trap-before-spin",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn spin(b: bool) -> i32 { if b { while true {} } return 0; }\n",
+        "main.cappu": "import root::math as m;\nfn main() -> i32 { return (1 / 0) + m::spin(true); }\n"
+      },
+      "runtime_timeout": 5,
+      "check_opt_levels": ["-O0", "-O2"],
+      "expected_modules": [
+        "root::main",
+        "root::math"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 3,
+        "runtime_trap": true
+      }
+    },
+    {
+      "id": "C1380",
+      "name": "p0-193-binop-cmp-left-to-right-trap-before-spin",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn spin(b: bool) -> i32 { if b { while true {} } return 0; }\n",
+        "main.cappu": "import root::math as m;\nfn main() -> i32 { if (1 / 0) == m::spin(true) { return 1; } return 0; }\n"
+      },
+      "runtime_timeout": 5,
+      "check_opt_levels": ["-O0", "-O2"],
+      "expected_modules": [
+        "root::main",
+        "root::math"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 3,
+        "runtime_trap": true
+      }
+    },
+    {
+      "id": "C1381",
+      "name": "p0-193-short-circuit-skips-rhs-calls-and-traps",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn spin(b: bool) -> i32 { if b { while true {} } return 0; }\npub fn add(a: i32, b: i32) -> i32 { return a + b; }\n",
+        "main.cappu": "import root::math as m;\nfn main() -> i32 { let mut r: i32 = 0; if false && (m::add(1 / 0, m::spin(true)) == 0) { r = r + 1; } if true || (m::add(1 / 0, m::spin(true)) == 0) { r = r + 10; } if false && ((1 / 0) + m::spin(true) == 0) { r = r + 100; } return r; }\n"
+      },
+      "runtime_timeout": 5,
+      "check_opt_levels": ["-O0", "-O2"],
+      "expected_modules": [
+        "root::main",
+        "root::math"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 10
+      }
+    },
+    {
+      "id": "C1382",
+      "name": "p0-193-while-condition-reevaluates-each-iteration",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn under(a: i32, b: i32) -> bool { return a < b; }\npub fn add(a: i32, b: i32) -> i32 { return a + b; }\n",
+        "main.cappu": "import root::math as m;\nfn main() -> i32 { let mut i: i32 = 0; let mut sum: i32 = 0; while m::under(i, 4) && (12 / (4 - i) > 0) { sum = m::add(sum, i + 1); i = i + 1; } return sum; }\n"
+      },
+      "runtime_timeout": 5,
+      "check_opt_levels": ["-O0", "-O2"],
+      "expected_modules": [
+        "root::main",
+        "root::math"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 10
+      }
     }
   ]
 }

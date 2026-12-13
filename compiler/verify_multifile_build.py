@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import uuid
 
@@ -18,7 +19,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, LexerFailure, all_manifests
 
 DRIVER_MANIFEST = ROOT / "compiler" / "build-driver" / "cappu.toml"
 FIXTURES = COMPILER_MANIFEST.parent / "fixtures" / "multifile-build" / "cases.json"
-REQUIRED = {f"C{i}" for i in range(1350, 1372)}
+REQUIRED = {f"C{i}" for i in range(1350, 1383)}
 ENVELOPE_KEYS = frozenset({
     "status",
     "value",
@@ -252,30 +253,70 @@ def accept(recorder, binary, cc):
             run_dir.mkdir()
             copied_app = run_dir / target_exe.name
             shutil.copy2(target_exe, copied_app)
-            app_stdout = recorder.run(
-                [copied_app],
-                expected=expected["runtime_exit"],
-                kind="execution_failure",
-                cwd=run_dir,
-                env={**os.environ, "PATH": ""},
-            )
-            app_out = _loads_strict_json(app_stdout)
+            runtime_timeout = case.get("runtime_timeout")
 
-            if expected.get("runtime_trap"):
-                if "error[E40" not in s0_raw or app_out.get("status") != "trap":
-                    raise LexerFailure("outcome_mismatch", f"{cid}: expected trap, stage0={s0_raw!r}, f0={app_out}")
-            else:
-                if (
-                    s0_out.get("status") != "returned"
-                    or app_out.get("status") != "returned"
-                    or s0_out.get("value") != expected["runtime_value"]
-                    or app_out.get("value") != expected["runtime_value"]
-                    or type(app_out.get("value")) is not type(expected["runtime_value"])
-                ):
-                    raise LexerFailure(
-                        "outcome_mismatch",
-                        f"{cid}: runtime value mismatch: expected={expected['runtime_value']!r}, stage0={s0_out}, f0={app_out}",
-                    )
+            def _run_native(exe_path, label):
+                if runtime_timeout is not None:
+                    try:
+                        proc = subprocess.run(
+                            [str(exe_path)],
+                            cwd=str(run_dir),
+                            env={**os.environ, "PATH": ""},
+                            capture_output=True,
+                            text=True,
+                            timeout=runtime_timeout,
+                        )
+                    except subprocess.TimeoutExpired as exc:
+                        raise LexerFailure(
+                            "execution_failure",
+                            f"{cid} ({label}): timed out after {runtime_timeout}s",
+                        ) from exc
+                    if proc.returncode != expected["runtime_exit"]:
+                        raise LexerFailure(
+                            "execution_failure",
+                            f"{cid} ({label}): expected exit {expected['runtime_exit']}, got {proc.returncode}: stdout={proc.stdout!r} stderr={proc.stderr!r}",
+                        )
+                    return proc.stdout
+                return recorder.run(
+                    [exe_path],
+                    expected=expected["runtime_exit"],
+                    kind="execution_failure",
+                    cwd=run_dir,
+                    env={**os.environ, "PATH": ""},
+                )
+
+            def _check_app_out(stdout_text, label):
+                out_obj = _loads_strict_json(stdout_text)
+                if expected.get("runtime_trap"):
+                    if "error[E40" not in s0_raw or out_obj.get("status") != "trap":
+                        raise LexerFailure("outcome_mismatch", f"{cid} ({label}): expected trap, stage0={s0_raw!r}, f0={out_obj}")
+                else:
+                    if (
+                        s0_out.get("status") != "returned"
+                        or out_obj.get("status") != "returned"
+                        or s0_out.get("value") != expected["runtime_value"]
+                        or out_obj.get("value") != expected["runtime_value"]
+                        or type(out_obj.get("value")) is not type(expected["runtime_value"])
+                    ):
+                        raise LexerFailure(
+                            "outcome_mismatch",
+                            f"{cid} ({label}): runtime value mismatch: expected={expected['runtime_value']!r}, stage0={s0_out}, f0={out_obj}",
+                        )
+                return out_obj
+
+            app_stdout = _run_native(copied_app, "default")
+            app_out = _check_app_out(app_stdout, "default")
+
+            for opt in case.get("check_opt_levels", []):
+                opt_tag = re.sub(r"[^A-Za-z0-9]+", "", opt)
+                opt_exe = run_dir / f"app_{opt_tag}{target_exe.suffix}"
+                recorder.run(
+                    [use_cc, "-std=c11", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror", "-pedantic", opt, str(target_c), "-o", str(opt_exe)],
+                    expected=0,
+                    kind="native_build_failure",
+                )
+                opt_stdout = _run_native(opt_exe, opt)
+                _check_app_out(opt_stdout, opt)
 
             mod_map = {m["id"]: m for m in res["published_interfaces"]}
             seen_ui_paths = set()
