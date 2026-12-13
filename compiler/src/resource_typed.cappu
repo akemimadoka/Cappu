@@ -180,16 +180,20 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                     let item = bind::expression_at(program, argument);
                     let mut at = start;
                     match item.token { Some(token) => { at = token.start; }, None => {}, };
+                    let mut forwarding = false;
                     if c.references {
                         let mut arg = vec_get_copy(&c.data.nodes, argument);
+                        let mode = bind::type_info(program, parameter.type_id).kind;
+                        // Keep the binding's own descriptor. Check a shared
+                        // reborrow after parameter/local types have settled.
+                        forwarding = mode == 4 && (arg.kind == 2 || arg.kind == 7);
                         if arg.kind == 17 || arg.kind == 18 {
-                            let mode = bind::type_info(program, parameter.type_id).kind;
-                            if (arg.kind == 17 && mode != 4) || (arg.kind == 18 && mode != 5) { return fail(c, 10, at); }
+                            if mode != 4 && (mode != 5 || arg.kind != 18) { return fail(c, 10, at); }
                             arg.index = parameter.type_id;
                             vec_set_copy(&mut c.data.nodes, argument, arg);
                         }
                     }
-                    if !anchor(&mut *c, argument, domain::exact(parameter.type_id), 8, at) { return false; }
+                    if !forwarding && !anchor(&mut *c, argument, domain::exact(parameter.type_id), 8, at) { return false; }
                     i = i + 1;
                 }
             },
@@ -948,6 +952,22 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
                 node.type_id = 0;
             },
         };
+        if c.references && node.kind == 4 {
+            let f = bind::function(program, node.index);
+            let mut j = 0usize;
+            while j < node.arguments.count {
+                let formal = bind::parameter(program, f.parameters.start + j).type_id;
+                let arg = vec_get_copy(&c.data.nodes, bind::link(program, node.arguments.start + j));
+                if (arg.kind == 2 || arg.kind == 7) && arg.type_id != formal {
+                    let target = bind::type_info(program, formal);
+                    let source = bind::type_info(program, arg.type_id);
+                    if target.kind == 4 && (source.kind != 5 || source.base != target.base) {
+                        return fail(c, 8, arg.start);
+                    }
+                }
+                j = j + 1;
+            }
+        }
         if node.kind == 17 || node.kind == 18 {
             // Postorder: check the actual solved place without inferring its
             // storage type from the requested view or erasing capabilities.

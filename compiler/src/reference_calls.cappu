@@ -95,7 +95,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
             vec_set_copy(&mut frames, depth - 1, f);
             match v.view {
                 Some(id) => {
-                    let loan = Loan { place: id, exclusive: paths::exclusive(p, i) };
+                    let loan = Loan { place: id, exclusive: paths::argument_exclusive(p, s.call - 1, s.argument) };
                     let code = conflict(p, &active, loan);
                     if code != 0 { return error(p, code, n.start); }
                     if !push(&mut active, loan) { return error(p, 7, n.start); }
