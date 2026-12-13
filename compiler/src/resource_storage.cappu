@@ -375,6 +375,10 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
     return add_boundary(b, 2, t.function, t.index, None, None, None, t.at);
 }
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
+    // An explicit ordinary reference type result has no checked borrow paths.
+    match typed::reference_boundary(body) {
+        Some(at) => { return result::err::<Data, Failure>(Failure { code: 10, at: at }); }, None => {},
+    };
     let mut b = Builder { data: Data { places: vec_new::<Place>(), values: vec_new::<Value>(), scopes: vec_new::<Scope>(), members: vec_new::<usize>(), boundaries: vec_new::<Boundary>(),
         generated_paths: vec_new::<usize>(), matches: vec_new::<Match>(), arms: vec_new::<MatchArm>(), payloads: vec_new::<usize>(), results: vec_new::<MatchResult>(), arm_results: vec_new::<ArmResult>(),
         inflight: vec_new::<Inflight>(), inflight_values: vec_new::<Option<usize>>(), inflight_mode: false },
