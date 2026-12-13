@@ -198,6 +198,9 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
         require(protocol.exact(protocol.decode(output), expected), 'shared resource type DAG observation differs')
     result['shared_dag'] = dict(status='passed', fuel=50000000, declarations=100, types=107, fields=199,
                                 source_sha256=digest(source), binary_sha256=digest(copied_dag), c_sha256=digest(binary.with_suffix('.c')))
+    from compiler import verify_reference_model
+    result['reference_model'] = {}
+    verify_reference_model.accept(recorder, compiler, cc, result['reference_model'])
     result.update(status='passed', complete_type_identities=True)
 
 

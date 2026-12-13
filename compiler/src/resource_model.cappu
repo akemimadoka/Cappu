@@ -9,6 +9,8 @@ import std::result as result;
 // Complete storage type identities, not body/flow checks or an executable IR.
 // IDs 0..5 are primitives; 6 is reserved (kind=3), aggregates start at 7.
 // Aggregate kinds follow declarations: struct=1, class=2, union=3.
+// Reference kinds 4/5 are shared/exclusive descriptors; base is the complete
+// referent type ID, with no owning fields/projections/capabilities on the view.
 // Capabilities qualify an existing base; consumed flags remain in signatures.
 pub struct Type {
     kind: u8, declaration: usize, base: usize, fields: parser::Range,
@@ -54,11 +56,11 @@ fn equal(p: &bound::Bound, a: lex::Token, c: lex::Token) -> bool {
     return true;
 }
 
-fn prepare(b: &mut Builder, p: &bound::Bound) -> bool {
+fn prepare(b: &mut Builder, p: &bound::Bound, references: bool) -> bool {
     let mut i = 0usize;
-    // Signature metadata is not a complete reference storage identity or a
-    // borrow proof. Keep every downstream factory closed until both exist.
-    while i < bound::type_use_count(p) {
+    // Ordinary source factories remain closed; the explicit types-only entry
+    // constructs descriptors without claiming a borrow-checked function body.
+    while !references && i < bound::type_use_count(p) {
         match bound::type_reference(p, i) {
             Some(reference) => { return fail(b, 10, reference.borrow.start); }, None => {},
         };
@@ -160,7 +162,29 @@ fn qualify(b: &mut Builder, p: &bound::Bound, base: usize, use_id: usize) -> Opt
 fn resolve_use(b: &mut Builder, p: &bound::Bound, use_id: usize) -> Option<usize> {
     let use = bound::type_use(p, use_id); let mut base = use.index;
     if use.kind != 0 { base = vec_get_copy(&b.data.declarations, use.index); }
-    return qualify(b, p, base, use_id);
+    match qualify(b, p, base, use_id) {
+        Some(id) => { base = id; }, None => { return None; },
+    };
+    match bound::type_reference(p, use_id) {
+        None => { return Some(base); },
+        Some(reference) => {
+            let mut kind = 4u8;
+            match reference.mutable { Some(_) => { kind = 5; }, None => {}, };
+            let mut i = 7usize;
+            while i < vec_len(&b.data.types) {
+                let before = vec_get_copy(&b.data.types, i);
+                if before.kind == kind && before.base == base { return Some(i); }
+                i = i + 1;
+            }
+            let id = vec_len(&b.data.types);
+            if !push(&mut b.data.types, Type {
+                kind: kind, declaration: bound::declaration_count(p), base: base,
+                fields: blank(), projections: blank(), capabilities: blank(),
+                copyable: kind == 4, discardable: true, opaque: false
+            }) { let _ = fail(b, 7, reference.borrow.start); return None; }
+            return Some(id);
+        },
+    };
 }
 fn same_shape(b: &Builder, p: &bound::Bound, a: parser::Range, c: parser::Range) -> bool {
     if a.count != c.count { return false; }
@@ -279,7 +303,7 @@ fn destructors(b: &mut Builder, p: &bound::Bound) -> bool {
     return true;
 }
 
-fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
+fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data {
         types: vec_new::<Type>(), fields: vec_new::<Field>(), declarations: vec_new::<usize>(),
         uses: vec_new::<usize>(), capabilities: vec_new::<usize>(),
@@ -287,7 +311,7 @@ fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
         destructors: vec_new::<Destructor>()
     }, pending: vec_new::<usize>(), heads: vec_new::<usize>(), edges: vec_new::<Edge>(), queue: vec_new::<usize>(),
        error: Failure { code: 0, at: 0 } };
-    if !prepare(&mut b, p) { return result::err::<Data, Failure>(b.error); }
+    if !prepare(&mut b, p, references) { return result::err::<Data, Failure>(b.error); }
     let mut cursor = 0usize;
     while cursor < vec_len(&b.queue) {
         let index = vec_get_copy(&b.queue, cursor);
@@ -325,10 +349,20 @@ fn build(p: &bound::Bound) -> result::Result<Data, Failure> {
     return result::ok::<Data, Failure>(b.data);
 }
 
-pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> {
-    match build(&p) {
+fn resolve_mode(p: bound::Bound, references: bool) -> result::Result<Types, Diagnostic> {
+    match build(&p, references) {
         Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: 4, code: e.code, position: bound::position(&p, e.at) }); },
         Ok(data) => { return result::ok::<Types, Diagnostic>(Types { bound: p, data: data }); },
+    };
+}
+pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> { return resolve_mode(p, false); }
+// Types only. BodyTypes::check still rejects reference parameters, including
+// models produced here; this is not an alternative unchecked execution entry.
+pub fn resolve_reference_types(p: bound::Bound) -> result::Result<Types, Diagnostic> { return resolve_mode(p, true); }
+pub fn analyze_reference_types(source: text::Source) -> result::Result<Types, Diagnostic> {
+    match bound::analyze(source) {
+        Err(e) => { return result::err::<Types, Diagnostic>(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { return resolve_reference_types(p); },
     };
 }
 pub fn analyze(source: text::Source) -> result::Result<Types, Diagnostic> {
@@ -350,6 +384,7 @@ pub fn analyze_result_types(source: text::Source) -> result::Result<Types, Diagn
     };
 }
 pub fn type_count(p: &Types) -> usize { return vec_len(&p.data.types); }
+pub fn type_reference(p: &Types, i: usize) -> Option<parser::ReferenceType> { return bound::type_reference(&p.bound, i); }
 pub fn type_info(p: &Types, i: usize) -> Type { return vec_get_copy(&p.data.types, i); }
 pub fn declaration_count(p: &Types) -> usize { return vec_len(&p.data.declarations); }
 pub fn declaration_type(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.declarations, i); }

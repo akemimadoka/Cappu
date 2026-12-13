@@ -1,6 +1,6 @@
 # F0 引用实现前的调用期参考先验
 
-状态：已冻结 Stage 0 参考行为，并接通 F0 直接引用参数的语法 / 签名元数据；完整引用类型身份、借用检查、引用执行及借用匹配尚未接通。
+状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名及显式完整类型身份；借用检查、引用执行及借用匹配尚未接通。
 本单元沿用 [D018 / D019](../design-discussions.md#d018) 和
 [Stage 0 引用子集](../bootstrap/references.md)，不新增语言裁决。
 
@@ -23,7 +23,7 @@
 python -m compiler.verify_reference_values --cappu <stage0-cappu> --output build/verification/reference-values
 ```
 
-后续先接通 F0 引用类型及稳定存储路径，再实现调用期共享 / 独占借用检查和消费者接口。
+后续接通稳定借用路径、调用期共享 / 独占借用检查和消费者接口。
 局部引用存活、返回来源、非 Copy 写入、切片、借用匹配及两阶段借用均不能由这些调用期先验推导为已实现；
 [D061](../design-discussions.md#d061) 仍为建议，不能用它放宽当前实参冲突规则。
 
@@ -35,7 +35,7 @@ python -m compiler.verify_reference_values --cappu <stage0-cappu> --output build
 
 `resource_types::type_reference(signatures, use_id)` 返回该类型出现位置的引用修饰；`TypeUse.kind / index` 仍只表示所指的基础类型。
 名称与能力解析继续区分 struct / class / union 和 concept；引用能力是要求而非核销，所以借用参数上的 `~C` 拒绝，拥有参数的既有 `~C` 保留。
-本单元不支持引用嵌套、引用字段 / 返回类型 / 局部类型注解，也没有完成引用与参数存活来源的类型身份。
+本单元不支持引用嵌套、引用字段 / 返回类型 / 局部类型注解，也没有完成参数存活来源的证明。
 
 `resource_bind` 只读转发修饰信息；`resource_model` 在构造完整存储类型之前以 phase 4 / code 10 指向 `&` 拒绝。
 因此签名元数据成功不能形成借用已验证的 Model / Prepared / Checked，也不能把引用降为拥有值后进入清理或 C11。
@@ -48,4 +48,28 @@ python -m compiler.verify_reference_values --cappu <stage0-cappu> --output build
 
 ```text
 python -m compiler.verify_reference_signatures --cappu <stage0-cappu> --output build/verification/reference-signatures
+```
+
+## 显式引用类型身份
+
+`resource_model::analyze_reference_types(source)` 和 `resolve_reference_types(bound)` 形成同一 Types owner 的规范化身份，
+不开放普通源码工厂。内部 Type 的 kind 4 / 5 分别表示共享 / 独占描述符，base 指向带有完整能力要求的所指类型；
+描述符自己的字段、投影和拥有能力表均为空。共享描述符可 Copy，独占描述符不可 Copy，两者均可 Discard；
+这些属性不复制、移动或核销所指对象的身份与线性义务。
+
+规范化以所指完整类型 ID 及引用模式为键。已有同形同序的透明结构引用复用身份，重排结构及不同名义类不合并；
+能力要求按既有集合规则规范化，`&T +A +B` 与 `&T +B +A` 共用身份，`&T +A` 与它们保持不同。
+引用、独占引用与拥有值三个完整类型身份不能互换；本单元没有实现能力最低要求的借用转换。
+
+普通 Model 入口仍以 4/10 指向 `&` 拒绝；显式引用 Model 进入 `resource_typed::check` 时，中央守门以 5/10 指向 `&` 拒绝。
+契约工厂也不能由此产生可升级的 Contracts / Prepared / Checked。不能把类型身份或 Copy / Discard 属性当成借用路径、
+别名权限、初始化或调用效果的见证。该范围不涉及引用的物理布局或 C ABI。
+
+[C4840–C4851](../../compiler/fixtures/references/model.json) 与
+[专项](../../compiler/verify_reference_model.py) 对直接 / 显式分层工厂的完整类型 ID、所指能力、Copy / Discard 及空拥有表逐项比较固定先验，
+并尝试普通入口、显式 Model 到 BodyTypes / Contracts 的升级。VM 与空 PATH 实际本机查询分别核对，
+接入完整资源类型门槛；`reference_borrowing_verified` 仍为 false。
+
+```text
+python -m compiler.verify_reference_model --cappu <stage0-cappu> --output build/verification/reference-model
 ```

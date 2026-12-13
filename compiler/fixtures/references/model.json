@@ -1,0 +1,858 @@
+{
+  "schema": 1,
+  "scope": "reference-type-identities-only",
+  "cases": [
+    {
+      "id": "C4840",
+      "source": "fn f(a:&usize,b:&usize,c:&mut usize,d:usize){}",
+      "source_sha256": "bd511d798dc0e7e383e2cd4a014b665a8593ad5bed30fcb5c5c9204c1ec5a1d4",
+      "expected": {
+        "types": 9,
+        "parameters": [
+          {
+            "id": 7,
+            "ty": {
+              "kind": 4,
+              "declaration": 0,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 5,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 7,
+            "ty": {
+              "kind": 4,
+              "declaration": 0,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 5,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 8,
+            "ty": {
+              "kind": 5,
+              "declaration": 0,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 5,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 5,
+            "ty": {
+              "kind": 0,
+              "declaration": 0,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 5,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4841",
+      "source": "struct P{x:i32,y:i32} struct Q{x:i32,y:i32} fn f(a:&P,b:&Q,c:&mut P){}",
+      "source_sha256": "393eed86f8ab12239e7235046e5fa7d4a477b929d8169bb22de635a885a3c7a6",
+      "expected": {
+        "types": 10,
+        "parameters": [
+          {
+            "id": 8,
+            "ty": {
+              "kind": 4,
+              "declaration": 2,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 8,
+            "ty": {
+              "kind": 4,
+              "declaration": 2,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 9,
+            "ty": {
+              "kind": 5,
+              "declaration": 2,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4842",
+      "source": "struct P{x:i32,y:i32} struct Q{y:i32,x:i32} fn f(a:&P,b:&Q){}",
+      "source_sha256": "6b068e218ee8642d0018b23e27708d8f696d3d388782a85823580c5d5f4225a3",
+      "expected": {
+        "types": 11,
+        "parameters": [
+          {
+            "id": 9,
+            "ty": {
+              "kind": 4,
+              "declaration": 2,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 10,
+            "ty": {
+              "kind": 4,
+              "declaration": 2,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 8,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4843",
+      "source": "class A{} class B{} fn f(a:&A,b:&B){}",
+      "source_sha256": "c693a5467c72bea2ee10887127a3b4a4be70d514c56be3401c79fdee20b24810",
+      "expected": {
+        "types": 11,
+        "parameters": [
+          {
+            "id": 9,
+            "ty": {
+              "kind": 4,
+              "declaration": 2,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 2,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 10,
+            "ty": {
+              "kind": 4,
+              "declaration": 2,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 8,
+            "referent_kind": 2,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4844",
+      "source": "linear concept A{} linear concept B{} class Ticket{} fn f(a:&Ticket +A +B,b:&Ticket +B +A,c:&Ticket +A,d:&mut Ticket +A +B){}",
+      "source_sha256": "ad394fe8ff850dd676b1a393b5629210c3f3b8828eb3d225dc163101364aec5a",
+      "expected": {
+        "types": 13,
+        "parameters": [
+          {
+            "id": 9,
+            "ty": {
+              "kind": 4,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 2,
+            "required": 2,
+            "c0": 1,
+            "c1": 2
+          },
+          {
+            "id": 9,
+            "ty": {
+              "kind": 4,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 2,
+            "required": 2,
+            "c0": 1,
+            "c1": 2
+          },
+          {
+            "id": 11,
+            "ty": {
+              "kind": 4,
+              "declaration": 1,
+              "base": 10,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 2,
+            "required": 1,
+            "c0": 1,
+            "c1": 0
+          },
+          {
+            "id": 12,
+            "ty": {
+              "kind": 5,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 2,
+            "required": 2,
+            "c0": 1,
+            "c1": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4845",
+      "source": "linear concept A{} class Ticket{} fn f(a:&Ticket +A,b:Ticket ~A){}",
+      "source_sha256": "d0f207fd50bd622aa6628bd558eae4e6eaa5334b54023f56494f3fd58c1fe267",
+      "expected": {
+        "types": 10,
+        "parameters": [
+          {
+            "id": 9,
+            "ty": {
+              "kind": 4,
+              "declaration": 1,
+              "base": 8,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 2,
+            "required": 1,
+            "c0": 1,
+            "c1": 0
+          },
+          {
+            "id": 8,
+            "ty": {
+              "kind": 2,
+              "declaration": 0,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 1
+              },
+              "copyable": false,
+              "discardable": false,
+              "opaque": true
+            },
+            "referent_base": 7,
+            "referent_kind": 2,
+            "required": 1,
+            "c0": 1,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4846",
+      "source": "struct P{x:usize} fn f(a:&mut P,b:&mut P,c:&P){}",
+      "source_sha256": "cbcd41d703a71f99d23c4bb6ffa8a1c99b0e5d75d09319833fac01ed54f77427",
+      "expected": {
+        "types": 10,
+        "parameters": [
+          {
+            "id": 8,
+            "ty": {
+              "kind": 5,
+              "declaration": 1,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 8,
+            "ty": {
+              "kind": 5,
+              "declaration": 1,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 9,
+            "ty": {
+              "kind": 4,
+              "declaration": 1,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 1,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4847",
+      "source": "union U{x:usize} fn f(a:&U,b:&mut U){}",
+      "source_sha256": "28af846d8d3843e843cba81c0555540ec65a9ba42e5f503c533951dcbf4c6850",
+      "expected": {
+        "types": 10,
+        "parameters": [
+          {
+            "id": 8,
+            "ty": {
+              "kind": 4,
+              "declaration": 1,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 3,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 9,
+            "ty": {
+              "kind": 5,
+              "declaration": 1,
+              "base": 7,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 7,
+            "referent_kind": 3,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4848",
+      "source": "fn f(a:&usize,b:&u32,c:&mut u32){}",
+      "source_sha256": "25af14fa855f3c1fb8621f66a546196b9fb821c6f78197329d777144b6e4a993",
+      "expected": {
+        "types": 10,
+        "parameters": [
+          {
+            "id": 7,
+            "ty": {
+              "kind": 4,
+              "declaration": 0,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 5,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 8,
+            "ty": {
+              "kind": 4,
+              "declaration": 0,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 4,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          },
+          {
+            "id": 9,
+            "ty": {
+              "kind": 5,
+              "declaration": 0,
+              "base": 4,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": false,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 4,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4849",
+      "source": "fn f(a:usize){}",
+      "source_sha256": "85db5cbef86d12bb6238fae98fc99dd487d0fa9fa6712edb332b3e2718826d44",
+      "expected": {
+        "types": 7,
+        "parameters": [
+          {
+            "id": 5,
+            "ty": {
+              "kind": 0,
+              "declaration": 0,
+              "base": 5,
+              "fields": {
+                "start": 0,
+                "count": 0
+              },
+              "projections": {
+                "start": 0,
+                "count": 0
+              },
+              "capabilities": {
+                "start": 0,
+                "count": 0
+              },
+              "copyable": true,
+              "discardable": true,
+              "opaque": false
+            },
+            "referent_base": 5,
+            "referent_kind": 0,
+            "required": 0,
+            "c0": 0,
+            "c1": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "C4850",
+      "source": "linear concept A{} fn f(a:&A){}",
+      "source_sha256": "85689cd12a1adecd4914d8db5ba72ca7aa33c5d183b168d1952fca54be41b4be",
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 3,
+          "byte_offset": 27
+        }
+      }
+    },
+    {
+      "id": "C4851",
+      "source": "linear concept A{} class T{} fn f(a:&T ~A){}",
+      "source_sha256": "1cc3381a227d8bfe6e8d23e778d10bc87f51e807842281b99c0d88ed36eca440",
+      "expected": {
+        "diagnostic": {
+          "phase": 2,
+          "code": 6,
+          "byte_offset": 39
+        }
+      }
+    }
+  ]
+}
