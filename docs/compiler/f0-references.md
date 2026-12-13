@@ -1,6 +1,6 @@
 # F0 引用实现前的调用期参考先验
 
-状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名、显式完整类型身份及普通函数体类型；借用检查、引用执行及借用匹配尚未接通。
+状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名、显式完整类型身份及普通函数体类型；已单独检查引用实参间的调用期访问冲突。完整借用检查、引用执行及借用匹配尚未接通。
 本单元沿用 [D018 / D019](../design-discussions.md#d018) 和
 [Stage 0 引用子集](../bootstrap/references.md)，不新增语言裁决。
 
@@ -137,3 +137,25 @@ Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自
 实参类型为 `&usize`。来源模式不能用于授予写权限。
 [C4900–C4904](../../compiler/fixtures/references/paths.json) 核对自有参数、局部副本、重借用与提升字段路径。
 上述两组均由本页对应专项运行。尚未检查调用期重叠、存活与借用权限，普通存储入口继续拒绝升级。
+
+## 调用期间的实参冲突
+
+[调用检查器](../../compiler/src/reference_calls.cappu) 消费同一 Paths 内的节点与位置。
+它按表达式后序遍历，在调用目标入栈时记下当前借用数，按实参链接校验每个实参完成的次序。
+引用实参完成时立即保护所指位置，调用结束时仅释放该层新增的借用。
+因此 `g(*p,p)` 可以先读后独占，`f(p,*p)` 与 `f(p,read(&*p))` 则在后一个实参冲突。
+借用模式取自实参描述符。投影基底不单独读取，冲突比较使用完整真实字段路径及其前缀。
+
+同源重叠且至少一方独占时返回 6/11。不同引用参数之间尚缺入口权限证明，
+遇到独占与潜在别名时返回范围不支持 6/10（C4930 可通过 Stage 0）。
+本入口暂不支持 match，尚未覆盖显式独占实参、非 Copy 移动、局部最后使用与语句写入。
+结果只统计调用、共享与独占实参数及同时保护的峰值，不能升级到 Prepared 或 Checked。
+
+[C4920–C4939](../../compiler/fixtures/references/calls.json) 覆盖实参顺序、共享重借用、提升字段、
+构造器内部读取、嵌套与顺序调用释放。 [专项](../../compiler/verify_reference_calls.py)
+核对 Stage 0 接受或 E3006，逐例比较 F0 直接和分层入口的 VM 与空 PATH 本机查询。
+资源 typing 门槛包含该专项，完整借用验收仍为 `reference_borrowing_verified=false`。
+
+```text
+python -m compiler.verify_reference_calls --cappu <stage0-cappu> --output build/verification/reference-calls
+```

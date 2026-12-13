@@ -171,3 +171,11 @@ pub fn path_step(p: &Paths, i: usize) -> usize { return vec_get_copy(&p.data.pat
 pub fn value_count(p: &Paths) -> usize { return vec_len(&p.data.values); }
 pub fn value(p: &Paths, i: usize) -> Value { return vec_get_copy(&p.data.values, i); }
 pub fn body_node(p: &Paths, i: usize) -> typed::Node { return typed::node(&p.body, i); }
+
+pub fn argument(p: &Paths, call: usize, index: usize) -> usize {
+    return typed::link(&p.body, typed::node(&p.body, call).arguments.start + index);
+}
+pub fn exclusive(p: &Paths, i: usize) -> bool {
+    return typed::type_info(&p.body, typed::node(&p.body, i).type_id).kind == 5;
+}
+pub fn position(p: &Paths, at: usize) -> text::Position { return typed::position(&p.body, at); }

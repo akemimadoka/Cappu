@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "scope": "reference-call-accesses",
+  "cases": [
+    {
+      "id": "C4920",
+      "source": "fn g(a:usize,b:&mut usize)->usize{return a;} fn test(p:&mut usize)->usize{return g(*p,p);}",
+      "source_sha256": "7e736d3911ea2459d8438d6a67f34cd7f76deb1f931b1db8b278a9c8242a8033",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4921",
+      "source": "fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize)->usize{return f(p,*p);}",
+      "source_sha256": "be08204fde8bdbe44b3ccaaa5e4ba800107196d4c043fdc831234b0d1c8e72ba",
+      "expected": {
+        "code": 11,
+        "at": 85
+      }
+    },
+    {
+      "id": "C4922",
+      "source": "fn use_mut(a:&mut usize)->usize{return *a;} fn test(p:&mut usize)->usize{return use_mut(p)+use_mut(p);}",
+      "source_sha256": "a9c4fcb6deb29b893b3c9628fb3919d468df2507ae0434443971ea1e328f8311",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4923",
+      "source": "fn both(a:&usize,b:&usize)->usize{return *a+*b;} fn test(p:&mut usize)->usize{return both(&*p,&*p);}",
+      "source_sha256": "19adf60d647833aff2bfdffcb1b0c462ad9b997a8456533a080935596e38ee8d",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 2,
+          "exclusive": 0,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C4924",
+      "source": "fn read(a:&usize)->usize{return *a;} fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize)->usize{return f(p,read(&*p));}",
+      "source_sha256": "3f9d38c3cb927779b036e809a3ef5ef2145d35375a0429eee13e0d5884519643",
+      "expected": {
+        "code": 11,
+        "at": 127
+      }
+    },
+    {
+      "id": "C4925",
+      "source": "fn use_mut(a:&mut usize)->usize{return *a;} fn g(a:usize,b:&mut usize)->usize{return a;} fn test(p:&mut usize)->usize{return g(use_mut(p),p);}",
+      "source_sha256": "152d2cde45bc472e0484fe27caf8bfd8c211c77d3d434a979d2fd0963ccb2a6d",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4926",
+      "source": "fn pair(a:&mut usize,b:&mut usize)->usize{return *b;} fn test(p:&mut usize)->usize{return pair(p,p);}",
+      "source_sha256": "53124adc00189ccedd60e3802816a8d55aa9cfb1b587fcdd26e89c6fafe9368d",
+      "expected": {
+        "code": 11,
+        "at": 97
+      }
+    },
+    {
+      "id": "C4927",
+      "source": "fn pair(a:&usize,b:&mut usize)->usize{return *a;} fn test(p:&mut usize)->usize{return pair(&*p,p);}",
+      "source_sha256": "e9d06f7e6f9dd3bed6412b57eb08fc9c2a773dd2a81fb8d764c6671b735cd982",
+      "expected": {
+        "code": 11,
+        "at": 95
+      }
+    },
+    {
+      "id": "C4928",
+      "source": "fn pair(a:&mut usize,b:&usize)->usize{return *b;} fn test(p:&mut usize)->usize{return pair(p,&*p);}",
+      "source_sha256": "f41caf93386e287de6bc26b64aeec126f40d216b47e6328002b9d878396c25b4",
+      "expected": {
+        "code": 11,
+        "at": 93
+      }
+    },
+    {
+      "id": "C4929",
+      "source": "fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize)->usize{return f(p,1+*p);}",
+      "source_sha256": "87bf042bf656ffc2bee462676989f3a55593fb8e03c6187ff1c0385e4895349e",
+      "expected": {
+        "code": 11,
+        "at": 87
+      }
+    },
+    {
+      "id": "C4930",
+      "source": "fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize,q:&usize)->usize{return f(p,*q);}",
+      "source_sha256": "df2b7d5e80cdd39a77f76e5b4b36241afbee819eca93bdfe4f7b7a4797753f8e",
+      "expected": {
+        "code": 10,
+        "at": 94
+      }
+    },
+    {
+      "id": "C4931",
+      "source": "struct Pair{x:usize,y:usize} fn h(a:&mut Pair,b:usize)->usize{return b;} fn test(p:&mut Pair)->usize{return h(p,p.x);}",
+      "source_sha256": "3d1267f0bfda2ad560be897b18fef652d4d6acd1717623bd99f8d7f1dbabc8c2",
+      "expected": {
+        "code": 11,
+        "at": 114
+      }
+    },
+    {
+      "id": "C4932",
+      "source": "fn both(a:&usize,b:&usize)->usize{return *a+*b;} fn test(p:&usize)->usize{let q=p;return both(q,q);}",
+      "source_sha256": "102b16f5a06790928da15a03beeeae4875c9d03525d68ae89777972300cce254",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 2,
+          "exclusive": 0,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C4933",
+      "source": "fn zero()->usize{return 0;} fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize)->usize{return f(p,zero()+*p);}",
+      "source_sha256": "d24a8b59dfc3667f45ce66dbe40b6a266d0b8b693943757b769ddcba4db7c06a",
+      "expected": {
+        "code": 11,
+        "at": 120
+      }
+    },
+    {
+      "id": "C4934",
+      "source": "fn zero()->usize{return 0;} fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize)->usize{return f(p,zero());}",
+      "source_sha256": "b90ce54be6d87315dcfb000d546bcd0be45318a6d44e3900af56780962fa2284",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4935",
+      "source": "fn hold(a:&usize,b:usize)->usize{return b;} fn use_mut(a:&mut usize)->usize{return *a;} fn test(p:&mut usize)->usize{return hold(&*p,use_mut(p));}",
+      "source_sha256": "690471a5cada66da197524b4449515c1dbd2b24dda4332b106b84052429e316c",
+      "expected": {
+        "code": 11,
+        "at": 141
+      }
+    },
+    {
+      "id": "C4936",
+      "source": "fn read(a:&usize)->usize{return *a;} fn hold(a:&usize,b:usize)->usize{return b;} fn test(p:&mut usize)->usize{return hold(&*p,read(&*p));}",
+      "source_sha256": "bdb49f1d0a6d828d6dac9077830f27b614eab7a81e0e62cd68bfa8a86a9c882d",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 2,
+          "exclusive": 0,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C4937",
+      "source": "fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize)->usize{return f(p,1);}",
+      "source_sha256": "bad7ed6141e2153163e20c15aa1794c4cddce0ca5afd746ec525c6afb2b7935f",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C4938",
+      "source": "struct Point{x:usize} struct Outer{tag:usize,..Point} fn h(a:&mut Outer,b:&usize)->usize{return *b;} fn test(p:&mut Outer)->usize{return h(p,&p.x);}",
+      "source_sha256": "33119e4f40ebe2b234160c63c1cbfbb6bbb65d75a15d7be9a5b80206b4eedcdd",
+      "expected": {
+        "code": 11,
+        "at": 141
+      }
+    },
+    {
+      "id": "C4939",
+      "source": "struct Boxed{value:usize} fn h(a:&mut usize,b:Boxed)->usize{return b.value;} fn test(p:&mut usize)->usize{return h(p,Boxed{value:*p});}",
+      "source_sha256": "61e3f75a64d502daa90d74976e0f9e7ee6b6e01b47843120be0b0331d3f05b0f",
+      "expected": {
+        "code": 11,
+        "at": 129
+      }
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+import root::reference_paths as paths;
+import root::source as text;
+import std::result as result;
+
+// Counts describe only argument protection, never a Checked witness.
+pub struct Counts { calls: usize, shared: usize, exclusive: usize, peak: usize }
+struct Loan { place: usize, exclusive: bool }
+struct Frame { target: usize, next: usize, start: usize }
+struct Site { call: usize, argument: usize, base: bool }
+fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
+    match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
+}
+fn error(p: &paths::Paths, code: u8, at: usize) -> result::Result<Counts, paths::Diagnostic> {
+    return result::err::<Counts, paths::Diagnostic>(paths::Diagnostic { phase: 6, code: code, position: paths::position(p, at) });
+}
+// 11: overlap. Different borrowed parameters cannot prove separation here.
+// 10: defer until the caller's entry permissions are known.
+fn conflict(p: &paths::Paths, active: &Vec<Loan>, access: Loan) -> u8 {
+    let a = paths::place(p, access.place);
+    let mut i = 0usize; let mut pending = 0u8;
+    while i < vec_len(active) {
+        let prior = vec_get_copy(active, i);
+        if prior.exclusive || access.exclusive {
+            let b = paths::place(p, prior.place);
+            if a.local == b.local && a.root == b.root {
+                let mut k = 0usize;
+                while k < a.path.count && k < b.path.count
+                    && paths::path_step(p, a.path.start + k) == paths::path_step(p, b.path.start + k) { k = k + 1; }
+                if k == a.path.count || k == b.path.count { return 11; }
+            } else if a.mode != 0 && b.mode != 0 { pending = 10; }
+        }
+        i = i + 1;
+    }
+    return pending;
+}
+
+pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
+    let mut sites = vec_new::<Site>();
+    let mut active = vec_new::<Loan>();
+    let mut frames = vec_new::<Frame>();
+    let mut counts = Counts { calls: 0, shared: 0, exclusive: 0, peak: 0 };
+    let mut i = 0usize;
+    // Expression arena order is postorder. A place base is not a second read
+    // of the whole object. Mark the outermost access and each argument end.
+    while i < paths::value_count(p) {
+        let n = paths::body_node(p, i);
+        if !push(&mut sites, Site { call: 0, argument: 0, base: false }) { return error(p, 7, n.start); }
+        if n.kind == 14 { return error(p, 10, n.start); }
+        if n.kind == 9 || n.kind == 16 || n.kind == 17 {
+            let mut s = vec_get_copy(&sites, n.left); s.base = true;
+            vec_set_copy(&mut sites, n.left, s);
+        }
+        if n.kind == 4 {
+            let mut j = 0usize;
+            while j < n.arguments.count {
+                let arg = paths::argument(p, i, j);
+                if arg >= i || vec_get_copy(&sites, arg).call != 0 { return error(p, 9, n.start); }
+                vec_set_copy(&mut sites, arg, Site { call: i + 1, argument: j, base: false });
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < paths::value_count(p) {
+        let n = paths::body_node(p, i);
+        let s = vec_get_copy(&sites, i);
+        let v = paths::value(p, i);
+        if n.kind == 6 {
+            if !push(&mut frames, Frame { target: i, next: 0, start: vec_len(&active) }) { return error(p, 7, n.start); }
+        } else if n.kind == 4 {
+            match vec_pop(&mut frames) {
+                Some(f) => {
+                    if f.target != n.left || f.next != n.arguments.count { return error(p, 9, n.start); }
+                    while vec_len(&active) > f.start { let _ = vec_pop(&mut active); }
+                    counts.calls = counts.calls + 1;
+                },
+                None => { return error(p, 9, n.start); },
+            };
+        }
+        if !s.base && vec_len(&active) != 0 {
+            match v.place {
+                Some(id) => {
+                    let code = conflict(p, &active, Loan { place: id, exclusive: false });
+                    if code != 0 { return error(p, code, n.start); }
+                }, None => {},
+            };
+        }
+        if s.call != 0 {
+            let depth = vec_len(&frames);
+            if depth == 0 { return error(p, 9, n.start); }
+            let mut f = vec_get_copy(&frames, depth - 1);
+            if f.target != paths::body_node(p, s.call - 1).left || f.next != s.argument { return error(p, 9, n.start); }
+            f.next = f.next + 1;
+            vec_set_copy(&mut frames, depth - 1, f);
+            match v.view {
+                Some(id) => {
+                    let loan = Loan { place: id, exclusive: paths::exclusive(p, i) };
+                    let code = conflict(p, &active, loan);
+                    if code != 0 { return error(p, code, n.start); }
+                    if !push(&mut active, loan) { return error(p, 7, n.start); }
+                    if loan.exclusive { counts.exclusive = counts.exclusive + 1; }
+                    else { counts.shared = counts.shared + 1; }
+                    if vec_len(&active) > counts.peak { counts.peak = vec_len(&active); }
+                }, None => {},
+            };
+        }
+        i = i + 1;
+    }
+    if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
+    return result::ok::<Counts, paths::Diagnostic>(counts);
+}
+pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::Diagnostic> {
+    match paths::analyze(source, bits) {
+        Err(e) => { return result::err::<Counts, paths::Diagnostic>(e); },
+        Ok(p) => { return check(&p); },
+    };
+}
