@@ -16,14 +16,14 @@ import std::result as result;
 //
 // Item actions: drop=1 runs the custom body and then the members;
 // object=2 cleans a complete aggregate in reverse field declaration order.
-pub struct Item { cell: usize, guard: Option<usize>, action: u8 }
+pub type Item = { cell: usize, guard: Option<usize>, action: u8 };
 // One runtime initialization flag per cell that some cleanup boundary sees in
 // state 1 and that cannot be split further (a leaf, or a destructor root).
-pub struct Flag { function: usize, cell: usize }
+pub type Flag = { function: usize, cell: usize };
 class Data { items: Vec<Item>, groups: Vec<parser::Range>, flags: Vec<Flag>, cell_flags: Vec<usize> }
 pub class Cleanup { pub read program: plan::Program, priv data: Data }
-struct Failure { code: u8, at: usize }
-struct Temp { cell: usize, order: usize }
+type Failure = { code: u8, at: usize };
+type Temp = { cell: usize, order: usize };
 class Builder { data: Data, needs: Vec<bool>, stack: Vec<usize>, pending: Vec<bool>, error: Failure }
 
 fn push<T: Copy>(items: &mut Vec<T>, item: T) -> bool {

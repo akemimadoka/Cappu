@@ -3,17 +3,17 @@ import std::result as result;
 
 // Kinds 1, 2, 3, 4, and 5 distinguish identifiers, integer lexemes, symbols,
 // byte literals `b'c'` (spec 4.1, L92) and byte strings `b"..."` (D058, L97).
-pub struct Token { kind: u8, start: usize, end: usize }
+pub type Token = { kind: u8, start: usize, end: usize };
 // Codes 1, 2, and 3 are unterminated block comment, unexpected byte,
 // and token storage allocation failure. Code 5 is a malformed byte literal,
 // code 6 a reserved literal form (`'c'`, `"..."`) and code 7 a malformed or
 // unterminated byte string. All three are reported at the literal's first
 // byte, as in Stage 0.
-pub struct Diagnostic { code: u8, position: text::Position }
+pub type Diagnostic = { code: u8, position: text::Position };
 pub class Tokens { priv items: Vec<Token>, priv eof: text::Position }
 // One decoded item of a byte string body: its byte value and where the next
 // item (or the closing quote) starts.
-pub struct StringItem { value: u8, next: usize }
+pub type StringItem = { value: u8, next: usize };
 
 fn letter(byte: u8) -> bool {
     return (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || byte == 95;

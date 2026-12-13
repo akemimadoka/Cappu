@@ -21,7 +21,7 @@ fn main() -> u8 { let a = A { invariant: 3, invariant2: 4 }; return a.invariant 
 fn invariant_head_still_declares_an_invariant() {
     // Only one finite tag invariant is supported; the second full head is
     // recognized as an invariant member, not parsed as a field.
-    let source = "union U { a: i32, b: i32 }
+    let source = "type U = union { a: i32, b: i32 };
 class V { priv tag: u8, priv payload: U,
   invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))),
   invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) }

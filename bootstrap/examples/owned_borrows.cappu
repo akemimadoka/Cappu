@@ -1,5 +1,5 @@
-struct Data { count: usize, other: usize }
-struct Holder { inner: Owned<Data>, label: usize }
+type Data = { count: usize, other: usize };
+type Holder = { inner: Owned<Data>, label: usize };
 
 fn shared<T>(owner: &Owned<T>) -> &T
     ensures borrows { return <- owner.payload; }

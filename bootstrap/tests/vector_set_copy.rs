@@ -86,7 +86,7 @@ fn bounds_trap(source: &str) {
 }
 
 const UNION_FIND: &str = "
-struct Pair { left: usize, right: usize }
+type Pair = { left: usize, right: usize };
 fn find(parent: &Vec<usize>, start: usize) -> usize {
     let mut node = start;
     while vec_get_copy(parent, node) != node { node = vec_get_copy(parent, node); }

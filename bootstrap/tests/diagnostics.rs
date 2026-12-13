@@ -12,7 +12,7 @@ fn message(source: &str) -> (Category, &'static str, String) {
 #[test]
 fn template_instances_with_one_name_show_their_shapes() {
     let (category, code, text) = message(
-        "struct Cell<T> { value: T } fn take(c: Cell<u32>) {} fn main() { take(Cell::<bool> { value: true }); }",
+        "type Cell<T> = { value: T }; fn take(c: Cell<u32>) {} fn main() { take(Cell::<bool> { value: true }); }",
     );
     assert_eq!((category, code), (Category::InvalidProgram, "E2001"));
     assert_eq!(
@@ -26,7 +26,7 @@ fn template_instances_with_one_name_show_their_shapes() {
     assert_eq!(text, "expected Cell<u32>, found Cell<bool>");
     // Distinct names keep the short form.
     let (_, _, text) =
-        message("struct Pair { a: u32 } fn take(p: Pair) {} fn main() { take(1u32); }");
+        message("type Pair = { a: u32 }; fn take(p: Pair) {} fn main() { take(1u32); }");
     assert_eq!(text, "expected Pair, found u32");
 }
 
@@ -34,7 +34,7 @@ fn template_instances_with_one_name_show_their_shapes() {
 fn capability_messages_name_the_actual_type_kind() {
     for (declaration, kind) in [
         ("class Cell { value: u32 }", "a class with fields"),
-        ("struct Cell { value: u32 }", "a structural alias"),
+        ("type Cell = { value: u32 };", "a structural alias"),
     ] {
         let (category, code, text) = message(&format!(
             "linear concept Live {{}} {declaration} fn take(c: Cell +Live) {{}} fn main() {{}}"

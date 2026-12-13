@@ -1,6 +1,6 @@
 import compiler::interface as iface;
 
-struct DriverOutcome {
+type DriverOutcome = {
     stage: u8,
     ok: bool,
     category: u8,
@@ -10,7 +10,7 @@ struct DriverOutcome {
     column: usize,
     exports: usize,
     deps: usize,
-}
+};
 
 fn main() -> DriverOutcome {
     let mut raw = vec_new::<u8>();

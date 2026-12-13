@@ -1,4 +1,4 @@
-struct Pair { before: usize, after: usize }
+type Pair = { before: usize, after: usize };
 
 fn mutate(place: &mut usize) -> usize {
     *place = 2;

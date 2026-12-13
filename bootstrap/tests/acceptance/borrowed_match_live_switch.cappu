@@ -1,4 +1,4 @@
-union Payload { number: u32, code: u32 }
+type Payload = union { number: u32, code: u32 };
 class Value {
     priv tag: u8,
     priv payload: Payload,

@@ -277,7 +277,7 @@ fn names_collide_only_within_one_namespace() {
     for import in [
         "import root::lib::{f, f};",
         "import root::lib::{f}; fn f() -> u32 { return 0; }",
-        "import root::lib::{T}; struct T {}",
+        "import root::lib::{T}; type T = {};",
         "import root::lib::{T as u32};",
         "import root::lib::{T as Vec};",
         "import root::lib::{T as i128};",
@@ -307,7 +307,7 @@ fn Foo() -> u32 { return 5; }
 fn make() -> Foo { return Foo {}; }
 fn main() -> u32 { let x = make(); return Foo(); }",
             ),
-            ("lib", "pub struct Foo {} fn Foo() -> u32 { return 9; }"),
+            ("lib", "pub type Foo = {}; fn Foo() -> u32 { return 9; }"),
         ],
         5,
     );
@@ -317,7 +317,7 @@ fn main() -> u32 { let x = make(); return Foo(); }",
                 "main",
                 "import root::lib::{Foo}; fn main() -> u32 { return Foo(); }",
             ),
-            ("lib", "pub struct Foo {} fn Foo() -> u32 { return 9; }"),
+            ("lib", "pub type Foo = {}; fn Foo() -> u32 { return 9; }"),
         ],
         "E1002",
     );

@@ -79,7 +79,7 @@ fn nested_definitions_forward_opaque_types_and_option_payloads() {
 }
 #[test]
 fn full_aggregate_ownership_expands_to_each_original_resource_leaf() {
-    let src=format!("{RESOURCE} {RELAY} fn wrap<T>(x:T)->Option<T>{{return Some(x);}} struct Pair {{left:Ticket +Live,right:Ticket +Live}} fn main() {{let q=wrap(relay(Pair {{left:issue(),right:issue()}})); match q{{Some(p)=>{{release(p.right);release(p.left);}},None=>{{}},}};}}");
+    let src=format!("{RESOURCE} {RELAY} fn wrap<T>(x:T)->Option<T>{{return Some(x);}} type Pair = {{left:Ticket +Live,right:Ticket +Live}}; fn main() {{let q=wrap(relay(Pair {{left:issue(),right:issue()}})); match q{{Some(p)=>{{release(p.right);release(p.left);}},None=>{{}},}};}}");
     assert_eq!(parity(&src, config()).consumed, [1, 0]);
 }
 #[test]
@@ -148,7 +148,7 @@ fn opaque_parameters_cannot_be_constructed_or_inspected_using_an_instance() {
         "E2001",
     );
     rejects(
-        "struct S{x:i32} fn bad<T:Copy>(x:T)->i32{return x.x;} fn main()->i32{return bad(S{x:1});}",
+        "type S = {x:i32}; fn bad<T:Copy>(x:T)->i32{return x.x;} fn main()->i32{return bad(S{x:1});}",
         "E2008",
     );
 }
@@ -175,7 +175,7 @@ fn inference_uses_result_context_defaults_and_explicit_nested_types() {
 }
 #[test]
 fn returned_borrow_sources_compose_with_generic_copy_readers() {
-    let src="struct Pair{a:i32,b:i32} fn view<T>(p:&T)->&T ensures borrows{return <- p;} {return p;} fn read<T:Copy>(p:&T)->T{return *p;} fn main()->i32{let p=Pair{a:4,b:6};let q=view(&p);return read(&q.a)+read(&q.b);}";
+    let src="type Pair = {a:i32,b:i32}; fn view<T>(p:&T)->&T ensures borrows{return <- p;} {return p;} fn read<T:Copy>(p:&T)->T{return *p;} fn main()->i32{let p=Pair{a:4,b:6};let q=view(&p);return read(&q.a)+read(&q.b);}";
     assert_eq!(
         parity(src, Config::default()).value,
         Value::Integer(10, IntTy::I32)
@@ -248,7 +248,7 @@ fn generic_mutable_views_cannot_authorize_erasing_hidden_capabilities() {
 
 #[test]
 fn specialization_keys_distinguish_capabilities_and_canonical_layouts() {
-    let src=format!("{RESOURCE} linear concept Extra {{}} extern fn extra()->Ticket +Live +Extra; extern fn all(t:Ticket ~Live ~Extra); {RELAY} struct A{{x:i32,y:i32}} struct B{{y:i32,x:i32}} struct Same{{x:i32,y:i32}} fn main()->i32{{let a=relay(A{{x:2,y:9}});let b=relay(B{{y:7,x:4}});let c=relay(Same{{x:3,y:8}});release(relay(issue()));all(relay(extra()));return a.x+b.x+c.x;}}");
+    let src=format!("{RESOURCE} linear concept Extra {{}} extern fn extra()->Ticket +Live +Extra; extern fn all(t:Ticket ~Live ~Extra); {RELAY} type A = {{x:i32,y:i32}}; type B = {{y:i32,x:i32}}; type Same = {{x:i32,y:i32}}; fn main()->i32{{let a=relay(A{{x:2,y:9}});let b=relay(B{{y:7,x:4}});let c=relay(Same{{x:3,y:8}});release(relay(issue()));all(relay(extra()));return a.x+b.x+c.x;}}");
     let mut cfg = config();
     cfg.bindings.insert("extra".into(), HostOp::Issue);
     cfg.bindings.insert("all".into(), HostOp::Consume);
@@ -267,7 +267,7 @@ fn specialization_keys_distinguish_capabilities_and_canonical_layouts() {
 #[test]
 fn unit_and_empty_record_instantiations_use_real_zero_storage_layouts() {
     let src =
-        format!("{RELAY} struct Empty{{}} fn main(){{let x=relay(());let y=relay(Empty{{}});}}");
+        format!("{RELAY} type Empty = {{}}; fn main(){{let x=relay(());let y=relay(Empty{{}});}}");
     assert_eq!(parity(&src, Config::default()).value, Value::Unit);
     let error =
         compile("fn borrow<T>(x:T)->T{let p=&x;return x;} fn main(){borrow(());}").unwrap_err();
@@ -278,7 +278,7 @@ fn unit_and_empty_record_instantiations_use_real_zero_storage_layouts() {
 fn finite_specialization_limit_is_reported_as_unsupported() {
     let mut source = RELAY.to_owned();
     for index in 0..1025 {
-        source.push_str(&format!("struct S{index}{{f{index}:i32}}"));
+        source.push_str(&format!("type S{index} = {{f{index}:i32}};"));
     }
     source.push_str("fn main(){");
     for index in 0..1025 {

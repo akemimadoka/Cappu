@@ -104,7 +104,7 @@ fn id<T>(x: T) -> T { return x; }
 fn pass<@p>(a: Arena<@p>) -> Arena<@p> { return a; }
 fn mix<@m>(a: Arena<@m>, b: Arena<@m>) -> i32 { return 0; }
 class PhantomClass<T> { pub x: i32 }
-struct PhantomStruct<T> { x: i32 }
+type PhantomStruct<T> = { x: i32 };
 "#;
 
 #[test]
@@ -244,13 +244,13 @@ fn region_identities_cannot_be_mixed_forged_or_escape() {
         ),
         (
             "field",
-            "struct Holder { a: Arena<@r> }",
+            "type Holder = { a: Arena<@r> };",
             "E2018",
             "Arena<@r> is only accepted directly",
         ),
         (
             "record_brand",
-            "struct Holder<@r> { a: i32 }",
+            "type Holder<@r> = { a: i32 };",
             "E2018",
             "only accepted on functions",
         ),

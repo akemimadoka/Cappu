@@ -18,7 +18,7 @@ fn accepts(source: &str) {
 fn declaration_shape_uniqueness_and_type_conditions_are_checked() {
     for source in [
         "class C{value:usize,drop(&mut self){} drop(&mut self){}}",
-        "struct C{value:usize,drop(&mut self){}}",
+        "type C = {value:usize,drop(&mut self){}};",
         "class C<T>{value:T,drop(&mut self) where U:allow drop {}}",
         "class C<T>{value:T,drop(&mut self) where T:allow drop && T:Copy {}}",
         "class C{value:usize,drop(&mut self)->usize {return 1;}}",
@@ -76,7 +76,7 @@ fn borrowed_and_embedded_paths_keep_the_destructor_partial_move_barrier() {
     );
     rejects(&format!("{header} fn view(p:&C)->&C ensures borrows{{return <- p;}}{{return p;}} fn f(p:&C){{if false{{let x=view(p).value;}}}}"),"E3012");
     rejects(
-        &format!("{header} struct Outer{{..C}} fn f(x:Outer)->Item{{return x.C.value;}}"),
+        &format!("{header} type Outer = {{..C}}; fn f(x:Outer)->Item{{return x.C.value;}}"),
         "E3012",
     );
 }
@@ -102,7 +102,7 @@ fn refined_bounds_and_shadowed_owner_names_compile() {
 #[test]
 fn whole_moves_copy_projections_and_atomic_replacements_remain_legal() {
     accepts("class C{tag:usize,drop(&mut self){}} fn pass(x:C)->C{return x;} fn make()->C{return C{tag:1};} fn main()->usize{let x=pass(make());let tag=make().tag;return x.tag+tag;}");
-    accepts("class Item{tag:usize,drop(&mut self){}} struct Outer{value:Item} fn take(x:Outer)->Item{return x.value;} fn main(){}");
+    accepts("class Item{tag:usize,drop(&mut self){}} type Outer = {value:Item}; fn take(x:Outer)->Item{return x.value;} fn main(){}");
     accepts("class C{tag:usize,drop(&mut self){}} fn exchange(p:&mut C,x:C)->C{return replace(p,x);} fn main(){let mut c=C{tag:1};let old=exchange(&mut c,C{tag:2});}");
     accepts("class Zero{drop(&mut self){}} fn main(){let z=Zero{};}");
     accepts("class Item{tag:usize,drop(&mut self){}} class C{value:Item,drop(&mut self){let old=replace(&mut self.value,Item{tag:9});}} fn main(){}");

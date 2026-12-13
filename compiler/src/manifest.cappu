@@ -2,20 +2,20 @@ import root::source as text;
 import std::result as result;
 
 // Decoded manifest entry: key and value are byte slices inside Manifest.pool.
-pub struct Entry {
+pub type Entry = {
     key_start: usize,
     key_end: usize,
     val_start: usize,
     val_end: usize,
     line: usize,
     column: usize,
-}
+};
 
 // Error codes:
 // 1 = E1010 invalid manifest syntax, duplicate table/key, or empty [modules]
 // 2 = E0002 unsupported manifest table header
 // 7 = allocation failure
-pub struct Failure { code: u8, line: usize, column: usize }
+pub type Failure = { code: u8, line: usize, column: usize };
 
 pub class Manifest {
     priv pool: Vec<u8>,

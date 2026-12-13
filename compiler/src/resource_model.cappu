@@ -12,28 +12,28 @@ import std::result as result;
 // Reference kinds 4/5 are shared/exclusive descriptors; base is the complete
 // referent type ID, with no owning fields/projections/capabilities on the view.
 // Capabilities qualify an existing base; consumed flags remain in signatures.
-pub struct Type {
+pub type Type = {
     kind: u8, declaration: usize, base: usize, fields: parser::Range,
     projections: parser::Range, capabilities: parser::Range,
     copyable: bool, discardable: bool, opaque: bool
-}
-pub struct Field { name: lex::Token, type_id: usize, embedded: bool, visibility: u8 }
-pub struct Projection { name: lex::Token, path: parser::Range }
+};
+pub type Field = { name: lex::Token, type_id: usize, embedded: bool, visibility: u8 };
+pub type Projection = { name: lex::Token, path: parser::Range };
 // Canonical type/field IDs, distinct from the AST IDs in signature records.
-pub struct Tagged { type_id: usize, tag: usize, payload: usize, payload_type: usize, cases: parser::Range, public_match: bool, at: usize }
-pub struct TagCase { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+pub type Tagged = { type_id: usize, tag: usize, payload: usize, payload_type: usize, cases: parser::Range, public_match: bool, at: usize };
+pub type TagCase = { value: usize, negative: bool, member: usize, name: Option<lex::Token>, at: usize };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 // One compiler-dispatched destructor per class type. `function` is the bound
 // entry ID; its sole parameter is the receiver, a borrowed view, not an owner.
-pub struct Destructor { type_id: usize, function: usize, at: usize }
-struct Failure { code: u8, at: usize }
+pub type Destructor = { type_id: usize, function: usize, at: usize };
+type Failure = { code: u8, at: usize };
 class Data {
     types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, uses: Vec<usize>,
     capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>,
     destructors: Vec<Destructor>
 }
 pub class Types { priv bound: bound::Bound, priv data: Data }
-struct Edge { parent: usize, next: usize }
+type Edge = { parent: usize, next: usize };
 class Builder {
     data: Data, pending: Vec<usize>, heads: Vec<usize>, edges: Vec<Edge>, queue: Vec<usize>,
     error: Failure

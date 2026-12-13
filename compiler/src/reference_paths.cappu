@@ -8,13 +8,13 @@ import std::result as result;
 // parameter IDs must never be used to infer that their referents are disjoint.
 // local selects a local ID instead of a global parameter ID. Mode 0 is
 // owned storage, while mode 1/2 records shared/exclusive signature syntax, not a checked loan.
-pub struct Place { root: usize, local: bool, function: usize, mode: u8, type_id: usize, path: parser::Range }
+pub type Place = { root: usize, local: bool, function: usize, mode: u8, type_id: usize, path: parser::Range };
 // `view` locates a descriptor's referent; `place` locates a value read through
 // a descriptor or a local targeted by an exclusive borrow. A copy always
 // has fresh storage, even if a later borrow requires tracking that storage.
-pub struct Value { view: Option<usize>, place: Option<usize> }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-struct Failure { code: u8, at: usize }
+pub type Value = { view: Option<usize>, place: Option<usize> };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+type Failure = { code: u8, at: usize };
 class Data { places: Vec<Place>, paths: Vec<usize>, values: Vec<Value> }
 pub class Paths { priv body: typed::BodyTypes, priv data: Data }
 class Builder { data: Data, error: Failure }

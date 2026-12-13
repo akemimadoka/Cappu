@@ -5,19 +5,19 @@ import std::result as result;
 
 // Primitive IDs 0..5 match B02; 6 stays reserved for call targets.
 // Aggregate IDs are canonical within this owning Program, never package IDs.
-pub struct Type {
+pub type Type = {
     kind: u8, declaration: usize, fields: parser::Range, projections: parser::Range,
     size: usize, alignment: usize, copyable: bool
-}
-pub struct Field {
+};
+pub type Field = {
     name: lex::Token, type_id: usize, offset: Option<usize>, embedded: bool, visibility: u8
-}
-pub struct Projection { name: lex::Token, path: parser::Range }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-struct Failure { code: u8, at: usize }
+};
+pub type Projection = { name: lex::Token, path: parser::Range };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+type Failure = { code: u8, at: usize };
 class Data { types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize> }
 pub class Program { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
-struct Edge { parent: usize, next: usize }
+type Edge = { parent: usize, next: usize };
 class Builder {
     data: Data, targets: Vec<usize>, pending: Vec<usize>, heads: Vec<usize>, edges: Vec<Edge>, queue: Vec<usize>,
     error: Failure

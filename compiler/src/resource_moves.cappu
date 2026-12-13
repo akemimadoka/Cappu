@@ -13,14 +13,14 @@ import root::resource_path_state as states;
 // A sparse partition of real storage paths. Unprojected subtrees stay atomic,
 // even for huge Copy DAGs. Splitting adds every immediate sibling, so assigning
 // the last missing field can restore the complete owner without guessing.
-pub struct Cell {
+pub type Cell = {
     place: usize, parent: Option<usize>, field: Option<usize>,
     type_id: usize, children: parser::Range
-}
+};
 // State: 0 = no initialized part on any path; 2 = fully initialized on every
 // path; 1 = conditional or partial. Only 2 permits a by-value read.
-pub struct Boundary { reachable: bool, states: parser::Range }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+pub type Boundary = { reachable: bool, states: parser::Range };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 // This factory binds state data to the same Contracts / Prepared owner.
 pub class Moves { priv contracts: input::Contracts, priv data: states::Data }
 pub fn check(source:input::Contracts) -> result::Result<Moves,Diagnostic> {

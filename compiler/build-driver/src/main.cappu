@@ -1,6 +1,6 @@
 import compiler::multifile_build as builder;
 
-struct DriverOutcome {
+type DriverOutcome = {
     stage: u8,
     ok: bool,
     code: u32,
@@ -10,7 +10,7 @@ struct DriverOutcome {
     modules: usize,
     functions: usize,
     interfaces: usize,
-}
+};
 
 fn main() -> DriverOutcome {
     let mut raw = vec_new::<u8>();

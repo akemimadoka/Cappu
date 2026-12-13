@@ -630,9 +630,9 @@ mod tests {
     #[test]
     fn recursive_aggregate_signatures_are_rejected_without_overflow() {
         for source in [
-            "struct Loop { next:Loop } fn f(x:Loop) {}",
-            "struct A { b:B } struct B { a:A } fn f(x:A) {}",
-            "struct Loop { next:Option<Loop> } fn f(x:Loop) {}",
+            "type Loop = { next:Loop }; fn f(x:Loop) {}",
+            "type A = { b:B }; type B = { a:A }; fn f(x:A) {}",
+            "type Loop = { next:Option<Loop> }; fn f(x:Loop) {}",
         ] {
             let error = emit_agg_call_coq(source).unwrap_err();
             assert_eq!(error.category, Category::Unsupported);
@@ -642,7 +642,7 @@ mod tests {
 
     #[test]
     fn shared_acyclic_aggregate_types_are_not_treated_as_cycles() {
-        let source = "class Ticket {} struct Pair { left:Ticket, right:Ticket }
+        let source = "class Ticket {} type Pair = { left:Ticket, right:Ticket };
                       fn f(a:Pair,b:Pair) {}";
         compile(source).unwrap();
         let coq = emit_agg_call_coq(source).unwrap();
@@ -660,14 +660,14 @@ mod tests {
     #[test]
     fn deep_and_exponential_aggregate_expansion_is_bounded() {
         for (levels, duplicate) in [(140, false), (24, true)] {
-            let mut source = "struct S0 { value:bool }\n".to_owned();
+            let mut source = "type S0 = { value:bool };\n".to_owned();
             for i in 1..=levels {
                 let previous = i - 1;
-                source.push_str(&format!("struct S{i} {{ left:S{previous}"));
+                source.push_str(&format!("type S{i} = {{ left:S{previous}"));
                 if duplicate {
                     source.push_str(&format!(", right:S{previous}"));
                 }
-                source.push_str(" }\n");
+                source.push_str(" };\n");
             }
             source.push_str(&format!("fn f(x:S{levels}) {{}}"));
             let error = emit_agg_call_coq(&source).unwrap_err();
@@ -681,7 +681,7 @@ mod tests {
         let source = "\
 linear concept Live {}
 class Ticket {}
-struct Pair { left: Ticket +Live, right: Ticket +Live }
+type Pair = { left: Ticket +Live, right: Ticket +Live };
 extern fn release(t: Ticket ~Live);
 
 fn combine(first: Ticket +Live, second: Ticket +Live) -> Pair
@@ -722,7 +722,7 @@ fn clean(pending: Option<Ticket +Live>)
         let dup_route = "\
 linear concept Live {}
 class Ticket {}
-struct Pair { left: Ticket +Live, right: Ticket +Live }
+type Pair = { left: Ticket +Live, right: Ticket +Live };
 fn bad(first: Ticket +Live) -> Pair
     ensures ownership { return.left <- first; return.right <- first; }
 {

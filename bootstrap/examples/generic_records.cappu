@@ -3,8 +3,8 @@ class Ticket {}
 extern fn issue() -> Ticket +Live;
 extern fn release(value: Ticket ~Live);
 
-struct Cell<T> { value: T }
-struct Pair<A, B> { first: A, second: B }
+type Cell<T> = { value: T };
+type Pair<A, B> = { first: A, second: B };
 
 fn pair<A, B>(first: A, second: B) -> Pair<Cell<A>, Cell<B>> {
     return Pair::<Cell<A>, Cell<B>> {

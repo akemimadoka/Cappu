@@ -1,6 +1,6 @@
 import root::result as result;
 
-union IoErrorPayload {
+type IoErrorPayload = union {
     not_found: void,
     permission_denied: void,
     already_exists: void,
@@ -9,7 +9,7 @@ union IoErrorPayload {
     is_directory: void,
     io_failure: void,
     out_of_bounds: void,
-}
+};
 
 pub class IoError {
     priv tag: u8,
@@ -37,10 +37,10 @@ pub class IoError {
     pub copy
 }
 
-pub struct BufferError {
+pub type BufferError = {
     kind: IoError,
     buffer: Vec<u8>,
-}
+};
 
 fn error_from_status(status: u8) -> IoError {
     if status == 1 {

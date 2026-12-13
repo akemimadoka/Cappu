@@ -33,8 +33,8 @@ extern fn release(t: Ticket ~Live);
 ";
 
 const SHAPE: &str = "
-struct Pair { left: u32, right: u32 }
-union Payload { number: u32, pair: Pair }
+type Pair = { left: u32, right: u32 };
+type Payload = union { number: u32, pair: Pair };
 class Shape {
     priv tag: u8,
     priv payload: Payload,
@@ -599,7 +599,7 @@ fn unannotated_results_combine_arm_constraints() {
         run(
             &format!(
                 "fn id<T: Copy>(x: T) -> T {{ return x; }}
-                union U {{ a: u8, b: bool }}
+                type U = union {{ a: u8, b: bool }};
                 class V {{
                     priv tag: u8,
                     priv payload: U,
@@ -730,7 +730,7 @@ fn assignment_targets_give_context() {
         &[],
     );
     run(
-        "union U { x: i32, y: u8 }
+        "type U = union { x: i32, y: u8 };
         fn main() -> u8 {
             let o: Option<u8> = Some(3u8);
             let mut u = U { x: 1 };
@@ -780,7 +780,7 @@ fn operands_take_context_and_keep_order() {
     // Binary operands, a match continued by an operator (ME30) and a
     // projected Copy result (ME32).
     run(
-        "struct Pair { left: u8, right: u8 }
+        "type Pair = { left: u8, right: u8 };
         fn main() -> u8 {
             let o: Option<u8> = Some(3u8);
             let x: u8 = match o { Some(n) => n, None => 1 } * 2;
@@ -1052,7 +1052,7 @@ fn operand_boundaries_clean_before_the_arm() {
     let shapes = format!(
         "{NOTE}
         class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
-        union U {{ a: usize, b: usize }}
+        type U = union {{ a: usize, b: usize }};
         class T {{
             priv tag: u8,
             priv payload: U,
@@ -1277,7 +1277,7 @@ fn short_circuit_remainders_keep_their_full_expression() {
         "{NOTE}
         class Bomb{{field:usize,drop(&mut self){{observe(8);let zero:i32=0;1/zero;}}}}
         fn bomb() -> Bomb {{ return Bomb{{field:0}}; }}
-        struct P {{ x: usize }}
+        type P = {{ x: usize }};
         fn p() -> P {{ return P {{ x: 1 }}; }}
         fn take(a: bool, b: Note) -> bool {{ observe(3); return a; }}"
     );
@@ -1386,7 +1386,7 @@ fn condition_arms_accept_constructor_literals() {
     run(
         &format!(
             "{NOTE}
-            struct P {{ x: usize }}
+            type P = {{ x: usize }};
             fn main() -> usize {{
                 let o: Option<usize> = Some(3);
                 let mut i: usize = 0;
@@ -1399,7 +1399,7 @@ fn condition_arms_accept_constructor_literals() {
         &[3, 3],
     );
     rejects(
-        "struct P { x: usize } fn main() { if P { x: 3 }.x == 3 {} }",
+        "type P = { x: usize }; fn main() { if P { x: 3 }.x == 3 {} }",
         "E0001",
     );
 }

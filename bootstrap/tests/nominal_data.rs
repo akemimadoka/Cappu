@@ -81,8 +81,8 @@ fn affine_classes_without_cleanup_support_whole_value_replacement() {
 fn identical_class_and_struct_fields_do_not_establish_type_equality() {
     for src in [
  "class A{value:i32} class B{value:i32} fn f(x:A)->A{return x;} fn main()->B{return f(B{value:1});}",
- "class A{value:i32} struct B{value:i32} fn f(x:&A){}fn main(){let b=B{value:1};f(&b);}",
- "class A{value:i32} struct B{value:i32} fn f(x:&B){}fn main(){let a=A{value:1};f(&a);}",
+ "class A{value:i32} type B = {value:i32}; fn f(x:&A){}fn main(){let b=B{value:1};f(&b);}",
+ "class A{value:i32} type B = {value:i32}; fn f(x:&B){}fn main(){let a=A{value:1};f(&a);}",
  ]{rejects(src,"E2001");}
 }
 #[test]
@@ -148,7 +148,7 @@ fn linear_data_fields_still_require_public_identity_routes() {
 }
 #[test]
 fn data_classes_embed_real_subobjects_without_inheritance_or_erasing_their_identity() {
-    let src="struct XY{x:i32,y:i32} class Outer{tag:bool,..XY} fn read(p:&XY)->i32{return p.x+p.y;}fn main()->i32{let p=Outer{tag:true,XY:XY{x:3,y:5}};return read(&p.XY);}";
+    let src="type XY = {x:i32,y:i32}; class Outer{tag:bool,..XY} fn read(p:&XY)->i32{return p.x+p.y;}fn main()->i32{let p=Outer{tag:true,XY:XY{x:3,y:5}};return read(&p.XY);}";
     assert_eq!(
         parity(src, Config::default()).value,
         Value::Integer(8, IntTy::I32)

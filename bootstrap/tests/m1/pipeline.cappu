@@ -2,8 +2,8 @@ linear concept Live {}
 linear concept Reserved {}
 class Ticket {}
 
-struct Counts { attempts: usize, completed: usize }
-struct Batch { counts: Counts, pending: Option<Ticket +Live +Reserved> }
+type Counts = { attempts: usize, completed: usize };
+type Batch = { counts: Counts, pending: Option<Ticket +Live +Reserved> };
 
 extern fn acquire() -> Option<Ticket +Live +Reserved>;
 extern fn release(ticket: Ticket ~Live ~Reserved);

@@ -1,4 +1,4 @@
-struct Empty {}
+type Empty = {};
 
 fn main() -> Option<Empty> {
     return Some(Empty {});

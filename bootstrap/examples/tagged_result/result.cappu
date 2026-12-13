@@ -1,4 +1,4 @@
-union Payload<T, E> { ok: T, err: E }
+type Payload<T, E> = union { ok: T, err: E };
 
 pub class Result<T: allow drop, E: allow drop> {
     priv tag: u8,

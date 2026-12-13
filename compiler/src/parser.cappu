@@ -2,77 +2,77 @@ import root::lexer as lex;
 import root::source as text;
 import std::result as result;
 
-pub struct Range { start: usize, count: usize }
-pub struct Parameter { name: lex::Token, type_name: lex::Token }
-pub struct Function { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize }
+pub type Range = { start: usize, count: usize };
+pub type Parameter = { name: lex::Token, type_name: lex::Token };
+pub type Function = { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize };
 // Declaration kinds: 1=struct, 2=class, 3=union. Parsing establishes no active-member facts.
 // `copy` is a class's Copy declaration keyword (§2.3), at most one per class.
 // F0 classes have no type parameters, so a `where` condition is never valid.
-pub struct Aggregate { kind: u8, name: lex::Token, fields: Range, copy: Option<lex::Token> }
-pub struct Field { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 }
+pub type Aggregate = { kind: u8, name: lex::Token, fields: Range, copy: Option<lex::Token> };
+pub type Field = { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 };
 // A class-body `drop(&mut self) { ... }`. `function` indexes a compiler-only
 // entry whose sole parameter is the receiver; it is never a callable name.
-pub struct Destructor { aggregate: usize, function: usize, keyword: lex::Token, receiver: lex::Token }
-pub struct Initializer { name: lex::Token, value: usize }
-pub struct Concept { linear_keyword: lex::Token, keyword: lex::Token, name: lex::Token }
-pub struct External { keyword: lex::Token, function: usize }
-pub struct Capability { operator: lex::Token, name: lex::Token }
-pub struct TypeUse { type_name: lex::Token, capabilities: Range }
+pub type Destructor = { aggregate: usize, function: usize, keyword: lex::Token, receiver: lex::Token };
+pub type Initializer = { name: lex::Token, value: usize };
+pub type Concept = { linear_keyword: lex::Token, keyword: lex::Token, name: lex::Token };
+pub type External = { keyword: lex::Token, function: usize };
+pub type Capability = { operator: lex::Token, name: lex::Token };
+pub type TypeUse = { type_name: lex::Token, capabilities: Range };
 // Reference syntax attached to the base type occurrence: `&`, optional `mut`
 // and, for a slice `&[T]`, its brackets. type_name is the element token that
 // parameter/let/result/field records keep, so non-reference arenas and token
 // identities stay unchanged.
-pub struct ReferenceType {
+pub type ReferenceType = {
     type_name: lex::Token, borrow: lex::Token, mutable: Option<lex::Token>,
     open: Option<lex::Token>, close: Option<lex::Token>
-}
+};
 // Syntax records only: neither a predicate nor a public name table proves
 // a finite tag relation until the declaration checker has validated it.
-pub struct Invariant { aggregate: usize, keyword: lex::Token, predicate: usize }
-pub struct MatchTable { aggregate: usize, visibility: lex::Token, keyword: lex::Token, entries: Range }
-pub struct MatchEntry { name: lex::Token, field: lex::Token }
+pub type Invariant = { aggregate: usize, keyword: lex::Token, predicate: usize };
+pub type MatchTable = { aggregate: usize, visibility: lex::Token, keyword: lex::Token, entries: Range };
+pub type MatchEntry = { name: lex::Token, field: lex::Token };
 // These retain syntax, not resolved public member identities or move proofs.
 // arms indexes match_links; each entry there is an original match_arm ID.
-pub struct MatchExpression {
+pub type MatchExpression = {
     expression: usize, keyword: lex::Token, borrow: Option<lex::Token>,
     mutable: Option<lex::Token>, value: usize, arms: Range
-}
-pub struct MatchArm {
+};
+pub type MatchArm = {
     pattern: lex::Token, qualifier: Option<lex::Token>, binding: Option<lex::Token>,
     body: usize, arrow: lex::Token
-}
-pub struct BlockResult { block: usize, value: usize }
+};
+pub type BlockResult = { block: usize, value: usize };
 // Public syntax only. Paths/clauses retain their own source token identities;
 // consume capabilities are separate from type-use capability modifiers.
-pub struct Ownership { function: usize, ensures: lex::Token, keyword: lex::Token, clauses: Range }
-pub struct OwnershipPath { root: lex::Token, segments: Range }
-pub struct OwnershipClause {
+pub type Ownership = { function: usize, ensures: lex::Token, keyword: lex::Token, clauses: Range };
+pub type OwnershipPath = { root: lex::Token, segments: Range };
+pub type OwnershipClause = {
     kind: u8, token: lex::Token, output: Option<usize>, input: usize,
     arrow: Option<lex::Token>, capabilities: Range
-}
+};
 // Statement kinds: return=1, expression=2, block=3, let=4, let mut=5,
 // assignment=6, if=7, while=8, place-assignment=9. `item` is the value or
 // condition expression. Kind 9 uses then_block for its target expression.
 // A standalone match is an ordinary expression statement (kind 2).
-pub struct Statement {
+pub type Statement = {
     kind: u8, item: Option<usize>, byte_offset: usize,
     name: Option<lex::Token>, type_name: Option<lex::Token>,
     then_block: Option<usize>, else_block: Option<usize>
-}
-pub struct Diagnostic { code: u8, byte_offset: usize }
+};
+pub type Diagnostic = { code: u8, byte_offset: usize };
 
-struct Binary { operator: lex::Token, left: usize, right: usize }
-struct Call { callee: usize, arguments: Range, token: lex::Token }
-struct Record { name: lex::Token, fields: Range }
-struct Projection { base: usize, member: lex::Token }
+type Binary = { operator: lex::Token, left: usize, right: usize };
+type Call = { callee: usize, arguments: Range, token: lex::Token };
+type Record = { name: lex::Token, fields: Range };
+type Projection = { base: usize, member: lex::Token };
 // mutable_at is zero unless an & prefix consumed a separate mut token.
 // Its byte offset is always positive because the & token precedes it.
-struct Unary { operator: lex::Token, value: usize, mutable_at: usize }
-struct MatchNode { index: usize, keyword: lex::Token, value: usize }
-union ExprPayload {
+type Unary = { operator: lex::Token, value: usize, mutable_at: usize };
+type MatchNode = { index: usize, keyword: lex::Token, value: usize };
+type ExprPayload = union {
     integer: lex::Token, name: lex::Token, binary: Binary, call: Call,
     record: Record, projection: Projection, unary: Unary, unit: lex::Token, matched: MatchNode, bytes: lex::Token
-}
+};
 class Expr {
     priv tag: u8, priv payload: ExprPayload, priv origin: lex::Token,
     invariant((self.tag == 1 && active(self.payload.integer))
@@ -95,10 +95,10 @@ class Expr {
 // The shallow observation contains indices into the original flat arenas.
 // Kinds: integer=1, name=2, binary=3, call=4, record=5, projection=6,
 // unary=7, unit=8, match=9, byte string=10 (its token is the literal).
-pub struct Expression {
+pub type Expression = {
     kind: u8, token: Option<lex::Token>,
     left: usize, right: usize, arguments: Range, origin: lex::Token
-}
+};
 pub class Ast {
     priv functions: Vec<Function>, priv parameters: Vec<Parameter>,
     priv blocks: Vec<Range>, priv statements: Vec<Statement>,
@@ -113,11 +113,11 @@ pub class Ast {
     priv reference_types: Vec<ReferenceType>,
     priv resources: bool, priv resource_start: usize
 }
-struct MatchSite { token: usize, end: usize, ready: bool, used: bool }
+type MatchSite = { token: usize, end: usize, ready: bool, used: bool };
 class Parser { at: usize, error: Diagnostic, ast: Ast, match_sites:Vec<MatchSite>, match_index:Vec<usize> }
 
-struct Operand { index: usize, origin: lex::Token }
-struct Operator { mutable_at: usize, token: lex::Token, precedence: u8, frame: u8, base: usize, callee: Operand }
+type Operand = { index: usize, origin: lex::Token };
+type Operator = { mutable_at: usize, token: lex::Token, precedence: u8, frame: u8, base: usize, callee: Operand };
 class ExpressionStack { values: Vec<Operand>, operators: Vec<Operator>, names: Vec<lex::Token> }
 
 fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
@@ -667,7 +667,7 @@ fn emit_statement(p: &mut Parser, ids: &mut Vec<usize>, entry: Statement) -> boo
 
 // Frame kinds: plain block=0, if-then=1, else=2, else-if=3, while body=4.
 // An else-if frame holds exactly the nested if and closes once it is complete.
-struct Frame { kind: u8, base: usize, condition: usize, then_block: usize, offset: usize }
+type Frame = { kind: u8, base: usize, condition: usize, then_block: usize, offset: usize };
 
 fn close_block(p: &mut Parser, ids: &mut Vec<usize>, base: usize, at: usize) -> Option<usize> {
     match append_links(&mut *p, &mut *ids, base, at) {

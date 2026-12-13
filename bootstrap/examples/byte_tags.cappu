@@ -1,5 +1,5 @@
-union Payload { value: u32, error: u8 }
-struct Tagged { tag: u8, payload: Payload }
+type Payload = union { value: u32, error: u8 };
+type Tagged = { tag: u8, payload: Payload };
 
 fn decimal_digit(byte: u8) -> Option<usize> {
     if byte < 48 || byte > 57 {

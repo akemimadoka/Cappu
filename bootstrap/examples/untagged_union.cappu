@@ -3,9 +3,9 @@ class Ticket {}
 extern fn issue() -> Ticket +Live;
 extern fn release(ticket: Ticket ~Live);
 
-union Word { integer: u32, other: u32 }
-union Slot { ticket: Ticket +Live, integer: usize }
-struct Holder { word: Word, slot: Slot }
+type Word = union { integer: u32, other: u32 };
+type Slot = union { ticket: Ticket +Live, integer: usize };
+type Holder = { word: Word, slot: Slot };
 
 fn main() -> usize {
     let mut value = Holder {

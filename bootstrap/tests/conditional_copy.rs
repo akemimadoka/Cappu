@@ -6,7 +6,7 @@ use cappu_bootstrap::{compile, native::BuildConfig, runtime::Config, Category};
 use std::{fs, path::Path, process::Command};
 
 const OPT: &str = "
-union Payload<T> { none: void, some: T }
+type Payload<T> = union { none: void, some: T };
 class Opt<T> {
     priv tag: u8,
     priv payload: Payload<T>,

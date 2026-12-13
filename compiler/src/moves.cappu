@@ -7,10 +7,10 @@ import std::result as result;
 
 // This owner adds whole-value move checks. Executable aggregate IR is separate.
 pub class Program { priv resolved: typed::ResolvedTypes }
-struct Failure { code: u8, at: usize }
+type Failure = { code: u8, at: usize };
 // Work: statement=1, expression=2, initialize=3, if condition/then/else=4..6,
 // loop header/condition/body=7..9, block=10, logical right/join=11..12, return=13.
-struct Work { kind: u8, index: usize, mode: u8, mark: usize, aux: usize }
+type Work = { kind: u8, index: usize, mode: u8, mark: usize, aux: usize };
 class Context {
     live: Vec<bool>, statements: Vec<usize>, targets: Vec<usize>, truths: Vec<u8>,
     saved: Vec<bool>, work: Vec<Work>, falls: bool, function: usize, error: Failure

@@ -125,7 +125,7 @@ fn different_optional_cases_inside_heap_owners_join_across_branches() {
 #[test]
 fn loop_body_is_rechecked_when_the_backedge_admits_another_union_member() {
     let error = compile(
-        "union Choice{x:i32,y:i32} fn main()->i32 {
+        "type Choice = union {x:i32,y:i32}; fn main()->i32 {
             let mut value=Choice{x:1};let mut i=0;
             while i<2 {let previous=value.x;value.y=previous;i=i+1;}
             return 0;
@@ -139,8 +139,8 @@ fn loop_body_is_rechecked_when_the_backedge_admits_another_union_member() {
 fn loop_joins_do_not_restore_a_moved_field_in_an_affine_payload() {
     let error = compile(
         "class Item{number:i32}
-        struct Pair{first:Item,second:Item}
-        union Choice{pair:Pair,other:Item}
+        type Pair = {first:Item,second:Item};
+        type Choice = union {pair:Pair,other:Item};
         fn main(){
             let mut value=Choice{pair:Pair{first:Item{number:1},second:Item{number:2}}};
             let mut i=0;
@@ -169,7 +169,7 @@ fn loop_backedges_preserve_input_consumption_obligations() {
 fn joining_option_payloads_cannot_swap_two_input_identities() {
     let error = compile(
         "linear concept Live{} class Ticket{}
-        struct Pair{left:Option<Ticket +Live>,right:Option<Ticket +Live>}
+        type Pair = {left:Option<Ticket +Live>,right:Option<Ticket +Live>};
         fn bad(left:Ticket +Live,right:Ticket +Live,flag:bool)->Pair
         ensures ownership {return.left.Some <- left;return.right.Some <- right;}
         {

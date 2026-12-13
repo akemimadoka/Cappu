@@ -11,9 +11,9 @@ import std::result as result;
 // Projection paths reference real fields in the owner.
 // Projection parent is a preceding Place ID. Equal real paths are interned,
 // including promoted and explicit paths to the same subobject.
-pub struct Place { kind: u8, root: usize, parent: Option<usize>, path: parser::Range, type_id: usize }
-pub struct Value { function: usize, scope: usize, type_id: usize, place: Option<usize>, origin: usize }
-pub struct Scope { function: usize, parent: Option<usize>, members: parser::Range, at: usize }
+pub type Place = { kind: u8, root: usize, parent: Option<usize>, path: parser::Range, type_id: usize };
+pub type Value = { function: usize, scope: usize, type_id: usize, place: Option<usize>, origin: usize };
+pub type Scope = { function: usize, parent: Option<usize>, members: parser::Range, at: usize };
 // Anchors, not executable cleanup or initialized-state proofs:
 // expression end=1, normal scope exit=2, return transfer/exit=3,
 // overwrite old target=4, initialize/store=5, if join=6,
@@ -26,26 +26,26 @@ pub struct Scope { function: usize, parent: Option<usize>, members: parser::Rang
 // B12 is the pre-cleanup snapshot; the owner is retired before the arm body.
 // Return anchor transfers the result first, then retires residual temporaries,
 // exited scopes and parameters. Trap never follows a normal cleanup anchor.
-pub struct Boundary {
+pub type Boundary = {
     kind: u8, function: usize, scope: usize, statement: Option<usize>,
     value: Option<usize>, place: Option<usize>, at: usize
-}
-pub struct Match {
+};
+pub type Match = {
     expression: usize, operand: usize, storage: usize, tag: usize,
     transfer: Option<usize>, join: Option<usize>
-}
-pub struct MatchArm {
+};
+pub type MatchArm = {
     owner: usize, scope: usize, member: Option<usize>, binding: Option<usize>,
     entry: Option<usize>, residual: Option<usize>
-}
+};
 // Logical result metadata is separate from the match input storage. None is
 // no physical slot: void and no-normal-successor are distinguished by type/normal.
-pub struct MatchResult { type_id: Option<usize>, normal: bool, place: Option<usize> }
-pub struct ArmResult { value: Option<usize>, reserve: Option<usize> }
+pub type MatchResult = { type_id: Option<usize>, normal: bool, place: Option<usize> };
+pub type ArmResult = { value: Option<usize>, reserve: Option<usize> };
 // A completed non-Copy call argument / constructor field, before its consumer
 // receives it. This is a prepared position, not an initialized-state witness.
 // ordinal is source evaluation order; field is the real field for constructors.
-pub struct Inflight { value: usize, consumer: usize, ordinal: usize, field: Option<usize>, place: usize, scope: usize }
+pub type Inflight = { value: usize, consumer: usize, ordinal: usize, field: Option<usize>, place: usize, scope: usize };
 class Data {
     places: Vec<Place>, values: Vec<Value>, scopes: Vec<Scope>, members: Vec<usize>, boundaries: Vec<Boundary>,
     generated_paths: Vec<usize>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<usize>,
@@ -55,8 +55,8 @@ class Data {
 // Ordinary types and real storage identities only. Capability flow, moves,
 // initialized flags, reachability and cleanup selection are still unchecked.
 pub class Prepared { priv body: typed::BodyTypes, priv data: Data }
-struct Failure { code: u8, at: usize }
-struct Task { kind: u8, index: usize, function: usize, scope: usize, parent: Option<usize>, at: usize }
+type Failure = { code: u8, at: usize };
+type Task = { kind: u8, index: usize, function: usize, scope: usize, parent: Option<usize>, at: usize };
 class Builder { data: Data, work: Vec<Task>, locals: Vec<usize>, targets: Vec<usize>, visited: Vec<bool>, scope_arms: Vec<usize>, error: Failure }
 
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }

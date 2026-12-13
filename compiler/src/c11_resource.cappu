@@ -29,7 +29,7 @@ import std::result as result;
 // effects without a plan position, unions outside a finite-tagged class
 // payload (see union_scope), capabilities on non-opaque types, and an entry
 // result holding a resource or a union.
-pub struct Diagnostic { code: u8, position: text::Position }
+pub type Diagnostic = { code: u8, position: text::Position };
 class Slots {
     node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>, place_slot: Vec<usize>,
     slots: Vec<usize>, arguments: Vec<usize>,

@@ -13,28 +13,28 @@ import std::result as result;
 // direct shared/exclusive borrow argument=17/18 (index is the formal descriptor type ID).
 // These additions are not storage or borrow proofs.
 // Binary operators: + - * / % == != < <= > >= && || are 1..13.
-pub struct Node {
+pub type Node = {
     kind: u8, type_id: usize, operator: u8, index: usize, scope: usize,
     left: usize, right: usize, arguments: parser::Range, start: usize, end: usize
-}
+};
 // Locals are distinct declaration identities; shadowing never aliases storage.
-pub struct Local { statement: usize, function: usize, type_id: usize }
-pub struct Projection { node: usize, base: usize, type_id: usize, path: parser::Range }
-pub struct Match { expression: usize, type_id: usize, relation: usize }
+pub type Local = { statement: usize, function: usize, type_id: usize };
+pub type Projection = { node: usize, base: usize, type_id: usize, path: parser::Range };
+pub type Match = { expression: usize, type_id: usize, relation: usize };
 // A missing ordinary result type is possible only when no arm supplies a
 // normal value and no surrounding context fixes it. It is not a source type.
-pub struct MatchResult { type_id: Option<usize>, normal: bool }
+pub type MatchResult = { type_id: Option<usize>, normal: bool };
 // case_id indexes the canonical TagCase arena; payload indexes Payload, if named.
-pub struct MatchArm { case_id: Option<usize>, payload: Option<usize>, reachable: bool }
-pub struct Payload { arm: usize, function: usize, type_id: usize }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-struct Failure { code: u8, at: usize }
-struct Anchor { node: usize, candidates: domain::Domain, code: u8, at: usize }
-struct Edge { left: usize, right: usize, code: u8, at: usize }
-struct ResultLink { other: usize, next: usize, at: usize }
-struct Work { kind: u8, index: usize, label: usize, at: usize }
-struct LocalUse { node: usize, next: usize, at: usize }
-struct PendingProjection { kind: u8, node: usize, base: usize, member: usize, end: usize, next: usize }
+pub type MatchArm = { case_id: Option<usize>, payload: Option<usize>, reachable: bool };
+pub type Payload = { arm: usize, function: usize, type_id: usize };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+type Failure = { code: u8, at: usize };
+type Anchor = { node: usize, candidates: domain::Domain, code: u8, at: usize };
+type Edge = { left: usize, right: usize, code: u8, at: usize };
+type ResultLink = { other: usize, next: usize, at: usize };
+type Work = { kind: u8, index: usize, label: usize, at: usize };
+type LocalUse = { node: usize, next: usize, at: usize };
+type PendingProjection = { kind: u8, node: usize, base: usize, member: usize, end: usize, next: usize };
 class Data { nodes: Vec<Node>, locals: Vec<Local>, projections: Vec<Projection>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<Payload>, normal: Vec<bool>, results: Vec<MatchResult>, block_normal: Vec<bool> }
 class Context {
     data: Data, domains: Vec<domain::Domain>, parents: Vec<usize>, ranks: Vec<u8>,

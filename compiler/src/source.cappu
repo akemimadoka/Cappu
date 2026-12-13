@@ -2,7 +2,7 @@ import std::result as result;
 
 pub class Source { priv bytes: Vec<u8> }
 
-pub struct Position { byte_offset: usize, line: usize, column: usize }
+pub type Position = { byte_offset: usize, line: usize, column: usize };
 
 fn continuation(byte: u8) -> bool {
     return byte >= 128 && byte <= 191;

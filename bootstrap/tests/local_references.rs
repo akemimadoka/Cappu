@@ -116,7 +116,7 @@ fn shared_children_freeze_exclusive_parents_until_the_childs_last_use() {
 #[test]
 fn disjoint_local_reborrows_share_the_original_parent_permission() {
     parity(
-        "struct Pair { a: i32, b: i32 }
+        "type Pair = { a: i32, b: i32 };
 fn main() -> i32 {
     let mut pair = Pair { a: 2, b: 3 }; let parent = &mut pair;
     let left = &mut parent.a; let right = &mut parent.b;
@@ -128,7 +128,7 @@ fn main() -> i32 {
         Value::Integer(14, IntTy::I32),
     );
     rejects(
-        "struct Pair { a: i32, b: i32 }
+        "type Pair = { a: i32, b: i32 };
 fn main() { let mut pair = Pair { a: 2, b: 3 }; let parent = &mut pair;
 let left = &mut parent.a; parent.a = 4; *left = 5; }",
         "E3006",
@@ -264,7 +264,7 @@ fn main() -> usize {
 fn named_resource_views_keep_original_obligations_and_block_early_consumption() {
     let source = format!(
         "{RESOURCE}
-struct Owned {{ n: i32, ticket: Ticket +Live }}
+type Owned = {{ n: i32, ticket: Ticket +Live }};
 fn inspect(p: &Ticket +Live) -> i32 {{ return 1; }}
 fn main() -> i32 {{
     let owner = Owned {{ n: 7, ticket: issue() }};
@@ -321,7 +321,7 @@ fn stored_returned_and_reassignable_reference_values_remain_explicit_boundaries(
         "fn main() { let x = 1; let p = Some(&x); }",
         "fn main() { let x = 1; let mut p = &x; }",
         "fn bad(p: &i32) -> &i32 { let q = p; return q; }",
-        "struct Bad { p: &i32 }",
+        "type Bad = { p: &i32 };",
         "fn main() { let p = &(1 + 2); }",
     ] {
         assert_eq!(
@@ -334,7 +334,7 @@ fn stored_returned_and_reassignable_reference_values_remain_explicit_boundaries(
 
 #[test]
 fn local_reference_reads_and_writes_keep_native_and_interpreter_fuel_positions() {
-    let source = "struct Pair { a: usize, b: usize }
+    let source = "type Pair = { a: usize, b: usize };
 fn main() -> usize {
     let mut pair = Pair { a: 1, b: 2 };
     let p = &mut pair; let q = &mut p.a; *q = *q + 3;
@@ -391,7 +391,7 @@ let before = *view; *parent = 8; return before + x;
         Value::Integer(11, IntTy::I32),
     );
     rejects(
-        "struct Pair { a: i32, b: i32 }
+        "type Pair = { a: i32, b: i32 };
 fn main() {
 let mut pair = Pair { a: 1, b: 2 }; let parent = &mut pair;
 let child = &mut parent.a; pair.b = 3; *child = 4;
@@ -399,7 +399,7 @@ let child = &mut parent.a; pair.b = 3; *child = 4;
         "E3006",
     );
     rejects(
-        "struct Pair { a: i32, b: i32 }
+        "type Pair = { a: i32, b: i32 };
 fn f(p: &mut i32, n: i32) {}
 fn main() {
 let mut pair = Pair { a: 1, b: 2 }; let parent = &mut pair;

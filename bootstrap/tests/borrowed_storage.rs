@@ -94,8 +94,8 @@ fn main() {{ let mut slot = issue(); let old = exchange(&mut slot, issue()); rel
 fn nested_fields_keep_unmentioned_storage_resources_at_their_original_paths() {
     let source = format!(
         "{RESOURCE}
-struct Pair {{ slot: Ticket +Live, keep: Ticket +Live }}
-struct Outer {{ tag: usize, ..Pair }}
+type Pair = {{ slot: Ticket +Live, keep: Ticket +Live }};
+type Outer = {{ tag: usize, ..Pair }};
 fn install(p: &mut Outer, incoming: Ticket +Live) -> Ticket +Live
 ensures ownership {{ return <- p.slot; p.Pair.slot <- incoming; }}
 {{ p.tag = p.tag + 1; return replace(&mut p.slot, incoming); }}
@@ -160,7 +160,7 @@ fn main() {{ let mut slot = optional(); let old = exchange_optional(&mut slot, o
 fn owned_wrappers_keep_public_return_routes_after_storage_exchange() {
     let source = format!(
         "{RESOURCE} {EXCHANGE}
-struct Pair {{ old: Ticket +Live, current: Ticket +Live }}
+type Pair = {{ old: Ticket +Live, current: Ticket +Live }};
 fn wrap(a: Ticket +Live, b: Ticket +Live) -> Pair
 ensures ownership {{ return.old <- a; return.current <- b; }}
 {{ let mut slot = a; let old = exchange(&mut slot,b); return Pair {{ old: old, current: slot }}; }}

@@ -101,7 +101,7 @@ fn shared_noncopy_reads_are_static_errors_even_on_unreachable_paths() {
     }
     for value in ["p.ticket", "view(p).ticket"] {
         let source = format!(
-            "{PRELUDE} struct Holder {{ ticket: Ticket +Live }}
+            "{PRELUDE} type Holder = {{ ticket: Ticket +Live }};
 fn view(p:&Holder)->&Holder ensures borrows{{return <- p;}}{{return p;}}
 fn take(p:&Holder) {{if false {{release({value});}}}}"
         );
@@ -125,7 +125,7 @@ fn impossible_and_shadowed_match_arms_validate_payload_and_return_types() {
         "fn main() -> i32 { match Some(()) { _ => {}, Some(u) => { return true; }, }; return 0; }",
     ] { rejects(source, "E2001"); }
     rejects(
-        "struct Point { x: i32 } fn main() { if false { let p = Point { x: 1 }; p.missing; } }",
+        "type Point = { x: i32 }; fn main() { if false { let p = Point { x: 1 }; p.missing; } }",
         "E2008",
     );
 }
@@ -151,7 +151,7 @@ fn short_circuited_operands_are_typed_without_owned_transfers() {
 fn dead_moves_and_leaks_do_not_create_or_discharge_live_obligations() {
     let source = format!(
         "{PRELUDE}
-struct Pair {{ left: Ticket +Live, right: Ticket +Live }}
+type Pair = {{ left: Ticket +Live, right: Ticket +Live }};
 fn main() -> i32 {{
  let t = issue(); release(t);
  if false {{ release(t); release(t); let pair = Pair {{ left: t, right: t }}; }}

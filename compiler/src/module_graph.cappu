@@ -16,7 +16,7 @@ import std::result as result;
 //   END
 // Each raw payload block is followed by a single LF (10) byte.
 
-pub struct Outcome {
+pub type Outcome = {
     ok: bool,
     code: u32,
     reason: u8,
@@ -25,9 +25,9 @@ pub struct Outcome {
     packages: usize,
     modules: usize,
     imports: usize,
-}
+};
 
-struct PkgRec {
+type PkgRec = {
     slot: usize,
     status: u8,
     fid_start: usize,
@@ -39,17 +39,17 @@ struct PkgRec {
     has_canon: bool,
     man_mod_count: usize,
     man_dep_count: usize,
-}
+};
 
-struct DepRec {
+type DepRec = {
     pkg_idx: usize,
     target_idx: usize,
     status: u8,
     alias_start: usize,
     alias_end: usize,
-}
+};
 
-struct ModRec {
+type ModRec = {
     pkg_idx: usize,
     status: u8,
     fid_start: usize,
@@ -63,9 +63,9 @@ struct ModRec {
     has_canon: bool,
     imp_start: usize,
     imp_count: usize,
-}
+};
 
-struct ImpRec {
+type ImpRec = {
     mod_idx: usize,
     origin_start: usize,
     origin_end: usize,
@@ -80,7 +80,7 @@ struct ImpRec {
     resolved: bool,
     line: usize,
     column: usize,
-}
+};
 
 class Graph {
     raw: Vec<u8>,

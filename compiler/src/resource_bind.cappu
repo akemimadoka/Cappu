@@ -6,21 +6,21 @@ import root::bind as common;
 import std::result as result;
 
 // Declaration indices below belong to the signature owner, not layout IDs.
-pub struct Constructor { expression: usize, declaration: usize, initializers: parser::Range }
-pub struct Initializer { syntax: usize, field: usize, value: usize }
-pub struct Payload { arm: usize, function: usize, name: lex::Token }
-struct Local { name: lex::Token, kind: u8, index: usize, mutable: bool }
-struct Failure { code: u8, byte_offset: usize }
+pub type Constructor = { expression: usize, declaration: usize, initializers: parser::Range };
+pub type Initializer = { syntax: usize, field: usize, value: usize };
+pub type Payload = { arm: usize, function: usize, name: lex::Token };
+type Local = { name: lex::Token, kind: u8, index: usize, mutable: bool };
+type Failure = { code: u8, byte_offset: usize };
 class Data {
     expressions: Vec<parser::Expression>, signatures: Vec<resource::Function>, parameters: Vec<resource::Parameter>,
     bindings: Vec<common::Binding>, targets: Vec<common::Target>, order: Vec<usize>,
     constructors: Vec<Constructor>, initializers: Vec<Initializer>, payloads: Vec<Payload>
 }
-struct Edge { caller: usize, callee: usize }
-struct Task { kind: u8, index: usize }
+type Edge = { caller: usize, callee: usize };
+type Task = { kind: u8, index: usize };
 class Binder { program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, error: Failure }
 pub class Bound { priv signatures: resource::Signatures, priv data: Data }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 fn push<T:Copy>(v:&mut Vec<T>, x:T)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
 fn fail(b:&mut Binder, code:u8, at:usize)->bool{b.error=Failure{code:code,byte_offset:at};return false;}
 fn discard_name(p:&resource::Signatures,t:lex::Token)->bool{return t.end-t.start==1 && resource::source_byte(p,t.start)==95;}

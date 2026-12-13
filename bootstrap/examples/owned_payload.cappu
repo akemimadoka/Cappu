@@ -4,10 +4,10 @@ class Ticket {}
 extern fn issue() -> Ticket +A +B;
 extern fn release(ticket: Ticket ~A ~B);
 
-struct Envelope {
+type Envelope = {
     first: Ticket +A +B,
     second: Option<Ticket +A +B>,
-}
+};
 
 fn initialize<T>(slot: HeapSlot<T>, original: T) -> Owned<T>
     ensures ownership { return.payload <- original; }

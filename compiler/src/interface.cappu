@@ -44,7 +44,7 @@ import std::result as result;
 //   3 = semantic_mismatch   (E1012, exit 1)
 //   4 = provenance_mismatch (E1013, exit 1)
 
-pub struct Outcome {
+pub type Outcome = {
     ok: bool,
     category: u8,
     code: u32,
@@ -53,40 +53,40 @@ pub struct Outcome {
     column: usize,
     exports: usize,
     deps: usize,
-}
+};
 
-struct Slice {
+type Slice = {
     start: usize,
     end: usize,
-}
+};
 
-struct DepEntry {
+type DepEntry = {
     mod_s: Slice,
     sha_s: Slice,
-}
+};
 
-struct TargetSpec {
+type TargetSpec = {
     abi_s: Slice,
     endian_s: Slice,
     layout_s: Slice,
     ptr_bits: usize,
     valid: bool,
-}
+};
 
-struct FnExport {
+type FnExport = {
     name_s: Slice,
     param_start: usize,
     param_count: usize,
     ret_ty: u8,
-}
+};
 
-struct ScanRes {
+type ScanRes = {
     ok: bool,
     next: usize,
     slice: Slice,
     val: usize,
     is_neg: bool,
-}
+};
 
 class State {
     raw: Vec<u8>,
@@ -798,17 +798,17 @@ fn scan_exact_int(raw: &Vec<u8>, pos: usize, end: usize) -> ScanRes {
 // Generic strict canonical compact JSON validator (enforces exact syntax, no whitespace,
 // strictly ascending ASCII unique keys at every object depth, exact integer grammar).
 // Also returns top-level "kind" string slice if present.
-struct JsonLineCheck {
+type JsonLineCheck = {
     ok: bool,
     has_kind: bool,
     kind_s: Slice,
-}
+};
 
-struct JsonFrame {
+type JsonFrame = {
     is_obj: bool,
     has_prev: bool,
     prev_key: Slice,
-}
+};
 
 fn push_jframe(v: &mut Vec<JsonFrame>, f: JsonFrame) -> bool {
     match vec_try_push(v, f) {
@@ -1093,11 +1093,11 @@ fn parse_deps_array(st: &mut State, start: usize, end: usize, out_deps: &mut Vec
     return None;
 }
 
-struct TargetParseRes {
+type TargetParseRes = {
     ok: bool,
     next: usize,
     target: TargetSpec,
-}
+};
 
 fn parse_target_obj(st: &mut State, start: usize, end: usize) -> TargetParseRes {
     let fail_t = TargetParseRes { ok: false, next: start, target: empty_target() };
@@ -1544,7 +1544,7 @@ fn validate_check_record(st: &mut State, computed_iface_sha: Slice) -> bool {
 
 // ---------- Producer Scalar-v1 Semantic Checker & Extractor (MODE EMIT) ----------
 
-struct ModFn {
+type ModFn = {
     is_pub: bool,
     name_s: Slice,
     param_start: usize,
@@ -1554,47 +1554,47 @@ struct ModFn {
     body_end: usize,
     line: usize,
     column: usize,
-}
+};
 
-struct ModParam {
+type ModParam = {
     name_s: Slice,
     ty: u8,
-}
+};
 
-struct LocalSlot {
+type LocalSlot = {
     name_s: Slice,
     ty: u8,
     is_mut: bool,
-}
+};
 
-struct ChkVal {
+type ChkVal = {
     ty: u8, // 0=unsuffixed int, 1=bool, 2=i32, 3=u8, 4=u32, 5=usize, 6=void
     int_val: usize,
     int_mask: u8,   // bitmask: +1=i32, +2=u8, +4=u32, +8=usize
     const_bool: u8, // 0=unknown, 1=known_false, 2=known_true
-}
+};
 
-struct ChkOp {
+type ChkOp = {
     kind: u8, // 1=binop, 2=unop, 3=lparen, 4=call
     op: u8,   // binop: 1=||..13=%; unop: 1=-, 2=!
     prec: u8,
     fn_idx: usize,
     arg_count: usize,
-}
+};
 
-struct ChkBlock {
+type ChkBlock = {
     kind: u8, // 1=fn, 2=if, 3=else, 4=while
     saved_locals: usize,
     always_returns: bool,
     then_returns: bool,
     cond_known: u8, // 0=unknown, 1=known_false, 2=known_true
-}
+};
 
-struct ChkExprRes {
+type ChkExprRes = {
     ok: bool,
     next: usize,
     val: ChkVal,
-}
+};
 
 fn push_mod_fn(v: &mut Vec<ModFn>, item: ModFn) -> bool {
     match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };

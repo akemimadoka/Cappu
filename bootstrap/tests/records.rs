@@ -44,22 +44,22 @@ fn parity(source: &str, config: Config) -> (String, String) {
 
 #[test]
 fn transparent_aliases_share_exact_ordered_shape() {
-    let source = "struct XY { x: i32, y: u32 } struct Same { x: i32, y: u32 }
+    let source = "type XY = { x: i32, y: u32 }; type Same = { x: i32, y: u32 };
 fn read(point: XY) -> u32 { return point.y; }
 fn main() -> u32 { return read(Same { y: 4294967295, x: -1 }); }";
     assert!(parity(source, Config::default())
         .0
         .contains(r#""value":4294967295"#));
     let reordered = source.replace_source(
-        "struct Same { x: i32, y: u32 }",
-        "struct Same { y: u32, x: i32 }",
+        "type Same = { x: i32, y: u32 };",
+        "type Same = { y: u32, x: i32 };",
     );
     assert_eq!(compile(&reordered).unwrap_err().code, "E2001");
 }
 
 #[test]
 fn records_return_copy_and_compute_fields_without_losing_declaration_order() {
-    let source = "struct Point { x: i32, y: u32 }
+    let source = "type Point = { x: i32, y: u32 };
 fn make() -> Point { return Point { y: 42, x: 7 }; }
 fn main() -> Point { let point = make(); let copy = point; point.x; copy.y; return point; }";
     let (outcome, c) = parity(source, Config::default());
@@ -69,8 +69,8 @@ fn main() -> Point { let point = make(); let copy = point; point.x; copy.y; retu
 
 #[test]
 fn real_subobjects_preserve_tail_padding_and_promote_fields() {
-    let source = "struct Outer { lead: bool, ..Base, tail: bool }
-struct Base { large: u32, small: bool }
+    let source = "type Outer = { lead: bool, ..Base, tail: bool };
+type Base = { large: u32, small: bool };
 fn main() -> u32 {
  let value = Outer { tail: false, Base: Base { small: true, large: 123 }, lead: false };
  return value.large + value.Base.large;
@@ -86,16 +86,16 @@ fn main() -> u32 {
 #[test]
 fn empty_records_and_unit_fields_have_no_invented_c_storage() {
     for (source, expected) in [
-        ("struct Empty {} fn main() -> Empty { return Empty {}; }", r#""value":{}"#),
-        ("struct Unit { item: void } fn main() -> Unit { return Unit { item: () }; }", r#""value":{"item":null}"#),
-        ("struct Empty {} fn main() -> Option<Empty> { return Some(Empty {}); }", r#""value":{"Some":{}}"#),
-        ("struct Empty {} fn pass(value: Empty) -> Empty { return value; } fn main() -> Empty { return pass(Empty {}); }", r#""value":{}"#),
+        ("type Empty = {}; fn main() -> Empty { return Empty {}; }", r#""value":{}"#),
+        ("type Unit = { item: void }; fn main() -> Unit { return Unit { item: () }; }", r#""value":{"item":null}"#),
+        ("type Empty = {}; fn main() -> Option<Empty> { return Some(Empty {}); }", r#""value":{"Some":{}}"#),
+        ("type Empty = {}; fn pass(value: Empty) -> Empty { return value; } fn main() -> Empty { return pass(Empty {}); }", r#""value":{}"#),
     ] {
         let (outcome, c) = parity(source, Config::default());
         assert!(outcome.contains(expected), "{outcome}");
         assert!(c.contains("typedef void cp_t"), "zero-sized values use erased logical types");
     }
-    let bad = "struct Empty {} fn pass(value: Empty) {} fn main() { pass(()); }";
+    let bad = "type Empty = {}; fn pass(value: Empty) {} fn main() { pass(()); }";
     assert_eq!(
         compile(bad).unwrap_err().code,
         "E2001",
@@ -107,7 +107,7 @@ fn empty_records_and_unit_fields_have_no_invented_c_storage() {
 fn ghost_fields_erase_storage_but_keep_constructor_effects() {
     let source = "linear concept Live {} class Ticket {}
 extern fn issue() -> Ticket +Live; extern fn release(t: Ticket ~Live);
-struct Ghost { item: void } struct Data { marker: Ghost, count: usize }
+type Ghost = { item: void }; type Data = { marker: Ghost, count: usize };
 fn touch() { release(issue()); }
 fn main() -> Data { return Data { marker: Ghost { item: touch() }, count: 42 }; }";
     let config = Config {
@@ -124,7 +124,7 @@ fn main() -> Data { return Data { marker: Ghost { item: touch() }, count: 42 }; 
 
 #[test]
 fn record_literals_in_condition_arguments_and_optional_payloads_are_unambiguous() {
-    let source = "struct Flag { ready: bool }
+    let source = "type Flag = { ready: bool };
 fn ready(value: Flag) -> bool { return value.ready; }
 fn main() -> bool {
  if ready(Flag { ready: true }) {
@@ -140,11 +140,11 @@ fn main() -> bool {
 #[test]
 fn invalid_fields_promotions_and_finite_layouts_are_diagnosed() {
     for source in [
-        "struct Point { x: i32 } fn main() { Point {}; }",
-        "struct Point { x: i32 } fn main() { Point { x: 1, x: 2 }; }",
-        "struct Point { x: i32 } fn main() { Point { y: 1 }; }",
-        "struct Point { x: i32 } fn main() { let p = Point { x: 1 }; p.y; }",
-        "struct A { x: i32 } struct B { x: u32 } struct C { ..A, ..B }",
+        "type Point = { x: i32 }; fn main() { Point {}; }",
+        "type Point = { x: i32 }; fn main() { Point { x: 1, x: 2 }; }",
+        "type Point = { x: i32 }; fn main() { Point { y: 1 }; }",
+        "type Point = { x: i32 }; fn main() { let p = Point { x: 1 }; p.y; }",
+        "type A = { x: i32 }; type B = { x: u32 }; type C = { ..A, ..B };",
     ] {
         assert_eq!(
             compile(source).unwrap_err().category,
@@ -153,11 +153,11 @@ fn invalid_fields_promotions_and_finite_layouts_are_diagnosed() {
         );
     }
     assert_eq!(
-        compile("struct A { next: Option<A> }").unwrap_err().code,
+        compile("type A = { next: Option<A> };").unwrap_err().code,
         "E1004"
     );
     assert_eq!(
-        compile("struct A { b: B } struct B { a: A }")
+        compile("type A = { b: B }; type B = { a: A };")
             .unwrap_err()
             .code,
         "E1004"
@@ -172,7 +172,7 @@ fn invalid_fields_promotions_and_finite_layouts_are_diagnosed() {
 
 #[test]
 fn backend_rejects_a_c_compiler_layout_that_disagrees_with_the_frontend() {
-    let source = "struct Padded { flag: bool, number: i32 }
+    let source = "type Padded = { flag: bool, number: i32 };
 fn main() -> Padded { return Padded { flag: true, number: 7 }; }";
     let program = compile(source).unwrap();
     let output = directory().join(format!("packed{}", std::env::consts::EXE_SUFFIX));
@@ -195,7 +195,7 @@ fn main() -> Padded { return Padded { flag: true, number: 7 }; }";
 fn record_proofs_remain_outside_the_projection_while_field_leaks_are_rejected() {
     assert_eq!(
         emit_coq(
-            "struct Empty {} fn main() -> Empty { return Empty {}; }",
+            "type Empty = {}; fn main() -> Empty { return Empty {}; }",
             &BTreeMap::new()
         )
         .unwrap_err()
@@ -215,7 +215,7 @@ fn constructor_effects_follow_source_order_while_storage_follows_declaration_ord
     let source = "linear concept Live {} class Left {} class Right {}
 extern fn issue_left() -> Left +Live; extern fn issue_right() -> Right +Live;
 extern fn release_left(t: Left ~Live); extern fn release_right(t: Right ~Live);
-struct Pair { left: i32, right: i32 }
+type Pair = { left: i32, right: i32 };
 fn left() -> i32 { release_left(issue_left()); return 1; }
 fn right() -> i32 { release_right(issue_right()); return 2; }
 fn main() -> Pair { return Pair { right: right(), left: left() }; }";
@@ -236,10 +236,10 @@ fn main() -> Pair { return Pair { right: right(), left: left() }; }";
 
 #[test]
 fn shared_alias_graph_is_checked_as_a_graph_instead_of_an_expanded_tree() {
-    let mut source = "struct T0 { value: bool }\n".to_owned();
+    let mut source = "type T0 = { value: bool };\n".to_owned();
     for index in 1..(usize::BITS - 3) {
         source.push_str(&format!(
-            "struct T{index} {{ left: T{}, right: T{} }}\n",
+            "type T{index} = {{ left: T{}, right: T{} }};\n",
             index - 1,
             index - 1
         ));

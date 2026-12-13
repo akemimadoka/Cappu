@@ -247,7 +247,7 @@ fn main() -> u32 { let t = issue(); unsafe { release_raw(t); } return 7; }
 fn forwarding_one_capability_does_not_cover_other_result_leaves() {
     for primitive in [
         // A second copy beside the forwarded original.
-        "struct Pair { a: api::Ticket +api::Live, b: api::Ticket +api::Live }
+        "type Pair = { a: api::Ticket +api::Live, b: api::Ticket +api::Live };
 unsafe extern fn dupe(t: api::Ticket +api::Live) -> Pair ensures ownership { return.a <- t; };",
         // A conditional input cannot vouch for an unconditional result.
         "unsafe extern fn conjure(o: Option<api::Ticket +api::Live>) -> api::Ticket +api::Live
@@ -282,7 +282,7 @@ unsafe extern fn dupe(t: api::Ticket +api::Live) -> Pair ensures ownership { ret
         "pub class Ticket {}\npub class Admin {}",
     );
     let escalate = "import root::protocol as api;
-struct Pair { a: api::Ticket +api::Live, b: api::Admin +api::Live }
+type Pair = { a: api::Ticket +api::Live, b: api::Admin +api::Live };
 unsafe extern fn escalate(t: api::Ticket +api::Live) -> Pair;
 ";
     let directory = project(&[("protocol.cappu", &protocol), ("client.cappu", escalate)]);
@@ -307,7 +307,7 @@ fn optional_and_aggregate_results_are_classified_after_resolution() {
     // Ordinary externs: a capability in an aggregate result is a change; a
     // pure pass-through is not, and stays an unsupported FFI form.
     let wrapped = "import root::protocol as api;
-struct Wrap { t: api::Ticket +api::Live }
+type Wrap = { t: api::Ticket +api::Live };
 extern fn wrap() -> Wrap;
 ";
     rejects(&project(&[("client.cappu", wrapped)]), "E1013");

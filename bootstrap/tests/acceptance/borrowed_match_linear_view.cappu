@@ -2,7 +2,7 @@ linear concept Live {}
 class Ticket {}
 extern fn issue() -> Ticket +Live;
 
-union Payload { held: Ticket +Live, idle: u32 }
+type Payload = union { held: Ticket +Live, idle: u32 };
 class Slot {
     priv tag: u8,
     priv payload: Payload,

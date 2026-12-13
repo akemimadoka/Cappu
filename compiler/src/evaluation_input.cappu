@@ -10,25 +10,25 @@ import std::result as result;
 // preserve source node/local/function/field IDs; they are not checked witnesses.
 // SourcePlace.path is a FULL real-field path in source_paths, unlike the
 // relative projection paths above. parent retains the source identity only.
-pub struct SourcePlace { kind:u8, root:usize, parent:Option<usize>, type_id:usize, path:parser::Range }
-pub struct MatchInput {
+pub type SourcePlace = { kind:u8, root:usize, parent:Option<usize>, type_id:usize, path:parser::Range };
+pub type MatchInput = {
     expression:usize, operand:usize, storage:usize, tag:usize, at:usize,
     transfer:Option<usize>, join:Option<usize>, arms:parser::Range, cases:parser::Range,
     reachable:bool, normal:bool
-}
+};
 // value is the arm scope's tail Value; reserve is its B14 result reservation,
 // present for every reachable normal arm once the program has result slots.
-pub struct ArmInput {
+pub type ArmInput = {
     owner:usize, scope:usize, member:Option<usize>, binding:Option<usize>,
     entry:Option<usize>, residual:Option<usize>, pattern:usize, arrow:usize,
     entry_reachable:bool, residual_reachable:bool, value:Option<usize>, reserve:Option<usize>
-}
-pub struct CaseInput { owner:usize, case_id:usize, arm:usize, member:usize, value:usize, negative:bool, reachable:bool }
+};
+pub type CaseInput = { owner:usize, case_id:usize, arm:usize, member:usize, value:usize, negative:bool, reachable:bool };
 // Logical positions, not a requirement to allocate separate runtime slots.
 // Return rows contain only nonempty same-function positions, with the exact
 // path-state flag (1 partial/conditional, 2 initialized), before B3 cleanup.
-pub struct InflightReturn { boundary:usize, live:parser::Range }
-pub struct InflightLive { record:usize, flag:u8 }
+pub type InflightReturn = { boundary:usize, live:parser::Range };
+pub type InflightLive = { record:usize, flag:u8 };
 pub class Input {
     priv nodes: Vec<typed::Node>, priv locals: Vec<typed::Local>,
     priv functions: Vec<bind::Signature>, priv externs: Vec<bool>,
@@ -42,7 +42,7 @@ pub class Input {
     priv results:bool, priv copyable:Vec<bool>,
     priv inflight:Vec<storage::Inflight>, priv inflight_returns:Vec<InflightReturn>, priv inflight_live:Vec<InflightLive>
 }
-pub struct Failure { code: u8, at: usize }
+pub type Failure = { code: u8, at: usize };
 fn empty() -> Input {
     return Input { nodes: vec_new(), locals: vec_new(),
         functions: vec_new(), externs: vec_new(),

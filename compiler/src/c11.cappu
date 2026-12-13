@@ -7,7 +7,7 @@ import std::result as result;
 // Backend diagnostics: 1 missing main, 2 main has parameters, 3 allocation,
 // 4 inconsistent checked IR, 5 unsupported target width, 6 main returns a
 // shared reference (the entry result has no printable form).
-pub struct Diagnostic { code: u8, position: text::Position }
+pub type Diagnostic = { code: u8, position: text::Position };
 class Plan {
     node_slot: Vec<usize>, parameter_slot: Vec<usize>, local_slot: Vec<usize>,
     first: Vec<usize>, end: Vec<usize>, slots: Vec<usize>, arguments: Vec<usize>, slices: bool

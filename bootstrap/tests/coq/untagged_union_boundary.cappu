@@ -1,4 +1,4 @@
-union Flag { first: bool, second: bool }
+type Flag = union { first: bool, second: bool };
 fn main() {
     let flag = Flag { first: true };
     let _ = flag.first;

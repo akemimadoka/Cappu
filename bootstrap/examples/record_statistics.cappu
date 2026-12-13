@@ -1,5 +1,5 @@
-struct Counts { attempts: usize, completed: usize }
-struct Report { ready: bool, counts: Counts }
+type Counts = { attempts: usize, completed: usize };
+type Report = { ready: bool, counts: Counts };
 
 fn compute(limit: usize) -> Counts {
     let mut index: usize = 0;

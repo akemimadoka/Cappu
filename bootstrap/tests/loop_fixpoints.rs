@@ -37,7 +37,7 @@ fn deep_nesting_is_checked_without_exponential_rechecks() {
 fn a_widened_outer_state_still_reaches_the_inner_loop() {
     // The first outer round enters the inner loop with `a` active; the
     // second enters it after the switch. The reused header must cover both.
-    let source = "union U { a: u32, b: u32 }
+    let source = "type U = union { a: u32, b: u32 };
 fn main() -> u32 {
     let mut u = U { a: 1 };
     let mut total: u32 = 0;

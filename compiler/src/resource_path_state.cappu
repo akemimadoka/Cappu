@@ -8,31 +8,31 @@ import std::result as result;
 // A sparse partition of real storage paths. Unprojected subtrees stay atomic,
 // even for huge Copy DAGs. Splitting adds every immediate sibling, so assigning
 // the last missing field can restore the complete owner without guessing.
-pub struct Cell {
+pub type Cell = {
     place: usize, parent: Option<usize>, field: Option<usize>,
     type_id: usize, children: parser::Range
-}
+};
 // State: 0 = no initialized part on any path; 2 = fully initialized on every
 // path; 1 = conditional or partial. Only 2 permits a by-value read.
-pub struct Boundary { reachable: bool, states: parser::Range }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-pub struct Root { kind:u8,index:usize,type_id:usize,unions:parser::Range }
-pub struct Union { root:usize,type_id:usize,path:parser::Range,members:parser::Range }
+pub type Boundary = { reachable: bool, states: parser::Range };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+pub type Root = { kind:u8,index:usize,type_id:usize,unions:parser::Range };
+pub type Union = { root:usize,type_id:usize,path:parser::Range,members:parser::Range };
 // Joined over every evaluation, including loop iterations. A guarded edge
 // may narrow only this physical union; an unclosed evaluation revokes it.
-pub struct Edge { seen:bool,yes:bool,no:bool,guarded:bool,union_id:Option<usize>,members:parser::Range }
+pub type Edge = { seen:bool,yes:bool,no:bool,guarded:bool,union_id:Option<usize>,members:parser::Range };
 // A structural comparison of this object's tag, not a closed-union or
 // initialized-payload witness. member is a real Field ID (or the sentinel).
-pub struct TagPredicate { union_id:usize,member:usize,equal:bool }
+pub type TagPredicate = { union_id:usize,member:usize,equal:bool };
 // One original finite-relation case and its first covering arm. Reachability
 // is joined over evaluations, including loop iterations; case IDs stay real.
-pub struct MatchCase { owner:usize,case_id:usize,arm:usize,reachable:bool }
+pub type MatchCase = { owner:usize,case_id:usize,arm:usize,reachable:bool };
 // Runtime ownership effects on a real sparse storage subtree: init=1 completes
 // the logical object (only active union members); move=2 transfers or retires it.
 // These are not boolean assignments to every descendant flag. Copy storage has
 // no owning cleanup effect. Static joins, restores and refinements emit nothing.
-pub struct Effect { cell:usize,kind:u8 }
-struct EffectLink { effect:Effect,next:Option<usize> }
+pub type Effect = { cell:usize,kind:u8 };
+type EffectLink = { effect:Effect,next:Option<usize> };
 pub class Data {
     cells:Vec<Cell>,places:Vec<usize>,functions:Vec<parser::Range>,boundaries:Vec<Boundary>,states:Vec<u8>,
     effects:Vec<Effect>,effect_ranges:Vec<parser::Range>,value_effect_base:usize,boundary_effect_base:usize,case_effect_base:usize,
@@ -42,15 +42,15 @@ pub class Data {
     edges:Vec<Edge>,edge_members:Vec<bool>,refines:Vec<bool>,match_cases:Vec<MatchCase>,match_ranges:Vec<parser::Range>,predicates:Vec<Option<TagPredicate>>
 }
 class Grouping { ranges:Vec<parser::Range>,ids:Vec<usize>,offsets:Vec<usize> }
-struct Chain { parent:Option<usize>,field:usize,depth:usize }
-struct FactWork { type_id:usize,path:Option<usize> }
-struct Failure { code: u8, at: usize }
-struct Work { kind: u8, index: usize, mode: u8, mark: usize, aux: usize }
-struct Number { magnitude: usize, negative: bool }
-struct TagTest { owner: usize, tag: usize, payload: usize, union_id: usize, member: usize, equal: bool }
+type Chain = { parent:Option<usize>,field:usize,depth:usize };
+type FactWork = { type_id:usize,path:Option<usize> };
+type Failure = { code: u8, at: usize };
+type Work = { kind: u8, index: usize, mode: u8, mark: usize, aux: usize };
+type Number = { magnitude: usize, negative: bool };
+type TagTest = { owner: usize, tag: usize, payload: usize, union_id: usize, member: usize, equal: bool };
 // Each condition is evaluated once. The two saved states describe its normal
 // true/false outcomes, including short-circuit effects and reachability.
-struct BoolStates { base: usize, yes: usize, no: usize, yes_falls: bool, no_falls: bool }
+type BoolStates = { base: usize, yes: usize, no: usize, yes_falls: bool, no_falls: bool };
 class Context {
     data: Data, live: Vec<u8>, saved: Vec<u8>, work: Vec<Work>, truths: Vec<u8>,
     effect_links:Vec<EffectLink>,effect_heads:Vec<Option<usize>>,effect_tails:Vec<Option<usize>>,effect_seen:Vec<bool>,effect_site:usize,effect_writing:bool,

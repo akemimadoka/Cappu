@@ -14,16 +14,16 @@ import std::result as result;
 // kind=1: input (global parameter ID); kind=2: result (parameter_count sentinel).
 // Path steps are complete real field IDs in this owner. Capabilities are
 // concept IDs, never bit positions. Only input leaves have consumption/routes.
-pub struct Leaf {
+pub type Leaf = {
     function: usize, kind: u8, parameter: usize, type_id: usize,
     path: parser::Range, consumed: parser::Range, destination: Option<usize>, at: usize
-}
-pub struct Capability { concept_id: usize, at: usize }
-pub struct Route { function:usize,input:usize,output:usize,at:usize }
-pub struct Function { inputs: parser::Range, outputs: parser::Range, explicit: bool, at: usize }
-pub struct Diagnostic { phase: u8, code: u8, position: text::Position }
-struct Failure { code: u8, at: usize }
-struct InputCase { conditional:bool,union_type:usize,depth:usize,member:usize }
+};
+pub type Capability = { concept_id: usize, at: usize };
+pub type Route = { function:usize,input:usize,output:usize,at:usize };
+pub type Function = { inputs: parser::Range, outputs: parser::Range, explicit: bool, at: usize };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+type Failure = { code: u8, at: usize };
+type InputCase = { conditional:bool,union_type:usize,depth:usize,member:usize };
 class Data {
     functions: Vec<Function>, leaves: Vec<Leaf>, paths: Vec<usize>, consumed: Vec<Capability>,
     routes:Vec<Route>,input_cases:Vec<InputCase>,leaf_routes:Vec<parser::Range>,route_ids:Vec<usize>,fresh_outputs:Vec<bool>
@@ -33,9 +33,9 @@ class Data {
 pub class Contracts {
     priv prepared:storage::Prepared,priv data:Data,priv paths:result::Result<states::Data,states::Diagnostic>,priv paths_ready:bool
 }
-struct Chain { parent: Option<usize>, field: usize, depth: usize }
-struct Task { type_id:usize,path:Option<usize>,parent:usize,field:usize,condition:InputCase }
-struct Claim { leaf: usize, concept_id: usize, at: usize }
+type Chain = { parent: Option<usize>, field: usize, depth: usize };
+type Task = { type_id:usize,path:Option<usize>,parent:usize,field:usize,condition:InputCase };
+type Claim = { leaf: usize, concept_id: usize, at: usize };
 class Builder { data: Data, work: Vec<Task>, chains: Vec<Chain>, claims: Vec<Claim>, error: Failure }
 
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
