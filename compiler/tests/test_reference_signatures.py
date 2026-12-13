@@ -2,11 +2,28 @@
 import copy
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock, patch
 
 from compiler import verify_reference_signatures as v
 
 
 class ReferenceSignatures(unittest.TestCase):
+    def test_extensionless_binaries_do_not_replace_driver_directories(self):
+        def build(command, **kwargs):
+            binary = command[command.index('-o') + 1]
+            binary.write_bytes(b'program')
+
+        with TemporaryDirectory() as tmp:
+            recorder = Mock(directory=Path(tmp))
+            recorder.run.side_effect = build
+            with patch.object(v, 'os', name='posix'), patch.object(v, 'fixtures', return_value=[]):
+                v.accept(recorder, None, None, {})
+            copies = list((Path(tmp) / 'reference-signatures' / 'standalone').iterdir())
+            self.assertEqual(len(copies), 3)
+            self.assertTrue(all(not f.suffix and f.read_bytes() == b'program' for f in copies))
+
     def test_signature_modes_positions_and_caps_are_not_erased(self):
         for case in v.fixtures():
             if 'uses' not in case['expected']:

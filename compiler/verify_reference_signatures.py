@@ -105,7 +105,7 @@ def accept(recorder, compiler, cc, result):
             (folder / 'main.cappu').write_text(source, encoding='utf-8')
             manifest = folder / 'cappu.toml'
             manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix()) + '\n', encoding='utf-8')
-        binary = root / (name + ('.exe' if os.name == 'nt' else ''))
+        binary = root / (name + '-driver' + ('.exe' if os.name == 'nt' else ''))
         recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
         copied = standalone / binary.name
         shutil.copy2(binary, copied)
