@@ -5,7 +5,7 @@ use cappu_bootstrap::{
     native::{self, BuildConfig},
     project::compile_project,
     runtime::{Config, HeapOptions, HostOp, IoOptions},
-    Category, Diagnostic,
+    shape_declarations, Category, Diagnostic,
 };
 use std::{
     env,
@@ -82,6 +82,37 @@ fn run() -> Result<ExitCode, String> {
     if raw_args.len() == 1 && raw_args[0] == "--version" {
         println!("cappu bootstrap 0.1.0 (M0 + M1 data/control)");
         return Ok(ExitCode::SUCCESS);
+    }
+    // Undocumented D065 migration helper: one line per old `struct` /
+    // `union` declaration: kind, keyword offset, end of the name or generic
+    // parameters, offset of the closing `}`, and 1 when a `;` already follows.
+    if raw_args.len() == 2 && raw_args[0] == "__shape-declarations" {
+        let target = require_utf8_arg(&raw_args[1])?;
+        let source = fs::read_to_string(target).map_err(|e| format!("{target}: {e}"))?;
+        let decls =
+            shape_declarations(&source, false).or_else(|_| shape_declarations(&source, true));
+        return Ok(match decls {
+            Ok(decls) => {
+                for d in decls {
+                    let kind = if d.union { "union" } else { "struct" };
+                    println!(
+                        "{kind} {} {} {} {}",
+                        d.keyword,
+                        d.head_end,
+                        d.close,
+                        u8::from(d.terminated)
+                    );
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!(
+                    "error[{}] at byte {}: {}",
+                    error.code, error.span.offset, error.message
+                );
+                ExitCode::from(1)
+            }
+        });
     }
     // Undocumented migration helper: byte offsets just after each match
     // statement's closing `}` under the current statement grammar.
