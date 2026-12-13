@@ -120,6 +120,58 @@ class LspCoordinateAndSymbolTests(unittest.TestCase):
         )
         self.assertEqual(syms[1]["selectionRange"]["start"], {"line": 6, "character": 3})
 
+    def test_document_symbols_support_d065_type_shapes(self):
+        text = (
+            "import type::helper;\n"
+            "pub type Point = { x: i32, y: i32 };\n"
+            "type Boxed<T> = { value: T };\n"
+            "pub type Raw = union {\n"
+            "    a: u32,\n"
+            "    b: bool,\n"
+            "};\n"
+            "struct Legacy { x: u8 }\n"
+            "fn main() -> u32 { return 0u32; }\n"
+        )
+        syms = cappu_lsp.extract_document_symbols(text, "utf-16")
+        self.assertEqual(
+            [(s["name"], s["kind"]) for s in syms],
+            [
+                ("Point", cappu_lsp.SYMBOL_KIND_STRUCT),
+                ("Boxed", cappu_lsp.SYMBOL_KIND_STRUCT),
+                ("Raw", cappu_lsp.SYMBOL_KIND_STRUCT),
+                ("Legacy", cappu_lsp.SYMBOL_KIND_STRUCT),
+                ("main", cappu_lsp.SYMBOL_KIND_FUNCTION),
+            ],
+        )
+        # Point spans from `type` through trailing `;` on line 1.
+        self.assertEqual(syms[0]["range"]["start"], {"line": 1, "character": 4})
+        self.assertEqual(syms[0]["range"]["end"], {"line": 1, "character": 36})
+        # Raw spans across `union { ... };` from line 3 through line 6.
+        self.assertEqual(syms[2]["range"]["start"], {"line": 3, "character": 4})
+        self.assertEqual(syms[2]["range"]["end"], {"line": 6, "character": 2})
+
+    def test_document_symbols_non_decl_type_in_signatures(self):
+        text = (
+            "fn f(type:usize)->usize{return type;}\n"
+            "fn g() -> m::type::T { }\n"
+            "fn main() -> u32 { return 0u32; }\n"
+        )
+        syms = cappu_lsp.extract_document_symbols(text, "utf-16")
+        self.assertEqual(
+            [(s["name"], s["kind"]) for s in syms],
+            [
+                ("f", cappu_lsp.SYMBOL_KIND_FUNCTION),
+                ("g", cappu_lsp.SYMBOL_KIND_FUNCTION),
+                ("main", cappu_lsp.SYMBOL_KIND_FUNCTION),
+            ],
+        )
+        self.assertEqual(syms[0]["range"]["start"], {"line": 0, "character": 0})
+        self.assertEqual(syms[0]["range"]["end"], {"line": 0, "character": 37})
+        self.assertEqual(syms[1]["range"]["start"], {"line": 1, "character": 0})
+        self.assertEqual(syms[1]["range"]["end"], {"line": 1, "character": 24})
+        self.assertEqual(syms[2]["range"]["start"], {"line": 2, "character": 0})
+        self.assertEqual(syms[2]["range"]["end"], {"line": 2, "character": 33})
+
 
 class LspProtocolAndLifecycleTests(unittest.TestCase):
     def test_stale_async_check_never_overwrites_newer_version(self):

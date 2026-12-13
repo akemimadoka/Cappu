@@ -110,6 +110,26 @@ class VsCodeEditorTests(unittest.TestCase):
             self.assertIsNone(valid_esc.fullmatch(bad), bad)
             self.assertIsNotNone(invalid_esc.fullmatch(bad), bad)
 
+    def test_d065_type_shape_grammar_rules(self):
+        tm = json.loads(
+            (EXT_DIR / "syntaxes" / "cappu.tmLanguage.json").read_text(encoding="utf-8")
+        )
+        decls = tm["repository"]["declarations"]["patterns"]
+        type_decl = re.compile(decls[2]["match"])
+        m1 = type_decl.search("pub type Point = { x: i32, y: i32 };")
+        self.assertIsNotNone(m1)
+        self.assertEqual((m1.group(1), m1.group(2)), ("type", "Point"))
+        m2 = type_decl.search("type Raw<T> = union { a: T, b: u8 };")
+        self.assertIsNotNone(m2)
+        self.assertEqual((m2.group(1), m2.group(2)), ("type", "Raw"))
+        self.assertIsNone(type_decl.search("let k = type as u8;"))
+        kw_decl = next(
+            p["match"]
+            for p in tm["repository"]["keywords"]["patterns"]
+            if p.get("name") == "keyword.declaration.cappu"
+        )
+        self.assertIsNotNone(re.search(kw_decl, "type Point = { x: i32 };"))
+
     def test_textmate_grammar_structure_includes_and_tokens(self):
         tm = json.loads(
             (EXT_DIR / "syntaxes" / "cappu.tmLanguage.json").read_text(encoding="utf-8")

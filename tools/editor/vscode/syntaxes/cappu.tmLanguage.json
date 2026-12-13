@@ -119,6 +119,17 @@
               "name": "entity.name.type.cappu"
             }
           }
+        },
+        {
+          "match": "\\b(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:<[^>]*>)?\\s*=)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.type.cappu"
+            },
+            "2": {
+              "name": "entity.name.type.cappu"
+            }
+          }
         }
       ]
     },
@@ -170,7 +181,7 @@
         },
         {
           "name": "keyword.declaration.cappu",
-          "match": "\\b(?:fn|class|struct|union|enum|concept|impl|mixin|let|module|state|ghost|proof)\\b"
+          "match": "\\b(?:fn|class|struct|union|type|enum|concept|impl|mixin|let|module|state|ghost|proof)\\b"
         },
         {
           "name": "storage.modifier.cappu",
