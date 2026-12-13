@@ -67,6 +67,18 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { places: vec_new::<Place>(), paths: vec_new::<usize>(), values: vec_new::<Value>() },
         error: Failure { code: 0, at: 0 } };
     let mut i = 0usize;
+    // An initializer identifies every read only for a single-assignment
+    // descriptor. Rebinding needs flow-sensitive origins, even across joins.
+    while i < typed::local_count(body) {
+        let local = typed::local(body, i);
+        let s = typed::statement(body, local.statement);
+        let ty = typed::type_info(body, local.type_id);
+        if s.kind == 5 && (ty.kind == 4 || ty.kind == 5) {
+            return result::err::<Data, Failure>(Failure { code: 10, at: s.byte_offset });
+        }
+        i = i + 1;
+    }
+    i = 0;
     while i < typed::node_count(body) {
         let n = typed::node(body, i); let ty = typed::type_info(body, n.type_id);
         let reference = ty.kind == 4 || ty.kind == 5;

@@ -345,6 +345,54 @@
           ]
         ]
       }
+    },
+    {
+      "id": "C4889",
+      "source": "fn f(p:&usize,r:&usize)->usize{let mut q=p;q=r;return *q;}",
+      "source_sha256": "036e4a3bf324de2c6454c64438da12ad6ce8a0516386f38ab26ea6348129cdcb",
+      "expected": {
+        "error": {
+          "phase": 6,
+          "code": 10,
+          "position": {
+            "byte_offset": 31,
+            "line": 1,
+            "column": 32
+          }
+        }
+      }
+    },
+    {
+      "id": "C4890",
+      "source": "fn f(p:&usize,r:&usize,c:bool)->usize{let mut q=p;if c {q=r;}return *q;}",
+      "source_sha256": "f6a28f74fb6a1e2e88f70f79a9d87e146c772e08825ba066d1d5068daf5a9231",
+      "expected": {
+        "error": {
+          "phase": 6,
+          "code": 10,
+          "position": {
+            "byte_offset": 38,
+            "line": 1,
+            "column": 39
+          }
+        }
+      }
+    },
+    {
+      "id": "C4891",
+      "source": "fn f(p:&mut usize)->usize{let mut q=p;return 0;}",
+      "source_sha256": "cd28ca6a742a9306f5f79c6077f4038b952d397ca55677d4de96d42b7de228e1",
+      "expected": {
+        "error": {
+          "phase": 6,
+          "code": 10,
+          "position": {
+            "byte_offset": 26,
+            "line": 1,
+            "column": 27
+          }
+        }
+      }
     }
   ]
 }

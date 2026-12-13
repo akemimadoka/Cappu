@@ -28,7 +28,7 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1
             and data.get('scope') == 'reference-source-paths-only', 'wrong reference path scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(4880, 4889)], 'missing reference path cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in range(4880, 4892)], 'missing reference path cases')
     for c in cases:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'frozen source changed')
     return cases
@@ -60,7 +60,12 @@ def driver(explicit=False):
 
 
 def check(case, output):
-    raw = protocol.decode(output); value = raw['value']
+    raw = protocol.decode(output)
+    if 'error' in case['expected']:
+        expected = dict(data={'None': True}, error={'Some': case['expected']['error']})
+        require(protocol.exact(raw, protocol.returned(expected)), 'wrong reference path rejection')
+        return
+    value = raw['value']
     require(protocol.exact({**raw, 'value': None}, protocol.returned(None)) and set(value) == {'data', 'error'}
             and protocol.exact(value['error'], {'None': True}) and set(value['data']) == {'Some'}, 'wrong reference path protocol')
     data = value['data']['Some']; keys = set(); tables = {}

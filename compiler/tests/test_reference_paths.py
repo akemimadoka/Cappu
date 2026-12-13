@@ -27,6 +27,14 @@ def observation(case):
 class ReferenceSources(unittest.TestCase):
     def test_origins_paths_and_value_roles_are_exact(self):
         for case in v.fixtures():
+            if 'error' in case['expected']:
+                expected = dict(data={'None': True}, error={'Some': case['expected']['error']})
+                raw = v.protocol.returned(copy.deepcopy(expected))
+                v.check(case, json.dumps(raw))
+                raw['value']['error']['Some']['code'] = 9
+                with self.assertRaises(ValueError):
+                    v.check(case, json.dumps(raw))
+                continue
             raw = observation(case)
             v.check(case, json.dumps(raw))
             changes = [lambda d: d.update(values=True),
