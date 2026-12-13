@@ -188,30 +188,38 @@ fn pool_is_module_path(pool: &Vec<u8>, start: usize, end: usize) -> bool {
     return pool_is_ident(pool, seg_start, end);
 }
 
+fn pool_eq_lit(pool: &Vec<u8>, start: usize, end: usize, lit: &[u8]) -> bool {
+    let n = slice_len(lit);
+    if end - start != n { return false; }
+    let mut i = 0usize;
+    while i < n {
+        if vec_get_copy(pool, start + i) != *slice_get(lit, i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn src_eq_lit(source: &text::Source, start: usize, end: usize, lit: &[u8]) -> bool {
+    let n = slice_len(lit);
+    if end - start != n { return false; }
+    let mut i = 0usize;
+    while i < n {
+        if text::byte_at(source, start + i) != *slice_get(lit, i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
 fn pool_is_root(pool: &Vec<u8>, start: usize, end: usize) -> bool {
-    return end - start == 4
-        && vec_get_copy(pool, start) == 114
-        && vec_get_copy(pool, start + 1) == 111
-        && vec_get_copy(pool, start + 2) == 111
-        && vec_get_copy(pool, start + 3) == 116;
+    return pool_eq_lit(pool, start, end, b"root");
 }
 
 fn pool_is_name(pool: &Vec<u8>, start: usize, end: usize) -> bool {
-    return end - start == 4
-        && vec_get_copy(pool, start) == 110
-        && vec_get_copy(pool, start + 1) == 97
-        && vec_get_copy(pool, start + 2) == 109
-        && vec_get_copy(pool, start + 3) == 101;
+    return pool_eq_lit(pool, start, end, b"name");
 }
 
 fn pool_is_source(pool: &Vec<u8>, start: usize, end: usize) -> bool {
-    return end - start == 6
-        && vec_get_copy(pool, start) == 115
-        && vec_get_copy(pool, start + 1) == 111
-        && vec_get_copy(pool, start + 2) == 117
-        && vec_get_copy(pool, start + 3) == 114
-        && vec_get_copy(pool, start + 4) == 99
-        && vec_get_copy(pool, start + 5) == 101;
+    return pool_eq_lit(pool, start, end, b"source");
 }
 
 // Validate `[package] source`: "." or `/`-separated relative segments (no empty, ".", "..", `\`, `:`).
@@ -242,50 +250,15 @@ fn pool_is_valid_source_root(pool: &Vec<u8>, start: usize, end: usize) -> bool {
 }
 
 fn match_header_modules(source: &text::Source, start: usize, end: usize) -> bool {
-    // [modules] (9 bytes)
-    return end - start == 9
-        && text::byte_at(source, start) == 91
-        && text::byte_at(source, start + 1) == 109
-        && text::byte_at(source, start + 2) == 111
-        && text::byte_at(source, start + 3) == 100
-        && text::byte_at(source, start + 4) == 117
-        && text::byte_at(source, start + 5) == 108
-        && text::byte_at(source, start + 6) == 101
-        && text::byte_at(source, start + 7) == 115
-        && text::byte_at(source, start + 8) == 93;
+    return src_eq_lit(source, start, end, b"[modules]");
 }
 
 fn match_header_package(source: &text::Source, start: usize, end: usize) -> bool {
-    // [package] (9 bytes)
-    return end - start == 9
-        && text::byte_at(source, start) == 91
-        && text::byte_at(source, start + 1) == 112
-        && text::byte_at(source, start + 2) == 97
-        && text::byte_at(source, start + 3) == 99
-        && text::byte_at(source, start + 4) == 107
-        && text::byte_at(source, start + 5) == 97
-        && text::byte_at(source, start + 6) == 103
-        && text::byte_at(source, start + 7) == 101
-        && text::byte_at(source, start + 8) == 93;
+    return src_eq_lit(source, start, end, b"[package]");
 }
 
 fn match_header_deps(source: &text::Source, start: usize, end: usize) -> bool {
-    // [dependencies] (14 bytes)
-    return end - start == 14
-        && text::byte_at(source, start) == 91
-        && text::byte_at(source, start + 1) == 100
-        && text::byte_at(source, start + 2) == 101
-        && text::byte_at(source, start + 3) == 112
-        && text::byte_at(source, start + 4) == 101
-        && text::byte_at(source, start + 5) == 110
-        && text::byte_at(source, start + 6) == 100
-        && text::byte_at(source, start + 7) == 101
-        && text::byte_at(source, start + 8) == 110
-        && text::byte_at(source, start + 9) == 99
-        && text::byte_at(source, start + 10) == 105
-        && text::byte_at(source, start + 11) == 101
-        && text::byte_at(source, start + 12) == 115
-        && text::byte_at(source, start + 13) == 93;
+    return src_eq_lit(source, start, end, b"[dependencies]");
 }
 
 // Parse a single- or double-quoted string into p.pool, returning the index after closing quote.
