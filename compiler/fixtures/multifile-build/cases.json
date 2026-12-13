@@ -489,7 +489,6 @@
       }
     },
     {
-<<<<<<< HEAD
       "id": "C1378",
       "name": "p0-193-call-args-left-to-right-trap-before-spin",
       "manifest": "cappu.toml",
@@ -677,6 +676,77 @@
       "files": {
         "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
         "main.cappu": "fn main() -> i32 { let x: i32 = -2147483648; return -x; }\n"
+      },
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 3,
+        "runtime_trap": true
+      }
+    },
+    {
+      "id": "C1388",
+      "name": "issue-194-parenthesized-suffixed-i32-min-cross-module",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn id(x: i32) -> i32 { return x; }\n",
+        "main.cappu": "import root::math as m;\nfn main() -> i32 { return m::id(-(2147483648i32)); }\n"
+      },
+      "expected_modules": [
+        "root::main",
+        "root::math"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": -2147483648
+      }
+    },
+    {
+      "id": "C1389",
+      "name": "issue-194-nested-parenthesized-suffixed-i32-min-cross-module",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\nmath = \"math.cappu\"\n",
+        "math.cappu": "pub fn id(x: i32) -> i32 { return x; }\n",
+        "main.cappu": "import root::math as m;\nfn main() -> i32 { return m::id(-((2147483648i32))); }\n"
+      },
+      "expected_modules": [
+        "root::main",
+        "root::math"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": -2147483648
+      }
+    },
+    {
+      "id": "C1390",
+      "name": "issue-194-positive-parenthesized-suffixed-2147483648-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { return (2147483648i32); }\n"
+      },
+      "preserve_existing": true,
+      "expected": {
+        "status": "error",
+        "category": "frontend_error",
+        "exit_code": 1,
+        "stage0_exit": 1
+      }
+    },
+    {
+      "id": "C1391",
+      "name": "issue-194-double-negation-parenthesized-suffixed-i32-min-traps",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> i32 { return -(-(2147483648i32)); }\n"
       },
       "expected": {
         "status": "ok",
