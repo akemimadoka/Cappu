@@ -214,3 +214,20 @@ pub fn argument_exclusive(p: &Paths, call: usize, index: usize) -> bool {
     return arg.kind == 18 || typed::type_info(&p.body, formal.type_id).kind == 5;
 }
 pub fn position(p: &Paths, at: usize) -> text::Position { return typed::position(&p.body, at); }
+
+// Expression children only; function bodies are separate roots.
+pub fn child_count(p: &Paths, i: usize) -> usize {
+    let n = typed::node(&p.body, i);
+    if n.kind == 3 { return 2; }
+    if n.kind == 4 { return n.arguments.count + 1; }
+    if n.kind == 8 { return n.arguments.count; }
+    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 || n.kind == 17 || n.kind == 18 { return 1; }
+    return 0;
+}
+pub fn child(p: &Paths, i: usize, index: usize) -> usize {
+    let n = typed::node(&p.body, i);
+    if n.kind == 4 { if index == 0 { return n.left; } return argument(p, i, index - 1); }
+    if n.kind == 8 { return typed::initializer(&p.body, n.arguments.start + index).value; }
+    if n.kind == 3 && index == 1 { return n.right; }
+    return n.left;
+}
