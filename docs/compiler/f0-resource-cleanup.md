@@ -347,7 +347,7 @@ phase 9 的 code：1 为资源位置未完整初始化，2 为未转交 / 核销
 统一注册表新增 Full-only `f0-resource-checks`，依赖 release 与实际 C 编译器。它依次执行十个既有专项：资源语法、拥有摘要语法、签名、绑定、完整类型、普通类型、存储、契约、移动、能力流。每项保留原清单摘要、独立结果及 Recorder 日志；任一专项未完成便拒绝组合通过，已有作用域与诊断预期不变。核心仍为六项，无新增外部工具依赖。
 
 ```powershell
-python tools/quick_check.py --gate f0-resource-checks
+python tools/quick_check.py --gate f0-resource-frontend --gate f0-resource-analysis --gate f0-resource-flow
 ```
 
 此命令为注册入口的 scoped 检查。资源子报告的 `source_frontend_verified=true` 与 `user_resource_codegen_verified=false` 区分静态前端和资源用户程序生成；本机产物是实际 Cappu 检查查询，不把它扩大为清理 IR / 资源 C11 已接通。真正的 Full 仍需单独运行完整入口及当前提交合入门槛。

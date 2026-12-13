@@ -66,6 +66,118 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _prepare_command(command):
+    """Return ``(exec_argv, display_argv)`` without silently altering bytes/non-UTF-8 args.
+
+    On Windows, raw ``bytes`` or lone-surrogate arguments cannot be passed
+    losslessly to ``CreateProcessW``; reject them explicitly instead of
+    rewriting them via ``str(b'...')``.
+    """
+    exec_argv = []
+    display_argv = []
+    for arg in command:
+        raw = os.fspath(arg) if isinstance(arg, os.PathLike) else arg
+        if isinstance(raw, bytes):
+            if os.name == "nt":
+                raise ValueError("cannot pass raw bytes argument losslessly on Windows")
+            exec_argv.append(raw)
+            display_argv.append(repr(raw))
+        else:
+            text = raw if isinstance(raw, str) else str(raw)
+            if os.name == "nt":
+                try:
+                    text.encode("utf-16", errors="strict")
+                except UnicodeEncodeError as error:
+                    raise ValueError("cannot pass lone-surrogate argument losslessly on Windows") from error
+            exec_argv.append(text)
+            display_argv.append(text.encode("utf-8", errors="replace").decode("utf-8"))
+    return exec_argv, display_argv
+
+
+def _is_tsv_safe_arg(arg):
+    """Return True if *arg* can be losslessly encoded in a TSV run-batch case line."""
+    if isinstance(arg, bytes):
+        return False
+    text = os.fspath(arg)
+    if isinstance(text, bytes):
+        return False
+    text = str(text)
+    if any(ch in text for ch in ("\t", "\n", "\r", "\x00")):
+        return False
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def parse_batch_records(stdout_bytes, expected_count):
+    """Strictly parse ``CAPPU-BATCH-CASE`` records from ``cappu run-batch`` stdout.
+
+    Every byte of *stdout_bytes* must belong to a well-formed record whose
+    index matches ``0 .. expected_count - 1``. Truncation, trailing garbage,
+    out-of-order indices, or mismatched record counts raise
+    ``Failure("batch_protocol_error", ..., incomplete=True)``.
+    """
+    records = []
+    pos = 0
+    total = len(stdout_bytes)
+    while pos < total:
+        nl = stdout_bytes.find(b"\n", pos)
+        if nl == -1:
+            raise Failure(
+                "batch_protocol_error",
+                f"unterminated CAPPU-BATCH-CASE header at byte {pos}",
+                incomplete=True,
+            )
+        try:
+            header = stdout_bytes[pos:nl].decode("ascii")
+        except UnicodeDecodeError as error:
+            raise Failure(
+                "batch_protocol_error",
+                f"non-ASCII CAPPU-BATCH-CASE header at byte {pos}",
+                incomplete=True,
+            ) from error
+        fields = header.split(" ")
+        if len(fields) != 5 or fields[0] != "CAPPU-BATCH-CASE" or not all(f.isdigit() for f in fields[1:]):
+            raise Failure(
+                "batch_protocol_error",
+                f"malformed CAPPU-BATCH-CASE header: {header!r}",
+                incomplete=True,
+            )
+        idx, exit_code, out_len, err_len = (int(f) for f in fields[1:])
+        if idx != len(records):
+            raise Failure(
+                "batch_protocol_error",
+                f"out-of-order CAPPU-BATCH-CASE index {idx}, expected {len(records)}",
+                incomplete=True,
+            )
+        if exit_code > 255:
+            raise Failure(
+                "batch_protocol_error",
+                f"invalid CAPPU-BATCH-CASE exit code {exit_code} for case {idx}",
+                incomplete=True,
+            )
+        body_start = nl + 1
+        out_end = body_start + out_len
+        err_end = out_end + err_len
+        if err_end > total:
+            raise Failure(
+                "batch_protocol_error",
+                f"truncated CAPPU-BATCH-CASE {idx} payload (need {err_end} bytes, have {total})",
+                incomplete=True,
+            )
+        records.append((exit_code, stdout_bytes[body_start:out_end], stdout_bytes[out_end:err_end]))
+        pos = err_end
+    if len(records) != expected_count:
+        raise Failure(
+            "batch_protocol_error",
+            f"expected {expected_count} CAPPU-BATCH-CASE record(s), got {len(records)}",
+            incomplete=True,
+        )
+    return records
+
+
 class Recorder:
     def __init__(self, directory, timeout, jobs=None):
         self.directory = Path(directory)
@@ -121,8 +233,10 @@ class Recorder:
 
     def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
             separate_stderr=False):
-        record = self._allocate(command, expected, cwd, separate_stderr)
-        return self._execute(record, expected=expected, kind=kind, cwd=cwd, env=env)
+        exec_argv, display_argv = _prepare_command(command)
+        record = self._allocate(display_argv, expected, cwd, separate_stderr)
+        return self._execute(record, expected=expected, kind=kind, cwd=cwd, env=env,
+                             exec_command=exec_argv)
 
     def run_many(self, specs):
         """Run independent commands concurrently.
@@ -134,9 +248,10 @@ class Recorder:
         ``not_run`` and the failure of the earliest spec is raised.
         """
         specs = [(command, dict(options)) for command, options in specs]
-        records = [self._allocate(command, options.get("expected", 0), options.get("cwd", ROOT),
+        prepared = [_prepare_command(command) for command, _ in specs]
+        records = [self._allocate(display_argv, options.get("expected", 0), options.get("cwd", ROOT),
                                   options.get("separate_stderr", False))
-                   for command, options in specs]
+                   for (_, display_argv), (_, options) in zip(prepared, specs)]
         outputs = [None] * len(specs)
         failures = {}
         stop = threading.Event()
@@ -146,7 +261,11 @@ class Recorder:
                 records[index].update(status="not_run")
                 return
             try:
-                outputs[index] = self._execute(records[index], **self._execute_options(specs[index][1]))
+                outputs[index] = self._execute(
+                    records[index],
+                    exec_command=prepared[index][0],
+                    **self._execute_options(specs[index][1]),
+                )
             except Failure as error:
                 failures[index] = error
                 stop.set()
@@ -169,7 +288,7 @@ class Recorder:
         allowed = (expected,) if type(expected) is int else expected
         if not isinstance(allowed, tuple) or not allowed or any(type(code) is not int for code in allowed):
             raise ValueError("expected must be an exit code or a nonempty tuple of exit codes")
-        command = [str(arg) for arg in command]
+        command = [arg if isinstance(arg, str) else str(arg) for arg in command]
         with self._lock:
             log = self.directory / f"{self._prefix}command-{len(self.commands):03d}.log"
             record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
@@ -179,8 +298,9 @@ class Recorder:
             record["stderr_log"] = log.with_suffix(".stderr.log").name
         return record
 
-    def _execute(self, record, *, expected=0, kind="gate_failure", cwd=ROOT, env=None):
-        command = record["command"]
+    def _execute(self, record, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
+                 exec_command=None):
+        command = record["command"] if exec_command is None else exec_command
         log = self.directory / record["log"]
         stderr_log = self.directory / record["stderr_log"] if "stderr_log" in record else None
         self._slots.acquire()
@@ -197,7 +317,7 @@ class Recorder:
             if stderr_log is not None:
                 stderr_log.write_bytes(error.stderr or b"")
             record.update(status="incomplete", kind="timeout")
-            raise Failure("timeout", f"command exceeded {self.timeout}s: {command}", incomplete=True) from error
+            raise Failure("timeout", f"command exceeded {self.timeout}s: {record['command']}", incomplete=True) from error
         finally:
             record["seconds"] = round(time.monotonic() - started, 3)
             self._slots.release()
@@ -215,6 +335,214 @@ class Recorder:
             raise Failure(category, f"expected exit {expected}, got {result.returncode}; see {log}")
         record["status"] = "passed"
         return output
+
+    def run_batch(self, binary, program, cases, *, cwd=ROOT, env=None, allow_retry=False):
+        """Run many ``cappu run`` cases against one *program* via ``cappu run-batch``.
+
+        Each entry in *cases* is ``(args, options)`` where *args* are the CLI
+        arguments following ``[binary, "run", program]`` and *options* accepts
+        ``expected`` (default ``0``), ``kind`` (default ``"gate_failure"``),
+        and ``separate_stderr`` (default ``False``).
+
+        - Only cases with ``separate_stderr=True`` are batched, because
+          ``cappu run-batch`` captures stdout and stderr separately whereas
+          ``Recorder.run(..., separate_stderr=False)`` merges them in
+          chronological order (``stderr=STDOUT``). Cases with
+          ``separate_stderr=False`` fall back to individual ``cappu run``
+          before execution so combined-stream order stays byte-identical.
+        - Cases whose arguments cannot be losslessly represented in TSV (tabs,
+          newlines, NULs, non-UTF-8/bytes, or a single empty-string arg) fall
+          back individually to ``cappu run`` without altering arguments.
+        - Per-case logs, exit codes, and failure categories are recorded
+          separately; batch wall time is recorded only on the transport record
+          (never averaged across cases).
+        - Transport/protocol/timeout failures mark incomplete cases and fail
+          without retrying by default; only ``allow_retry=True`` falls back to
+          individual ``run`` calls while preserving the failed batch attempt.
+        """
+        normalized = [(list(args), dict(options)) for args, options in cases]
+        if not normalized:
+            return []
+        for args, options in normalized:
+            if "cwd" in options and options["cwd"] != cwd:
+                raise ValueError("run_batch cases must share the same cwd")
+            if "env" in options and options["env"] != env:
+                raise ValueError("run_batch cases must share the same env")
+
+        outputs = [None] * len(normalized)
+        case_records = []
+        case_exec_argvs = []
+        segments = []  # list of ("batch" | "single", [indices]) in exact input order
+
+        for idx, (args, options) in enumerate(normalized):
+            expected = options.get("expected", 0)
+            separate_stderr = options.get("separate_stderr", False)
+            cmd = [binary, "run", program, *args]
+            exec_argv, display_argv = _prepare_command(cmd)
+            can_batch = separate_stderr and all(_is_tsv_safe_arg(a) for a in args)
+            if can_batch and len(args) == 1 and str(os.fspath(args[0])) == "":
+                can_batch = False
+            rec = self._allocate(display_argv, expected, cwd, separate_stderr)
+            case_records.append(rec)
+            case_exec_argvs.append(exec_argv)
+            if can_batch:
+                if segments and segments[-1][0] == "batch":
+                    segments[-1][1].append(idx)
+                else:
+                    segments.append(("batch", [idx]))
+            else:
+                segments.append(("single", [idx]))
+
+        def _mark_remaining_not_run(seg_pos):
+            for _, rem_indices in segments[seg_pos + 1:]:
+                for r_idx in rem_indices:
+                    case_records[r_idx].update(status="not_run")
+
+        for seg_pos, (seg_kind, seg_indices) in enumerate(segments):
+            if seg_kind == "single":
+                idx = seg_indices[0]
+                _, options = normalized[idx]
+                try:
+                    outputs[idx] = self._execute(
+                        case_records[idx],
+                        expected=options.get("expected", 0),
+                        kind=options.get("kind", "gate_failure"),
+                        cwd=cwd,
+                        env=env,
+                        exec_command=case_exec_argvs[idx],
+                    )
+                except Failure:
+                    _mark_remaining_not_run(seg_pos)
+                    raise
+                continue
+
+            with self._lock:
+                batch_tag = f"{self._prefix}batch-{len(self.commands):03d}"
+            cases_file = self.directory / f"{batch_tag}.cases.tsv"
+            lines = [
+                "\t".join(str(os.fspath(a)) for a in normalized[idx][0]) + "\n"
+                for idx in seg_indices
+            ]
+            cases_file.write_text("".join(lines), encoding="utf-8", newline="")
+            transport_cmd = [str(binary), "run-batch", str(program), str(cases_file)]
+            transport_rec = self._allocate(transport_cmd, 0, cwd, True)
+            transport_rec.update(
+                batch_transport=True,
+                batch_cases=len(seg_indices),
+                cases_file=cases_file.name,
+            )
+            transport_log = self.directory / transport_rec["log"]
+            transport_err_log = self.directory / transport_rec["stderr_log"]
+
+            batch_failure = None
+            retryable = False
+            batch_timeout = self.timeout * len(seg_indices)
+            self._slots.acquire()
+            started = time.monotonic()
+            try:
+                result = subprocess.run(
+                    transport_cmd,
+                    cwd=cwd,
+                    env=env,
+                    timeout=batch_timeout,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+            except FileNotFoundError as error:
+                transport_rec.update(status="incomplete", kind="tool_missing", error=str(error))
+                batch_failure = Failure("tool_missing", str(error), incomplete=True)
+            except subprocess.TimeoutExpired as error:
+                transport_log.write_bytes(error.stdout or b"")
+                transport_err_log.write_bytes(error.stderr or b"")
+                transport_rec.update(status="incomplete", kind="timeout")
+                batch_failure = Failure(
+                    "timeout",
+                    f"batch exceeded {batch_timeout}s ({len(seg_indices)} cases): {transport_cmd}",
+                    incomplete=True,
+                )
+                retryable = True
+            finally:
+                transport_rec["seconds"] = round(time.monotonic() - started, 3)
+                self._slots.release()
+
+            parsed = None
+            if batch_failure is None:
+                transport_log.write_bytes(result.stdout)
+                transport_err_log.write_bytes(result.stderr)
+                transport_rec["exit"] = result.returncode
+                if result.returncode != 0 or result.stderr:
+                    transport_rec.update(status="incomplete", kind="batch_transport_error")
+                    batch_failure = Failure(
+                        "batch_transport_error",
+                        f"run-batch transport failed (exit {result.returncode}, stderr {len(result.stderr)}B); see {transport_err_log}",
+                        incomplete=True,
+                    )
+                    retryable = True
+                else:
+                    try:
+                        parsed = parse_batch_records(result.stdout, len(seg_indices))
+                    except Failure as error:
+                        transport_rec.update(status="incomplete", kind=error.kind)
+                        batch_failure = error
+                        retryable = True
+
+            if batch_failure is not None:
+                for idx in seg_indices:
+                    case_records[idx].update(
+                        status="incomplete",
+                        kind=batch_failure.kind,
+                        batch_log=transport_rec["log"],
+                    )
+                if allow_retry and retryable:
+                    for pos_in_seg, idx in enumerate(seg_indices):
+                        args, options = normalized[idx]
+                        try:
+                            outputs[idx] = self.run(
+                                [binary, "run", program, *args],
+                                expected=options.get("expected", 0),
+                                kind=options.get("kind", "gate_failure"),
+                                cwd=cwd,
+                                env=env,
+                                separate_stderr=options.get("separate_stderr", False),
+                            )
+                        except Failure:
+                            _mark_remaining_not_run(seg_pos)
+                            raise
+                else:
+                    _mark_remaining_not_run(seg_pos)
+                    raise batch_failure
+            else:
+                transport_rec["status"] = "passed"
+                seg_failures = {}
+                for b_pos, idx in enumerate(seg_indices):
+                    exit_code, case_out, case_err = parsed[b_pos]
+                    _, options = normalized[idx]
+                    expected = options.get("expected", 0)
+                    kind = options.get("kind", "gate_failure")
+                    rec = case_records[idx]
+                    rec.update(batch_log=transport_rec["log"], batch_index=b_pos, exit=exit_code)
+                    log = self.directory / rec["log"]
+                    log.write_bytes(case_out)
+                    (self.directory / rec["stderr_log"]).write_bytes(case_err)
+                    output = case_out.decode("utf-8", errors="replace")
+                    allowed = (expected,) if type(expected) is int else expected
+                    if exit_code not in allowed:
+                        combined = (case_out + case_err).decode("utf-8", errors="replace")
+                        markers = re.findall(r"verification\[([a-z_]+)\]", combined)
+                        category = markers[-1] if markers else kind
+                        rec.update(status="failed", kind=category)
+                        seg_failures[idx] = Failure(
+                            category,
+                            f"expected exit {expected}, got {exit_code}; see {log}",
+                        )
+                    else:
+                        rec["status"] = "passed"
+                        outputs[idx] = output
+                if seg_failures:
+                    _mark_remaining_not_run(seg_pos)
+                    raise seg_failures[min(seg_failures)]
+
+        return outputs
 
 
 def default_jobs(environ=None):
@@ -930,6 +1258,7 @@ def validate_registry(gates=GATES):
         uses_tools[gate.name] = bool(gate.tools)
     if gates is _DEFAULT_GATES:
         validate_shards(FULL_SHARDS, gates)
+        validate_resource_groups(RESOURCE_CHECK_GROUPS, RESOURCE_CHECK_SUITES)
     return gates
 
 
