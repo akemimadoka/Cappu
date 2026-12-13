@@ -53,7 +53,9 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>) -> bool {
                     vec_set_copy(live, v.index, true);
                     let n = paths::body_node(p, v.index);
                     let mut j = 0usize;
-                    while j < paths::child_count(p, v.index) {
+                    let mut children = 0usize;
+                    match paths::child_count(p, v.index) { Some(count) => { children = count; }, None => { return false; }, };
+                    while j < children {
                         let mut include = true;
                         if n.kind == 3 && j == 1 && n.operator >= 12 {
                             let known = vec_get_copy(truths, n.left);
@@ -116,6 +118,9 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
     // of the whole object. Mark the outermost access and each argument end.
     while i < paths::value_count(p) {
         let n = paths::body_node(p, i);
+        // Validate traversal before computing liveness: a new expression must
+        // never hide its calls by looking like a leaf or dead code.
+        match paths::child_count(p, i) { Some(_) => {}, None => { return error(p, 10, n.start); }, };
         if !push(&mut sites, Site { call: 0, argument: 0, base: false }) { return error(p, 7, n.start); }
         let mut truth = 0u8;
         if n.kind == 5 { truth = 1; if n.index == 1 { truth = 2; } }
@@ -128,7 +133,6 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
             else if left != 0 { truth = vec_get_copy(&truths, n.right); }
         }
         if !push(&mut live, false) || !push(&mut truths, truth) || !push(&mut skipped, false) { return error(p, 7, n.start); }
-        if n.kind == 14 { return error(p, 10, n.start); }
         if n.kind == 9 || n.kind == 16 || n.kind == 17 || n.kind == 18 {
             let mut s = vec_get_copy(&sites, n.left); s.base = true;
             vec_set_copy(&mut sites, n.left, s);
@@ -153,7 +157,9 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         let n = paths::body_node(p, i);
         if vec_get_copy(&skipped, i) {
             let mut j = 0usize;
-            while j < paths::child_count(p, i) {
+            let mut children = 0usize;
+            match paths::child_count(p, i) { Some(count) => { children = count; }, None => { return error(p, 10, n.start); }, };
+            while j < children {
                 vec_set_copy(&mut skipped, paths::child(p, i, j), true);
                 j = j + 1;
             }

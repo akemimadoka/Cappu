@@ -215,14 +215,16 @@ pub fn argument_exclusive(p: &Paths, call: usize, index: usize) -> bool {
 }
 pub fn position(p: &Paths, at: usize) -> text::Position { return typed::position(&p.body, at); }
 
-// Expression children only; function bodies are separate roots.
-pub fn child_count(p: &Paths, i: usize) -> usize {
+// Expression children only; function bodies are separate roots. Unknown
+// traversal is distinct from a known leaf, including in dead expressions.
+pub fn child_count(p: &Paths, i: usize) -> Option<usize> {
     let n = typed::node(&p.body, i);
-    if n.kind == 3 { return 2; }
-    if n.kind == 4 { return n.arguments.count + 1; }
-    if n.kind == 8 { return n.arguments.count; }
-    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 || n.kind == 17 || n.kind == 18 { return 1; }
-    return 0;
+    if n.kind == 3 { return Some(2); }
+    if n.kind == 4 { return Some(n.arguments.count + 1); }
+    if n.kind == 8 { return Some(n.arguments.count); }
+    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 || n.kind == 17 || n.kind == 18 { return Some(1); }
+    if n.kind == 1 || n.kind == 2 || n.kind == 5 || n.kind == 6 || n.kind == 7 || n.kind == 11 || n.kind == 13 || n.kind == 15 { return Some(0); }
+    return None;
 }
 pub fn child(p: &Paths, i: usize, index: usize) -> usize {
     let n = typed::node(&p.body, i);
