@@ -53,6 +53,21 @@
     "literals": {
       "patterns": [
         {
+          "name": "string.quoted.double.byte.cappu",
+          "begin": "b\"",
+          "end": "\"|$",
+          "patterns": [
+            {
+              "name": "constant.character.escape.cappu",
+              "match": "\\\\(?:[nrt0'\"\\\\]|x[0-9A-Fa-f]{2})"
+            },
+            {
+              "name": "invalid.illegal.escape.cappu",
+              "match": "\\\\."
+            }
+          ]
+        },
+        {
           "name": "constant.character.byte.cappu",
           "begin": "b'",
           "end": "'",
