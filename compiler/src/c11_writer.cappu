@@ -10,12 +10,11 @@ pub fn byte(buffer: &mut Buffer, value: u8) {
         };
     }
 }
-pub fn word(buffer: &mut Buffer, value: u32, count: u8) {
-    let mut remaining = value;
-    let mut i = 0u8;
+pub fn bytes(buffer: &mut Buffer, data: &[u8]) {
+    let mut i = 0usize;
+    let count = slice_len(data);
     while i < count && !buffer.failed {
-        byte(&mut *buffer, (remaining % 256) as u8);
-        remaining = remaining / 256;
+        byte(&mut *buffer, *slice_get(data, i));
         i = i + 1;
     }
 }
