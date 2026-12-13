@@ -939,10 +939,10 @@ fn dispatch(c:&mut Context,p:&input::Contracts,t:Work) -> bool {
     else{return fail(c,9,0);}return true;
 }
 fn context() -> Context {
-    return Context{data:Data{roots:vec_new::<Root>(),slots:vec_new::<Slot>(),paths:vec_new::<usize>(),origins:vec_new::<Origin>(),
-        primitives:vec_new::<Primitive>(),calls:vec_new::<Call>(),exits:vec_new::<Exit>()},chains:vec_new::<Chain>(),tasks:vec_new::<Task>(),calls:vec_new::<usize>(),
-        leaf_origins:vec_new::<usize>(),targets:vec_new::<usize>(),truths:vec_new::<u8>(),live:vec_new::<u8>(),bits:vec_new::<bool>(),
-        saved_live:vec_new::<u8>(),saved_bits:vec_new::<bool>(),absent:vec_new::<bool>(),saved_absent:vec_new::<bool>(),members:vec_new::<bool>(),saved_members:vec_new::<bool>(),scope_arms:vec_new::<usize>(),dispose:vec_new::<usize>(),work:vec_new::<Work>(),conditions:vec_new::<BoolStates>(),frames:0,function:0,falls:true,error:Failure{code:0,at:0}};
+    return Context{data:Data{roots:vec_new(),slots:vec_new(),paths:vec_new(),origins:vec_new(),
+        primitives:vec_new(),calls:vec_new(),exits:vec_new()},chains:vec_new(),tasks:vec_new(),calls:vec_new(),
+        leaf_origins:vec_new(),targets:vec_new(),truths:vec_new(),live:vec_new(),bits:vec_new(),
+        saved_live:vec_new(),saved_bits:vec_new(),absent:vec_new(),saved_absent:vec_new(),members:vec_new(),saved_members:vec_new(),scope_arms:vec_new(),dispose:vec_new(),work:vec_new(),conditions:vec_new(),frames:0,function:0,falls:true,error:Failure{code:0,at:0}};
 }
 fn check_entry(c:&mut Context,p:&input::Contracts,f:usize,groups:&Vec<usize>,choice:usize) -> bool {
     let mut i=0usize;while i<vec_len(&c.live){vec_set_copy(&mut c.live,i,0);i=i+1;}i=0;while i<vec_len(&c.bits){vec_set_copy(&mut c.bits,i,false);i=i+1;}
@@ -971,7 +971,7 @@ fn check_entry(c:&mut Context,p:&input::Contracts,f:usize,groups:&Vec<usize>,cho
     return !c.falls||return_value(c,p,None,None,sig.name.start);
 }
 fn build(p:&input::Contracts,grants:&Vec<Grant>) -> result::Result<Data,Failure> {
-    let mut c=context();if !prepare(&mut c,p,grants){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
+    let mut c=context();if !prepare(&mut c,p,grants){return result::err(c.error);}let mut f=0usize;
     while f<input::function_count(p){if !input::external(p,f){let sig=input::signature(p,f);let inputs=input::function(p,f).inputs;
         let mut split=false;let mut i=0usize;while i<input::route_count(p){let r=input::route_info(p,i);
             if r.function==f&&input::conditional_input(p,r.input)&&input::output_may_be_fresh(p,r.output){split=true;}i=i+1;}
@@ -981,18 +981,18 @@ fn build(p:&input::Contracts,grants:&Vec<Grant>) -> result::Result<Data,Failure>
                 if u.members.count>1{while k<inputs.count{let leaf=inputs.start+k;let item=input::leaf(p,leaf);
                     let mut fresh=false;let mut route=0usize;while route<input::route_count(p){let r=input::route_info(p,route);
                         if r.input==leaf&&input::output_may_be_fresh(p,r.output){fresh=true;}route=route+1;}
-                    if item.parameter==root&&input::conditional_input(p,leaf)&&fresh{match contract_slot(&c,p,root,item.path){None=>{return result::err::<Data,Failure>(Failure{code:9,at:item.at});},Some(slot)=>{
+                    if item.parameter==root&&input::conditional_input(p,leaf)&&fresh{match contract_slot(&c,p,root,item.path){None=>{return result::err(Failure{code:9,at:item.at});},Some(slot)=>{
                         let mut member=0usize;while member<u.members.count{relevant=relevant||mandatory_member_slot(&c,p,vec_get_copy(&c.data.slots,slot).path,u,member);member=member+1;}
                     }};}k=k+1;
                 }}
-                if relevant{if u.members.count>1024/cases{return result::err::<Data,Failure>(Failure{code:10,at:sig.name.start});}
-                    if !push(&mut groups,id){return result::err::<Data,Failure>(Failure{code:7,at:sig.name.start});}cases=cases*u.members.count;
+                if relevant{if u.members.count>1024/cases{return result::err(Failure{code:10,at:sig.name.start});}
+                    if !push(&mut groups,id){return result::err(Failure{code:7,at:sig.name.start});}cases=cases*u.members.count;
                 }j=j+1;
             }i=i+1;
         }}
-        let mut choice=0usize;while choice<cases{if !check_entry(&mut c,p,f,&groups,choice){return result::err::<Data,Failure>(c.error);}choice=choice+1;}
+        let mut choice=0usize;while choice<cases{if !check_entry(&mut c,p,f,&groups,choice){return result::err(c.error);}choice=choice+1;}
     }f=f+1;}
-    return result::ok::<Data,Failure>(c.data);
+    return result::ok(c.data);
 }
 
 fn inflight_roots(p:&input::Contracts,data:&Data) -> bool {
@@ -1012,24 +1012,24 @@ pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Check
         // Match payload transfer uses this owner's successful path witness;
         // preserve its diagnostics before running the capability walk.
         // Conditional inputs retain their existing grant-diagnostic priority.
-        if conditional{let mut c=context();if !bindings(&mut c,&p,grants){return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:c.error.code,position:input::position(&p,c.error.at)});}}
-        match moves::check(p){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
-            Ok(_)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:9,position:text::Position{byte_offset:0,line:1,column:1}});},};
+        if conditional{let mut c=context();if !bindings(&mut c,&p,grants){return result::err(Diagnostic{phase:9,code:c.error.code,position:input::position(&p,c.error.at)});}}
+        match moves::check(p){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+            Ok(_)=>{return result::err(Diagnostic{phase:9,code:9,position:text::Position{byte_offset:0,line:1,column:1}});},};
     }
-    match build(&p,grants){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:e.code,position:input::position(&p,e.at)});},
-        Ok(data)=>{if !inflight_roots(&p,&data){return result::err::<Checked,Diagnostic>(Diagnostic{phase:9,code:9,position:input::position(&p,0)});}
-            match moves::check(p){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
-            Ok(moved)=>{return result::ok::<Checked,Diagnostic>(Checked{moved:moved,data:data});},}},};
+    match build(&p,grants){Err(e)=>{return result::err(Diagnostic{phase:9,code:e.code,position:input::position(&p,e.at)});},
+        Ok(data)=>{if !inflight_roots(&p,&data){return result::err(Diagnostic{phase:9,code:9,position:input::position(&p,0)});}
+            match moves::check(p){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+            Ok(moved)=>{return result::ok(Checked{moved:moved,data:data});},}},};
 }
 pub fn analyze(source:text::Source,bits:u8,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
-    match input::analyze(source,bits){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p,grants);},};
+    match input::analyze(source,bits){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return check(p,grants);},};
 }
 pub fn check_inflight(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
-    match input::with_inflight(source){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+    match input::with_inflight(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
         Ok(p)=>{return check(p,grants);},};
 }
 pub fn analyze_inflight(source:text::Source,bits:u8,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
-    match input::analyze(source,bits){Err(e)=>{return result::err::<Checked,Diagnostic>(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+    match input::analyze(source,bits){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
         Ok(p)=>{return check_inflight(p,grants);},};
 }
 pub fn inflight_mode(p:&Checked) -> bool{return moves::inflight_mode(&p.moved);}

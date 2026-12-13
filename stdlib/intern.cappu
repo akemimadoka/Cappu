@@ -14,10 +14,10 @@ pub class Interner {
 
 pub fn new() -> Interner {
     return Interner {
-        pool: vec_new::<u8>(),
-        starts: vec_new::<usize>(),
-        ends: vec_new::<usize>(),
-        buckets: vec_new::<usize>(),
+        pool: vec_new(),
+        starts: vec_new(),
+        ends: vec_new(),
+        buckets: vec_new(),
         count: 0,
     };
 }

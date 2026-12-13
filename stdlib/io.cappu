@@ -83,18 +83,18 @@ pub fn arg(index: usize) -> result::Result<Vec<u8>, IoError> {
     let mut buf = vec_new::<u8>();
     let status = io_arg_read(&mut buf, index);
     if status == 0 {
-        return result::ok::<Vec<u8>, IoError>(buf);
+        return result::ok(buf);
     }
-    return result::err::<Vec<u8>, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn arg_into(index: usize, buf: Vec<u8>) -> result::Result<Vec<u8>, BufferError> {
     let mut target = buf;
     let status = io_arg_read(&mut target, index);
     if status == 0 {
-        return result::ok::<Vec<u8>, BufferError>(target);
+        return result::ok(target);
     }
-    return result::err::<Vec<u8>, BufferError>(BufferError {
+    return result::err(BufferError {
         kind: error_from_status(status),
         buffer: target,
     });
@@ -104,18 +104,18 @@ pub fn read_file(path: &Vec<u8>) -> result::Result<Vec<u8>, IoError> {
     let mut buf = vec_new::<u8>();
     let status = io_read_file(&mut buf, path);
     if status == 0 {
-        return result::ok::<Vec<u8>, IoError>(buf);
+        return result::ok(buf);
     }
-    return result::err::<Vec<u8>, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn read_file_into(path: &Vec<u8>, buf: Vec<u8>) -> result::Result<Vec<u8>, BufferError> {
     let mut target = buf;
     let status = io_read_file(&mut target, path);
     if status == 0 {
-        return result::ok::<Vec<u8>, BufferError>(target);
+        return result::ok(target);
     }
-    return result::err::<Vec<u8>, BufferError>(BufferError {
+    return result::err(BufferError {
         kind: error_from_status(status),
         buffer: target,
     });
@@ -124,17 +124,17 @@ pub fn read_file_into(path: &Vec<u8>, buf: Vec<u8>) -> result::Result<Vec<u8>, B
 pub fn write_file(path: &Vec<u8>, data: &Vec<u8>) -> result::Result<void, IoError> {
     let status = io_write_file(data, path);
     if status == 0 {
-        return result::ok::<void, IoError>(());
+        return result::ok(());
     }
-    return result::err::<void, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn write_file_owned(path: &Vec<u8>, data: Vec<u8>) -> result::Result<void, BufferError> {
     let status = io_write_file(&data, path);
     if status == 0 {
-        return result::ok::<void, BufferError>(());
+        return result::ok(());
     }
-    return result::err::<void, BufferError>(BufferError {
+    return result::err(BufferError {
         kind: error_from_status(status),
         buffer: data,
     });
@@ -143,17 +143,17 @@ pub fn write_file_owned(path: &Vec<u8>, data: Vec<u8>) -> result::Result<void, B
 pub fn write_stdout(data: &Vec<u8>) -> result::Result<void, IoError> {
     let status = io_write_stdout(data);
     if status == 0 {
-        return result::ok::<void, IoError>(());
+        return result::ok(());
     }
-    return result::err::<void, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn write_stdout_owned(data: Vec<u8>) -> result::Result<void, BufferError> {
     let status = io_write_stdout(&data);
     if status == 0 {
-        return result::ok::<void, BufferError>(());
+        return result::ok(());
     }
-    return result::err::<void, BufferError>(BufferError {
+    return result::err(BufferError {
         kind: error_from_status(status),
         buffer: data,
     });
@@ -162,17 +162,17 @@ pub fn write_stdout_owned(data: Vec<u8>) -> result::Result<void, BufferError> {
 pub fn write_stderr(data: &Vec<u8>) -> result::Result<void, IoError> {
     let status = io_write_stderr(data);
     if status == 0 {
-        return result::ok::<void, IoError>(());
+        return result::ok(());
     }
-    return result::err::<void, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn write_stderr_owned(data: Vec<u8>) -> result::Result<void, BufferError> {
     let status = io_write_stderr(&data);
     if status == 0 {
-        return result::ok::<void, BufferError>(());
+        return result::ok(());
     }
-    return result::err::<void, BufferError>(BufferError {
+    return result::err(BufferError {
         kind: error_from_status(status),
         buffer: data,
     });
@@ -181,25 +181,25 @@ pub fn write_stderr_owned(data: Vec<u8>) -> result::Result<void, BufferError> {
 pub fn mkdir(path: &Vec<u8>) -> result::Result<void, IoError> {
     let status = io_mkdir(path);
     if status == 0 {
-        return result::ok::<void, IoError>(());
+        return result::ok(());
     }
-    return result::err::<void, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn remove_file(path: &Vec<u8>) -> result::Result<void, IoError> {
     let status = io_remove_file(path);
     if status == 0 {
-        return result::ok::<void, IoError>(());
+        return result::ok(());
     }
-    return result::err::<void, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn rename(from: &Vec<u8>, to: &Vec<u8>) -> result::Result<void, IoError> {
     let status = io_rename(from, to);
     if status == 0 {
-        return result::ok::<void, IoError>(());
+        return result::ok(());
     }
-    return result::err::<void, IoError>(error_from_status(status));
+    return result::err(error_from_status(status));
 }
 
 pub fn write_file_atomic(
@@ -209,14 +209,14 @@ pub fn write_file_atomic(
 ) -> result::Result<void, IoError> {
     let write_status = io_write_file(data, tmp_path);
     if write_status != 0 {
-        return result::err::<void, IoError>(error_from_status(write_status));
+        return result::err(error_from_status(write_status));
     }
     let rename_status = io_rename(tmp_path, target_path);
     if rename_status == 0 {
-        return result::ok::<void, IoError>(());
+        return result::ok(());
     }
     let _ = io_remove_file(tmp_path);
-    return result::err::<void, IoError>(error_from_status(rename_status));
+    return result::err(error_from_status(rename_status));
 }
 
 pub fn write_file_atomic_owned(
@@ -226,17 +226,17 @@ pub fn write_file_atomic_owned(
 ) -> result::Result<void, BufferError> {
     let write_status = io_write_file(&data, tmp_path);
     if write_status != 0 {
-        return result::err::<void, BufferError>(BufferError {
+        return result::err(BufferError {
             kind: error_from_status(write_status),
             buffer: data,
         });
     }
     let rename_status = io_rename(tmp_path, target_path);
     if rename_status == 0 {
-        return result::ok::<void, BufferError>(());
+        return result::ok(());
     }
     let _ = io_remove_file(tmp_path);
-    return result::err::<void, BufferError>(BufferError {
+    return result::err(BufferError {
         kind: error_from_status(rename_status),
         buffer: data,
     });

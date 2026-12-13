@@ -357,21 +357,21 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
 }
 
 fn build(source: &text::Source, ast: &parser::Ast) -> result::Result<Data, Failure> {
-    let mut b = Builder { data: Data { types: vec_new::<Type>(), fields: vec_new::<Field>(),
-        declarations: vec_new::<usize>(), projections: vec_new::<Projection>(), paths: vec_new::<usize>() },
-        targets: vec_new::<usize>(), pending: vec_new::<usize>(), heads: vec_new::<usize>(),
-        edges: vec_new::<Edge>(), queue: vec_new::<usize>(), error: Failure { code: 0, at: 0 } };
-    if !prepare(&mut b, source, ast) || !dependencies(&mut b, source, ast) { return result::err::<Data, Failure>(b.error); }
+    let mut b = Builder { data: Data { types: vec_new(), fields: vec_new(),
+        declarations: vec_new(), projections: vec_new(), paths: vec_new() },
+        targets: vec_new(), pending: vec_new(), heads: vec_new(),
+        edges: vec_new(), queue: vec_new(), error: Failure { code: 0, at: 0 } };
+    if !prepare(&mut b, source, ast) || !dependencies(&mut b, source, ast) { return result::err(b.error); }
     let mut cursor = 0usize;
     while cursor < vec_len(&b.queue) {
         let index = vec_get_copy(&b.queue, cursor);
-        if !layout(&mut b, source, ast, index) { return result::err::<Data, Failure>(b.error); }
+        if !layout(&mut b, source, ast, index) { return result::err(b.error); }
         let mut edge = vec_get_copy(&b.heads, index);
         while edge != 0 {
             let item = vec_get_copy(&b.edges, edge - 1); let pending = vec_get_copy(&b.pending, item.parent) - 1;
             vec_set_copy(&mut b.pending, item.parent, pending);
             if pending == 0 && !push(&mut b.queue, item.parent) {
-                return result::err::<Data, Failure>(Failure { code: 7, at: parser::aggregate(ast, item.parent).name.start });
+                return result::err(Failure { code: 7, at: parser::aggregate(ast, item.parent).name.start });
             }
             edge = item.next;
         }
@@ -380,40 +380,40 @@ fn build(source: &text::Source, ast: &parser::Ast) -> result::Result<Data, Failu
     if cursor != parser::aggregate_count(ast) {
         let mut i = 0usize;
         while i < parser::aggregate_count(ast) {
-            if vec_get_copy(&b.pending, i) != 0 { return result::err::<Data, Failure>(Failure {
+            if vec_get_copy(&b.pending, i) != 0 { return result::err(Failure {
                 code: 3, at: parser::aggregate(ast, i).name.start
             }); }
             i = i + 1;
         }
     }
-    return result::ok::<Data, Failure>(b.data);
+    return result::ok(b.data);
 }
 
 // Analyze consumes the source so the resolved tables cannot be detached from
 // their AST/source owner. This phase checks declarations, not function bodies.
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagnostic> {
-    if bits != 64 { return result::err::<Program, Diagnostic>(Diagnostic { phase: 1, code: 8, position: text::position(&source, 0) }); }
+    if bits != 64 { return result::err(Diagnostic { phase: 1, code: 8, position: text::position(&source, 0) }); }
     match parser::parse(&source) {
-        Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+        Err(error) => { return result::err(Diagnostic {
             phase: 0, code: error.code, position: text::position(&source, error.byte_offset)
         }); },
         Ok(ast) => {
-            if parser::resources(&ast) { return result::err::<Program, Diagnostic>(Diagnostic {
+            if parser::resources(&ast) { return result::err(Diagnostic {
                 phase: 1, code: 10, position: text::position(&source, parser::resource_start(&ast))
             }); }
             // Every other reference is resource syntax, rejected above. Only the
             // scalar pipeline types shared `&[u8]` / `&u8` (D058); aggregate
             // programs reject every reference type.
             if parser::extended(&ast) { match parser::reference_start(&ast) {
-                Some(at) => { return result::err::<Program, Diagnostic>(Diagnostic {
+                Some(at) => { return result::err(Diagnostic {
                     phase: 1, code: 10, position: text::position(&source, at)
                 }); }, None => {},
             }; }
             match build(&source, &ast) {
-            Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+            Err(error) => { return result::err(Diagnostic {
                 phase: 1, code: error.code, position: text::position(&source, error.at)
             }); },
-            Ok(data) => { return result::ok::<Program, Diagnostic>(Program { source: source, ast: ast, data: data }); },
+            Ok(data) => { return result::ok(Program { source: source, ast: ast, data: data }); },
         } },
     };
 }

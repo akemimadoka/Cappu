@@ -345,7 +345,7 @@ fn match_syntax(w:&mut Writer,ast:&parser::Ast){
 
 fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let mut tree = ast;
-    let mut writer = Writer { bytes: vec_new::<u8>(), failed: false };
+    let mut writer = Writer { bytes: vec_new(), failed: false };
     // Extended syntax uses [2, old-six-arenas, declarations, fields, initializers].
     // Version 3 appends concepts, externals, type uses and capabilities;
     // version 4 further appends public summary, clause, path, step and cap arenas.

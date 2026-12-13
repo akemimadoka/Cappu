@@ -698,26 +698,26 @@ fn plan(c: &mut Context, program: &input::Input, function: usize) -> bool {
 }
 
 pub fn build(p: &input::Input) -> result::Result<Plan, input::Failure> {
-    let mut c = Context { data: Plan { steps: vec_new::<typed::Step>(), places: vec_new::<Place>(), labels: 0,
-        paths: vec_new::<usize>(), source_places: vec_new::<Option<usize>>(), local_places: vec_new::<Option<usize>>(),
-        actions: vec_new::<Action>(), boundary_actions: vec_new::<Option<usize>>(),
-        function_steps: vec_new::<parser::Range>(), function_actions: vec_new::<parser::Range>() },
-        work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), sites: vec_new::<usize>(),
-        place_map: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(), error: input::Failure { code: 0, at: 0 },
-        block_arm: vec_new::<usize>(), positions: vec_new::<bool>(), matches: vec_new::<Site>(), first: vec_new::<usize>(),
-        statement_block: vec_new::<usize>(), block_parent: vec_new::<usize>(), visits: vec_new::<Visit>(), recorded: vec_new::<bool>(),
-        normals: vec_new::<bool>() };
-    if !prepare(&mut c, p) || !flow(&mut c, p) { return result::err::<Plan, input::Failure>(c.error); }
+    let mut c = Context { data: Plan { steps: vec_new(), places: vec_new(), labels: 0,
+        paths: vec_new(), source_places: vec_new(), local_places: vec_new(),
+        actions: vec_new(), boundary_actions: vec_new(),
+        function_steps: vec_new(), function_actions: vec_new() },
+        work: vec_new(), local_map: vec_new(), target_map: vec_new(), sites: vec_new(),
+        place_map: vec_new(), truths: vec_new(), falls: vec_new(), error: input::Failure { code: 0, at: 0 },
+        block_arm: vec_new(), positions: vec_new(), matches: vec_new(), first: vec_new(),
+        statement_block: vec_new(), block_parent: vec_new(), visits: vec_new(), recorded: vec_new(),
+        normals: vec_new() };
+    if !prepare(&mut c, p) || !flow(&mut c, p) { return result::err(c.error); }
     let mut i = 0usize;
     while i < input::function_count(p) {
         let start = vec_len(&c.data.steps); let actions = vec_len(&c.data.actions);
-        if !input::external(p, i) && !plan(&mut c, p, i) { return result::err::<Plan, input::Failure>(c.error); }
+        if !input::external(p, i) && !plan(&mut c, p, i) { return result::err(c.error); }
         if !push(&mut c.data.function_steps, parser::Range { start: start, count: vec_len(&c.data.steps) - start })
             || !push(&mut c.data.function_actions, parser::Range { start: actions, count: vec_len(&c.data.actions) - actions }) {
-            return result::err::<Plan, input::Failure>(input::Failure { code: 7, at: 0 });
+            return result::err(input::Failure { code: 7, at: 0 });
         } i = i + 1;
     }
-    return result::ok::<Plan, input::Failure>(c.data);
+    return result::ok(c.data);
 }
 pub fn step_count(p: &Plan) -> usize { return vec_len(&p.steps); }
 pub fn instruction(p: &Plan, i: usize) -> typed::Step { return vec_get_copy(&p.steps, i); }

@@ -834,73 +834,73 @@ fn plan(c: &mut Context, program: &bind::Program, function: usize) -> bool {
 }
 fn check_data(program: &bind::Program, bits: u8, instructions: bool) -> result::Result<Data, Failure> {
     let mut c = Context {
-        data: Data { nodes: vec_new::<Node>(), steps: vec_new::<Step>(), locals: vec_new::<Local>(), projections: vec_new::<Projection>(), labels: 0 },
-        domains: vec_new::<domain::Domain>(), parents: vec_new::<usize>(), ranks: vec_new::<u8>(),
-        names: vec_new::<usize>(), targets: vec_new::<bool>(), constructors: vec_new::<usize>(),
-        anchors: vec_new::<Anchor>(), edges: vec_new::<Edge>(),
-        work: vec_new::<Work>(), local_map: vec_new::<usize>(), target_map: vec_new::<usize>(), heads: vec_new::<usize>(),
-        uses: vec_new::<LocalUse>(), local_order: vec_new::<usize>(), truths: vec_new::<u8>(), falls: vec_new::<bool>(),
-        pending_projections: vec_new::<PendingProjection>(), projection_heads: vec_new::<usize>(),
-        ready_roots: vec_new::<usize>(), queued_roots: vec_new::<bool>(), ready_at: 0,
+        data: Data { nodes: vec_new(), steps: vec_new(), locals: vec_new(), projections: vec_new(), labels: 0 },
+        domains: vec_new(), parents: vec_new(), ranks: vec_new(),
+        names: vec_new(), targets: vec_new(), constructors: vec_new(),
+        anchors: vec_new(), edges: vec_new(),
+        work: vec_new(), local_map: vec_new(), target_map: vec_new(), heads: vec_new(),
+        uses: vec_new(), local_order: vec_new(), truths: vec_new(), falls: vec_new(),
+        pending_projections: vec_new(), projection_heads: vec_new(),
+        ready_roots: vec_new(), queued_roots: vec_new(), ready_at: 0,
         // Only the scalar pipeline, which plans instructions, types slices.
         slices: instructions, referenced: false, error: Failure { code: 0, at: 0 }
     };
-    if bits != 32 && bits != 64 { return result::err::<Data, Failure>(Failure { code: 9, at: 0 }); }
-    if !prepare_locals(&mut c, program) || !index_names(&mut c, program) { return result::err::<Data, Failure>(c.error); }
+    if bits != 32 && bits != 64 { return result::err(Failure { code: 9, at: 0 }); }
+    if !prepare_locals(&mut c, program) || !index_names(&mut c, program) { return result::err(c.error); }
     let mut i = 0usize;
     while i < bind::expression_count(program) {
-        if !initial_node(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        if !initial_node(&mut c, program, i) { return result::err(c.error); }
         i = i + 1;
     }
     i = 0;
     while i < bind::function_count(program) {
-        if !constraints(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        if !constraints(&mut c, program, i) { return result::err(c.error); }
         i = i + 1;
     }
     if !assignment_uses(&mut c, program) || !flow(&mut c, program) || !solve(&mut c, program) || !finish(&mut c, program, bits) {
-        return result::err::<Data, Failure>(c.error);
+        return result::err(c.error);
     }
     if instructions {
         i = 0;
         while i < bind::function_count(program) {
-            if !plan(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+            if !plan(&mut c, program, i) { return result::err(c.error); }
             i = i + 1;
         }
     }
     // Slices are typed only when instructions are planned, so the steps exist.
-    if c.slices && c.referenced && !references(&mut c, program) { return result::err::<Data, Failure>(c.error); }
-    return result::ok::<Data, Failure>(c.data);
+    if c.slices && c.referenced && !references(&mut c, program) { return result::err(c.error); }
+    return result::ok(c.data);
 }
 pub fn check(program: bind::Program, bits: u8) -> result::Result<Program, Diagnostic> {
     // The binding-only aggregate entry must not bypass pending type/move checks.
     if bind::extended(&program) {
-        return result::err::<Program, Diagnostic>(Diagnostic { phase: 1, code: 10, position: bind::position(&program, 0) });
+        return result::err(Diagnostic { phase: 1, code: 10, position: bind::position(&program, 0) });
     }
     match check_data(&program, bits, true) {
-        Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+        Err(error) => { return result::err(Diagnostic {
             phase: 2, code: error.code, position: bind::position(&program, error.at)
         }); },
-        Ok(data) => { return result::ok::<Program, Diagnostic>(Program { bound: program, data: data, bits: bits }); },
+        Ok(data) => { return result::ok(Program { bound: program, data: data, bits: bits }); },
     };
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagnostic> {
     match bind::bind(source) {
-        Err(error) => { return result::err::<Program, Diagnostic>(Diagnostic {
+        Err(error) => { return result::err(Diagnostic {
             phase: 1, code: error.code, position: error.position
         }); },
         Ok(program) => { return check(program, bits); },
     };
 }
 pub fn resolve_aggregate_types(source: text::Source, bits: u8) -> result::Result<ResolvedTypes, Diagnostic> {
-    if bits != 64 { return result::err::<ResolvedTypes, Diagnostic>(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); }
+    if bits != 64 { return result::err(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); }
     match bind::bind_aggregates(source) {
-        Err(error) => { return result::err::<ResolvedTypes, Diagnostic>(Diagnostic { phase: 1, code: error.code, position: error.position }); },
+        Err(error) => { return result::err(Diagnostic { phase: 1, code: error.code, position: error.position }); },
         Ok(program) => {
             match check_data(&program, bits, false) {
-                Err(error) => { return result::err::<ResolvedTypes, Diagnostic>(Diagnostic {
+                Err(error) => { return result::err(Diagnostic {
                     phase: 2, code: error.code, position: bind::position(&program, error.at)
                 }); },
-                Ok(data) => { return result::ok::<ResolvedTypes, Diagnostic>(ResolvedTypes { bound: program, data: data, bits: bits }); },
+                Ok(data) => { return result::ok(ResolvedTypes { bound: program, data: data, bits: bits }); },
             }
         },
     };

@@ -44,21 +44,21 @@ pub class Input {
 }
 pub struct Failure { code: u8, at: usize }
 fn empty() -> Input {
-    return Input { nodes: vec_new::<typed::Node>(), locals: vec_new::<typed::Local>(),
-        functions: vec_new::<bind::Signature>(), externs: vec_new::<bool>(),
-        statements: vec_new::<parser::Statement>(), blocks: vec_new::<parser::Range>(),
-        links: vec_new::<usize>(), targets: vec_new::<bind::Target>(),
-        initializers: vec_new::<bind::Initializer>(), projections: vec_new::<typed::Projection>(),
-        paths: vec_new::<usize>(), values: vec_new::<Option<usize>>(),
-        local_places: vec_new::<Option<usize>>(), anchors: vec_new::<storage::Boundary>(),
-        source_places:vec_new::<SourcePlace>(),source_paths:vec_new::<usize>(),
-        matches:vec_new::<MatchInput>(),arms:vec_new::<ArmInput>(),cases:vec_new::<CaseInput>(),arm_links:vec_new::<usize>(),results:false,copyable:vec_new::<bool>(),
-        inflight:vec_new::<storage::Inflight>(),inflight_returns:vec_new::<InflightReturn>(),inflight_live:vec_new::<InflightLive>() };
+    return Input { nodes: vec_new(), locals: vec_new(),
+        functions: vec_new(), externs: vec_new(),
+        statements: vec_new(), blocks: vec_new(),
+        links: vec_new(), targets: vec_new(),
+        initializers: vec_new(), projections: vec_new(),
+        paths: vec_new(), values: vec_new(),
+        local_places: vec_new(), anchors: vec_new(),
+        source_places:vec_new(),source_paths:vec_new(),
+        matches:vec_new(),arms:vec_new(),cases:vec_new(),arm_links:vec_new(),results:false,copyable:vec_new(),
+        inflight:vec_new(),inflight_returns:vec_new(),inflight_live:vec_new() };
 }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
     match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
 }
-fn allocation() -> result::Result<Input, Failure> { return result::err::<Input, Failure>(Failure { code: 7, at: 0 }); }
+fn allocation() -> result::Result<Input, Failure> { return result::err(Failure { code: 7, at: 0 }); }
 fn blank() -> typed::Projection {
     return typed::Projection { node: 0, base: 0, type_id: 0, path: parser::Range { start: 0, count: 0 } };
 }
@@ -137,7 +137,7 @@ pub fn from_moves(p: &old::Program) -> result::Result<Input, Failure> {
     while i < old::target_count(p) { if !push(&mut data.targets, old::target(p, i)) { return allocation(); } i = i + 1; }
     i = 0;
     while i < old::initializer_count(p) { if !push(&mut data.initializers, old::initializer(p, i)) { return allocation(); } i = i + 1; }
-    return result::ok::<Input, Failure>(data);
+    return result::ok(data);
 }
 pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     // With result slots, arms carry their tail Value and B14 reservation; the
@@ -155,15 +155,15 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
         let n = checked::node(p, i);
         if n.kind == 9 {
             let mut place = 0usize; let mut base = 0usize;
-            match checked::value(p, i).place { Some(x) => { place = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, };
-            match checked::value(p, n.left).place { Some(x) => { base = x; }, None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }, };
+            match checked::value(p, i).place { Some(x) => { place = x; }, None => { return result::err(Failure { code: 9, at: n.start }); }, };
+            match checked::value(p, n.left).place { Some(x) => { base = x; }, None => { return result::err(Failure { code: 9, at: n.start }); }, };
             let depth = checked::place_depth(p, place); let start = checked::place_depth(p, base);
-            if depth < start { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); }
+            if depth < start { return result::err(Failure { code: 9, at: n.start }); }
             let path = parser::Range { start: vec_len(&data.paths), count: depth - start }; let mut j = start;
             while j < depth {
                 match checked::place_step(p, place, j) {
                     Some(field) => { if !push(&mut data.paths, field) { return allocation(); } },
-                    None => { return result::err::<Input, Failure>(Failure { code: 9, at: n.start }); },
+                    None => { return result::err(Failure { code: 9, at: n.start }); },
                 }; j = j + 1;
             }
             vec_set_copy(&mut data.projections, n.index, typed::Projection { node: i, base: n.left, type_id: n.type_id, path: path });
@@ -180,7 +180,7 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     }
     i=0;while i<checked::place_count(p){let place=checked::place_info(p,i);let depth=checked::place_depth(p,i);let start=vec_len(&data.source_paths);let mut j=0usize;
         while j<depth{match checked::place_step(p,i,j){Some(field)=>{if !push(&mut data.source_paths,field){return allocation();}},
-            None=>{return result::err::<Input,Failure>(Failure{code:9,at:0});}};j=j+1;}
+            None=>{return result::err(Failure{code:9,at:0});}};j=j+1;}
         if !push(&mut data.source_places,SourcePlace{kind:place.kind,root:place.root,parent:place.parent,type_id:place.type_id,path:parser::Range{start:start,count:depth}}){return allocation();}i=i+1;
     }
     i = 0;
@@ -200,8 +200,8 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     i = 0;
     while i < checked::boundary_count(p) { if !push(&mut data.anchors, checked::anchor(p, i)) { return allocation(); } i = i + 1; }
     if !copy_matches(&mut data,p){return allocation();}
-    let failure=copy_inflight(&mut data,p);if failure!=0{return result::err::<Input,Failure>(Failure{code:failure,at:0});}
-    return result::ok::<Input, Failure>(data);
+    let failure=copy_inflight(&mut data,p);if failure!=0{return result::err(Failure{code:failure,at:0});}
+    return result::ok(data);
 }
 pub fn node_count(p: &Input) -> usize { return vec_len(&p.nodes); }
 pub fn node(p: &Input, i: usize) -> typed::Node { return vec_get_copy(&p.nodes, i); }

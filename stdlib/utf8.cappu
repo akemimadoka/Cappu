@@ -117,10 +117,10 @@ fn boundary(s: &[u8], at: usize) -> bool {
 // `Err` means invalid bytes there or `*at` past the end. `*at` advances only on `Ok(Some)`.
 pub fn next_scalar(s: &[u8], at: &mut usize) -> result::Result<Option<Scalar>, DecodeError> {
     let i = *at;
-    if i == slice_len(s) { return result::ok::<Option<Scalar>, DecodeError>(None); }
-    if i > slice_len(s) { return result::err::<Option<Scalar>, DecodeError>(DecodeError { at: i }); }
+    if i == slice_len(s) { return result::ok(None); }
+    if i > slice_len(s) { return result::err(DecodeError { at: i }); }
     let n = sequence_len(s, i);
-    if n == 0 { return result::err::<Option<Scalar>, DecodeError>(DecodeError { at: i }); }
+    if n == 0 { return result::err(DecodeError { at: i }); }
     let lead = *slice_get(s, i) as u32;
     let mut value = lead;
     if n == 2 { value = lead - 192u32; }
@@ -132,38 +132,38 @@ pub fn next_scalar(s: &[u8], at: &mut usize) -> result::Result<Option<Scalar>, D
         k = k + 1;
     }
     *at = i + n;
-    return result::ok::<Option<Scalar>, DecodeError>(Some(Scalar { code: value }));
+    return result::ok(Some(Scalar { code: value }));
 }
 
 pub fn new() -> String {
-    return String { buf: vec_new::<u8>() };
+    return String { buf: vec_new() };
 }
 
 // Takes `buf` as text when it is valid UTF-8; otherwise returns it unchanged in the error.
 pub fn from_utf8(buf: Vec<u8>) -> result::Result<String, Utf8Error> {
     let n = valid_up_to(vec_as_slice(&buf));
     if n == vec_len(&buf) {
-        return result::ok::<String, Utf8Error>(String { buf: buf });
+        return result::ok(String { buf: buf });
     }
-    return result::err::<String, Utf8Error>(Utf8Error { valid_up_to: n, bytes: buf });
+    return result::err(Utf8Error { valid_up_to: n, bytes: buf });
 }
 
 // Copies valid UTF-8 `s` into a new string; `s` is only borrowed.
 pub fn from_slice(s: &[u8]) -> result::Result<String, SliceError> {
     let n = valid_up_to(s);
     if n != slice_len(s) {
-        return result::err::<String, SliceError>(SliceError { kind: 1, valid_up_to: n });
+        return result::err(SliceError { kind: 1, valid_up_to: n });
     }
     let mut buf = vec_new::<u8>();
     let mut i = 0usize;
     while i < n {
         match vec_try_push(&mut buf, *slice_get(s, i)) {
-            Some(_) => { return result::err::<String, SliceError>(SliceError { kind: 2, valid_up_to: n }); },
+            Some(_) => { return result::err(SliceError { kind: 2, valid_up_to: n }); },
             None => {},
         };
         i = i + 1;
     }
-    return result::ok::<String, SliceError>(String { buf: buf });
+    return result::ok(String { buf: buf });
 }
 
 pub fn as_bytes(s: &String) -> &[u8]

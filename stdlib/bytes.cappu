@@ -7,7 +7,7 @@ pub class Bytes {
 }
 
 pub fn new() -> Bytes {
-    return Bytes { data: vec_new::<u8>() };
+    return Bytes { data: vec_new() };
 }
 
 pub fn from_vec(data: Vec<u8>) -> Bytes {

@@ -17,24 +17,24 @@ fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
 }
 fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
     let mut plan = Plan {
-        node_slot: vec_new::<usize>(), parameter_slot: vec_new::<usize>(), local_slot: vec_new::<usize>(),
-        first: vec_new::<usize>(), end: vec_new::<usize>(), slots: vec_new::<usize>(), arguments: vec_new::<usize>(),
+        node_slot: vec_new(), parameter_slot: vec_new(), local_slot: vec_new(),
+        first: vec_new(), end: vec_new(), slots: vec_new(), arguments: vec_new(),
         slices: false
     };
     let mut i = 0usize;
     while i < typed::node_count(p) {
-        if !push(&mut plan.node_slot, 0) { return result::err::<Plan, u8>(3); }
+        if !push(&mut plan.node_slot, 0) { return result::err(3); }
         i = i + 1;
     }
     i = 0;
     while i < typed::parameter_count(p) {
-        if !push(&mut plan.parameter_slot, 0) { return result::err::<Plan, u8>(3); }
+        if !push(&mut plan.parameter_slot, 0) { return result::err(3); }
         i = i + 1;
     }
     i = 0;
     while i < typed::function_count(p) {
         if !push(&mut plan.first, typed::step_count(p)) || !push(&mut plan.end, typed::step_count(p))
-            || !push(&mut plan.slots, 0) || !push(&mut plan.arguments, 0) { return result::err::<Plan, u8>(3); }
+            || !push(&mut plan.slots, 0) || !push(&mut plan.arguments, 0) { return result::err(3); }
         let signature = typed::function(p, i);
         let mut j = 0usize; let mut compact = 0usize;
         while j < signature.parameters.count {
@@ -50,11 +50,11 @@ fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
     i = 0;
     while i < typed::step_count(p) {
         let s = typed::instruction(p, i);
-        if s.function >= typed::function_count(p) { return result::err::<Plan, u8>(4); }
+        if s.function >= typed::function_count(p) { return result::err(4); }
         if vec_get_copy(&plan.first, s.function) == typed::step_count(p) { vec_set_copy(&mut plan.first, s.function, i); }
         vec_set_copy(&mut plan.end, s.function, i + 1);
         if s.op >= 1 && s.op <= 3 {
-            if s.node >= typed::node_count(p) { return result::err::<Plan, u8>(4); }
+            if s.node >= typed::node_count(p) { return result::err(4); }
             let node = typed::node(p, s.node);
             if node.type_id != 0 && node.type_id != 6 && vec_get_copy(&plan.node_slot, s.node) == 0 {
                 let count = vec_get_copy(&plan.slots, s.function) + 1;
@@ -63,9 +63,9 @@ fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
             }
             if s.op == 1 && node.kind == 15 { plan.slices = true; }
             if s.op == 1 && node.kind == 4 {
-                if node.index >= typed::function_count(p) { return result::err::<Plan, u8>(4); }
+                if node.index >= typed::function_count(p) { return result::err(4); }
                 let callee = typed::function(p, node.index);
-                if callee.parameters.count != node.arguments.count { return result::err::<Plan, u8>(4); }
+                if callee.parameters.count != node.arguments.count { return result::err(4); }
                 let mut j = 0usize; let mut count = 0usize;
                 while j < callee.parameters.count {
                     if typed::parameter(p, callee.parameters.start + j).type_id != 0 { count = count + 1; }
@@ -79,15 +79,15 @@ fn make_plan(p: &typed::Program) -> result::Result<Plan, u8> {
     i = 0;
     while i < typed::local_count(p) {
         let local = typed::local(p, i); let mut slot = 0usize;
-        if local.function >= typed::function_count(p) { return result::err::<Plan, u8>(4); }
+        if local.function >= typed::function_count(p) { return result::err(4); }
         if local.type_id != 0 {
             slot = vec_get_copy(&plan.slots, local.function) + 1;
             vec_set_copy(&mut plan.slots, local.function, slot);
         }
-        if !push(&mut plan.local_slot, slot) { return result::err::<Plan, u8>(3); }
+        if !push(&mut plan.local_slot, slot) { return result::err(3); }
         i = i + 1;
     }
-    return result::ok::<Plan, u8>(plan);
+    return result::ok(plan);
 }
 fn c_type(w: &mut out::Buffer, ty: usize) -> bool {
     if ty == 0 { c::type_void(w); } else if ty == 1 { c::type_i32(w); }
@@ -358,7 +358,7 @@ fn diagnostic(p: &typed::Program, code: u8, at: usize) -> Diagnostic {
     return Diagnostic { code: code, position: typed::position(p, at) };
 }
 pub fn emit(p: &typed::Program) -> result::Result<out::Buffer, Diagnostic> {
-    if typed::target_bits(p) != 64 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 5, 0)); }
+    if typed::target_bits(p) != 64 { return result::err(diagnostic(p, 5, 0)); }
     let mut selected = typed::function_count(p); let mut i = 0usize;
     while i < typed::function_count(p) {
         let f = typed::function(p, i); let t = f.name;
@@ -367,22 +367,22 @@ pub fn emit(p: &typed::Program) -> result::Result<out::Buffer, Diagnostic> {
             && typed::source_byte(p, t.start + 3) == 110 { selected = i; }
         i = i + 1;
     }
-    if selected == typed::function_count(p) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 1, 0)); }
+    if selected == typed::function_count(p) { return result::err(diagnostic(p, 1, 0)); }
     let main_function = typed::function(p, selected);
-    if main_function.parameters.count != 0 { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 2, main_function.name.start)); }
+    if main_function.parameters.count != 0 { return result::err(diagnostic(p, 2, main_function.name.start)); }
     if main_function.result_type == 7 || main_function.result_type == 8 {
-        return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 6, main_function.name.start));
+        return result::err(diagnostic(p, 6, main_function.name.start));
     }
     match make_plan(p) {
-        Err(code) => { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, code, 0)); },
+        Err(code) => { return result::err(diagnostic(p, code, 0)); },
         Ok(plan) => {
             let mut w = out::create(); c::includes(&mut w); source(&mut w, p); c::runtime(&mut w);
             if plan.slices { c::scalar_slice(&mut w); }
             if !functions(&mut w, p, &plan) || !wrapper(&mut w, p, selected) {
-                return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 4, 0));
+                return result::err(diagnostic(p, 4, 0));
             }
-            if out::failed(&w) { return result::err::<out::Buffer, Diagnostic>(diagnostic(p, 3, 0)); }
-            return result::ok::<out::Buffer, Diagnostic>(w);
+            if out::failed(&w) { return result::err(diagnostic(p, 3, 0)); }
+            return result::ok(w);
         },
     };
 }

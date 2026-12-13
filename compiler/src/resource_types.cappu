@@ -495,7 +495,7 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
         if !push(&mut b.data.runtime.matches, m) { return fail(b, 2, 7, m.keyword.start); }
         i = i + 1;
     }
-    b.data.expressions = vec_new::<parser::Expression>(); return true;
+    b.data.expressions = vec_new(); return true;
 }
 
 // Keep the value-feature boundary for owners whose storage/contract rules do
@@ -553,47 +553,47 @@ fn match_borrow_boundary(ast: &parser::Ast) -> Option<usize> {
 
 fn read_source(source: text::Source, contracts: bool, values: bool) -> result::Result<Signatures, Diagnostic> {
     match parser::parse(&source) {
-        Err(e) => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
+        Err(e) => { return result::err(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
             match reference_boundary(&ast) {
-                Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+                Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
             match match_borrow_boundary(&ast) {
-                Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+                Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
             let result_feature_at = match_value_boundary(&ast);
             // The ordinary types-only source entry rejects result slots; contract
             // entries preserve them for later ownership and capability checks.
             if !values { match result_feature_at {
-                Some(at) => { return result::err::<Signatures,Diagnostic>(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+                Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             }; }
             // Explicit public contracts must not disappear into unchecked
             // signature/body owners before contract resolution is connected.
-            if !contracts && parser::ownership_count(&ast) != 0 { return result::err::<Signatures, Diagnostic>(Diagnostic {
+            if !contracts && parser::ownership_count(&ast) != 0 { return result::err(Diagnostic {
                 phase: 2, code: 10, position: text::position(&source, parser::ownership_info(&ast, 0).ensures.start)
             }); }
             let mut ast = ast;
-            let mut b = Builder { data: Data { expressions: vec_new::<parser::Expression>(), uses: vec_new::<TypeUse>(), capabilities: vec_new::<Capability>(),
-                parameters: vec_new::<Parameter>(), functions: vec_new::<Function>(), fields: vec_new::<usize>(), annotations: vec_new::<Annotation>(),
-                tagged:vec_new::<Tagged>(),tag_cases:vec_new::<TagCase>(), result_feature_at: result_feature_at, runtime: Runtime {
-                    syntax_expressions: 0, expressions: vec_new::<parser::Expression>(), sources: vec_new::<usize>(),
-                    blocks: vec_new::<parser::Range>(), statements: vec_new::<parser::Statement>(), links: vec_new::<usize>(), initializers: vec_new::<parser::Initializer>(),
-                    matches: vec_new::<parser::MatchExpression>(), block_tails: vec_new::<Option<usize>>() } },
+            let mut b = Builder { data: Data { expressions: vec_new(), uses: vec_new(), capabilities: vec_new(),
+                parameters: vec_new(), functions: vec_new(), fields: vec_new(), annotations: vec_new(),
+                tagged:vec_new(),tag_cases:vec_new(), result_feature_at: result_feature_at, runtime: Runtime {
+                    syntax_expressions: 0, expressions: vec_new(), sources: vec_new(),
+                    blocks: vec_new(), statements: vec_new(), links: vec_new(), initializers: vec_new(),
+                    matches: vec_new(), block_tails: vec_new() } },
                 error: Failure { phase: 0, code: 0, at: 0 } };
-            if !build(&mut b, &source, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
+            if !build(&mut b, &source, &ast) { return result::err(Diagnostic {
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
             while parser::expression_count(&ast) != 0 {
                 match parser::pop_expression(&mut ast) {
-                    Some(e) => { if !push(&mut b.data.expressions, e) { return result::err::<Signatures, Diagnostic>(Diagnostic {
+                    Some(e) => { if !push(&mut b.data.expressions, e) { return result::err(Diagnostic {
                         phase: 2, code: 7, position: text::position(&source, e.origin.start) }); } },
-                    None => { return result::err::<Signatures, Diagnostic>(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
+                    None => { return result::err(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
                 };
             }
-            if !check_tags(&mut b,&source,&ast){return result::err::<Signatures,Diagnostic>(Diagnostic{
+            if !check_tags(&mut b,&source,&ast){return result::err(Diagnostic{
                 phase:b.error.phase,code:b.error.code,position:text::position(&source,b.error.at)});}
-            if !partition_runtime(&mut b, &ast) { return result::err::<Signatures, Diagnostic>(Diagnostic {
+            if !partition_runtime(&mut b, &ast) { return result::err(Diagnostic {
                 phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
-            return result::ok::<Signatures, Diagnostic>(Signatures { source: source, ast: ast, data: b.data });
+            return result::ok(Signatures { source: source, ast: ast, data: b.data });
         },
     };
 }

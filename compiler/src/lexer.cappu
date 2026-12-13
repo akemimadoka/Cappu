@@ -146,13 +146,13 @@ fn skip_trivia(source: &text::Source, start: usize, limit: usize) -> result::Res
         } else if starts_with(source, at, limit, 47, 42) {
             match block_end(source, at, limit) {
                 Some(end) => { at = end; },
-                None => { return result::err::<usize, Diagnostic>(error(source, 1, at)); },
+                None => { return result::err(error(source, 1, at)); },
             };
         } else {
-            return result::ok::<usize, Diagnostic>(at);
+            return result::ok(at);
         }
     }
-    return result::ok::<usize, Diagnostic>(at);
+    return result::ok(at);
 }
 
 fn word_end(source: &text::Source, start: usize, limit: usize) -> usize {
@@ -188,33 +188,33 @@ fn scan(source: &text::Source, at: usize, limit: usize) -> result::Result<Token,
     let first = text::byte_at(source, at);
     if first == 98 && limit - at >= 2 && text::byte_at(source, at + 1) == 39 {
         match byte_literal_end(source, at, limit) {
-            Some(end) => { return result::ok::<Token, Diagnostic>(Token { kind: 4, start: at, end: end }); },
-            None => { return result::err::<Token, Diagnostic>(error(source, 5, at)); },
+            Some(end) => { return result::ok(Token { kind: 4, start: at, end: end }); },
+            None => { return result::err(error(source, 5, at)); },
         };
     }
     if first == 98 && limit - at >= 2 && text::byte_at(source, at + 1) == 34 {
         match byte_string_end(source, at, limit) {
-            Some(end) => { return result::ok::<Token, Diagnostic>(Token { kind: 5, start: at, end: end }); },
-            None => { return result::err::<Token, Diagnostic>(error(source, 7, at)); },
+            Some(end) => { return result::ok(Token { kind: 5, start: at, end: end }); },
+            None => { return result::err(error(source, 7, at)); },
         };
     }
     if first == 39 || first == 34 {
-        return result::err::<Token, Diagnostic>(error(source, 6, at));
+        return result::err(error(source, 6, at));
     }
     if letter(first) || digit(first) {
         let mut kind = 1u8;
         if digit(first) { kind = 2; }
-        return result::ok::<Token, Diagnostic>(Token {
+        return result::ok(Token {
             kind: kind, start: at, end: word_end(source, at, limit)
         });
     }
     if limit - at >= 2 && paired_operator(first, text::byte_at(source, at + 1)) {
-        return result::ok::<Token, Diagnostic>(Token { kind: 3, start: at, end: at + 2 });
+        return result::ok(Token { kind: 3, start: at, end: at + 2 });
     }
     if single_symbol(first) {
-        return result::ok::<Token, Diagnostic>(Token { kind: 3, start: at, end: at + 1 });
+        return result::ok(Token { kind: 3, start: at, end: at + 1 });
     }
-    return result::err::<Token, Diagnostic>(error(source, 2, at));
+    return result::err(error(source, 2, at));
 }
 
 pub fn tokenize(source: &text::Source) -> result::Result<Tokens, Diagnostic> {
@@ -224,22 +224,22 @@ pub fn tokenize(source: &text::Source) -> result::Result<Tokens, Diagnostic> {
     while at < limit {
         match skip_trivia(source, at, limit) {
             Ok(next) => { at = next; },
-            Err(diagnostic) => { return result::err::<Tokens, Diagnostic>(diagnostic); },
+            Err(diagnostic) => { return result::err(diagnostic); },
         };
         if at < limit {
             match scan(source, at, limit) {
                 Ok(token) => {
                     at = token.end;
                     match vec_try_push(&mut tokens, token) {
-                        Some(original) => { return result::err::<Tokens, Diagnostic>(error(source, 3, original.start)); },
+                        Some(original) => { return result::err(error(source, 3, original.start)); },
                         None => {},
                     }
                 },
-                Err(diagnostic) => { return result::err::<Tokens, Diagnostic>(diagnostic); },
+                Err(diagnostic) => { return result::err(diagnostic); },
             };
         }
     }
-    return result::ok::<Tokens, Diagnostic>(Tokens { items: tokens, eof: text::position(source, limit) });
+    return result::ok(Tokens { items: tokens, eof: text::position(source, limit) });
 }
 
 /// The value of a byte literal token (kind 4).

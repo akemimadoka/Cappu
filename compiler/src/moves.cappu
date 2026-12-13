@@ -238,33 +238,33 @@ fn dispatch(c: &mut Context, p: &typed::ResolvedTypes, item: Work) -> bool {
     return true;
 }
 fn check(p: &typed::ResolvedTypes) -> result::Result<void, Failure> {
-    let mut c = Context { live: vec_new::<bool>(), statements: vec_new::<usize>(), targets: vec_new::<usize>(), truths: vec_new::<u8>(),
-        saved: vec_new::<bool>(), work: vec_new::<Work>(), falls: true, function: 0, error: Failure { code: 0, at: 0 } };
-    if !prepare(&mut c, p) { return result::err::<void, Failure>(c.error); }
+    let mut c = Context { live: vec_new(), statements: vec_new(), targets: vec_new(), truths: vec_new(),
+        saved: vec_new(), work: vec_new(), falls: true, function: 0, error: Failure { code: 0, at: 0 } };
+    if !prepare(&mut c, p) { return result::err(c.error); }
     let mut i = 0usize;
     while i < typed::resolved_function_count(p) {
         let f = typed::resolved_function(p, i); c.function = i; c.falls = true;
         let mut j = 0usize;
         while j < f.parameters.count { vec_set_copy(&mut c.live, f.parameters.start + j, true); j = j + 1; }
-        if !work(&mut c, 10, f.body, 0, 0, 0) { return result::err::<void, Failure>(c.error); }
+        if !work(&mut c, 10, f.body, 0, 0, 0) { return result::err(c.error); }
         while vec_len(&c.work) != 0 {
             match vec_pop(&mut c.work) {
-                Some(item) => { if !dispatch(&mut c, p, item) { return result::err::<void, Failure>(c.error); } }, None => {},
+                Some(item) => { if !dispatch(&mut c, p, item) { return result::err(c.error); } }, None => {},
             };
         }
         i = i + 1;
     }
-    return result::ok::<void, Failure>(());
+    return result::ok(());
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, typed::Diagnostic> {
     match typed::resolve_aggregate_types(source, bits) {
-        Err(e) => { return result::err::<Program, typed::Diagnostic>(e); },
+        Err(e) => { return result::err(e); },
         Ok(p) => {
             match check(&p) {
-                Err(e) => { return result::err::<Program, typed::Diagnostic>(typed::Diagnostic {
+                Err(e) => { return result::err(typed::Diagnostic {
                     phase: 3, code: e.code, position: typed::resolved_position(&p, e.at)
                 }); },
-                Ok(_) => { return result::ok::<Program, typed::Diagnostic>(Program { resolved: p }); },
+                Ok(_) => { return result::ok(Program { resolved: p }); },
             }
         },
     };

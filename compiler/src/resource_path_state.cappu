@@ -532,22 +532,22 @@ fn partition(c:&mut Context,p:&input::Prepared) -> bool {
 fn group(owners:&Vec<usize>,selected:&Vec<usize>,functions:usize) -> result::Result<Grouping,u8>{
     let mut ranges=vec_new::<parser::Range>();let mut cursors=vec_new::<usize>();
     let mut ids=vec_new::<usize>();let mut offsets=vec_new::<usize>();let mut i=0usize;
-    while i<functions{if !push(&mut ranges,blank()){return result::err::<Grouping,u8>(7);}i=i+1;}
-    i=0;while i<vec_len(selected){let id=vec_get_copy(selected,i);if id>=vec_len(owners){return result::err::<Grouping,u8>(9);}
-        let f=vec_get_copy(owners,id);if f>=functions{return result::err::<Grouping,u8>(9);}
+    while i<functions{if !push(&mut ranges,blank()){return result::err(7);}i=i+1;}
+    i=0;while i<vec_len(selected){let id=vec_get_copy(selected,i);if id>=vec_len(owners){return result::err(9);}
+        let f=vec_get_copy(owners,id);if f>=functions{return result::err(9);}
         let range=vec_get_copy(&ranges,f);vec_set_copy(&mut ranges,f,parser::Range{start:0,count:range.count+1});i=i+1;
     }
     let mut start=0usize;i=0;while i<functions{let range=vec_get_copy(&ranges,i);
         vec_set_copy(&mut ranges,i,parser::Range{start:start,count:range.count});
-        if !push(&mut cursors,start){return result::err::<Grouping,u8>(7);}start=start+range.count;i=i+1;
+        if !push(&mut cursors,start){return result::err(7);}start=start+range.count;i=i+1;
     }
-    i=0;while i<vec_len(owners){if !push(&mut offsets,0){return result::err::<Grouping,u8>(7);}i=i+1;}
-    i=0;while i<vec_len(selected){if !push(&mut ids,0){return result::err::<Grouping,u8>(7);}i=i+1;}
+    i=0;while i<vec_len(owners){if !push(&mut offsets,0){return result::err(7);}i=i+1;}
+    i=0;while i<vec_len(selected){if !push(&mut ids,0){return result::err(7);}i=i+1;}
     i=0;while i<vec_len(selected){let id=vec_get_copy(selected,i);let f=vec_get_copy(owners,id);let next=vec_get_copy(&cursors,f);
         vec_set_copy(&mut ids,next,id);vec_set_copy(&mut offsets,id,next-vec_get_copy(&ranges,f).start);
         vec_set_copy(&mut cursors,f,next+1);i=i+1;
     }
-    return result::ok::<Grouping,u8>(Grouping{ranges:ranges,ids:ids,offsets:offsets});
+    return result::ok(Grouping{ranges:ranges,ids:ids,offsets:offsets});
 }
 fn root_function(c:&Context,p:&input::Prepared,kind:u8,index:usize) -> usize{
     if kind==1{return vec_get_copy(&c.parameters,index);}if kind==2{return input::local(p,index).function;}
@@ -1227,17 +1227,17 @@ fn build(p:&input::Prepared,inflight:bool) -> result::Result<Data,Failure> {
     // A raw check does not opt in. Owner factories must request the explicit
     // analysis and compute it against their own private Prepared.
     if !inflight&&input::inflight_count(p) != 0 {
-        return result::err::<Data,Failure>(Failure{code:10,at:input::value(p,input::inflight(p,0).value).origin});
+        return result::err(Failure{code:10,at:input::value(p,input::inflight(p,0).value).origin});
     }
-    let mut c=Context{data:Data{cells:vec_new::<Cell>(),places:vec_new::<usize>(),functions:vec_new::<parser::Range>(),
-        effects:vec_new::<Effect>(),effect_ranges:vec_new::<parser::Range>(),value_effect_base:0,boundary_effect_base:0,case_effect_base:0,
-        boundary_functions:vec_new::<usize>(),boundary_extras:vec_new::<parser::Range>(),
-        function_extras:vec_new::<parser::Range>(),extra_ids:vec_new::<usize>(),extra_offsets:vec_new::<usize>(),extra_functions:vec_new::<usize>(),boundaries:vec_new::<Boundary>(),states:vec_new::<u8>(),roots:vec_new::<Root>(),unions:vec_new::<Union>(),paths:vec_new::<usize>(),extra:vec_new::<u8>(),member_count:0,predicates:vec_new::<Option<TagPredicate>>(),edges:vec_new::<Edge>(),edge_members:vec_new::<bool>(),refines:vec_new::<bool>(),match_cases:vec_new::<MatchCase>(),match_ranges:vec_new::<parser::Range>()},
-        effect_links:vec_new::<EffectLink>(),effect_heads:vec_new::<Option<usize>>(),effect_tails:vec_new::<Option<usize>>(),effect_seen:vec_new::<bool>(),effect_site:0,effect_writing:false,
-        live:vec_new::<u8>(),saved:vec_new::<u8>(),work:vec_new::<Work>(),truths:vec_new::<u8>(),
-        targets:vec_new::<usize>(),anchors:vec_new::<usize>(),active:blank(),active_extra:blank(),active_saves:blank(),
-        parameters:vec_new::<usize>(),function_saves:vec_new::<parser::Range>(),contains:vec_new::<bool>(),presence:vec_new::<u8>(),selection:vec_new::<u8>(),members:vec_new::<bool>(),cached:vec_new::<bool>(),saved_extra:vec_new::<u8>(),chains:vec_new::<Chain>(),fact_work:vec_new::<FactWork>(),refines:vec_new::<bool>(),conditions:vec_new::<BoolStates>(),save_ids:vec_new::<usize>(),scope_arms:vec_new::<usize>(),dispose:vec_new::<usize>(),falls:true,error:Failure{code:0,at:0}};
-    if !prepare(&mut c,p)||!destructor_reads(&mut c,p)||!effects_prepare(&mut c,p){return result::err::<Data,Failure>(c.error);}let mut f=0usize;
+    let mut c=Context{data:Data{cells:vec_new(),places:vec_new(),functions:vec_new(),
+        effects:vec_new(),effect_ranges:vec_new(),value_effect_base:0,boundary_effect_base:0,case_effect_base:0,
+        boundary_functions:vec_new(),boundary_extras:vec_new(),
+        function_extras:vec_new(),extra_ids:vec_new(),extra_offsets:vec_new(),extra_functions:vec_new(),boundaries:vec_new(),states:vec_new(),roots:vec_new(),unions:vec_new(),paths:vec_new(),extra:vec_new(),member_count:0,predicates:vec_new(),edges:vec_new(),edge_members:vec_new(),refines:vec_new(),match_cases:vec_new(),match_ranges:vec_new()},
+        effect_links:vec_new(),effect_heads:vec_new(),effect_tails:vec_new(),effect_seen:vec_new(),effect_site:0,effect_writing:false,
+        live:vec_new(),saved:vec_new(),work:vec_new(),truths:vec_new(),
+        targets:vec_new(),anchors:vec_new(),active:blank(),active_extra:blank(),active_saves:blank(),
+        parameters:vec_new(),function_saves:vec_new(),contains:vec_new(),presence:vec_new(),selection:vec_new(),members:vec_new(),cached:vec_new(),saved_extra:vec_new(),chains:vec_new(),fact_work:vec_new(),refines:vec_new(),conditions:vec_new(),save_ids:vec_new(),scope_arms:vec_new(),dispose:vec_new(),falls:true,error:Failure{code:0,at:0}};
+    if !prepare(&mut c,p)||!destructor_reads(&mut c,p)||!effects_prepare(&mut c,p){return result::err(c.error);}let mut f=0usize;
     while f<input::function_count(p) {
         if !input::external(p,f) {
             c.active=vec_get_copy(&c.data.functions,f);c.active_extra=vec_get_copy(&c.data.function_extras,f);
@@ -1246,29 +1246,29 @@ fn build(p:&input::Prepared,inflight:bool) -> result::Result<Data,Failure> {
             i=0;while i<c.active_extra.count{let id=vec_get_copy(&c.data.extra_ids,c.active_extra.start+i);extra_set(&mut c,id,0);i=i+1;}
             c.falls=true;let sig=input::function(p,f);i=0;effect_begin(&mut c,f);
             while i<sig.parameters.count {let place=sig.parameters.start+i;let cell=cell_of_place(&c,place);unknown_root(&mut c,place);
-                if !fill_complete(&mut c,p,cell){return result::err::<Data,Failure>(c.error);}
-                if !input::destructor_entry(p,f)&&!note_effect(&mut c,p,cell,1){return result::err::<Data,Failure>(c.error);}i=i+1;}
-            if !work(&mut c,10,sig.body,0,0,0){return result::err::<Data,Failure>(c.error);}
-            while vec_len(&c.work)!=0 {match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err::<Data,Failure>(c.error);}},None=>{},};}
-            if vec_len(&c.conditions)!=0 || vec_len(&c.saved)!=0 {return result::err::<Data,Failure>(Failure{code:9,at:sig.name.start});}
+                if !fill_complete(&mut c,p,cell){return result::err(c.error);}
+                if !input::destructor_entry(p,f)&&!note_effect(&mut c,p,cell,1){return result::err(c.error);}i=i+1;}
+            if !work(&mut c,10,sig.body,0,0,0){return result::err(c.error);}
+            while vec_len(&c.work)!=0 {match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err(c.error);}},None=>{},};}
+            if vec_len(&c.conditions)!=0 || vec_len(&c.saved)!=0 {return result::err(Failure{code:9,at:sig.name.start});}
         }f=f+1;
     }
-    if !effects_finish(&mut c){return result::err::<Data,Failure>(c.error);}
-    return result::ok::<Data,Failure>(c.data);
+    if !effects_finish(&mut c){return result::err(c.error);}
+    return result::ok(c.data);
 }
 pub fn check(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
     match build(p,false) {
-        Err(e)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
-        Ok(data)=>{return result::ok::<Data,Diagnostic>(data);},
+        Err(e)=>{return result::err(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
+        Ok(data)=>{return result::ok(data);},
     };
 }
 // Inspection of ordinary initialized/moved state only. This result holds no
 // source/contract owner and cannot replace the guarded Moves/Checked factory.
 pub fn check_inflight(p:&input::Prepared) -> result::Result<Data,Diagnostic> {
-    if !input::inflight_mode(p){return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:10,position:input::position(p,0)});}
+    if !input::inflight_mode(p){return result::err(Diagnostic{phase:8,code:10,position:input::position(p,0)});}
     match build(p,true){
-        Err(e)=>{return result::err::<Data,Diagnostic>(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
-        Ok(data)=>{return result::ok::<Data,Diagnostic>(data);},
+        Err(e)=>{return result::err(Diagnostic{phase:8,code:e.code,position:input::position(p,e.at)});},
+        Ok(data)=>{return result::ok(data);},
     };
 }
 pub fn cell_count(p:&Data) -> usize{return vec_len(&p.cells);}
