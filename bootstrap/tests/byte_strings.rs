@@ -11,6 +11,7 @@ use cappu_bootstrap::{
     Category, CheckedProgram,
 };
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -459,4 +460,27 @@ fn main() -> usize {
         "byte strings l97_6 subslice",
         "slice range out of bounds",
     );
+}
+
+#[test]
+fn entry_boundary_rejects_reference_results_on_both_backends() {
+    for source in [
+        "fn main() -> &[u8] { return b\"hi\"; }",
+        "fn main() -> &[u8] { return slice_subslice(b\"abc\", 1, 3); }",
+        "fn first() -> &u8 { return slice_get(b\"Z\", 0); } fn main() -> &u8 { return first(); }",
+    ] {
+        // The source is well formed; only the CLI entry boundary rejects it.
+        let program = compile(source).unwrap();
+        let vm = program.run("main", Config::default()).unwrap_err();
+        let native = program
+            .emit_c11("main", &BTreeMap::new(), "entry-reference.cappu")
+            .unwrap_err();
+        assert_eq!(vm.code, "E4001", "{source}: {vm:?}");
+        assert_eq!(native.code, "E4001", "{source}: {native:?}");
+        assert_eq!(
+            vm.message,
+            "entry result cannot display a borrowed reference"
+        );
+        assert_eq!(native.message, vm.message);
+    }
 }

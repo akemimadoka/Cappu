@@ -3184,6 +3184,15 @@ pub(crate) fn validate_bindings(
 /// An entry result crosses an observation-only boundary and is rendered
 /// without source-level access privileges or an active-member contract.
 pub(crate) fn check_entry_result(ty: &Ty, span: Span) -> Result<(), Diagnostic> {
+    // Even an `@static` view has no JSON form; the entry boundary rejects it
+    // on both backends before execution instead of reaching the printers.
+    if ty.contains_reference() {
+        return Err(Diagnostic::runtime(
+            "E4001",
+            span,
+            "entry result cannot display a borrowed reference",
+        ));
+    }
     if crate::records::contains_untagged_union(ty) {
         return Err(Diagnostic::runtime(
             "E4001",
