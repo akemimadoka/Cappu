@@ -9,6 +9,8 @@ import std::result as result;
 pub struct Capability { concept_id: usize, consumed: bool, operator: lex::Token, name: lex::Token }
 // kind=0 uses the existing primitive ID; kinds 1/2/3 use the owning AST's
 // struct/class/union declaration index. Transparent equivalence is checked later.
+// Reference qualifiers are observed with type_reference(owner, use_id); the
+// base record alone is not the complete parameter type.
 pub struct TypeUse { name: lex::Token, kind: u8, index: usize, capabilities: parser::Range }
 pub struct Parameter { name: lex::Token, type_use: usize }
 pub struct Function { name: lex::Token, parameters: parser::Range, result_use: Option<usize>, body: usize, external: bool }
@@ -159,6 +161,11 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
             while j < use.capabilities.count {
                 let c = parser::capability(ast, use.capabilities.start + j);
                 let consumed = text::byte_at(source, c.operator.start) == 126;
+                if consumed {
+                    match parser::reference_type_at(ast, token.start) {
+                        Some(_) => { let _ = fail(b, 2, 6, c.operator.start); return None; }, None => {},
+                    };
+                }
                 if consumed && !parameter { let _ = fail(b, 2, 6, c.operator.start); return None; }
                 if kind != 2 || parser::aggregate(ast, index).fields.count != 0 {
                     let _ = fail(b, 2, 10, c.operator.start); return None;
@@ -570,6 +577,11 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
     };
 }
 pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false, false); }
+// This is part of the type occurrence: callers must not treat TypeUse alone
+// as a complete owning type. Full storage construction still rejects it.
+pub fn type_reference(p: &Signatures, i: usize) -> Option<parser::ReferenceType> {
+    return parser::reference_type_at(&p.ast, vec_get_copy(&p.data.uses, i).name.start);
+}
 // Ordinary result typing must reject unchecked public ownership clauses.
 pub fn parse_result_type_source(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false, true); }
 // Explicit result source keeps public clauses for later contract resolution.
