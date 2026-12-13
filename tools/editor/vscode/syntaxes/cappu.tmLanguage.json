@@ -110,7 +110,7 @@
           }
         },
         {
-          "match": "\\b(class|struct|union|concept)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(class|struct|union|concept|type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.type.cappu"
@@ -170,7 +170,7 @@
         },
         {
           "name": "keyword.declaration.cappu",
-          "match": "\\b(?:fn|class|struct|union|enum|concept|impl|mixin|let|module|state|ghost|proof)\\b"
+          "match": "\\b(?:fn|class|struct|union|type|enum|concept|impl|mixin|let|module|state|ghost|proof)\\b"
         },
         {
           "name": "storage.modifier.cappu",

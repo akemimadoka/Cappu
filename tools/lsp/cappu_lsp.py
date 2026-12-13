@@ -140,7 +140,7 @@ def find_check_target(file_path: Path) -> Path:
 
 
 def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[str, Any]]:
-    """Extract top-level Cappu declarations (`fn`, `class`, `struct`, `union`, `concept`)."""
+    """Extract top-level Cappu declarations (`fn`, `class`, `struct`, `union`, `type`, `concept`)."""
     raw = text.encode("utf-8")
     n = len(raw)
     i = 0
@@ -205,6 +205,10 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
             tokens.append((";", i, i + 1, brace_depth))
             i += 1
             continue
+        if b == ord("="):
+            tokens.append(("=", i, i + 1, brace_depth))
+            i += 1
+            continue
         if (b"A"[0] <= b <= b"Z"[0]) or (b"a"[0] <= b <= b"z"[0]) or b == ord("_"):
             start = i
             i += 1
@@ -224,6 +228,7 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
         "class": SYMBOL_KIND_CLASS,
         "struct": SYMBOL_KIND_STRUCT,
         "union": SYMBOL_KIND_STRUCT,
+        "type": SYMBOL_KIND_STRUCT,
         "concept": SYMBOL_KIND_INTERFACE,
     }
     symbols: list[dict[str, Any]] = []
@@ -233,23 +238,35 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
         tok, start_b, _end_b, depth = tokens[idx]
         if depth == 0 and tok in decl_kinds and idx + 1 < total:
             name_tok, name_start, name_end, name_depth = tokens[idx + 1]
-            if name_depth == 0 and name_tok not in ("{", "}", ";") and (name_tok[0].isalpha() or name_tok.startswith("_")):
+            if name_depth == 0 and name_tok not in ("{", "}", ";", "=") and (name_tok[0].isalpha() or name_tok.startswith("_")):
                 decl_end = name_end
                 scan = idx + 2
                 saw_block = False
+                saw_eq = False
                 while scan < total:
                     s_tok, _s_start, s_end, s_depth = tokens[scan]
-                    if s_tok == "{" and s_depth == 0:
+                    if s_tok == "=" and s_depth == 0 and not saw_block:
+                        saw_eq = True
+                    elif s_tok == "{" and s_depth == 0:
                         saw_block = True
                     elif s_tok == "}" and s_depth == 0 and saw_block:
                         decl_end = s_end
+                        if tok == "type" and scan + 1 < total and tokens[scan + 1][0] == ";" and tokens[scan + 1][3] == 0:
+                            scan += 1
+                            decl_end = tokens[scan][2]
                         break
                     elif s_tok == ";" and s_depth == 0 and not saw_block:
                         decl_end = s_end
                         break
                     elif s_depth == 0 and s_tok in decl_kinds and not saw_block:
+                        if tok == "type" and s_tok == "union" and saw_eq:
+                            scan += 1
+                            continue
                         break
                     scan += 1
+                if tok == "type" and not saw_eq:
+                    idx += 1
+                    continue
                 symbols.append({
                     "name": name_tok,
                     "kind": decl_kinds[tok],
