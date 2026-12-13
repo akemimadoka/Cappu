@@ -57,7 +57,9 @@ struct Emitter<'a> {
     function: usize,
     cap_names: Vec<String>,
     cap_checks: Vec<(Ty, String)>,
-    byte_strings: Vec<Vec<u8>>,
+    /// Non-empty byte string constants with the function whose body names
+    /// them; only constants of reachable functions are emitted.
+    byte_strings: Vec<(usize, Vec<u8>)>,
     cleanup: Cleanup,
 }
 
@@ -825,7 +827,7 @@ impl Emitter<'_> {
                     format!("({c_ty}){{NULL, 0}}")
                 } else {
                     let id = self.byte_strings.len();
-                    self.byte_strings.push(bytes.clone());
+                    self.byte_strings.push((self.function, bytes.clone()));
                     format!("({c_ty}){{cp_bs{id}, (size_t)UINT64_C({})}}", bytes.len())
                 };
                 Some(self.temporary(ty, &init))
@@ -1560,7 +1562,12 @@ impl CheckedProgram {
         for (id, (ty, body)) in emitter.cap_checks.iter().enumerate() {
             writeln!(checks, "void cp_check_{id}(cp_context *ctx, {} value, size_t line, size_t column) {{\n{body}}}", emitter.types.name(ty)).unwrap();
         }
-        for (id, bytes) in emitter.byte_strings.iter().enumerate() {
+        for (id, (_, bytes)) in emitter
+            .byte_strings
+            .iter()
+            .enumerate()
+            .filter(|(_, (function, _))| reachable.contains(function))
+        {
             let init = bytes
                 .iter()
                 .map(|b| format!("UINT8_C({b})"))

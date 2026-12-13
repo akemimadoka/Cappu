@@ -95,7 +95,7 @@ B4 的可变半部接通 v0.4.32 [§3.3](../language-design.md#33-切片后备�
 
 v0.4.33 / [D058](../design-discussions.md#d058) / L97 在 Stage 0 实现只读字节串字面量 `b"..."`（类型固定为 `&[u8]`，[L97 专项](../../bootstrap/tests/byte_strings.rs)）：
 
-- 词法沿用 D049 转义集与可见 ASCII 规则，允许空串 `b""` 与内嵌 `\0`，零堆分配（`--heap-budget 0`、`--trace-heap yes` 轨迹为空）。解释器使用 `Value::StaticSlice` / `Value::StaticByte`；C11 对非空字面量发射 `static const uint8_t cp_bsN[]` 数值初始化器，空串发射 `{NULL, 0}`。
+- 词法沿用 D049 转义集与可见 ASCII 规则，允许空串 `b""` 与内嵌 `\0`，零堆分配（`--heap-budget 0`、`--trace-heap yes` 轨迹为空）。解释器使用 `Value::StaticSlice` / `Value::StaticByte`；C11 对非空字面量发射 `static const uint8_t cp_bsN[]` 数值初始化器，只保留入口可达函数中的常量（与不可达函数一样不进入翻译单元），空串发射 `{NULL, 0}`。
 - 检查器赋予 `b"..."` 及其派生的 `slice_subslice` / `slice_get` 独立静态根（`@static`），不进入借用表，不锁定任何局部、形参或区域租约。
 - 无 `ensures borrows` 摘要的 `&[u8]` / `&u8` 返回按 Option (a) 要求每条正常返回路径均具 `@static` 来源；带 `ensures borrows { return <- v; }` 的 `&[T]` 返回接受借用 `Vec<T>` 或切片形参并允许与 `@static` 分支混用（调用方按 `v` 锁定）。
 - 当前边界：带 `ensures borrows` 摘要的 `&u8` 返回暂不接受与 `@static` 混用分支（保守拒绝，避免与单指针运行期来源核对冲突）；`&[T]` 带参数摘要返回由静态借用检查保证来源，不运行单指针 `return_reference` / `cp_require_reference` 审计；F0 与 Coq 投影尚未包含字节串。
