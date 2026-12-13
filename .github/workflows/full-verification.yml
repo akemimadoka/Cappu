@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [core-rust-coq, f0-frontend, f0-codegen, f0-resources-project]
+        shard: [core-rust-coq, f0-frontend, f0-codegen, f0-resources-analysis, f0-resources-flow]
     defaults:
       run:
         shell: bash
