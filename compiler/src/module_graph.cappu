@@ -101,6 +101,16 @@ class Graph {
     subj_end: usize,
 }
 
+fn put_lit(v: &mut Vec<u8>, lit: &[u8]) -> bool {
+    let n = slice_len(lit);
+    let mut i = 0usize;
+    while i < n {
+        if !push_u8(v, *slice_get(lit, i)) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
 fn push_u8(v: &mut Vec<u8>, b: u8) -> bool {
     match vec_try_push(v, b) {
         Some(_) => { return false; },
@@ -266,46 +276,19 @@ fn next_field_end(raw: &Vec<u8>, start: usize, limit: usize) -> usize {
     return at;
 }
 
-fn match_raw_3(raw: &Vec<u8>, start: usize, end: usize, a: u8, b: u8, c: u8) -> bool {
-    return end - start == 3
-        && vec_get_copy(raw, start) == a
-        && vec_get_copy(raw, start + 1) == b
-        && vec_get_copy(raw, start + 2) == c;
-}
-
-fn match_raw_4(raw: &Vec<u8>, start: usize, end: usize, a: u8, b: u8, c: u8, d: u8) -> bool {
-    return end - start == 4
-        && vec_get_copy(raw, start) == a
-        && vec_get_copy(raw, start + 1) == b
-        && vec_get_copy(raw, start + 2) == c
-        && vec_get_copy(raw, start + 3) == d;
+fn raw_eq_lit(raw: &Vec<u8>, start: usize, end: usize, lit: &[u8]) -> bool {
+    let n = slice_len(lit);
+    if end - start != n { return false; }
+    let mut i = 0usize;
+    while i < n {
+        if vec_get_copy(raw, start + i) != *slice_get(lit, i) { return false; }
+        i = i + 1;
+    }
+    return true;
 }
 
 fn match_header_line(raw: &Vec<u8>, start: usize, end: usize) -> bool {
-    // "CAPPU-PROJECT-BUNDLE 1" (22 bytes)
-    if end - start != 22 { return false; }
-    return vec_get_copy(raw, start) == 67
-        && vec_get_copy(raw, start + 1) == 65
-        && vec_get_copy(raw, start + 2) == 80
-        && vec_get_copy(raw, start + 3) == 80
-        && vec_get_copy(raw, start + 4) == 85
-        && vec_get_copy(raw, start + 5) == 45
-        && vec_get_copy(raw, start + 6) == 80
-        && vec_get_copy(raw, start + 7) == 82
-        && vec_get_copy(raw, start + 8) == 79
-        && vec_get_copy(raw, start + 9) == 74
-        && vec_get_copy(raw, start + 10) == 69
-        && vec_get_copy(raw, start + 11) == 67
-        && vec_get_copy(raw, start + 12) == 84
-        && vec_get_copy(raw, start + 13) == 45
-        && vec_get_copy(raw, start + 14) == 66
-        && vec_get_copy(raw, start + 15) == 85
-        && vec_get_copy(raw, start + 16) == 78
-        && vec_get_copy(raw, start + 17) == 68
-        && vec_get_copy(raw, start + 18) == 76
-        && vec_get_copy(raw, start + 19) == 69
-        && vec_get_copy(raw, start + 20) == 32
-        && vec_get_copy(raw, start + 21) == 49;
+    return raw_eq_lit(raw, start, end, b"CAPPU-PROJECT-BUNDLE 1");
 }
 
 fn find_pkg_by_slot(pkgs: &Vec<PkgRec>, slot: usize) -> Option<usize> {
@@ -336,12 +319,12 @@ fn parse_bundle(g: &mut Graph) -> bool {
         if l_trim > at && vec_get_copy(&g.raw, l_trim - 1) == 13 { l_trim = l_trim - 1; }
         let f0_end = next_field_end(&g.raw, at, l_trim);
 
-        if match_raw_3(&g.raw, at, f0_end, 69, 78, 68) {
+        if raw_eq_lit(&g.raw, at, f0_end, b"END") {
             // END
             if f0_end != l_trim { return fail_plain(g, 1, 1); }
             saw_end = true;
             at = l_end + 1;
-        } else if match_raw_4(&g.raw, at, f0_end, 82, 79, 79, 84) {
+        } else if raw_eq_lit(&g.raw, at, f0_end, b"ROOT") {
             // ROOT <slot>
             if g.has_root || f0_end >= l_trim { return fail_plain(g, 1, 1); }
             let f1_s = f0_end + 1;
@@ -350,7 +333,7 @@ fn parse_bundle(g: &mut Graph) -> bool {
                 None => { return fail_plain(g, 1, 1); },
             };
             at = l_end + 1;
-        } else if match_raw_3(&g.raw, at, f0_end, 80, 75, 71) {
+        } else if raw_eq_lit(&g.raw, at, f0_end, b"PKG") {
             // PKG <slot> <status> <fid> <man_len>
             if f0_end >= l_trim { return fail_plain(g, 1, 1); }
             let f1_s = f0_end + 1; let f1_e = next_field_end(&g.raw, f1_s, l_trim);
@@ -400,7 +383,7 @@ fn parse_bundle(g: &mut Graph) -> bool {
                 return fail_plain(g, 1, 18);
             }
             at = man_end + 1;
-        } else if match_raw_3(&g.raw, at, f0_end, 68, 69, 80) {
+        } else if raw_eq_lit(&g.raw, at, f0_end, b"DEP") {
             // DEP <pkg_slot> <target_slot> <status> <alias_len>
             if f0_end >= l_trim { return fail_plain(g, 1, 1); }
             let f1_s = f0_end + 1; let f1_e = next_field_end(&g.raw, f1_s, l_trim);
@@ -441,7 +424,7 @@ fn parse_bundle(g: &mut Graph) -> bool {
                 return fail_plain(g, 1, 18);
             }
             at = a_end + 1;
-        } else if match_raw_3(&g.raw, at, f0_end, 77, 79, 68) {
+        } else if raw_eq_lit(&g.raw, at, f0_end, b"MOD") {
             // MOD <pkg_slot> <status> <fid> <path_len> <src_len>
             if f0_end >= l_trim { return fail_plain(g, 1, 1); }
             let f1_s = f0_end + 1; let f1_e = next_field_end(&g.raw, f1_s, l_trim);
@@ -588,95 +571,62 @@ fn ascii_lower(b: u8) -> u8 {
     return b;
 }
 
-fn pool_eq_2(pool: &Vec<u8>, s: usize, b0: u8, b1: u8) -> bool {
-    return vec_get_copy(pool, s) == b0 && vec_get_copy(pool, s + 1) == b1;
-}
-
-fn pool_eq_3(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8) -> bool {
-    return vec_get_copy(pool, s) == b0
-        && vec_get_copy(pool, s + 1) == b1
-        && vec_get_copy(pool, s + 2) == b2;
-}
-
-fn pool_eq_4(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
-    return vec_get_copy(pool, s) == b0
-        && vec_get_copy(pool, s + 1) == b1
-        && vec_get_copy(pool, s + 2) == b2
-        && vec_get_copy(pool, s + 3) == b3;
-}
-
-fn pool_eq_5(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8) -> bool {
-    return vec_get_copy(pool, s) == b0
-        && vec_get_copy(pool, s + 1) == b1
-        && vec_get_copy(pool, s + 2) == b2
-        && vec_get_copy(pool, s + 3) == b3
-        && vec_get_copy(pool, s + 4) == b4;
-}
-
-fn pool_eq_6(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8, b5: u8) -> bool {
-    return vec_get_copy(pool, s) == b0
-        && vec_get_copy(pool, s + 1) == b1
-        && vec_get_copy(pool, s + 2) == b2
-        && vec_get_copy(pool, s + 3) == b3
-        && vec_get_copy(pool, s + 4) == b4
-        && vec_get_copy(pool, s + 5) == b5;
-}
-
-fn pool_eq_7(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8, b5: u8, b6: u8) -> bool {
-    return vec_get_copy(pool, s) == b0
-        && vec_get_copy(pool, s + 1) == b1
-        && vec_get_copy(pool, s + 2) == b2
-        && vec_get_copy(pool, s + 3) == b3
-        && vec_get_copy(pool, s + 4) == b4
-        && vec_get_copy(pool, s + 5) == b5
-        && vec_get_copy(pool, s + 6) == b6;
+fn pool_eq_lit(pool: &Vec<u8>, s: usize, e: usize, lit: &[u8]) -> bool {
+    let n = slice_len(lit);
+    if e - s != n { return false; }
+    let mut i = 0usize;
+    while i < n {
+        if vec_get_copy(pool, s + i) != *slice_get(lit, i) { return false; }
+        i = i + 1;
+    }
+    return true;
 }
 
 // Matches bootstrap/src/syntax.rs::reserved (32 reserved words).
 fn pool_is_reserved_word(pool: &Vec<u8>, s: usize, e: usize) -> bool {
     let n = e - s;
     if n == 2 {
-        return pool_eq_2(pool, s, b'f', b'n') || pool_eq_2(pool, s, b'i', b'f');
+        return pool_eq_lit(pool, s, e, b"fn") || pool_eq_lit(pool, s, e, b"if");
     }
     if n == 3 {
-        return pool_eq_3(pool, s, b'l', b'e', b't')
-            || pool_eq_3(pool, s, b'f', b'o', b'r')
-            || pool_eq_3(pool, s, b'd', b'y', b'n')
-            || pool_eq_3(pool, s, b'm', b'u', b't')
-            || pool_eq_3(pool, s, b'p', b'u', b'b');
+        return pool_eq_lit(pool, s, e, b"let")
+            || pool_eq_lit(pool, s, e, b"for")
+            || pool_eq_lit(pool, s, e, b"dyn")
+            || pool_eq_lit(pool, s, e, b"mut")
+            || pool_eq_lit(pool, s, e, b"pub");
     }
     if n == 4 {
-        return pool_eq_4(pool, s, b'S', b'o', b'm', b'e')
-            || pool_eq_4(pool, s, b'N', b'o', b'n', b'e')
-            || pool_eq_4(pool, s, b'v', b'o', b'i', b'd')
-            || pool_eq_4(pool, s, b'e', b'l', b's', b'e')
-            || pool_eq_4(pool, s, b'e', b'n', b'u', b'm')
-            || pool_eq_4(pool, s, b'p', b'u', b'r', b'e')
-            || pool_eq_4(pool, s, b'i', b'm', b'p', b'l')
-            || pool_eq_4(pool, s, b't', b'r', b'u', b'e');
+        return pool_eq_lit(pool, s, e, b"Some")
+            || pool_eq_lit(pool, s, e, b"None")
+            || pool_eq_lit(pool, s, e, b"void")
+            || pool_eq_lit(pool, s, e, b"else")
+            || pool_eq_lit(pool, s, e, b"enum")
+            || pool_eq_lit(pool, s, e, b"pure")
+            || pool_eq_lit(pool, s, e, b"impl")
+            || pool_eq_lit(pool, s, e, b"true");
     }
     if n == 5 {
-        return pool_eq_5(pool, s, b'c', b'l', b'a', b's', b's')
-            || pool_eq_5(pool, s, b'm', b'a', b't', b'c', b'h')
-            || pool_eq_5(pool, s, b'w', b'h', b'i', b'l', b'e')
-            || pool_eq_5(pool, s, b'u', b'n', b'i', b'o', b'n')
-            || pool_eq_5(pool, s, b's', b't', b'a', b't', b'e')
-            || pool_eq_5(pool, s, b'g', b'h', b'o', b's', b't')
-            || pool_eq_5(pool, s, b'p', b'r', b'o', b'o', b'f')
-            || pool_eq_5(pool, s, b'm', b'i', b'x', b'i', b'n')
-            || pool_eq_5(pool, s, b'u', b's', b'i', b'n', b'g')
-            || pool_eq_5(pool, s, b'f', b'a', b'l', b's', b'e');
+        return pool_eq_lit(pool, s, e, b"class")
+            || pool_eq_lit(pool, s, e, b"match")
+            || pool_eq_lit(pool, s, e, b"while")
+            || pool_eq_lit(pool, s, e, b"union")
+            || pool_eq_lit(pool, s, e, b"state")
+            || pool_eq_lit(pool, s, e, b"ghost")
+            || pool_eq_lit(pool, s, e, b"proof")
+            || pool_eq_lit(pool, s, e, b"mixin")
+            || pool_eq_lit(pool, s, e, b"using")
+            || pool_eq_lit(pool, s, e, b"false");
     }
     if n == 6 {
-        return pool_eq_6(pool, s, b'l', b'i', b'n', b'e', b'a', b'r')
-            || pool_eq_6(pool, s, b'e', b'x', b't', b'e', b'r', b'n')
-            || pool_eq_6(pool, s, b'r', b'e', b't', b'u', b'r', b'n')
-            || pool_eq_6(pool, s, b'O', b'p', b't', b'i', b'o', b'n')
-            || pool_eq_6(pool, s, b's', b't', b'r', b'u', b'c', b't')
-            || pool_eq_6(pool, s, b'u', b'n', b's', b'a', b'f', b'e');
+        return pool_eq_lit(pool, s, e, b"linear")
+            || pool_eq_lit(pool, s, e, b"extern")
+            || pool_eq_lit(pool, s, e, b"return")
+            || pool_eq_lit(pool, s, e, b"Option")
+            || pool_eq_lit(pool, s, e, b"struct")
+            || pool_eq_lit(pool, s, e, b"unsafe");
     }
     if n == 7 {
-        return pool_eq_7(pool, s, b'c', b'o', b'n', b'c', b'e', b'p', b't');
+        return pool_eq_lit(pool, s, e, b"concept");
     }
     return false;
 }
@@ -959,8 +909,7 @@ fn check_manifests_and_identities(g: &mut Graph) -> bool {
 // Root package -> "root"; reachable dependency -> "dep:<shortest-lex-smallest-alias-path>".
 fn assign_canonical_identities(g: &mut Graph) -> bool {
     let r_start = vec_len(&g.pool);
-    if !push_u8(&mut g.pool, 114) || !push_u8(&mut g.pool, 111)
-        || !push_u8(&mut g.pool, 111) || !push_u8(&mut g.pool, 116) {
+    if !put_lit(&mut g.pool, b"root") {
         return fail_plain(g, 1, 18);
     }
     let r_end = vec_len(&g.pool);
@@ -1018,8 +967,7 @@ fn assign_canonical_identities(g: &mut Graph) -> bool {
                     let c_start = vec_len(&g.pool);
                     if parent == g.root_idx {
                         // "dep:"
-                        if !push_u8(&mut g.pool, 100) || !push_u8(&mut g.pool, 101)
-                            || !push_u8(&mut g.pool, 112) || !push_u8(&mut g.pool, 58) {
+                        if !put_lit(&mut g.pool, b"dep:") {
                             return fail_plain(g, 1, 18);
                         }
                     } else {
@@ -1079,7 +1027,7 @@ fn assign_canonical_identities(g: &mut Graph) -> bool {
         let pr = vec_get_copy(&g.pkgs, mr.pkg_idx);
         let c_start = vec_len(&g.pool);
         if !append_pool_slice(&mut g.pool, pr.canon_start, pr.canon_end)
-            || !push_u8(&mut g.pool, 58) || !push_u8(&mut g.pool, 58)
+            || !put_lit(&mut g.pool, b"::")
             || !append_pool_slice(&mut g.pool, mr.path_start, mr.path_end) {
             return fail_plain(g, 1, 18);
         }
@@ -1321,7 +1269,7 @@ fn parse_module_imports(g: &mut Graph, mod_idx: usize) -> bool {
                                         let p = text::position(&src, seg.start);
                                         return fail_at(g, 1, 12, p.line, p.column, mr.canon_start, mr.canon_end);
                                     }
-                                    if !push_u8(&mut g.pool, 58) || !push_u8(&mut g.pool, 58) {
+                                    if !put_lit(&mut g.pool, b"::") {
                                         return fail_plain(g, 1, 18);
                                     }
                                     match copy_tok_to_pool(&mut g.pool, &src, seg) {
