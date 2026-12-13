@@ -1,4 +1,5 @@
 """Tests for Recorder.run_batch and CAPPU-BATCH-CASE protocol parsing."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -57,11 +58,11 @@ class RecorderRunBatchTests(unittest.TestCase):
                     "prog.cappu",
                     [
                         (["--", "a"], {"expected": 0, "separate_stderr": True}),
-                        (["--fuel", "1"], {"expected": 3, "separate_stderr": False}),
+                        (["--fuel", "1"], {"expected": 3, "separate_stderr": True}),
                     ],
                 )
             self.assertEqual(mock_run.call_count, 1)
-            self.assertEqual(outputs, ["ok-out", "trap-outtrap-err"])
+            self.assertEqual(outputs, ["ok-out", "trap-out"])
             self.assertEqual(len(rec.commands), 3)
             c0, c1, transport = rec.commands
             self.assertEqual(c0["status"], "passed")
@@ -74,7 +75,8 @@ class RecorderRunBatchTests(unittest.TestCase):
             self.assertEqual(c1["status"], "passed")
             self.assertEqual(c1["exit"], 3)
             self.assertNotIn("seconds", c1)
-            self.assertEqual((rec.directory / c1["log"]).read_bytes(), b"trap-outtrap-err")
+            self.assertEqual((rec.directory / c1["log"]).read_bytes(), b"trap-out")
+            self.assertEqual((rec.directory / c1["stderr_log"]).read_bytes(), b"trap-err")
             self.assertTrue(transport["batch_transport"])
             self.assertEqual(transport["batch_cases"], 2)
             self.assertIsInstance(transport["seconds"], float)
@@ -93,14 +95,18 @@ class RecorderRunBatchTests(unittest.TestCase):
                     rec.run_batch(
                         "cappu",
                         "prog.cappu",
-                        [([], {}), (["--x"], {"kind": "execution_failure"}), ([], {})],
+                        [
+                            ([], {"separate_stderr": True}),
+                            (["--x"], {"kind": "execution_failure", "separate_stderr": True}),
+                            ([], {"separate_stderr": True}),
+                        ],
                     )
             self.assertEqual(raised.exception.kind, "decision_mismatch")
             self.assertFalse(raised.exception.incomplete)
             self.assertEqual([c["status"] for c in rec.commands[:3]], ["passed", "failed", "passed"])
             self.assertEqual(rec.commands[3]["status"], "passed")
 
-    def test_tsv_unrepresentable_args_fall_back_to_single_run(self):
+    def test_tsv_unrepresentable_and_combined_stderr_fall_back_to_single_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             rec = verify.Recorder(Path(tmp) / "run", timeout=10, jobs=1)
             seen_cmds = []
@@ -116,17 +122,53 @@ class RecorderRunBatchTests(unittest.TestCase):
                     "cappu",
                     "prog.cappu",
                     [
-                        (["--", "plain"], {}),
-                        (["--", "has\ttab"], {}),
-                        (["--", "has\nnewline"], {}),
-                        ([""], {}),
+                        (["--", "plain"], {"separate_stderr": True}),
+                        (["--", "merged"], {"separate_stderr": False}),
+                        (["--", "has\ttab"], {"separate_stderr": True}),
+                        (["--", "has\nnewline"], {"separate_stderr": True}),
+                        ([""], {"separate_stderr": True}),
                     ],
                 )
-            self.assertEqual(outputs, ["batched", "single:has\ttab", "single:has\nnewline", "single:"])
+            self.assertEqual(
+                outputs,
+                ["batched", "single:merged", "single:has\ttab", "single:has\nnewline", "single:"],
+            )
             self.assertEqual(seen_cmds[0][1], "run-batch")
-            self.assertEqual(seen_cmds[1], ["cappu", "run", "prog.cappu", "--", "has\ttab"])
-            self.assertEqual(seen_cmds[2], ["cappu", "run", "prog.cappu", "--", "has\nnewline"])
-            self.assertEqual(seen_cmds[3], ["cappu", "run", "prog.cappu", ""])
+            self.assertEqual(seen_cmds[1], ["cappu", "run", "prog.cappu", "--", "merged"])
+            self.assertEqual(seen_cmds[2], ["cappu", "run", "prog.cappu", "--", "has\ttab"])
+            self.assertEqual(seen_cmds[3], ["cappu", "run", "prog.cappu", "--", "has\nnewline"])
+            self.assertEqual(seen_cmds[4], ["cappu", "run", "prog.cappu", ""])
+
+    def test_bytes_and_non_utf8_args_preserve_raw_argv_on_posix_and_reject_on_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rec_posix = verify.Recorder(Path(tmp) / "posix", timeout=10, jobs=1)
+            seen_argv = []
+
+            def fake_posix_run(cmd, **kwargs):
+                seen_argv.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, stdout=b"ok", stderr=b"")
+
+            with patch("verify.os.name", "posix"), patch("verify.subprocess.run", side_effect=fake_posix_run):
+                outputs = rec_posix.run_batch(
+                    "cappu",
+                    "prog.cappu",
+                    [
+                        ([b"--", b"\xffraw"], {"separate_stderr": True}),
+                        (["--", "\udcff"], {"separate_stderr": True}),
+                    ],
+                )
+            self.assertEqual(outputs, ["ok", "ok"])
+            self.assertEqual(seen_argv[0], ["cappu", "run", "prog.cappu", b"--", b"\xffraw"])
+            self.assertEqual(seen_argv[1], ["cappu", "run", "prog.cappu", "--", "\udcff"])
+            # Recorded commands remain JSON-serializable.
+            json.dumps(rec_posix.commands)
+
+            rec_nt = verify.Recorder(Path(tmp) / "nt", timeout=10, jobs=1)
+            with patch("verify.os.name", "nt"):
+                with self.assertRaises(ValueError):
+                    rec_nt.run_batch("cappu", "prog.cappu", [([b"--", b"raw"], {"separate_stderr": True})])
+                with self.assertRaises(ValueError):
+                    rec_nt.run_batch("cappu", "prog.cappu", [(["--", "\udcff"], {"separate_stderr": True})])
 
     def test_transport_failure_does_not_retry_by_default_and_retries_only_when_allowed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -136,7 +178,7 @@ class RecorderRunBatchTests(unittest.TestCase):
                     rec.run_batch(
                         "cappu",
                         "prog.cappu",
-                        [(["a"], {}), (["b\tc"], {})],
+                        [(["a"], {"separate_stderr": True}), (["b\tc"], {"separate_stderr": True})],
                     )
             self.assertEqual(raised.exception.kind, "timeout")
             self.assertTrue(raised.exception.incomplete)
@@ -158,7 +200,7 @@ class RecorderRunBatchTests(unittest.TestCase):
                 outputs = rec2.run_batch(
                     "cappu",
                     "prog.cappu",
-                    [(["a"], {}), (["b"], {})],
+                    [(["a"], {"separate_stderr": True}), (["b"], {"separate_stderr": True})],
                     allow_retry=True,
                 )
             self.assertEqual(outputs, ["retried:a", "retried:b"])
@@ -191,10 +233,18 @@ class RecorderRunBatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             prog = root / "prog.cappu"
-            prog.write_text("fn main() -> u32 { return 7u32; }\n", encoding="utf-8")
+            prog.write_text(
+                "fn main() {\n"
+                "    let mut v = vec_new::<u8>();\n"
+                "    let _ = vec_try_push(&mut v, 69u8);\n"
+                "    let _ = io_write_stderr(&v);\n"
+                "}\n",
+                encoding="utf-8",
+            )
             rec_batch = verify.Recorder(root / "batch", timeout=30, jobs=1)
             rec_single = verify.Recorder(root / "single", timeout=30, jobs=1)
             cases = [
+                ([], {"expected": 0, "separate_stderr": False}),
                 ([], {"expected": 0, "separate_stderr": True}),
                 (["--fuel", "1"], {"expected": 3, "separate_stderr": True}),
                 (["--fuel", "bad"], {"expected": 2, "separate_stderr": True}),
@@ -205,15 +255,21 @@ class RecorderRunBatchTests(unittest.TestCase):
                 for args, opts in cases
             ]
             self.assertEqual(batch_out, single_out)
+            # Case 0 wrote stderr 'E' before returning JSON stdout; merged order is preserved.
+            self.assertTrue(batch_out[0].startswith("E{"))
+            # Case 1 batched with separate_stderr=True keeps stdout JSON and stderr 'E' exact.
+            self.assertTrue(batch_out[1].startswith("{"))
+            self.assertEqual((rec_batch.directory / rec_batch.commands[1]["stderr_log"]).read_bytes(), b"E")
             for i in range(len(cases)):
                 self.assertEqual(
                     (rec_batch.directory / rec_batch.commands[i]["log"]).read_bytes(),
                     (rec_single.directory / rec_single.commands[i]["log"]).read_bytes(),
                 )
-                self.assertEqual(
-                    (rec_batch.directory / rec_batch.commands[i]["stderr_log"]).read_bytes(),
-                    (rec_single.directory / rec_single.commands[i]["stderr_log"]).read_bytes(),
-                )
+                if cases[i][1].get("separate_stderr"):
+                    self.assertEqual(
+                        (rec_batch.directory / rec_batch.commands[i]["stderr_log"]).read_bytes(),
+                        (rec_single.directory / rec_single.commands[i]["stderr_log"]).read_bytes(),
+                    )
 
 
 if __name__ == "__main__":

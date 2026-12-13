@@ -66,6 +66,34 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _prepare_command(command):
+    """Return ``(exec_argv, display_argv)`` without silently altering bytes/non-UTF-8 args.
+
+    On Windows, raw ``bytes`` or lone-surrogate arguments cannot be passed
+    losslessly to ``CreateProcessW``; reject them explicitly instead of
+    rewriting them via ``str(b'...')``.
+    """
+    exec_argv = []
+    display_argv = []
+    for arg in command:
+        raw = os.fspath(arg) if isinstance(arg, os.PathLike) else arg
+        if isinstance(raw, bytes):
+            if os.name == "nt":
+                raise ValueError("cannot pass raw bytes argument losslessly on Windows")
+            exec_argv.append(raw)
+            display_argv.append(repr(raw))
+        else:
+            text = raw if isinstance(raw, str) else str(raw)
+            if os.name == "nt":
+                try:
+                    text.encode("utf-16", errors="strict")
+                except UnicodeEncodeError as error:
+                    raise ValueError("cannot pass lone-surrogate argument losslessly on Windows") from error
+            exec_argv.append(text)
+            display_argv.append(text.encode("utf-8", errors="replace").decode("utf-8"))
+    return exec_argv, display_argv
+
+
 def _is_tsv_safe_arg(arg):
     """Return True if *arg* can be losslessly encoded in a TSV run-batch case line."""
     if isinstance(arg, bytes):
@@ -205,8 +233,10 @@ class Recorder:
 
     def run(self, command, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
             separate_stderr=False):
-        record = self._allocate(command, expected, cwd, separate_stderr)
-        return self._execute(record, expected=expected, kind=kind, cwd=cwd, env=env)
+        exec_argv, display_argv = _prepare_command(command)
+        record = self._allocate(display_argv, expected, cwd, separate_stderr)
+        return self._execute(record, expected=expected, kind=kind, cwd=cwd, env=env,
+                             exec_command=exec_argv)
 
     def run_many(self, specs):
         """Run independent commands concurrently.
@@ -218,9 +248,10 @@ class Recorder:
         ``not_run`` and the failure of the earliest spec is raised.
         """
         specs = [(command, dict(options)) for command, options in specs]
-        records = [self._allocate(command, options.get("expected", 0), options.get("cwd", ROOT),
+        prepared = [_prepare_command(command) for command, _ in specs]
+        records = [self._allocate(display_argv, options.get("expected", 0), options.get("cwd", ROOT),
                                   options.get("separate_stderr", False))
-                   for command, options in specs]
+                   for (_, display_argv), (_, options) in zip(prepared, specs)]
         outputs = [None] * len(specs)
         failures = {}
         stop = threading.Event()
@@ -230,7 +261,11 @@ class Recorder:
                 records[index].update(status="not_run")
                 return
             try:
-                outputs[index] = self._execute(records[index], **self._execute_options(specs[index][1]))
+                outputs[index] = self._execute(
+                    records[index],
+                    exec_command=prepared[index][0],
+                    **self._execute_options(specs[index][1]),
+                )
             except Failure as error:
                 failures[index] = error
                 stop.set()
@@ -253,7 +288,7 @@ class Recorder:
         allowed = (expected,) if type(expected) is int else expected
         if not isinstance(allowed, tuple) or not allowed or any(type(code) is not int for code in allowed):
             raise ValueError("expected must be an exit code or a nonempty tuple of exit codes")
-        command = [str(arg) for arg in command]
+        command = [arg if isinstance(arg, str) else str(arg) for arg in command]
         with self._lock:
             log = self.directory / f"{self._prefix}command-{len(self.commands):03d}.log"
             record = {"command": command, "cwd": str(cwd), "expected_exit": expected,
@@ -263,8 +298,9 @@ class Recorder:
             record["stderr_log"] = log.with_suffix(".stderr.log").name
         return record
 
-    def _execute(self, record, *, expected=0, kind="gate_failure", cwd=ROOT, env=None):
-        command = record["command"]
+    def _execute(self, record, *, expected=0, kind="gate_failure", cwd=ROOT, env=None,
+                 exec_command=None):
+        command = record["command"] if exec_command is None else exec_command
         log = self.directory / record["log"]
         stderr_log = self.directory / record["stderr_log"] if "stderr_log" in record else None
         self._slots.acquire()
@@ -281,7 +317,7 @@ class Recorder:
             if stderr_log is not None:
                 stderr_log.write_bytes(error.stderr or b"")
             record.update(status="incomplete", kind="timeout")
-            raise Failure("timeout", f"command exceeded {self.timeout}s: {command}", incomplete=True) from error
+            raise Failure("timeout", f"command exceeded {self.timeout}s: {record['command']}", incomplete=True) from error
         finally:
             record["seconds"] = round(time.monotonic() - started, 3)
             self._slots.release()
@@ -308,6 +344,12 @@ class Recorder:
         ``expected`` (default ``0``), ``kind`` (default ``"gate_failure"``),
         and ``separate_stderr`` (default ``False``).
 
+        - Only cases with ``separate_stderr=True`` are batched, because
+          ``cappu run-batch`` captures stdout and stderr separately whereas
+          ``Recorder.run(..., separate_stderr=False)`` merges them in
+          chronological order (``stderr=STDOUT``). Cases with
+          ``separate_stderr=False`` fall back to individual ``cappu run``
+          before execution so combined-stream order stays byte-identical.
         - Cases whose arguments cannot be losslessly represented in TSV (tabs,
           newlines, NULs, non-UTF-8/bytes, or a single empty-string arg) fall
           back individually to ``cappu run`` without altering arguments.
@@ -330,18 +372,21 @@ class Recorder:
         outputs = [None] * len(normalized)
         failures = {}
         case_records = []
+        case_exec_argvs = []
         batch_indices = []
         fallback_indices = []
 
         for idx, (args, options) in enumerate(normalized):
             expected = options.get("expected", 0)
             separate_stderr = options.get("separate_stderr", False)
-            can_batch = all(_is_tsv_safe_arg(a) for a in args)
+            cmd = [binary, "run", program, *args]
+            exec_argv, display_argv = _prepare_command(cmd)
+            can_batch = separate_stderr and all(_is_tsv_safe_arg(a) for a in args)
             if can_batch and len(args) == 1 and str(os.fspath(args[0])) == "":
                 can_batch = False
-            cmd = [binary, "run", program, *args]
-            rec = self._allocate(cmd, expected, cwd, separate_stderr)
+            rec = self._allocate(display_argv, expected, cwd, separate_stderr)
             case_records.append(rec)
+            case_exec_argvs.append(exec_argv)
             if can_batch:
                 batch_indices.append(idx)
             else:
@@ -450,18 +495,12 @@ class Recorder:
                     _, options = normalized[idx]
                     expected = options.get("expected", 0)
                     kind = options.get("kind", "gate_failure")
-                    separate_stderr = options.get("separate_stderr", False)
                     rec = case_records[idx]
                     rec.update(batch_log=transport_rec["log"], batch_index=b_pos, exit=exit_code)
                     log = self.directory / rec["log"]
-                    if separate_stderr:
-                        log.write_bytes(case_out)
-                        (self.directory / rec["stderr_log"]).write_bytes(case_err)
-                        output = case_out.decode("utf-8", errors="replace")
-                    else:
-                        combined_bytes = case_out + case_err
-                        log.write_bytes(combined_bytes)
-                        output = combined_bytes.decode("utf-8", errors="replace")
+                    log.write_bytes(case_out)
+                    (self.directory / rec["stderr_log"]).write_bytes(case_err)
+                    output = case_out.decode("utf-8", errors="replace")
                     allowed = (expected,) if type(expected) is int else expected
                     if exit_code not in allowed:
                         combined = (case_out + case_err).decode("utf-8", errors="replace")
@@ -485,6 +524,7 @@ class Recorder:
                     kind=options.get("kind", "gate_failure"),
                     cwd=cwd,
                     env=env,
+                    exec_command=case_exec_argvs[idx],
                 )
             except Failure as error:
                 failures[idx] = error
