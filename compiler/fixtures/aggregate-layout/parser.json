@@ -1088,6 +1088,37 @@
       }
     },
     {
+      "id": "C4959",
+      "name": "mutable-borrow-prefix-offset",
+      "source": "fn f(x:usize)->usize{return &  mut x;}",
+      "expected": {
+        "aggregates": [],
+        "functions": [
+          {
+            "name": "f",
+            "params": [
+              {
+                "name": "x",
+                "type": "usize"
+              }
+            ],
+            "result": "usize",
+            "body": [
+              {
+                "return": {
+                  "unary": "&mut",
+                  "mutable_at": 31,
+                  "value": {
+                    "name": "x"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "C5012",
       "name": "type-shape-5012",
       "source": "type P = {x:i32,y:i32};fn main()->P{return P{y:2,x:1};}",

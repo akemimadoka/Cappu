@@ -23,7 +23,7 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1
             and data.get('scope') == 'reference-call-accesses', 'wrong call access scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(4920, 4940)], 'missing call access cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in range(4920, 4959)], 'missing call access cases')
     for c in cases:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'frozen source changed')
     return cases
@@ -79,10 +79,10 @@ def accept(recorder, compiler, cc, result):
         source.write_bytes(case['source'].encode())
         row = dict(id=case['id'], status='incomplete', source_sha256=digest(source))
         result['cases'].append(row)
-        conflict = case['expected'].get('code') == 11
-        prior = recorder.run([compiler, 'check', source], expected=1 if conflict else 0, kind='decision_mismatch')
-        if conflict:
-            require('error[E3006]' in prior, f"{case['id']}: missing Stage 0 conflict")
+        diagnostic = {11: 'E3006', 12: 'E2007'}.get(case['expected'].get('code'))
+        prior = recorder.run([compiler, 'check', source], expected=1 if diagnostic else 0, kind='decision_mismatch')
+        if diagnostic:
+            require(f'error[{diagnostic}]' in prior, f"{case['id']}: missing Stage 0 {diagnostic}")
         for mode in ('vm', 'native'):
             for name, (manifest, binary) in programs.items():
                 command = [compiler, 'run', manifest] if mode == 'vm' else [binary]

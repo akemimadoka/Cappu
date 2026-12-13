@@ -65,7 +65,9 @@ struct Binary { operator: lex::Token, left: usize, right: usize }
 struct Call { callee: usize, arguments: Range, token: lex::Token }
 struct Record { name: lex::Token, fields: Range }
 struct Projection { base: usize, member: lex::Token }
-struct Unary { operator: lex::Token, value: usize }
+// mutable_at is zero unless an & prefix consumed a separate mut token.
+// Its byte offset is always positive because the & token precedes it.
+struct Unary { operator: lex::Token, value: usize, mutable_at: usize }
 struct MatchNode { index: usize, keyword: lex::Token, value: usize }
 union ExprPayload {
     integer: lex::Token, name: lex::Token, binary: Binary, call: Call,
@@ -115,7 +117,7 @@ struct MatchSite { token: usize, end: usize, ready: bool, used: bool }
 class Parser { at: usize, error: Diagnostic, ast: Ast, match_sites:Vec<MatchSite>, match_index:Vec<usize> }
 
 struct Operand { index: usize, origin: lex::Token }
-struct Operator { token: lex::Token, precedence: u8, frame: u8, base: usize, callee: Operand }
+struct Operator { mutable_at: usize, token: lex::Token, precedence: u8, frame: u8, base: usize, callee: Operand }
 class ExpressionStack { values: Vec<Operand>, operators: Vec<Operator>, names: Vec<lex::Token> }
 
 fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
@@ -305,7 +307,7 @@ fn reduce(p: &mut Parser, s: &mut ExpressionStack, operator: Operator) -> bool {
         // operator the scalar AST keeps (D058).
         match vec_pop(&mut s.values) {
             Some(value) => { return emit_node(p, s, Expr {
-                tag: 7, payload: ExprPayload { unary: Unary { operator: operator.token, value: value.index } },
+                tag: 7, payload: ExprPayload { unary: Unary { operator: operator.token, value: value.index, mutable_at: operator.mutable_at } },
                 origin: operator.token
             }, operator.token.start, operator.base != 1); },
             None => { return fail(p, 1, operator.token.start); },
@@ -447,7 +449,7 @@ fn open_record(p: &mut Parser, s: &mut ExpressionStack, source: &text::Source, t
                 Some(node) => { match node {
                     Name(name) => {
                         let base = vec_len(&s.values); let names = vec_len(&s.names);
-                        if !append_operator(&mut *p, &mut *s, Operator {
+                        if !append_operator(&mut *p, &mut *s, Operator { mutable_at: 0,
                             token: brace, precedence: 0, frame: 3, base: base,
                             callee: Operand { index: names, origin: name }
                         }) { return false; }
@@ -545,13 +547,18 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                 want_value=false;
             } else if symbol(source, token, 40) {
                 let base = vec_len(&s.values);
-                if !append_operator(&mut *p, &mut s, Operator {
+                if !append_operator(&mut *p, &mut s, Operator { mutable_at: 0,
                     token: token, precedence: 0, frame: 1, base: base, callee: Operand { index: 0, origin: token }
                 }) { return None; }
             } else if symbol(source, token, 45) || symbol(source, token, 33)
                 || symbol(source, token, 42) || symbol(source, token, 38) {
                 let mut deref = 0usize; if symbol(source, token, 42) { deref = 1; }
-                if !append_operator(&mut *p, &mut s, Operator {
+                let mut mutable_at = 0usize;
+                if symbol(source, token, 38) && keyword(source, peek(tokens, p.at + 1)) == 4 {
+                    p.at = p.at + 1;
+                    mutable_at = peek(tokens, p.at).start;
+                }
+                if !append_operator(&mut *p, &mut s, Operator { mutable_at: mutable_at,
                     token: token, precedence: 7, frame: 4, base: deref, callee: Operand { index: 0, origin: token }
                 }) { return None; }
             } else {
@@ -572,7 +579,7 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
             match vec_pop(&mut s.values) {
                 Some(callee) => {
                     let base = vec_len(&s.values);
-                    if !append_operator(&mut *p, &mut s, Operator {
+                    if !append_operator(&mut *p, &mut s, Operator { mutable_at: 0,
                         token: token, precedence: 0, frame: 2, base: base, callee: callee
                     }) { return None; }
                 },
@@ -615,7 +622,7 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                         let _ = fail(p, 7, token.start); return None;
                     }
                 }
-                if !append_operator(&mut *p, &mut s, Operator {
+                if !append_operator(&mut *p, &mut s, Operator { mutable_at: 0,
                     token: token, precedence: priority, frame: 0, base: 0, callee: Operand { index: 0, origin: token }
                 }) { return None; }
                 want_value = true;
@@ -1387,7 +1394,7 @@ fn observe(expression: Expr) -> Expression {
             kind: 6, token: Some(projection.member), left: projection.base, right: 0, arguments: blank, origin: origin
         }; },
         UnaryExpr(unary) => { return Expression {
-            kind: 7, token: Some(unary.operator), left: unary.value, right: 0, arguments: blank, origin: origin
+            kind: 7, token: Some(unary.operator), left: unary.value, right: unary.mutable_at, arguments: blank, origin: origin
         }; },
         UnitExpr(token) => { return Expression {
             kind: 8, token: Some(token), left: 0, right: 0, arguments: blank, origin: origin

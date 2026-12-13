@@ -46,7 +46,7 @@ python compiler/verify_aggregate_reference.py --cappu build/stage0/release/cappu
 
 解析器已接通 struct / class 的单态字段声明、`..Base`、class 字段可见性、嵌套构造、字段投影、place 赋值，以及这些场景所需的前缀 `-` / `!` 和单位值 `()`。struct 不带字段可见性修饰符，`priv` 仍可作为其字段名。构造字段按源码顺序保存在独立 initializer 表中，声明字段保持另一份声明顺序；不把构造器名称当成运行时名字节点。条件的外层 `{` 仍开始块，括号 / 调用内的构造可正常嵌套。解析继续使用显式帧栈，存储或深度不足返回诊断。
 
-新增 Aggregate、Field、Initializer 观察表。Expression kind 5 为构造（token 为类型名，arguments 为 initializer 范围），6 为字段投影（token 为成员，left 为基值），7 为前缀（token 为运算符，left 为操作数），8 为单位。Statement kind 9 为 place 赋值，item 为右侧，then_block 在此 kind 下保存目标表达式身份；它不是语句块。其他既有记录与编号保留。
+新增 Aggregate、Field、Initializer 观察表。Expression kind 5 为构造（token 为类型名，arguments 为 initializer 范围），6 为字段投影（token 为成员，left 为基值），7 为前缀（token 为运算符，left 为操作数，`&mut` 的 right 保存独立 `mut` 关键字的起始字节，其余为 0，见 [C4959](../../compiler/fixtures/aggregate-layout/parser.json)），8 为单位。Statement kind 9 为 place 赋值，item 为右侧，then_block 在此 kind 下保存目标表达式身份；它不是语句块。其他既有记录与编号保留。
 
 AST 文件入口对扩展语法写出 `[2, 原六表, 声明表, 字段表, 初值表]`。声明行是 `[kind, name, field_range]`（struct=1、class=2），字段行是 `[name, type_name, embedded, visibility]`（embedded 为 0/1；visibility 为缺省0、pub1、priv2），初值行是 `[name, expression]`。原标量语法继续输出原六表格式。这个版本只描述浅层语法，不是接口文件或已检查 IR。
 

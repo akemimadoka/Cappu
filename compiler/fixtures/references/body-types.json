@@ -439,6 +439,44 @@
           "byte_offset": 71
         }
       }
+    },
+    {
+      "id": "C4960",
+      "source": "fn f(p:&mut usize)->usize{return *p;} fn reborrow(p:&mut usize)->usize{return f(&mut *p);}",
+      "source_sha256": "25a0d0962ac03e65f144db945d48376931b74e45abc198d9dc17d6c8fa3a3da1",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            18,
+            7
+          ],
+          [
+            4,
+            5
+          ]
+        ],
+        "paths": []
+      }
     }
   ]
 }
