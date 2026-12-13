@@ -283,6 +283,162 @@
           "byte_offset": 205
         }
       }
+    },
+    {
+      "id": "C4910",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{return read(&x);}",
+      "source_sha256": "8545dd1c594717dac5ceb114065c308a0d0d86808c77eee46e8b4c27840f1c80",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            2,
+            5
+          ],
+          [
+            17,
+            7
+          ],
+          [
+            4,
+            5
+          ]
+        ],
+        "paths": []
+      }
+    },
+    {
+      "id": "C4911",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(p:&mut usize)->usize{return read(&*p);}",
+      "source_sha256": "77429df1c14f689d95f919040be05395d1f0319a0031ae4ead9ccb0d4c8aa251",
+      "expected": {
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            6,
+            6
+          ],
+          [
+            2,
+            8
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            17,
+            7
+          ],
+          [
+            4,
+            5
+          ]
+        ],
+        "paths": []
+      }
+    },
+    {
+      "id": "C4912",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:bool)->usize{return read(&x);}",
+      "source_sha256": "2fba7ec08a0a4f3daef70e0f1fc04853fc7732049220ff70577458b2c5ce09b1",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 10,
+          "byte_offset": 69
+        }
+      }
+    },
+    {
+      "id": "C4913",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{return read(&1);}",
+      "source_sha256": "ab6ceb7d044377f92c1ddc0140c20c8e25e57c743b5aba575acf42b5df092fb5",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 10,
+          "byte_offset": 70
+        }
+      }
+    },
+    {
+      "id": "C4914",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{return read(&read(&x));}",
+      "source_sha256": "38b9e82690c70b7d590f452ecec188675e997569a568ed29ace8d6c8a4b0a177",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 10,
+          "byte_offset": 70
+        }
+      }
+    },
+    {
+      "id": "C4915",
+      "source": "fn read(p:&mut usize)->usize{return *p;} fn f(x:usize)->usize{return read(&x);}",
+      "source_sha256": "29fca163dd5d3a6d9d7a08214051676e04ca926bfe3927bdef9137a8c31cd392",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 10,
+          "byte_offset": 74
+        }
+      }
+    },
+    {
+      "id": "C4916",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{let q=&x;return *q;}",
+      "source_sha256": "6b00ec2587720a01f4a28c58449d51132dd1a5606b40a7ee9951d3617d11c0b3",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 10,
+          "byte_offset": 64
+        }
+      }
+    },
+    {
+      "id": "C4917",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{return *(&x);}",
+      "source_sha256": "0c221cf087b6920aab758553901e3c4d8f9a312e507232610876b6056d29e1e3",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 10,
+          "byte_offset": 67
+        }
+      }
+    },
+    {
+      "id": "C4918",
+      "source": "fn read(p:&usize)->usize{return *p;} fn f(x:&usize)->usize{return read(&x);}",
+      "source_sha256": "d59e0e7f72bad8e6d2383d0f1c2bb5c9b542bbf66474771372b953d6122a5f40",
+      "expected": {
+        "diagnostic": {
+          "phase": 5,
+          "code": 10,
+          "byte_offset": 71
+        }
+      }
     }
   ]
 }

@@ -9,7 +9,8 @@ import std::result as result;
 // Nodes: integer=1, parameter=2, binary=3, call=4, bool=5,
 // call target=6, local read=7. Type-resolution-only additions: constructor=8,
 // projection=9, unary=10, unit=11, negative constant=12, magnitude token=13,
-// match expression=14, arm payload read=15, dereference=16 (type-only).
+// match expression=14, arm payload read=15, dereference=16,
+// direct shared borrow argument=17 (index is the formal descriptor type ID).
 // These additions are not storage or borrow proofs.
 // Binary operators: + - * / % == != < <= > >= && || are 1..13.
 pub struct Node {
@@ -179,6 +180,14 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                     let item = bind::expression_at(program, argument);
                     let mut at = start;
                     match item.token { Some(token) => { at = token.start; }, None => {}, };
+                    if c.references {
+                        let mut arg = vec_get_copy(&c.data.nodes, argument);
+                        if arg.kind == 17 {
+                            if bind::type_info(program, parameter.type_id).kind != 4 { return fail(c, 10, at); }
+                            arg.index = parameter.type_id;
+                            vec_set_copy(&mut c.data.nodes, argument, arg);
+                        }
+                    }
                     if !anchor(&mut *c, argument, domain::exact(parameter.type_id), 8, at) { return false; }
                     i = i + 1;
                 }
@@ -205,7 +214,10 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
             return fail(c, 7, start);
         }
     } else if raw.kind == 7 {
-        if c.references && bind::source_byte(program, start) == 42 {
+        if c.references && bind::source_byte(program, start) == 38 {
+            // A direct call supplies the only supported shared descriptor.
+            node.kind = 17; candidates = domain::any();
+        } else if c.references && bind::source_byte(program, start) == 42 {
             node.kind = 16; candidates = domain::any();
             if !push(&mut c.pending_projections, PendingProjection { kind: 2, node: index, base: raw.left, member: start, end: end, next: 0 }) {
                 return fail(c, 7, start);
@@ -311,7 +323,7 @@ fn expression_work(c: &mut Context, program: &bind::Types, index: usize) -> bool
             else { value = bind::initializer(program, n.arguments.start + remaining).value; }
             if !work(&mut *c, 3, value, 0, 0) { return false; }
         }
-    } else if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 {
+    } else if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 || n.kind == 17 {
         return work(c, 3, n.left, 0, 0);
     } else if n.kind == 14 {
         let m = bind::match_info(program, n.index); let mut remaining = m.arms.count;
@@ -436,7 +448,7 @@ fn normal_expression(c: &Context, program: &bind::Types, index: usize) -> u8 {
         }
         return normal;
     }
-    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 { return expression_state(c, n.left); }
+    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 || n.kind == 17 { return expression_state(c, n.left); }
     if n.kind == 14 {
         let m = bind::match_info(program, n.index); let checked = vec_get_copy(&c.data.matches, n.index);
         let resolved = checked.relation < bind::tagged_count(program);
@@ -934,6 +946,16 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
                 node.type_id = 0;
             },
         };
+        if node.kind == 17 {
+            // Postorder: check the actual solved place without inferring its
+            // storage type from the requested view or erasing capabilities.
+            let mut base = vec_get_copy(&c.data.nodes, node.left);
+            if node.type_id != node.index || base.type_id != bind::type_info(program, node.index).base {
+                return fail(c, 10, node.start);
+            }
+            while base.kind == 9 { base = vec_get_copy(&c.data.nodes, base.left); }
+            if base.kind != 2 && base.kind != 7 && base.kind != 16 { return fail(c, 10, node.start); }
+        }
         if (node.kind == 1 || node.kind == 13) && !in_range(program, node, bits) { return fail(c, 5, node.start); }
         vec_set_copy(&mut c.data.nodes, i, node);
         i = i + 1;
@@ -1015,6 +1037,12 @@ fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Resu
     let mut i = 0usize;
     while i < bind::expression_count(program) {
         if !initial_node(&mut c, program, i) { return result::err::<Data, Failure>(c.error); }
+        i = i + 1;
+    }
+    i = 0;
+    while references && i < vec_len(&c.data.nodes) {
+        let arg = vec_get_copy(&c.data.nodes, i);
+        if arg.kind == 17 && arg.index == 0 { return result::err::<Data, Failure>(Failure { code: 10, at: arg.start }); }
         i = i + 1;
     }
     if !normal_shape(&mut c, program) { return result::err::<Data, Failure>(c.error); }
