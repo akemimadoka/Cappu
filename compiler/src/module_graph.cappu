@@ -588,62 +588,95 @@ fn ascii_lower(b: u8) -> u8 {
     return b;
 }
 
-fn pool_eq_lit(pool: &Vec<u8>, s: usize, e: usize, lit: &[u8]) -> bool {
-    let n = slice_len(lit);
-    if e - s != n { return false; }
-    let mut i = 0usize;
-    while i < n {
-        if vec_get_copy(pool, s + i) != *slice_get(lit, i) { return false; }
-        i = i + 1;
-    }
-    return true;
+fn pool_eq_2(pool: &Vec<u8>, s: usize, b0: u8, b1: u8) -> bool {
+    return vec_get_copy(pool, s) == b0 && vec_get_copy(pool, s + 1) == b1;
+}
+
+fn pool_eq_3(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8) -> bool {
+    return vec_get_copy(pool, s) == b0
+        && vec_get_copy(pool, s + 1) == b1
+        && vec_get_copy(pool, s + 2) == b2;
+}
+
+fn pool_eq_4(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
+    return vec_get_copy(pool, s) == b0
+        && vec_get_copy(pool, s + 1) == b1
+        && vec_get_copy(pool, s + 2) == b2
+        && vec_get_copy(pool, s + 3) == b3;
+}
+
+fn pool_eq_5(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8) -> bool {
+    return vec_get_copy(pool, s) == b0
+        && vec_get_copy(pool, s + 1) == b1
+        && vec_get_copy(pool, s + 2) == b2
+        && vec_get_copy(pool, s + 3) == b3
+        && vec_get_copy(pool, s + 4) == b4;
+}
+
+fn pool_eq_6(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8, b5: u8) -> bool {
+    return vec_get_copy(pool, s) == b0
+        && vec_get_copy(pool, s + 1) == b1
+        && vec_get_copy(pool, s + 2) == b2
+        && vec_get_copy(pool, s + 3) == b3
+        && vec_get_copy(pool, s + 4) == b4
+        && vec_get_copy(pool, s + 5) == b5;
+}
+
+fn pool_eq_7(pool: &Vec<u8>, s: usize, b0: u8, b1: u8, b2: u8, b3: u8, b4: u8, b5: u8, b6: u8) -> bool {
+    return vec_get_copy(pool, s) == b0
+        && vec_get_copy(pool, s + 1) == b1
+        && vec_get_copy(pool, s + 2) == b2
+        && vec_get_copy(pool, s + 3) == b3
+        && vec_get_copy(pool, s + 4) == b4
+        && vec_get_copy(pool, s + 5) == b5
+        && vec_get_copy(pool, s + 6) == b6;
 }
 
 // Matches bootstrap/src/syntax.rs::reserved (32 reserved words).
 fn pool_is_reserved_word(pool: &Vec<u8>, s: usize, e: usize) -> bool {
     let n = e - s;
     if n == 2 {
-        return pool_eq_lit(pool, s, e, b"fn") || pool_eq_lit(pool, s, e, b"if");
+        return pool_eq_2(pool, s, b'f', b'n') || pool_eq_2(pool, s, b'i', b'f');
     }
     if n == 3 {
-        return pool_eq_lit(pool, s, e, b"let")
-            || pool_eq_lit(pool, s, e, b"for")
-            || pool_eq_lit(pool, s, e, b"dyn")
-            || pool_eq_lit(pool, s, e, b"mut")
-            || pool_eq_lit(pool, s, e, b"pub");
+        return pool_eq_3(pool, s, b'l', b'e', b't')
+            || pool_eq_3(pool, s, b'f', b'o', b'r')
+            || pool_eq_3(pool, s, b'd', b'y', b'n')
+            || pool_eq_3(pool, s, b'm', b'u', b't')
+            || pool_eq_3(pool, s, b'p', b'u', b'b');
     }
     if n == 4 {
-        return pool_eq_lit(pool, s, e, b"Some")
-            || pool_eq_lit(pool, s, e, b"None")
-            || pool_eq_lit(pool, s, e, b"void")
-            || pool_eq_lit(pool, s, e, b"else")
-            || pool_eq_lit(pool, s, e, b"enum")
-            || pool_eq_lit(pool, s, e, b"pure")
-            || pool_eq_lit(pool, s, e, b"impl")
-            || pool_eq_lit(pool, s, e, b"true");
+        return pool_eq_4(pool, s, b'S', b'o', b'm', b'e')
+            || pool_eq_4(pool, s, b'N', b'o', b'n', b'e')
+            || pool_eq_4(pool, s, b'v', b'o', b'i', b'd')
+            || pool_eq_4(pool, s, b'e', b'l', b's', b'e')
+            || pool_eq_4(pool, s, b'e', b'n', b'u', b'm')
+            || pool_eq_4(pool, s, b'p', b'u', b'r', b'e')
+            || pool_eq_4(pool, s, b'i', b'm', b'p', b'l')
+            || pool_eq_4(pool, s, b't', b'r', b'u', b'e');
     }
     if n == 5 {
-        return pool_eq_lit(pool, s, e, b"class")
-            || pool_eq_lit(pool, s, e, b"match")
-            || pool_eq_lit(pool, s, e, b"while")
-            || pool_eq_lit(pool, s, e, b"union")
-            || pool_eq_lit(pool, s, e, b"state")
-            || pool_eq_lit(pool, s, e, b"ghost")
-            || pool_eq_lit(pool, s, e, b"proof")
-            || pool_eq_lit(pool, s, e, b"mixin")
-            || pool_eq_lit(pool, s, e, b"using")
-            || pool_eq_lit(pool, s, e, b"false");
+        return pool_eq_5(pool, s, b'c', b'l', b'a', b's', b's')
+            || pool_eq_5(pool, s, b'm', b'a', b't', b'c', b'h')
+            || pool_eq_5(pool, s, b'w', b'h', b'i', b'l', b'e')
+            || pool_eq_5(pool, s, b'u', b'n', b'i', b'o', b'n')
+            || pool_eq_5(pool, s, b's', b't', b'a', b't', b'e')
+            || pool_eq_5(pool, s, b'g', b'h', b'o', b's', b't')
+            || pool_eq_5(pool, s, b'p', b'r', b'o', b'o', b'f')
+            || pool_eq_5(pool, s, b'm', b'i', b'x', b'i', b'n')
+            || pool_eq_5(pool, s, b'u', b's', b'i', b'n', b'g')
+            || pool_eq_5(pool, s, b'f', b'a', b'l', b's', b'e');
     }
     if n == 6 {
-        return pool_eq_lit(pool, s, e, b"linear")
-            || pool_eq_lit(pool, s, e, b"extern")
-            || pool_eq_lit(pool, s, e, b"return")
-            || pool_eq_lit(pool, s, e, b"Option")
-            || pool_eq_lit(pool, s, e, b"struct")
-            || pool_eq_lit(pool, s, e, b"unsafe");
+        return pool_eq_6(pool, s, b'l', b'i', b'n', b'e', b'a', b'r')
+            || pool_eq_6(pool, s, b'e', b'x', b't', b'e', b'r', b'n')
+            || pool_eq_6(pool, s, b'r', b'e', b't', b'u', b'r', b'n')
+            || pool_eq_6(pool, s, b'O', b'p', b't', b'i', b'o', b'n')
+            || pool_eq_6(pool, s, b's', b't', b'r', b'u', b'c', b't')
+            || pool_eq_6(pool, s, b'u', b'n', b's', b'a', b'f', b'e');
     }
     if n == 7 {
-        return pool_eq_lit(pool, s, e, b"concept");
+        return pool_eq_7(pool, s, b'c', b'o', b'n', b'c', b'e', b'p', b't');
     }
     return false;
 }
