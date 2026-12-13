@@ -8,6 +8,29 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "src/c11_text.cappu"
 
 
+def _byte_string_literal(data):
+    out = ['b"']
+    for b in data:
+        if b == 0x5C:
+            out.append(r"\\")
+        elif b == 0x22:
+            out.append(r'\"')
+        elif b == 0x0A:
+            out.append(r"\n")
+        elif b == 0x0D:
+            out.append(r"\r")
+        elif b == 0x09:
+            out.append(r"\t")
+        elif b == 0x00:
+            out.append(r"\0")
+        elif 0x20 <= b <= 0x7E:
+            out.append(chr(b))
+        else:
+            out.append(f"\\x{b:02X}")
+    out.append('"')
+    return "".join(out)
+
+
 def render():
     lines = ["// Generated fixed text; update with compiler/tools/pack_c11_templates.py.",
              "import root::c11_writer as out;", ""]
@@ -17,9 +40,8 @@ def render():
     for name, value in pieces:
         data = value.encode("ascii")
         lines.append(f"pub fn {name}(w: &mut out::Buffer) {{")
-        for at in range(0, len(data), 4):
-            chunk = data[at:at + 4]
-            lines.append(f"    out::word(&mut *w, {int.from_bytes(chunk, 'little')}u32, {len(chunk)});")
+        for chunk in data.splitlines(keepends=True):
+            lines.append(f"    out::bytes(&mut *w, {_byte_string_literal(chunk)});")
         lines.append("}\n")
     lines.append("pub fn includes(w: &mut out::Buffer) { headers(&mut *w); scalar_value(w); }\n")
     return "\n".join(lines).rstrip() + "\n"
