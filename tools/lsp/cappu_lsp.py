@@ -180,6 +180,17 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
                 else:
                     i += 1
             continue
+        if raw[i:i + 2] == b'b"':
+            i += 2
+            while i < n:
+                if raw[i] == ord("\\") and i + 1 < n:
+                    i += 2
+                elif raw[i] in (ord('"'), ord("\n")):
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
         if b == ord("{"):
             tokens.append(("{", i, i + 1, brace_depth))
             brace_depth += 1

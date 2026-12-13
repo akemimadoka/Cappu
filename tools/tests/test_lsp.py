@@ -100,6 +100,26 @@ class LspCoordinateAndSymbolTests(unittest.TestCase):
         syms_8 = cappu_lsp.extract_document_symbols(text, "utf-8")
         self.assertEqual(syms_8[-1]["selectionRange"]["start"], {"line": 6, "character": 14})
 
+    def test_document_symbols_skip_byte_string_literals(self):
+        text = (
+            'fn before() -> &[u8] {\n'
+            '    let a = b"{ fn fake_inside() {}";\n'
+            '    let b = b"\\"}} class Fake {}";\n'
+            '    let c = b"unclosed {\n'
+            '    return b"ok\\xFF";\n'
+            '}\n'
+            'fn after() -> u32 { return 1u32; }\n'
+        )
+        syms = cappu_lsp.extract_document_symbols(text, "utf-16")
+        self.assertEqual(
+            [(s["name"], s["kind"]) for s in syms],
+            [
+                ("before", cappu_lsp.SYMBOL_KIND_FUNCTION),
+                ("after", cappu_lsp.SYMBOL_KIND_FUNCTION),
+            ],
+        )
+        self.assertEqual(syms[1]["selectionRange"]["start"], {"line": 6, "character": 3})
+
 
 class LspProtocolAndLifecycleTests(unittest.TestCase):
     def test_stale_async_check_never_overwrites_newer_version(self):

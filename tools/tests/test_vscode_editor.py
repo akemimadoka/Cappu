@@ -90,6 +90,26 @@ class VsCodeEditorTests(unittest.TestCase):
         self.assertIsNotNone(dec.search("    };"))
         self.assertIsNotNone(dec.search("    }; // end match"))
 
+    def test_byte_string_literal_grammar_rules(self):
+        tm = json.loads(
+            (EXT_DIR / "syntaxes" / "cappu.tmLanguage.json").read_text(encoding="utf-8")
+        )
+        literals = tm["repository"]["literals"]["patterns"]
+        byte_str = next(
+            (p for p in literals if p.get("name") == "string.quoted.double.byte.cappu"),
+            None,
+        )
+        self.assertIsNotNone(byte_str)
+        self.assertIsNotNone(re.search(byte_str["begin"], 'let s = b"hello";'))
+        self.assertIsNotNone(re.search(byte_str["end"], '"'))
+        valid_esc = re.compile(byte_str["patterns"][0]["match"])
+        invalid_esc = re.compile(byte_str["patterns"][1]["match"])
+        for seq in (r"\0", r"\n", r"\r", r"\t", r"\\", r"\'", r'\"', r"\x00", r"\xFF"):
+            self.assertIsNotNone(valid_esc.fullmatch(seq), seq)
+        for bad in (r"\a", r"\u"):
+            self.assertIsNone(valid_esc.fullmatch(bad), bad)
+            self.assertIsNotNone(invalid_esc.fullmatch(bad), bad)
+
     def test_textmate_grammar_structure_includes_and_tokens(self):
         tm = json.loads(
             (EXT_DIR / "syntaxes" / "cappu.tmLanguage.json").read_text(encoding="utf-8")
@@ -151,11 +171,12 @@ class VsCodeEditorTests(unittest.TestCase):
                 f"contextual phrase {phrase!r} not matched",
             )
 
-        byte_escape = re.compile(repo["literals"]["patterns"][0]["patterns"][0]["match"])
+        by_name = {p.get("name"): p for p in repo["literals"]["patterns"]}
+        byte_escape = re.compile(by_name["constant.character.byte.cappu"]["patterns"][0]["match"])
         for esc in (r"\n", r"\r", r"\t", r"\0", r"\'", r"\\", r"\x7f", r"\xFF"):
             self.assertIsNotNone(byte_escape.fullmatch(esc), f"byte escape {esc!r} failed")
 
-        int_pat = re.compile(repo["literals"]["patterns"][1]["match"])
+        int_pat = re.compile(by_name["constant.numeric.integer.cappu"]["match"])
         for lit in ("0", "42", "255u8", "100u32", "7usize", "1isize"):
             self.assertIsNotNone(int_pat.fullmatch(lit), f"int literal {lit!r} failed")
 
