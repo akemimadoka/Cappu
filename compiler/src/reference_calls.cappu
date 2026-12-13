@@ -6,6 +6,7 @@ import std::result as result;
 pub struct Counts { calls: usize, shared: usize, exclusive: usize, peak: usize }
 struct Loan { place: usize, exclusive: bool }
 struct Frame { target: usize, next: usize, start: usize }
+struct Visit { kind: u8, index: usize }
 struct Site { call: usize, argument: usize, base: bool }
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
@@ -34,9 +35,81 @@ fn conflict(p: &paths::Paths, active: &Vec<Loan>, access: Loan) -> u8 {
     return pending;
 }
 
+// Visit statement blocks with the same known boolean conditions as typing.
+// All functions are roots, including functions never called by main.
+fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>) -> bool {
+    let mut work = vec_new::<Visit>(); let mut i = 0usize;
+    while i < paths::function_count(p) {
+        match paths::function_body(p, i) {
+            Some(body) => { if !push(&mut work, Visit { kind: 1, index: body }) { return false; } }, None => {},
+        };
+        i = i + 1;
+    }
+    while vec_len(&work) > 0 {
+        match vec_pop(&mut work) {
+            None => { return false; },
+            Some(v) => {
+                if v.kind == 2 {
+                    vec_set_copy(live, v.index, true);
+                    let n = paths::body_node(p, v.index);
+                    let mut j = 0usize;
+                    let mut children = 0usize;
+                    match paths::child_count(p, v.index) { Some(count) => { children = count; }, None => { return false; }, };
+                    while j < children {
+                        let mut include = true;
+                        if n.kind == 3 && j == 1 && n.operator >= 12 {
+                            let known = vec_get_copy(truths, n.left);
+                            include = !((n.operator == 12 && known == 1) || (n.operator == 13 && known == 2));
+                        }
+                        if include && !push(&mut work, Visit { kind: 2, index: paths::child(p, v.index, j) }) { return false; }
+                        j = j + 1;
+                    }
+                } else {
+                    let b = paths::block(p, v.index); let mut j = 0usize; let mut normal = true;
+                    while normal && j < b.count {
+                        let s = paths::statement_at(p, b.start + j); let mut known = 0u8;
+                        if s.kind == 3 {
+                            match s.item { Some(child) => {
+                                if !push(&mut work, Visit { kind: 1, index: child }) { return false; }
+                                normal = paths::block_normal(p, child);
+                            }, None => {}, };
+                        } else {
+                            match s.item { Some(expr) => {
+                                if !push(&mut work, Visit { kind: 2, index: expr }) { return false; }
+                                known = vec_get_copy(truths, expr); normal = paths::expression_normal(p, expr);
+                            }, None => {}, };
+                            if s.kind == 9 {
+                                match s.then_block { Some(expr) => { if !push(&mut work, Visit { kind: 2, index: expr }) { return false; } }, None => {}, };
+                            }
+                            if s.kind == 1 { normal = false; }
+                            if s.kind == 7 || s.kind == 8 {
+                                let mut yes = true; let mut no = true;
+                                match s.then_block { Some(child) => {
+                                    yes = paths::block_normal(p, child);
+                                    if known != 1 && !push(&mut work, Visit { kind: 1, index: child }) { return false; }
+                                }, None => {}, };
+                                match s.else_block { Some(child) => {
+                                    no = paths::block_normal(p, child);
+                                    if s.kind == 7 && known != 2 && !push(&mut work, Visit { kind: 1, index: child }) { return false; }
+                                }, None => {}, };
+                                if s.kind == 8 { if known == 2 { normal = false; } }
+                                else if known == 1 { normal = normal && no; }
+                                else if known == 2 { normal = normal && yes; }
+                                else { normal = normal && (yes || no); }
+                            }
+                        }
+                        j = j + 1;
+                    }
+                }
+            },
+        };
+    }
+    return true;
+}
+
 pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
     let mut sites = vec_new::<Site>();
-    let mut truths = vec_new::<u8>(); let mut skipped = vec_new::<bool>();
+    let mut live = vec_new::<bool>(); let mut truths = vec_new::<u8>(); let mut skipped = vec_new::<bool>();
     let mut active = vec_new::<Loan>();
     let mut frames = vec_new::<Frame>();
     let mut counts = Counts { calls: 0, shared: 0, exclusive: 0, peak: 0 };
@@ -45,6 +118,9 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
     // of the whole object. Mark the outermost access and each argument end.
     while i < paths::value_count(p) {
         let n = paths::body_node(p, i);
+        // Validate traversal before computing liveness: a new expression must
+        // never hide its calls by looking like a leaf or dead code.
+        match paths::child_count(p, i) { Some(_) => {}, None => { return error(p, 10, n.start); }, };
         if !push(&mut sites, Site { call: 0, argument: 0, base: false }) { return error(p, 7, n.start); }
         let mut truth = 0u8;
         if n.kind == 5 { truth = 1; if n.index == 1 { truth = 2; } }
@@ -56,8 +132,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
             if (n.operator == 12 && left == 1) || (n.operator == 13 && left == 2) { truth = left; }
             else if left != 0 { truth = vec_get_copy(&truths, n.right); }
         }
-        if !push(&mut truths, truth) || !push(&mut skipped, false) { return error(p, 7, n.start); }
-        if n.kind == 14 { return error(p, 10, n.start); }
+        if !push(&mut live, false) || !push(&mut truths, truth) || !push(&mut skipped, false) { return error(p, 7, n.start); }
         if n.kind == 9 || n.kind == 16 || n.kind == 17 || n.kind == 18 {
             let mut s = vec_get_copy(&sites, n.left); s.base = true;
             vec_set_copy(&mut sites, n.left, s);
@@ -73,6 +148,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         }
         i = i + 1;
     }
+    if !reachable(p, &truths, &mut live) { return error(p, 7, 0); }
     // Parents follow their children. Propagate dead RHS roots backwards,
     // including nested call targets, arguments and constructor fields.
     i = paths::value_count(p);
@@ -81,7 +157,9 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         let n = paths::body_node(p, i);
         if vec_get_copy(&skipped, i) {
             let mut j = 0usize;
-            while j < paths::child_count(p, i) {
+            let mut children = 0usize;
+            match paths::child_count(p, i) { Some(count) => { children = count; }, None => { return error(p, 10, n.start); }, };
+            while j < children {
                 vec_set_copy(&mut skipped, paths::child(p, i, j), true);
                 j = j + 1;
             }
@@ -94,7 +172,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
     }
     i = 0;
     while i < paths::value_count(p) {
-        if !vec_get_copy(&skipped, i) {
+        if vec_get_copy(&live, i) && !vec_get_copy(&skipped, i) {
         let n = paths::body_node(p, i);
         let s = vec_get_copy(&sites, i);
         let v = paths::value(p, i);
