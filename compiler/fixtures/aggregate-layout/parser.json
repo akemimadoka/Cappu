@@ -1215,6 +1215,379 @@
           "byte_offset": 9
         }
       }
+    },
+    {
+      "id": "C5017",
+      "name": "type-shape-migrate-C358",
+      "source": "type I = {x:i32};type O = {inner:I};fn main()->i32{return O{inner:I{x:7}}.inner.x;}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "I",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "struct",
+            "name": "O",
+            "fields": [
+              {
+                "name": "inner",
+                "type": "I",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "i32",
+            "body": [
+              {
+                "return": {
+                  "field": "x",
+                  "base": {
+                    "field": "inner",
+                    "base": {
+                      "record": "O",
+                      "fields": [
+                        {
+                          "name": "inner",
+                          "value": {
+                            "record": "I",
+                            "fields": [
+                              {
+                                "name": "x",
+                                "value": {
+                                  "integer": 7
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C5018",
+      "name": "type-shape-migrate-C362",
+      "source": "type Outer = {lead:bool,..Base,tail:bool};type Base = {x:u32};fn main()->u32{return a.Base.x;}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "Outer",
+            "fields": [
+              {
+                "name": "lead",
+                "type": "bool",
+                "embedded": false,
+                "visibility": 0
+              },
+              {
+                "name": "Base",
+                "type": "Base",
+                "embedded": true,
+                "visibility": 0
+              },
+              {
+                "name": "tail",
+                "type": "bool",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "struct",
+            "name": "Base",
+            "fields": [
+              {
+                "name": "x",
+                "type": "u32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "u32",
+            "body": [
+              {
+                "return": {
+                  "field": "x",
+                  "base": {
+                    "field": "Base",
+                    "base": {
+                      "name": "a"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C5019",
+      "name": "type-shape-migrate-C363",
+      "source": "type Empty = {};type Unit = {item:void};fn main()->Unit{return Unit{item:()};}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "Empty",
+            "fields": []
+          },
+          {
+            "kind": "struct",
+            "name": "Unit",
+            "fields": [
+              {
+                "name": "item",
+                "type": "void",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "Unit",
+            "body": [
+              {
+                "return": {
+                  "record": "Unit",
+                  "fields": [
+                    {
+                      "name": "item",
+                      "value": {
+                        "unit": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C5020",
+      "name": "type-shape-migrate-C369",
+      "source": "type A = {b:B};type B = {x:i32};fn main()->A{return A{b:B{x:2}};}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "A",
+            "fields": [
+              {
+                "name": "b",
+                "type": "B",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "struct",
+            "name": "B",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "A",
+            "body": [
+              {
+                "return": {
+                  "record": "A",
+                  "fields": [
+                    {
+                      "name": "b",
+                      "value": {
+                        "record": "B",
+                        "fields": [
+                          {
+                            "name": "x",
+                            "value": {
+                              "integer": 2
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C5021",
+      "name": "type-shape-migrate-C370",
+      "source": "type P = {x:i32};fn pass(p:P)->P{return p;}fn main()->P{return pass(P{x:3});}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "P",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "pass",
+            "params": [
+              {
+                "name": "p",
+                "type": "P"
+              }
+            ],
+            "result": "P",
+            "body": [
+              {
+                "return": {
+                  "name": "p"
+                }
+              }
+            ]
+          },
+          {
+            "name": "main",
+            "params": [],
+            "result": "P",
+            "body": [
+              {
+                "return": {
+                  "call": "pass",
+                  "args": [
+                    {
+                      "record": "P",
+                      "fields": [
+                        {
+                          "name": "x",
+                          "value": {
+                            "integer": 3
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "C5022",
+      "name": "type-shape-mixed-old-new",
+      "source": "type A = {b:B};struct B{x:i32}fn main()->A{return A{b:B{x:2}};}",
+      "expected": {
+        "aggregates": [
+          {
+            "kind": "struct",
+            "name": "A",
+            "fields": [
+              {
+                "name": "b",
+                "type": "B",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          },
+          {
+            "kind": "struct",
+            "name": "B",
+            "fields": [
+              {
+                "name": "x",
+                "type": "i32",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": "A",
+            "body": [
+              {
+                "return": {
+                  "record": "A",
+                  "fields": [
+                    {
+                      "name": "b",
+                      "value": {
+                        "record": "B",
+                        "fields": [
+                          {
+                            "name": "x",
+                            "value": {
+                              "integer": 2
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

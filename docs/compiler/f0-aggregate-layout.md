@@ -365,4 +365,4 @@ F0 解析器接受单态 `type P = { ... };` 与 `type U = union { ... };`，
 生成与旧声明相同的 Aggregate / Field 表，构造语法及透明身份不变。
 旧 struct / union 声明暂时保留，最终移除与保留字切换跟随 S7 的全仓迁移。
 新写法要求等号和末尾分号。一般别名、泛型与公开声明仍不在此聚合前端支持范围内。
-[C5012–C5016](../../compiler/fixtures/aggregate-layout/parser.json) 覆盖结构、union 与缺少标点 / 非形状右侧的拒绝。
+[C5012–C5022](../../compiler/fixtures/aggregate-layout/parser.json) 覆盖结构、union、嵌套形状、真实内嵌、空形状、转发、新旧混用与缺少标点 / 非形状右侧的拒绝。
