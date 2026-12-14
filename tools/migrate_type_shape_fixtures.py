@@ -209,7 +209,313 @@ SPECS = {
         'signature_error.byte_offset',
         'checked_error.byte_offset',
     ],
+    'variants/named-match-types.json': [
+        'source_sha256@sha256',
+        'expected.error.byte_offset',
+        'checked_guard.at',
+        'signature_guard.at',
+        # matches [keyword, origin, type_id, tag name, payload name]
+        *[f'expected.data.matches.[].[{i}]' for i in (0, 1, 3, 4)],
+        # arms [pattern, member name | 0, binding | 0, reachable]
+        *[f'expected.data.arms.[].[{i}]' for i in (0, 1, 2)],
+        # payloads [binding, function name, type_id]
+        *[f'expected.data.payloads.[].[{i}]' for i in (0, 1)],
+        # reads [node start, binding, type_id]
+        *[f'expected.data.reads.[].[{i}]' for i in (0, 1)],
+        # locals [statement byte, type_id]
+        'expected.data.locals.[].[0]',
+        # projections [node start, type_id, [field name starts]]
+        'expected.data.projections.[].[0]',
+        'expected.data.projections.[].[2].[]',
+    ],
+    'variants/named-match-moves.json': [
+        'source_sha256@sha256',
+        'expected.error.byte_offset',
+        # matches [keyword, reach, reach, flag, flag, flag]
+        'expected.data.matches.[].[0]',
+        # arms [pattern, reach x3, flag x3, reachable]
+        'expected.data.arms.[].[0]',
+        # cases [keyword, member name, pattern, reachable]
+        *[f'expected.data.cases.[].[{i}]' for i in (0, 1, 2)],
+    ],
+    'variants/named-match-storage.json': [
+        'source_sha256@sha256',
+        'checked_guard.at',
+        # matches [keyword, origin, type_id, tag name, root kind, root_at, [path names], scope.at, function name, 10, 13]
+        *[f'expected.matches.[].[{i}]' for i in (0, 1, 3, 5, 7, 8)],
+        'expected.matches.[].[6].[]',
+        # arms [pattern, owner keyword, parent scope.at, [member path], binding root_at|0, type_id|0, [member root_at], 11, 12]
+        *[f'expected.arms.[].[{i}]' for i in (0, 1, 2, 4)],
+        'expected.arms.[].[3].[]',
+        'expected.arms.[].[6].[]',
+        # reads [node start, root_at, type_id, scope.at, [path names]]
+        *[f'expected.reads.[].[{i}]' for i in (0, 1, 3)],
+        'expected.reads.[].[4].[]',
+    ],
+    # Route queries (resource_flow -> variant_flow -> variant_routes ->
+    # variant_inputs): output c is a position for kinds 1 (primitive at),
+    # 4 (exit at) and 16 (route at); kinds 9 / 10 take an anchor position
+    # as the input index.
+    'variants/conditional-inputs.json': [
+        'expected.error.byte_offset',
+        'expected.queries.[@queries/kind=1|4|16].c',
+    ],
+    'variants/two-tagged-routes.json': [
+        'source_sha256@sha256',
+        'expected.error.byte_offset',
+        'expected.queries.[@queries/kind=1|4|16].c',
+    ],
+    'variants/flow.json': [
+        'expected.error.byte_offset',
+        'queries.[kind=9|10].index',
+    ],
+    # Boundary queries: `at` is the anchor position; `path` holds field indices.
+    'variants/state.json': [
+        'expected.error.byte_offset',
+        'queries.[].at',
+    ],
+    'variants/tagged-refinements.json': [
+        'expected.checked.at',
+        'expected.state.error.byte_offset',
+        'queries.[].at',
+    ],
+    # Rows report value origins; pending / source are state flags (255 = none).
+    'variants/inflight-state.json': [
+        'source_sha256@sha256',
+        'focus.at',
+        'error.at',
+        'rows.[].value',
+    ],
+    # `function` is the byte of the focused `fn` keyword.
+    'variants/inflight-checked.json': [
+        'source_sha256@sha256',
+        'function',
+        'focus.at',
+        'error.at',
+        'plan.at',
+        'rows.[].value',
+    ],
+    # `field` is field name start + 1 (0 = none); a field name is always
+    # followed by `:`, so no edit sits inside it and start mapping holds.
+    'variants/inflight-storage.json': [
+        'source_sha256@sha256',
+        'rows.[].value',
+        'rows.[].consumer',
+        'rows.[].field',
+        'rows.[].scope',
+    ],
+    'variants/inflight-values.json': [
+        'source_sha256@sha256',
+        'expected.byte_offset',
+    ],
+    'variants/conditional-fresh-output.json': [
+        'source_sha256@sha256',
+        'expected.at',
+        'baseline.at',
+    ],
+    'variants/match-result-capabilities.json': [
+        'source_sha256@sha256',
+        'expected.at',
+        'expected.input_at',
+        'expected.plan_at',
+    ],
+    'variants/tagged-capabilities.json': [
+        'expected.at',
+        'proof_queries.[].at',
+    ],
+    'variants/union-cleanup-witness.json': [
+        'source_sha256@sha256',
+        'query.at',
+    ],
+    'variants/leaf-routes.json': [
+        'source_sha256@sha256',
+        'routes.[].at',
+    ],
+    'variants/byte-literals.json': [
+        'source_sha256@sha256',
+        'expected.error.byte_offset',
+        'expected.data.literals.[].start',
+        'expected.data.literals.[].end:end',
+        'expected.data.cases.[].at',
+    ],
+    'variants/match-result-moves.json': [
+        'source_sha256@sha256',
+        'expected.error.byte_offset',
+        'expected.matches.[].at',
+        'expected.arms.[].at',
+        'expected.points.[].at',
+        'expected.points.[].roots.[].at',
+    ],
+    'variants/match-result-storage.json': [
+        'source_sha256@sha256',
+        'expected.error.byte_offset',
+        'expected.matches.[].at',
+        'expected.matches.[].scope_at',
+        'expected.matches.[].slot_at',
+        'expected.matches.[].arms.[].at',
+        'expected.matches.[].arms.[].source.at',
+        'expected.matches.[].arms.[].tail_at',
+        'expected.projections.[].at',
+        'expected.projections.[].slot_at',
+        'expected.projections.[].path.[]',
+    ],
+    'variants/match-result-types.json': [
+        'source_sha256@sha256',
+        'expected.error.byte_offset',
+        'expected.locals.[].declaration_byte_offset',
+        'expected.matches.[].keyword_byte_offset',
+    ],
+    'variants/original-routes.json': [
+        'expected.error.byte_offset',
+        'expected.queries.[@queries/kind=1|4|16].c',
+    ],
+    'variants/outputs.json': [
+        'expected.error.byte_offset',
+        'expected.queries.[@queries/kind=1|4|16].c',
+    ],
+    'variants/types.json': [
+        'expected.error.byte_offset',
+    ],
+    'variants/tagged-constructors.json': [
+        'expected.checked.at',
+        'expected.moves.at',
+        'expected.metadata.tagged.[].at',
+        'expected.metadata.cases.[].at',
+        'expected.metadata.cases.[].name.Some.start',
+        'expected.metadata.cases.[].name.Some.end:end',
+    ],
+    'variants/tagged-declarations.json': [
+        'expected.error.byte_offset',
+        'expected.data.tagged.[].at',
+        'expected.data.cases.[].item.at',
+        'expected.data.cases.[].item.name.Some.start',
+        'expected.data.cases.[].item.name.Some.end:end',
+        'guards.ordinary.at',
+        'guards.signature.at',
+        'guards.checked.at',
+    ],
+    'variants/tagged-runtime.json': [
+        'expected.error.byte_offset',
+        'guard_at',
+        'checked.at',
+        'expected.data.expressions.[].node.origin.start',
+        'expected.data.expressions.[].node.origin.end:end',
+        'expected.data.expressions.[].node.token.Some.start',
+        'expected.data.expressions.[].node.token.Some.end:end',
+        'expected.data.functions.[].name.start',
+        'expected.data.functions.[].name.end:end',
+        'expected.data.initializers.[].name.start',
+        'expected.data.initializers.[].name.end:end',
+        'expected.data.statements.[].byte_offset',
+        'expected.data.statements.[].name.Some.start',
+        'expected.data.statements.[].name.Some.end:end',
+    ],
+    # Parser token rows are [kind, start, end]; ownership = raw[9:14]:
+    # entries [function, ensures, keyword, clauses], clauses [kind, token,
+    # output, input, arrow?, capabilities], paths [root, segments], steps
+    # (tokens), capabilities [operator, name].
+    'variants/tagged-parser.json': [
+        'expected.diagnostic.byte_offset',
+        'expected.invariants.[].byte_offset',
+        'expected.invariants.[].tokens.[].[1]',
+        'expected.invariants.[].tokens.[].[2]:end',
+        'expected.match_tables.[].visibility_byte_offset',
+        'expected.match_tables.[].keyword_byte_offset',
+        'expected.match_tables.[].entries.[].name_byte_offset',
+        'expected.match_tables.[].entries.[].field_byte_offset',
+        *[f'expected.ownership.[0].[].[{i}].{p}' for i in (1, 2) for p in ('[1]', '[2]:end')],
+        *[f'expected.ownership.[1].[].[{i}].{p}' for i in (1, 4) for p in ('[1]', '[2]:end')],
+        *[f'expected.ownership.[2].[].[0].{p}' for p in ('[1]', '[2]:end')],
+        *[f'expected.ownership.[3].[].{p}' for p in ('[1]', '[2]:end')],
+        *[f'expected.ownership.[4].[].[{i}].{p}' for i in (0, 1) for p in ('[1]', '[2]:end')],
+        'guards.ordinary.at',
+        'guards.signature.at',
+        'guards.checked.at',
+    ],
+    # Only C2836 declares a type; its match is a `let` initializer.
+    'variants/named-match-parser.json': [
+        'source_sha256@sha256',
+        'guard_at',
+        'ordinary_guard_at',
+        'checked_guard.at',
+        'semantic_guard.at',
+        'expected.functions.[].body.[].value.keyword_byte_offset',
+        *[f'expected.functions.[].body.[].value.arms.[].{k}_byte_offset' for k in ('pattern', 'qualifier', 'binding', 'arrow')],
+        'metadata.invariants.[].byte_offset',
+        'metadata.invariants.[].tokens.[].[1]',
+        'metadata.invariants.[].tokens.[].[2]:end',
+        'metadata.match_tables.[].visibility_byte_offset',
+        'metadata.match_tables.[].keyword_byte_offset',
+        'metadata.match_tables.[].entries.[].name_byte_offset',
+        'metadata.match_tables.[].entries.[].field_byte_offset',
+    ],
+    # bindings [pattern start, [[[field name starts], [capability ids]]]];
+    # calls [value origin, reachable]. The map is monotonic, so sorted rows
+    # stay sorted.
+    'variants/named-match-capabilities.json': [
+        'source_sha256@sha256',
+        'expected.error.at',
+        'expected.bindings.[].[0]',
+        'expected.bindings.[].[1].[].[0].[]',
+        'expected.calls.[].[0]',
+    ],
+    # Rows [match keyword, arm pattern, bound, reach x4, root flags, tag pair,
+    # payload pair, [[member name, e, d]], [[other field name, e, d]],
+    # selection pair, [[member name, possible e, possible d]], binding flags].
+    'variants/named-match-cleanup-views.json': [
+        'source_sha256@sha256',
+        'expected.[].[0]',
+        'expected.[].[1]',
+        'expected.[].[10].[].[0]',
+        'expected.[].[11].[].[0]',
+        'expected.[].[13].[].[0]',
+    ],
+    # matches [at, operand origin, reachable, normal, [tag path names],
+    # [arm patterns], [[value, negative, member name, arm pattern, reachable]]];
+    # arms [pattern, owner at, bound, [capabilities], entry, residual].
+    'variants/match-evaluation-input.json': [
+        'source_sha256@sha256',
+        *[f'expected.matches.[].[{i}]' for i in (0, 1)],
+        'expected.matches.[].[4].[]',
+        'expected.matches.[].[5].[]',
+        'expected.matches.[].[6].[].[2]',
+        'expected.matches.[].[6].[].[3]',
+        'expected.arms.[].[0]',
+        'expected.arms.[].[1]',
+    ],
+    'variants/parser.json': [
+        'union_name_offset',
+        'checked_error.at',
+        'signature_error.at',
+        'layout_error.at',
+        'expected.diagnostic.byte_offset',
+        'expected.type_uses.[].byte_offset',
+        'expected.type_uses.[].capabilities.[].byte_offset',
+        'expected.type_uses.[].capabilities.[].name_byte_offset',
+    ],
+    'variants/copy-destructor.json': [
+        'source_sha256@sha256',
+        'expected.at',
+    ],
+    'variants/evaluation-plan.json': ['source_sha256@sha256'],
+    'variants/match-result-effects.json': ['source_sha256@sha256'],
+    'variants/match-plan.json': [],
+    'variants/cases.json': [],
+    # Probes: wide cases outside `cases`, mostly with their file's schema.
+    'variants/conditional-inputs.json#probes': [
+        'expected.error.byte_offset',
+        'expected.queries.[@queries/kind=1|4|16].c',
+    ],
+    'variants/original-routes.json#probes': [
+        'expected.error.byte_offset',
+        'expected.queries.[@queries/kind=1|4|16].c',
+    ],
+    'variants/state.json#probes': ['at'],
+    'variants/union-cleanup-witness.json#reference_cleanup': ['source_sha256@sha256'],
 }
+for _name in ('tagged-capabilities', 'tagged-constructors', 'tagged-declarations', 'tagged-refinements',
+              'tagged-runtime'):
+    SPECS[f'variants/{_name}.json#probes'] = SPECS[f'variants/{_name}.json']
 
 # Negative cases whose declaration body Stage 0 rejects on purpose. Their
 # heads and braces are lexically complete, so the lexical scan supplies the
@@ -222,6 +528,21 @@ LEXICAL = {
     'resource-cleanup/parser.json': {'C615'},
     'resource-cleanup/signatures.json': {'C667', 'C677'},
     'resource-cleanup/storage.json': {'C821'},
+    'variants/byte-literals.json': {'C3522'},
+    'variants/copy-destructor.json': {'C4405'},
+    'variants/named-match-moves.json': {'C3104'},
+    'variants/named-match-storage.json': {'C3004'},
+    'variants/named-match-types.json': {'C2904', 'C2918', 'C2926', 'C2933'},
+    'variants/parser.json': {'C1618', 'C1619', 'C1620', 'C1623'},
+    'variants/tagged-declarations.json': {'C2035', 'C2036', 'C2042', 'C2043', 'C2044', 'C2045', 'C2048', 'C2049'},
+    'variants/tagged-parser.json': {'C1963', 'C1964', 'C1965', 'C1966', 'C1979'},
+    'variants/tagged-runtime.json': {'C2118'},
+}
+
+# Negative cases whose declaration body never closes on purpose: only the
+# head is rewritten (no `;` is added after a missing `}`).
+UNCLOSED = {
+    'variants/parser.json': {'C1621'},
 }
 
 # Tables outside `cases` keyed by the id of a case in another fixture file,
@@ -328,6 +649,37 @@ def int_leaves(node, path=()):
         yield path, node
 
 
+def changed_leaves(old, new):
+    """(old, new) leaf pairs that differ, or None if the shapes differ."""
+    if isinstance(old, dict) and isinstance(new, dict) and old.keys() == new.keys():
+        pairs = [changed_leaves(old[k], new[k]) for k in old]
+    elif isinstance(old, list) and isinstance(new, list) and len(old) == len(new):
+        pairs = [changed_leaves(a, b) for a, b in zip(old, new)]
+    elif isinstance(old, (dict, list)) or isinstance(new, (dict, list)):
+        return None
+    else:
+        return [] if type(old) is type(new) and old == new else [(old, new)]
+    return None if any(p is None for p in pairs) else [x for p in pairs for x in p]
+
+
+def replace_strings(text, old, new):
+    """Keep a hand-formatted file's layout when only string leaves change:
+    replace each old JSON string literal in the text, then require the result
+    to parse to exactly `new`. None when that is not possible."""
+    pairs = changed_leaves(old, new)
+    if pairs is None or any(not isinstance(a, str) or not isinstance(b, str) for a, b in pairs):
+        return None
+    for a, b in dict(pairs).items():
+        for ascii_only in (True, False):
+            literal = json.dumps(a, ensure_ascii=ascii_only)
+            if literal in text:
+                text = text.replace(literal, json.dumps(b, ensure_ascii=ascii_only))
+                break
+        else:
+            return None
+    return text if json.loads(text) == new else None
+
+
 def dump_style(text, data):
     for indent in (2, 1):
         for ascii_only in (True, False):
@@ -338,13 +690,17 @@ def dump_style(text, data):
     return None
 
 
-def migrate_case(cappu, case, patterns, report, where, lexical=False):
+def migrate_case(cappu, case, patterns, report, where, lexical=False, open_head=False):
     source = case['source']
     decls = shapes.locate(cappu, source)
-    if decls is None and lexical:
+    if decls is None and (lexical or open_head):
         decls, unclosed = shapes.scan(source)
-        if unclosed:
-            raise ValueError(f'{where}: listed for lexical rewrite but has an unclosed head')
+        if bool(unclosed) != open_head:
+            raise ValueError(f'{where}: unclosed heads {unclosed} do not match the case listing')
+        for keyword in unclosed:
+            m = shapes.HEAD.match(source.encode('utf-8')[keyword:].decode('utf-8'))
+            head = keyword + len((m.group(1) + m.group(2) + m.group(3) + (m.group(4) or '')).encode('utf-8'))
+            decls.append(shapes.Decl(m.group(1) == 'union', keyword, head, None, True))
         report.setdefault('lexical', []).append(where)
     if decls is None:
         report['unparsed'].append(where)
@@ -510,16 +866,15 @@ def migrate_file(cappu, rel, write, report, state):
     if missing:
         entry['status'] = 'no spec: ' + ', '.join(missing)
         return 0
-    if style is None:
-        entry['status'] = 'unknown formatting'
-        return 0
+    original = copy.deepcopy(data)
     omaps = state.setdefault('omaps', {})
     before = {c.get('id'): copy.deepcopy(c.get('expected')) for c in cases if isinstance(c, dict)}
     for name, found in lists.items():
         patterns = [parse_pattern(p) for p in SPECS[name]]
         for case in found:
             lexical = case.get('id') in LEXICAL.get(name, ())
-            omap = migrate_case(cappu, case, patterns, entry, f"{name}:{case.get('id')}", lexical)
+            open_head = case.get('id') in UNCLOSED.get(name, ())
+            omap = migrate_case(cappu, case, patterns, entry, f"{name}:{case.get('id')}", lexical, open_head)
             if omap is not None:
                 omaps[name, case.get('id')] = omap
                 entry['migrated'] += 1
@@ -549,8 +904,15 @@ def migrate_file(cappu, rel, write, report, state):
     if side:
         entry['side'] = side
     entry['status'] = 'migrated' if not entry['unparsed'] else 'partial'
-    indent, ascii_only, tail = style
-    out = (json.dumps(data, indent=indent, ensure_ascii=ascii_only) + tail).encode('utf-8')
+    if style is not None:
+        indent, ascii_only, tail = style
+        out = (json.dumps(data, indent=indent, ensure_ascii=ascii_only) + tail).encode('utf-8')
+    else:
+        out = replace_strings(text, original, data)
+        if out is None:
+            entry['status'] = 'unknown formatting'
+            return 0
+        out = out.encode('utf-8')
     state.setdefault('text', {})[rel] = out
     if write and (entry['migrated'] or side):
         path.write_bytes(out)

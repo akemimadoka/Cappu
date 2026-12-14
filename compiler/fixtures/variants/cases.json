@@ -11,7 +11,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:bool} fn main()->i32{return U{x:7}.x;}",
+      "source": "type U = union {x:i32,y:bool}; fn main()->i32{return U{x:7}.x;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -29,7 +29,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:i32} fn main()->i32{return U{x:3}.y;}",
+      "source": "type U = union {x:i32,y:i32}; fn main()->i32{return U{x:3}.y;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -43,7 +43,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:i32} fn read(v:U)->i32{return v.x;} fn main(){}",
+      "source": "type U = union {x:i32,y:i32}; fn read(v:U)->i32{return v.x;} fn main(){}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -57,7 +57,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:i32} fn main()->i32{let mut u=U{x:7};let p=&u.x;let n=*p;u.y=n+5;return u.y;}",
+      "source": "type U = union {x:i32,y:i32}; fn main()->i32{let mut u=U{x:7};let p=&u.x;let n=*p;u.y=n+5;return u.y;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -75,7 +75,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:i32} fn main()->i32{let mut u=U{x:5};let p=&u.x;u.y=7;return *p;}",
+      "source": "type U = union {x:i32,y:i32}; fn main()->i32{let mut u=U{x:5};let p=&u.x;u.y=7;return *p;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -89,7 +89,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:i32} fn choose(c:bool)->i32{let mut u=U{x:0};if c{u.x=1;}else{u.x=2;}return u.x;} fn main()->i32{return choose(false);}",
+      "source": "type U = union {x:i32,y:i32}; fn choose(c:bool)->i32{let mut u=U{x:0};if c{u.x=1;}else{u.x=2;}return u.x;} fn main()->i32{return choose(false);}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -107,7 +107,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:i32} fn bad(c:bool)->i32{let mut u=U{x:0};if c{u.y=1;}return u.x;} fn main(){}",
+      "source": "type U = union {x:i32,y:i32}; fn bad(c:bool)->i32{let mut u=U{x:0};if c{u.y=1;}return u.x;} fn main(){}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -121,7 +121,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{x:i32,y:i32} fn main()->i32{let mut u=U{x:0};let mut i=0;while i<2{let _=u.x;u.y=i;i=i+1;}return 0;}",
+      "source": "type U = union {x:i32,y:i32}; fn main()->i32{let mut u=U{x:0};let mut i=0;while i<2{let _=u.x;u.y=i;i=i+1;}return 0;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -267,7 +267,7 @@
       "group": "linear-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); union Slot{ticket:Ticket +Live,n:i32} fn main()->i32{let mut v=Slot{ticket:issue()};release(v.ticket);v.n=42;return v.n;}",
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot = union {ticket:Ticket +Live,n:i32}; fn main()->i32{let mut v=Slot{ticket:issue()};release(v.ticket);v.n=42;return v.n;}",
       "bindings": {
         "issue": "issue",
         "release": "consume"
@@ -303,7 +303,7 @@
       "group": "linear-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); union Slot{ticket:Ticket +Live,n:i32} fn main(){let mut v=Slot{ticket:issue()};v.n=1;}",
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot = union {ticket:Ticket +Live,n:i32}; fn main(){let mut v=Slot{ticket:issue()};v.n=1;}",
       "bindings": {
         "issue": "issue",
         "release": "consume"
@@ -320,7 +320,7 @@
       "group": "linear-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); union Slot{ticket:Ticket +Live,n:i32} fn bad(v:Slot){} fn main(){}",
+      "source": "linear concept Live{} class Ticket{} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot = union {ticket:Ticket +Live,n:i32}; fn bad(v:Slot){} fn main(){}",
       "bindings": {
         "issue": "issue",
         "release": "consume"
@@ -337,7 +337,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};return v.payload.ok;}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};return v.payload.ok;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -355,7 +355,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main(){let _=Choice{tag:0,payload:Payload{err:7}};}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main(){let _=Choice{tag:0,payload:Payload{err:7}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -369,7 +369,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn number(r:Choice)->i32{if r.tag==0{return r.payload.ok;}return r.payload.err;} fn main()->i32{return number(Choice{tag:1,payload:Payload{err:42}});}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn number(r:Choice)->i32{if r.tag==0{return r.payload.ok;}return r.payload.err;} fn main()->i32{return number(Choice{tag:1,payload:Payload{err:42}});}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -387,7 +387,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn set(v:&mut Choice){let _=replace(v,Choice{tag:1,payload:Payload{err:2}});} fn main()->i32{let mut v=Choice{tag:0,payload:Payload{ok:7}};let old=v.tag;set(&mut v);if old==0{return v.payload.ok;}return 0;}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn set(v:&mut Choice){let _=replace(v,Choice{tag:1,payload:Payload{err:2}});} fn main()->i32{let mut v=Choice{tag:0,payload:Payload{ok:7}};let old=v.tag;set(&mut v);if old==0{return v.payload.ok;}return 0;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -401,7 +401,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok}} fn main(){}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok}} fn main(){}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -415,7 +415,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};match v{Missing(x)=>{return x;},Ok(x)=>{return x;},Err(x)=>{return x;}};}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};match v{Missing(x)=>{return x;},Ok(x)=>{return x;},Err(x)=>{return x;}};}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -429,7 +429,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main(){let v=Choice{tag:0,payload:Payload{ok:7}};let a=v;let b=v;}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err}} fn main(){let v=Choice{tag:0,payload:Payload{ok:7}};let a=v;let b=v;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -443,7 +443,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) copy pub match{Ok:ok,Err:err}} extern fn observe(v:usize);fn read(v:Choice,id:usize)->i32{observe(id);if v.tag==0{return v.payload.ok;}return v.payload.err;} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};let a=v;let b=v;return read(a,1)+read(b,2);}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) copy pub match{Ok:ok,Err:err}} extern fn observe(v:usize);fn read(v:Choice,id:usize)->i32{observe(id);if v.tag==0{return v.payload.ok;}return v.payload.err;} fn main()->i32{let v=Choice{tag:0,payload:Payload{ok:7}};let a=v;let b=v;return read(a,1)+read(b,2);}",
       "bindings": {
         "observe": "observe"
       },
@@ -519,7 +519,7 @@
       "group": "linear-option",
       "target_bits": 64,
       "stdlib": false,
-      "source": "linear concept Live{} class Ticket{} struct Pair{left:Option<Ticket +Live>,right:Option<Ticket +Live>} fn bad(left:Ticket +Live,right:Ticket +Live,flag:bool)->Pair ensures ownership{return.left.Some <- left;return.right.Some <- right;}{let mut pair=Pair{left:Some(left),right:Some(right)};if flag{let first=replace(&mut pair.left,None);let second=replace(&mut pair.right,None);let _=replace(&mut pair.left,second);let _=replace(&mut pair.right,first);}return pair;} fn main(){}",
+      "source": "linear concept Live{} class Ticket{} type Pair = {left:Option<Ticket +Live>,right:Option<Ticket +Live>}; fn bad(left:Ticket +Live,right:Ticket +Live,flag:bool)->Pair ensures ownership{return.left.Some <- left;return.right.Some <- right;}{let mut pair=Pair{left:Some(left),right:Some(right)};if flag{let first=replace(&mut pair.left,None);let second=replace(&mut pair.right,None);let _=replace(&mut pair.left,second);let _=replace(&mut pair.right,first);}return pair;} fn main(){}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -794,7 +794,7 @@
       "group": "raw-union",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union U{empty:void,x:i32}fn main()->i32{let mut v=U{empty:()};v.x=7;return v.x;}",
+      "source": "type U = union {empty:void,x:i32};fn main()->i32{let mut v=U{empty:()};v.x=7;return v.x;}",
       "bindings": {},
       "events": [],
       "expected": {
@@ -849,7 +849,7 @@
       "group": "tagged",
       "target_bits": 64,
       "stdlib": false,
-      "source": "union Payload{ok:i32,err:i32} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Ok:err}} fn main(){}",
+      "source": "type Payload = union {ok:i32,err:i32}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Ok:err}} fn main(){}",
       "bindings": {},
       "events": [],
       "expected": {

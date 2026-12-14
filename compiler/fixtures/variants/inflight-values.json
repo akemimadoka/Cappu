@@ -7,8 +7,8 @@
     {
       "id": "C4700",
       "name": "normal call transfers the earlier argument",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{observe(4);return n;}fn f()->usize{let outer=note(1);return take(note(2),match choose(true){A(n)=>{let inner=note(3);n},B(_)=>0});}fn main()->usize{return f();}",
-      "source_sha256": "c9d009b5dff00f5254211de6769c68a52f3c643d16f62edd507470ef62041a66",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{observe(4);return n;}fn f()->usize{let outer=note(1);return take(note(2),match choose(true){A(n)=>{let inner=note(3);n},B(_)=>0});}fn main()->usize{return f();}",
+      "source_sha256": "9c6327838075bcc6cb7af83983e1301faaabcf8692df58a3f99a8e45432aec61",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -32,8 +32,8 @@
     {
       "id": "C4701",
       "name": "arm return cleans earlier argument before function local",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(false){A(n)=>n,B(_)=>{let inner=note(4);return 7;}});}fn main()->usize{return f();}",
-      "source_sha256": "c91b55903e5db54aec7b0fc582cad2c5c01a784a739efc150e56bcc59c01a880",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(false){A(n)=>n,B(_)=>{let inner=note(4);return 7;}});}fn main()->usize{return f();}",
+      "source_sha256": "ef3ee44a2ef84c4fefa5640166e95c79dabbd241a66095782860814bdf4906f0",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -56,8 +56,8 @@
     {
       "id": "C4702",
       "name": "partial constructor uses initialization order and no complete destructor",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn f()->usize{let outer=note(9);let r=R{c:note(3),a:note(1),b:match choose(false){A(n)=>note(n),B(_)=>{let inner=note(4);return 7;}}};return 0;}fn main()->usize{return f();}",
-      "source_sha256": "b9cee458e60b56ea761e059e8e1e88b3c855c1240f19f678ebea8068c9d8bbc3",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn f()->usize{let outer=note(9);let r=R{c:note(3),a:note(1),b:match choose(false){A(n)=>note(n),B(_)=>{let inner=note(4);return 7;}}};return 0;}fn main()->usize{return f();}",
+      "source_sha256": "27bc4ebef0128606fd85512de2078e189ddbf26b222c804b6b51dfb95f468d0c",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -81,8 +81,8 @@
     {
       "id": "C4703",
       "name": "nested calls interleave arm locals and pending arguments",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(true){A(n)=>{let middle=note(3);take(note(4),match choose(false){A(m)=>m,B(_)=>{let inner=note(5);return 7;}})},B(_)=>0});}fn main()->usize{return f();}",
-      "source_sha256": "2b0afd18f22134fae98718786e0ef462b58d7c041baa54cfb88480d1e33319da",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(true){A(n)=>{let middle=note(3);take(note(4),match choose(false){A(m)=>m,B(_)=>{let inner=note(5);return 7;}})},B(_)=>0});}fn main()->usize{return f();}",
+      "source_sha256": "d52a3fe7e1ded2f1bf89562553379c07060e44808d30352ea47bd32c76df7813",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -107,8 +107,8 @@
     {
       "id": "C4704",
       "name": "multiple pending arguments clean in reverse creation order",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:Note,n:usize)->usize{return n;}fn f()->usize{let outer=note(1);return take(note(2),note(3),match choose(false){A(n)=>n,B(_)=>{let inner=note(4);return 7;}});}fn main()->usize{return f();}",
-      "source_sha256": "538b1f63a8bf1ba2b3ebaaefc76e6879af79d8774288f64967295585972c2de0",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:Note,n:usize)->usize{return n;}fn f()->usize{let outer=note(1);return take(note(2),note(3),match choose(false){A(n)=>n,B(_)=>{let inner=note(4);return 7;}});}fn main()->usize{return f();}",
+      "source_sha256": "9b0a0a8f3f74a9f68ee6165bb4dff635737513847266bbd3615235dd853b07b2",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -132,8 +132,8 @@
     {
       "id": "C4705",
       "name": "partial construction inside an arm preserves frame nesting",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(true){A(n)=>{let middle=note(3);let r=R{c:note(4),a:note(5),b:match choose(false){A(m)=>note(m),B(_)=>{let inner=note(6);return 7;}}};n},B(_)=>0});}fn main()->usize{return f();}",
-      "source_sha256": "57a6a72ad169ab9555fd8396a0f1577192ca20fe1d4e25adf4f0694aa69467e7",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(true){A(n)=>{let middle=note(3);let r=R{c:note(4),a:note(5),b:match choose(false){A(m)=>note(m),B(_)=>{let inner=note(6);return 7;}}};n},B(_)=>0});}fn main()->usize{return f();}",
+      "source_sha256": "56c1e6dd3d268902ff94f47e489885b72d5634a13ba525be1c8c8caf5a48190f",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -159,8 +159,8 @@
     {
       "id": "C4706",
       "name": "skipped short circuit evaluates the later linear argument",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:bool,t:Ticket ~Live)->usize{release(t);return a.tag;}fn f(flag:bool)->usize{let outer=note(1);return take(note(2),flag&&match choose(false){A(_)=>true,B(_)=>{return 7;}},issue());}fn main()->usize{return f(false);}",
-      "source_sha256": "5d630d7d62d1af64b38086a0c006fef22092f1c749c8bab5accc35127d960512",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:bool,t:Ticket ~Live)->usize{release(t);return a.tag;}fn f(flag:bool)->usize{let outer=note(1);return take(note(2),flag&&match choose(false){A(_)=>true,B(_)=>{return 7;}},issue());}fn main()->usize{return f(false);}",
+      "source_sha256": "8e8483bc6024657e62438b644a273ee7d8bd28ce5b4dd214e54414959d308b9a",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -197,8 +197,8 @@
     {
       "id": "C4707",
       "name": "returning short circuit never creates the later linear argument",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:bool,t:Ticket ~Live)->usize{release(t);return a.tag;}fn f(flag:bool)->usize{let outer=note(1);return take(note(2),flag&&match choose(false){A(_)=>true,B(_)=>{return 7;}},issue());}fn main()->usize{return f(true);}",
-      "source_sha256": "4ad3b25bbf0467761143eef27199bec8eb3f7e94435c61943fff80b322bac686",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:bool,t:Ticket ~Live)->usize{release(t);return a.tag;}fn f(flag:bool)->usize{let outer=note(1);return take(note(2),flag&&match choose(false){A(_)=>true,B(_)=>{return 7;}},issue());}fn main()->usize{return f(true);}",
+      "source_sha256": "8f8aefc13306eb4eea250e4502f15af1f4699b4f766306d046a56ea1b07bbdb9",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -220,8 +220,8 @@
     {
       "id": "C4708",
       "name": "an earlier live linear argument cannot be lost on return",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(t:Ticket ~Live,n:usize)->usize{release(t);return n;}fn f(c:bool)->usize{return take(issue(),match choose(c){A(n)=>n,B(_)=>{return 7;}});}fn main()->usize{return f(true);}",
-      "source_sha256": "a949120d72abf3e38984b2f142f25fdf202acb250a2c4900b17c21ba08ad0f34",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(t:Ticket ~Live,n:usize)->usize{release(t);return n;}fn f(c:bool)->usize{return take(issue(),match choose(c){A(n)=>n,B(_)=>{return 7;}});}fn main()->usize{return f(true);}",
+      "source_sha256": "9cfe8cbabb901546e8c19f4dd1168f872dcb8ff16ead609e532b65cea4ac4cb7",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -231,14 +231,14 @@
       "expected": {
         "status": "rejected",
         "code": "E3002",
-        "byte_offset": 762
+        "byte_offset": 771
       }
     },
     {
       "id": "C4709",
       "name": "Trap in an earlier pending argument stops all outer cleanup",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:Bomb,n:usize)->usize{return n;}fn f()->usize{let outer=note(1);return take(note(2),Bomb{x:0},match choose(false){A(n)=>n,B(_)=>{let inner=note(4);return 7;}});}fn main()->usize{return f();}",
-      "source_sha256": "1ae8bbc6f2001f99d8b9aa5168bfb1212457b012f4a5666845a494d5ecd2828a",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,b:Bomb,n:usize)->usize{return n;}fn f()->usize{let outer=note(1);return take(note(2),Bomb{x:0},match choose(false){A(n)=>n,B(_)=>{let inner=note(4);return 7;}});}fn main()->usize{return f();}",
+      "source_sha256": "e3810a515fa7c6c00d913e6a4900c470e1227e96b7d4065f8a4e3f7542ed2a5b",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -257,8 +257,8 @@
     {
       "id": "C4710",
       "name": "Trap at arm exit does not clean pending arguments",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(false){A(n)=>n,B(_)=>{let inner=Bomb{x:0};0}});}fn main()->usize{return f();}",
-      "source_sha256": "94b01d29430a47e2a24c31341eecdb8cf89be07c1e591231a532292b47567ca3",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn f()->usize{let outer=note(1);return take(note(2),match choose(false){A(n)=>n,B(_)=>{let inner=Bomb{x:0};0}});}fn main()->usize{return f();}",
+      "source_sha256": "2562939121c9086dab349ae4b4ef7ef9b5c2fff44589029e7851284a53ca2f5d",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -276,8 +276,8 @@
     {
       "id": "C4711",
       "name": "Trap while computing the operand leaves pending arguments alone",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn bad()->V{observe(6);let operand_zero:i32=0;7 / operand_zero;return choose(true);}fn f()->usize{let outer=note(1);return take(note(2),match bad(){A(n)=>n,B(_)=>0});}fn main()->usize{return f();}",
-      "source_sha256": "22eef6ca34bd40552869dd307abb00285706a6b49bc16e1712feb33d216682da",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}\nfn bad()->V{observe(6);let operand_zero:i32=0;7 / operand_zero;return choose(true);}fn f()->usize{let outer=note(1);return take(note(2),match bad(){A(n)=>n,B(_)=>0});}fn main()->usize{return f();}",
+      "source_sha256": "a423a62398a26358167312450dfa2903cfbf1e842c1191207dccfd72dfdb3a4b",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -289,14 +289,14 @@
       "expected": {
         "status": "trapped",
         "code": "E4010",
-        "byte_offset": 719
+        "byte_offset": 728
       }
     },
     {
       "id": "C4712",
       "name": "projected earlier temporary remains a reference scope boundary",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn add(a:usize,b:usize)->usize{return a+b;}fn f()->usize{return add(note(2).tag,match choose(false){A(n)=>n,B(_)=>{return 7;}});}fn main()->usize{return f();}",
-      "source_sha256": "e813467ccc6f968c33df4c12471d3ed1f54cf6685d27b5167d7e09a254ccf3f2",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn add(a:usize,b:usize)->usize{return a+b;}fn f()->usize{return add(note(2).tag,match choose(false){A(n)=>n,B(_)=>{return 7;}});}fn main()->usize{return f();}",
+      "source_sha256": "c5b52d3fc4fb6a7e03204d28ed625d0102e0d816a3825f835d936ffc416a1dfa",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -306,14 +306,14 @@
       "expected": {
         "status": "unsupported",
         "code": "E0002",
-        "byte_offset": 699
+        "byte_offset": 708
       }
     },
     {
       "id": "C4713",
       "name": "unfinished sub-construction retires inner then outer initialized fields",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nclass W{p:Note,q:Note,drop(&mut self){observe(98);}}class R2{a:Note,b:W,c:Note,drop(&mut self){observe(97);}}fn f()->usize{let outer=note(9);let r=R2{c:note(3),a:note(1),b:W{q:note(5),p:match choose(false){A(n)=>note(n),B(_)=>{let inner=note(4);return 7;}}}};return 0;}fn main()->usize{return f();}",
-      "source_sha256": "9ef6c91318069c903d61f7c73b6b203140b074535d113b0cf84ebcdf43f5728c",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nclass W{p:Note,q:Note,drop(&mut self){observe(98);}}class R2{a:Note,b:W,c:Note,drop(&mut self){observe(97);}}fn f()->usize{let outer=note(9);let r=R2{c:note(3),a:note(1),b:W{q:note(5),p:match choose(false){A(n)=>note(n),B(_)=>{let inner=note(4);return 7;}}}};return 0;}fn main()->usize{return f();}",
+      "source_sha256": "a05f184d5cb8a0269a68fb08df67fb94bf8bf6013dc84539988537e365c6fcc6",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -338,8 +338,8 @@
     {
       "id": "C4714",
       "name": "partial construction exits before earlier enclosing argument",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take2(a:Note,r:R)->usize{return 0;}fn f()->usize{let outer=note(9);return take2(note(2),R{c:note(3),a:note(1),b:match choose(false){A(n)=>note(n),B(_)=>{let inner=note(4);return 7;}}});}fn main()->usize{return f();}",
-      "source_sha256": "0a01fbd8d97a0ff8a717431f94d6daaa327b365abc4d1cf3e62fd9c2175a8fc9",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take2(a:Note,r:R)->usize{return 0;}fn f()->usize{let outer=note(9);return take2(note(2),R{c:note(3),a:note(1),b:match choose(false){A(n)=>note(n),B(_)=>{let inner=note(4);return 7;}}});}fn main()->usize{return f();}",
+      "source_sha256": "397b6d69188f748da800493ad4d845bd904628f7d998055a48b588c7b8e2569f",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -364,8 +364,8 @@
     {
       "id": "C4715",
       "name": "arm-local destructor traps on return before pending arguments retire",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}fn f()->usize{let outer=note(1);return take(note(2),match choose(false){A(n)=>n,B(_)=>{let inner=Bomb{x:0};return 7;}});}fn main()->usize{let result=f();observe(6);return result;}",
-      "source_sha256": "fba1b59f17d9fa16770a87112a5527751f24d4b14d315b2a39c8ee4b2d6c438f",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}fn f()->usize{let outer=note(1);return take(note(2),match choose(false){A(n)=>n,B(_)=>{let inner=Bomb{x:0};return 7;}});}fn main()->usize{let result=f();observe(6);return result;}",
+      "source_sha256": "49f07af45897059c62c14ccc68409a84a35a45189bce7318c12c8c5e7734bb7d",
       "bindings": {
         "observe": "observe",
         "issue": "issue",
@@ -383,8 +383,8 @@
     {
       "id": "C4716",
       "name": "moved local is cleaned in its pending position before later local",
-      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\nunion U{a:usize,b:usize}\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}fn f()->usize{let x=note(2);let a=note(1);return take(x,match choose(false){A(n)=>n,B(_)=>{return 7;}});}fn main()->usize{return f();}",
-      "source_sha256": "8256e0cb6f39785ed5a5f93fd8e8f82fb3ef9722b2bc42feea790407ce1e51ed",
+      "source": "extern fn observe(tag:usize);\nclass Note{tag:usize,drop(&mut self){observe(self.tag);}}\nfn note(tag:usize)->Note{return Note{tag:tag};}\nclass Bomb{x:usize,drop(&mut self){observe(8);let zero:i32=0;1 / zero;}}\nclass R{a:Note,b:Note,c:Note,drop(&mut self){observe(99);}}\nlinear concept Live{}class Ticket{}\nextern fn issue()->Ticket +Live;\nextern fn release(t:Ticket ~Live);\ntype U = union {a:usize,b:usize};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}\nfn choose(c:bool)->V{if c{return V{tag:0,payload:U{a:5}};}return V{tag:1,payload:U{b:0}};}\nfn take(a:Note,n:usize)->usize{return n;}fn f()->usize{let x=note(2);let a=note(1);return take(x,match choose(false){A(n)=>n,B(_)=>{return 7;}});}fn main()->usize{return f();}",
+      "source_sha256": "614322699e2cab0136f8521bb6785dc1c538b2ba73f7cd8a3a16bbdc2375a48f",
       "bindings": {
         "observe": "observe",
         "issue": "issue",

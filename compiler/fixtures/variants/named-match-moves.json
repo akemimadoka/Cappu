@@ -7,14 +7,14 @@
       "id": "C3100",
       "reference_id": "C2900",
       "name": "same-type distinct members return",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "23f3a2c463ece247f8b31a17f0f34c3ca97b8db259dbc73a75a7dbbd0486cfe2",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "fc982386bbe2fc774c74654d5164b13eaaebbc5bf6d6d9d2879c65808124a1e9",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              204,
+              213,
               true,
               false,
               0,
@@ -24,7 +24,7 @@
           ],
           "arms": [
             [
-              212,
+              221,
               true,
               true,
               false,
@@ -34,7 +34,7 @@
               true
             ],
             [
-              233,
+              242,
               true,
               true,
               false,
@@ -46,15 +46,15 @@
           ],
           "cases": [
             [
-              204,
-              8,
-              212,
+              213,
+              16,
+              221,
               true
             ],
             [
-              204,
-              17,
-              233,
+              213,
+              25,
+              242,
               true
             ]
           ]
@@ -65,14 +65,14 @@
       "id": "C3101",
       "reference_id": "C2901",
       "name": "heterogeneous member types",
-      "source": "union U{left:i32,right:bool}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->bool{match v{Left(x)=>{return x>0;},Right(y)=>{return y;}};}",
-      "source_sha256": "bea9fc378a2a61a318ff2dc6c8acdda3bfe2dff54e9d5dd2c2a0463908bffcac",
+      "source": "type U = union {left:i32,right:bool};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->bool{match v{Left(x)=>{return x>0;},Right(y)=>{return y;}};}",
+      "source_sha256": "47292848c6dad25e04a20aa25af72613e2117e9716de68dbe86648203054bf2f",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              206,
+              215,
               true,
               false,
               0,
@@ -82,7 +82,7 @@
           ],
           "arms": [
             [
-              214,
+              223,
               true,
               true,
               false,
@@ -92,7 +92,7 @@
               true
             ],
             [
-              237,
+              246,
               true,
               true,
               false,
@@ -104,15 +104,15 @@
           ],
           "cases": [
             [
-              206,
-              8,
-              214,
+              215,
+              16,
+              223,
               true
             ],
             [
-              206,
-              17,
-              237,
+              215,
+              25,
+              246,
               true
             ]
           ]
@@ -123,14 +123,14 @@
       "id": "C3102",
       "reference_id": "C2902",
       "name": "void member has no binding",
-      "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right=>{return 0;}};}",
-      "source_sha256": "dfed35a99f4cdfcd9302789b7c95f0052de7ce3098dd28bc2af10d477f84cb8a",
+      "source": "type U = union {left:i32,right:void};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right=>{return 0;}};}",
+      "source_sha256": "2b17bcad45ded1e264580b87eb4147fdcd0dba6fe92dd142a4ad592388539422",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              205,
+              214,
               true,
               false,
               0,
@@ -140,7 +140,7 @@
           ],
           "arms": [
             [
-              213,
+              222,
               true,
               true,
               false,
@@ -150,7 +150,7 @@
               true
             ],
             [
-              234,
+              243,
               true,
               true,
               false,
@@ -162,15 +162,15 @@
           ],
           "cases": [
             [
-              205,
-              8,
-              213,
+              214,
+              16,
+              222,
               true
             ],
             [
-              205,
-              17,
-              234,
+              214,
+              25,
+              243,
               true
             ]
           ]
@@ -181,14 +181,14 @@
       "id": "C3103",
       "reference_id": "C2903",
       "name": "void payload may be named",
-      "source": "union U{left:i32,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(u)=>{let z=u;return 0;}};}",
-      "source_sha256": "ad6e388be181c3a66f9fed06517bd613a5cf2895f7cd5f6e2484d9cd63ee570c",
+      "source": "type U = union {left:i32,right:void};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(u)=>{let z=u;return 0;}};}",
+      "source_sha256": "4fe2e8509b78aaa34a945428388a0770a7f20eda580ca67d100a6905e30296b9",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              205,
+              214,
               true,
               false,
               0,
@@ -198,7 +198,7 @@
           ],
           "arms": [
             [
-              213,
+              222,
               true,
               true,
               false,
@@ -208,7 +208,7 @@
               true
             ],
             [
-              234,
+              243,
               true,
               true,
               false,
@@ -220,15 +220,15 @@
           ],
           "cases": [
             [
-              205,
-              8,
-              213,
+              214,
+              16,
+              222,
               true
             ],
             [
-              205,
-              17,
-              234,
+              214,
+              25,
+              243,
               true
             ]
           ]
@@ -239,14 +239,14 @@
       "id": "C3104",
       "reference_id": "C2904",
       "name": "qualified members use operand nominal type",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{V.Left(x)=>{return x;},V.Right(y)=>{return y;}};}",
-      "source_sha256": "3a63f6e009ae5ef1f0c81f3a95a03180703e367d873a8028d692fa85ba9ba489",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{V.Left(x)=>{return x;},V.Right(y)=>{return y;}};}",
+      "source_sha256": "2592a573210db65041e32f0566bc7efa3c0be82152503300316e8dcc63ede2b5",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              204,
+              213,
               true,
               false,
               0,
@@ -256,7 +256,7 @@
           ],
           "arms": [
             [
-              214,
+              223,
               true,
               true,
               false,
@@ -266,7 +266,7 @@
               true
             ],
             [
-              237,
+              246,
               true,
               true,
               false,
@@ -278,15 +278,15 @@
           ],
           "cases": [
             [
-              204,
-              8,
-              214,
+              213,
+              16,
+              223,
               true
             ],
             [
-              204,
-              17,
-              237,
+              213,
+              25,
+              246,
               true
             ]
           ]
@@ -297,14 +297,14 @@
       "id": "C3105",
       "reference_id": "C2905",
       "name": "first wildcard makes later arm unreachable",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 7;},Left(x)=>{let _=x;}};}",
-      "source_sha256": "7bdba8a63c6283ea32f97dca9e5c09431ff46605168ea7ca21ccdbe9000c098f",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 7;},Left(x)=>{let _=x;}};}",
+      "source_sha256": "b4ada82e486c81ce39902719f4228f4831603dbef2db7a8d021b1cc1c5383f99",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              204,
+              213,
               true,
               false,
               0,
@@ -314,7 +314,7 @@
           ],
           "arms": [
             [
-              212,
+              221,
               true,
               true,
               false,
@@ -324,7 +324,7 @@
               true
             ],
             [
-              227,
+              236,
               false,
               false,
               false,
@@ -336,15 +336,15 @@
           ],
           "cases": [
             [
-              204,
-              8,
-              212,
+              213,
+              16,
+              221,
               true
             ],
             [
-              204,
-              17,
-              212,
+              213,
+              25,
+              221,
               true
             ]
           ]
@@ -355,14 +355,14 @@
       "id": "C3106",
       "reference_id": "C2906",
       "name": "duplicate arm does not add normal return path",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Left(y)=>{},Right(z)=>{return z;}};}",
-      "source_sha256": "ecd0dcf890fe8bfe8ad3a6f69287ff40eccc1cbe82f23be5ba7f1ced1b08a7e5",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Left(y)=>{},Right(z)=>{return z;}};}",
+      "source_sha256": "8418e11e8caa1d44fca2cd524e86d1acb38334513bc5b883897d20e40b72f413",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              204,
+              213,
               true,
               false,
               0,
@@ -372,7 +372,7 @@
           ],
           "arms": [
             [
-              212,
+              221,
               true,
               true,
               false,
@@ -382,7 +382,7 @@
               true
             ],
             [
-              233,
+              242,
               false,
               false,
               false,
@@ -392,7 +392,7 @@
               true
             ],
             [
-              245,
+              254,
               true,
               true,
               false,
@@ -404,15 +404,15 @@
           ],
           "cases": [
             [
-              204,
-              8,
-              212,
+              213,
+              16,
+              221,
               true
             ],
             [
-              204,
-              17,
-              245,
+              213,
+              25,
+              254,
               true
             ]
           ]
@@ -423,14 +423,14 @@
       "id": "C3107",
       "reference_id": "C2907",
       "name": "discard patterns create no named payload",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
-      "source_sha256": "5f8bc22d30a31fb25401851dd6662056f1897d0fef92e1a335b7ad207780086d",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
+      "source_sha256": "0ac75f86629601a113173e8d9d7fccc6e8690655c40f2cc6ed69edcfc80e44f1",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              199,
+              208,
               true,
               true,
               0,
@@ -440,7 +440,7 @@
           ],
           "arms": [
             [
-              207,
+              216,
               true,
               true,
               true,
@@ -450,7 +450,7 @@
               true
             ],
             [
-              219,
+              228,
               true,
               true,
               true,
@@ -462,15 +462,15 @@
           ],
           "cases": [
             [
-              199,
-              8,
-              207,
+              208,
+              16,
+              216,
               true
             ],
             [
-              199,
-              17,
-              219,
+              208,
+              25,
+              228,
               true
             ]
           ]
@@ -481,14 +481,14 @@
       "id": "C3108",
       "reference_id": "C2908",
       "name": "sibling matches have distinct bindings",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V){match v{Left(n)=>{let z=n;},Right(_)=>{}};match w{Left(n)=>{let z=n;},Right(_)=>{}};}",
-      "source_sha256": "14aae1a249233b97541b73179497ede3d343c525aa254c946693804b26813caf",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V){match v{Left(n)=>{let z=n;},Right(_)=>{}};match w{Left(n)=>{let z=n;},Right(_)=>{}};}",
+      "source_sha256": "e019119c06164ee8189970a4d2acaacb129ad8b4c219f9eb694a4c1b12d1e545",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              203,
+              212,
               true,
               true,
               0,
@@ -496,7 +496,7 @@
               0
             ],
             [
-              245,
+              254,
               true,
               true,
               0,
@@ -506,7 +506,7 @@
           ],
           "arms": [
             [
-              211,
+              220,
               true,
               true,
               true,
@@ -516,7 +516,7 @@
               true
             ],
             [
-              231,
+              240,
               true,
               true,
               true,
@@ -526,7 +526,7 @@
               true
             ],
             [
-              253,
+              262,
               true,
               true,
               true,
@@ -536,7 +536,7 @@
               true
             ],
             [
-              273,
+              282,
               true,
               true,
               true,
@@ -548,27 +548,27 @@
           ],
           "cases": [
             [
-              203,
-              8,
-              211,
+              212,
+              16,
+              220,
               true
             ],
             [
-              203,
-              17,
-              231,
+              212,
+              25,
+              240,
               true
             ],
             [
-              245,
-              8,
-              253,
+              254,
+              16,
+              262,
               true
             ],
             [
-              245,
-              17,
-              273,
+              254,
+              25,
+              282,
               true
             ]
           ]
@@ -579,14 +579,14 @@
       "id": "C3109",
       "reference_id": "C2909",
       "name": "payload shadow preserves outside parameter",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,n:u32)->u32{match v{Left(n)=>{let z=n;},Right(n)=>{let z=n;}};return n;}",
-      "source_sha256": "a932dafb601658b1c58c7005c149e39e72efd40d404b26ffbdc0b14d2223a8c7",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,n:u32)->u32{match v{Left(n)=>{let z=n;},Right(n)=>{let z=n;}};return n;}",
+      "source_sha256": "6c2bc40682c94e7f18c9ddd5b73eac91c368e4c73cb85cadd0352a005645b067",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              210,
+              219,
               true,
               true,
               0,
@@ -596,7 +596,7 @@
           ],
           "arms": [
             [
-              218,
+              227,
               true,
               true,
               true,
@@ -606,7 +606,7 @@
               true
             ],
             [
-              238,
+              247,
               true,
               true,
               true,
@@ -618,15 +618,15 @@
           ],
           "cases": [
             [
-              210,
-              8,
-              218,
+              219,
+              16,
+              227,
               true
             ],
             [
-              210,
-              17,
-              238,
+              219,
+              25,
+              247,
               true
             ]
           ]
@@ -637,14 +637,14 @@
       "id": "C3110",
       "reference_id": "C2910",
       "name": "inferred local operand fixes payloads",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let q=v;match q{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "b318173ea69e113f5e5c16814abae9bdc3e450a59345c137f0d87f802be8a607",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let q=v;match q{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "c91c34205606c9edf48a639c517e5a2e80de27be82c364ddaf70c1337ef540f0",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              212,
+              221,
               true,
               false,
               0,
@@ -654,7 +654,7 @@
           ],
           "arms": [
             [
-              220,
+              229,
               true,
               true,
               false,
@@ -664,7 +664,7 @@
               true
             ],
             [
-              241,
+              250,
               true,
               true,
               false,
@@ -676,15 +676,15 @@
           ],
           "cases": [
             [
-              212,
-              8,
-              220,
+              221,
+              16,
+              229,
               true
             ],
             [
-              212,
-              17,
-              241,
+              221,
+              25,
+              250,
               true
             ]
           ]
@@ -695,14 +695,14 @@
       "id": "C3111",
       "reference_id": "C2911",
       "name": "call result is sole operand",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn make()->V{return V{tag:0,payload:U{left:7}};}fn f()->i32{match make(){Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "fd16a97298e0ad8079a62cb8bce4dc671c86c902a09f0469f09738e4033bd1d9",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn make()->V{return V{tag:0,payload:U{left:7}};}fn f()->i32{match make(){Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "9f5a41c58281478b5f56baaee2764a4cd6f89d778e4dfff4871b27ef2045ca12",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              249,
+              258,
               true,
               false,
               0,
@@ -712,7 +712,7 @@
           ],
           "arms": [
             [
-              262,
+              271,
               true,
               true,
               false,
@@ -722,7 +722,7 @@
               true
             ],
             [
-              283,
+              292,
               true,
               true,
               false,
@@ -734,15 +734,15 @@
           ],
           "cases": [
             [
-              249,
-              8,
-              262,
+              258,
+              16,
+              271,
               true
             ],
             [
-              249,
-              17,
-              283,
+              258,
+              25,
+              292,
               true
             ]
           ]
@@ -753,14 +753,14 @@
       "id": "C3112",
       "reference_id": "C2913",
       "name": "payload projection uses real field type",
-      "source": "struct P{n:u32}union U{left:P,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(p)=>{return p.n;},Right(y)=>{return 0;}};}",
-      "source_sha256": "337fc14bd7a5cad7ccaa4c5c9401e16fa030488b3a71349589ba504672a9296b",
+      "source": "type P = {n:u32};type U = union {left:P,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{match v{Left(p)=>{return p.n;},Right(y)=>{return 0;}};}",
+      "source_sha256": "1d0f7dd1ff73521f7c51e6d795e4b4e9198aecdea1fafbdbdaa946122a8c98cf",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              217,
+              228,
               true,
               false,
               0,
@@ -770,7 +770,7 @@
           ],
           "arms": [
             [
-              225,
+              236,
               true,
               true,
               false,
@@ -780,7 +780,7 @@
               true
             ],
             [
-              248,
+              259,
               true,
               true,
               false,
@@ -792,15 +792,15 @@
           ],
           "cases": [
             [
-              217,
-              23,
-              225,
+              228,
+              33,
+              236,
               true
             ],
             [
-              217,
-              30,
-              248,
+              228,
+              40,
+              259,
               true
             ]
           ]
@@ -811,14 +811,14 @@
       "id": "C3113",
       "reference_id": "C2914",
       "name": "diverging arm has no normal path",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{while true{}},Right(x)=>{return x;}};}",
-      "source_sha256": "0e5b8b2ad51dd6bf97c3f984f70e079be30173f8795815d06525baeaa846f0d5",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(_)=>{while true{}},Right(x)=>{return x;}};}",
+      "source_sha256": "df8c34d7d2659cc59f6a76771d792649590a857034c46264e29f2219677ca8e9",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              204,
+              213,
               true,
               false,
               0,
@@ -828,7 +828,7 @@
           ],
           "arms": [
             [
-              212,
+              221,
               true,
               true,
               false,
@@ -838,7 +838,7 @@
               true
             ],
             [
-              236,
+              245,
               true,
               true,
               false,
@@ -850,15 +850,15 @@
           ],
           "cases": [
             [
-              204,
-              8,
-              212,
+              213,
+              16,
+              221,
               true
             ],
             [
-              204,
-              17,
-              236,
+              213,
+              25,
+              245,
               true
             ]
           ]
@@ -869,14 +869,14 @@
       "id": "C3114",
       "reference_id": "C2915",
       "name": "two function payload bindings stay separate",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn g(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "c10ab20194a2a833d2e57ad4c07cbc57bb03d8f8aeb09c9181abb18cd812714b",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}fn g(v:V)->i32{match v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "6adaa4d02c05f968361a90a7ce581b044cfcc847f4e27c15ded6bc240bfa3ad9",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              204,
+              213,
               true,
               false,
               0,
@@ -884,7 +884,7 @@
               0
             ],
             [
-              272,
+              281,
               true,
               false,
               0,
@@ -894,7 +894,7 @@
           ],
           "arms": [
             [
-              212,
+              221,
               true,
               true,
               false,
@@ -904,7 +904,7 @@
               true
             ],
             [
-              233,
+              242,
               true,
               true,
               false,
@@ -914,7 +914,7 @@
               true
             ],
             [
-              280,
+              289,
               true,
               true,
               false,
@@ -924,7 +924,7 @@
               true
             ],
             [
-              301,
+              310,
               true,
               true,
               false,
@@ -936,27 +936,27 @@
           ],
           "cases": [
             [
-              204,
-              8,
-              212,
+              213,
+              16,
+              221,
               true
             ],
             [
-              204,
-              17,
-              233,
+              213,
+              25,
+              242,
               true
             ],
             [
-              272,
-              8,
-              280,
+              281,
+              16,
+              289,
               true
             ],
             [
-              272,
-              17,
-              301,
+              281,
+              25,
+              310,
               true
             ]
           ]
@@ -967,14 +967,14 @@
       "id": "C3115",
       "reference_id": "C2917",
       "name": "nested explicit statement match",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}union U2{nest:V,other:i32}class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}};},Other(z)=>{return z;}};}",
-      "source_sha256": "6d3844c7653ff853aea2c69f29c861342b11900091d5681861802fc1273261db",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}type U2 = union {nest:V,other:i32};class W{priv tag:u8,priv payload:U2,invariant((self.tag==0&&active(self.payload.nest))||(self.tag==1&&active(self.payload.other)))pub match{Nested:nest,Other:other}}fn f(w:W)->i32{match w{Nested(v)=>{match v{Left(x)=>{return x;},Right(y)=>{return y;}};},Other(z)=>{return z;}};}",
+      "source_sha256": "af58aa577daf71d9450600c66f4c92b6a72770ab70f8a1cc6f7e73f258ef3ff8",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              395,
+              413,
               true,
               false,
               0,
@@ -982,7 +982,7 @@
               0
             ],
             [
-              415,
+              433,
               true,
               false,
               0,
@@ -992,7 +992,7 @@
           ],
           "arms": [
             [
-              403,
+              421,
               true,
               true,
               false,
@@ -1002,7 +1002,7 @@
               true
             ],
             [
-              423,
+              441,
               true,
               true,
               false,
@@ -1012,7 +1012,7 @@
               true
             ],
             [
-              444,
+              462,
               true,
               true,
               false,
@@ -1022,7 +1022,7 @@
               true
             ],
             [
-              469,
+              487,
               true,
               true,
               false,
@@ -1034,27 +1034,27 @@
           ],
           "cases": [
             [
-              395,
-              198,
-              403,
+              413,
+              215,
+              421,
               true
             ],
             [
-              395,
-              205,
-              469,
+              413,
+              222,
+              487,
               true
             ],
             [
-              415,
-              8,
-              423,
+              433,
+              16,
+              441,
               true
             ],
             [
-              415,
-              17,
-              444,
+              433,
+              25,
+              462,
               true
             ]
           ]
@@ -1065,14 +1065,14 @@
       "id": "C3116",
       "reference_id": "C2919",
       "name": "projected operand wakes match member resolution",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Holder{v:V}fn f(h:Holder)->i32{match h.v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
-      "source_sha256": "e0659e327874f5f8757d51357bd2f7f4095bebb95845dadefd140cc036ab3c81",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}type Holder = {v:V};fn f(h:Holder)->i32{match h.v{Left(x)=>{return x;},Right(y)=>{return y;}};}",
+      "source_sha256": "ac83b4f2c47d8258d2fe55463ab942145d929eab246df513c4c4a6d0256900c3",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              227,
+              238,
               true,
               false,
               0,
@@ -1082,7 +1082,7 @@
           ],
           "arms": [
             [
-              237,
+              248,
               true,
               true,
               false,
@@ -1092,7 +1092,7 @@
               true
             ],
             [
-              258,
+              269,
               true,
               true,
               false,
@@ -1104,15 +1104,15 @@
           ],
           "cases": [
             [
-              227,
-              8,
-              237,
+              238,
+              16,
+              248,
               true
             ],
             [
-              227,
-              17,
-              258,
+              238,
+              25,
+              269,
               true
             ]
           ]
@@ -1122,14 +1122,14 @@
     {
       "id": "C3120",
       "name": "noncopy payload moved once",
-      "source": "class Ticket{n:u8}union U{left:Ticket,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let z=x;},Right=>{}};}",
-      "source_sha256": "b7af217e1bbc1ddf257c5be7a4ea897459c99c74393d98d24b687c2442a804c1",
+      "source": "class Ticket{n:u8}type U = union {left:Ticket,right:void};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let z=x;},Right=>{}};}",
+      "source_sha256": "6d971f12b5aeee22eab3eae8602b35f01c387ba391851dc49ed6ac6614cabf3f",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              221,
+              230,
               true,
               true,
               0,
@@ -1139,7 +1139,7 @@
           ],
           "arms": [
             [
-              229,
+              238,
               true,
               true,
               true,
@@ -1149,7 +1149,7 @@
               true
             ],
             [
-              249,
+              258,
               true,
               true,
               true,
@@ -1161,15 +1161,15 @@
           ],
           "cases": [
             [
-              221,
-              26,
-              229,
+              230,
+              34,
+              238,
               true
             ],
             [
-              221,
-              38,
-              249,
+              230,
+              46,
+              258,
               true
             ]
           ]
@@ -1179,14 +1179,14 @@
     {
       "id": "C3121",
       "name": "partial payload is retired only at arm exit",
-      "source": "class Ticket{n:u8}struct Pair{a:Ticket,b:Ticket}union U{left:Pair,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(p)=>{let z=p.a;},Right=>{}};}",
-      "source_sha256": "c8b20c3c59e4e45d7ea0abc59c5235f142d4376465b85ae47aa451f4127820cf",
+      "source": "class Ticket{n:u8}type Pair = {a:Ticket,b:Ticket};type U = union {left:Pair,right:void};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(p)=>{let z=p.a;},Right=>{}};}",
+      "source_sha256": "b2d4ee2eb633e5ae0bae0908856a196f644bf9eb43e806ae32dde4c25a2d48ab",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              249,
+              260,
               true,
               true,
               0,
@@ -1196,7 +1196,7 @@
           ],
           "arms": [
             [
-              257,
+              268,
               true,
               true,
               true,
@@ -1206,7 +1206,7 @@
               true
             ],
             [
-              279,
+              290,
               true,
               true,
               true,
@@ -1218,15 +1218,15 @@
           ],
           "cases": [
             [
-              249,
-              56,
-              257,
+              260,
+              66,
+              268,
               true
             ],
             [
-              249,
-              66,
-              279,
+              260,
+              76,
+              290,
               true
             ]
           ]
@@ -1236,14 +1236,14 @@
     {
       "id": "C3122",
       "name": "known member excludes ownership-invalid dead arm",
-      "source": "class Ticket{n:u8}union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(x:Ticket){let v=V{tag:1,payload:U{right:7}};match v{Left(_)=>{let _=x;let _=x;},Right(_)=>{}};let _=x;}",
-      "source_sha256": "c9a547135fe26266601e085d1d11e7d39abaa18261b77c3f980f8dc8ee949bcc",
+      "source": "class Ticket{n:u8}type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(x:Ticket){let v=V{tag:1,payload:U{right:7}};match v{Left(_)=>{let _=x;let _=x;},Right(_)=>{}};let _=x;}",
+      "source_sha256": "a29c7a7cdab90c16434bdd5f5ddbc92f06e4fb865559bd8e204babad38ef10ed",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              256,
+              265,
               true,
               true,
               0,
@@ -1253,7 +1253,7 @@
           ],
           "arms": [
             [
-              264,
+              273,
               false,
               false,
               false,
@@ -1263,7 +1263,7 @@
               true
             ],
             [
-              292,
+              301,
               true,
               true,
               true,
@@ -1275,15 +1275,15 @@
           ],
           "cases": [
             [
-              256,
-              26,
-              264,
+              265,
+              34,
+              273,
               false
             ],
             [
-              256,
-              35,
-              292,
+              265,
+              43,
+              301,
               true
             ]
           ]
@@ -1293,14 +1293,14 @@
     {
       "id": "C3123",
       "name": "returning branch is excluded from normal state join",
-      "source": "class Ticket{n:u8}union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){match v{Left(_)=>{let _=x;return;},Right(_)=>{}};let _=x;}",
-      "source_sha256": "becca8e58684e133e824d5ec117f4e98525f46430f758cd6700d715b9aba6114",
+      "source": "class Ticket{n:u8}type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){match v{Left(_)=>{let _=x;return;},Right(_)=>{}};let _=x;}",
+      "source_sha256": "0094f4dd07727c8b677e64b24b4fc35aff0c976aa7a2d77044b5a69500367715",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              226,
+              235,
               true,
               true,
               0,
@@ -1310,7 +1310,7 @@
           ],
           "arms": [
             [
-              234,
+              243,
               true,
               true,
               false,
@@ -1320,7 +1320,7 @@
               true
             ],
             [
-              261,
+              270,
               true,
               true,
               true,
@@ -1332,15 +1332,15 @@
           ],
           "cases": [
             [
-              226,
-              26,
-              234,
+              235,
+              34,
+              243,
               true
             ],
             [
-              226,
-              35,
-              261,
+              235,
+              43,
+              270,
               true
             ]
           ]
@@ -1350,14 +1350,14 @@
     {
       "id": "C3124",
       "name": "false loop does not enter match",
-      "source": "class Ticket{n:u8}union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){while false{match v{Left(_)=>{let _=x;let _=x;},Right(_)=>{}};}}",
-      "source_sha256": "f0bf2210a0e22f106932d5bf456e9e7af2c2dbb8c53b36ecc8ffbe408175a309",
+      "source": "class Ticket{n:u8}type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){while false{match v{Left(_)=>{let _=x;let _=x;},Right(_)=>{}};}}",
+      "source_sha256": "10fcf53e41b95dac2a682ffea11eb05cac1602409f315efda5f5e56dfdd6f0e4",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              238,
+              247,
               false,
               false,
               0,
@@ -1367,7 +1367,7 @@
           ],
           "arms": [
             [
-              246,
+              255,
               false,
               false,
               false,
@@ -1377,7 +1377,7 @@
               true
             ],
             [
-              274,
+              283,
               false,
               false,
               false,
@@ -1389,15 +1389,15 @@
           ],
           "cases": [
             [
-              238,
-              26,
-              246,
+              247,
+              34,
+              255,
               false
             ],
             [
-              238,
-              35,
-              274,
+              247,
+              43,
+              283,
               false
             ]
           ]
@@ -1407,14 +1407,14 @@
     {
       "id": "C3125",
       "name": "own current tag narrows member candidates",
-      "source": "class Ticket{n:u8}union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){if v.tag==0{match v{Left(_)=>{},Right(_)=>{let _=x;}};}let _=x;}",
-      "source_sha256": "d49eedbc43498af2bed23ee81e937079b373a90e85d5cf82faea9c101f4cfb8c",
+      "source": "class Ticket{n:u8}type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){if v.tag==0{match v{Left(_)=>{},Right(_)=>{let _=x;}};}let _=x;}",
+      "source_sha256": "7daac3bd162da8b4c2829d0eafb36729b7aad92cfdc48ce1ed0b11525b6c46dc",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              238,
+              247,
               true,
               true,
               0,
@@ -1424,7 +1424,7 @@
           ],
           "arms": [
             [
-              246,
+              255,
               true,
               true,
               true,
@@ -1434,7 +1434,7 @@
               true
             ],
             [
-              258,
+              267,
               false,
               false,
               false,
@@ -1446,15 +1446,15 @@
           ],
           "cases": [
             [
-              238,
-              26,
-              246,
+              247,
+              34,
+              255,
               true
             ],
             [
-              238,
-              35,
-              258,
+              247,
+              43,
+              267,
               false
             ]
           ]
@@ -1464,14 +1464,14 @@
     {
       "id": "C3126",
       "name": "replenished loop checks later iterations",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn make()->V{return V{tag:0,payload:U{left:1}};}fn f(v:V,b:bool){let mut q=v;while b{match q{Left(_)=>{},Right(_)=>{}};q=make();}let _=q;}",
-      "source_sha256": "a372473759cb307da68c01b9426aab9268bc97e1ec5e947a77ccd97a03a28d5c",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn make()->V{return V{tag:0,payload:U{left:1}};}fn f(v:V,b:bool){let mut q=v;while b{match q{Left(_)=>{},Right(_)=>{}};q=make();}let _=q;}",
+      "source_sha256": "4795c9d8d6a1bdb42fb87744b14cb639e30d2208b92e7daa5a89c4ceb700e209",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              274,
+              283,
               true,
               true,
               0,
@@ -1481,7 +1481,7 @@
           ],
           "arms": [
             [
-              282,
+              291,
               true,
               true,
               true,
@@ -1491,7 +1491,7 @@
               true
             ],
             [
-              294,
+              303,
               true,
               true,
               true,
@@ -1503,15 +1503,15 @@
           ],
           "cases": [
             [
-              274,
-              8,
-              282,
+              283,
+              16,
+              291,
               true
             ],
             [
-              274,
-              17,
-              294,
+              283,
+              25,
+              303,
               true
             ]
           ]
@@ -1521,14 +1521,14 @@
     {
       "id": "C3127",
       "name": "match after return has no reachable anchors",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){return;match v{Left(_)=>{},Right(_)=>{}};}",
-      "source_sha256": "e608e3f92e3fc4606c079fb6df475a534b7990d023a6e86ecdba4c10d6920031",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){return;match v{Left(_)=>{},Right(_)=>{}};}",
+      "source_sha256": "7374d690d96f9f25e0d1042b4b4ba6091eec8e2935014e360deb8f36a8f3ecde",
       "fuel": 50000000,
       "expected": {
         "data": {
           "matches": [
             [
-              206,
+              215,
               false,
               false,
               0,
@@ -1538,7 +1538,7 @@
           ],
           "arms": [
             [
-              214,
+              223,
               false,
               false,
               false,
@@ -1548,7 +1548,7 @@
               true
             ],
             [
-              226,
+              235,
               false,
               false,
               false,
@@ -1560,15 +1560,15 @@
           ],
           "cases": [
             [
-              206,
-              8,
-              214,
+              215,
+              16,
+              223,
               false
             ],
             [
-              206,
-              17,
-              226,
+              215,
+              25,
+              235,
               false
             ]
           ]
@@ -1578,14 +1578,14 @@
     {
       "id": "C3128",
       "name": "seventy function groups retain match and member identities",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f0(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f1(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f2(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f3(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f4(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f5(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f6(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f7(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f8(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f9(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f10(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f11(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f12(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f13(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f14(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f15(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f16(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f17(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f18(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f19(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f20(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f21(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f22(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f23(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f24(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f25(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f26(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f27(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f28(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f29(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f30(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f31(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f32(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f33(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f34(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f35(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f36(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f37(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f38(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f39(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f40(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f41(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f42(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f43(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f44(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f45(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f46(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f47(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f48(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f49(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f50(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f51(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f52(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f53(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f54(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f55(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f56(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f57(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f58(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f59(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f60(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f61(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f62(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f63(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f64(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f65(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f66(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f67(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f68(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f69(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
-      "source_sha256": "22029c0ce1e50f3f0de50cbc3d834cf9de53460754aa04643a298db4ecf6feb5",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f0(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f1(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f2(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f3(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f4(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f5(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f6(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f7(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f8(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f9(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f10(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f11(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f12(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f13(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f14(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f15(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f16(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f17(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f18(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f19(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f20(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f21(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f22(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f23(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f24(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f25(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f26(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f27(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f28(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f29(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f30(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f31(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f32(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f33(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f34(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f35(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f36(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f37(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f38(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f39(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f40(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f41(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f42(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f43(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f44(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f45(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f46(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f47(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f48(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f49(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f50(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f51(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f52(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f53(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f54(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f55(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f56(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f57(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f58(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f59(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f60(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f61(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f62(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f63(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f64(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f65(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f66(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f67(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f68(v:V){match v{Left(_)=>{},Right(_)=>{}};}fn f69(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
+      "source_sha256": "2cfd7e3a6d630a0cd99bdf14039d7cd05d1ff1b7da4777eafdf8dbb042f60f86",
       "fuel": 200000000,
       "expected": {
         "data": {
           "matches": [
             [
-              200,
+              209,
               true,
               true,
               0,
@@ -1593,7 +1593,7 @@
               0
             ],
             [
-              246,
+              255,
               true,
               true,
               0,
@@ -1601,7 +1601,7 @@
               0
             ],
             [
-              292,
+              301,
               true,
               true,
               0,
@@ -1609,7 +1609,7 @@
               0
             ],
             [
-              338,
+              347,
               true,
               true,
               0,
@@ -1617,7 +1617,7 @@
               0
             ],
             [
-              384,
+              393,
               true,
               true,
               0,
@@ -1625,7 +1625,7 @@
               0
             ],
             [
-              430,
+              439,
               true,
               true,
               0,
@@ -1633,7 +1633,7 @@
               0
             ],
             [
-              476,
+              485,
               true,
               true,
               0,
@@ -1641,7 +1641,7 @@
               0
             ],
             [
-              522,
+              531,
               true,
               true,
               0,
@@ -1649,7 +1649,7 @@
               0
             ],
             [
-              568,
+              577,
               true,
               true,
               0,
@@ -1657,7 +1657,7 @@
               0
             ],
             [
-              614,
+              623,
               true,
               true,
               0,
@@ -1665,7 +1665,7 @@
               0
             ],
             [
-              661,
+              670,
               true,
               true,
               0,
@@ -1673,7 +1673,7 @@
               0
             ],
             [
-              708,
+              717,
               true,
               true,
               0,
@@ -1681,7 +1681,7 @@
               0
             ],
             [
-              755,
+              764,
               true,
               true,
               0,
@@ -1689,7 +1689,7 @@
               0
             ],
             [
-              802,
+              811,
               true,
               true,
               0,
@@ -1697,7 +1697,7 @@
               0
             ],
             [
-              849,
+              858,
               true,
               true,
               0,
@@ -1705,7 +1705,7 @@
               0
             ],
             [
-              896,
+              905,
               true,
               true,
               0,
@@ -1713,7 +1713,7 @@
               0
             ],
             [
-              943,
+              952,
               true,
               true,
               0,
@@ -1721,7 +1721,7 @@
               0
             ],
             [
-              990,
+              999,
               true,
               true,
               0,
@@ -1729,7 +1729,7 @@
               0
             ],
             [
-              1037,
+              1046,
               true,
               true,
               0,
@@ -1737,7 +1737,7 @@
               0
             ],
             [
-              1084,
+              1093,
               true,
               true,
               0,
@@ -1745,7 +1745,7 @@
               0
             ],
             [
-              1131,
+              1140,
               true,
               true,
               0,
@@ -1753,7 +1753,7 @@
               0
             ],
             [
-              1178,
+              1187,
               true,
               true,
               0,
@@ -1761,7 +1761,7 @@
               0
             ],
             [
-              1225,
+              1234,
               true,
               true,
               0,
@@ -1769,7 +1769,7 @@
               0
             ],
             [
-              1272,
+              1281,
               true,
               true,
               0,
@@ -1777,7 +1777,7 @@
               0
             ],
             [
-              1319,
+              1328,
               true,
               true,
               0,
@@ -1785,7 +1785,7 @@
               0
             ],
             [
-              1366,
+              1375,
               true,
               true,
               0,
@@ -1793,7 +1793,7 @@
               0
             ],
             [
-              1413,
+              1422,
               true,
               true,
               0,
@@ -1801,7 +1801,7 @@
               0
             ],
             [
-              1460,
+              1469,
               true,
               true,
               0,
@@ -1809,7 +1809,7 @@
               0
             ],
             [
-              1507,
+              1516,
               true,
               true,
               0,
@@ -1817,7 +1817,7 @@
               0
             ],
             [
-              1554,
+              1563,
               true,
               true,
               0,
@@ -1825,7 +1825,7 @@
               0
             ],
             [
-              1601,
+              1610,
               true,
               true,
               0,
@@ -1833,7 +1833,7 @@
               0
             ],
             [
-              1648,
+              1657,
               true,
               true,
               0,
@@ -1841,7 +1841,7 @@
               0
             ],
             [
-              1695,
+              1704,
               true,
               true,
               0,
@@ -1849,7 +1849,7 @@
               0
             ],
             [
-              1742,
+              1751,
               true,
               true,
               0,
@@ -1857,7 +1857,7 @@
               0
             ],
             [
-              1789,
+              1798,
               true,
               true,
               0,
@@ -1865,7 +1865,7 @@
               0
             ],
             [
-              1836,
+              1845,
               true,
               true,
               0,
@@ -1873,7 +1873,7 @@
               0
             ],
             [
-              1883,
+              1892,
               true,
               true,
               0,
@@ -1881,7 +1881,7 @@
               0
             ],
             [
-              1930,
+              1939,
               true,
               true,
               0,
@@ -1889,7 +1889,7 @@
               0
             ],
             [
-              1977,
+              1986,
               true,
               true,
               0,
@@ -1897,7 +1897,7 @@
               0
             ],
             [
-              2024,
+              2033,
               true,
               true,
               0,
@@ -1905,7 +1905,7 @@
               0
             ],
             [
-              2071,
+              2080,
               true,
               true,
               0,
@@ -1913,7 +1913,7 @@
               0
             ],
             [
-              2118,
+              2127,
               true,
               true,
               0,
@@ -1921,7 +1921,7 @@
               0
             ],
             [
-              2165,
+              2174,
               true,
               true,
               0,
@@ -1929,7 +1929,7 @@
               0
             ],
             [
-              2212,
+              2221,
               true,
               true,
               0,
@@ -1937,7 +1937,7 @@
               0
             ],
             [
-              2259,
+              2268,
               true,
               true,
               0,
@@ -1945,7 +1945,7 @@
               0
             ],
             [
-              2306,
+              2315,
               true,
               true,
               0,
@@ -1953,7 +1953,7 @@
               0
             ],
             [
-              2353,
+              2362,
               true,
               true,
               0,
@@ -1961,7 +1961,7 @@
               0
             ],
             [
-              2400,
+              2409,
               true,
               true,
               0,
@@ -1969,7 +1969,7 @@
               0
             ],
             [
-              2447,
+              2456,
               true,
               true,
               0,
@@ -1977,7 +1977,7 @@
               0
             ],
             [
-              2494,
+              2503,
               true,
               true,
               0,
@@ -1985,7 +1985,7 @@
               0
             ],
             [
-              2541,
+              2550,
               true,
               true,
               0,
@@ -1993,7 +1993,7 @@
               0
             ],
             [
-              2588,
+              2597,
               true,
               true,
               0,
@@ -2001,7 +2001,7 @@
               0
             ],
             [
-              2635,
+              2644,
               true,
               true,
               0,
@@ -2009,7 +2009,7 @@
               0
             ],
             [
-              2682,
+              2691,
               true,
               true,
               0,
@@ -2017,7 +2017,7 @@
               0
             ],
             [
-              2729,
+              2738,
               true,
               true,
               0,
@@ -2025,7 +2025,7 @@
               0
             ],
             [
-              2776,
+              2785,
               true,
               true,
               0,
@@ -2033,7 +2033,7 @@
               0
             ],
             [
-              2823,
+              2832,
               true,
               true,
               0,
@@ -2041,7 +2041,7 @@
               0
             ],
             [
-              2870,
+              2879,
               true,
               true,
               0,
@@ -2049,7 +2049,7 @@
               0
             ],
             [
-              2917,
+              2926,
               true,
               true,
               0,
@@ -2057,7 +2057,7 @@
               0
             ],
             [
-              2964,
+              2973,
               true,
               true,
               0,
@@ -2065,7 +2065,7 @@
               0
             ],
             [
-              3011,
+              3020,
               true,
               true,
               0,
@@ -2073,7 +2073,7 @@
               0
             ],
             [
-              3058,
+              3067,
               true,
               true,
               0,
@@ -2081,7 +2081,7 @@
               0
             ],
             [
-              3105,
+              3114,
               true,
               true,
               0,
@@ -2089,7 +2089,7 @@
               0
             ],
             [
-              3152,
+              3161,
               true,
               true,
               0,
@@ -2097,7 +2097,7 @@
               0
             ],
             [
-              3199,
+              3208,
               true,
               true,
               0,
@@ -2105,7 +2105,7 @@
               0
             ],
             [
-              3246,
+              3255,
               true,
               true,
               0,
@@ -2113,7 +2113,7 @@
               0
             ],
             [
-              3293,
+              3302,
               true,
               true,
               0,
@@ -2121,7 +2121,7 @@
               0
             ],
             [
-              3340,
+              3349,
               true,
               true,
               0,
@@ -2129,7 +2129,7 @@
               0
             ],
             [
-              3387,
+              3396,
               true,
               true,
               0,
@@ -2137,7 +2137,7 @@
               0
             ],
             [
-              3434,
+              3443,
               true,
               true,
               0,
@@ -2147,7 +2147,7 @@
           ],
           "arms": [
             [
-              208,
+              217,
               true,
               true,
               true,
@@ -2157,7 +2157,7 @@
               true
             ],
             [
-              220,
+              229,
               true,
               true,
               true,
@@ -2167,7 +2167,7 @@
               true
             ],
             [
-              254,
+              263,
               true,
               true,
               true,
@@ -2177,7 +2177,7 @@
               true
             ],
             [
-              266,
+              275,
               true,
               true,
               true,
@@ -2187,7 +2187,7 @@
               true
             ],
             [
-              300,
+              309,
               true,
               true,
               true,
@@ -2197,7 +2197,7 @@
               true
             ],
             [
-              312,
+              321,
               true,
               true,
               true,
@@ -2207,7 +2207,7 @@
               true
             ],
             [
-              346,
+              355,
               true,
               true,
               true,
@@ -2217,7 +2217,7 @@
               true
             ],
             [
-              358,
+              367,
               true,
               true,
               true,
@@ -2227,7 +2227,7 @@
               true
             ],
             [
-              392,
+              401,
               true,
               true,
               true,
@@ -2237,7 +2237,7 @@
               true
             ],
             [
-              404,
+              413,
               true,
               true,
               true,
@@ -2247,7 +2247,7 @@
               true
             ],
             [
-              438,
+              447,
               true,
               true,
               true,
@@ -2257,7 +2257,7 @@
               true
             ],
             [
-              450,
+              459,
               true,
               true,
               true,
@@ -2267,7 +2267,7 @@
               true
             ],
             [
-              484,
+              493,
               true,
               true,
               true,
@@ -2277,7 +2277,7 @@
               true
             ],
             [
-              496,
+              505,
               true,
               true,
               true,
@@ -2287,7 +2287,7 @@
               true
             ],
             [
-              530,
+              539,
               true,
               true,
               true,
@@ -2297,7 +2297,7 @@
               true
             ],
             [
-              542,
+              551,
               true,
               true,
               true,
@@ -2307,7 +2307,7 @@
               true
             ],
             [
-              576,
+              585,
               true,
               true,
               true,
@@ -2317,7 +2317,7 @@
               true
             ],
             [
-              588,
+              597,
               true,
               true,
               true,
@@ -2327,7 +2327,7 @@
               true
             ],
             [
-              622,
+              631,
               true,
               true,
               true,
@@ -2337,7 +2337,7 @@
               true
             ],
             [
-              634,
+              643,
               true,
               true,
               true,
@@ -2347,7 +2347,7 @@
               true
             ],
             [
-              669,
+              678,
               true,
               true,
               true,
@@ -2357,7 +2357,7 @@
               true
             ],
             [
-              681,
+              690,
               true,
               true,
               true,
@@ -2367,7 +2367,7 @@
               true
             ],
             [
-              716,
+              725,
               true,
               true,
               true,
@@ -2377,7 +2377,7 @@
               true
             ],
             [
-              728,
+              737,
               true,
               true,
               true,
@@ -2387,7 +2387,7 @@
               true
             ],
             [
-              763,
+              772,
               true,
               true,
               true,
@@ -2397,7 +2397,7 @@
               true
             ],
             [
-              775,
+              784,
               true,
               true,
               true,
@@ -2407,7 +2407,7 @@
               true
             ],
             [
-              810,
+              819,
               true,
               true,
               true,
@@ -2417,7 +2417,7 @@
               true
             ],
             [
-              822,
+              831,
               true,
               true,
               true,
@@ -2427,7 +2427,7 @@
               true
             ],
             [
-              857,
+              866,
               true,
               true,
               true,
@@ -2437,7 +2437,7 @@
               true
             ],
             [
-              869,
+              878,
               true,
               true,
               true,
@@ -2447,7 +2447,7 @@
               true
             ],
             [
-              904,
+              913,
               true,
               true,
               true,
@@ -2457,7 +2457,7 @@
               true
             ],
             [
-              916,
+              925,
               true,
               true,
               true,
@@ -2467,7 +2467,7 @@
               true
             ],
             [
-              951,
+              960,
               true,
               true,
               true,
@@ -2477,7 +2477,7 @@
               true
             ],
             [
-              963,
+              972,
               true,
               true,
               true,
@@ -2487,7 +2487,7 @@
               true
             ],
             [
-              998,
+              1007,
               true,
               true,
               true,
@@ -2497,7 +2497,7 @@
               true
             ],
             [
-              1010,
+              1019,
               true,
               true,
               true,
@@ -2507,7 +2507,7 @@
               true
             ],
             [
-              1045,
+              1054,
               true,
               true,
               true,
@@ -2517,7 +2517,7 @@
               true
             ],
             [
-              1057,
+              1066,
               true,
               true,
               true,
@@ -2527,7 +2527,7 @@
               true
             ],
             [
-              1092,
+              1101,
               true,
               true,
               true,
@@ -2537,7 +2537,7 @@
               true
             ],
             [
-              1104,
+              1113,
               true,
               true,
               true,
@@ -2547,7 +2547,7 @@
               true
             ],
             [
-              1139,
+              1148,
               true,
               true,
               true,
@@ -2557,7 +2557,7 @@
               true
             ],
             [
-              1151,
+              1160,
               true,
               true,
               true,
@@ -2567,7 +2567,7 @@
               true
             ],
             [
-              1186,
+              1195,
               true,
               true,
               true,
@@ -2577,7 +2577,7 @@
               true
             ],
             [
-              1198,
+              1207,
               true,
               true,
               true,
@@ -2587,7 +2587,7 @@
               true
             ],
             [
-              1233,
+              1242,
               true,
               true,
               true,
@@ -2597,7 +2597,7 @@
               true
             ],
             [
-              1245,
+              1254,
               true,
               true,
               true,
@@ -2607,7 +2607,7 @@
               true
             ],
             [
-              1280,
+              1289,
               true,
               true,
               true,
@@ -2617,7 +2617,7 @@
               true
             ],
             [
-              1292,
+              1301,
               true,
               true,
               true,
@@ -2627,7 +2627,7 @@
               true
             ],
             [
-              1327,
+              1336,
               true,
               true,
               true,
@@ -2637,7 +2637,7 @@
               true
             ],
             [
-              1339,
+              1348,
               true,
               true,
               true,
@@ -2647,7 +2647,7 @@
               true
             ],
             [
-              1374,
+              1383,
               true,
               true,
               true,
@@ -2657,7 +2657,7 @@
               true
             ],
             [
-              1386,
+              1395,
               true,
               true,
               true,
@@ -2667,7 +2667,7 @@
               true
             ],
             [
-              1421,
+              1430,
               true,
               true,
               true,
@@ -2677,7 +2677,7 @@
               true
             ],
             [
-              1433,
+              1442,
               true,
               true,
               true,
@@ -2687,7 +2687,7 @@
               true
             ],
             [
-              1468,
+              1477,
               true,
               true,
               true,
@@ -2697,7 +2697,7 @@
               true
             ],
             [
-              1480,
+              1489,
               true,
               true,
               true,
@@ -2707,7 +2707,7 @@
               true
             ],
             [
-              1515,
+              1524,
               true,
               true,
               true,
@@ -2717,7 +2717,7 @@
               true
             ],
             [
-              1527,
+              1536,
               true,
               true,
               true,
@@ -2727,7 +2727,7 @@
               true
             ],
             [
-              1562,
+              1571,
               true,
               true,
               true,
@@ -2737,7 +2737,7 @@
               true
             ],
             [
-              1574,
+              1583,
               true,
               true,
               true,
@@ -2747,7 +2747,7 @@
               true
             ],
             [
-              1609,
+              1618,
               true,
               true,
               true,
@@ -2757,7 +2757,7 @@
               true
             ],
             [
-              1621,
+              1630,
               true,
               true,
               true,
@@ -2767,7 +2767,7 @@
               true
             ],
             [
-              1656,
+              1665,
               true,
               true,
               true,
@@ -2777,7 +2777,7 @@
               true
             ],
             [
-              1668,
+              1677,
               true,
               true,
               true,
@@ -2787,7 +2787,7 @@
               true
             ],
             [
-              1703,
+              1712,
               true,
               true,
               true,
@@ -2797,7 +2797,7 @@
               true
             ],
             [
-              1715,
+              1724,
               true,
               true,
               true,
@@ -2807,7 +2807,7 @@
               true
             ],
             [
-              1750,
+              1759,
               true,
               true,
               true,
@@ -2817,7 +2817,7 @@
               true
             ],
             [
-              1762,
+              1771,
               true,
               true,
               true,
@@ -2827,7 +2827,7 @@
               true
             ],
             [
-              1797,
+              1806,
               true,
               true,
               true,
@@ -2837,7 +2837,7 @@
               true
             ],
             [
-              1809,
+              1818,
               true,
               true,
               true,
@@ -2847,7 +2847,7 @@
               true
             ],
             [
-              1844,
+              1853,
               true,
               true,
               true,
@@ -2857,7 +2857,7 @@
               true
             ],
             [
-              1856,
+              1865,
               true,
               true,
               true,
@@ -2867,7 +2867,7 @@
               true
             ],
             [
-              1891,
+              1900,
               true,
               true,
               true,
@@ -2877,7 +2877,7 @@
               true
             ],
             [
-              1903,
+              1912,
               true,
               true,
               true,
@@ -2887,7 +2887,7 @@
               true
             ],
             [
-              1938,
+              1947,
               true,
               true,
               true,
@@ -2897,7 +2897,7 @@
               true
             ],
             [
-              1950,
+              1959,
               true,
               true,
               true,
@@ -2907,7 +2907,7 @@
               true
             ],
             [
-              1985,
+              1994,
               true,
               true,
               true,
@@ -2917,7 +2917,7 @@
               true
             ],
             [
-              1997,
+              2006,
               true,
               true,
               true,
@@ -2927,7 +2927,7 @@
               true
             ],
             [
-              2032,
+              2041,
               true,
               true,
               true,
@@ -2937,7 +2937,7 @@
               true
             ],
             [
-              2044,
+              2053,
               true,
               true,
               true,
@@ -2947,7 +2947,7 @@
               true
             ],
             [
-              2079,
+              2088,
               true,
               true,
               true,
@@ -2957,7 +2957,7 @@
               true
             ],
             [
-              2091,
+              2100,
               true,
               true,
               true,
@@ -2967,7 +2967,7 @@
               true
             ],
             [
-              2126,
+              2135,
               true,
               true,
               true,
@@ -2977,7 +2977,7 @@
               true
             ],
             [
-              2138,
+              2147,
               true,
               true,
               true,
@@ -2987,7 +2987,7 @@
               true
             ],
             [
-              2173,
+              2182,
               true,
               true,
               true,
@@ -2997,7 +2997,7 @@
               true
             ],
             [
-              2185,
+              2194,
               true,
               true,
               true,
@@ -3007,7 +3007,7 @@
               true
             ],
             [
-              2220,
+              2229,
               true,
               true,
               true,
@@ -3017,7 +3017,7 @@
               true
             ],
             [
-              2232,
+              2241,
               true,
               true,
               true,
@@ -3027,7 +3027,7 @@
               true
             ],
             [
-              2267,
+              2276,
               true,
               true,
               true,
@@ -3037,7 +3037,7 @@
               true
             ],
             [
-              2279,
+              2288,
               true,
               true,
               true,
@@ -3047,7 +3047,7 @@
               true
             ],
             [
-              2314,
+              2323,
               true,
               true,
               true,
@@ -3057,7 +3057,7 @@
               true
             ],
             [
-              2326,
+              2335,
               true,
               true,
               true,
@@ -3067,7 +3067,7 @@
               true
             ],
             [
-              2361,
+              2370,
               true,
               true,
               true,
@@ -3077,7 +3077,7 @@
               true
             ],
             [
-              2373,
+              2382,
               true,
               true,
               true,
@@ -3087,7 +3087,7 @@
               true
             ],
             [
-              2408,
+              2417,
               true,
               true,
               true,
@@ -3097,7 +3097,7 @@
               true
             ],
             [
-              2420,
+              2429,
               true,
               true,
               true,
@@ -3107,7 +3107,7 @@
               true
             ],
             [
-              2455,
+              2464,
               true,
               true,
               true,
@@ -3117,7 +3117,7 @@
               true
             ],
             [
-              2467,
+              2476,
               true,
               true,
               true,
@@ -3127,7 +3127,7 @@
               true
             ],
             [
-              2502,
+              2511,
               true,
               true,
               true,
@@ -3137,7 +3137,7 @@
               true
             ],
             [
-              2514,
+              2523,
               true,
               true,
               true,
@@ -3147,7 +3147,7 @@
               true
             ],
             [
-              2549,
+              2558,
               true,
               true,
               true,
@@ -3157,7 +3157,7 @@
               true
             ],
             [
-              2561,
+              2570,
               true,
               true,
               true,
@@ -3167,7 +3167,7 @@
               true
             ],
             [
-              2596,
+              2605,
               true,
               true,
               true,
@@ -3177,7 +3177,7 @@
               true
             ],
             [
-              2608,
+              2617,
               true,
               true,
               true,
@@ -3187,7 +3187,7 @@
               true
             ],
             [
-              2643,
+              2652,
               true,
               true,
               true,
@@ -3197,7 +3197,7 @@
               true
             ],
             [
-              2655,
+              2664,
               true,
               true,
               true,
@@ -3207,7 +3207,7 @@
               true
             ],
             [
-              2690,
+              2699,
               true,
               true,
               true,
@@ -3217,7 +3217,7 @@
               true
             ],
             [
-              2702,
+              2711,
               true,
               true,
               true,
@@ -3227,7 +3227,7 @@
               true
             ],
             [
-              2737,
+              2746,
               true,
               true,
               true,
@@ -3237,7 +3237,7 @@
               true
             ],
             [
-              2749,
+              2758,
               true,
               true,
               true,
@@ -3247,7 +3247,7 @@
               true
             ],
             [
-              2784,
+              2793,
               true,
               true,
               true,
@@ -3257,7 +3257,7 @@
               true
             ],
             [
-              2796,
+              2805,
               true,
               true,
               true,
@@ -3267,7 +3267,7 @@
               true
             ],
             [
-              2831,
+              2840,
               true,
               true,
               true,
@@ -3277,7 +3277,7 @@
               true
             ],
             [
-              2843,
+              2852,
               true,
               true,
               true,
@@ -3287,7 +3287,7 @@
               true
             ],
             [
-              2878,
+              2887,
               true,
               true,
               true,
@@ -3297,7 +3297,7 @@
               true
             ],
             [
-              2890,
+              2899,
               true,
               true,
               true,
@@ -3307,7 +3307,7 @@
               true
             ],
             [
-              2925,
+              2934,
               true,
               true,
               true,
@@ -3317,7 +3317,7 @@
               true
             ],
             [
-              2937,
+              2946,
               true,
               true,
               true,
@@ -3327,7 +3327,7 @@
               true
             ],
             [
-              2972,
+              2981,
               true,
               true,
               true,
@@ -3337,7 +3337,7 @@
               true
             ],
             [
-              2984,
+              2993,
               true,
               true,
               true,
@@ -3347,7 +3347,7 @@
               true
             ],
             [
-              3019,
+              3028,
               true,
               true,
               true,
@@ -3357,7 +3357,7 @@
               true
             ],
             [
-              3031,
+              3040,
               true,
               true,
               true,
@@ -3367,7 +3367,7 @@
               true
             ],
             [
-              3066,
+              3075,
               true,
               true,
               true,
@@ -3377,7 +3377,7 @@
               true
             ],
             [
-              3078,
+              3087,
               true,
               true,
               true,
@@ -3387,7 +3387,7 @@
               true
             ],
             [
-              3113,
+              3122,
               true,
               true,
               true,
@@ -3397,7 +3397,7 @@
               true
             ],
             [
-              3125,
+              3134,
               true,
               true,
               true,
@@ -3407,7 +3407,7 @@
               true
             ],
             [
-              3160,
+              3169,
               true,
               true,
               true,
@@ -3417,7 +3417,7 @@
               true
             ],
             [
-              3172,
+              3181,
               true,
               true,
               true,
@@ -3427,7 +3427,7 @@
               true
             ],
             [
-              3207,
+              3216,
               true,
               true,
               true,
@@ -3437,7 +3437,7 @@
               true
             ],
             [
-              3219,
+              3228,
               true,
               true,
               true,
@@ -3447,7 +3447,7 @@
               true
             ],
             [
-              3254,
+              3263,
               true,
               true,
               true,
@@ -3457,7 +3457,7 @@
               true
             ],
             [
-              3266,
+              3275,
               true,
               true,
               true,
@@ -3467,7 +3467,7 @@
               true
             ],
             [
-              3301,
+              3310,
               true,
               true,
               true,
@@ -3477,7 +3477,7 @@
               true
             ],
             [
-              3313,
+              3322,
               true,
               true,
               true,
@@ -3487,7 +3487,7 @@
               true
             ],
             [
-              3348,
+              3357,
               true,
               true,
               true,
@@ -3497,7 +3497,7 @@
               true
             ],
             [
-              3360,
+              3369,
               true,
               true,
               true,
@@ -3507,7 +3507,7 @@
               true
             ],
             [
-              3395,
+              3404,
               true,
               true,
               true,
@@ -3517,7 +3517,7 @@
               true
             ],
             [
-              3407,
+              3416,
               true,
               true,
               true,
@@ -3527,7 +3527,7 @@
               true
             ],
             [
-              3442,
+              3451,
               true,
               true,
               true,
@@ -3537,7 +3537,7 @@
               true
             ],
             [
-              3454,
+              3463,
               true,
               true,
               true,
@@ -3549,843 +3549,843 @@
           ],
           "cases": [
             [
-              200,
-              8,
-              208,
+              209,
+              16,
+              217,
               true
             ],
             [
-              200,
-              17,
-              220,
+              209,
+              25,
+              229,
               true
             ],
             [
-              246,
-              8,
-              254,
+              255,
+              16,
+              263,
               true
             ],
             [
-              246,
-              17,
-              266,
+              255,
+              25,
+              275,
               true
             ],
             [
-              292,
-              8,
-              300,
+              301,
+              16,
+              309,
               true
             ],
             [
-              292,
-              17,
-              312,
+              301,
+              25,
+              321,
               true
             ],
             [
-              338,
-              8,
-              346,
+              347,
+              16,
+              355,
               true
             ],
             [
-              338,
-              17,
-              358,
+              347,
+              25,
+              367,
               true
             ],
             [
-              384,
-              8,
-              392,
+              393,
+              16,
+              401,
               true
             ],
             [
-              384,
-              17,
-              404,
+              393,
+              25,
+              413,
               true
             ],
             [
-              430,
-              8,
-              438,
+              439,
+              16,
+              447,
               true
             ],
             [
-              430,
-              17,
-              450,
+              439,
+              25,
+              459,
               true
             ],
             [
-              476,
-              8,
-              484,
+              485,
+              16,
+              493,
               true
             ],
             [
-              476,
-              17,
-              496,
+              485,
+              25,
+              505,
               true
             ],
             [
-              522,
-              8,
-              530,
+              531,
+              16,
+              539,
               true
             ],
             [
-              522,
-              17,
-              542,
+              531,
+              25,
+              551,
               true
             ],
             [
-              568,
-              8,
-              576,
+              577,
+              16,
+              585,
               true
             ],
             [
-              568,
-              17,
-              588,
+              577,
+              25,
+              597,
               true
             ],
             [
-              614,
-              8,
-              622,
+              623,
+              16,
+              631,
               true
             ],
             [
-              614,
-              17,
-              634,
+              623,
+              25,
+              643,
               true
             ],
             [
-              661,
-              8,
-              669,
+              670,
+              16,
+              678,
               true
             ],
             [
-              661,
-              17,
-              681,
+              670,
+              25,
+              690,
               true
             ],
             [
-              708,
-              8,
-              716,
+              717,
+              16,
+              725,
               true
             ],
             [
-              708,
-              17,
-              728,
+              717,
+              25,
+              737,
               true
             ],
             [
-              755,
-              8,
-              763,
+              764,
+              16,
+              772,
               true
             ],
             [
-              755,
-              17,
-              775,
+              764,
+              25,
+              784,
               true
             ],
             [
-              802,
-              8,
-              810,
+              811,
+              16,
+              819,
               true
             ],
             [
-              802,
-              17,
-              822,
+              811,
+              25,
+              831,
               true
             ],
             [
-              849,
-              8,
-              857,
+              858,
+              16,
+              866,
               true
             ],
             [
-              849,
-              17,
-              869,
+              858,
+              25,
+              878,
               true
             ],
             [
-              896,
-              8,
-              904,
+              905,
+              16,
+              913,
               true
             ],
             [
-              896,
-              17,
-              916,
+              905,
+              25,
+              925,
               true
             ],
             [
-              943,
-              8,
-              951,
+              952,
+              16,
+              960,
               true
             ],
             [
-              943,
-              17,
-              963,
+              952,
+              25,
+              972,
               true
             ],
             [
-              990,
-              8,
-              998,
+              999,
+              16,
+              1007,
               true
             ],
             [
-              990,
-              17,
-              1010,
+              999,
+              25,
+              1019,
               true
             ],
             [
-              1037,
-              8,
-              1045,
+              1046,
+              16,
+              1054,
               true
             ],
             [
-              1037,
-              17,
-              1057,
+              1046,
+              25,
+              1066,
               true
             ],
             [
-              1084,
-              8,
-              1092,
+              1093,
+              16,
+              1101,
               true
             ],
             [
-              1084,
-              17,
-              1104,
+              1093,
+              25,
+              1113,
               true
             ],
             [
-              1131,
-              8,
-              1139,
+              1140,
+              16,
+              1148,
               true
             ],
             [
-              1131,
-              17,
-              1151,
+              1140,
+              25,
+              1160,
               true
             ],
             [
-              1178,
-              8,
-              1186,
+              1187,
+              16,
+              1195,
               true
             ],
             [
-              1178,
-              17,
-              1198,
+              1187,
+              25,
+              1207,
               true
             ],
             [
-              1225,
-              8,
-              1233,
+              1234,
+              16,
+              1242,
               true
             ],
             [
-              1225,
-              17,
-              1245,
+              1234,
+              25,
+              1254,
               true
             ],
             [
-              1272,
-              8,
-              1280,
+              1281,
+              16,
+              1289,
               true
             ],
             [
-              1272,
-              17,
-              1292,
+              1281,
+              25,
+              1301,
               true
             ],
             [
-              1319,
-              8,
-              1327,
+              1328,
+              16,
+              1336,
               true
             ],
             [
-              1319,
-              17,
-              1339,
+              1328,
+              25,
+              1348,
               true
             ],
             [
-              1366,
-              8,
-              1374,
+              1375,
+              16,
+              1383,
               true
             ],
             [
-              1366,
-              17,
-              1386,
+              1375,
+              25,
+              1395,
               true
             ],
             [
-              1413,
-              8,
-              1421,
+              1422,
+              16,
+              1430,
               true
             ],
             [
-              1413,
-              17,
-              1433,
+              1422,
+              25,
+              1442,
               true
             ],
             [
-              1460,
-              8,
-              1468,
+              1469,
+              16,
+              1477,
               true
             ],
             [
-              1460,
-              17,
-              1480,
+              1469,
+              25,
+              1489,
               true
             ],
             [
-              1507,
-              8,
-              1515,
+              1516,
+              16,
+              1524,
               true
             ],
             [
-              1507,
-              17,
-              1527,
+              1516,
+              25,
+              1536,
               true
             ],
             [
-              1554,
-              8,
-              1562,
+              1563,
+              16,
+              1571,
               true
             ],
             [
-              1554,
-              17,
-              1574,
+              1563,
+              25,
+              1583,
               true
             ],
             [
-              1601,
-              8,
-              1609,
+              1610,
+              16,
+              1618,
               true
             ],
             [
-              1601,
-              17,
-              1621,
+              1610,
+              25,
+              1630,
               true
             ],
             [
-              1648,
-              8,
-              1656,
+              1657,
+              16,
+              1665,
               true
             ],
             [
-              1648,
-              17,
-              1668,
+              1657,
+              25,
+              1677,
               true
             ],
             [
-              1695,
-              8,
-              1703,
+              1704,
+              16,
+              1712,
               true
             ],
             [
-              1695,
-              17,
-              1715,
+              1704,
+              25,
+              1724,
               true
             ],
             [
-              1742,
-              8,
-              1750,
+              1751,
+              16,
+              1759,
               true
             ],
             [
-              1742,
-              17,
-              1762,
+              1751,
+              25,
+              1771,
               true
             ],
             [
-              1789,
-              8,
-              1797,
+              1798,
+              16,
+              1806,
               true
             ],
             [
-              1789,
-              17,
-              1809,
+              1798,
+              25,
+              1818,
               true
             ],
             [
-              1836,
-              8,
-              1844,
+              1845,
+              16,
+              1853,
               true
             ],
             [
-              1836,
-              17,
-              1856,
+              1845,
+              25,
+              1865,
               true
             ],
             [
-              1883,
-              8,
-              1891,
+              1892,
+              16,
+              1900,
               true
             ],
             [
-              1883,
-              17,
-              1903,
+              1892,
+              25,
+              1912,
               true
             ],
             [
-              1930,
-              8,
-              1938,
+              1939,
+              16,
+              1947,
               true
             ],
             [
-              1930,
-              17,
-              1950,
+              1939,
+              25,
+              1959,
               true
             ],
             [
-              1977,
-              8,
-              1985,
+              1986,
+              16,
+              1994,
               true
             ],
             [
-              1977,
-              17,
-              1997,
+              1986,
+              25,
+              2006,
               true
             ],
             [
-              2024,
-              8,
-              2032,
+              2033,
+              16,
+              2041,
               true
             ],
             [
-              2024,
-              17,
-              2044,
+              2033,
+              25,
+              2053,
               true
             ],
             [
-              2071,
-              8,
-              2079,
+              2080,
+              16,
+              2088,
               true
             ],
             [
-              2071,
-              17,
-              2091,
+              2080,
+              25,
+              2100,
               true
             ],
             [
-              2118,
-              8,
-              2126,
+              2127,
+              16,
+              2135,
               true
             ],
             [
-              2118,
-              17,
-              2138,
+              2127,
+              25,
+              2147,
               true
             ],
             [
-              2165,
-              8,
-              2173,
+              2174,
+              16,
+              2182,
               true
             ],
             [
-              2165,
-              17,
-              2185,
+              2174,
+              25,
+              2194,
               true
             ],
             [
-              2212,
-              8,
-              2220,
+              2221,
+              16,
+              2229,
               true
             ],
             [
-              2212,
-              17,
-              2232,
+              2221,
+              25,
+              2241,
               true
             ],
             [
-              2259,
-              8,
-              2267,
+              2268,
+              16,
+              2276,
               true
             ],
             [
-              2259,
-              17,
-              2279,
+              2268,
+              25,
+              2288,
               true
             ],
             [
-              2306,
-              8,
-              2314,
+              2315,
+              16,
+              2323,
               true
             ],
             [
-              2306,
-              17,
-              2326,
+              2315,
+              25,
+              2335,
               true
             ],
             [
-              2353,
-              8,
-              2361,
+              2362,
+              16,
+              2370,
               true
             ],
             [
-              2353,
-              17,
-              2373,
+              2362,
+              25,
+              2382,
               true
             ],
             [
-              2400,
-              8,
-              2408,
+              2409,
+              16,
+              2417,
               true
             ],
             [
-              2400,
-              17,
-              2420,
+              2409,
+              25,
+              2429,
               true
             ],
             [
-              2447,
-              8,
-              2455,
+              2456,
+              16,
+              2464,
               true
             ],
             [
-              2447,
-              17,
-              2467,
+              2456,
+              25,
+              2476,
               true
             ],
             [
-              2494,
-              8,
-              2502,
+              2503,
+              16,
+              2511,
               true
             ],
             [
-              2494,
-              17,
-              2514,
+              2503,
+              25,
+              2523,
               true
             ],
             [
-              2541,
-              8,
-              2549,
+              2550,
+              16,
+              2558,
               true
             ],
             [
-              2541,
-              17,
-              2561,
+              2550,
+              25,
+              2570,
               true
             ],
             [
-              2588,
-              8,
-              2596,
+              2597,
+              16,
+              2605,
               true
             ],
             [
-              2588,
-              17,
-              2608,
+              2597,
+              25,
+              2617,
               true
             ],
             [
-              2635,
-              8,
-              2643,
+              2644,
+              16,
+              2652,
               true
             ],
             [
-              2635,
-              17,
-              2655,
+              2644,
+              25,
+              2664,
               true
             ],
             [
-              2682,
-              8,
-              2690,
+              2691,
+              16,
+              2699,
               true
             ],
             [
-              2682,
-              17,
-              2702,
+              2691,
+              25,
+              2711,
               true
             ],
             [
-              2729,
-              8,
-              2737,
+              2738,
+              16,
+              2746,
               true
             ],
             [
-              2729,
-              17,
-              2749,
+              2738,
+              25,
+              2758,
               true
             ],
             [
-              2776,
-              8,
-              2784,
+              2785,
+              16,
+              2793,
               true
             ],
             [
-              2776,
-              17,
-              2796,
+              2785,
+              25,
+              2805,
               true
             ],
             [
-              2823,
-              8,
-              2831,
+              2832,
+              16,
+              2840,
               true
             ],
             [
-              2823,
-              17,
-              2843,
+              2832,
+              25,
+              2852,
               true
             ],
             [
-              2870,
-              8,
-              2878,
+              2879,
+              16,
+              2887,
               true
             ],
             [
-              2870,
-              17,
-              2890,
+              2879,
+              25,
+              2899,
               true
             ],
             [
-              2917,
-              8,
-              2925,
+              2926,
+              16,
+              2934,
               true
             ],
             [
-              2917,
-              17,
-              2937,
+              2926,
+              25,
+              2946,
               true
             ],
             [
-              2964,
-              8,
-              2972,
+              2973,
+              16,
+              2981,
               true
             ],
             [
-              2964,
-              17,
-              2984,
+              2973,
+              25,
+              2993,
               true
             ],
             [
-              3011,
-              8,
-              3019,
+              3020,
+              16,
+              3028,
               true
             ],
             [
-              3011,
-              17,
-              3031,
+              3020,
+              25,
+              3040,
               true
             ],
             [
-              3058,
-              8,
-              3066,
+              3067,
+              16,
+              3075,
               true
             ],
             [
-              3058,
-              17,
-              3078,
+              3067,
+              25,
+              3087,
               true
             ],
             [
-              3105,
-              8,
-              3113,
+              3114,
+              16,
+              3122,
               true
             ],
             [
-              3105,
-              17,
-              3125,
+              3114,
+              25,
+              3134,
               true
             ],
             [
-              3152,
-              8,
-              3160,
+              3161,
+              16,
+              3169,
               true
             ],
             [
-              3152,
-              17,
-              3172,
+              3161,
+              25,
+              3181,
               true
             ],
             [
-              3199,
-              8,
-              3207,
+              3208,
+              16,
+              3216,
               true
             ],
             [
-              3199,
-              17,
-              3219,
+              3208,
+              25,
+              3228,
               true
             ],
             [
-              3246,
-              8,
-              3254,
+              3255,
+              16,
+              3263,
               true
             ],
             [
-              3246,
-              17,
-              3266,
+              3255,
+              25,
+              3275,
               true
             ],
             [
-              3293,
-              8,
-              3301,
+              3302,
+              16,
+              3310,
               true
             ],
             [
-              3293,
-              17,
-              3313,
+              3302,
+              25,
+              3322,
               true
             ],
             [
-              3340,
-              8,
-              3348,
+              3349,
+              16,
+              3357,
               true
             ],
             [
-              3340,
-              17,
-              3360,
+              3349,
+              25,
+              3369,
               true
             ],
             [
-              3387,
-              8,
-              3395,
+              3396,
+              16,
+              3404,
               true
             ],
             [
-              3387,
-              17,
-              3407,
+              3396,
+              25,
+              3416,
               true
             ],
             [
-              3434,
-              8,
-              3442,
+              3443,
+              16,
+              3451,
               true
             ],
             [
-              3434,
-              17,
-              3454,
+              3443,
+              25,
+              3463,
               true
             ]
           ]
@@ -4395,36 +4395,50 @@
     {
       "id": "C3140",
       "name": "use scrutinee after consuming match",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};let _=v;}",
-      "source_sha256": "e078a3efa62ef98e845e1e50c0b8d2b3c734fc77ada7a055e147b2f5a452872d",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};let _=v;}",
+      "source_sha256": "b44bdaf01c54600e54d10057797fdbd9ae7da36b195362e83d19d1deb6460967",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 239
+          "byte_offset": 248
         }
       }
     },
     {
       "id": "C3141",
       "name": "use noncopy payload twice",
-      "source": "class Ticket{n:u8}union U{left:Ticket,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let a=x;let b=x;},Right=>{}};}",
-      "source_sha256": "41c133ae587ddf9fdef84f15484f19a2dcb28f0536bae72b898b7a364b9b78c5",
+      "source": "class Ticket{n:u8}type U = union {left:Ticket,right:void};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let a=x;let b=x;},Right=>{}};}",
+      "source_sha256": "2cff93981c15d12aa27f5c65a44a07803628eb09c01473922589fb78917acf16",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 253
+          "byte_offset": 262
         }
       }
     },
     {
       "id": "C3142",
       "name": "partial payload cannot be read whole",
-      "source": "class Ticket{n:u8}struct Pair{a:Ticket,b:Ticket}union U{left:Pair,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let a=x.a;let b=x;},Right=>{}};}",
-      "source_sha256": "29dd6919932d690927d8774db08acca1edbfee5ade1cecbf835b45fba4f43711",
+      "source": "class Ticket{n:u8}type Pair = {a:Ticket,b:Ticket};type U = union {left:Pair,right:void};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let a=x.a;let b=x;},Right=>{}};}",
+      "source_sha256": "882ca239de0692e00acc932a43a4741c177db09049a5bbc90f0d3a60c6185aa4",
+      "fuel": 50000000,
+      "expected": {
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 294
+        }
+      }
+    },
+    {
+      "id": "C3143",
+      "name": "normal arms join conditional moves",
+      "source": "class Ticket{n:u8}type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){match v{Left(_)=>{let _=x;},Right(_)=>{}};let _=x;}",
+      "source_sha256": "d0f6af16be823a3f2309c8b996bd9eae6fe7d7c7f424ba54fc5d76c626ee1810",
       "fuel": 50000000,
       "expected": {
         "error": {
@@ -4435,100 +4449,86 @@
       }
     },
     {
-      "id": "C3143",
-      "name": "normal arms join conditional moves",
-      "source": "class Ticket{n:u8}union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){match v{Left(_)=>{let _=x;},Right(_)=>{}};let _=x;}",
-      "source_sha256": "d838cb7592bc290de1bd014bf344e4e0ee381e9795f7d2995371ce05e5394923",
-      "fuel": 50000000,
-      "expected": {
-        "error": {
-          "phase": 8,
-          "code": 1,
-          "byte_offset": 274
-        }
-      }
-    },
-    {
       "id": "C3144",
       "name": "wildcard must satisfy every possible member state",
-      "source": "class Ticket{n:u8}union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){match v{Left(_)=>{let _=x;},_=>{}};let _=x;}",
-      "source_sha256": "3672d8bc3b498254adff180f78daa2d1e33247b97aea41e4dcf25bc1002fe9ce",
+      "source": "class Ticket{n:u8}type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,x:Ticket){match v{Left(_)=>{let _=x;},_=>{}};let _=x;}",
+      "source_sha256": "e62fb49347328533fe095189ec040f8c23f3223e1bfc7141cc3499763be59525",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 267
+          "byte_offset": 276
         }
       }
     },
     {
       "id": "C3145",
       "name": "other object tag cannot narrow operand",
-      "source": "class Ticket{n:u8}union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V,x:Ticket){if w.tag==0{match v{Left(_)=>{},Right(_)=>{let _=x;}};let _=x;}}",
-      "source_sha256": "ecece34d89a7efea245c0d1c885c089452f2a8793a297dd280cffe2a2f0b7db2",
+      "source": "class Ticket{n:u8}type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V,x:Ticket){if w.tag==0{match v{Left(_)=>{},Right(_)=>{let _=x;}};let _=x;}}",
+      "source_sha256": "e9db62fdf0ede26a2d3c54cc542313b4674997d2cee79ab433c3b67be04f24aa",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 290
+          "byte_offset": 299
         }
       }
     },
     {
       "id": "C3146",
       "name": "backedge cannot reuse consumed input",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,b:bool){while b{match v{Left(_)=>{},Right(_)=>{}};}}",
-      "source_sha256": "7aed4e1e1c93441b3e98c26df440777694eaae02a83e798d626a296f7bba9aa0",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,b:bool){while b{match v{Left(_)=>{},Right(_)=>{}};}}",
+      "source_sha256": "89682214d0e8a04545b7d832c4d9f23098b7a15656a096c7516e546fab88235f",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 220
+          "byte_offset": 229
         }
       }
     },
     {
       "id": "C3147",
       "name": "conditional match consumes only one incoming path",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,b:bool){if b{match v{Left(_)=>{},Right(_)=>{}};}let _=v;}",
-      "source_sha256": "5914ecabb03719ce44f9457b5fd071d6ac6fc00ab88409f2903aec4a15b21720",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,b:bool){if b{match v{Left(_)=>{},Right(_)=>{}};}let _=v;}",
+      "source_sha256": "26de68c7d060097856932050796644e769ae656de27dcba148c065d15580e31f",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 252
+          "byte_offset": 261
         }
       }
     },
     {
       "id": "C3148",
       "name": "ordinary types still reject unreachable bad arm",
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 0;},Left(x)=>{return true;}};}",
-      "source_sha256": "711e0184bb8bd9da2f25621d184ba9c38f9a10345daedabfde7cd5f15aff4148",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{match v{_=>{return 0;},Left(x)=>{return true;}};}",
+      "source_sha256": "418d1358dd0e95a969fd8b68ce7d249fb2a675d358d8fa57d756c37f688684c7",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 5,
           "code": 4,
-          "byte_offset": 237
+          "byte_offset": 246
         }
       }
     },
     {
       "id": "C3149",
       "name": "missing conditional linear contract remains explicit",
-      "source": "linear concept Live{}class Ticket{}union U{left:Ticket+Live,right:void}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right=>{}};}",
-      "source_sha256": "0a0d7bcc74c926d63efca474694a4d71f55e7e8ea1f89fed8a21a7fd2b54e0f9",
+      "source": "linear concept Live{}class Ticket{}type U = union {left:Ticket+Live,right:void};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(t)=>{let _=t;},Right=>{}};}",
+      "source_sha256": "a1ba34874512c3f81f483274fc23a731a8692e393b242688714892fffa6a5ca1",
       "fuel": 50000000,
       "expected": {
         "error": {
           "phase": 7,
           "code": 10,
-          "byte_offset": 236
+          "byte_offset": 245
         }
       }
     }

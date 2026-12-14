@@ -9,12 +9,12 @@
       "language_cases": [
         "ME01"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1+2,Right(_)=>4};return x;}",
-      "source_sha256": "cbc224b53ec1783a22d0a97e99618ae03c2d092a76c528d684eb12ebf2f8f9a7",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1+2,Right(_)=>4};return x;}",
+      "source_sha256": "27d0bba842814a5d37a35d36af21e6acffd3e851b13e7c0aea022f1867e15dd0",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 212,
+            "keyword_byte_offset": 221,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -22,7 +22,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 203,
+            "declaration_byte_offset": 212,
             "type_id": 3
           }
         ]
@@ -34,12 +34,12 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>1,Right(_)=>2};}",
-      "source_sha256": "1d815643943a59a2e43cbcaabf3fff7b72bfea172458242e9c2e940fb452e2da",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>1,Right(_)=>2};}",
+      "source_sha256": "a6640b5ff68f6db8b140e9777ad7ca1dfecec75a36776b66b42b5678d98bfaa6",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 210,
+            "keyword_byte_offset": 219,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -54,12 +54,12 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(x:u8)->u8{return x;}fn f(v:V)->u8{return take(match v{Left(_)=>1,Right(_)=>2});}",
-      "source_sha256": "dda08d8bd648839db7d8b0c7066e0465b08c433a08794a79ce7285cd811e24d7",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(x:u8)->u8{return x;}fn f(v:V)->u8{return take(match v{Left(_)=>1,Right(_)=>2});}",
+      "source_sha256": "ec38b5658adb7924d79a021e5d720ed6512d2e2167005897f1721fa6e91052f4",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 243,
+            "keyword_byte_offset": 252,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -74,12 +74,12 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let mut x:u8=0;x=match v{Left(_)=>1,Right(_)=>2};return x;}",
-      "source_sha256": "0616083fad5a6cdf58ca08bb4308ce6b3ec23a43644a67105f53ec839d5dbcca",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let mut x:u8=0;x=match v{Left(_)=>1,Right(_)=>2};return x;}",
+      "source_sha256": "dbfa8e7367315d39af8115b8e5a0dd7ecc7277f424121caa88e8ba3cbbef82c2",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 220,
+            "keyword_byte_offset": 229,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -87,7 +87,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 203,
+            "declaration_byte_offset": 212,
             "type_id": 3
           }
         ]
@@ -99,12 +99,12 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return 5+match v{Left(_)=>1,Right(_)=>2};}",
-      "source_sha256": "a45e42cda4e08b405bc2d43fd09559c7037607ea61015db2721e0ff064620c83",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return 5+match v{Left(_)=>1,Right(_)=>2};}",
+      "source_sha256": "678c8002ef00b92e2e0b2b90181393cc90eb9d786ce3f02226a69094097448e1",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 212,
+            "keyword_byte_offset": 221,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -119,18 +119,18 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>match w{Left(_)=>1,Right(_)=>2},Right(_)=>3};}",
-      "source_sha256": "3136300964268eda43db14321e0c03452134821af85ba1c33678e0265e332d27",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>match w{Left(_)=>1,Right(_)=>2},Right(_)=>3};}",
+      "source_sha256": "3276bfcd9c4fbaf9d3399eabbe2be64c0dd4b2b9ff99654b3501adb1a375f0ca",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 214,
+            "keyword_byte_offset": 223,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
           },
           {
-            "keyword_byte_offset": 231,
+            "keyword_byte_offset": 240,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -145,13 +145,13 @@
       "language_cases": [
         "ME03"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1,Right(_)=>false};return x;}",
-      "source_sha256": "1404812065e53306f83c950506735ab74883112bc5727c72e5b506c1211e8348",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>1,Right(_)=>false};return x;}",
+      "source_sha256": "c77b2b87148797ba77af52e7ffba495b8df06e42b600ea71907f256a71c25a63",
       "expected": {
         "error": {
           "phase": 5,
           "code": 19,
-          "byte_offset": 231
+          "byte_offset": 240
         }
       }
     },
@@ -161,13 +161,13 @@
       "language_cases": [
         "ME03"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{},Right(_)=>1};}",
-      "source_sha256": "ef7c91d93eb86549a9fb4b1854f027a32b966bde39a443d1a15855b4b11e6a05",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{},Right(_)=>1};}",
+      "source_sha256": "85cee0e116a9668575a412534affdad667847dbab6b6618d72fee2bb45c6c8dd",
       "expected": {
         "error": {
           "phase": 5,
           "code": 19,
-          "byte_offset": 218
+          "byte_offset": 227
         }
       }
     },
@@ -177,12 +177,12 @@
       "language_cases": [
         "ME05"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;},Right(_)=>2};}",
-      "source_sha256": "720824c9422890ddf3d33c78e0b0a3e77e7cd8652aec51519240490c4b9fbf21",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;},Right(_)=>2};}",
+      "source_sha256": "2b5760be08b0adb5fc94b09484564edc59e0697d13d216c3f14ee272420dc885",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 210,
+            "keyword_byte_offset": 219,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -197,12 +197,12 @@
       "language_cases": [
         "ME06"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return x;}",
-      "source_sha256": "530e1409331a115d741c68dac45295c68685070340a643e03824ad6a75e9a4ae",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return x;}",
+      "source_sha256": "593efa2a5609653343b00635b050444f3b2add16e2a54ac1dc77782a450f9687",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 212,
+            "keyword_byte_offset": 221,
             "receiver_type": 8,
             "result_type": 3,
             "normal": false
@@ -210,7 +210,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 203,
+            "declaration_byte_offset": 212,
             "type_id": 3
           }
         ]
@@ -222,13 +222,13 @@
       "language_cases": [
         "ME06"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return 0;}",
-      "source_sha256": "97b3ee055fbb83ffdf5d755b1ca8c207ba9731bbe80c3a2a81b9075e568faf80",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x=match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};return 0;}",
+      "source_sha256": "683e057700288a774e97c967e64e9f3c9c6ad073389aa2ac5128e2654bd60597",
       "expected": {
         "error": {
           "phase": 5,
           "code": 9,
-          "byte_offset": 203
+          "byte_offset": 212
         }
       }
     },
@@ -238,12 +238,12 @@
       "language_cases": [
         "ME06"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
-      "source_sha256": "43ed74175916c7f48ad59f7b929193f6fdf416335789163b3d738c7c706140a8",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
+      "source_sha256": "1eab6a5c907f0f821e1c08842d4ee242b23a74f7e4ccf72d54caf1e6f30274f7",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 203,
+            "keyword_byte_offset": 212,
             "receiver_type": 8,
             "result_type": null,
             "normal": false
@@ -258,12 +258,12 @@
       "language_cases": [
         "ME07"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{let inner:u8=3;inner},Right(_)=>2};}",
-      "source_sha256": "e534d522ef379a666720a23e5764c0d7f136236289b11ded094337c6a0c3cddc",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{let inner:u8=3;inner},Right(_)=>2};}",
+      "source_sha256": "87ece58ef81e96d3a6469b1b0540906943bf129288f03c47d257cfc61701fc46",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 210,
+            "keyword_byte_offset": 219,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -271,7 +271,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 228,
+            "declaration_byte_offset": 237,
             "type_id": 3
           }
         ]
@@ -283,12 +283,12 @@
       "language_cases": [
         "ME07"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{1;},Right(_)=>{2;}};}",
-      "source_sha256": "75fe8d207f0dcfe8c23c641944c2ad2fa9b5c804b31756f0b5321421c362ddfc",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{1;},Right(_)=>{2;}};}",
+      "source_sha256": "071ae89fcd8e033a69e9279261170e7c4d1b5b741697e62e4798c99bb7568199",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 199,
+            "keyword_byte_offset": 208,
             "receiver_type": 8,
             "result_type": 0,
             "normal": true
@@ -303,12 +303,12 @@
       "language_cases": [
         "ME07"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
-      "source_sha256": "5f8bc22d30a31fb25401851dd6662056f1897d0fef92e1a335b7ad207780086d",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
+      "source_sha256": "0ac75f86629601a113173e8d9d7fccc6e8690655c40f2cc6ed69edcfc80e44f1",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 199,
+            "keyword_byte_offset": 208,
             "receiver_type": 8,
             "result_type": 0,
             "normal": true
@@ -324,12 +324,12 @@
         "ME05",
         "ME07"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
-      "source_sha256": "76206f524b1e20b40c096a5bacf6e2632c60881b8c7f4bcd4f848bb9cd8a9962",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
+      "source_sha256": "0e34b0a67e1901867b669b6dbb71ffc449a4b6e213e05e6034b7b16e6b49481d",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 210,
+            "keyword_byte_offset": 219,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -344,13 +344,13 @@
       "language_cases": [
         "ME04"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;missing},Right(_)=>2};}",
-      "source_sha256": "46c7e580ca423082fcc5368c780d93a3a2bef4d9bca3c1bc4e9d84ff3dc0039f",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;missing},Right(_)=>2};}",
+      "source_sha256": "e432e87feaa7445561b331b4baa24a8b88051c35fc53cd351317ea2418db572b",
       "expected": {
         "error": {
           "phase": 3,
           "code": 4,
-          "byte_offset": 237
+          "byte_offset": 246
         }
       }
     },
@@ -360,12 +360,12 @@
       "language_cases": [
         "ME05"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{if true{return 5;}3},Right(_)=>2};}",
-      "source_sha256": "4774cff83a428388ca9cbaec09785e76f9d4b7dce525fe9c9a1ae84293b73fbd",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{if true{return 5;}3},Right(_)=>2};}",
+      "source_sha256": "9f1f6873b70ac819851ebccbdb33e4c14eaae7e8c83d57011c0f7b545cd18d53",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 210,
+            "keyword_byte_offset": 219,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -380,13 +380,13 @@
       "language_cases": [
         "ME05"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return false;},Right(_)=>2};}",
-      "source_sha256": "735e24b0790339db216f47a5a8c6e2327919d124a5756548b5945f08c8dd884f",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return false;},Right(_)=>2};}",
+      "source_sha256": "7f6f9389bbb52545da8e48b2de72ccd8ea3d703534eae9a1342ff298b595e8e6",
       "expected": {
         "error": {
           "phase": 5,
           "code": 4,
-          "byte_offset": 228
+          "byte_offset": 237
         }
       }
     },
@@ -396,13 +396,13 @@
       "language_cases": [
         "ME01"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>256,Right(_)=>2};}",
-      "source_sha256": "e446d772a1534a38f9f41b7072046873a3cce0e3a5340e9eb20e631125842c6f",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>256,Right(_)=>2};}",
+      "source_sha256": "b75580b23ccc17c70dc08bfaeebab355f590d815558464fedbcbe87c1b70b35d",
       "expected": {
         "error": {
           "phase": 5,
           "code": 5,
-          "byte_offset": 227
+          "byte_offset": 236
         }
       }
     },
@@ -412,13 +412,13 @@
       "language_cases": [
         "ME03"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{return match v{Left(_)=>b'a',Right(_)=>2};}",
-      "source_sha256": "bf44e2372b1fbb4ea8f41f8739f89ae0733ab084c9c8c99dde203bad66d4b0de",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u32{return match v{Left(_)=>b'a',Right(_)=>2};}",
+      "source_sha256": "7b51500cdceec62a6589dedbf50b0defa238aef9aef2ba29a371912cdb3e6bad",
       "expected": {
         "error": {
           "phase": 5,
           "code": 19,
-          "byte_offset": 219
+          "byte_offset": 228
         }
       }
     },
@@ -428,12 +428,12 @@
       "language_cases": [
         "ME01"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=match v{Left(_)=>1+2,Right(_)=>4};return x;}",
-      "source_sha256": "9e411ca5eb788c116d08dfb38b1be6d5969593c4e056766d954f76f94644f645",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=match v{Left(_)=>1+2,Right(_)=>4};return x;}",
+      "source_sha256": "bbf8290cbda75582289b6c107990cb32135e0150a1734551d7d698feb17d5256",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 210,
+            "keyword_byte_offset": 219,
             "receiver_type": 8,
             "result_type": 1,
             "normal": true
@@ -441,7 +441,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 204,
+            "declaration_byte_offset": 213,
             "type_id": 1
           }
         ]
@@ -453,13 +453,13 @@
       "language_cases": [
         "ME03"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn num()->i32{return 2;}fn f(v:V){let x=match v{Left(_)=>b'a',Right(_)=>num()};}",
-      "source_sha256": "d2f0e46e6b7d8fea8da547d6172773a428c21d25c0ed8234d4852f83618384f8",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn num()->i32{return 2;}fn f(v:V){let x=match v{Left(_)=>b'a',Right(_)=>num()};}",
+      "source_sha256": "9fd064a84d139bbd8fd3fb227f8bd0dc5da9a400809d59dd43c2072b8e3c9a0d",
       "expected": {
         "error": {
           "phase": 5,
           "code": 19,
-          "byte_offset": 251
+          "byte_offset": 260
         }
       }
     },
@@ -469,12 +469,12 @@
       "language_cases": [
         "ME05"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{return;},Right(_)=>{}};}",
-      "source_sha256": "994f78dc1bd2058c13ca1fff4026e509e2c91628762d4dfd47aa61fd2a7cd1df",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{return;},Right(_)=>{}};}",
+      "source_sha256": "038bb3ba66925cec09fd80c37d4c965d1bb3582fd4fbdb667c480062c0d4f1c0",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 199,
+            "keyword_byte_offset": 208,
             "receiver_type": 8,
             "result_type": 0,
             "normal": true
@@ -489,18 +489,18 @@
       "language_cases": [
         "ME07"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>1,Right(_)=>2}},Right(_)=>3};}",
-      "source_sha256": "f1a793a62d935f4b8ff8d4ba6fad15a00a230406f9399ee228e84f32c19d7dbd",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>1,Right(_)=>2}},Right(_)=>3};}",
+      "source_sha256": "728f8d6922504ef41bd9ce6bd5249c1328a7a17ac95c5de0cd79583392d1ea8d",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 214,
+            "keyword_byte_offset": 223,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
           },
           {
-            "keyword_byte_offset": 232,
+            "keyword_byte_offset": 241,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
@@ -515,18 +515,18 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,a:V,b:V)->i32{return match (match v{Left(_)=>a,Right(_)=>b}){Left(x)=>x,Right(y)=>y};}",
-      "source_sha256": "09eedc78792ab6b68c396e89f43bc2a4a86ea9005cdf3588ee48622ad74c8988",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,a:V,b:V)->i32{return match (match v{Left(_)=>a,Right(_)=>b}){Left(x)=>x,Right(y)=>y};}",
+      "source_sha256": "4f6d2fc33e0fa84141c7b3b71e7019587a2721f50aa26b10dd72091e0a3d2814",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 219,
+            "keyword_byte_offset": 228,
             "receiver_type": 8,
             "result_type": 1,
             "normal": true
           },
           {
-            "keyword_byte_offset": 226,
+            "keyword_byte_offset": 235,
             "receiver_type": 8,
             "result_type": 8,
             "normal": true
@@ -541,12 +541,12 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Pair{x:u8}fn f(v:V)->Pair{return match v{Left(_)=>Pair{x:1},Right(_)=>Pair{x:2}};}",
-      "source_sha256": "ef9dd76fe3968b4f80325e6ff625f172162833f52af6adbe380e28c996bc34f5",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}type Pair = {x:u8};fn f(v:V)->Pair{return match v{Left(_)=>Pair{x:1},Right(_)=>Pair{x:2}};}",
+      "source_sha256": "904f310963a3f32c35527d762024d2efc7bde256429f19864cfa0846e80c8d63",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 229,
+            "keyword_byte_offset": 240,
             "receiver_type": 9,
             "result_type": 8,
             "normal": true
@@ -562,12 +562,12 @@
         "ME02",
         "ME03"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct A{x:u8}struct B{x:u8}fn f(v:V){let x=match v{Left(_)=>A{x:1},Right(_)=>B{x:2}};}",
-      "source_sha256": "c5c71daf9a4fbf42e605425392daf84776806104f1d28466345a14a0c1e0a6ff",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}type A = {x:u8};type B = {x:u8};fn f(v:V){let x=match v{Left(_)=>A{x:1},Right(_)=>B{x:2}};}",
+      "source_sha256": "46b20f654f8bedab15423ececad145bb51da75e1dc26d2953e093697728c449d",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 233,
+            "keyword_byte_offset": 246,
             "receiver_type": 9,
             "result_type": 8,
             "normal": true
@@ -575,7 +575,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 227,
+            "declaration_byte_offset": 240,
             "type_id": 8
           }
         ]
@@ -588,12 +588,12 @@
         "ME02",
         "ME06"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=0+match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
-      "source_sha256": "0a7e75f930d658abe1a3c75a4d1a8268644f8f3f2db93f2c0fe05e02393ce817",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{let x:u8=0+match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
+      "source_sha256": "27b77faf58ed1ea0c5d79d92e49711e38f8e02258663413b6af29ff956472e70",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 214,
+            "keyword_byte_offset": 223,
             "receiver_type": 8,
             "result_type": 3,
             "normal": false
@@ -601,7 +601,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 203,
+            "declaration_byte_offset": 212,
             "type_id": 3
           }
         ]
@@ -613,12 +613,12 @@
       "language_cases": [
         "ME02"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if match v{Left(_)=>true,Right(_)=>false}{return 1;}return 2;}",
-      "source_sha256": "ea2441bde69895730ce92fa8da184c8f4c8874e15db46bf7bd18a6bb7e57c7bd",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if match v{Left(_)=>true,Right(_)=>false}{return 1;}return 2;}",
+      "source_sha256": "6365ad201217c80bc3f178c38de3b66a4748bf103e619f6d04c5dd32696098b3",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 207,
+            "keyword_byte_offset": 216,
             "receiver_type": 8,
             "result_type": 2,
             "normal": true
@@ -633,12 +633,12 @@
       "language_cases": [
         "ME25"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if false&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}return 4;}",
-      "source_sha256": "7df42694b040b22849f5afa9b298e4440b2ce3838c163271337d96989c368cfc",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if false&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}return 4;}",
+      "source_sha256": "a155980193bc2db99220d63f928fa01a01a7ae87ece77b8ee8025afa2ffcad1c",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 214,
+            "keyword_byte_offset": 223,
             "receiver_type": 8,
             "result_type": 2,
             "normal": false
@@ -653,12 +653,12 @@
       "language_cases": [
         "ME25"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if true&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}}",
-      "source_sha256": "6184c0e8341f18405b5662db60f9875523117e995ee6b4a4ed308cbe76021758",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if true&&match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}}",
+      "source_sha256": "b3059f29b27c323b384a7d0027f1b5b76f7e5adedd4e56613365e1e529d17408",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 213,
+            "keyword_byte_offset": 222,
             "receiver_type": 8,
             "result_type": 2,
             "normal": false
@@ -673,12 +673,12 @@
       "language_cases": [
         "ME25"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if false||match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}}",
-      "source_sha256": "1e3c5ccb2a66d7f0eacfd26d6647b85b74c4dc164e2702f9eef0d78ad2108046",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{if false||match v{Left(_)=>{return 1;},Right(_)=>{return 2;}}{return 3;}}",
+      "source_sha256": "fd8fd9d6757e06d2d1db05d98748c435ad9bf2c6905d6b0db99a09cb7f2d3512",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 214,
+            "keyword_byte_offset": 223,
             "receiver_type": 8,
             "result_type": 2,
             "normal": false
@@ -693,13 +693,13 @@
       "language_cases": [
         "ME25"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=true||match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
-      "source_sha256": "6630f4914ef668122e7c185f93fa37ab65c7253fe11b6b9368b3be204da5cc5d",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=true||match v{Left(_)=>{return 1;},Right(_)=>{return 2;}};}",
+      "source_sha256": "f66a6187ed8b927cf17012ea418ba28bde193b7fffc44541ddc6508322967054",
       "expected": {
         "error": {
           "phase": 5,
           "code": 3,
-          "byte_offset": 192
+          "byte_offset": 201
         }
       }
     },
@@ -709,12 +709,12 @@
       "language_cases": [
         "ME22"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{let x:u8=take(match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},255);}",
-      "source_sha256": "a2540c554c0839886a53546bad96211f4e6f7309883889c54c0600438aad482d",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{let x:u8=take(match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},255);}",
+      "source_sha256": "4d5e1d594e423e8c731d69adb98fc192306b4bbf0a4a647539d2e48bafe50f51",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 250,
+            "keyword_byte_offset": 259,
             "receiver_type": 8,
             "result_type": 3,
             "normal": false
@@ -722,7 +722,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 236,
+            "declaration_byte_offset": 245,
             "type_id": 3
           }
         ]
@@ -735,13 +735,13 @@
         "ME22",
         "ME25"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{let x:u8=take(match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},256);}",
-      "source_sha256": "2af561459998a29c357d520ae0ef0fa3d7c727a295fbd5654f87c44939bec834",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn take(a:u8,b:u8)->u8{return a;}fn f(v:V)->u8{let x:u8=take(match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},256);}",
+      "source_sha256": "b327a5c01d850b7f04da0179fa3331c4dd2fc79a5825ad76d3c62eef51342b3d",
       "expected": {
         "error": {
           "phase": 5,
           "code": 5,
-          "byte_offset": 302
+          "byte_offset": 311
         }
       }
     },
@@ -751,12 +751,12 @@
       "language_cases": [
         "ME24"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}struct Pair{a:u8,b:u8}fn f(v:V)->u8{let p:Pair=Pair{a:match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},b:7};}",
-      "source_sha256": "fcdc7b0407b525f772170a12e54c36286d68cd537ab89616020bc16431de0788",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}type Pair = {a:u8,b:u8};fn f(v:V)->u8{let p:Pair=Pair{a:match v{Left(_)=>{return 1;},Right(_)=>{return 2;}},b:7};}",
+      "source_sha256": "f7f98787eca0e76655ec535196c1c4dd9f8d8fe477627cdaeafbef54d228f666",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 243,
+            "keyword_byte_offset": 254,
             "receiver_type": 9,
             "result_type": 3,
             "normal": false
@@ -764,7 +764,7 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 225,
+            "declaration_byte_offset": 236,
             "type_id": 8
           }
         ]
@@ -776,12 +776,12 @@
       "language_cases": [
         "ME01"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=match v{Left(_)=>{let inner=3;inner},Right(_)=>4};return x;}",
-      "source_sha256": "9c5d566e627abd0702ce5ca5e2b322e74c0a560fb21130d870d155972d3a17dd",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->i32{let x=match v{Left(_)=>{let inner=3;inner},Right(_)=>4};return x;}",
+      "source_sha256": "b4251f2d83974fcefff85e8b143eaba9d3a4d78ec8262ca876914e542cf900e9",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 210,
+            "keyword_byte_offset": 219,
             "receiver_type": 8,
             "result_type": 1,
             "normal": true
@@ -789,11 +789,11 @@
         ],
         "locals": [
           {
-            "declaration_byte_offset": 204,
+            "declaration_byte_offset": 213,
             "type_id": 1
           },
           {
-            "declaration_byte_offset": 228,
+            "declaration_byte_offset": 237,
             "type_id": 1
           }
         ]
@@ -805,13 +805,13 @@
       "language_cases": [
         "ME03"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class A{x:u8}class B{x:u8}fn f(v:V){let x=match v{Left(_)=>A{x:1},Right(_)=>B{x:2}};}",
-      "source_sha256": "283ef9ecb743c024756eca712d76932a350646868b50e96f0d1542a4dee3fb57",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}class A{x:u8}class B{x:u8}fn f(v:V){let x=match v{Left(_)=>A{x:1},Right(_)=>B{x:2}};}",
+      "source_sha256": "663bcd5a730a8e06e5b4c36b101a07337d529a1745cda62a90d655f7b21df0e0",
       "expected": {
         "error": {
           "phase": 5,
           "code": 19,
-          "byte_offset": 255
+          "byte_offset": 264
         }
       }
     },
@@ -823,18 +823,18 @@
         "ME05",
         "ME07"
       ],
-      "source": "union U{left:i32,right:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>{return 1;},Right(_)=>{return 2;},_=>{}};true},Right(_)=>3};}",
-      "source_sha256": "6112aaa963d2e156cb48468879e2ed406f4aa05b37058409a1a3a86b37a353a0",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>{return 1;},Right(_)=>{return 2;},_=>{}};true},Right(_)=>3};}",
+      "source_sha256": "72f4f0f7a532dca9fb4b20489a1f26cedc1c4103f836a162c7a628b9506b7803",
       "expected": {
         "matches": [
           {
-            "keyword_byte_offset": 214,
+            "keyword_byte_offset": 223,
             "receiver_type": 8,
             "result_type": 3,
             "normal": true
           },
           {
-            "keyword_byte_offset": 232,
+            "keyword_byte_offset": 241,
             "receiver_type": 8,
             "result_type": 0,
             "normal": false

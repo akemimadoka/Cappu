@@ -348,8 +348,8 @@
     {
       "id": "C3517",
       "name": "byte-field-with-independent-resource",
-      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);struct Packet{id:u8,ticket:T +Live}fn main(){let p=Packet{id:b'A',ticket:issue()};clear(p.ticket);}",
-      "source_sha256": "50ddac6caad288a41cfb61c6055a960a14bff98c3879def9e97bca5207ef3073",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);type Packet = {id:u8,ticket:T +Live};fn main(){let p=Packet{id:b'A',ticket:issue()};clear(p.ticket);}",
+      "source_sha256": "69e97d079c2611be06c8b4d73b2d532c22f37bf4b6f3764468834ecd8b46b162",
       "bits": 64,
       "fuel": 50000000,
       "grants": [
@@ -368,8 +368,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 145,
-              "end": 149,
+              "start": 147,
+              "end": 151,
               "value": 65
             }
           ],
@@ -380,8 +380,8 @@
     {
       "id": "C3518",
       "name": "copied-byte-survives-sibling-move",
-      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);struct Packet{id:u8,ticket:T +Live}fn main()->u8{let p=Packet{id:b'A',ticket:issue()};let code=p.id;clear(p.ticket);return code;}",
-      "source_sha256": "908c3a2cdf1131cc9adeb6ce6fa15447e49c49669c0cf5efe773641498a05767",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);type Packet = {id:u8,ticket:T +Live};fn main()->u8{let p=Packet{id:b'A',ticket:issue()};let code=p.id;clear(p.ticket);return code;}",
+      "source_sha256": "1f0f7be0b406bcb355ddb78785be8fbbc627a5c850273f50d5b4d95719900ebb",
       "bits": 64,
       "fuel": 50000000,
       "grants": [
@@ -400,8 +400,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 149,
-              "end": 153,
+              "start": 151,
+              "end": 155,
               "value": 65
             }
           ],
@@ -412,8 +412,8 @@
     {
       "id": "C3519",
       "name": "escaped-constructor-matches-ascii-label",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'\\x41',payload:U{a:7}};}",
-      "source_sha256": "dad38ed6a3e64bf3894f53ce54abab8f257cef5a06b3ab2fc392f055c000ca5a",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'\\x41',payload:U{a:7}};}",
+      "source_sha256": "af71803d94da50c5fcdf0ab040b8cb97ed860a356fff22835ebcba6183402864",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -423,8 +423,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 174,
-              "end": 181,
+              "start": 183,
+              "end": 190,
               "value": 65
             }
           ],
@@ -433,13 +433,13 @@
               "value": 65,
               "negative": false,
               "member": 0,
-              "at": 76
+              "at": 85
             },
             {
               "value": 255,
               "negative": false,
               "member": 1,
-              "at": 118
+              "at": 127
             }
           ]
         }
@@ -448,8 +448,8 @@
     {
       "id": "C3520",
       "name": "duplicate-decoded-label-rejected",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\x41'&&active(self.payload.b)))}fn main(){}",
-      "source_sha256": "d59ad972bd7a0654cc120c76f97aa57e3cba50e3c15b33f159ea6f33ea132540",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\x41'&&active(self.payload.b)))}fn main(){}",
+      "source_sha256": "2eb221d099ae37fdd270e09ca07f8e6d3c4b51c8662ec0076962c11a07144fd4",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -457,15 +457,15 @@
         "error": {
           "phase": 2,
           "code": 11,
-          "byte_offset": 55
+          "byte_offset": 64
         }
       }
     },
     {
       "id": "C3521",
       "name": "byte-label-cannot-widen-to-i32",
-      "source": "union U{a:i32,b:i32}class V{priv tag:i32,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){}",
-      "source_sha256": "12589e50803b8678a9524703e73dcc3c40d8de84d4d9ef7e213f6738e609430a",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:i32,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){}",
+      "source_sha256": "588e12869ad71d55da2b39c2fc1fdca8c34482bcffcc61c59b81c605172cf66a",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -473,15 +473,15 @@
         "error": {
           "phase": 2,
           "code": 11,
-          "byte_offset": 56
+          "byte_offset": 65
         }
       }
     },
     {
       "id": "C3522",
       "name": "negative-byte-label-rejected-before-zero-normalization",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==-b'\\0'&&active(self.payload.a))||(self.tag==b'A'&&active(self.payload.b)))}fn main(){}",
-      "source_sha256": "ffd23371c528212f763f60fdeb99e4be5ff1605c8a00f905502a37cc86ba6836",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==-b'\\0'&&active(self.payload.a))||(self.tag==b'A'&&active(self.payload.b)))}fn main(){}",
+      "source_sha256": "b4440fcd1ba2c85fb1489ba61fa284ccca31699e806dce206d2beb9996578f1c",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -489,15 +489,15 @@
         "error": {
           "phase": 2,
           "code": 11,
-          "byte_offset": 55
+          "byte_offset": 64
         }
       }
     },
     {
       "id": "C3523",
       "name": "unknown-decoded-tag-rejected",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'B',payload:U{a:7}};}",
-      "source_sha256": "59258f25615064883d4e2e8dfac03818b37e9c28811d2350c94ec225d7d55caf",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'B',payload:U{a:7}};}",
+      "source_sha256": "9237c04919675c315959086728f28d7f28b76dd6b3effda72f1df34f21fecedf",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -505,15 +505,15 @@
         "error": {
           "phase": 8,
           "code": 12,
-          "byte_offset": 168
+          "byte_offset": 177
         }
       }
     },
     {
       "id": "C3524",
       "name": "decoded-tag-payload-mismatch-rejected",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'A',payload:U{b:7}};}",
-      "source_sha256": "54c2f348dc4840625adb9e15f37c2928cd86efb00a28c5ed3b41badbded4ef84",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'A',payload:U{b:7}};}",
+      "source_sha256": "a350179eb01a56b476b62af0f38e22207e1803fc74da1f382332b7834c669960",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -521,15 +521,15 @@
         "error": {
           "phase": 8,
           "code": 12,
-          "byte_offset": 168
+          "byte_offset": 177
         }
       }
     },
     {
       "id": "C3525",
       "name": "mixed-decimal-byte-labels",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'\\xff',payload:U{b:7}};}",
-      "source_sha256": "a5107243f9c147690f2e96714b5a7ca800dea361d71773e7ae7f39270da59897",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn main(){let v=V{tag:b'\\xff',payload:U{b:7}};}",
+      "source_sha256": "576bad4a7539337ef97a52b9586acea479eb2f19f8a8726a90df637f1c1e8ba5",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -539,8 +539,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 171,
-              "end": 178,
+              "start": 180,
+              "end": 187,
               "value": 255
             }
           ],
@@ -549,13 +549,13 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76
+              "at": 85
             },
             {
               "value": 255,
               "negative": false,
               "member": 1,
-              "at": 115
+              "at": 124
             }
           ]
         }
@@ -564,8 +564,8 @@
     {
       "id": "C3526",
       "name": "byte-constructor-with-decimal-relation",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==255&&active(self.payload.b)))}fn main(){let v=V{tag:b'\\xFF',payload:U{b:7}};}",
-      "source_sha256": "fcd14ee8dae67ecfaaf0f8ec8bafdcf6460c6b90cf14511c45adedd86d5b09b8",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==255&&active(self.payload.b)))}fn main(){let v=V{tag:b'\\xFF',payload:U{b:7}};}",
+      "source_sha256": "973589cd0cfd2cc2cf3d483c02312980f704b3d99251fd491f09d463030305c6",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -575,8 +575,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 167,
-              "end": 174,
+              "start": 176,
+              "end": 183,
               "value": 255
             }
           ],
@@ -585,13 +585,13 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76
+              "at": 85
             },
             {
               "value": 255,
               "negative": false,
               "member": 1,
-              "at": 115
+              "at": 124
             }
           ]
         }
@@ -600,8 +600,8 @@
     {
       "id": "C3527",
       "name": "byte-equality-refines-current-object",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==b'A'{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
-      "source_sha256": "49f36779f52ece75476bf3c127e71e0d7e1ec59dcaeef82b030b0a3db9fbb64a",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==b'A'{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "source_sha256": "6d514222d56e65ab29924744c743d85a660bfebd443d27e64df2b1c373591134",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -611,8 +611,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 180,
-              "end": 184,
+              "start": 189,
+              "end": 193,
               "value": 65
             }
           ],
@@ -621,13 +621,13 @@
               "value": 65,
               "negative": false,
               "member": 0,
-              "at": 76
+              "at": 85
             },
             {
               "value": 255,
               "negative": false,
               "member": 1,
-              "at": 118
+              "at": 127
             }
           ]
         }
@@ -636,8 +636,8 @@
     {
       "id": "C3528",
       "name": "symmetric-escaped-equality-refines",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if b'\\x41'==v.tag{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
-      "source_sha256": "0a7cdb6755697472baf49a3bcefcd97762591a9f574c0a3c7714aeff397d7b70",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if b'\\x41'==v.tag{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "source_sha256": "bdce09b4908076df9fbe3a5f25008db9746b7c436baa71f03412479c9f76cdfa",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -647,8 +647,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 173,
-              "end": 180,
+              "start": 182,
+              "end": 189,
               "value": 65
             }
           ],
@@ -657,13 +657,13 @@
               "value": 65,
               "negative": false,
               "member": 0,
-              "at": 76
+              "at": 85
             },
             {
               "value": 255,
               "negative": false,
               "member": 1,
-              "at": 118
+              "at": 127
             }
           ]
         }
@@ -672,8 +672,8 @@
     {
       "id": "C3529",
       "name": "byte-inequality-refines-complement",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag!=b'A'{return v.payload.b;}else{return v.payload.a;}}fn main(){}",
-      "source_sha256": "6381c52e1bc9c369adc870b093261a15edaf8cd533bfb691333955249dbeb419",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag!=b'A'{return v.payload.b;}else{return v.payload.a;}}fn main(){}",
+      "source_sha256": "d24331de4afd9c397e7a8867ea10c0270c02660098cb68b302ac31818c084870",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -683,8 +683,8 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 180,
-              "end": 184,
+              "start": 189,
+              "end": 193,
               "value": 65
             }
           ],
@@ -693,13 +693,13 @@
               "value": 65,
               "negative": false,
               "member": 0,
-              "at": 76
+              "at": 85
             },
             {
               "value": 255,
               "negative": false,
               "member": 1,
-              "at": 118
+              "at": 127
             }
           ]
         }
@@ -708,8 +708,8 @@
     {
       "id": "C3530",
       "name": "byte-refinement-does-not-authorize-wrong-member",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==b'A'{return v.payload.b;}else{return 0;}}fn main(){}",
-      "source_sha256": "19f8cf630214ffedebd56f09df1d468189531c4d799be5afd82b6e2f221f1ec6",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'A'&&active(self.payload.a))||(self.tag==b'\\xFF'&&active(self.payload.b)))}fn read(v:V)->i32{if v.tag==b'A'{return v.payload.b;}else{return 0;}}fn main(){}",
+      "source_sha256": "ada4968f1bbbe3525443ffe0812e6a9f4cd835ddeecc71e0a402fe11f31b76e0",
       "bits": 64,
       "fuel": 50000000,
       "grants": [],
@@ -717,15 +717,15 @@
         "error": {
           "phase": 8,
           "code": 11,
-          "byte_offset": 192
+          "byte_offset": 201
         }
       }
     },
     {
       "id": "C3531",
       "name": "byte-tag-survives-partial-payload-move",
-      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==b'\\0'&&active(self.payload.empty))||(self.tag==b'A'&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(){let t=issue();let v=V{tag:b'\\x41',payload:U{ticket:issue()}};let x=v.payload.ticket;clear(x);if v.tag==b'A'{clear(t);}}fn main(){}",
-      "source_sha256": "3c7ae6d49c020517d4f55c5fac73a578becc4dabf876cf73bce01575e9df72eb",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);type U = union {empty:void,ticket:T +Live};class V{priv tag:u8,priv payload:U,invariant((self.tag==b'\\0'&&active(self.payload.empty))||(self.tag==b'A'&&active(self.payload.ticket)))pub match{Empty:empty,Ticket:ticket}}fn f(){let t=issue();let v=V{tag:b'\\x41',payload:U{ticket:issue()}};let x=v.payload.ticket;clear(x);if v.tag==b'A'{clear(t);}}fn main(){}",
+      "source_sha256": "a5044a40af78f0c23ddce19906021395b54239404d2c48087f3313d973a799ff",
       "bits": 64,
       "fuel": 50000000,
       "grants": [
@@ -744,15 +744,15 @@
             {
               "kind": 1,
               "type_id": 3,
-              "start": 326,
-              "end": 333,
+              "start": 335,
+              "end": 342,
               "value": 65
             },
             {
               "kind": 1,
               "type_id": 3,
-              "start": 403,
-              "end": 407,
+              "start": 412,
+              "end": 416,
               "value": 65
             }
           ],
@@ -761,13 +761,13 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 174
+              "at": 183
             },
             {
               "value": 65,
               "negative": false,
               "member": 1,
-              "at": 221
+              "at": 230
             }
           ]
         }

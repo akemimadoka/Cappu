@@ -6,7 +6,7 @@
     {
       "id": "C1600",
       "name": "ordered-union-fields",
-      "source": "union U{x:i32,y:u8}fn main(){}",
+      "source": "type U = union {x:i32,y:u8};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -37,7 +37,7 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -47,7 +47,7 @@
     {
       "id": "C1601",
       "name": "zero-storage-member",
-      "source": "union U{none:void,some:i32,}fn main(){}",
+      "source": "type U = union {none:void,some:i32,};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -78,7 +78,7 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -88,7 +88,7 @@
     {
       "id": "C1602",
       "name": "empty-union-is-only-syntax",
-      "source": "union U{}fn main(){}",
+      "source": "type U = union {};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -106,27 +106,27 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "layout_error": {
         "phase": 1,
         "code": 8,
-        "at": 6
+        "at": 5
       },
       "signature_error": {
         "phase": 2,
         "code": 10,
-        "at": 6
+        "at": 5
       },
       "checked_error": {
         "phase": 2,
         "code": 10,
-        "at": 6
+        "at": 5
       }
     },
     {
       "id": "C1603",
       "name": "struct-class-union-kinds-stay-distinct",
-      "source": "struct S{x:i32}class C{x:i32}union U{s:S,c:C}fn main(){}",
+      "source": "type S = {x:i32};class C{x:i32}type U = union {s:S,c:C};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -181,7 +181,7 @@
           }
         ]
       },
-      "union_name_offset": 35,
+      "union_name_offset": 36,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -191,7 +191,7 @@
     {
       "id": "C1604",
       "name": "constructor-and-projection",
-      "source": "union U{x:i32,y:i32}fn main()->i32{return U{x:7}.x;}",
+      "source": "type U = union {x:i32,y:i32};fn main()->i32{return U{x:7}.x;}",
       "expected": {
         "aggregates": [
           {
@@ -239,7 +239,7 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -249,7 +249,7 @@
     {
       "id": "C1605",
       "name": "member-switch-statement",
-      "source": "union U{x:i32,y:i32}fn main()->i32{let mut u=U{x:7};u.y=9;return u.y;}",
+      "source": "type U = union {x:i32,y:i32};fn main()->i32{let mut u=U{x:7};u.y=9;return u.y;}",
       "expected": {
         "aggregates": [
           {
@@ -316,7 +316,7 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -326,7 +326,7 @@
     {
       "id": "C1606",
       "name": "forward-member-type",
-      "source": "union U{p:P,n:i32}struct P{x:i32}fn main(){}",
+      "source": "type U = union {p:P,n:i32};type P = {x:i32};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -369,7 +369,7 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -379,7 +379,7 @@
     {
       "id": "C1607",
       "name": "union-return-and-parameter-syntax",
-      "source": "union U{x:i32}fn id(v:U)->U{return v;}fn main(){}",
+      "source": "type U = union {x:i32};fn id(v:U)->U{return v;}fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -421,7 +421,7 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -431,7 +431,7 @@
     {
       "id": "C1608",
       "name": "utf8-crlf-source-spans",
-      "source": "// 雪😀\r\nunion U{x:i32,y:bool}\r\nfn main(){}",
+      "source": "// 雪😀\r\ntype U = union {x:i32,y:bool};\r\nfn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -462,7 +462,7 @@
           }
         ]
       },
-      "union_name_offset": 18,
+      "union_name_offset": 17,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -472,7 +472,7 @@
     {
       "id": "C1609",
       "name": "ordinary-record-fields-are-not-union-branches",
-      "source": "union U{x:i32}struct P{u:U}fn main(){}",
+      "source": "type U = union {x:i32};type P = {u:U};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -509,7 +509,7 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -519,7 +519,7 @@
     {
       "id": "C1610",
       "name": "two-constructor-members-not-certified",
-      "source": "union U{x:i32,y:i32}fn main(){let _=U{x:1,y:2};}",
+      "source": "type U = union {x:i32,y:i32};fn main(){let _=U{x:1,y:2};}",
       "expected": {
         "aggregates": [
           {
@@ -573,17 +573,17 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "checked_error": {
         "phase": 3,
         "code": 13,
-        "at": 36
+        "at": 45
       }
     },
     {
       "id": "C1611",
       "name": "duplicate-member-not-certified",
-      "source": "union U{x:i32,x:u8}fn main(){}",
+      "source": "type U = union {x:i32,x:u8};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -614,27 +614,27 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "layout_error": {
         "phase": 1,
         "code": 1,
-        "at": 14
+        "at": 22
       },
       "signature_error": {
         "phase": 1,
         "code": 1,
-        "at": 14
+        "at": 22
       },
       "checked_error": {
         "phase": 1,
         "code": 1,
-        "at": 14
+        "at": 22
       }
     },
     {
       "id": "C1612",
       "name": "recursive-union-not-certified",
-      "source": "union U{x:U}fn main(){}",
+      "source": "type U = union {x:U};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -659,22 +659,22 @@
           }
         ]
       },
-      "union_name_offset": 6,
+      "union_name_offset": 5,
       "layout_error": {
         "phase": 1,
         "code": 3,
-        "at": 6
+        "at": 5
       },
       "checked_error": {
         "phase": 4,
         "code": 3,
-        "at": 6
+        "at": 5
       }
     },
     {
       "id": "C1613",
       "name": "unused-union-still-closes-check-owners",
-      "source": "fn main()->i32{return 1;}union U{x:i32}",
+      "source": "fn main()->i32{return 1;}type U = union {x:i32};",
       "expected": {
         "aggregates": [
           {
@@ -705,7 +705,7 @@
           }
         ]
       },
-      "union_name_offset": 31,
+      "union_name_offset": 30,
       "checked_error": {
         "phase": 0,
         "code": 0,
@@ -715,7 +715,7 @@
     {
       "id": "C1614",
       "name": "record-storage-order-unchanged",
-      "source": "struct P{b:u8,a:i32}fn main(){}",
+      "source": "type P = {b:u8,a:i32};fn main(){}",
       "expected": {
         "aggregates": [
           {
@@ -779,7 +779,7 @@
     {
       "id": "C1616",
       "name": "capability-member-keeps-modifier-record",
-      "source": "linear concept Live{}class Ticket{}union Slot{t:Ticket +Live,n:i32}fn main(){}",
+      "source": "linear concept Live{}class Ticket{}type Slot = union {t:Ticket +Live,n:i32};fn main(){}",
       "expected": {
         "base": {
           "aggregates": [
@@ -828,19 +828,19 @@
         "type_uses": [
           {
             "type": "Ticket",
-            "byte_offset": 48,
+            "byte_offset": 56,
             "capabilities": [
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 55,
-                "name_byte_offset": 56
+                "byte_offset": 63,
+                "name_byte_offset": 64
               }
             ]
           }
         ]
       },
-      "union_name_offset": 41,
+      "union_name_offset": 40,
       "ordinary_resource_start": 0,
       "checked_error": {
         "phase": 0,
@@ -862,66 +862,66 @@
     {
       "id": "C1618",
       "name": "missing-member-colon",
-      "source": "union U{x i32}fn main(){}",
+      "source": "type U = union {x i32};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 10
+          "byte_offset": 18
         }
       }
     },
     {
       "id": "C1619",
       "name": "missing-member-type",
-      "source": "union U{x:}fn main(){}",
+      "source": "type U = union {x:};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 10
+          "byte_offset": 18
         }
       }
     },
     {
       "id": "C1620",
       "name": "missing-separator",
-      "source": "union U{x:i32 y:i32}fn main(){}",
+      "source": "type U = union {x:i32 y:i32};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 14
+          "byte_offset": 22
         }
       }
     },
     {
       "id": "C1621",
       "name": "missing-closing-brace",
-      "source": "union U{x:i32",
+      "source": "type U = union {x:i32",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 13
+          "byte_offset": 21
         }
       }
     },
     {
       "id": "C1622",
       "name": "generic-union-stays-unsupported-syntax",
-      "source": "union U<T>{x:T}fn main(){}",
+      "source": "type U<T> = union {x:T};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 7
+          "byte_offset": 6
         }
       }
     },
     {
       "id": "C1623",
       "name": "private-member-stays-unsupported-syntax",
-      "source": "union U{priv x:i32}fn main(){}",
+      "source": "type U = union {priv x:i32};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 13
+          "byte_offset": 21
         }
       }
     }

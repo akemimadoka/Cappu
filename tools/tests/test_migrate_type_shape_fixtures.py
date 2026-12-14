@@ -19,10 +19,10 @@ def report():
     return {'migrated': 0, 'sensitive': {}, 'unparsed': []}
 
 
-def migrate(case, patterns):
+def migrate(case, patterns, **flags):
     entry = report()
     with mock.patch.object(shapes, 'locate', lexical_locate):
-        omap = fixtures.migrate_case('cappu', case, [fixtures.parse_pattern(p) for p in patterns], entry, 'T')
+        omap = fixtures.migrate_case('cappu', case, [fixtures.parse_pattern(p) for p in patterns], entry, 'T', **flags)
     return omap, entry
 
 
@@ -83,6 +83,14 @@ class MigrateCaseTests(unittest.TestCase):
         new_at = case['source'].index('f()')
         self.assertEqual(case['functions']['main'][0][1], [[f'${new_at}.a', 'x', 'drop'], ['p', None, 'drop']])
         self.assertEqual(case['flags'], {'main': [f'#{new_at}']})
+
+    def test_open_heads_rewrite_only_the_head(self):
+        case = {'source': 'union U{x:i32', 'expected': {'at': 13}}
+        migrate(case, ['expected.at'], open_head=True)
+        self.assertEqual(case, {'source': 'type U = union {x:i32', 'expected': {'at': 21}})
+        # A listed case whose head does close is a listing error.
+        with mock.patch.object(shapes, 'locate', lambda _c, _s: None), self.assertRaises(ValueError):
+            fixtures.migrate_case('cappu', {'source': 'union U{x:i32}'}, [], report(), 'T', open_head=True)
 
     def test_union_name_and_exclusive_end(self):
         source = 'union U{a:i32}fn f(){}'
@@ -197,6 +205,14 @@ class DerivedTests(unittest.TestCase):
 
 
 class StyleTests(unittest.TestCase):
+    def test_hand_formatted_files_keep_their_layout_for_string_changes(self):
+        text = '{"cases": [\n  {"source": "struct P{}",\n      "n": 1}]}\n'
+        old = json.loads(text)
+        new = {'cases': [{'source': 'type P = {};', 'n': 1}]}
+        self.assertEqual(fixtures.replace_strings(text, old, new),
+                         '{"cases": [\n  {"source": "type P = {};",\n      "n": 1}]}\n')
+        self.assertIsNone(fixtures.replace_strings(text, old, {'cases': [{'source': 'struct P{}', 'n': 2}]}))
+
     def test_only_reproducible_formatting_is_written(self):
         data = {'a': [1, 'é']}
         for indent in (1, 2):

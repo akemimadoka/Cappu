@@ -55,7 +55,7 @@ INFLIGHT_VM = ('C4703',)
 # failure. C4708 is the checker's live linear obligation at the prior's return;
 # C4712's Copy projection leaves its temporary's residue to the arm's B12,
 # outside this unit, where Stage 0 reports E0002 at the projection instead.
-INFLIGHT_STATIC = {'C4708': (4, 2, 762), 'C4712': (4, 10, 735)}
+INFLIGHT_STATIC = {'C4708': (4, 2, 771), 'C4712': (4, 10, 744)}
 # The driver exits 10 + stage on failure.
 EMITTER_EXITS = (0, 11, 12, 13, 14, 15, 16)
 EMPTY_LEDGER = dict(issued=[], consumed=[], capabilities_consumed=[], choices_used=0)
