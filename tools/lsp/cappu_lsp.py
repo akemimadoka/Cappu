@@ -14,9 +14,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import threading
+import tomllib
 from typing import Any, Callable
 from urllib.parse import unquote, urlparse
 
@@ -27,6 +29,25 @@ SYMBOL_KIND_CLASS = 5
 SYMBOL_KIND_INTERFACE = 11
 SYMBOL_KIND_FUNCTION = 12
 SYMBOL_KIND_STRUCT = 23
+
+# LSP CompletionItemKind constants (LSP 3.17 §3.17)
+COMPLETION_KIND_FUNCTION = 3
+COMPLETION_KIND_CLASS = 7
+COMPLETION_KIND_INTERFACE = 8
+COMPLETION_KIND_MODULE = 9
+COMPLETION_KIND_KEYWORD = 14
+COMPLETION_KIND_STRUCT = 22
+
+CAPPU_KEYWORDS = (
+    "fn", "let", "mut", "return", "if", "else", "while", "match", "break", "continue",
+    "type", "class", "concept", "union", "pub", "import", "as", "copy", "true", "false",
+    "ensures", "requires", "borrows", "ownership", "pure", "trap", "try", "with",
+)
+
+CAPPU_BUILTIN_TYPES = (
+    "void", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize",
+    "Option", "Result", "Vec", "Owned", "Slice", "Arena", "Ptr", "Global",
+)
 
 # LSP MessageType constants
 MSG_ERROR = 1
@@ -86,6 +107,43 @@ def utf8_byte_offset_to_position(text: str, byte_offset: int, encoding: str = "u
     return utf8_bytes_offset_to_position(text.encode("utf-8"), byte_offset, encoding)
 
 
+def lsp_position_to_utf8_byte_offset(raw: bytes, position: dict[str, Any], encoding: str = "utf-16") -> int:
+    """Convert an LSP `{line, character}` into a 0-based UTF-8 byte offset in `raw`."""
+    if not isinstance(position, dict):
+        return 0
+    target_line = max(0, int(position.get("line", 0)))
+    target_char = max(0, int(position.get("character", 0)))
+    lines = raw.splitlines(keepends=True)
+    if not lines:
+        return 0
+    if target_line >= len(lines):
+        return len(raw)
+    line_start = sum(len(l) for l in lines[:target_line])
+    line_raw = lines[target_line]
+    if line_raw.endswith(b"\r\n"):
+        line_content = line_raw[:-2]
+    elif line_raw.endswith(b"\n") or line_raw.endswith(b"\r"):
+        line_content = line_raw[:-1]
+    else:
+        line_content = line_raw
+    if encoding == "utf-8":
+        return line_start + min(target_char, len(line_content))
+    line_text = line_content.decode("utf-8", errors="replace")
+    if encoding == "utf-32":
+        prefix_text = line_text[:target_char]
+        return line_start + len(prefix_text.encode("utf-8"))
+    # Default: UTF-16 code units.
+    units = 0
+    byte_off = 0
+    for ch in line_text:
+        ch_units = len(ch.encode("utf-16-le")) // 2
+        if units + ch_units > target_char:
+            break
+        units += ch_units
+        byte_off += len(ch.encode("utf-8"))
+    return line_start + min(byte_off, len(line_content))
+
+
 def _default_end_offset(raw: bytes, byte_start: int) -> int:
     n = len(raw)
     if byte_start >= n:
@@ -139,13 +197,49 @@ def find_check_target(file_path: Path) -> Path:
         current = current.parent
 
 
-def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[str, Any]]:
-    """Extract top-level Cappu declarations (`fn`, `class`, `struct`, `union`, `type`, `concept`)."""
-    raw = text.encode("utf-8")
+@dataclass
+class DeclarationInfo:
+    name: str
+    keyword: str
+    kind: int
+    is_pub: bool
+    start_byte: int
+    end_byte: int
+    name_start: int
+    name_end: int
+    signature: str
+    doc: str = ""
+
+
+@dataclass
+class ModuleImportInfo:
+    origin: str
+    module_path: str
+    alias: str
+    path_start: int
+    path_end: int
+    alias_start: int
+    alias_end: int
+
+
+@dataclass
+class ItemImportInfo:
+    origin: str
+    module_path: str
+    orig_name: str
+    local_name: str
+    orig_start: int
+    orig_end: int
+    local_start: int
+    local_end: int
+
+
+def _tokenize_cappu(raw: bytes) -> list[tuple[str, int, int, int]]:
+    """Lex Cappu source into `(text, start_byte, end_byte, brace_depth)` tokens, skipping comments/literals."""
     n = len(raw)
     i = 0
     brace_depth = 0
-    tokens: list[tuple[str, int, int, int]] = []  # (kind, start_byte, end_byte, brace_depth)
+    tokens: list[tuple[str, int, int, int]] = []
 
     while i < n:
         b = raw[i]
@@ -191,6 +285,17 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
                 else:
                     i += 1
             continue
+        if b == ord('"'):
+            i += 1
+            while i < n:
+                if raw[i] == ord("\\") and i + 1 < n:
+                    i += 2
+                elif raw[i] in (ord('"'), ord("\n")):
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
         if b == ord("{"):
             tokens.append(("{", i, i + 1, brace_depth))
             brace_depth += 1
@@ -205,7 +310,7 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
             tokens.append((";", i, i + 1, brace_depth))
             i += 1
             continue
-        if raw[i:i + 2] in (b"::", b"=="):
+        if raw[i:i + 2] in (b"::", b"==", b"->"):
             tokens.append((raw[i:i + 2].decode("ascii"), i, i + 2, brace_depth))
             i += 2
             continue
@@ -226,7 +331,41 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
             tokens.append((raw[start:i].decode("ascii"), start, i, brace_depth))
             continue
         i += 1
+    return tokens
 
+
+def _extract_leading_doc(raw: bytes, decl_start: int) -> str:
+    """Extract contiguous leading `//` comment lines directly above `decl_start`."""
+    line_start = raw.rfind(b"\n", 0, decl_start) + 1
+    if line_start == 0:
+        return ""
+    prev_lines = raw[:line_start].decode("utf-8", errors="replace").splitlines()
+    doc_lines: list[str] = []
+    for line in reversed(prev_lines):
+        stripped = line.strip()
+        if stripped.startswith("///"):
+            doc_lines.append(stripped[3:].strip())
+        elif stripped.startswith("//"):
+            doc_lines.append(stripped[2:].strip())
+        else:
+            break
+    doc_lines.reverse()
+    return "\n".join(doc_lines).strip()
+
+
+def _format_signature(raw: bytes, start_b: int, header_end: int) -> str:
+    snippet = raw[start_b:header_end].decode("utf-8", errors="replace").strip()
+    lines = [" ".join(line.split()) for line in snippet.splitlines() if line.strip()]
+    joined = " ".join(lines)
+    if len(joined) > 220:
+        joined = joined[:217] + "..."
+    return joined
+
+
+def extract_declarations(text: str) -> list[DeclarationInfo]:
+    """Extract top-level Cappu declarations (`fn`, `class`, `struct`, `union`, `type`, `concept`) with signatures & docs."""
+    raw = text.encode("utf-8")
+    tokens = _tokenize_cappu(raw)
     decl_kinds = {
         "fn": SYMBOL_KIND_FUNCTION,
         "class": SYMBOL_KIND_CLASS,
@@ -235,6 +374,7 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
         "type": SYMBOL_KIND_STRUCT,
         "concept": SYMBOL_KIND_INTERFACE,
     }
+    modifier_tokens = {"pub", "pure", "copy", "unsafe"}
     total = len(tokens)
 
     def _is_ident(tok_text: str) -> bool:
@@ -270,7 +410,7 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
                 return False
         return cur < total and tokens[cur][0] == "=" and tokens[cur][3] == 0
 
-    symbols: list[dict[str, Any]] = []
+    decls: list[DeclarationInfo] = []
     idx = 0
     while idx < total:
         tok, start_b, _end_b, depth = tokens[idx]
@@ -280,15 +420,27 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
                 continue
             name_tok, name_start, name_end, name_depth = tokens[idx + 1]
             if name_depth == 0 and _is_ident(name_tok):
+                # Look backwards for contiguous modifiers (`pub`, `pure`, `copy`) at depth 0.
+                sig_start = start_b
+                is_pub = False
+                back = idx - 1
+                while back >= 0 and tokens[back][3] == 0 and tokens[back][0] in modifier_tokens:
+                    if tokens[back][0] == "pub":
+                        is_pub = True
+                    sig_start = tokens[back][1]
+                    back -= 1
                 decl_end = name_end
+                header_end = name_end
                 scan = idx + 2
                 saw_block = False
                 saw_eq = False
                 while scan < total:
-                    s_tok, _s_start, s_end, s_depth = tokens[scan]
+                    s_tok, s_start, s_end, s_depth = tokens[scan]
                     if s_tok == "=" and s_depth == 0 and not saw_block:
                         saw_eq = True
                     elif s_tok == "{" and s_depth == 0:
+                        if not saw_block:
+                            header_end = s_start
                         saw_block = True
                     elif s_tok == "}" and s_depth == 0 and saw_block:
                         decl_end = s_end
@@ -298,6 +450,7 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
                         break
                     elif s_tok == ";" and s_depth == 0 and not saw_block:
                         decl_end = s_end
+                        header_end = s_end
                         break
                     elif s_depth == 0 and s_tok in decl_kinds and not saw_block:
                         if tok == "type" and s_tok == "union" and saw_eq:
@@ -308,22 +461,329 @@ def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[s
                             continue
                         break
                     scan += 1
-                symbols.append({
-                    "name": name_tok,
-                    "kind": decl_kinds[tok],
-                    "range": {
-                        "start": utf8_byte_offset_to_position(text, start_b, encoding),
-                        "end": utf8_byte_offset_to_position(text, decl_end, encoding),
-                    },
-                    "selectionRange": {
-                        "start": utf8_byte_offset_to_position(text, name_start, encoding),
-                        "end": utf8_byte_offset_to_position(text, name_end, encoding),
-                    },
-                })
+                if tok == "type" and saw_block:
+                    sig = _format_signature(raw, sig_start, decl_end)
+                else:
+                    sig = _format_signature(raw, sig_start, max(header_end, name_end))
+                doc = _extract_leading_doc(raw, sig_start)
+                decls.append(DeclarationInfo(
+                    name=name_tok,
+                    keyword=tok,
+                    kind=decl_kinds[tok],
+                    is_pub=is_pub,
+                    start_byte=start_b,
+                    end_byte=decl_end,
+                    name_start=name_start,
+                    name_end=name_end,
+                    signature=sig,
+                    doc=doc,
+                ))
                 idx = scan
                 continue
         idx += 1
-    return symbols
+    return decls
+
+
+def extract_document_symbols(text: str, encoding: str = "utf-16") -> list[dict[str, Any]]:
+    """Extract top-level Cappu declarations (`fn`, `class`, `struct`, `union`, `type`, `concept`)."""
+    raw = text.encode("utf-8")
+    return [
+        {
+            "name": d.name,
+            "kind": d.kind,
+            "range": {
+                "start": utf8_bytes_offset_to_position(raw, d.start_byte, encoding),
+                "end": utf8_bytes_offset_to_position(raw, d.end_byte, encoding),
+            },
+            "selectionRange": {
+                "start": utf8_bytes_offset_to_position(raw, d.name_start, encoding),
+                "end": utf8_bytes_offset_to_position(raw, d.name_end, encoding),
+            },
+        }
+        for d in extract_declarations(text)
+    ]
+
+
+def extract_imports(text: str) -> tuple[list[ModuleImportInfo], list[ItemImportInfo]]:
+    """Parse top-level Cappu `import` statements (including D053 flat imports)."""
+    raw = text.encode("utf-8")
+    tokens = _tokenize_cappu(raw)
+    total = len(tokens)
+    mod_imports: list[ModuleImportInfo] = []
+    item_imports: list[ItemImportInfo] = []
+
+    def _is_ident(tok_text: str) -> bool:
+        return bool(tok_text) and (tok_text[0].isalpha() or tok_text[0] == "_")
+
+    idx = 0
+    while idx < total:
+        tok, _s, _e, depth = tokens[idx]
+        if depth == 0 and tok == "import" and idx + 1 < total:
+            cur = idx + 1
+            if cur >= total or tokens[cur][3] != 0 or not _is_ident(tokens[cur][0]):
+                idx += 1
+                continue
+            origin = tokens[cur][0]
+            path_start = tokens[cur][1]
+            cur += 1
+            segments: list[tuple[str, int, int]] = []
+            saw_item_group = False
+            while cur + 1 < total and tokens[cur][0] == "::" and tokens[cur][3] == 0:
+                nxt = tokens[cur + 1]
+                if nxt[0] == "{":
+                    saw_item_group = True
+                    cur += 2
+                    break
+                if _is_ident(nxt[0]):
+                    segments.append((nxt[0], nxt[1], nxt[2]))
+                    cur += 2
+                else:
+                    break
+            if not segments:
+                idx = cur
+                continue
+            module_path = "::".join(seg[0] for seg in segments)
+            path_end = segments[-1][2]
+            if saw_item_group:
+                # Parse `{item, item as local, ...};`
+                while cur < total and tokens[cur][0] != "}":
+                    if tokens[cur][0] == ",":
+                        cur += 1
+                        continue
+                    if not _is_ident(tokens[cur][0]):
+                        cur += 1
+                        continue
+                    orig_name, orig_s, orig_e, _ = tokens[cur]
+                    local_name, local_s, local_e = orig_name, orig_s, orig_e
+                    cur += 1
+                    if cur + 1 < total and tokens[cur][0] == "as" and _is_ident(tokens[cur + 1][0]):
+                        local_name, local_s, local_e, _ = tokens[cur + 1]
+                        cur += 2
+                    item_imports.append(ItemImportInfo(
+                        origin=origin,
+                        module_path=module_path,
+                        orig_name=orig_name,
+                        local_name=local_name,
+                        orig_start=orig_s,
+                        orig_end=orig_e,
+                        local_start=local_s,
+                        local_end=local_e,
+                    ))
+                while cur < total and tokens[cur][0] not in (";", "}"):
+                    cur += 1
+                idx = cur + 1
+                continue
+            # Module import: optional `as alias`
+            alias, alias_s, alias_e = segments[-1]
+            if cur + 1 < total and tokens[cur][0] == "as" and tokens[cur][3] == 0 and _is_ident(tokens[cur + 1][0]):
+                alias, alias_s, alias_e, _ = tokens[cur + 1]
+                cur += 2
+            mod_imports.append(ModuleImportInfo(
+                origin=origin,
+                module_path=module_path,
+                alias=alias,
+                path_start=path_start,
+                path_end=path_end,
+                alias_start=alias_s,
+                alias_end=alias_e,
+            ))
+            while cur < total and tokens[cur][0] != ";":
+                cur += 1
+            idx = cur + 1
+            continue
+        idx += 1
+    return mod_imports, item_imports
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    """Return True if `path` is a symbolic link, Windows directory junction, or reparse point."""
+    try:
+        if path.is_symlink():
+            return True
+    except OSError:
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    if callable(is_junction):
+        try:
+            if is_junction():
+                return True
+        except OSError:
+            return True
+    try:
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode):
+            return True
+        if os.name == "nt":
+            file_attrs = getattr(st, "st_file_attributes", 0)
+            if file_attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400):
+                return True
+    except OSError:
+        return True
+    return False
+
+
+def _discover_source_modules(pkg_root: Path, source_rel: str) -> dict[str, Path]:
+    """Discover `.cappu` modules under `pkg_root / source_rel` per D070 without following links or junctions."""
+    if source_rel == ".":
+        src_root = pkg_root
+    else:
+        rel_path = Path(source_rel)
+        if rel_path.is_absolute() or ".." in rel_path.parts or not rel_path.parts:
+            return {}
+        cur = pkg_root
+        for part in rel_path.parts:
+            cur = cur / part
+            if _is_link_or_junction(cur):
+                return {}
+        src_root = cur
+    if _is_link_or_junction(src_root) or not src_root.is_dir():
+        return {}
+    modules: dict[str, Path] = {}
+
+    def _walk(directory: Path, prefix: list[str]) -> None:
+        try:
+            entries = sorted(directory.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return
+        for entry in entries:
+            name = entry.name
+            if name.startswith("."):
+                continue
+            if _is_link_or_junction(entry):
+                continue
+            if entry.is_dir():
+                nested_manifest = entry / "cappu.toml"
+                if not _is_link_or_junction(nested_manifest) and nested_manifest.is_file():
+                    continue
+                _walk(entry, prefix + [name])
+            elif entry.is_file() and name.endswith(".cappu"):
+                stem = name[:-len(".cappu")]
+                if stem:
+                    mod_name = "::".join(prefix + [stem])
+                    modules[mod_name] = entry
+
+    _walk(src_root, [])
+    return modules
+
+
+def resolve_project_modules(manifest_path: Path) -> dict[tuple[str, str], Path]:
+    """Resolve `(origin, module_path) -> file_path` for a `cappu.toml` package and its direct dependencies.
+
+    Supports both explicit `[modules]` and D070 `[package] source` discovery (default `"src"`).
+    """
+    if not manifest_path.is_file():
+        return {}
+    result: dict[tuple[str, str], Path] = {}
+
+    def _load_pkg(mpath: Path, origin_name: str, load_deps: bool) -> None:
+        try:
+            data = tomllib.loads(mpath.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError):
+            return
+        pkg_root = mpath.parent
+        raw_modules = data.get("modules")
+        if isinstance(raw_modules, dict):
+            for mod_name, rel_path in raw_modules.items():
+                if isinstance(mod_name, str) and isinstance(rel_path, str):
+                    candidate = (pkg_root / rel_path).resolve()
+                    if candidate.is_file():
+                        result[(origin_name, mod_name)] = candidate
+        else:
+            pkg_tbl = data.get("package")
+            source_rel = "src"
+            if isinstance(pkg_tbl, dict) and isinstance(pkg_tbl.get("source"), str):
+                source_rel = pkg_tbl["source"]
+            for mod_name, fpath in _discover_source_modules(pkg_root, source_rel).items():
+                result[(origin_name, mod_name)] = fpath.resolve()
+
+        if load_deps:
+            deps = data.get("dependencies")
+            if isinstance(deps, dict):
+                for dep_alias, dep_rel in deps.items():
+                    if isinstance(dep_alias, str) and isinstance(dep_rel, str):
+                        dep_manifest = (pkg_root / dep_rel).resolve()
+                        if dep_manifest.is_file():
+                            _load_pkg(dep_manifest, dep_alias, load_deps=False)
+
+    _load_pkg(manifest_path.resolve(), "root", load_deps=True)
+    return result
+
+
+def _is_ident_byte(b: int) -> bool:
+    return (b"A"[0] <= b <= b"Z"[0]) or (b"a"[0] <= b <= b"z"[0]) or (b"0"[0] <= b <= b"9"[0]) or b == ord("_")
+
+
+def identifier_at_offset(raw: bytes, byte_offset: int) -> tuple[str | None, str, int, int] | None:
+    """Return `(qualifier, name, start_byte, end_byte)` for the identifier at `byte_offset`, if any."""
+    n = len(raw)
+    if n == 0:
+        return None
+    pos = max(0, min(byte_offset, n))
+    if pos == n or not _is_ident_byte(raw[pos]):
+        if pos > 0 and _is_ident_byte(raw[pos - 1]):
+            pos -= 1
+        else:
+            return None
+    start = pos
+    while start > 0 and _is_ident_byte(raw[start - 1]):
+        start -= 1
+    end = pos + 1
+    while end < n and _is_ident_byte(raw[end]):
+        end += 1
+    name = raw[start:end].decode("ascii", errors="replace")
+    if not name or name[0].isdigit():
+        return None
+    # Check for immediate `qualifier::` prefix.
+    qualifier: str | None = None
+    q_end = start
+    while q_end > 0 and raw[q_end - 1] in (ord(" "), ord("\t")):
+        q_end -= 1
+    if q_end >= 2 and raw[q_end - 2:q_end] == b"::":
+        q_end -= 2
+        while q_end > 0 and raw[q_end - 1] in (ord(" "), ord("\t")):
+            q_end -= 1
+        q_start = q_end
+        while q_start > 0 and _is_ident_byte(raw[q_start - 1]):
+            q_start -= 1
+        if q_start < q_end:
+            cand = raw[q_start:q_end].decode("ascii", errors="replace")
+            if cand and not cand[0].isdigit():
+                qualifier = cand
+    return (qualifier, name, start, end)
+
+
+def completion_context_at_offset(raw: bytes, byte_offset: int) -> tuple[str, str | None, str]:
+    """Classify completion context at `byte_offset` as `('member', qualifier, prefix)` or `('general', None, prefix)`."""
+    pos = max(0, min(byte_offset, len(raw)))
+    p_start = pos
+    while p_start > 0 and _is_ident_byte(raw[p_start - 1]):
+        p_start -= 1
+    prefix = raw[p_start:pos].decode("ascii", errors="replace")
+    q_end = p_start
+    while q_end > 0 and raw[q_end - 1] in (ord(" "), ord("\t")):
+        q_end -= 1
+    if q_end >= 2 and raw[q_end - 2:q_end] == b"::":
+        q_end -= 2
+        while q_end > 0 and raw[q_end - 1] in (ord(" "), ord("\t")):
+            q_end -= 1
+        q_start = q_end
+        while q_start > 0 and _is_ident_byte(raw[q_start - 1]):
+            q_start -= 1
+        if q_start < q_end:
+            qualifier = raw[q_start:q_end].decode("ascii", errors="replace")
+            if qualifier and not qualifier[0].isdigit():
+                return ("member", qualifier, prefix)
+    return ("general", None, prefix)
+
+
+def _symbol_kind_to_completion_kind(sym_kind: int) -> int:
+    if sym_kind == SYMBOL_KIND_FUNCTION:
+        return COMPLETION_KIND_FUNCTION
+    if sym_kind == SYMBOL_KIND_CLASS:
+        return COMPLETION_KIND_CLASS
+    if sym_kind == SYMBOL_KIND_INTERFACE:
+        return COMPLETION_KIND_INTERFACE
+    return COMPLETION_KIND_STRUCT
 
 
 @dataclass
@@ -633,10 +1093,15 @@ class CappuLspServer:
                             "save": {"includeText": True},
                         },
                         "documentSymbolProvider": True,
+                        "definitionProvider": True,
+                        "hoverProvider": True,
+                        "completionProvider": {
+                            "triggerCharacters": [":"],
+                        },
                     },
                     "serverInfo": {
                         "name": "cappu-lsp",
-                        "version": "0.1.0",
+                        "version": "0.2.0",
                     },
                 },
             })
@@ -754,19 +1219,33 @@ class CappuLspServer:
         if method == "textDocument/documentSymbol":
             td = params.get("textDocument") or {}
             uri = td.get("uri")
-            with self._lock:
-                doc = self.documents.get(uri) if isinstance(uri, str) else None
-                encoding = self.position_encoding
-            text = doc.text if doc is not None else ""
-            if not text and isinstance(uri, str):
-                path = uri_to_path(uri)
-                if path is not None and path.is_file():
-                    try:
-                        text = path.read_bytes().decode("utf-8", errors="replace")
-                    except OSError:
-                        text = ""
+            text, _path, encoding = self._read_document(uri)
             symbols = extract_document_symbols(text, encoding)
             self._send({"jsonrpc": "2.0", "id": msg_id, "result": symbols})
+            return
+
+        if method == "textDocument/definition":
+            td = params.get("textDocument") or {}
+            uri = td.get("uri")
+            position = params.get("position") or {}
+            result = self._handle_definition(uri, position)
+            self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            return
+
+        if method == "textDocument/hover":
+            td = params.get("textDocument") or {}
+            uri = td.get("uri")
+            position = params.get("position") or {}
+            result = self._handle_hover(uri, position)
+            self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            return
+
+        if method == "textDocument/completion":
+            td = params.get("textDocument") or {}
+            uri = td.get("uri")
+            position = params.get("position") or {}
+            result = self._handle_completion(uri, position)
+            self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
             return
 
         if msg_id is not None:
@@ -778,6 +1257,273 @@ class CappuLspServer:
                     "message": f"Method not found: {method}",
                 },
             })
+
+    def _read_document(self, uri: Any) -> tuple[str, Path | None, str]:
+        with self._lock:
+            doc = self.documents.get(uri) if isinstance(uri, str) else None
+            encoding = self.position_encoding
+        if doc is not None:
+            return doc.text, doc.path, encoding
+        if isinstance(uri, str):
+            path = uri_to_path(uri)
+            if path is not None and path.is_file():
+                try:
+                    return path.read_bytes().decode("utf-8", errors="replace"), path, encoding
+                except OSError:
+                    return "", path, encoding
+            return "", path, encoding
+        return "", None, encoding
+
+    def _read_path_text(self, target_path: Path) -> str:
+        target_uri = path_to_uri(target_path)
+        with self._lock:
+            doc = self.documents.get(target_uri)
+        if doc is not None:
+            return doc.text
+        try:
+            return target_path.read_bytes().decode("utf-8", errors="replace")
+        except OSError:
+            return ""
+
+    def _project_modules_for(self, file_path: Path | None) -> dict[tuple[str, str], Path]:
+        if file_path is None:
+            return {}
+        target = find_check_target(file_path)
+        if target.name != "cappu.toml":
+            return {}
+        return resolve_project_modules(target)
+
+    def _resolve_symbol_at(
+        self,
+        uri: Any,
+        position: dict[str, Any],
+    ) -> tuple[Path | None, str, DeclarationInfo | None, tuple[int, int] | None, str]:
+        """Resolve symbol or module at `position`.
+
+        Returns `(target_path, target_text, decl_or_none, source_byte_span, module_label)`.
+        """
+        text, file_path, encoding = self._read_document(uri)
+        if not text:
+            return None, "", None, None, ""
+        raw = text.encode("utf-8")
+        offset = lsp_position_to_utf8_byte_offset(raw, position, encoding)
+        mod_imports, item_imports = extract_imports(text)
+        project_modules = self._project_modules_for(file_path)
+
+        # 1. Cursor directly on an `import ...::{item as local}` entry.
+        for item in item_imports:
+            if item.orig_start <= offset <= item.orig_end or item.local_start <= offset <= item.local_end:
+                mod_file = project_modules.get((item.origin, item.module_path))
+                if mod_file is not None:
+                    mod_text = self._read_path_text(mod_file)
+                    span = (item.orig_start, item.orig_end) if item.orig_start <= offset <= item.orig_end else (item.local_start, item.local_end)
+                    for d in extract_declarations(mod_text):
+                        if d.name == item.orig_name:
+                            return mod_file, mod_text, d, span, f"{item.origin}::{item.module_path}"
+                    return mod_file, mod_text, None, span, f"{item.origin}::{item.module_path}"
+
+        # 2. Cursor directly on a module import path or alias.
+        for imp in mod_imports:
+            if imp.path_start <= offset <= imp.path_end or imp.alias_start <= offset <= imp.alias_end:
+                mod_file = project_modules.get((imp.origin, imp.module_path))
+                if mod_file is not None:
+                    span = (imp.alias_start, imp.alias_end) if imp.alias_start <= offset <= imp.alias_end else (imp.path_start, imp.path_end)
+                    return mod_file, self._read_path_text(mod_file), None, span, f"{imp.origin}::{imp.module_path}"
+
+        ident = identifier_at_offset(raw, offset)
+        if ident is None:
+            return None, "", None, None, ""
+        qualifier, name, start_b, end_b = ident
+
+        # 3. Qualified `alias::name`.
+        if qualifier is not None:
+            for imp in mod_imports:
+                if imp.alias == qualifier:
+                    mod_file = project_modules.get((imp.origin, imp.module_path))
+                    if mod_file is not None:
+                        mod_text = self._read_path_text(mod_file)
+                        for d in extract_declarations(mod_text):
+                            if d.name == name:
+                                return mod_file, mod_text, d, (start_b, end_b), f"{imp.origin}::{imp.module_path}"
+            return None, "", None, (start_b, end_b), ""
+
+        # 4. Local declaration in current document.
+        for d in extract_declarations(text):
+            if d.name == name:
+                label = file_path.name if file_path is not None else ""
+                return file_path, text, d, (start_b, end_b), label
+
+        # 5. Unqualified imported item (`import pkg::mod::{name}` or `as name`).
+        for item in item_imports:
+            if item.local_name == name:
+                mod_file = project_modules.get((item.origin, item.module_path))
+                if mod_file is not None:
+                    mod_text = self._read_path_text(mod_file)
+                    for d in extract_declarations(mod_text):
+                        if d.name == item.orig_name:
+                            return mod_file, mod_text, d, (start_b, end_b), f"{item.origin}::{item.module_path}"
+
+        # 6. Unqualified module alias (e.g. cursor on `bytes` in `bytes::push_byte`).
+        for imp in mod_imports:
+            if imp.alias == name:
+                mod_file = project_modules.get((imp.origin, imp.module_path))
+                if mod_file is not None:
+                    return mod_file, self._read_path_text(mod_file), None, (start_b, end_b), f"{imp.origin}::{imp.module_path}"
+
+        return None, "", None, (start_b, end_b), ""
+
+    def _handle_definition(self, uri: Any, position: dict[str, Any]) -> dict[str, Any] | None:
+        with self._lock:
+            encoding = self.position_encoding
+        target_path, target_text, decl, _span, _label = self._resolve_symbol_at(uri, position)
+        if target_path is None:
+            return None
+        target_uri = path_to_uri(target_path)
+        if decl is None:
+            zero = {"line": 0, "character": 0}
+            return {"uri": target_uri, "range": {"start": zero, "end": dict(zero)}}
+        target_raw = target_text.encode("utf-8")
+        return {
+            "uri": target_uri,
+            "range": {
+                "start": utf8_bytes_offset_to_position(target_raw, decl.name_start, encoding),
+                "end": utf8_bytes_offset_to_position(target_raw, decl.name_end, encoding),
+            },
+        }
+
+    def _handle_hover(self, uri: Any, position: dict[str, Any]) -> dict[str, Any] | None:
+        text, _file_path, encoding = self._read_document(uri)
+        target_path, _target_text, decl, span, module_label = self._resolve_symbol_at(uri, position)
+        if target_path is None:
+            return None
+        parts: list[str] = []
+        if decl is not None:
+            parts.append(f"```cappu\n{decl.signature}\n```")
+            if decl.doc:
+                parts.append(decl.doc)
+            if module_label:
+                parts.append(f"*Defined in `{module_label}`*")
+        else:
+            if module_label:
+                parts.append(f"```cappu\nmodule {module_label}\n```")
+            parts.append(f"`{target_path.name}`")
+        hover: dict[str, Any] = {
+            "contents": {
+                "kind": "markdown",
+                "value": "\n\n".join(parts),
+            }
+        }
+        if span is not None and text:
+            raw = text.encode("utf-8")
+            hover["range"] = {
+                "start": utf8_bytes_offset_to_position(raw, span[0], encoding),
+                "end": utf8_bytes_offset_to_position(raw, span[1], encoding),
+            }
+        return hover
+
+    def _handle_completion(self, uri: Any, position: dict[str, Any]) -> list[dict[str, Any]]:
+        text, file_path, encoding = self._read_document(uri)
+        if not text:
+            return []
+        raw = text.encode("utf-8")
+        offset = lsp_position_to_utf8_byte_offset(raw, position, encoding)
+        ctx_kind, qualifier, prefix = completion_context_at_offset(raw, offset)
+        mod_imports, item_imports = extract_imports(text)
+        project_modules = self._project_modules_for(file_path)
+
+        items: list[dict[str, Any]] = []
+        seen: set[str] = set()
+
+        if ctx_kind == "member" and qualifier is not None:
+            for imp in mod_imports:
+                if imp.alias == qualifier:
+                    mod_file = project_modules.get((imp.origin, imp.module_path))
+                    if mod_file is not None:
+                        mod_text = self._read_path_text(mod_file)
+                        decls = extract_declarations(mod_text)
+                        candidates = [d for d in decls if d.is_pub]
+                        for d in candidates:
+                            if prefix and not d.name.startswith(prefix):
+                                continue
+                            if d.name in seen:
+                                continue
+                            seen.add(d.name)
+                            entry: dict[str, Any] = {
+                                "label": d.name,
+                                "kind": _symbol_kind_to_completion_kind(d.kind),
+                                "detail": d.signature,
+                            }
+                            if d.doc:
+                                entry["documentation"] = {"kind": "markdown", "value": d.doc}
+                            items.append(entry)
+            return items
+
+        # General completion: local declarations, imported items, module aliases, builtin types, keywords.
+        for d in extract_declarations(text):
+            if prefix and not d.name.startswith(prefix):
+                continue
+            if d.name in seen:
+                continue
+            seen.add(d.name)
+            entry = {
+                "label": d.name,
+                "kind": _symbol_kind_to_completion_kind(d.kind),
+                "detail": d.signature,
+            }
+            if d.doc:
+                entry["documentation"] = {"kind": "markdown", "value": d.doc}
+            items.append(entry)
+
+        for item in item_imports:
+            if prefix and not item.local_name.startswith(prefix):
+                continue
+            if item.local_name in seen:
+                continue
+            seen.add(item.local_name)
+            detail = f"{item.origin}::{item.module_path}::{item.orig_name}"
+            comp_kind = COMPLETION_KIND_FUNCTION
+            mod_file = project_modules.get((item.origin, item.module_path))
+            if mod_file is not None:
+                for d in extract_declarations(self._read_path_text(mod_file)):
+                    if d.name == item.orig_name:
+                        detail = d.signature
+                        comp_kind = _symbol_kind_to_completion_kind(d.kind)
+                        break
+            items.append({
+                "label": item.local_name,
+                "kind": comp_kind,
+                "detail": detail,
+            })
+
+        for imp in mod_imports:
+            if prefix and not imp.alias.startswith(prefix):
+                continue
+            if imp.alias in seen:
+                continue
+            seen.add(imp.alias)
+            items.append({
+                "label": imp.alias,
+                "kind": COMPLETION_KIND_MODULE,
+                "detail": f"module {imp.origin}::{imp.module_path}",
+            })
+
+        for ty in CAPPU_BUILTIN_TYPES:
+            if prefix and not ty.startswith(prefix):
+                continue
+            if ty in seen:
+                continue
+            seen.add(ty)
+            items.append({"label": ty, "kind": COMPLETION_KIND_STRUCT, "detail": "builtin type"})
+
+        for kw in CAPPU_KEYWORDS:
+            if prefix and not kw.startswith(prefix):
+                continue
+            if kw in seen:
+                continue
+            seen.add(kw)
+            items.append({"label": kw, "kind": COMPLETION_KIND_KEYWORD})
+
+        return items
 
 
 def read_lsp_message(stream: Any) -> dict[str, Any] | None:

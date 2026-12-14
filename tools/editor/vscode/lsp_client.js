@@ -267,6 +267,47 @@ class CappuLspClient {
     return Array.isArray(result) ? result : [];
   }
 
+  async definition(uri, line, character) {
+    if (!this._initialized) {
+      return null;
+    }
+    return this.sendRequest("textDocument/definition", {
+      textDocument: { uri },
+      position: { line, character },
+    });
+  }
+
+  async hover(uri, line, character) {
+    if (!this._initialized) {
+      return null;
+    }
+    return this.sendRequest("textDocument/hover", {
+      textDocument: { uri },
+      position: { line, character },
+    });
+  }
+
+  async completion(uri, line, character, triggerCharacter) {
+    if (!this._initialized) {
+      return [];
+    }
+    const params = {
+      textDocument: { uri },
+      position: { line, character },
+    };
+    if (triggerCharacter) {
+      params.context = { triggerKind: 2, triggerCharacter };
+    }
+    const result = await this.sendRequest("textDocument/completion", params);
+    if (Array.isArray(result)) {
+      return result;
+    }
+    if (result && Array.isArray(result.items)) {
+      return result.items;
+    }
+    return [];
+  }
+
   async stop() {
     this._stopping = true;
     const proc = this._proc;

@@ -661,5 +661,253 @@ class LspProtocolAndLifecycleTests(unittest.TestCase):
                 )
 
 
+class NavigationAndCompletionTests(unittest.TestCase):
+    def test_position_roundtrip_utf16_utf8_utf32(self) -> None:
+        text = "// 注释😀\nfn foo() -> i32 { return 1; }\n"
+        raw = text.encode("utf-8")
+        target = raw.index(b"foo")
+        for enc in ("utf-16", "utf-8", "utf-32"):
+            pos = cappu_lsp.utf8_bytes_offset_to_position(raw, target, enc)
+            back = cappu_lsp.lsp_position_to_utf8_byte_offset(raw, pos, enc)
+            self.assertEqual(back, target, f"roundtrip failed for {enc}")
+        # Also test non-ASCII line with surrogate pair (😀 is 4 UTF-8 bytes, 2 UTF-16 units, 1 UTF-32 unit)
+        emoji_end = raw.index(b"\n")
+        for enc in ("utf-16", "utf-8", "utf-32"):
+            pos = cappu_lsp.utf8_bytes_offset_to_position(raw, emoji_end, enc)
+            back = cappu_lsp.lsp_position_to_utf8_byte_offset(raw, pos, enc)
+            self.assertEqual(back, emoji_end, f"emoji roundtrip failed for {enc}")
+
+    def test_resolve_project_modules_d070_and_real_compiler_manifest(self) -> None:
+        # Real repo compiler/cappu.toml (default src discovery + stdlib dependency with source = ".")
+        compiler_manifest = Path(__file__).resolve().parents[2] / "compiler" / "cappu.toml"
+        mods = cappu_lsp.resolve_project_modules(compiler_manifest)
+        self.assertIn(("root", "main"), mods)
+        self.assertIn(("root", "lexer"), mods)
+        self.assertIn(("std", "bytes"), mods)
+        self.assertEqual(mods[("std", "bytes")].name, "bytes.cappu")
+
+    def test_definition_hover_and_completion_cross_module_d070_d053(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dep_dir = root / "dep"
+            dep_dir.mkdir()
+            (dep_dir / "cappu.toml").write_text(
+                '[package]\nname = "dep"\nsource = "."\n',
+                encoding="utf-8",
+            )
+            (dep_dir / "util.cappu").write_text(
+                "// Helper type for D065.\n"
+                "pub type Pair = { a: i32, b: i32 };\n"
+                "// Adds two integers.\n"
+                "pub fn add_pair(p: Pair) -> i32 { return p.a + p.b; }\n"
+                "fn internal_helper() -> i32 { return 0; }\n",
+                encoding="utf-8",
+            )
+            # Nested package inside dep_dir must be ignored by D070 discovery.
+            nested = dep_dir / "nested"
+            nested.mkdir()
+            (nested / "cappu.toml").write_text('[package]\nname = "n"\n', encoding="utf-8")
+            (nested / "ignored.cappu").write_text("pub fn nope() -> i32 { return 0; }\n", encoding="utf-8")
+
+            app_dir = root / "app"
+            src_dir = app_dir / "src"
+            src_dir.mkdir(parents=True)
+            (app_dir / "cappu.toml").write_text(
+                '[package]\nname = "app"\n\n[dependencies]\ndep = "../dep/cappu.toml"\n',
+                encoding="utf-8",
+            )
+            main_text = (
+                "import dep::util;\n"
+                "import dep::util::{Pair as P};\n"
+                "\n"
+                "// Local entry.\n"
+                "fn run(x: P) -> i32 {\n"
+                "    return util::add_pair(x);\n"
+                "}\n"
+            )
+            main_path = src_dir / "main.cappu"
+            main_path.write_text(main_text, encoding="utf-8")
+            main_uri = cappu_lsp.path_to_uri(main_path)
+            util_uri = cappu_lsp.path_to_uri(dep_dir / "util.cappu")
+
+            sent: list[dict] = []
+            srv = cappu_lsp.CappuLspServer(["fake-cappu"], sent.append, async_checks=False)
+            srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            caps = sent[-1]["result"]["capabilities"]
+            self.assertTrue(caps.get("definitionProvider"))
+            self.assertTrue(caps.get("hoverProvider"))
+            self.assertEqual(caps.get("completionProvider", {}).get("triggerCharacters"), [":"])
+
+            # Open main.cappu (dirty=True won't invoke fake-cappu, or open with matching text after stubbing check_runner)
+            srv._check_runner = lambda _c, _t: cappu_lsp.CheckResult(
+                ok=True, report={"schema_version": 1, "status": "ok", "category": "ok", "exit_code": 0, "diagnostics": []}
+            )
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": main_uri, "version": 1, "text": main_text}},
+            })
+
+            def _req(req_id: int, method: str, line: int, char: int):
+                sent.clear()
+                srv.handle_message({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "method": method,
+                    "params": {"textDocument": {"uri": main_uri}, "position": {"line": line, "character": char}},
+                })
+                return sent[-1]["result"]
+
+            # 1. Cross-module `util::add_pair` definition & hover (line 5, char on `add_pair`)
+            add_col = main_text.splitlines()[5].index("add_pair") + 2
+            loc = _req(2, "textDocument/definition", 5, add_col)
+            self.assertIsNotNone(loc)
+            self.assertEqual(loc["uri"], util_uri)
+            self.assertEqual(loc["range"]["start"]["line"], 3)
+
+            hov = _req(3, "textDocument/hover", 5, add_col)
+            self.assertIsNotNone(hov)
+            self.assertIn("pub fn add_pair(p: Pair) -> i32", hov["contents"]["value"])
+            self.assertIn("Adds two integers.", hov["contents"]["value"])
+            self.assertIn("dep::util", hov["contents"]["value"])
+
+            # 2. D053 flat item import alias `P` -> `Pair` in `dep::util` (line 4, char on `P`)
+            p_col = main_text.splitlines()[4].index("P)")
+            loc_p = _req(4, "textDocument/definition", 4, p_col)
+            self.assertIsNotNone(loc_p)
+            self.assertEqual(loc_p["uri"], util_uri)
+            self.assertEqual(loc_p["range"]["start"]["line"], 1)
+
+            hov_p = _req(5, "textDocument/hover", 4, p_col)
+            self.assertIsNotNone(hov_p)
+            self.assertIn("pub type Pair = { a: i32, b: i32 };", hov_p["contents"]["value"])
+            self.assertIn("Helper type for D065.", hov_p["contents"]["value"])
+
+            # 3. Module import path jump (line 0, char on `util`)
+            imp_col = main_text.splitlines()[0].index("util") + 1
+            loc_mod = _req(6, "textDocument/definition", 0, imp_col)
+            self.assertIsNotNone(loc_mod)
+            self.assertEqual(loc_mod["uri"], util_uri)
+            self.assertEqual(loc_mod["range"]["start"], {"line": 0, "character": 0})
+
+            # 4. Member completion after `util::` (only `pub` declarations shown)
+            colon_end = main_text.splitlines()[5].index("util::") + len("util::")
+            comp_mem = _req(7, "textDocument/completion", 5, colon_end)
+            labels = [c["label"] for c in comp_mem]
+            self.assertIn("add_pair", labels)
+            self.assertIn("Pair", labels)
+            self.assertNotIn("internal_helper", labels)
+
+            # 5. General completion includes local `run`, imported `P`, module `util`, keywords & builtin types
+            comp_gen = _req(8, "textDocument/completion", 4, 0)
+            gen_labels = {c["label"] for c in comp_gen}
+            self.assertTrue({"run", "P", "util", "Vec", "fn", "type"}.issubset(gen_labels))
+
+    def test_private_only_module_member_completion_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "src"
+            src.mkdir()
+            (root / "cappu.toml").write_text('[package]\nname = "app"\n', encoding="utf-8")
+            (src / "util.cappu").write_text(
+                "fn hidden() -> i32 { return 1; }\n"
+                "type Secret = { x: i32 };\n",
+                encoding="utf-8",
+            )
+            main_text = (
+                "import root::util;\n"
+                "fn main() -> i32 {\n"
+                "    return util::\n"
+                "}\n"
+            )
+            main_path = src / "main.cappu"
+            main_path.write_text(main_text, encoding="utf-8")
+            main_uri = cappu_lsp.path_to_uri(main_path)
+
+            sent: list[dict] = []
+            srv = cappu_lsp.CappuLspServer(
+                ["fake-cappu"],
+                sent.append,
+                check_runner=lambda _c, _t: cappu_lsp.CheckResult(
+                    ok=True, report={"schema_version": 1, "status": "ok", "category": "ok", "exit_code": 0, "diagnostics": []}
+                ),
+                async_checks=False,
+            )
+            srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": main_uri, "version": 1, "text": main_text}},
+            })
+            sent.clear()
+            colon_end = main_text.splitlines()[2].index("util::") + len("util::")
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "textDocument/completion",
+                "params": {"textDocument": {"uri": main_uri}, "position": {"line": 2, "character": colon_end}},
+            })
+            self.assertEqual(sent[-1]["result"], [])
+
+    def test_d070_discovery_ignores_symlinks_and_junctions(self) -> None:
+        def _make_dir_link(link_path: Path, target_path: Path) -> bool:
+            try:
+                os.symlink(target_path, link_path, target_is_directory=True)
+                return True
+            except OSError:
+                if os.name == "nt":
+                    res = subprocess.run(
+                        ["cmd", "/c", "mklink", "/J", str(link_path), str(target_path)],
+                        capture_output=True,
+                        text=True,
+                    )
+                    return res.returncode == 0
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "secret.cappu").write_text("pub fn secret() -> i32 { return 7; }\n", encoding="utf-8")
+
+            # Case 1: Linked subdirectory inside `src/` (and linked file if OS permits).
+            pkg1 = root / "pkg1"
+            src1 = pkg1 / "src"
+            src1.mkdir(parents=True)
+            manifest1 = pkg1 / "cappu.toml"
+            manifest1.write_text('[package]\nname = "pkg1"\n', encoding="utf-8")
+            (src1 / "real.cappu").write_text("pub fn ok() -> i32 { return 1; }\n", encoding="utf-8")
+            created_dir_link = _make_dir_link(src1 / "linked", outside)
+            self.assertTrue(created_dir_link, "failed to create directory symlink or Windows junction for test")
+
+            created_file_link = False
+            try:
+                os.symlink(outside / "secret.cappu", src1 / "linked_file.cappu")
+                created_file_link = True
+            except OSError:
+                pass
+
+            mods1 = cappu_lsp.resolve_project_modules(manifest1)
+            self.assertIn(("root", "real"), mods1)
+            self.assertNotIn(("root", "linked::secret"), mods1)
+            if created_file_link:
+                self.assertNotIn(("root", "linked_file"), mods1)
+
+            # Case 2: Source root itself is a symlink/junction -> returns empty dict without crashing.
+            pkg2 = root / "pkg2"
+            pkg2.mkdir()
+            manifest2 = pkg2 / "cappu.toml"
+            manifest2.write_text('[package]\nname = "pkg2"\nsource = "linked_src"\n', encoding="utf-8")
+            self.assertTrue(_make_dir_link(pkg2 / "linked_src", outside))
+            self.assertEqual(cappu_lsp.resolve_project_modules(manifest2), {})
+
+            # Case 3: Escaping `source = "../outside"` is rejected safely.
+            pkg3 = root / "pkg3"
+            pkg3.mkdir()
+            manifest3 = pkg3 / "cappu.toml"
+            manifest3.write_text('[package]\nname = "pkg3"\nsource = "../outside"\n', encoding="utf-8")
+            self.assertEqual(cappu_lsp.resolve_project_modules(manifest3), {})
+
+
 if __name__ == "__main__":
     unittest.main()

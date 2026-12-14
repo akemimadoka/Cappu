@@ -48,6 +48,54 @@ function toVsCodeSymbolKind(kind) {
   return map[kind] !== undefined ? map[kind] : vscode.SymbolKind.Function;
 }
 
+function toVsCodeCompletionKind(kind) {
+  const map = {
+    3: vscode.CompletionItemKind.Function,
+    7: vscode.CompletionItemKind.Class,
+    8: vscode.CompletionItemKind.Interface,
+    9: vscode.CompletionItemKind.Module,
+    14: vscode.CompletionItemKind.Keyword,
+    22: vscode.CompletionItemKind.Struct,
+  };
+  return map[kind] !== undefined ? map[kind] : vscode.CompletionItemKind.Text;
+}
+
+function toVsCodeLocation(loc) {
+  if (!loc || typeof loc.uri !== "string") {
+    return null;
+  }
+  return new vscode.Location(vscode.Uri.parse(loc.uri), toVsCodeRange(loc.range));
+}
+
+function toVsCodeHover(hover) {
+  if (!hover || !hover.contents) {
+    return null;
+  }
+  const contents = hover.contents;
+  let md;
+  if (typeof contents === "string") {
+    md = new vscode.MarkdownString(contents);
+  } else if (contents && typeof contents.value === "string") {
+    md = new vscode.MarkdownString(contents.value);
+  } else {
+    return null;
+  }
+  return hover.range ? new vscode.Hover(md, toVsCodeRange(hover.range)) : new vscode.Hover(md);
+}
+
+function toVsCodeCompletionItem(item) {
+  const ci = new vscode.CompletionItem(item.label || "", toVsCodeCompletionKind(item.kind));
+  if (typeof item.detail === "string" && item.detail) {
+    ci.detail = item.detail;
+  }
+  if (typeof item.documentation === "string" && item.documentation) {
+    ci.documentation = new vscode.MarkdownString(item.documentation);
+  } else if (item.documentation && typeof item.documentation.value === "string") {
+    ci.documentation = new vscode.MarkdownString(item.documentation.value);
+  }
+  return ci;
+}
+
 function toVsCodeDocumentSymbol(sym) {
   const range = toVsCodeRange(sym.range);
   const selRange = sym.selectionRange ? toVsCodeRange(sym.selectionRange) : range;
@@ -258,6 +306,74 @@ function activate(context) {
           }
         },
       }
+    ),
+    vscode.languages.registerDefinitionProvider(
+      { language: "cappu", scheme: "file" },
+      {
+        async provideDefinition(doc, position) {
+          if (!activeClient) {
+            return null;
+          }
+          try {
+            const result = await activeClient.definition(
+              doc.uri.toString(),
+              position.line,
+              position.character
+            );
+            if (Array.isArray(result)) {
+              return result.map(toVsCodeLocation).filter(Boolean);
+            }
+            return toVsCodeLocation(result);
+          } catch (err) {
+            outputChannel.appendLine(`definition error: ${err.message}`);
+            return null;
+          }
+        },
+      }
+    ),
+    vscode.languages.registerHoverProvider(
+      { language: "cappu", scheme: "file" },
+      {
+        async provideHover(doc, position) {
+          if (!activeClient) {
+            return null;
+          }
+          try {
+            const result = await activeClient.hover(
+              doc.uri.toString(),
+              position.line,
+              position.character
+            );
+            return toVsCodeHover(result);
+          } catch (err) {
+            outputChannel.appendLine(`hover error: ${err.message}`);
+            return null;
+          }
+        },
+      }
+    ),
+    vscode.languages.registerCompletionItemProvider(
+      { language: "cappu", scheme: "file" },
+      {
+        async provideCompletionItems(doc, position, _token, context) {
+          if (!activeClient) {
+            return [];
+          }
+          try {
+            const items = await activeClient.completion(
+              doc.uri.toString(),
+              position.line,
+              position.character,
+              context ? context.triggerCharacter : undefined
+            );
+            return items.map(toVsCodeCompletionItem);
+          } catch (err) {
+            outputChannel.appendLine(`completion error: ${err.message}`);
+            return [];
+          }
+        },
+      },
+      ":"
     ),
     vscode.commands.registerCommand("cappu.restartServer", () => restartClient(context)),
     vscode.workspace.onDidChangeConfiguration((event) => {
