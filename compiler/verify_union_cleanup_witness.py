@@ -49,9 +49,9 @@ def fixtures():
 def driver():
     return '''import compiler::resource_plan as plan;import compiler::resource_flow as r;
 import compiler::source as text;import compiler::typed as typed;
-struct Snapshot{found:bool,belongs:bool,reachable:bool,planned:bool,initialized:Option<u8>,
- presence:u8,selection:u8,candidates:usize,static_member:Option<usize>,whole_member_ready:bool}
-struct Output{error:Option<typed::Diagnostic>,invalid:bool,snapshot:Snapshot}
+type Snapshot = {found:bool,belongs:bool,reachable:bool,planned:bool,initialized:Option<u8>,
+ presence:u8,selection:u8,candidates:usize,static_member:Option<usize>,whole_member_ready:bool};
+type Output = {error:Option<typed::Diagnostic>,invalid:bool,snapshot:Snapshot};
 fn empty()->Snapshot{return Snapshot{found:false,belongs:false,reachable:false,planned:false,
  initialized:None,presence:0,selection:0,candidates:0,static_member:None,whole_member_ready:false};}
 fn failure(code:u8)->Output{return Output{error:Some(typed::Diagnostic{phase:255,code:code,

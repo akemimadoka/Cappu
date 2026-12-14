@@ -85,8 +85,8 @@ def driver():
     summary = ['error:None', 'counts:row(plan::action_count(p),plan::step_count(p),r::boundary_count(&p.checked),plan::place_count(p),r::function_count(&p.checked),r::local_count(&p.checked),plan::path_count(p),r::state_count(&p.checked),r::cell_count(&p.checked),valid)'] + empty[2:]
     return '''import compiler::resource_plan as plan;import compiler::resource_flow as r;
 import compiler::typed as typed;import compiler::source as text;
-struct Row{a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize}
-struct Output{''' + ','.join(fields) + '''}
+type Row = {a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize};
+type Output = {''' + ','.join(fields) + '''};
 fn row(a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize)->Row{return Row{a:a,b:b,c:c,d:d,e:e,f:f,g:g,h:h,i:i,j:j};}
 fn zero()->Row{return row(0,0,0,0,0,0,0,0,0,0);}
 fn flag(x:bool)->usize{if x{return 1;}return 0;}

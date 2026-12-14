@@ -52,8 +52,8 @@ def fixtures():
 def driver():
     return '''import compiler::source as text;import compiler::resource_contracts as input;
 import compiler::resource_flow as flow;
-struct Proof{seen:bool,yes:bool,no:bool,guarded:bool,count:usize,yes_count:usize,no_count:usize,yes_first:bool,yes_last:bool,no_first:bool,no_last:bool}
-struct Output{phase:u8,code:u8,at:usize,observation:Proof}
+type Proof = {seen:bool,yes:bool,no:bool,guarded:bool,count:usize,yes_count:usize,no_count:usize,yes_first:bool,yes_last:bool,no_first:bool,no_last:bool};
+type Output = {phase:u8,code:u8,at:usize,observation:Proof};
 fn empty()->Proof{return Proof{seen:false,yes:false,no:false,guarded:false,count:0,yes_count:0,no_count:0,yes_first:false,yes_last:false,no_first:false,no_last:false};}
 fn failure(phase:u8,code:u8,at:usize,observation:Proof)->Output{return Output{phase:phase,code:code,at:at,observation:observation};}
 fn main()->Output{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);if status!=0{return failure(255,status,0,empty());}

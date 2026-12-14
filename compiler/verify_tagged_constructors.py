@@ -50,11 +50,11 @@ def driver():
     return '''import compiler::resource_storage as r;import compiler::resource_moves as moves;
 import compiler::resource_flow as flow;import compiler::resource_model as model;
 import compiler::parser as parser;import compiler::source as text;
-struct Diagnostic{phase:u8,code:u8,at:usize}
-struct Tag{owner:usize,tag:usize,payload:usize,payload_owner:usize,cases:parser::Range,public_match:bool,at:usize}
-struct Data{tagged:usize,cases:usize,t0:Tag,t1:Tag,c0:model::TagCase,c1:model::TagCase,c2:model::TagCase,c3:model::TagCase,last:model::TagCase}
-struct Meta{data:Option<Data>,error:Diagnostic}
-struct Output{host:bool,metadata:Option<Data>,prepared:Diagnostic,moves:Diagnostic,checked:Diagnostic}
+type Diagnostic = {phase:u8,code:u8,at:usize};
+type Tag = {owner:usize,tag:usize,payload:usize,payload_owner:usize,cases:parser::Range,public_match:bool,at:usize};
+type Data = {tagged:usize,cases:usize,t0:Tag,t1:Tag,c0:model::TagCase,c1:model::TagCase,c2:model::TagCase,c3:model::TagCase,last:model::TagCase};
+type Meta = {data:Option<Data>,error:Diagnostic};
+type Output = {host:bool,metadata:Option<Data>,prepared:Diagnostic,moves:Diagnostic,checked:Diagnostic};
 fn zero()->Diagnostic{return Diagnostic{phase:0,code:0,at:0};}
 fn source(bytes:&Vec<u8>)->Option<text::Source>{let mut b=vec_new::<u8>();let mut i=1usize;
  while i<vec_len(bytes){match vec_try_push(&mut b,vec_get_copy(bytes,i)){None=>{},Some(_)=>{return None;},};i=i+1;}

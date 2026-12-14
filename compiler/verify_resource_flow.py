@@ -44,8 +44,8 @@ def encode(case):
 def driver():
     fields=','.join(f'q{i}:Snapshot' for i in range(QUERIES));empty=','.join(f'q{i}:empty()' for i in range(QUERIES));values=','.join(f'q{i}:observe(&p,&raw,{i})' for i in range(QUERIES))
     return '''import compiler::resource_flow as r;import compiler::source as text;
-struct Snapshot{found:bool,a:usize,b:usize,c:usize,d:usize,flag:bool}
-struct Output{error:Option<r::Diagnostic>,'''+fields+'''}
+type Snapshot = {found:bool,a:usize,b:usize,c:usize,d:usize,flag:bool};
+type Output = {error:Option<r::Diagnostic>,'''+fields+'''};
 fn empty()->Snapshot{return Snapshot{found:false,a:0,b:0,c:0,d:0,flag:false};}
 fn row(a:usize,b:usize,c:usize,d:usize,flag:bool)->Snapshot{return Snapshot{found:true,a:a,b:b,c:c,d:d,flag:flag};}
 fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)+(vec_get_copy(raw,at+1) as usize)*256+(vec_get_copy(raw,at+2) as usize)*65536+(vec_get_copy(raw,at+3) as usize)*16777216;}

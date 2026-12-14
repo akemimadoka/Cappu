@@ -49,8 +49,8 @@ def driver():
     return '''import compiler::resource_plan as plan;import compiler::resource_flow as r;
 import compiler::resource_contracts as c;import compiler::parser as parser;
 import compiler::typed as typed;import compiler::source as text;
-struct Group{kind:u8,function:usize,range:Option<parser::Range>,consumed:usize,conditional:bool,destination:Option<usize>}
-struct Output{'''+','.join(fields)+'''}
+type Group = {kind:u8,function:usize,range:Option<parser::Range>,consumed:usize,conditional:bool,destination:Option<usize>};
+type Output = {'''+','.join(fields)+'''};
 fn zero_group()->Group{return Group{kind:0,function:0,range:None,consumed:0,conditional:false,destination:None};}
 fn zero_route()->c::Route{return c::Route{function:0,input:0,output:0,at:0};}
 fn group(p:&plan::Program,i:usize)->Group{

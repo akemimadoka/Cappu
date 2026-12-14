@@ -63,8 +63,8 @@ def driver():
     return '''import compiler::source as text;import compiler::resource_storage as r;
 import compiler::resource_model as model;import compiler::resource_typed as typed;
 import compiler::resource_path_state as paths;import std::result as result;
-struct Row{value:usize,consumer:usize,ordinal:usize,field:usize,scope:usize,source_kind:u8,new_place:bool,root_ok:bool,scope_ok:bool,lookup_ok:bool,distinct:bool}
-struct Out{phase:u8,code:u8,at:usize,count:usize,added:usize,mode:bool,legacy_empty:bool,stable:bool,path_phase:u8,path_code:u8,path_at:usize,'''+fields+'''}
+type Row = {value:usize,consumer:usize,ordinal:usize,field:usize,scope:usize,source_kind:u8,new_place:bool,root_ok:bool,scope_ok:bool,lookup_ok:bool,distinct:bool};
+type Out = {phase:u8,code:u8,at:usize,count:usize,added:usize,mode:bool,legacy_empty:bool,stable:bool,path_phase:u8,path_code:u8,path_at:usize,'''+fields+'''};
 fn blank()->Row{return Row{value:0,consumer:0,ordinal:0,field:0,scope:0,source_kind:0,new_place:false,root_ok:false,scope_ok:false,lookup_ok:false,distinct:false};}
 fn empty(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,count:0,added:0,mode:false,legacy_empty:false,stable:false,path_phase:0,path_code:0,path_at:0,'''+init+'''};}
 fn prepared(s:text::Source)->result::Result<r::Prepared,typed::Diagnostic>{
