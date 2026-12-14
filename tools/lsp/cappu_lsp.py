@@ -1958,14 +1958,35 @@ class CappuLspServer:
         return True
 
     @staticmethod
-    def _is_struct_field_token(toks: list[tuple[str, int, int, int]], idx: int) -> bool:
+    def _innermost_delimiters(toks: list[tuple[str, int, int, int]]) -> list[str]:
+        """For each token index, return the innermost enclosing '(' or '{' (or '')."""
+        stack: list[str] = []
+        out: list[str] = []
+        for tok, _s, _e, _depth in toks:
+            out.append(stack[-1] if stack else "")
+            if tok in ("(", "{"):
+                stack.append(tok)
+            elif tok == ")":
+                if stack and stack[-1] == "(":
+                    stack.pop()
+            elif tok == "}":
+                if stack and stack[-1] == "{":
+                    stack.pop()
+        return out
+
+    @staticmethod
+    def _is_struct_field_token(
+        toks: list[tuple[str, int, int, int]],
+        idx: int,
+        innermost: str,
+    ) -> bool:
         if idx > 0 and toks[idx - 1][0] == ".":
             return True
         if idx + 1 < len(toks) and toks[idx + 1][0] == ":":
-            # `name:` at brace depth 0 is a function parameter, not a struct field.
-            if toks[idx][3] == 0:
+            # Only treat `name:` as a struct/class field when directly inside `{ ... }`
+            # and not introduced by `let` / `let mut` (parameters live inside `(...)`).
+            if innermost != "{":
                 return False
-            # `let name: T` or `let mut name: T` is a local binding, not a struct field.
             if idx >= 1 and toks[idx - 1][0] == "let":
                 return False
             if idx >= 2 and toks[idx - 2][0] == "let" and toks[idx - 1][0] == "mut":
@@ -1976,7 +1997,8 @@ class CappuLspServer:
     @classmethod
     def _has_local_shadowing(cls, toks: list[tuple[str, int, int, int]], name: str) -> bool:
         n = len(toks)
-        for idx, (tok, _s, _e, depth) in enumerate(toks):
+        inners = cls._innermost_delimiters(toks)
+        for idx, (tok, _s, _e, _depth) in enumerate(toks):
             if tok != name:
                 continue
             # `let name` or `let mut name`
@@ -1984,11 +2006,11 @@ class CappuLspServer:
                 return True
             if idx >= 2 and toks[idx - 2][0] == "let" and toks[idx - 1][0] == "mut":
                 return True
-            # Function parameter `name: T` (brace depth 0)
-            if depth == 0 and idx + 1 < n and toks[idx + 1][0] == ":":
+            # Parameter `name: T` inside `(...)` at any brace depth (top-level fn, class/impl method, etc.)
+            if inners[idx] == "(" and idx + 1 < n and toks[idx + 1][0] == ":":
                 return True
             # Match arm / pattern binding preceding `=>` without crossing `;`, `{`, `}`.
-            if not cls._is_struct_field_token(toks, idx):
+            if not cls._is_struct_field_token(toks, idx, inners[idx]):
                 j = idx + 1
                 while j < n and toks[j][0] not in (";", "{", "}", "=>"):
                     j += 1
@@ -1998,8 +2020,9 @@ class CappuLspServer:
 
     @classmethod
     def _has_non_field_occurrence(cls, toks: list[tuple[str, int, int, int]], name: str) -> bool:
+        inners = cls._innermost_delimiters(toks)
         for idx, (tok, _s, _e, _depth) in enumerate(toks):
-            if tok == name and not cls._is_struct_field_token(toks, idx):
+            if tok == name and not cls._is_struct_field_token(toks, idx, inners[idx]):
                 return True
         return False
 

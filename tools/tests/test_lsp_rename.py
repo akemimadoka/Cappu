@@ -283,6 +283,16 @@ class LspRenameTests(unittest.TestCase):
                 "pub fn len() -> usize { return 0; }\n"
                 "fn m(o: Option<usize>) -> usize { return match o { Some(len) => len, None => len() }; }\n",
             ),
+            (
+                "class_method_param_shadow",
+                "pub fn len() -> usize { return 0; }\n"
+                "class C { pub fn m(&self, len: usize) -> usize { return len; } }\n",
+            ),
+            (
+                "class_method_new_name_param_conflict",
+                "pub fn len() -> usize { return 0; }\n"
+                "class C { pub fn m(&self, size: usize) -> usize { return size + len(); } }\n",
+            ),
         ]
         for label, src_text in cases:
             with self.subTest(case=label):
