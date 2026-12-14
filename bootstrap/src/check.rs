@@ -49,6 +49,9 @@ struct Checker<'a> {
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     storage_params: BTreeMap<usize, Ty>,
+    /// Untracked roots of exclusive views of non-Copy vector elements, with
+    /// the fixed element type each keeps on every exit (L21).
+    element_roots: BTreeMap<usize, Ty>,
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
     destructor_receiver: Option<usize>,
@@ -545,6 +548,7 @@ impl Checker<'_> {
         if !expected.copyable()
             && reference.indirect
             && !self.storage_params.contains_key(&reference.local)
+            && !self.element_roots.contains_key(&reference.local)
         {
             if !expected.has_linear() {
                 return Err(Diagnostic::unsupported(
@@ -1630,7 +1634,16 @@ impl Checker<'_> {
                     source.local = usize::MAX - self.next_loan;
                     source.path.clear();
                     source.indirect = true;
-                    if crate::records::contains_tagged(&item) {
+                    if exclusive && !item.copyable() {
+                        // L21: the element keeps its fixed type on every
+                        // exit, so a whole-element exchange may only install
+                        // a complete value of that type, and calls through
+                        // the view keep it in place.
+                        self.element_roots.insert(source.local, item.clone());
+                    }
+                    if crate::records::contains_tagged(&item)
+                        || self.element_roots.contains_key(&source.local)
+                    {
                         self.env.storage.insert(source.local, ValueInfo::new(item));
                     }
                 }
@@ -3960,6 +3973,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                     (function.params[*param].local, *inner.clone())
                 })
                 .collect(),
+            element_roots: BTreeMap::new(),
             mutable_storage: BTreeMap::new(),
             types_only: true,
             destructor_receiver: function

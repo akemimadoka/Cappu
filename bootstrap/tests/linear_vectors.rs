@@ -7,7 +7,7 @@ mod common;
 use cappu_bootstrap::{
     compile,
     native::BuildConfig,
-    runtime::{Config, HostOp, Value},
+    runtime::{Config, HostOp, Outcome, Value},
     Category, IntTy,
 };
 use std::{collections::BTreeMap, process::Command};
@@ -31,6 +31,10 @@ fn config() -> Config {
 /// The interpreter and the actual native binary agree, and every issued
 /// ticket is released.
 fn parity(body: &str) -> Value {
+    run_both(body).value
+}
+
+fn run_both(body: &str) -> Outcome {
     let source = format!("{RESOURCE}{body}");
     let program = compile(&source).unwrap();
     let binary = common::directory("linear vectors")
@@ -54,7 +58,7 @@ fn parity(body: &str) -> Value {
     );
     assert!(!expected.issued.is_empty());
     assert_eq!(expected.consumed.len(), expected.issued.len());
-    expected.value
+    expected
 }
 
 fn rejects(body: &str, category: Category, code: &str) {
@@ -228,14 +232,91 @@ fn shared_views_of_linear_elements_keep_the_vector_frozen() {
     }
 }
 
+/// Calls through exclusive element views keep the element's fixed type on
+/// every exit (L21).
+const IN_PLACE: &str = "fn touch(p: &mut Ticket +Live) {}
+fn exchange(slot: &mut Ticket +Live, incoming: Ticket +Live) -> Ticket +Live
+ensures ownership { return <- slot; slot <- incoming; }
+{ return replace(slot, incoming); }
+fn renew(p: &mut Ticket +Live, incoming: Ticket +Live)
+ensures ownership { consume p ~Live; p <- incoming; }
+{ let old = replace(p, incoming); release(old); }
+fn view(p: &mut Ticket +Live) -> &mut Ticket +Live ensures borrows { return <- p; } { return p; }
+";
+
 #[test]
-fn linear_elements_are_not_borrowed_exclusively_in_place_yet() {
-    // Exclusive views wait for the fixed-element-type call rules of L21.
-    for body in [
-        "fn main() { let mut v = vec_new::<Ticket +Live>(); let s = vec_as_mut_slice(&mut v); vec_into_empty(v); }",
-        "fn f(s: &mut [Ticket +Live]) {}",
+fn linear_elements_are_exchanged_in_place_through_exclusive_views() {
+    // Tickets 0, 1, 2 fill the vector. Slot 1 is exchanged for 3 and slot 2
+    // renewed with 4; the swap gives [4, 3, 0]; the tail loop replaces 3 and
+    // 0 with 5 and 6; the drain pops 6, 5, 4.
+    let outcome = run_both(&format!(
+        "{IN_PLACE}{DRAIN}{FILL}fn refresh(s: &mut [Ticket +Live]) -> u32 {{
+    let mut i: usize = 0;
+    while i < slice_len(s) {{
+        let old = replace(slice_get_mut(s, i), issue());
+        release(old);
+        i = i + 1;
+    }}
+    return i as u32;
+}}
+fn flip<T>(s: &mut [T]) {{ let n = slice_len(s); slice_swap(s, 0, n - 1); }}
+fn main() -> u32 {{
+    let mut v = fill();
+    let s = vec_as_mut_slice(&mut v);
+    touch(slice_get_mut(s, 0));
+    let old = exchange(slice_get_mut(s, 1), issue());
+    release(old);
+    renew(slice_get_mut(s, 2), issue());
+    flip(s);
+    let n = refresh(slice_subslice_mut(s, 1, 3));
+    return n * 10 + drain(v);
+}}"
+    ));
+    assert_eq!(outcome.value, Value::Integer(23, IntTy::U32));
+    assert_eq!(outcome.consumed, [1, 2, 3, 0, 6, 5, 4]);
+}
+
+#[test]
+fn exclusive_element_views_keep_the_fixed_element_type() {
+    const WIDE: &str = "linear concept Extra {}
+extern fn wide() -> Ticket +Live +Extra;
+extern fn release_wide(t: Ticket ~Live ~Extra);
+";
+    let wide = "let mut v = vec_new::<Ticket +Live +Extra>();
+match vec_try_push(&mut v, wide()) { Some(t) => { release_wide(t); }, None => {} };
+let s = vec_as_mut_slice(&mut v);";
+    let empty = "while let Some(t) = vec_pop(&mut v) { release_wide(t); } vec_into_empty(v);";
+    for (body, code) in [
+        // An in-place call needs only the capabilities it names.
+        (format!("fn main() {{ {wide} touch(slice_get_mut(s, 0)); {empty} }}"), None),
+        // A whole-element exchange must install the complete element type;
+        // a narrowed view or interface cannot authorize it.
+        (format!("fn main() {{ {wide} let old = exchange(slice_get_mut(s, 0), issue()); release(old); {empty} }}"), Some("E2001")),
+        (format!("fn main() {{ {wide} let old = replace(view(slice_get_mut(s, 0)), issue()); release(old); {empty} }}"), Some("E2001")),
+        ("fn main() -> u32 { let mut v = fill(); let s = vec_as_mut_slice(&mut v); let old = replace(slice_get_mut(s, 0), wide()); release_wide(old); return drain(v); }".into(), Some("E2001")),
+        // The vector and the other elements are frozen while a view is live.
+        ("fn main() -> u32 { let mut v = fill(); let s = vec_as_mut_slice(&mut v); let e = slice_get_mut(s, 0); let n = vec_len(&v); touch(e); return drain(v); }".into(), Some("E3006")),
+        ("fn main() -> u32 { let mut v = fill(); let s = vec_as_mut_slice(&mut v); let a = slice_get_mut(s, 0); let b = slice_get_mut(s, 1); touch(a); touch(b); return drain(v); }".into(), Some("E3006")),
+        // An ordinary `&mut` parameter still needs a storage summary.
+        ("fn bad(p: &mut Ticket +Live) { let old = replace(p, issue()); release(old); }".into(), Some("E2011")),
     ] {
-        rejects(body, Category::Unsupported, "E0002");
+        let source = format!("{RESOURCE}{WIDE}{IN_PLACE}{DRAIN}{FILL}{body}");
+        match (compile(&source), code) {
+            (Ok(_), None) => {}
+            (Err(error), Some(code)) => assert_eq!(
+                (error.category, error.code),
+                (Category::InvalidProgram, code),
+                "{body}: {error:?}"
+            ),
+            (result, _) => panic!("{body}: {:?}", result.err()),
+        }
+    }
+    // No element is moved out or overwritten without handing back the old value.
+    for body in [
+        "fn main() -> u32 { let mut v = fill(); let s = vec_as_mut_slice(&mut v); let e = slice_get_mut(s, 0); release(*e); return drain(v); }",
+        "fn main() -> u32 { let mut v = fill(); let s = vec_as_mut_slice(&mut v); let e = slice_get_mut(s, 0); *e = issue(); return drain(v); }",
+    ] {
+        rejects(&format!("{IN_PLACE}{DRAIN}{FILL}{body}"), Category::Unsupported, "E0002");
     }
     // Copying a linear element out is a type error.
     rejects(
