@@ -221,11 +221,13 @@ pub(crate) fn validate(item: &Ty, span: Span) -> Result<(), Diagnostic> {
     heap::validate_item(item, span)
 }
 
-/// Slices and element views borrow elements in place. Linear elements need
-/// the observation-point rules of L21 before they can be borrowed there.
-pub(crate) fn validate_slice(item: &Ty, span: Span) -> Result<(), Diagnostic> {
+/// Slices and element views borrow elements in place. A shared view cannot
+/// consume an element or change its capabilities, so any vector element may
+/// be viewed through `&[T]` (L21). Exclusive views of linear elements still
+/// need the fixed-element-type call rules of L21.
+pub(crate) fn validate_slice(item: &Ty, span: Span, exclusive: bool) -> Result<(), Diagnostic> {
     validate(item, span)?;
-    if !item.droppable() || item.has_linear() {
+    if exclusive && (!item.droppable() || item.has_linear()) {
         return Err(Diagnostic::unsupported(
             span,
             "slice elements require a complete allow drop type in Stage 0",

@@ -174,12 +174,66 @@ fn into_empty_requires_a_proof_of_length_zero() {
     }
 }
 
+/// Pushes three tickets; a ticket the vector could not take is released.
+const FILL: &str = "fn fill() -> Vec<Ticket +Live> {
+    let mut v: Vec<Ticket +Live> = vec_new::<Ticket +Live>();
+    let mut i: u32 = 0;
+    while i < 3 {
+        match vec_try_push(&mut v, issue()) { Some(t) => { release(t); }, None => {} };
+        i = i + 1;
+    }
+    return v;
+}
+";
+
 #[test]
-fn linear_elements_are_not_borrowed_in_place_yet() {
+fn linear_elements_are_viewed_through_shared_slices() {
+    // A shared view cannot consume an element or change its capabilities,
+    // so linear elements are viewed in place; the vector is still drained
+    // after the last use of the view (L21).
+    let value = parity(&format!(
+        "{DRAIN}{FILL}fn live(t: &Ticket +Live) -> u32 {{ return 10; }}
+fn count<T>(s: &[T]) -> usize {{ return slice_len(s); }}
+fn main() -> u32 {{
+    let v = fill();
+    let s = vec_as_slice(&v);
+    let tail = slice_subslice(s, 1, 3);
+    let seen = live(slice_get(s, 0)) + live(slice_get(tail, 1)) + (count(s) as u32) + (count(tail) as u32);
+    return seen * 10 + drain(v);
+}}"
+    ));
+    assert_eq!(value, Value::Integer(253, IntTy::U32));
+}
+
+#[test]
+fn shared_views_of_linear_elements_keep_the_vector_frozen() {
+    for (body, code) in [
+        // The vector cannot change while a view is live.
+        ("fn main() { let mut v = fill(); let s = vec_as_slice(&v); match vec_pop(&mut v) { Some(t) => { release(t); }, None => {} }; let n = slice_len(s); drain(v); }", "E3006"),
+        ("fn main() { let v = fill(); let s = vec_as_slice(&v); drain(v); let n = slice_len(s); }", "E3006"),
+        // An element is never moved out through the view.
+        ("fn main() { let v = fill(); let r = slice_get(vec_as_slice(&v), 0); release(*r); drain(v); }", "E3005"),
+        ("fn main() { let v = fill(); let t = *slice_get(vec_as_slice(&v), 0); release(t); drain(v); }", "E3005"),
+        // A shared parameter cannot consume a capability.
+        ("extern fn zap(t: &Ticket ~Live); fn main() {}", "E2002"),
+    ] {
+        let Err(error) = compile(&format!("{RESOURCE}{DRAIN}{FILL}{body}")) else {
+            panic!("accepted {body}");
+        };
+        assert_eq!(
+            (error.category, error.code),
+            (Category::InvalidProgram, code),
+            "{body}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn linear_elements_are_not_borrowed_exclusively_in_place_yet() {
+    // Exclusive views wait for the fixed-element-type call rules of L21.
     for body in [
-        "fn main() { let v = vec_new::<Ticket +Live>(); let s = vec_as_slice(&v); vec_into_empty(v); }",
         "fn main() { let mut v = vec_new::<Ticket +Live>(); let s = vec_as_mut_slice(&mut v); vec_into_empty(v); }",
-        "fn f(s: &[Ticket +Live]) {}",
+        "fn f(s: &mut [Ticket +Live]) {}",
     ] {
         rejects(body, Category::Unsupported, "E0002");
     }

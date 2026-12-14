@@ -1595,7 +1595,7 @@ impl Checker<'_> {
             }
         }
         if matches!(op, Op::AsSlice | Op::AsMutSlice) {
-            crate::vector::validate_slice(item, span)?;
+            crate::vector::validate_slice(item, span, op == Op::AsMutSlice)?;
         }
         let item = item.clone();
         self.loans.truncate(before);

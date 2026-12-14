@@ -288,11 +288,6 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
             "fn main() -> u32 { let v = items(); let mut s = vec_as_slice(&v); return 0; }",
             "reassignable reference storage",
         ),
-        // `&[T]` checks its element where written, like `Vec<T>`.
-        (
-            "fn count<T>(s: &[T]) -> usize { return slice_len(s); } fn main() -> u32 { return 0; }",
-            "complete allow drop type",
-        ),
         // Brackets form only `&[T]`; indexing and arrays stay unsupported.
         (
             "fn main() -> u32 { let v = items(); return v[0].n; }",
