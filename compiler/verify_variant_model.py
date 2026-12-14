@@ -63,7 +63,7 @@ fn source(bytes:&Vec<u8>)->Option<text::Source>{let mut copy=vec_new::<u8>();let
         source += ('fn ' + name + '(bytes:&Vec<u8>)->Diagnostic{let grants=vec_new::<flow::Grant>();'
             'match source(bytes){None=>{return Diagnostic{phase:255,code:255,at:0};},Some(s)=>{match '
             + call + '{Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},'
-            'Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},}},}}\n')
+            'Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};},};},};}\n')
     return source + 'fn main()->Output{let mut raw=vec_new::<u8>();let _=io_read_input(&mut raw);return Output{signature:signature(&raw),body:body(&raw),contract:contract(&raw),checked:checked(&raw)};}'
 
 
