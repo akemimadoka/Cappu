@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 
 def require(value,message):
@@ -68,12 +69,17 @@ def accept(recorder,compiler,cc,result):
     binary=project/'query.exe';recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
     standalone=root/'standalone';standalone.mkdir();copied=standalone/binary.name;shutil.copy2(binary,copied)
     result['consumer']=dict(binary_sha256=digest(copied),c_sha256=digest(binary.with_suffix('.c')))
+    prepared = []
     for case in cases():
         folder=root/case['id'];folder.mkdir();path=folder/'input.bin';path.write_bytes(bytes((case['bits'],case['route']))+case['source'].encode())
+        prepared.append((case, folder, path))
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone,
+                            [['--input', path, '--fuel', '50000000'] for _, _, path in prepared])
+    for (case, folder, path), vm_raw in zip(prepared, vm_outputs):
         outputs=[]
         for mode,command in [('vm',[compiler,'run',manifest]),('native',[copied])]:
-            raw=recorder.run([*command,'--input',path,'--fuel','50000000'],cwd=standalone,
-                             env={**os.environ,'PATH':''} if mode=='native' else None)
+            raw=vm_raw if mode=='vm' else recorder.run([*command,'--input',path,'--fuel','50000000'],cwd=standalone,
+                                                       env={**os.environ,'PATH':''})
             (folder/(mode+'.json')).write_text(raw,encoding='utf-8',newline='\n');check(case,raw);outputs.append(protocol.decode(raw))
         require(protocol.exact(*outputs),'VM/native target query differs')
         bad=outputs[1];bad['value']['planned']=32 if case['bits']==64 else 64
