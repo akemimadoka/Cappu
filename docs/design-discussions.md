@@ -70,7 +70,7 @@
 | [D062](#d062) | 原生运行时与 C11 后端的实现边界 | 建议，尚未冻结 | [F0 代码生成](compiler/f0-codegen.md)、[聚合布局](compiler/f0-aggregate-layout.md)、[清理 IR](compiler/f0-cleanup-ir.md) |
 | [D063](#d063) | Stage 0 语言面增长与 F0 欠账 | 建议，尚未冻结 | [路线图](roadmap.md)、[D058](#d058) |
 | [D064](#d064) | 验收、合入与编号的工程基础设施 | 建议，尚未冻结 | [并行计划](workplan.md)、[GitHub CI](ci.md)、[统一验收](verification.md) |
-| [D065](#d065) | 以 `type` 别名取代 `struct` / `union` 声明透明形状 | 已采纳 v0.4.35（Stage 0 步骤一已实现，F0 与源码迁移待做） | §2.1、§2.5、L99、[D002](#d002)、[D052](#d052) |
+| [D065](#d065) | 以 `type` 别名取代 `struct` / `union` 声明透明形状 | 已采纳 v0.4.35（Stage 0 与 F0 单态声明已接通，Stage 0 源码迁移已合入；Python / JSON 迁移及旧声明拒绝待做） | §2.1、§2.5、L99、[D002](#d002)、[D052](#d052) |
 | [D066](#d066) | 文本字符串方向与 C 互操作的推进次序 | 文本首版方向已确认（2026-12-13）：库实现分三阶段，阶段 1 `stdlib/utf8.cappu` 已实现；不改规范 | [D042](#d042)、[D058](#d058)、[D063](#d063)、[互操作路线](compiler/c-interop-llvm.md) |
 | [D067](#d067) | `ValueRepresentation` 更名为 `ValueRepr` | 已采纳：仅命名，语义不变 | §2.8、§10、[路线图](roadmap.md) |
 | [D068](#d068) | 封闭世界：检查裁决保持模块化，优化可用全程序信息 | 方向已确认，暂不实现；不改规范 | §1.1、§4.1、[D042](#d042)、[互操作路线](compiler/c-interop-llvm.md) |
