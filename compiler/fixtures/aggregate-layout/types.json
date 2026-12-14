@@ -167,7 +167,7 @@
     {
       "id": "C399",
       "name": "ordinary-padding",
-      "source": "struct P{a:u8,b:u32,c:u8}fn main(){}",
+      "source": "type P = {a:u8,b:u32,c:u8};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -205,7 +205,7 @@
     {
       "id": "C400",
       "name": "forward-dependency",
-      "source": "struct A{inner:B,y:u8}struct B{x:u32}fn main(){}",
+      "source": "type A = {inner:B,y:u8};type B = {x:u32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -252,7 +252,7 @@
     {
       "id": "C401",
       "name": "duplicate-type",
-      "source": "struct A{x:i32}struct A{y:i32}fn main(){}",
+      "source": "type A = {x:i32};type A = {y:i32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
@@ -265,59 +265,59 @@
     {
       "id": "C402",
       "name": "unknown-field-type",
-      "source": "struct A{x:Missing}fn main(){}",
+      "source": "type A = {x:Missing};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 2,
-          "byte_offset": 11
+          "byte_offset": 12
         }
       }
     },
     {
       "id": "C403",
       "name": "duplicate-field",
-      "source": "struct A{x:i32,x:i32}fn main(){}",
+      "source": "type A = {x:i32,x:i32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 1,
-          "byte_offset": 15
+          "byte_offset": 16
         }
       }
     },
     {
       "id": "C404",
       "name": "recursive-self",
-      "source": "struct A{a:A}fn main(){}",
+      "source": "type A = {a:A};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 3,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
     {
       "id": "C405",
       "name": "recursive-pair",
-      "source": "struct A{b:B}struct B{a:A}fn main(){}",
+      "source": "type A = {b:B};type B = {a:A};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 3,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
     {
       "id": "C406",
       "name": "transparent-equivalence",
-      "source": "struct A{x:i32,y:u8}struct B{x:i32,y:u8}fn main(){}",
+      "source": "type A = {x:i32,y:u8};type B = {x:i32,y:u8};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -376,7 +376,7 @@
     {
       "id": "C407",
       "name": "reordered-fields",
-      "source": "struct A{x:i32,y:u8}struct B{y:u8,x:i32}fn main(){}",
+      "source": "type A = {x:i32,y:u8};type B = {y:u8,x:i32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -435,7 +435,7 @@
     {
       "id": "C408",
       "name": "nominal-separation",
-      "source": "class A{x:i32}class B{x:i32}struct S{x:i32}fn main(){}",
+      "source": "class A{x:i32}class B{x:i32}type S = {x:i32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -528,59 +528,59 @@
     {
       "id": "C410",
       "name": "primitive-embedding",
-      "source": "struct A{..usize}fn main(){}",
+      "source": "type A = {..usize};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 4,
-          "byte_offset": 11
+          "byte_offset": 12
         }
       }
     },
     {
       "id": "C411",
       "name": "nominal-embedding",
-      "source": "class B{x:i32}struct A{..B}fn main(){}",
+      "source": "class B{x:i32}type A = {..B};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 8,
-          "byte_offset": 25
+          "byte_offset": 26
         }
       }
     },
     {
       "id": "C412",
       "name": "ambiguous-promotion",
-      "source": "struct A{x:i32}struct B{x:u32}struct C{..A,..B}fn main(){}",
+      "source": "type A = {x:i32};type B = {x:u32};type C = {..A,..B};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 6,
-          "byte_offset": 45
+          "byte_offset": 50
         }
       }
     },
     {
       "id": "C413",
       "name": "direct-and-promoted-name",
-      "source": "struct Base{x:i32}struct A{x:i32,..Base}fn main(){}",
+      "source": "type Base = {x:i32};type A = {x:i32,..Base};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 6,
-          "byte_offset": 35
+          "byte_offset": 38
         }
       }
     },
     {
       "id": "C414",
       "name": "alias-promotion",
-      "source": "struct A{x:i32}struct B{x:i32}struct Outer{..B}fn main(){}",
+      "source": "type A = {x:i32};type B = {x:i32};type Outer = {..B};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -655,52 +655,52 @@
     {
       "id": "C416",
       "name": "reserved-type-name",
-      "source": "struct _{x:i32}fn main(){}",
+      "source": "type _ = {x:i32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 4,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
     {
       "id": "C417",
       "name": "reserved-field-name",
-      "source": "struct A{else:i32}fn main(){}",
+      "source": "type A = {else:i32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 4,
-          "byte_offset": 9
+          "byte_offset": 10
         }
       }
     },
     {
       "id": "C418",
       "name": "builtin-type-redefinition",
-      "source": "struct i32{x:i32}fn main(){}",
+      "source": "type i32 = {x:i32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 1,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
     {
       "id": "C419",
       "name": "layout-size-overflow",
-      "source": "struct A0{x:usize}struct A1{a:A0,b:A0}struct A2{a:A1,b:A1}struct A3{a:A2,b:A2}struct A4{a:A3,b:A3}struct A5{a:A4,b:A4}struct A6{a:A5,b:A5}struct A7{a:A6,b:A6}struct A8{a:A7,b:A7}struct A9{a:A8,b:A8}struct A10{a:A9,b:A9}struct A11{a:A10,b:A10}struct A12{a:A11,b:A11}struct A13{a:A12,b:A12}struct A14{a:A13,b:A13}struct A15{a:A14,b:A14}struct A16{a:A15,b:A15}struct A17{a:A16,b:A16}struct A18{a:A17,b:A17}struct A19{a:A18,b:A18}struct A20{a:A19,b:A19}struct A21{a:A20,b:A20}struct A22{a:A21,b:A21}struct A23{a:A22,b:A22}struct A24{a:A23,b:A23}struct A25{a:A24,b:A24}struct A26{a:A25,b:A25}struct A27{a:A26,b:A26}struct A28{a:A27,b:A27}struct A29{a:A28,b:A28}struct A30{a:A29,b:A29}struct A31{a:A30,b:A30}struct A32{a:A31,b:A31}struct A33{a:A32,b:A32}struct A34{a:A33,b:A33}struct A35{a:A34,b:A34}struct A36{a:A35,b:A35}struct A37{a:A36,b:A36}struct A38{a:A37,b:A37}struct A39{a:A38,b:A38}struct A40{a:A39,b:A39}struct A41{a:A40,b:A40}struct A42{a:A41,b:A41}struct A43{a:A42,b:A42}struct A44{a:A43,b:A43}struct A45{a:A44,b:A44}struct A46{a:A45,b:A45}struct A47{a:A46,b:A46}struct A48{a:A47,b:A47}struct A49{a:A48,b:A48}struct A50{a:A49,b:A49}struct A51{a:A50,b:A50}struct A52{a:A51,b:A51}struct A53{a:A52,b:A52}struct A54{a:A53,b:A53}struct A55{a:A54,b:A54}struct A56{a:A55,b:A55}struct A57{a:A56,b:A56}struct A58{a:A57,b:A57}struct A59{a:A58,b:A58}struct A60{a:A59,b:A59}struct A61{a:A60,b:A60}fn main(){}",
+      "source": "type A0 = {x:usize};type A1 = {a:A0,b:A0};type A2 = {a:A1,b:A1};type A3 = {a:A2,b:A2};type A4 = {a:A3,b:A3};type A5 = {a:A4,b:A4};type A6 = {a:A5,b:A5};type A7 = {a:A6,b:A6};type A8 = {a:A7,b:A7};type A9 = {a:A8,b:A8};type A10 = {a:A9,b:A9};type A11 = {a:A10,b:A10};type A12 = {a:A11,b:A11};type A13 = {a:A12,b:A12};type A14 = {a:A13,b:A13};type A15 = {a:A14,b:A14};type A16 = {a:A15,b:A15};type A17 = {a:A16,b:A16};type A18 = {a:A17,b:A17};type A19 = {a:A18,b:A18};type A20 = {a:A19,b:A19};type A21 = {a:A20,b:A20};type A22 = {a:A21,b:A21};type A23 = {a:A22,b:A22};type A24 = {a:A23,b:A23};type A25 = {a:A24,b:A24};type A26 = {a:A25,b:A25};type A27 = {a:A26,b:A26};type A28 = {a:A27,b:A27};type A29 = {a:A28,b:A28};type A30 = {a:A29,b:A29};type A31 = {a:A30,b:A30};type A32 = {a:A31,b:A31};type A33 = {a:A32,b:A32};type A34 = {a:A33,b:A33};type A35 = {a:A34,b:A34};type A36 = {a:A35,b:A35};type A37 = {a:A36,b:A36};type A38 = {a:A37,b:A37};type A39 = {a:A38,b:A38};type A40 = {a:A39,b:A39};type A41 = {a:A40,b:A40};type A42 = {a:A41,b:A41};type A43 = {a:A42,b:A42};type A44 = {a:A43,b:A43};type A45 = {a:A44,b:A44};type A46 = {a:A45,b:A45};type A47 = {a:A46,b:A46};type A48 = {a:A47,b:A47};type A49 = {a:A48,b:A48};type A50 = {a:A49,b:A49};type A51 = {a:A50,b:A50};type A52 = {a:A51,b:A51};type A53 = {a:A52,b:A52};type A54 = {a:A53,b:A53};type A55 = {a:A54,b:A54};type A56 = {a:A55,b:A55};type A57 = {a:A56,b:A56};type A58 = {a:A57,b:A57};type A59 = {a:A58,b:A58};type A60 = {a:A59,b:A59};type A61 = {a:A60,b:A60};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 5,
-          "byte_offset": 1386
+          "byte_offset": 1509
         }
       }
     },
@@ -754,7 +754,7 @@
     {
       "id": "C422",
       "name": "non-copy-field-composition",
-      "source": "class Inner{x:i32}struct Outer{item:Inner}fn main(){}",
+      "source": "class Inner{x:i32}type Outer = {item:Inner};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -795,7 +795,7 @@
     {
       "id": "C423",
       "name": "body-check-is-a-separate-phase",
-      "source": "struct P{x:i32}fn main()->bool{return missing;}",
+      "source": "type P = {x:i32};fn main()->bool{return missing;}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -821,7 +821,7 @@
     {
       "id": "C437",
       "name": "contextual-field-keeps-type-and-layout",
-      "source": "struct S{priv:i32}fn main()->i32{return S{priv:1}.priv;}",
+      "source": "type S = {priv:i32};fn main()->i32{return S{priv:1}.priv;}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -860,20 +860,20 @@
     {
       "id": "C516",
       "name": "primitive-embedding-boundary-unchanged",
-      "source": "struct A{..u32}fn main(){}",
+      "source": "type A = {..u32};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 4,
-          "byte_offset": 11
+          "byte_offset": 12
         }
       }
     },
     {
       "id": "C517",
       "name": "class-owner-with-struct-subobject",
-      "source": "struct Base{x:u32,flag:bool}class Wrap{tag:u8,..Base,tail:u8}fn main(){}",
+      "source": "type Base = {x:u32,flag:bool};class Wrap{tag:u8,..Base,tail:u8}fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -932,7 +932,7 @@
     {
       "id": "C518",
       "name": "three-level-embedded-storage-and-paths",
-      "source": "struct Leaf{x:u8}struct Mid{tag:u32,..Leaf}struct Top{head:bool,..Mid,tail:u8}fn main(){}",
+      "source": "type Leaf = {x:u8};type Mid = {tag:u32,..Leaf};type Top = {head:bool,..Mid,tail:u8};fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -1006,39 +1006,39 @@
     {
       "id": "C519",
       "name": "diamond-promotion-is-ambiguous",
-      "source": "struct A{x:i32}struct B{..A}struct C{..A}struct D{..B,..C}fn main(){}",
+      "source": "type A = {x:i32};type B = {..A};type C = {..A};type D = {..B,..C};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 6,
-          "byte_offset": 56
+          "byte_offset": 63
         }
       }
     },
     {
       "id": "C520",
       "name": "recursive-embedding-cycle",
-      "source": "struct A{..A}fn main(){}",
+      "source": "type A = {..A};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 3,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
     {
       "id": "C521",
       "name": "final-tail-alignment-overflow",
-      "source": "struct T0{x:u8}struct T1{a:T0,b:T0}struct T2{a:T1,b:T1}struct T3{a:T2,b:T2}struct T4{a:T3,b:T3}struct T5{a:T4,b:T4}struct T6{a:T5,b:T5}struct T7{a:T6,b:T6}struct T8{a:T7,b:T7}struct T9{a:T8,b:T8}struct T10{a:T9,b:T9}struct T11{a:T10,b:T10}struct T12{a:T11,b:T11}struct T13{a:T12,b:T12}struct T14{a:T13,b:T13}struct T15{a:T14,b:T14}struct T16{a:T15,b:T15}struct T17{a:T16,b:T16}struct T18{a:T17,b:T17}struct T19{a:T18,b:T18}struct T20{a:T19,b:T19}struct T21{a:T20,b:T20}struct T22{a:T21,b:T21}struct T23{a:T22,b:T22}struct T24{a:T23,b:T23}struct T25{a:T24,b:T24}struct T26{a:T25,b:T25}struct T27{a:T26,b:T26}struct T28{a:T27,b:T27}struct T29{a:T28,b:T28}struct T30{a:T29,b:T29}struct T31{a:T30,b:T30}struct T32{a:T31,b:T31}struct T33{a:T32,b:T32}struct T34{a:T33,b:T33}struct T35{a:T34,b:T34}struct T36{a:T35,b:T35}struct T37{a:T36,b:T36}struct T38{a:T37,b:T37}struct T39{a:T38,b:T38}struct T40{a:T39,b:T39}struct T41{a:T40,b:T40}struct T42{a:T41,b:T41}struct T43{a:T42,b:T42}struct T44{a:T43,b:T43}struct T45{a:T44,b:T44}struct T46{a:T45,b:T45}struct T47{a:T46,b:T46}struct T48{a:T47,b:T47}struct T49{a:T48,b:T48}struct T50{a:T49,b:T49}struct T51{a:T50,b:T50}struct T52{a:T51,b:T51}struct T53{a:T52,b:T52}struct T54{a:T53,b:T53}struct T55{a:T54,b:T54}struct T56{a:T55,b:T55}struct T57{a:T56,b:T56}struct T58{a:T57,b:T57}struct T59{a:T58,b:T58}struct T60{a:T59,b:T59}struct T61{a:T60,b:T60}struct T62{a:T61,b:T61}struct T63{a:T62,b:T62}struct Top{anchor:u32,b63:T63,b62:T62,b61:T61,b60:T60,b59:T59,b58:T58,b57:T57,b56:T56,b55:T55,b54:T54,b53:T53,b52:T52,b51:T51,b50:T50,b49:T49,b48:T48,b47:T47,b46:T46,b45:T45,b44:T44,b43:T43,b42:T42,b41:T41,b40:T40,b39:T39,b38:T38,b37:T37,b36:T36,b35:T35,b34:T34,b33:T33,b32:T32,b31:T31,b30:T30,b29:T29,b28:T28,b27:T27,b26:T26,b25:T25,b24:T24,b23:T23,b22:T22,b21:T21,b20:T20,b19:T19,b18:T18,b17:T17,b16:T16,b15:T15,b14:T14,b13:T13,b12:T12,b11:T11,b10:T10,b9:T9,b8:T8,b7:T7,b6:T6,b5:T5,b4:T4,b3:T3,x:u8,y:u8,z:u8}fn main(){}",
+      "source": "type T0 = {x:u8};type T1 = {a:T0,b:T0};type T2 = {a:T1,b:T1};type T3 = {a:T2,b:T2};type T4 = {a:T3,b:T3};type T5 = {a:T4,b:T4};type T6 = {a:T5,b:T5};type T7 = {a:T6,b:T6};type T8 = {a:T7,b:T7};type T9 = {a:T8,b:T8};type T10 = {a:T9,b:T9};type T11 = {a:T10,b:T10};type T12 = {a:T11,b:T11};type T13 = {a:T12,b:T12};type T14 = {a:T13,b:T13};type T15 = {a:T14,b:T14};type T16 = {a:T15,b:T15};type T17 = {a:T16,b:T16};type T18 = {a:T17,b:T17};type T19 = {a:T18,b:T18};type T20 = {a:T19,b:T19};type T21 = {a:T20,b:T20};type T22 = {a:T21,b:T21};type T23 = {a:T22,b:T22};type T24 = {a:T23,b:T23};type T25 = {a:T24,b:T24};type T26 = {a:T25,b:T25};type T27 = {a:T26,b:T26};type T28 = {a:T27,b:T27};type T29 = {a:T28,b:T28};type T30 = {a:T29,b:T29};type T31 = {a:T30,b:T30};type T32 = {a:T31,b:T31};type T33 = {a:T32,b:T32};type T34 = {a:T33,b:T33};type T35 = {a:T34,b:T34};type T36 = {a:T35,b:T35};type T37 = {a:T36,b:T36};type T38 = {a:T37,b:T37};type T39 = {a:T38,b:T38};type T40 = {a:T39,b:T39};type T41 = {a:T40,b:T40};type T42 = {a:T41,b:T41};type T43 = {a:T42,b:T42};type T44 = {a:T43,b:T43};type T45 = {a:T44,b:T44};type T46 = {a:T45,b:T45};type T47 = {a:T46,b:T46};type T48 = {a:T47,b:T47};type T49 = {a:T48,b:T48};type T50 = {a:T49,b:T49};type T51 = {a:T50,b:T50};type T52 = {a:T51,b:T51};type T53 = {a:T52,b:T52};type T54 = {a:T53,b:T53};type T55 = {a:T54,b:T54};type T56 = {a:T55,b:T55};type T57 = {a:T56,b:T56};type T58 = {a:T57,b:T57};type T59 = {a:T58,b:T58};type T60 = {a:T59,b:T59};type T61 = {a:T60,b:T60};type T62 = {a:T61,b:T61};type T63 = {a:T62,b:T62};type Top = {anchor:u32,b63:T63,b62:T62,b61:T61,b60:T60,b59:T59,b58:T58,b57:T57,b56:T56,b55:T55,b54:T54,b53:T53,b52:T52,b51:T51,b50:T50,b49:T49,b48:T48,b47:T47,b46:T46,b45:T45,b44:T44,b43:T43,b42:T42,b41:T41,b40:T40,b39:T39,b38:T38,b37:T37,b36:T36,b35:T35,b34:T34,b33:T33,b32:T32,b31:T31,b30:T30,b29:T29,b28:T28,b27:T27,b26:T26,b25:T25,b24:T24,b23:T23,b22:T22,b21:T21,b20:T20,b19:T19,b18:T18,b17:T17,b16:T16,b15:T15,b14:T14,b13:T13,b12:T12,b11:T11,b10:T10,b9:T9,b8:T8,b7:T7,b6:T6,b5:T5,b4:T4,b3:T3,x:u8,y:u8,z:u8};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 1,
           "code": 5,
-          "byte_offset": 1442
+          "byte_offset": 1568
         }
       }
     },
@@ -1181,7 +1181,7 @@
     {
       "id": "C1244",
       "name": "struct-field-in-copy-class",
-      "source": "struct S{x:i32,y:i32}class A{s:S,copy}fn main(){}",
+      "source": "type S = {x:i32,y:i32};class A{s:S,copy}fn main(){}",
       "target_bits": 64,
       "expected": {
         "types": [
@@ -1322,13 +1322,13 @@
     {
       "id": "C1250",
       "name": "struct-has-no-copy-declaration",
-      "source": "struct A{x:i32,copy}fn main(){}",
+      "source": "type A = {x:i32,copy};fn main(){}",
       "target_bits": 64,
       "expected": {
         "error": {
           "phase": 0,
           "code": 3,
-          "byte_offset": 19
+          "byte_offset": 20
         }
       }
     },

@@ -43,32 +43,32 @@
     "C343": {
       "phase": 1,
       "code": 11,
-      "byte_offset": 25
+      "byte_offset": 27
     },
     "C344": {
       "phase": 1,
       "code": 11,
-      "byte_offset": 25
+      "byte_offset": 27
     },
     "C345": {
       "phase": 1,
       "code": 11,
-      "byte_offset": 27
+      "byte_offset": 29
     },
     "C346": {
       "phase": 2,
       "code": 13,
-      "byte_offset": 52
+      "byte_offset": 54
     },
     "C347": {
       "phase": 2,
       "code": 14,
-      "byte_offset": 28
+      "byte_offset": 30
     },
     "C348": {
       "phase": 2,
       "code": 8,
-      "byte_offset": 97
+      "byte_offset": 101
     },
     "C349": {
       "phase": 2,
@@ -83,32 +83,32 @@
     "C351": {
       "phase": 1,
       "code": 67,
-      "byte_offset": 7
+      "byte_offset": 5
     },
     "C352": {
       "phase": 1,
       "code": 70,
-      "byte_offset": 45
+      "byte_offset": 50
     },
     "C353": {
       "phase": 1,
       "code": 9,
-      "byte_offset": 38
+      "byte_offset": 40
     },
     "C354": {
       "phase": 2,
       "code": 8,
-      "byte_offset": 84
+      "byte_offset": 86
     },
     "C355": {
       "phase": 2,
       "code": 8,
-      "byte_offset": 46
+      "byte_offset": 48
     },
     "C356": {
       "phase": 2,
       "code": 14,
-      "byte_offset": 42
+      "byte_offset": 44
     }
   },
   "plans": {
@@ -290,7 +290,7 @@
     {
       "id": "C559",
       "name": "ir-parameter-nested-projection",
-      "source": "struct I{x:i32}struct O{i:I}fn get(p:O)->i32{return p.i.x;}fn main()->i32{return get(O{i:I{x:5}});}",
+      "source": "type I = {x:i32};type O = {i:I};fn get(p:O)->i32{return p.i.x;}fn main()->i32{return get(O{i:I{x:5}});}",
       "expected": {
         "status": "returned",
         "value": 5

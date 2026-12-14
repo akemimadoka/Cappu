@@ -373,10 +373,12 @@ def migrate_cappu(cappu, write, report):
             path.write_bytes(new.encode('utf-8'))
 
 
-# The tool itself, its tests, and the Stage 0 test that compares both forms on purpose.
+# The tools themselves, their tests, and the Stage 0 test that compares both forms on purpose.
 SKIP = {
     'tools/migrate_type_shapes.py',
     'tools/tests/test_migrate_type_shapes.py',
+    'tools/migrate_type_shape_fixtures.py',
+    'tools/tests/test_migrate_type_shape_fixtures.py',
     'bootstrap/tests/type_shapes.rs',
 }
 

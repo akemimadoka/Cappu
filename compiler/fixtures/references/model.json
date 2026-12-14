@@ -126,8 +126,8 @@
     },
     {
       "id": "C4841",
-      "source": "struct P{x:i32,y:i32} struct Q{x:i32,y:i32} fn f(a:&P,b:&Q,c:&mut P){}",
-      "source_sha256": "393eed86f8ab12239e7235046e5fa7d4a477b929d8169bb22de635a885a3c7a6",
+      "source": "type P = {x:i32,y:i32}; type Q = {x:i32,y:i32}; fn f(a:&P,b:&Q,c:&mut P){}",
+      "source_sha256": "f72757d0bbfeb5464d95cf33fdc73618e87b1c23b5d5b3a82da12815abcfa230",
       "expected": {
         "types": 10,
         "parameters": [
@@ -220,8 +220,8 @@
     },
     {
       "id": "C4842",
-      "source": "struct P{x:i32,y:i32} struct Q{y:i32,x:i32} fn f(a:&P,b:&Q){}",
-      "source_sha256": "6b068e218ee8642d0018b23e27708d8f696d3d388782a85823580c5d5f4225a3",
+      "source": "type P = {x:i32,y:i32}; type Q = {y:i32,x:i32}; fn f(a:&P,b:&Q){}",
+      "source_sha256": "93d080e0aa582c0eb21bff386ca2c1df5c96cd50254b5fe6abe9c40fd7f52c4b",
       "expected": {
         "types": 11,
         "parameters": [
@@ -540,8 +540,8 @@
     },
     {
       "id": "C4846",
-      "source": "struct P{x:usize} fn f(a:&mut P,b:&mut P,c:&P){}",
-      "source_sha256": "cbcd41d703a71f99d23c4bb6ffa8a1c99b0e5d75d09319833fac01ed54f77427",
+      "source": "type P = {x:usize}; fn f(a:&mut P,b:&mut P,c:&P){}",
+      "source_sha256": "01806403dc72fd853edea42224b7f5a7afed686811f1be26e3fc166df1a1ca00",
       "expected": {
         "types": 10,
         "parameters": [
@@ -634,8 +634,8 @@
     },
     {
       "id": "C4847",
-      "source": "union U{x:usize} fn f(a:&U,b:&mut U){}",
-      "source_sha256": "28af846d8d3843e843cba81c0555540ec65a9ba42e5f503c533951dcbf4c6850",
+      "source": "type U = union {x:usize}; fn f(a:&U,b:&mut U){}",
+      "source_sha256": "0020b4eaad281c3ad909dd8a0c291a19ca82df4b00fa356459a442362c8977ae",
       "expected": {
         "types": 10,
         "parameters": [

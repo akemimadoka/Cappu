@@ -1650,13 +1650,13 @@
     {
       "id": "C1192",
       "component": "typed",
-      "source": "struct P{x:i32} fn f(s:&[u8])->usize{return 0;} fn main(){}",
+      "source": "type P = {x:i32}; fn f(s:&[u8])->usize{return 0;} fn main(){}",
       "target_bits": 64,
       "fuel": 50000000,
       "expected": {
         "phase": 1,
         "diagnostic": 74,
-        "byte_offset": 23
+        "byte_offset": 25
       },
       "bootstrap_decision": "accepted"
     },

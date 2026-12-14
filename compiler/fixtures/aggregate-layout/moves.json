@@ -199,13 +199,13 @@
     {
       "id": "C539",
       "name": "constructor-initializers-are-left-to-right",
-      "source": "class C{x:i32}struct P{a:C,b:i32}fn main()->i32{let c=C{x:1};let p=P{a:c,b:c.x};return 0;}",
+      "source": "class C{x:i32}type P = {a:C,b:i32};fn main()->i32{let c=C{x:1};let p=P{a:c,b:c.x};return 0;}",
       "expected": {
         "accepted": false,
         "error": {
           "phase": 3,
           "code": 1,
-          "byte_offset": 75
+          "byte_offset": 77
         }
       },
       "seed_decision": "invalid"
@@ -213,7 +213,7 @@
     {
       "id": "C540",
       "name": "constructor-evaluates-source-not-field-order",
-      "source": "class C{x:i32}struct P{a:C,b:i32}fn main()->i32{let c=C{x:1};let p=P{b:c.x,a:c};return p.b;}",
+      "source": "class C{x:i32}type P = {a:C,b:i32};fn main()->i32{let c=C{x:1};let p=P{b:c.x,a:c};return p.b;}",
       "expected": {
         "accepted": true
       },
@@ -222,7 +222,7 @@
     {
       "id": "C541",
       "name": "nested-copy-projection-observes-owner",
-      "source": "class C{x:i32}struct P{c:C}fn main()->i32{let p=P{c:C{x:1}};let q=p;return q.c.x;}",
+      "source": "class C{x:i32}type P = {c:C};fn main()->i32{let p=P{c:C{x:1}};let q=p;return q.c.x;}",
       "expected": {
         "accepted": true
       },
@@ -231,13 +231,13 @@
     {
       "id": "C542",
       "name": "partial-noncopy-projection-has-explicit-boundary",
-      "source": "class C{x:i32}struct P{c:C}fn main()->i32{let p=P{c:C{x:1}};let q=p.c;return q.x;}",
+      "source": "class C{x:i32}type P = {c:C};fn main()->i32{let p=P{c:C{x:1}};let q=p.c;return q.x;}",
       "expected": {
         "accepted": false,
         "error": {
           "phase": 3,
           "code": 2,
-          "byte_offset": 68
+          "byte_offset": 70
         }
       },
       "seed_decision": "accepted"
@@ -360,7 +360,7 @@
     {
       "id": "C553",
       "name": "copy-struct-read-is-not-a-move",
-      "source": "struct P{x:i32}fn main()->i32{let p=P{x:1};let q=p;return p.x+q.x;}",
+      "source": "type P = {x:i32};fn main()->i32{let p=P{x:1};let q=p;return p.x+q.x;}",
       "expected": {
         "accepted": true
       },

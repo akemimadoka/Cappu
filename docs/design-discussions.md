@@ -1160,6 +1160,8 @@ Rust 用户对 `struct` 的预期，在 Cappu 中对应名义 `class`：字段�
 
    步骤二的源码改写工具 `tools/migrate_type_shapes.py` 已就绪，只在 Stage 0 隐藏命令 `__shape-declarations` 报告的位置改写。`.cappu` 文件直接交给 Stage 0 定位。Rust / Python 测试与生成器中的嵌入字面量先还原为运行时文本（宿主转义；格式串的双写花括号与占位符），再交给 Stage 0 定位。改写后的字面量须满足“还原后等于对还原文本的改写”。Stage 0 无法解析或还原不可靠的字面量只报告，不改写，也不计入迁移完成；报告所用的词法扫描跳过 Cappu 注释与字面量。JSON 夹具只报告。步骤二以旧冻结预期为独立依据：按各夹具 schema 标明位置、行列与源码哈希字段，经精确偏移映射推导新预期；其余字段保持不变。F0 / Stage 0 的新输出只作对照，不一致项阻止自动写入，交人工审阅。
 
+   JSON 夹具由 `tools/migrate_type_shape_fixtures.py` 按上述原则迁移。每个夹具文件显式列出位置字段，以用例 ID 为键的旁表（如 `aggregate-layout/ir.json` 的 `rejections`）按所属用例的映射处理；映射会改变但未列入的整数字段报告给人工确认。各夹具的 F0 专项门槛判定列表是否完整。已迁移 references、aggregate-layout 与 `typed.json`；resource-cleanup 与 variants 分批进行，其中 `variants/model.json` 以 `resource-cleanup/model.json` 为基准打补丁，须与之同批重算。
+
    车道分工：车道 B 负责 Stage 0、迁移工具与 bootstrap 测试，车道 A 负责 F0 解析器，车道 C 负责 LSP / VS Code 与 `module_graph` 关键字表。步骤二、三改动面大，安排在 F0 引用栈收尾之后，避免与在途 PR 反复冲突。
 3. **一般类型别名的边界（首版收窄）。** 首版 `type` 只接受形状右侧，右侧为一般类型时报告不支持。原因：
    - 一般别名会引入新问题，包括右侧携带能力项或身份 / 区域参数（`type P = Ptr<@r, T>`）、把 concept 名放在右侧、别名链能否用于 `&..A`，以及它与 D052 单位类型的关系。这些都与消除 struct 误读无关。

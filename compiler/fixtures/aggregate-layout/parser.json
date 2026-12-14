@@ -5,7 +5,7 @@
     {
       "id": "C357",
       "name": "field-source-order",
-      "source": "struct P{x:i32,y:i32}fn main()->P{return P{y:2,x:1};}",
+      "source": "type P = {x:i32,y:i32};fn main()->P{return P{y:2,x:1};}",
       "expected": {
         "aggregates": [
           {
@@ -60,7 +60,7 @@
     {
       "id": "C358",
       "name": "nested-record-projection",
-      "source": "struct I{x:i32}struct O{inner:I}fn main()->i32{return O{inner:I{x:7}}.inner.x;}",
+      "source": "type I = {x:i32};type O = {inner:I};fn main()->i32{return O{inner:I{x:7}}.inner.x;}",
       "expected": {
         "aggregates": [
           {
@@ -129,7 +129,7 @@
     {
       "id": "C359",
       "name": "field-assignment",
-      "source": "struct P{x:i32,y:i32}fn main()->i32{let mut p=P{x:1,y:2};p.x=p.y+3;return p.x;}",
+      "source": "type P = {x:i32,y:i32};fn main()->i32{let mut p=P{x:1,y:2};p.x=p.y+3;return p.x;}",
       "expected": {
         "aggregates": [
           {
@@ -287,7 +287,7 @@
     {
       "id": "C362",
       "name": "embedded-subobject",
-      "source": "struct Outer{lead:bool,..Base,tail:bool}struct Base{x:u32}fn main()->u32{return a.Base.x;}",
+      "source": "type Outer = {lead:bool,..Base,tail:bool};type Base = {x:u32};fn main()->u32{return a.Base.x;}",
       "expected": {
         "aggregates": [
           {
@@ -352,7 +352,7 @@
     {
       "id": "C363",
       "name": "empty-and-unit",
-      "source": "struct Empty{}struct Unit{item:void}fn main()->Unit{return Unit{item:()};}",
+      "source": "type Empty = {};type Unit = {item:void};fn main()->Unit{return Unit{item:()};}",
       "expected": {
         "aggregates": [
           {
@@ -604,7 +604,7 @@
     {
       "id": "C369",
       "name": "forward-field-type",
-      "source": "struct A{b:B}struct B{x:i32}fn main()->A{return A{b:B{x:2}};}",
+      "source": "type A = {b:B};type B = {x:i32};fn main()->A{return A{b:B{x:2}};}",
       "expected": {
         "aggregates": [
           {
@@ -667,7 +667,7 @@
     {
       "id": "C370",
       "name": "record-return-and-parameter",
-      "source": "struct P{x:i32}fn pass(p:P)->P{return p;}fn main()->P{return pass(P{x:3});}",
+      "source": "type P = {x:i32};fn pass(p:P)->P{return p;}fn main()->P{return pass(P{x:3});}",
       "expected": {
         "aggregates": [
           {
@@ -803,11 +803,11 @@
     {
       "id": "C373",
       "name": "missing-field-colon",
-      "source": "struct P{x i32}fn main(){}",
+      "source": "type P = {x i32};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 11
+          "byte_offset": 12
         }
       }
     },
@@ -968,18 +968,7 @@
     {
       "id": "C433",
       "name": "struct-pub-modifier",
-      "source": "struct S{pub x:i32}fn main(){}",
-      "expected": {
-        "diagnostic": {
-          "code": 3,
-          "byte_offset": 13
-        }
-      }
-    },
-    {
-      "id": "C434",
-      "name": "struct-priv-modifier",
-      "source": "struct S{priv x:i32}fn main(){}",
+      "source": "type S = {pub x:i32};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
@@ -988,9 +977,20 @@
       }
     },
     {
+      "id": "C434",
+      "name": "struct-priv-modifier",
+      "source": "type S = {priv x:i32};fn main(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 15
+        }
+      }
+    },
+    {
       "id": "C435",
       "name": "priv-is-contextual-struct-field",
-      "source": "struct S{priv:i32}fn main()->S{return S{priv:1};}",
+      "source": "type S = {priv:i32};fn main()->S{return S{priv:1};}",
       "expected": {
         "aggregates": [
           {
@@ -1033,7 +1033,7 @@
     {
       "id": "C436",
       "name": "empty-record-and-trailing-field-comma",
-      "source": "struct P{x:i32}struct E{}fn main()->E{let p=P{x:1,};return E{};}",
+      "source": "type P = {x:i32};type E = {};fn main()->E{let p=P{x:1,};return E{};}",
       "expected": {
         "aggregates": [
           {
@@ -1560,7 +1560,7 @@
     {
       "id": "C5022",
       "name": "type-shape-mixed-old-new",
-      "source": "type A = {b:B};struct B{x:i32}fn main()->A{return A{b:B{x:2}};}",
+      "source": "type A = {b:B};type B = {x:i32};fn main()->A{return A{b:B{x:2}};}",
       "expected": {
         "aggregates": [
           {

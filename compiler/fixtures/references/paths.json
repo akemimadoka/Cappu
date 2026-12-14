@@ -31,8 +31,8 @@
     },
     {
       "id": "C4881",
-      "source": "struct Pair{x:usize,y:usize} fn f(p:&Pair)->usize{return p.x+(*p).x;}",
-      "source_sha256": "7e05794365b1a6fc5ce0a8800c9c0a965b8b3c3a774f26c372d8ab6f7d607fd4",
+      "source": "type Pair = {x:usize,y:usize}; fn f(p:&Pair)->usize{return p.x+(*p).x;}",
+      "source_sha256": "489c0a1212c21d1c46ef40f13c965d281ca08bf6d02461afd2d778a22a7e044f",
       "expected": {
         "places": [
           {
@@ -84,8 +84,8 @@
     },
     {
       "id": "C4882",
-      "source": "struct Point{x:usize,y:usize} struct Outer{tag:usize,..Point} fn f(p:&Outer)->usize{return p.x+p.Point.x;}",
-      "source_sha256": "5627a737683615c77354262a92a4a5dd49cd60a0e3566573f31338a1ed20077f",
+      "source": "type Point = {x:usize,y:usize}; type Outer = {tag:usize,..Point}; fn f(p:&Outer)->usize{return p.x+p.Point.x;}",
+      "source_sha256": "56b4ea54420794df4306084c6f15a33f211b92b1e67ab7bd3ff880847c316c78",
       "expected": {
         "places": [
           {
@@ -191,8 +191,8 @@
     },
     {
       "id": "C4884",
-      "source": "struct Pair{x:usize,y:usize} fn f(p:&mut Pair)->usize{return p.x+p.y;}",
-      "source_sha256": "b2f39ff291179cfb48aa432b8bea2d6935edb5ed8b68e1a16ebfa455ad2e952d",
+      "source": "type Pair = {x:usize,y:usize}; fn f(p:&mut Pair)->usize{return p.x+p.y;}",
+      "source_sha256": "facbb487e6ce4cf3fbbd180cca1f7794fbbde5e4b10eefd02ae330ace188ac78",
       "expected": {
         "places": [
           {
@@ -326,8 +326,8 @@
     },
     {
       "id": "C4888",
-      "source": "linear concept A{} class Ticket{} struct Owned{n:usize,ticket:Ticket +A} fn f(p:&Owned)->usize{return p.n;}",
-      "source_sha256": "6a3dcf54cf3c6c76e8670fba1cb04ebcf843830d2616c0b91d72b109b6c181ff",
+      "source": "linear concept A{} class Ticket{} type Owned = {n:usize,ticket:Ticket +A}; fn f(p:&Owned)->usize{return p.n;}",
+      "source_sha256": "93e4b2dbce81cf05b7c32fd0f1fdc2a4bb986fb604a3cfca9d0a5b7ae37b380b",
       "expected": {
         "places": [
           {
@@ -517,8 +517,8 @@
     },
     {
       "id": "C4902",
-      "source": "struct Point{x:usize,y:usize} struct Outer{tag:usize,..Point} fn read(p:&usize)->usize{return *p;} fn f(p:Outer)->usize{return read(&p.x)+read(&p.Point.x);}",
-      "source_sha256": "55126bf7571a8366a9fc36fba55a499b05a7b353ea8db6bc343d8675d9631c6b",
+      "source": "type Point = {x:usize,y:usize}; type Outer = {tag:usize,..Point}; fn read(p:&usize)->usize{return *p;} fn f(p:Outer)->usize{return read(&p.x)+read(&p.Point.x);}",
+      "source_sha256": "6debc2237488882bef16cfe8bc54a17834806d285aae4669d4c59446798da248",
       "expected": {
         "places": [
           {
@@ -704,8 +704,8 @@
     },
     {
       "id": "C4904",
-      "source": "struct Pair{x:usize,y:usize} fn read(p:&usize)->usize{return *p;} fn f(p:&Pair)->usize{return read(&p.y);}",
-      "source_sha256": "174b96a72a1a8fdb8fb147b1aa576d7bdfe9f0434fac3d52448d148d13b9b9d9",
+      "source": "type Pair = {x:usize,y:usize}; fn read(p:&usize)->usize{return *p;} fn f(p:&Pair)->usize{return read(&p.y);}",
+      "source_sha256": "6d733dc177f7ea1315434d2a5da16a04e28994ae223b13773acd3cece006664e",
       "expected": {
         "places": [
           {
