@@ -199,7 +199,7 @@ $$
 2. **DMA 环归属、封存校验印章与一等调用步结果（P2 协议核、L1、L6①②③、L10、L16）**：每张票据携带归属环品牌 `r` 与状态 `PSLive csum | PSSpent | PSPending step csum`。`OpWritePayload` 保留活票所有权但强制将 `csum` 置为 `false`（P2）；`OpTrySubmit` 要求 `PSLive true` 与同品牌 `TRing r`，分配全新的调用步标记 `step`，压入可复制的 `TRes step` 并将该票据置为 `PSPending step true`。仅当 `SMatchRes` 匹配**同一步标记**的 `TRes step` 时，栈上挂起的票据才按当步动态结果 `outcomes[dstep]` 解析为 `PSSpent`（`Sent`）或恢复 `PSLive true`（`Busy`），从而静态拒绝保存旧 `Busy` 枚举跨次重放能力（L6③）以及 `Sent` 后访问帧头/负载（L16）。
 3. **动态向量容器与分支汇合（L21、L22、L28，以及 L29 的具体类型分类）**：`TVec elem known_empty` 仅在 `droppable elem = true` 时允许隐式丢弃；装载活票的 `Vec` 必须经 `SWhilePop` 或 `SPopBranch` 逐项移出核销，从空分支获得 `known_empty = true` 后由 `OpVecIntoEmpty` 消费（L28）。`SWithElemMut` 将目标槽位前后的元素暂存于续体帧 `KEndElemMut before after` 中，检查器在块出口核对元素类型，并由 `guard_flow` 沿每次栈重排保留该元素的固定存储类型。在每个原子操作后核对所需能力，消费、装入其他拥有值或使必需印章失效都会拒绝，即使后续代码试图恢复类型（L21）。结构化分支通过 `join_ctx` 合并可选变体并求非线性印章交集，拒绝不对称消耗线性资源的分支汇合（L22）。
 
-**L21 的证明层次。** check_prog 将 ownership_check_prog 与 storage_checked 合取；core_checked_reachable 在安全归纳中只使用 typed_prog，将 storage_checked 分量丢弃。guard_flow_op_storage 等已有定理描述检查器的一步静态来源 / 类型约束，不等于机器执行在所有可观察点维持固定元素类型的语义定理。当前 guard_flow 的加强规则有裁决回归，但其必要性和完整的观察者不变量尚未证明。
+**L21 的证明层次。** `check_prog` 将 `ownership_check_prog` 与 `storage_checked` 合取。`CoreSafety.v` 的 `core_checked_reachable` 只使用 `typed_prog` 证明主线无故障与多维资源守恒；`CoreGuardSafety.v` 进一步将 `guard_flow` / `guards_val_ok` 完整嵌入多步续体归纳（`guarded_k` / `guarded_mstate`），由 `core_guard_preservation`、`core_guarded_reachable` 与 `core_reachable_observable_storage_sound` 证明通过完整 `check_prog` 的程序在从 `minitial` 出发的任意可达运行状态上都维持受保护存储槽位的固定类型，同时用独立反例定理区分“可观察点类型安全”与“源身份保持”。详情见下文 [L21 / R10 固定存储的可观察点语义（C3）](#l21--r10-固定存储的可观察点语义c3)。
 
 CoreRegression.v 的 review_elem_replace_rejects 证明加强检查器拒绝换票；review_elem_replace_runs 同时证明同一原始程序可正常返回并配平账本。l21_raw_elem_mut_consumption_causes_fault 是另一个真实出错反例，不能拿它证明 guard_flow 所有额外拒绝都对应机器错误。R10 放宽或复用规则前须先加入能观察借用期间存储类型的语义和不变量；当前保留规范规则，不以原始机器能运行便放宽。
 
@@ -231,7 +231,7 @@ CoreRegression.v 的 review_elem_replace_rejects 证明加强检查器拒绝换�
 | **L14** | 持有未决活票期间触发 `STrap` | `true` | 立即进入独立终态 `MTrapped` |
 | **L16** | `Sent` 分支内继续调用 `OpReadHeader` 访问报文槽 | `false` | 原始机器到达 `MFault` |
 | **L17 / L30** | 向 `Arena` 存入含活票 `Option` 或局部借用 `&local` | `false` | L17 `reset` 后破坏 `pkts_balanced`；L30 出作用域解引用到达 `MFault` |
-| **L21** | 经 `SWithElemMut` 核销 / 换票 / 失印章后恢复 vs 保持元素类型 | `false` / `true` | 加强规则为裁决一致性回归；部分原始反例确实 MFault，换票反例也有正常配平轨迹。完整可观察点存储类型安全尚待证明 |
+| **L21** | 经 `SWithElemMut` 核销 / 换票 / 失印章后恢复 vs 保持元素类型 | `false` / `true` | `CoreGuardSafety.v` 已证多步可达可观察点存储类型安全（`core_reachable_observable_storage_sound`）及失印章/核销破坏不变量；换票反例同时分离纯类型可观察安全与源身份保持 |
 | **L22** | 分支不对称消耗活票 vs 包装为 `Present`/`Absent` 汇合为 `Optional` | `false` / `true` | 合规汇合后统一拆包清理并正常返回 |
 | **L28** | 隐式丢弃 `Vec<Pkt>` vs `SWhilePop` 逐个回滚后 `OpVecIntoEmpty` | `false` / `true` | 合规路径按 LIFO 顺序核销全部入队票据并释放软件环 |
 
@@ -380,13 +380,13 @@ R3G-M3 修正让源码导出跳过 Rust 的拥有摘要验证，从类型、核�
 
 ## L21 / R10 固定存储的可观察点语义（C3）
 
-[CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) 为 `CoreTyping.v` 中的 `guard_flow` / `storage_checked` 建立了可观察点语义与边界分离定理，全部定理无公理闭合并通过 `coqchk -o` 审计：
+[CoreGuardSafety.v](../../formal/coq/theories/CoreGuardSafety.v) 与 [CoreSafety.v](../../formal/coq/theories/CoreSafety.v) 中的泛化原语后置定理 `exec_op_post` 为 `CoreTyping.v` 中的 `guard_flow` / `storage_checked` 建立了完整的 Core-Cap 多步可观察点语义与边界分离定理，全部定理无公理闭合并通过 `coqchk -o` 审计：
 
 - **可观察点存储不变量与容器重建**：`guards_fit_implies_val_ok` 证明当 `ctx_matches ga rho h vs g` 且 `guards_fit g gs = true` 时，每个受保护槽位 `Some req` 在运行时均满足 `val_has_type ga rho h v req`；`observable_vec_reconstruct_typed` 证明在 `SWithElemMut` 的任意中间可观察点将受保护元素放回 `KEndElemMut before after` 重建的 `VVec (before ++ v_elem :: after)` 恒满足 `TVec elem false`。
-- **原子操作及部分入口 / 分支边界**：`guard_flow_op_observable_sound` 在已给定操作后 `ctx_matches` 的前提下，把静态槽位检查连接到运行值不变量，同时保持非挂起约束与受保护槽位计数；它不自行推出操作后上下文类型正确。`elem_mut_entry_observable_sound`、`vec_pop_runtime_branches_observable_sound`（利用非空运行态强制 `ke = false`，无需对嵌套向量加额外假设）与 `match_res_observable_sound`（基于非挂起不变量 `guards_no_pending`）各自证明声明前提下的局部边界，不构成所有语句的完整多步保持性证明。
+- **完整多步 `guarded_k` 续体嵌入与可达性安全**：在 `CoreSafety.v` 抽象单步原语后置条件 `exec_op_post`（参数化于满足单调/扩展/堆增长/区域退役封闭性的任意续体谓词 `k_closed`）之上，`CoreGuardSafety.v` 定义了含守卫的续体类型判断 `guarded_k` 与运行态不变量 `guarded_mstate`（同步维护 `guards_wf`、`guards_no_pending`、`weak_guards_fit`、`guard_stmt_ok` 与 `guards_val_ok`，并用一般计数守恒引理 `guard_flow_preserves_gcount` 证明 `SWithBorrow` 退帧时所有受保护槽位均不逃逸内层帧）。`step_skip_guarded`、`exec_op_guarded` 与 `core_guard_preservation` 证明全部 19 条 Core-Cap 语句规则及 25 条原语操作保持 `guarded_mstate`；`core_guarded_reachable` 与 `core_reachable_observable_storage_sound` 进一步证明：任何通过完整 `check_prog` 的程序，在从 `minitial p` 出发的任意可达运行状态 `MRunning s k vs h` 下均存在良构环境与守卫上下文满足 `ctx_matches` 与 `guards_val_ok`。
 - **必要性与 R10 / B5 放宽判据**：`l21_write_payload_violates_observable_storage` 与 `l21_abort_pkt_violates_observable_storage` 证明在 `SWithElemMut` 内执行 `OpWritePayload` 摘除印章或 `OpAbortPkt` 核销活票会立即破坏可观察点存储类型不变量；`l21_same_type_swap_separates_type_obs_from_identity` 进一步证明以同类型另一张活票替换仍满足纯类型级可观察不变量，而 `guard_op` 拒绝 `OpDrop`/`OpVecPush` 源于其同时强制了源身份保持——为 R10 / B5 的受控整值替换与动态容器协议提供明确的语义边界。
 
-**证明边界**：上述定理在 Core-Cap 值、上下文与单步/入口边界上建立了可观察点存储类型安全与边界分离；将 `guard_flow` 完整嵌入 `CoreSafety.v` 的多步续体归纳（`typed_k`）以及源码前端 / C11 的端到端对应仍列在后续范围。
+**证明边界**：本模块在 Core-Cap 完整小步语义上闭合了 `guard_flow` / `storage_checked` 的多步可观察点存储类型安全定理；源码前端（Rust / F0）与 C11 后端翻译的端到端对应仍列在后续范围。
 
 
 ## R09 union 与显式变体规则机械化（C4）
