@@ -57,7 +57,7 @@ OUT_OF_RANGE_LITERALS = {
 HARNESS_SOURCE = """import compiler::source as text;
 import compiler::typed as typed;
 
-struct Outcome { stage: u8, phase: u8, code: u8 }
+type Outcome = { stage: u8, phase: u8, code: u8 };
 
 fn finish(stage: u8, phase: u8, code: u8) -> Outcome {
     io_set_exit(stage);

@@ -89,8 +89,8 @@ def driver(case, source, *, observation_sizes=None):
     load = "\n".join(f"if !append_byte(&mut bytes,{byte}) {{ return failure(255,0); }}" for byte in source)
     return f"""import compiler::source as text;
 import compiler::parser as parser;
-struct Tree {{ {','.join(fields)} }}
-struct Output {{ tree:Option<Tree>, failure:Option<parser::Diagnostic> }}
+type Tree = {{ {','.join(fields)} }};
+type Output = {{ tree:Option<Tree>, failure:Option<parser::Diagnostic> }};
 fn failure(code:u8,offset:usize)->Output {{
     return Output {{tree:None,failure:Some(parser::Diagnostic{{code:code,byte_offset:offset}})}};
 }}

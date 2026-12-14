@@ -37,11 +37,11 @@ def driver(case, source):
     return f"""import compiler::source as text;
 import compiler::bind as bind;
 import compiler::parser as parser;
-struct Observation {{ binding:bind::Binding, expression:parser::Expression, position:text::Position, declared_at:usize }}
-struct TargetObservation {{ target:bind::Target, at:usize, declared_at:usize }}
-struct Data {{ {','.join(fields)} }}
-struct Failure {{ phase:u8, code:u8, position:text::Position }}
-struct Output {{ data:Option<Data>, failure:Option<Failure> }}
+type Observation = {{ binding:bind::Binding, expression:parser::Expression, position:text::Position, declared_at:usize }};
+type TargetObservation = {{ target:bind::Target, at:usize, declared_at:usize }};
+type Data = {{ {','.join(fields)} }};
+type Failure = {{ phase:u8, code:u8, position:text::Position }};
+type Output = {{ data:Option<Data>, failure:Option<Failure> }};
 fn failure(phase:u8,code:u8,position:text::Position)->Output {{
     return Output{{data:None,failure:Some(Failure{{phase:phase,code:code,position:position}})}};
 }}

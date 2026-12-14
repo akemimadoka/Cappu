@@ -95,7 +95,7 @@ def accept(recorder, compiler, cc, result):
     verify_c11.check_resource('aggregate-fuel', recorder.run([good, '--fuel', '0'], expected=3, cwd=isolated, env={**os.environ, 'PATH': ''}))
     recorder.run([good, '--fuel', 'bad'], expected=2, cwd=isolated, env={**os.environ, 'PATH': ''})
     result['controls'].extend(['generated-fuel', 'generated-usage'])
-    huge = 'struct T0{a:u8}' + ''.join(f'struct T{i}{{a:T{i-1},b:T{i-1}}}' for i in range(1,64)) + 'fn main(){}'
+    huge = 'type T0 = {a:u8};' + ''.join(f'type T{i} = {{a:T{i-1},b:T{i-1}}};' for i in range(1,64)) + 'fn main(){}'
     controls = [('oversized-object', huge.encode('ascii'),5,6,position(huge.encode('ascii'),0)),
                 ('missing-input',None,1,2,None),
                 ('read-allocation',b'fn main(){}',1,4,None),

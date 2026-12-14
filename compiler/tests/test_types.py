@@ -9,7 +9,7 @@ from compiler import verify_types as verifier
 
 
 def sample():
-    source = b"struct P{x:i32}"
+    source = b"type P = {x:i32};"
     data = {}
     for count, (prefix, _, _, _) in verifier.TABLES.items():
         data[count] = 0
@@ -22,10 +22,10 @@ def sample():
     token = lambda start, end: {"kind": 1, "start": start, "end": end}
     span = {"start": 0, "count": 1}
     data["t7"].update(kind=1, declaration=0, fields=span.copy(), projections=span.copy(), size=4, alignment=4, copyable=True)
-    data["d0"] = {"kind": 1, "name": token(7, 8), "fields": span.copy(), "copy": {"None": True}}
+    data["d0"] = {"kind": 1, "name": token(5, 6), "fields": span.copy(), "copy": {"None": True}}
     data["id0"] = 7
-    data["f0"] = {"name": token(9, 10), "type_id": 1, "offset": {"Some": 0}, "embedded": False, "visibility": 1}
-    data["p0"] = {"name": token(9, 10), "path": span.copy()}
+    data["f0"] = {"name": token(10, 11), "type_id": 1, "offset": {"Some": 0}, "embedded": False, "visibility": 1}
+    data["p0"] = {"name": token(10, 11), "path": span.copy()}
     data.update(types=8, declarations=1, fields=1, projections=1, paths=1)
     expected = {"types": [{"name": "P", "kind": "struct", "fields": [
         {"name": "x", "type": "i32", "offset": 0, "embedded": False}],
@@ -36,8 +36,9 @@ def sample():
 def pair_sample(kind, shared, second_type="i32"):
     """Two complete declaration observations, with no explicit relation hints."""
     data, _, _ = sample()
-    source = f"{kind} P{{x:i32}}{kind} Q{{x:{second_type}}}".encode()
     nominal = kind == "class"
+    shape = (lambda n, t: f"class {n}{{x:{t}}}") if nominal else (lambda n, t: f"type {n} = {{x:{t}}};")
+    source = (shape("P", "i32") + shape("Q", second_type)).encode()
     count = 1 if shared else 2
     data.update(types=7 + count, declarations=2, fields=2, projections=count, paths=count)
     for i in range(7):

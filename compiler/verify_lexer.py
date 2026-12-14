@@ -125,15 +125,15 @@ def driver(source, token_count):
     return f"""import compiler::source as text;
 import compiler::lexer as lexer;
 
-struct Position {{ byte_offset: usize, line: usize, column: usize }}
-struct Observation {{ token: lexer::Token, position: Position, byte: u8, length: usize, digest: usize }}
-struct Observed {{
+type Position = {{ byte_offset: usize, line: usize, column: usize }};
+type Observation = {{ token: lexer::Token, position: Position, byte: u8, length: usize, digest: usize }};
+type Observed = {{
     count: usize,
     eof: Position,
 {fields}
-}}
-struct Failure {{ code: u8, position: Position }}
-struct Output {{ observed: Option<Observed>, failure: Option<Failure> }}
+}};
+type Failure = {{ code: u8, position: Position }};
+type Output = {{ observed: Option<Observed>, failure: Option<Failure> }};
 
 fn inspect(input: &text::Source, tokens: &lexer::Tokens, index: usize) -> Observation {{
     let token = lexer::get(tokens, index);

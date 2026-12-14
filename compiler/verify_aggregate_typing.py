@@ -87,9 +87,9 @@ def driver(bits):
             values.append(f"{prefix}{i}:q_{prefix}(&p,{i})")
     return ("import compiler::typed as typed;import compiler::types as types;import compiler::source as text;"
             "import compiler::parser as parser;import compiler::lexer as lex;import compiler::bind as bind;"
-            "struct ObservedProjection{item:typed::Projection," + ",".join(p_fields) + "}"
-            + "".join(helpers) + "struct Data{" + ",".join(fields) + "}"
-            "struct Output{data:Option<Data>,error:Option<typed::Diagnostic>}"
+            "type ObservedProjection = {item:typed::Projection," + ",".join(p_fields) + "};"
+            + "".join(helpers) + "type Data = {" + ",".join(fields) + "};"
+            "type Output = {data:Option<Data>,error:Option<typed::Diagnostic>};"
             "fn failure(code:u8)->Output{return Output{data:None,error:Some(typed::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}"
             "fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}"
             "match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{match typed::resolve_aggregate_types(source," + str(bits) + "){"
@@ -215,13 +215,13 @@ def negative_controls(case, data):
 
 
 def scale_source(pairs):
-    return "struct P{x:i32}fn main()->i32{" + "let p=P{x:1};let x=p.x;" * pairs + "return x;}"
+    return "type P = {x:i32};fn main()->i32{" + "let p=P{x:1};let x=p.x;" * pairs + "return x;}"
 
 
 def scale_driver(pairs):
     return """import compiler::typed as typed;import compiler::source as text;
-struct Data{valid:bool,nodes:usize,locals:usize,projections:usize,constructors:usize,initializers:usize,steps:usize}
-struct Output{data:Option<Data>,error:Option<typed::Diagnostic>}
+type Data = {valid:bool,nodes:usize,locals:usize,projections:usize,constructors:usize,initializers:usize,steps:usize};
+type Output = {data:Option<Data>,error:Option<typed::Diagnostic>};
 fn failure(code:u8)->Output{return Output{data:None,error:Some(typed::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}
 fn main()->Output{
  let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}

@@ -132,8 +132,8 @@ def check_outcome(case, output):
 def driver():
     return """import compiler::source as text;
 import compiler::typed as typed;
-struct Data { entry_code:u8,entry_byte:usize }
-struct Output { data:Option<Data>,error:Option<typed::Diagnostic> }
+type Data = { entry_code:u8,entry_byte:usize };
+type Output = { data:Option<Data>,error:Option<typed::Diagnostic> };
 fn entry(p:&typed::Program)->Data {
     let mut i=0usize;
     while i<typed::function_count(p) {
