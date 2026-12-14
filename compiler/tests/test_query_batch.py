@@ -46,6 +46,7 @@ class VMQueryBatchTests(unittest.TestCase):
         for payload, kind, incomplete in [
             (frame(0)[:-1], 'batch_protocol_error', True),
             (frame(0, stderr=b'verification[fuel_exhausted]', code=3), 'fuel_exhausted', False),
+            (frame(0, code=3), 'execution_failure', False),
         ]:
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -53,7 +54,8 @@ class VMQueryBatchTests(unittest.TestCase):
                 process = subprocess.CompletedProcess([], 0, payload, b'')
                 with patch('verify.subprocess.run', return_value=process) as run:
                     with self.assertRaises(verify.Failure) as raised:
-                        query.vm_queries(recorder, 'cappu', 'query.toml', root, [['--input', root / 'input.bin', '--fuel', '1']])
+                        query.vm_queries(recorder, 'cappu', 'query.toml', root,
+                                         [['--input', root / 'input.bin', '--fuel', '1']], kind='execution_failure')
                 self.assertEqual(raised.exception.kind, kind)
                 self.assertEqual(raised.exception.incomplete, incomplete)
                 self.assertEqual(run.call_count, 1)

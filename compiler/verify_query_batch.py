@@ -1,7 +1,7 @@
 """Batch read-only VM queries whose protocol requires an empty stderr stream."""
 
 
-def vm_queries(recorder, compiler, manifest, standalone, queries):
+def vm_queries(recorder, compiler, manifest, standalone, queries, *, kind='gate_failure'):
     """Observe immutable inputs using one checked program, without retrying.
 
     Each query is its complete argument list. Keep fuel and heap controls on
@@ -10,7 +10,7 @@ def vm_queries(recorder, compiler, manifest, standalone, queries):
     """
     start = len(recorder.commands)
     outputs = recorder.run_batch(compiler, manifest, [
-        (args, {'separate_stderr': True}) for args in queries
+        (args, {'separate_stderr': True, 'kind': kind}) for args in queries
     ], cwd=standalone)
     records = [r for r in recorder.commands[start:] if not r.get('batch_transport')]
     if len(outputs) != len(queries) or len(records) != len(queries):
