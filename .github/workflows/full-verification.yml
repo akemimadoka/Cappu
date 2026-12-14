@@ -91,12 +91,17 @@ jobs:
       - name: Install system build tools
         if: steps.plan.outputs.cc == 'true' || steps.plan.outputs.coq == 'true'
         run: |
-          sudo apt-get update
+          # These packages come from Ubuntu; runner-added vendor feeds must not
+          # make unrelated tool installation depend on third-party availability.
+          ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -f "$ubuntu_sources"
+          apt_sources=(-o "Dir::Etc::sourcelist=$ubuntu_sources" -o "Dir::Etc::sourceparts=-")
+          sudo apt-get "${apt_sources[@]}" update
           packages=(build-essential)
           if [[ "${{ steps.plan.outputs.coq }}" == true ]]; then
             packages+=(opam m4 pkg-config libgmp-dev)
           fi
-          sudo apt-get install --yes --no-install-recommends "${packages[@]}"
+          sudo apt-get "${apt_sources[@]}" install --yes --no-install-recommends "${packages[@]}"
           python3 --version
           gcc --version
 
