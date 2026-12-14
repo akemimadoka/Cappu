@@ -1757,33 +1757,34 @@ fn parse_expr_until(
                 i = i + 1;
             } else if t.kind == 5 {
                 // Byte string literal `b"..."` (D058 / L97): shared byte slice &[u8] (ty = 8).
+                // Emit a C11 string literal with fixed 3-digit octal escapes so the backing
+                // array has static storage duration (C11 6.4.5p6), never block-scoped stack storage.
                 let blen = lex::string_length(src, t);
                 let cs = vec_len(&st.cpool);
                 if blen == 0 {
-                    if !put_lit(&mut st.cpool, b"((cap_slice_u8){NULL,0})") {
+                    if !put_lit(&mut st.cpool, b"((cap_slice_u8){(const uint8_t *)\"\",0ULL})") {
                         let _ = fail(st, 1, 99, 0, 0); return fail_e;
                     }
                 } else {
-                    if !put_lit(&mut st.cpool, b"((cap_slice_u8){(const uint8_t[]){") {
+                    if !put_lit(&mut st.cpool, b"((cap_slice_u8){(const uint8_t *)\"") {
                         let _ = fail(st, 1, 99, 0, 0); return fail_e;
                     }
                     let mut at_s = t.start + 2;
-                    let mut first_b = true;
                     while at_s + 1 < t.end {
                         let item = lex::string_item(src, at_s);
-                        if !first_b && !push_u8(&mut st.cpool, 44) {
-                            let _ = fail(st, 1, 99, 0, 0); return fail_e;
-                        }
-                        first_b = false;
-                        let mut b_u = 0usize;
-                        let mut bj = 0u8;
-                        while bj < item.value { b_u = b_u + 1; bj = bj + 1; }
-                        if !put_uint(&mut st.cpool, b_u) {
+                        let d2 = item.value / 64u8;
+                        let rem = item.value % 64u8;
+                        let d1 = rem / 8u8;
+                        let d0 = rem % 8u8;
+                        if !push_u8(&mut st.cpool, 92u8)
+                            || !push_u8(&mut st.cpool, 48u8 + d2)
+                            || !push_u8(&mut st.cpool, 48u8 + d1)
+                            || !push_u8(&mut st.cpool, 48u8 + d0) {
                             let _ = fail(st, 1, 99, 0, 0); return fail_e;
                         }
                         at_s = item.next;
                     }
-                    if !put_lit(&mut st.cpool, b"},") || !put_uint(&mut st.cpool, blen) || !put_lit(&mut st.cpool, b"ULL})") {
+                    if !put_lit(&mut st.cpool, b"\",") || !put_uint(&mut st.cpool, blen) || !put_lit(&mut st.cpool, b"ULL})") {
                         let _ = fail(st, 1, 99, 0, 0); return fail_e;
                     }
                 }
@@ -2203,6 +2204,8 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             let er = parse_expr_until(&mut *st, src, tokens, i, limit, 59, f.mod_idx, &locals, ann_ty);
             if !er.ok { return false; }
             if ann_ty != 0 && er.val.ty != ann_ty { return fail(st, 2001, 47, pos.line, pos.column); }
+            // Match Stage 0 lifetime boundary: reassignable reference bindings (`let mut s: &[u8]`) are outside the current subset (E0002).
+            if is_mut && er.val.ty == 8 { return fail(st, 2, 22, pos.line, pos.column); }
             if is_discard {
                 if !put_lit(&mut st.c_out, b"(void)(")
                     || !append_bytes_to(&mut st.c_out, &st.cpool, er.val.c_s.start, er.val.c_s.end)
@@ -2285,6 +2288,7 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
                 None => { return fail(st, 1001, 50, pos.line, pos.column); },
             };
             if !lv.is_mut { return fail(st, 2001, 50, pos.line, pos.column); }
+            if lv.ty == 8 { return fail(st, 2, 22, pos.line, pos.column); }
             let er = parse_expr_until(&mut *st, src, tokens, i + 2, limit, 59, f.mod_idx, &locals, lv.ty);
             if !er.ok { return false; }
             if er.val.ty != lv.ty { return fail(st, 2001, 50, pos.line, pos.column); }

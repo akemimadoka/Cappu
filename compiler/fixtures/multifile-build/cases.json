@@ -789,6 +789,21 @@
         "runtime_exit": 3,
         "runtime_trap": true
       }
+    },
+    {
+      "id": "C1394",
+      "name": "multifile-reassignable-byte-string-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n\n[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> u8 {\n    let mut s: &[u8] = b\"a\";\n    if true { s = b\"bc\"; }\n    return *slice_get(s, 0);\n}\n"
+      },
+      "expected": {
+        "status": "error",
+        "category": "unsupported_feature",
+        "exit_code": 2,
+        "stage0_exit": 2
+      }
     }
   ]
 }

@@ -1367,7 +1367,7 @@
     },
     {
       "id": "C1346",
-      "name": "emit-byte-literal-and-byte-string-body-accepted",
+      "name": "emit-byte-literal-body-accepted",
       "mode": "emit",
       "stage0_exit": 0,
       "context": {
@@ -1386,22 +1386,22 @@
         "trust_binding": "none-v1",
         "deps": []
       },
-      "source": "pub fn pick(i: usize) -> u8 { let s: &[u8] = b\"Hi\\x21\\n\"; if i < slice_len(s) { return *slice_get(s, i); } return b'?'; }\n",
+      "source": "pub fn pick(x: u8) -> u8 { if x == b'!' { return b'H'; } return b'?'; }\n",
       "expected": {
         "status": "ok",
         "exports": 1,
         "deps": 0,
-        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"pick\",\"ownership\":[],\"params\":[\"usize\"],\"reads\":[],\"ret\":\"u8\",\"visibility\":\"pub\",\"writes\":[]}\n",
-        "interface_sha256": "d5742d1e555ce4d93f0f489b6e167089ca1c11d2bf32f64dda83964dc85528ce",
-        "source_sha256": "7ae1f9907e9161e00724b632e2fb9ce9db7ed22725be2f0672aa4dedcc045629",
-        "cappui_check": "{\"deps\":[],\"format\":1,\"graph_digest\":\"0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e\",\"interface_sha256\":\"d5742d1e555ce4d93f0f489b6e167089ca1c11d2bf32f64dda83964dc85528ce\",\"kind\":\"check\",\"manifest_sha256\":\"ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1\",\"module\":\"root::main\",\"package\":\"root\",\"source_sha256\":\"7ae1f9907e9161e00724b632e2fb9ce9db7ed22725be2f0672aa4dedcc045629\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64},\"tool_fingerprint\":\"f0-a5.2@47f33fe\",\"trust_binding\":\"none-v1\"}\n"
+        "cappui": "{\"deps\":[],\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":\"root::main\",\"package\":\"root\",\"spec\":\"0.4.29\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64}}\n{\"effects\":[],\"kind\":\"fn\",\"name\":\"pick\",\"ownership\":[],\"params\":[\"u8\"],\"reads\":[],\"ret\":\"u8\",\"visibility\":\"pub\",\"writes\":[]}\n",
+        "interface_sha256": "d81d27261b9c7eb689d463352b30e74daec4ae5daec56c565f13c232404280b3",
+        "source_sha256": "4ffb236209ade675b9497b8c050f806caa18b6fad4d852d14629eb4459616352",
+        "cappui_check": "{\"deps\":[],\"format\":1,\"graph_digest\":\"0b4b0f06165b83c051c4bf9d0dd55b60f813f2a4f2e6b97621ba2cd06d19418e\",\"interface_sha256\":\"d81d27261b9c7eb689d463352b30e74daec4ae5daec56c565f13c232404280b3\",\"kind\":\"check\",\"manifest_sha256\":\"ea112f63155e5abc9605fa6dd6369253de17c30f76c9a37116dea263a2cdc0b1\",\"module\":\"root::main\",\"package\":\"root\",\"source_sha256\":\"4ffb236209ade675b9497b8c050f806caa18b6fad4d852d14629eb4459616352\",\"target\":{\"abi\":\"c11-v1\",\"endian\":\"little\",\"layout\":\"c11-v1\",\"ptr_bits\":64},\"tool_fingerprint\":\"f0-a5.2@47f33fe\",\"trust_binding\":\"none-v1\"}\n"
       }
     },
     {
       "id": "C1347",
-      "name": "emit-byte-string-equality-rejected",
+      "name": "emit-byte-string-outside-scalar-v1-rejected",
       "mode": "emit",
-      "stage0_exit": 1,
+      "stage0_exit": 0,
       "context": {
         "package": "root",
         "module": "root::main",
@@ -1418,11 +1418,11 @@
         "trust_binding": "none-v1",
         "deps": []
       },
-      "source": "pub fn f() -> bool { return b\"a\" == b\"b\"; }\n",
+      "source": "pub fn f() -> u8 { let _ = b\"Hi\"; return 0; }\n",
       "expected": {
         "status": "error",
-        "category": "semantic_mismatch",
-        "code": "E1012"
+        "category": "unsupported_feature",
+        "code": "E0002"
       }
     }
   ]
