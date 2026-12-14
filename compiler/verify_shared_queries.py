@@ -17,6 +17,7 @@ import shutil
 
 from compiler.verify_lexer import COMPILER_MANIFEST, QUERY_BUILD, LexerFailure, digest, fixtures
 from compiler import verify_protocol as protocol
+from compiler.verify_query_batch import vm_queries
 
 TOKEN='lex::Token{kind:0,start:0,end:0}'
 RANGE='parser::Range{start:0,count:0}'
@@ -192,7 +193,7 @@ def accept_queries(recorder,binary,cc,component,check):
     require(artifact.is_file() and artifact.with_suffix('.c').is_file(),'missing query build artifacts')
     isolated=root/'standalone';isolated.mkdir();copied=isolated/artifact.name;shutil.copy2(artifact,copied)
     binary_sha=digest(copied);c_sha=digest(artifact.with_suffix('.c'))
-    records=[]
+    prepared=[]
     for case in cases:
         directory=recorder.directory/('f0-'+component+'-'+case['id']);directory.mkdir()
         source=case['source'].encode('utf8') if 'source' in case else bytes(case['source_bytes'])
@@ -208,10 +209,17 @@ def accept_queries(recorder,binary,cc,component,check):
             recorder.run([binary,'check',control],expected={'accepted':0,'invalid':1,'unsupported':2}[decision],kind='decision_mismatch')
         options=['--heap-budget',str(case['heap_budget'])] if 'heap_budget' in case else []
         if 'fuel' in case:options+=['--fuel',str(case['fuel'])]
+        prepared.append((case,directory,source,path,options))
+    vm_outputs=vm_queries(recorder,binary,manifest,isolated,
+                          [['--input',path,*options] for _,_,_,path,options in prepared],
+                          kind='execution_failure')
+    records=[]
+    for (case,directory,source,path,options),vm_raw in zip(prepared,vm_outputs):
         observations=[]
         for mode,command in [('vm',[binary,'run',manifest]),('native',[copied])]:
-            raw=protocol.decode(recorder.run([*command,'--input',path,*options],cwd=isolated,
-                env={**os.environ,'PATH':''} if mode=='native' else None,kind='execution_failure'),LexerFailure)
+            output=vm_raw if mode=='vm' else recorder.run([*command,'--input',path,*options],cwd=isolated,
+                env={**os.environ,'PATH':''},kind='execution_failure')
+            raw=protocol.decode(output,LexerFailure)
             (directory/(mode+'.json')).write_text(json.dumps(raw,ensure_ascii=False)+'\n',encoding='utf8')
             observed=adapt(component,case,raw,caps);check(case,source,observed);observations.append((raw,observed))
         require(protocol.exact(observations[0][0],observations[1][0]) and protocol.exact(observations[0][1],observations[1][1]),case['id']+' query backends disagree')
