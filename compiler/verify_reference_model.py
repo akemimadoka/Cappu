@@ -95,9 +95,9 @@ def check_guards(case, output):
             f"{case['id']}: explicit model upgraded to an unchecked body or wrong ordinary boundary")
 
 
-def accept(recorder, compiler, cc, result):
+def accept(recorder, compiler, cc, result, *, directory='reference-model'):
     result.update(status='incomplete', reference_type_identities_verified=False, reference_borrowing_verified=False, cases=[])
-    root = recorder.directory / 'reference-model'
+    root = recorder.directory / directory
     root.mkdir()
     standalone = root / 'standalone'
     standalone.mkdir()
