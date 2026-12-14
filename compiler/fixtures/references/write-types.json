@@ -289,6 +289,56 @@
         "value_type": 5
       },
       "stage0_error": null
+    },
+    {
+      "id": "C5058",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&Pair){let mut q=p;q.x=1;}",
+      "source_sha256": "af178d2e0c8006bda02aee6d575b9ce78e181fc823988332ae1c74b10f40a2a9",
+      "expected": {
+        "phase": 5,
+        "code": 10,
+        "at": 55,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E0002",
+      "stage0_exit": 2
+    },
+    {
+      "id": "C5059",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&mut Pair){let mut q=p;q.x=1;}",
+      "source_sha256": "ba8c30de2569f32da3ef145b06019c1f2bd997018f137dcfb9503cd66ff9ded3",
+      "expected": {
+        "phase": 5,
+        "code": 10,
+        "at": 59,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E0002",
+      "stage0_exit": 2
+    },
+    {
+      "id": "C5060",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&Pair){let mut q=*p;q.x=1;}",
+      "source_sha256": "554ca16755c3a9f15eea4f696a939f7cb3f26ce63d24b90c005210fc2fa4aa9a",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
+        "targets": 1,
+        "target_kind": 9,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
     }
   ]
 }

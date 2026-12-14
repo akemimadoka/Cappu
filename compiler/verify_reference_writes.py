@@ -24,7 +24,7 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1
             and data.get('scope') == 'reference-write-types-only', 'wrong write type scope')
     rows = data['cases']
-    require([c['id'] for c in rows] == [f'C{i}' for i in range(5040, 5058)], 'missing write type cases')
+    require([c['id'] for c in rows] == [f'C{i}' for i in range(5040, 5061)], 'missing write type cases')
     for c in rows:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'frozen write source changed')
     return rows
@@ -68,7 +68,7 @@ def accept(recorder, compiler, cc, result):
     for case in rows:
         path = root / (case['id'] + '.cappu'); path.write_bytes(case['source'].encode())
         expected_error = case['stage0_error']
-        output = recorder.run([compiler, 'check', path], expected=1 if expected_error else 0)
+        output = recorder.run([compiler, 'check', path], expected=case.get('stage0_exit', 1 if expected_error else 0))
         if expected_error:
             require('error[' + expected_error + ']' in output, case['id'] + ': Stage 0 rejection changed')
     for name, code in [('direct', driver()), ('explicit', driver(True)), ('guard', guard_driver())]:
