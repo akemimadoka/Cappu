@@ -131,6 +131,25 @@ function toVsCodeSignatureHelp(help) {
   return sh;
 }
 
+function toVsCodeWorkspaceEdit(edit) {
+  if (!edit || typeof edit !== "object" || !edit.changes || typeof edit.changes !== "object") {
+    return null;
+  }
+  const wsEdit = new vscode.WorkspaceEdit();
+  for (const [uriStr, textEdits] of Object.entries(edit.changes)) {
+    if (!Array.isArray(textEdits)) {
+      continue;
+    }
+    const uri = vscode.Uri.parse(uriStr);
+    for (const te of textEdits) {
+      if (te && te.range && typeof te.newText === "string") {
+        wsEdit.replace(uri, toVsCodeRange(te.range), te.newText);
+      }
+    }
+  }
+  return wsEdit;
+}
+
 function toVsCodeDocumentSymbol(sym) {
   const range = toVsCodeRange(sym.range);
   const selRange = sym.selectionRange ? toVsCodeRange(sym.selectionRange) : range;
@@ -469,6 +488,40 @@ function activate(context) {
       },
       "(",
       ","
+    ),
+    vscode.languages.registerRenameProvider(
+      { language: "cappu", scheme: "file" },
+      {
+        async prepareRename(doc, position) {
+          if (!activeClient) {
+            throw new Error("Cappu LSP is not running");
+          }
+          const prep = await activeClient.prepareRename(
+            doc.uri.toString(),
+            position.line,
+            position.character
+          );
+          if (!prep || !prep.range) {
+            throw new Error("Cannot rename symbol at this position");
+          }
+          return {
+            range: toVsCodeRange(prep.range),
+            placeholder: typeof prep.placeholder === "string" ? prep.placeholder : "",
+          };
+        },
+        async provideRenameEdits(doc, position, newName) {
+          if (!activeClient) {
+            return null;
+          }
+          const edit = await activeClient.rename(
+            doc.uri.toString(),
+            position.line,
+            position.character,
+            newName
+          );
+          return toVsCodeWorkspaceEdit(edit);
+        },
+      }
     ),
     vscode.commands.registerCommand("cappu.restartServer", () => restartClient(context)),
     vscode.workspace.onDidChangeConfiguration((event) => {

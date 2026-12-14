@@ -310,7 +310,7 @@ def _tokenize_cappu(raw: bytes) -> list[tuple[str, int, int, int]]:
             tokens.append((";", i, i + 1, brace_depth))
             i += 1
             continue
-        if raw[i:i + 2] in (b"::", b"==", b"->"):
+        if raw[i:i + 2] in (b"::", b"==", b"->", b"=>"):
             tokens.append((raw[i:i + 2].decode("ascii"), i, i + 2, brace_depth))
             i += 2
             continue
@@ -1196,6 +1196,9 @@ class CappuLspServer:
                         "signatureHelpProvider": {
                             "triggerCharacters": ["(", ","],
                         },
+                        "renameProvider": {
+                            "prepareProvider": True,
+                        },
                     },
                     "serverInfo": {
                         "name": "cappu-lsp",
@@ -1368,6 +1371,30 @@ class CappuLspServer:
             position = params.get("position") or {}
             result = self._handle_signature_help(uri, position)
             self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            return
+
+        if method == "textDocument/prepareRename":
+            td = params.get("textDocument") or {}
+            uri = td.get("uri")
+            position = params.get("position") or {}
+            result = self._handle_prepare_rename(uri, position)
+            self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            return
+
+        if method == "textDocument/rename":
+            td = params.get("textDocument") or {}
+            uri = td.get("uri")
+            position = params.get("position") or {}
+            new_name = params.get("newName")
+            result, err_msg = self._handle_rename(uri, position, new_name)
+            if err_msg is not None:
+                self._send({
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "error": {"code": -32602, "message": err_msg},
+                })
+            else:
+                self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
             return
 
         if msg_id is not None:
@@ -1915,6 +1942,268 @@ class CappuLspServer:
             "activeSignature": 0,
             "activeParameter": min(active_param, max(0, len(params_list) - 1)) if params_list else 0,
         }
+
+    @staticmethod
+    def _is_valid_rename_ident(name: Any) -> bool:
+        if not isinstance(name, str) or not name or name == "_":
+            return False
+        first = name[0]
+        if not (("A" <= first <= "Z") or ("a" <= first <= "z") or first == "_"):
+            return False
+        for ch in name[1:]:
+            if not (("A" <= ch <= "Z") or ("a" <= ch <= "z") or ("0" <= ch <= "9") or ch == "_"):
+                return False
+        if name in CAPPU_KEYWORDS or name in CAPPU_BUILTIN_TYPES:
+            return False
+        return True
+
+    @staticmethod
+    def _innermost_delimiters(toks: list[tuple[str, int, int, int]]) -> list[str]:
+        """For each token index, return the innermost enclosing '(' or '{' (or '')."""
+        stack: list[str] = []
+        out: list[str] = []
+        for tok, _s, _e, _depth in toks:
+            out.append(stack[-1] if stack else "")
+            if tok in ("(", "{"):
+                stack.append(tok)
+            elif tok == ")":
+                if stack and stack[-1] == "(":
+                    stack.pop()
+            elif tok == "}":
+                if stack and stack[-1] == "{":
+                    stack.pop()
+        return out
+
+    @staticmethod
+    def _is_struct_field_token(
+        toks: list[tuple[str, int, int, int]],
+        idx: int,
+        innermost: str,
+    ) -> bool:
+        if idx > 0 and toks[idx - 1][0] == ".":
+            return True
+        if idx + 1 < len(toks) and toks[idx + 1][0] == ":":
+            # Only treat `name:` as a struct/class field when directly inside `{ ... }`
+            # and not introduced by `let` / `let mut` (parameters live inside `(...)`).
+            if innermost != "{":
+                return False
+            if idx >= 1 and toks[idx - 1][0] == "let":
+                return False
+            if idx >= 2 and toks[idx - 2][0] == "let" and toks[idx - 1][0] == "mut":
+                return False
+            return True
+        return False
+
+    @classmethod
+    def _has_local_shadowing(cls, toks: list[tuple[str, int, int, int]], name: str) -> bool:
+        n = len(toks)
+        inners = cls._innermost_delimiters(toks)
+        for idx, (tok, _s, _e, _depth) in enumerate(toks):
+            if tok != name:
+                continue
+            # `let name` or `let mut name`
+            if idx >= 1 and toks[idx - 1][0] == "let":
+                return True
+            if idx >= 2 and toks[idx - 2][0] == "let" and toks[idx - 1][0] == "mut":
+                return True
+            # Parameter `name: T` inside `(...)` at any brace depth (top-level fn, class/impl method, etc.)
+            if inners[idx] == "(" and idx + 1 < n and toks[idx + 1][0] == ":":
+                return True
+            # Match arm / pattern binding preceding `=>` without crossing `;`, `{`, `}`.
+            if not cls._is_struct_field_token(toks, idx, inners[idx]):
+                j = idx + 1
+                while j < n and toks[j][0] not in (";", "{", "}", "=>"):
+                    j += 1
+                if j < n and toks[j][0] == "=>":
+                    return True
+        return False
+
+    @classmethod
+    def _has_non_field_occurrence(cls, toks: list[tuple[str, int, int, int]], name: str) -> bool:
+        inners = cls._innermost_delimiters(toks)
+        for idx, (tok, _s, _e, _depth) in enumerate(toks):
+            if tok == name and not cls._is_struct_field_token(toks, idx, inners[idx]):
+                return True
+        return False
+
+    @staticmethod
+    def _is_field_span(raw: bytes, start_b: int, end_b: int) -> bool:
+        # Exclude `.field` projections and `field:` declarations/literals (not `::`).
+        p = start_b
+        while p > 0 and raw[p - 1] in (ord(" "), ord("\t")):
+            p -= 1
+        if p > 0 and raw[p - 1] == ord("."):
+            return True
+        q = end_b
+        n = len(raw)
+        while q < n and raw[q] in (ord(" "), ord("\t")):
+            q += 1
+        if q < n and raw[q] == ord(":") and not (q + 1 < n and raw[q + 1] == ord(":")):
+            return True
+        return False
+
+    def _resolve_rename_target(
+        self,
+        uri: Any,
+        position: dict[str, Any],
+    ) -> tuple[str, Path | None, str, DeclarationInfo | None, tuple[int, int] | None, str]:
+        """Return `(mode, target_path, target_text, decl, cursor_span, placeholder)`.
+
+        `mode` is `'decl'` when renaming a top-level declaration (or reference to it),
+        `'local_alias'` when renaming a local `import ...::{orig as alias}` alias in the
+        current file, or `''` when the cursor is not on a renameable symbol.
+        """
+        cur_text, cur_path, _enc = self._read_document(uri)
+        if not cur_text:
+            return "", None, "", None, None, ""
+        cur_raw = cur_text.encode("utf-8")
+        target_path, target_text, decl, span, _label = self._resolve_symbol_at(uri, position)
+        if target_path is None or decl is None or span is None:
+            return "", None, "", None, None, ""
+        s_b, e_b = span
+        if s_b < 0 or e_b > len(cur_raw) or s_b >= e_b:
+            return "", None, "", None, None, ""
+        if self._is_field_span(cur_raw, s_b, e_b):
+            return "", None, "", None, None, ""
+        placeholder = cur_raw[s_b:e_b].decode("utf-8", errors="replace")
+        if placeholder != decl.name:
+            # Cursor is on a local alias from `import ...::{orig as alias}`.
+            return "local_alias", cur_path, cur_text, decl, span, placeholder
+        return "decl", target_path, target_text, decl, span, placeholder
+
+    def _handle_prepare_rename(self, uri: Any, position: dict[str, Any]) -> dict[str, Any] | None:
+        cur_text, _cur_path, encoding = self._read_document(uri)
+        mode, _target_path, _target_text, _decl, span, placeholder = self._resolve_rename_target(uri, position)
+        if not mode or span is None:
+            return None
+        cur_raw = cur_text.encode("utf-8")
+        return {
+            "range": {
+                "start": utf8_bytes_offset_to_position(cur_raw, span[0], encoding),
+                "end": utf8_bytes_offset_to_position(cur_raw, span[1], encoding),
+            },
+            "placeholder": placeholder,
+        }
+
+    def _handle_rename(
+        self,
+        uri: Any,
+        position: dict[str, Any],
+        new_name: Any,
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        if not self._is_valid_rename_ident(new_name):
+            return None, f"Invalid identifier for rename: {new_name!r}"
+        with self._lock:
+            encoding = self.position_encoding
+        mode, target_path, target_text, decl, _span, old_name = self._resolve_rename_target(uri, position)
+        if not mode or target_path is None or decl is None:
+            return None, None
+        if new_name == old_name:
+            return {"changes": {}}, None
+
+        def _is_unqualified_symbol_ref(toks: list[tuple[str, int, int, int]], idx: int) -> bool:
+            if idx > 0 and toks[idx - 1][0] in ("::", "."):
+                return False
+            if idx + 1 < len(toks) and toks[idx + 1][0] == ":":
+                return False
+            return True
+
+        edits_by_uri: dict[str, list[tuple[int, int, dict[str, Any]]]] = {}
+        seen_spans: set[tuple[str, int, int]] = set()
+
+        def _add_edit(edit_uri: str, raw: bytes, s_b: int, e_b: int) -> None:
+            key = (edit_uri, s_b, e_b)
+            if key in seen_spans:
+                return
+            seen_spans.add(key)
+            start_pos = utf8_bytes_offset_to_position(raw, s_b, encoding)
+            end_pos = utf8_bytes_offset_to_position(raw, e_b, encoding)
+            edits_by_uri.setdefault(edit_uri, []).append((
+                start_pos["line"],
+                start_pos["character"],
+                {"range": {"start": start_pos, "end": end_pos}, "newText": new_name},
+            ))
+
+        if mode == "local_alias":
+            # Rename only the local import alias within the current document.
+            cur_uri = path_to_uri(target_path.resolve())
+            cur_raw = target_text.encode("utf-8")
+            cur_tokens = _tokenize_cappu(cur_raw)
+            if self._has_local_shadowing(cur_tokens, old_name):
+                return None, f"Cannot safely rename '{old_name}': shadowed by local, parameter, or pattern binding in {target_path.name}"
+            if self._has_non_field_occurrence(cur_tokens, new_name):
+                return None, f"Cannot safely rename to '{new_name}': identifier already exists in {target_path.name}"
+            _mod_imports, item_imports = extract_imports(target_text)
+            for it in item_imports:
+                if it.local_name == old_name and it.local_name != it.orig_name:
+                    _add_edit(cur_uri, cur_raw, it.local_start, it.local_end)
+            for idx, (tok, s_b, e_b, _depth) in enumerate(cur_tokens):
+                if tok == old_name and _is_unqualified_symbol_ref(cur_tokens, idx):
+                    _add_edit(cur_uri, cur_raw, s_b, e_b)
+        else:
+            # Rename top-level declaration in defining file (+ importing workspace files if `pub`).
+            target_resolved = target_path.resolve()
+            target_uri = path_to_uri(target_resolved)
+            target_raw = target_text.encode("utf-8")
+            target_tokens = _tokenize_cappu(target_raw)
+            if self._has_local_shadowing(target_tokens, decl.name):
+                return None, f"Cannot safely rename '{decl.name}': shadowed by local, parameter, or pattern binding in {target_resolved.name}"
+            if self._has_non_field_occurrence(target_tokens, new_name):
+                return None, f"Cannot safely rename to '{new_name}': identifier already exists in {target_resolved.name}"
+            for idx, (tok, s_b, e_b, _depth) in enumerate(target_tokens):
+                if tok == decl.name and _is_unqualified_symbol_ref(target_tokens, idx):
+                    _add_edit(target_uri, target_raw, s_b, e_b)
+
+            if decl.is_pub:
+                _cur_text, cur_path, _enc = self._read_document(uri)
+                candidates = self._collect_workspace_files(cur_path or target_resolved)
+                for fpath in sorted(candidates.keys()):
+                    if fpath == target_resolved:
+                        continue
+                    ftext = self._read_path_text(fpath)
+                    if not ftext:
+                        continue
+                    mod_imports, item_imports = extract_imports(ftext)
+                    fmods = self._project_modules_for(fpath)
+                    matching_aliases: set[str] = set()
+                    for imp in mod_imports:
+                        mf = fmods.get((imp.origin, imp.module_path))
+                        if mf is not None and mf.resolve() == target_resolved:
+                            matching_aliases.add(imp.alias)
+                    unaliased_import = False
+                    has_item_import = False
+                    fraw = ftext.encode("utf-8")
+                    furi = path_to_uri(fpath)
+                    for item in item_imports:
+                        mf = fmods.get((item.origin, item.module_path))
+                        if mf is not None and mf.resolve() == target_resolved and item.orig_name == decl.name:
+                            has_item_import = True
+                            if item.local_name == item.orig_name:
+                                unaliased_import = True
+                    if not matching_aliases and not has_item_import:
+                        continue
+                    ftokens = _tokenize_cappu(fraw)
+                    if unaliased_import:
+                        if self._has_local_shadowing(ftokens, decl.name):
+                            return None, f"Cannot safely rename '{decl.name}': shadowed by local, parameter, or pattern binding in {fpath.name}"
+                        if self._has_non_field_occurrence(ftokens, new_name):
+                            return None, f"Cannot safely rename to '{new_name}': identifier already exists in {fpath.name}"
+                    for item in item_imports:
+                        mf = fmods.get((item.origin, item.module_path))
+                        if mf is not None and mf.resolve() == target_resolved and item.orig_name == decl.name:
+                            _add_edit(furi, fraw, item.orig_start, item.orig_end)
+                    for idx, (tok, s_b, e_b, _depth) in enumerate(ftokens):
+                        if tok == decl.name and idx >= 2 and ftokens[idx - 1][0] == "::" and ftokens[idx - 2][0] in matching_aliases:
+                            _add_edit(furi, fraw, s_b, e_b)
+                        elif unaliased_import and tok == decl.name and _is_unqualified_symbol_ref(ftokens, idx):
+                            _add_edit(furi, fraw, s_b, e_b)
+
+        changes: dict[str, list[dict[str, Any]]] = {}
+        for edit_uri in sorted(edits_by_uri.keys()):
+            items = edits_by_uri[edit_uri]
+            items.sort(key=lambda item: (item[0], item[1]))
+            changes[edit_uri] = [item[2] for item in items]
+        return {"changes": changes}, None
 
 
 def read_lsp_message(stream: Any) -> dict[str, Any] | None:
