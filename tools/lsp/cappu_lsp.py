@@ -310,7 +310,7 @@ def _tokenize_cappu(raw: bytes) -> list[tuple[str, int, int, int]]:
             tokens.append((";", i, i + 1, brace_depth))
             i += 1
             continue
-        if raw[i:i + 2] in (b"::", b"==", b"->"):
+        if raw[i:i + 2] in (b"::", b"==", b"->", b"=>"):
             tokens.append((raw[i:i + 2].decode("ascii"), i, i + 2, brace_depth))
             i += 2
             continue
@@ -1947,13 +1947,61 @@ class CappuLspServer:
     def _is_valid_rename_ident(name: Any) -> bool:
         if not isinstance(name, str) or not name or name == "_":
             return False
-        if not (name[0].isalpha() or name[0] == "_"):
+        first = name[0]
+        if not (("A" <= first <= "Z") or ("a" <= first <= "z") or first == "_"):
             return False
-        if not all(ch.isalnum() or ch == "_" for ch in name):
-            return False
+        for ch in name[1:]:
+            if not (("A" <= ch <= "Z") or ("a" <= ch <= "z") or ("0" <= ch <= "9") or ch == "_"):
+                return False
         if name in CAPPU_KEYWORDS or name in CAPPU_BUILTIN_TYPES:
             return False
         return True
+
+    @staticmethod
+    def _is_struct_field_token(toks: list[tuple[str, int, int, int]], idx: int) -> bool:
+        if idx > 0 and toks[idx - 1][0] == ".":
+            return True
+        if idx + 1 < len(toks) and toks[idx + 1][0] == ":":
+            # `name:` at brace depth 0 is a function parameter, not a struct field.
+            if toks[idx][3] == 0:
+                return False
+            # `let name: T` or `let mut name: T` is a local binding, not a struct field.
+            if idx >= 1 and toks[idx - 1][0] == "let":
+                return False
+            if idx >= 2 and toks[idx - 2][0] == "let" and toks[idx - 1][0] == "mut":
+                return False
+            return True
+        return False
+
+    @classmethod
+    def _has_local_shadowing(cls, toks: list[tuple[str, int, int, int]], name: str) -> bool:
+        n = len(toks)
+        for idx, (tok, _s, _e, depth) in enumerate(toks):
+            if tok != name:
+                continue
+            # `let name` or `let mut name`
+            if idx >= 1 and toks[idx - 1][0] == "let":
+                return True
+            if idx >= 2 and toks[idx - 2][0] == "let" and toks[idx - 1][0] == "mut":
+                return True
+            # Function parameter `name: T` (brace depth 0)
+            if depth == 0 and idx + 1 < n and toks[idx + 1][0] == ":":
+                return True
+            # Match arm / pattern binding preceding `=>` without crossing `;`, `{`, `}`.
+            if not cls._is_struct_field_token(toks, idx):
+                j = idx + 1
+                while j < n and toks[j][0] not in (";", "{", "}", "=>"):
+                    j += 1
+                if j < n and toks[j][0] == "=>":
+                    return True
+        return False
+
+    @classmethod
+    def _has_non_field_occurrence(cls, toks: list[tuple[str, int, int, int]], name: str) -> bool:
+        for idx, (tok, _s, _e, _depth) in enumerate(toks):
+            if tok == name and not cls._is_struct_field_token(toks, idx):
+                return True
+        return False
 
     @staticmethod
     def _is_field_span(raw: bytes, start_b: int, end_b: int) -> bool:
@@ -2056,29 +2104,29 @@ class CappuLspServer:
         if mode == "local_alias":
             # Rename only the local import alias within the current document.
             cur_uri = path_to_uri(target_path.resolve())
-            for d in extract_declarations(target_text):
-                if d.name == new_name:
-                    return None, f"Symbol '{new_name}' already exists in current module"
-            mod_imports, item_imports = extract_imports(target_text)
-            if any(imp.alias == new_name for imp in mod_imports) or any(it.local_name == new_name for it in item_imports):
-                return None, f"Import alias '{new_name}' already exists in current module"
             cur_raw = target_text.encode("utf-8")
+            cur_tokens = _tokenize_cappu(cur_raw)
+            if self._has_local_shadowing(cur_tokens, old_name):
+                return None, f"Cannot safely rename '{old_name}': shadowed by local, parameter, or pattern binding in {target_path.name}"
+            if self._has_non_field_occurrence(cur_tokens, new_name):
+                return None, f"Cannot safely rename to '{new_name}': identifier already exists in {target_path.name}"
+            _mod_imports, item_imports = extract_imports(target_text)
             for it in item_imports:
                 if it.local_name == old_name and it.local_name != it.orig_name:
                     _add_edit(cur_uri, cur_raw, it.local_start, it.local_end)
-            cur_tokens = _tokenize_cappu(cur_raw)
             for idx, (tok, s_b, e_b, _depth) in enumerate(cur_tokens):
                 if tok == old_name and _is_unqualified_symbol_ref(cur_tokens, idx):
                     _add_edit(cur_uri, cur_raw, s_b, e_b)
         else:
             # Rename top-level declaration in defining file (+ importing workspace files if `pub`).
-            for d in extract_declarations(target_text):
-                if d.name == new_name:
-                    return None, f"Symbol '{new_name}' already exists in target module"
             target_resolved = target_path.resolve()
             target_uri = path_to_uri(target_resolved)
             target_raw = target_text.encode("utf-8")
             target_tokens = _tokenize_cappu(target_raw)
+            if self._has_local_shadowing(target_tokens, decl.name):
+                return None, f"Cannot safely rename '{decl.name}': shadowed by local, parameter, or pattern binding in {target_resolved.name}"
+            if self._has_non_field_occurrence(target_tokens, new_name):
+                return None, f"Cannot safely rename to '{new_name}': identifier already exists in {target_resolved.name}"
             for idx, (tok, s_b, e_b, _depth) in enumerate(target_tokens):
                 if tok == decl.name and _is_unqualified_symbol_ref(target_tokens, idx):
                     _add_edit(target_uri, target_raw, s_b, e_b)
@@ -2100,17 +2148,27 @@ class CappuLspServer:
                         if mf is not None and mf.resolve() == target_resolved:
                             matching_aliases.add(imp.alias)
                     unaliased_import = False
+                    has_item_import = False
                     fraw = ftext.encode("utf-8")
                     furi = path_to_uri(fpath)
                     for item in item_imports:
                         mf = fmods.get((item.origin, item.module_path))
                         if mf is not None and mf.resolve() == target_resolved and item.orig_name == decl.name:
-                            _add_edit(furi, fraw, item.orig_start, item.orig_end)
+                            has_item_import = True
                             if item.local_name == item.orig_name:
                                 unaliased_import = True
-                    if not matching_aliases and not unaliased_import:
+                    if not matching_aliases and not has_item_import:
                         continue
                     ftokens = _tokenize_cappu(fraw)
+                    if unaliased_import:
+                        if self._has_local_shadowing(ftokens, decl.name):
+                            return None, f"Cannot safely rename '{decl.name}': shadowed by local, parameter, or pattern binding in {fpath.name}"
+                        if self._has_non_field_occurrence(ftokens, new_name):
+                            return None, f"Cannot safely rename to '{new_name}': identifier already exists in {fpath.name}"
+                    for item in item_imports:
+                        mf = fmods.get((item.origin, item.module_path))
+                        if mf is not None and mf.resolve() == target_resolved and item.orig_name == decl.name:
+                            _add_edit(furi, fraw, item.orig_start, item.orig_end)
                     for idx, (tok, s_b, e_b, _depth) in enumerate(ftokens):
                         if tok == decl.name and idx >= 2 and ftokens[idx - 1][0] == "::" and ftokens[idx - 2][0] in matching_aliases:
                             _add_edit(furi, fraw, s_b, e_b)

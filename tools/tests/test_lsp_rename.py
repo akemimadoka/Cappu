@@ -248,6 +248,108 @@ class LspRenameTests(unittest.TestCase):
             self.assertEqual(list(changes.keys()), [a_uri])
             self.assertEqual(len(changes[a_uri]), 2)
 
+            # Reject non-ASCII identifiers (must match Cappu ASCII lexer rules).
+            for bad_id, req_id in (("计算", 5), ("é", 6)):
+                sent.clear()
+                srv.handle_message({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "method": "textDocument/rename",
+                    "params": {"textDocument": {"uri": a_uri}, "position": {"line": 0, "character": col}, "newName": bad_id},
+                })
+                self.assertIn("error", sent[-1], f"expected error for non-ASCII newName {bad_id!r}")
+                self.assertEqual(sent[-1]["error"]["code"], -32602)
+
+    def test_rename_rejects_shadowing_and_cross_file_conflicts(self) -> None:
+        # 1. Parameter, typed-let, new-name local, and match-pattern shadowing in defining file.
+        cases = [
+            (
+                "param_shadow",
+                "pub fn len() -> usize { return 0; }\n"
+                "fn f(len: usize) -> usize { return len; }\n",
+            ),
+            (
+                "typed_let_shadow",
+                "pub fn len() -> usize { return 0; }\n"
+                "fn g() -> usize { let len: usize = len(); return len; }\n",
+            ),
+            (
+                "new_name_local_shadow",
+                "pub fn len() -> usize { return 0; }\n"
+                "fn h() -> usize { let size = 5; return size + len(); }\n",
+            ),
+            (
+                "pattern_binding_shadow",
+                "pub fn len() -> usize { return 0; }\n"
+                "fn m(o: Option<usize>) -> usize { return match o { Some(len) => len, None => len() }; }\n",
+            ),
+        ]
+        for label, src_text in cases:
+            with self.subTest(case=label):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = pathlib.Path(tmp)
+                    fpath = root / "main.cappu"
+                    fpath.write_text(src_text, encoding="utf-8")
+                    furi = cappu_lsp.path_to_uri(fpath)
+                    srv, sent = self._make_server(root)
+                    srv.handle_message({
+                        "jsonrpc": "2.0",
+                        "method": "textDocument/didOpen",
+                        "params": {"textDocument": {"uri": furi, "version": 1, "text": src_text}},
+                    })
+                    col = src_text.splitlines()[0].index("len") + 1
+                    sent.clear()
+                    srv.handle_message({
+                        "jsonrpc": "2.0",
+                        "id": 2,
+                        "method": "textDocument/rename",
+                        "params": {
+                            "textDocument": {"uri": furi},
+                            "position": {"line": 0, "character": col},
+                            "newName": "size",
+                        },
+                    })
+                    self.assertIn("error", sent[-1], f"{label} should refuse unsafe rename")
+                    self.assertEqual(sent[-1]["error"]["code"], -32602)
+
+        # 2. Cross-file new-name local conflict in unaliased importing module.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            src = root / "src"
+            src.mkdir()
+            (root / "cappu.toml").write_text('[package]\nname = "app"\n', encoding="utf-8")
+            lib_text = "pub fn len() -> usize { return 0; }\n"
+            lib_path = src / "lib.cappu"
+            lib_path.write_text(lib_text, encoding="utf-8")
+            lib_uri = cappu_lsp.path_to_uri(lib_path)
+
+            user_text = (
+                "import root::lib::{len};\n"
+                "fn run() -> usize { let size = 5; return size + len(); }\n"
+            )
+            (src / "user.cappu").write_text(user_text, encoding="utf-8")
+
+            srv, sent = self._make_server(root)
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": lib_uri, "version": 1, "text": lib_text}},
+            })
+            col = lib_text.splitlines()[0].index("len") + 1
+            sent.clear()
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "textDocument/rename",
+                "params": {
+                    "textDocument": {"uri": lib_uri},
+                    "position": {"line": 0, "character": col},
+                    "newName": "size",
+                },
+            })
+            self.assertIn("error", sent[-1])
+            self.assertEqual(sent[-1]["error"]["code"], -32602)
+
 
 if __name__ == "__main__":
     unittest.main()
