@@ -754,6 +754,56 @@
         "runtime_exit": 3,
         "runtime_trap": true
       }
+    },
+    {
+      "id": "C1392",
+      "name": "multifile-byte-literal-and-byte-string-exec",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n\n[modules]\nmain = \"main.cappu\"\ntext = \"text.cappu\"\n",
+        "text.cappu": "pub fn pick(idx: usize) -> u8 {\n    let s: &[u8] = b\"Hi\\x21\\n\";\n    if idx < slice_len(s) { return *slice_get(s, idx); }\n    return b'?';\n}\npub fn empty_len() -> usize {\n    return slice_len(b\"\");\n}\n",
+        "main.cappu": "import root::text;\nfn main() -> u8 {\n    let a = text::pick(0);\n    let b = text::pick(2);\n    let c = text::pick(3);\n    let d = text::pick(9);\n    if text::empty_len() == 0 && a == b'H' && b == b'!' && c == b'\\n' && d == b'?' {\n        return *slice_get(b\"OK\", 1);\n    }\n    return 0;\n}\n"
+      },
+      "expected_modules": [
+        "root::main",
+        "root::text"
+      ],
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 0,
+        "runtime_value": 75
+      }
+    },
+    {
+      "id": "C1393",
+      "name": "multifile-byte-string-oob-traps",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n\n[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> u8 {\n    let s = b\"ab\";\n    return *slice_get(s, slice_len(s));\n}\n"
+      },
+      "expected": {
+        "status": "ok",
+        "exit_code": 0,
+        "runtime_exit": 3,
+        "runtime_trap": true
+      }
+    },
+    {
+      "id": "C1394",
+      "name": "multifile-reassignable-byte-string-rejected",
+      "manifest": "cappu.toml",
+      "files": {
+        "cappu.toml": "[package]\nname = \"app\"\n\n[modules]\nmain = \"main.cappu\"\n",
+        "main.cappu": "fn main() -> u8 {\n    let mut s: &[u8] = b\"a\";\n    if true { s = b\"bc\"; }\n    return *slice_get(s, 0);\n}\n"
+      },
+      "expected": {
+        "status": "error",
+        "category": "unsupported_feature",
+        "exit_code": 2,
+        "stage0_exit": 2
+      }
     }
   ]
 }
