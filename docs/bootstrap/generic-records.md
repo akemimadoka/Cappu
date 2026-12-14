@@ -1,13 +1,13 @@
 # R08：透明结构模板与完整实例布局
 
-2026-11-30，普通 struct 模板的定义检查、显式类型应用 / 构造、嵌套字段和单态化已接通。[17 项专项](../../bootstrap/tests/generic_records.rs)及统一验收（本地报告 `46ce75571c3e4be5b80dfcb03a5d4556`）八项门槛全部通过，含 282 项 Rust 与实际本机执行。规范见 [§2.7 / L65](../language-design.md)，取舍见 [D024](../design-discussions.md#d024)。
+2026-11-30，普通透明结构模板的定义检查、显式类型应用 / 构造、嵌套字段和单态化已接通。[17 项专项](../../bootstrap/tests/generic_records.rs)及统一验收（本地报告 `46ce75571c3e4be5b80dfcb03a5d4556`）八项门槛全部通过，含 282 项 Rust 与实际本机执行。规范见 [§2.7 / L65](../language-design.md)，取舍见 [D024](../design-discussions.md#d024)。
 
 ## 表面接口与形状
 
 ```rust
-struct Cell<T> { value: T }
-struct Pair<A, B> { first: A, second: B }
-struct CopyCell<T: Copy> { value: T }
+type Cell<T> = { value: T };
+type Pair<A, B> = { first: A, second: B };
+type CopyCell<T: Copy> = { value: T };
 
 fn wrap<T>(value: T) -> Cell<T> {
     return Cell::<T> { value: value };
@@ -22,7 +22,7 @@ fn main() -> usize {
 
 类型位置用 Cell<T>，构造暂须显式写 Cell::<T> {...}；不从构造字段猜模板实参。普通函数仍从字段形状及结果上下文推断类型。参数可声明 Copy / allow drop，未使用模板也检查未知字段类型、类别与约束；参数遮蔽同名全局类型后不能退回外层完成解析。
 
-模板保持透明别名规则：Cell<i32> 与 struct Number { value: i32 } 是同一有序类型；Pair<i32,bool> 的字段类型 / 顺序不同就不能混用。参数完全未出现在字段中时，Empty<i32> / Empty<bool> 可指代同一空形状；不添加 phantom 字段或名义身份。Empty<Missing> 仍因未知类型拒绝，有约束的空模板也验证完整实参。该规则不能把已有 T 的资源凭空移入空结构或从中消除。
+模板保持透明别名规则：Cell<i32> 与 `type Number = { value: i32 };` 是同一有序类型；Pair<i32,bool> 的字段类型 / 顺序不同就不能混用。参数完全未出现在字段中时，Empty<i32> / Empty<bool> 可指代同一空形状；不添加 phantom 字段或名义身份。Empty<Missing> 仍因未知类型拒绝，有约束的空模板也验证完整实参。该规则不能把已有 T 的资源凭空移入空结构或从中消除。
 
 ..Cell<T> 在外层指定位置放置完整真实子对象，保留内部和尾部填充；外层提升字段与显式子对象路径一致。直接 / 间接按值递归定义不产生有限布局，定义期即拒绝。含引用的实参 / 字段仍报告 E0002，待生命周期参数和来源规则；当前不借 phantom 绕过这个原型边界。
 
