@@ -544,6 +544,37 @@ def _check_error_control(label, outcome, raw_bytes, exp_code):
     _check_error_payload(label, val, payload, exp_code)
 
 
+def _vm_driver_batch(recorder, binary, specs):
+    """Run independent module-graph-driver VM queries via ``Recorder.run_batch``.
+
+    Each spec is ``(bundle_path, out_path, fuel, expected_exit)``.
+    The driver emits its envelope on stdout and writes JSON to ``--output``;
+    any stderr output is rejected explicitly so valid stdout cannot hide errors.
+    """
+    if not specs:
+        return []
+    start = len(recorder.commands)
+    outputs = recorder.run_batch(
+        binary,
+        DRIVER_MANIFEST,
+        [
+            (
+                ["--input", bundle_path, "--output", out_path, "--fuel", str(fuel)],
+                {"expected": exp_exit, "kind": "execution_failure", "separate_stderr": True},
+            )
+            for bundle_path, out_path, fuel, exp_exit in specs
+        ],
+    )
+    records = [r for r in recorder.commands[start:] if not r.get("batch_transport")]
+    if len(outputs) != len(specs) or len(records) != len(specs):
+        raise LexerFailure("outcome_mismatch", "missing VM driver batch observation")
+    for record in records:
+        stderr_path = recorder.directory / record["stderr_log"]
+        if stderr_path.read_bytes():
+            raise LexerFailure("outcome_mismatch", f"unexpected VM driver stderr: {stderr_path}")
+    return outputs
+
+
 def accept(recorder, binary, cc):
     recorder.run([binary, "check", DRIVER_MANIFEST], kind="decision_mismatch")
     root = recorder.directory / "f0-module-graph"
@@ -556,8 +587,7 @@ def accept(recorder, binary, cc):
     copied = standalone / artifact.name
     shutil.copy2(artifact, copied)
 
-    canonical_by_id = {}
-    records = []
+    prepared = []
     for case in fixtures():
         case_dir = root / case["id"]
         proj_dir = case_dir / "project"
@@ -573,19 +603,26 @@ def accept(recorder, binary, cc):
             kind="decision_mismatch",
         )
 
-        # 2. Collect closed bundle and run F0 Cappu in BOTH interpreter and isolated native C11 binary
+        # 2. Collect closed bundle for batched VM and isolated native C11 execution
         bundle_bytes = collect_bundle(manifest_path, reverse_order=False)
         bundle_path = case_dir / "bundle.txt"
         bundle_path.write_bytes(bundle_bytes)
         vm_out_path = case_dir / "vm.json"
         native_out_path = case_dir / "native.json"
         f0_exp_exit = 0 if expected["status"] == "ok" else (2 if expected["code"] == "E0002" else 1)
+        prepared.append((case, case_dir, manifest_path, s0_out, bundle_path, vm_out_path, native_out_path, f0_exp_exit))
 
-        vm = _parse_driver_stdout(recorder.run(
-            [binary, "run", DRIVER_MANIFEST, "--input", bundle_path, "--output", vm_out_path, "--fuel", "5000000"],
-            expected=f0_exp_exit,
-            kind="execution_failure",
-        ), f"{case['id']}:vm")
+    vm_outputs = _vm_driver_batch(
+        recorder,
+        binary,
+        [(bundle_path, vm_out_path, 5000000, f0_exp_exit) for _, _, _, _, bundle_path, vm_out_path, _, f0_exp_exit in prepared],
+    )
+
+    canonical_by_id = {}
+    records = []
+    for (case, case_dir, manifest_path, s0_out, bundle_path, vm_out_path, native_out_path, f0_exp_exit), vm_raw in zip(prepared, vm_outputs):
+        expected = case["expected"]
+        vm = _parse_driver_stdout(vm_raw, f"{case['id']}:vm")
         native = _parse_driver_stdout(recorder.run(
             [copied, "--input", bundle_path, "--output", native_out_path, "--fuel", "5000000"],
             expected=f0_exp_exit,

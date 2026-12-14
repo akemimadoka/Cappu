@@ -365,6 +365,36 @@ def check_case_output(case, f0_outcome, f0_json_bytes):
     return payload
 
 
+def _vm_driver_batch(recorder, binary, specs):
+    """Run independent interface-driver VM queries via ``Recorder.run_batch``.
+
+    Each spec is ``(bundle_path, out_path, fuel, expected_exit)``.
+    Any stderr output is rejected explicitly so valid stdout cannot hide errors.
+    """
+    if not specs:
+        return []
+    start = len(recorder.commands)
+    outputs = recorder.run_batch(
+        binary,
+        DRIVER_MANIFEST,
+        [
+            (
+                ["--input", bundle_path, "--output", out_path, "--fuel", str(fuel)],
+                {"expected": exp_exit, "kind": "execution_failure", "separate_stderr": True},
+            )
+            for bundle_path, out_path, fuel, exp_exit in specs
+        ],
+    )
+    records = [r for r in recorder.commands[start:] if not r.get("batch_transport")]
+    if len(outputs) != len(specs) or len(records) != len(specs):
+        raise LexerFailure("outcome_mismatch", "missing VM driver batch observation")
+    for record in records:
+        stderr_path = recorder.directory / record["stderr_log"]
+        if stderr_path.read_bytes():
+            raise LexerFailure("outcome_mismatch", f"unexpected VM driver stderr: {stderr_path}")
+    return outputs
+
+
 def accept(recorder, binary, cc):
     recorder.run([binary, "check", DRIVER_MANIFEST], kind="decision_mismatch")
     root = recorder.directory / "f0-interface"
@@ -377,8 +407,7 @@ def accept(recorder, binary, cc):
     copied = standalone / artifact.name
     shutil.copy2(artifact, copied)
 
-    emitted_by_id = {}
-    records = []
+    prepared = []
     for case in fixtures():
         cid = case["id"]
         case_dir = root / cid
@@ -396,12 +425,20 @@ def accept(recorder, binary, cc):
         nat_out = case_dir / "native.json"
         expected = case["expected"]
         exp_exit = 0 if expected["status"] == "ok" else (2 if expected["code"] == "E0002" else 1)
+        prepared.append((case, cid, case_dir, bundle_path, vm_out, nat_out, exp_exit))
 
-        vm = _parse_driver_stdout(recorder.run(
-            [binary, "run", DRIVER_MANIFEST, "--input", bundle_path, "--output", vm_out, "--fuel", "20000000"],
-            expected=exp_exit,
-            kind="execution_failure",
-        ), f"{cid}:vm")
+    vm_outputs = _vm_driver_batch(
+        recorder,
+        binary,
+        [(bundle_path, vm_out, 20000000, exp_exit) for _, _, _, bundle_path, vm_out, _, exp_exit in prepared],
+    )
+
+    emitted_by_id = {}
+    records = []
+    roundtrip_pending = []
+    for (case, cid, case_dir, bundle_path, vm_out, nat_out, exp_exit), vm_raw in zip(prepared, vm_outputs):
+        expected = case["expected"]
+        vm = _parse_driver_stdout(vm_raw, f"{cid}:vm")
         native = _parse_driver_stdout(recorder.run(
             [copied, "--input", bundle_path, "--output", nat_out, "--fuel", "20000000"],
             expected=exp_exit,
@@ -467,28 +504,7 @@ def accept(recorder, binary, cc):
             rt_in.write_bytes(rt_bundle)
             rt_vm_out = case_dir / "rt-vm.json"
             rt_nat_out = case_dir / "rt-native.json"
-            rt_vm = _parse_driver_stdout(recorder.run(
-                [binary, "run", DRIVER_MANIFEST, "--input", rt_in, "--output", rt_vm_out, "--fuel", "20000000"],
-                expected=0,
-                kind="execution_failure",
-            ), f"{cid}:rt-vm")
-            rt_nat = _parse_driver_stdout(recorder.run(
-                [copied, "--input", rt_in, "--output", rt_nat_out, "--fuel", "20000000"],
-                expected=0,
-                kind="execution_failure",
-                cwd=standalone,
-                env={**os.environ, "PATH": ""},
-            ), f"{cid}:rt-native")
-            if rt_vm != rt_nat or rt_vm_out.read_bytes() != rt_nat_out.read_bytes():
-                raise LexerFailure("outcome_mismatch", f"{cid}: round-trip VM/native differ")
-            rt_case = {
-                "id": f"{cid}-roundtrip",
-                "mode": "check",
-                "context": rt_ctx,
-                "expected": expected,
-            }
-            check_case_output(rt_case, rt_nat, rt_nat_out.read_bytes())
-            roundtrip_ok = True
+            roundtrip_pending.append((len(records), cid, rt_ctx, expected, rt_in, rt_vm_out, rt_nat_out))
 
         same_peer = case.get("same_interface_as")
         if same_peer is not None:
@@ -537,6 +553,31 @@ def accept(recorder, binary, cc):
             "output_sha256": digest_bytes(nat_bytes),
             "roundtrip_checked": roundtrip_ok,
         })
+
+    rt_vm_outputs = _vm_driver_batch(
+        recorder,
+        binary,
+        [(rt_in, rt_vm_out, 20000000, 0) for _, _, _, _, rt_in, rt_vm_out, _ in roundtrip_pending],
+    )
+    for (rec_idx, cid, rt_ctx, expected, rt_in, rt_vm_out, rt_nat_out), rt_vm_raw in zip(roundtrip_pending, rt_vm_outputs):
+        rt_vm = _parse_driver_stdout(rt_vm_raw, f"{cid}:rt-vm")
+        rt_nat = _parse_driver_stdout(recorder.run(
+            [copied, "--input", rt_in, "--output", rt_nat_out, "--fuel", "20000000"],
+            expected=0,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{cid}:rt-native")
+        if rt_vm != rt_nat or rt_vm_out.read_bytes() != rt_nat_out.read_bytes():
+            raise LexerFailure("outcome_mismatch", f"{cid}: round-trip VM/native differ")
+        rt_case = {
+            "id": f"{cid}-roundtrip",
+            "mode": "check",
+            "context": rt_ctx,
+            "expected": expected,
+        }
+        check_case_output(rt_case, rt_nat, rt_nat_out.read_bytes())
+        records[rec_idx]["roundtrip_checked"] = True
 
     # Controls: corrupt bundle header, UTF-8 BOM in .cappui, CRLF in .cappui.
     c1300 = next(c for c in fixtures() if c["id"] == "C1300")
