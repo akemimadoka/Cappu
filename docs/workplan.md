@@ -114,7 +114,7 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | C0 | **降低冲突的基础设施**（已完成，`gemini/C0-gate-registry`）：`verify.py` 改为门槛注册表，新增门槛只加一处；按组件拆分 `f0-components.json`（与 A 协调）；各车道的快速检查命令 `tools/quick_check.py`；已通过 PR #22 合入；核心 / 全量 CI 见共享任务 PR #10 | — | M |
 | C1 | **签名层及生成 Coq 验收已通过 [#24](https://github.com/akemimadoka/Cappu/pull/24) 合入**：聚合 / 可选摘要路由、条件多叶守恒、循环 / 规模边界；剩余函数体多叶模拟 | — | L–XL |
 | C2 | **R09 局部表示证明已通过 [#28](https://github.com/akemimadoka/Cappu/pull/28) 合入**：逻辑 Option（TOptional）与显式标签加 union 存储的对应（`OptionRepresentation.v`）；不代表源码 / F0 后端翻译对应已证明 | — | L |
-| C3 | **局部定理已通过 [#29](https://github.com/akemimadoka/Cappu/pull/29) 合入**：L21 / R10 槽位类型不变量、元素借用入口与部分单步边界；剩余完整 typed_k 多步嵌入 | — | XL |
+| C3 | **Core-Cap 多步可观察点存储安全已完成**（首轮局部定理见 [#29](https://github.com/akemimadoka/Cappu/pull/29)，完整 `guarded_k` 多步嵌入及可达性安全 `core_guard_preservation` / `core_guarded_reachable` / `core_reachable_observable_storage_sound` 已在 `CoreGuardSafety.v` 闭合）；源码前端 / C11 翻译对应仍在证明边界外 | — | XL |
 | C4 | **抽象规则及局部操作定理已通过 [#30](https://github.com/akemimadoka/Cappu/pull/30) 合入**：L35–L40、L84–L87；前端 / C11 翻译证明不在已交付范围 | C2 ✓ | L |
 | C5 | **Gemini 接续推进差分门槛**：从草稿 [#26](https://github.com/akemimadoka/Cappu/pull/26) 提取尚未合入的 C5 / 结果协议修复，在最新 main 基线上独立交付并复验，不继续等待旧 C1 分支。Codex 交接背景并收尾旧 PR；接续 PR 明确替代关系后关闭旧草稿。随 F0 子集扩展，A5.1 优先使用项目级差分夹具 | A0；与 A5.1 对齐范围 | M |
 | C6 | **Gemini 主责主栈独立复验**：逐个待合入的栈底 PR 交付当前头及其 PR base 基线的干净克隆报告，记录探针、核心 / 全量及范围边界；已有证据按精确快照复用。作者修复各自失败，合入后上层再重基，长期事项跟进 `review-followups.md` | 持续；按当前可合入栈底安排 | — |

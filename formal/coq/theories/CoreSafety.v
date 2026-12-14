@@ -638,48 +638,81 @@ Proof.
 Qed.
 
 (** Preservation of [exec_op] across all 25 primitive operations. *)
-Lemma exec_op_safe ret b o ga rho ar e g e' g' k vs h :
+Record k_closed (k : list kframe)
+                (K : g_store -> valuation -> mheap -> st_env -> Prop) : Prop := KClosed {
+  kc_mono_now : forall ga rho h e1 e2,
+    K ga rho h e1 -> env_le e1 e2 -> K ga rho h e2;
+  kc_ext : forall ga1 ga2 r1 r2 h e,
+    K ga1 r1 h e ->
+    val_agree e r1 r2 ->
+    (forall g ts, nth_error ga1 g = Some ts -> nth_error ga2 g = Some ts) ->
+    K ga2 r2 h e;
+  kc_grow : forall ga1 ga2 rho h1 h2 e,
+    heap_grows ga1 ga2 h1 h2 -> K ga1 rho h1 e -> K ga2 rho h2 e;
+  kc_kill_arena : forall ga rho h gid_dead extra_ar extra_ga e,
+    k_arena k gid_dead = 0 ->
+    k_cap k gid_dead = 0 ->
+    K ga rho h e ->
+    K (ga ++ extra_ga) rho
+      (Heap (next_pkt h) (retired_pkts h)
+            (update_nth gid_dead None (arenas h) ++ extra_ar)
+            (gid_dead :: retired_arenas h)
+            (rings h) (retired_rings h) (frames h) (outcomes h))
+      e
+}.
+
+Definition op_post_k (K : g_store -> valuation -> mheap -> st_env -> Prop)
+                     (e' : st_env) (g' : list cty) (k : list kframe)
+                     (st : mstate) : Prop :=
+  match st with
+  | MRunning SSkip k' vs' h' =>
+      k' = k /\
+      exists ga' rho',
+        ctx_matches ga' rho' h' vs' g' /\
+        K ga' rho' h' e' /\
+        heap_wf ga' rho' e' vs' k h'
+  | MTrapped => True
+  | _ => False
+  end.
+
+Lemma exec_op_post K b o ga rho e g e' g' k vs h :
+  k_closed k K ->
   forallb (wf_ty e) g = true ->
   transfer_op e o g = Some (e', g') ->
   ctx_matches ga rho h vs g ->
-  typed_k ret ga rho h e ar e' (Some g') k ->
+  K ga rho h e ->
   heap_wf ga rho e vs k h ->
-  safe_mstate ret (exec_op b o k vs h).
+  op_post_k K e' g' k (exec_op b o k vs h).
 Proof.
-  intros W T M HK HWF.
+  intros KC W T M HK HWF.
   destruct (transfer_op_wf _ _ _ _ _ W T) as (LE_op & FE_op & W').
   destruct o; cbn [transfer_op] in T.
   - (* OpUnit *)
-    inversion T; subst; cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (TUnit :: g), e', (Some (TUnit :: g)).
-    split; [exact W'|]. split; [constructor|].
+    inversion T; subst; cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [reflexivity | exact M] | split; [exact HK | same_hwf HWF]].
   - (* OpInt *)
-    inversion T; subst; cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (TInt :: g), e', (Some (TInt :: g)).
-    split; [exact W'|]. split; [constructor|].
+    inversion T; subst; cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [exists n; reflexivity | exact M] | split; [exact HK | same_hwf HWF]].
   - (* OpNone *)
-    inversion T; subst; cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (TAbsent :: g), e', (Some (TAbsent :: g)).
-    split; [exact W'|]. split; [constructor|].
+    inversion T; subst; cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [reflexivity | exact M] | split; [exact HK | same_hwf HWF]].
   - (* OpWrap *)
     destruct g as [|a rest]; [discriminate|].
     destruct (can_move a); [|discriminate].
     inversion T; subst; inversion M as [|v ? rest_vs ? HV MR]; subst.
-    cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (TPresent a :: rest), e', (Some (TPresent a :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [exists v; auto | exact MR] | split; [exact HK | same_hwf HWF]].
   - (* OpWiden *)
     destruct g as [|a rest]; [discriminate|].
     destruct (wf_ty e target && surface_ty target && fits_ty a target) eqn:OK; [|discriminate].
     apply andb_true_iff in OK as [_ FT].
     inversion T; subst; inversion M as [|v ? rest_vs ? HV MR]; subst.
-    cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (target :: rest), e', (Some (target :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [eapply fits_ty_sound; eassumption | exact MR] | split; [exact HK | exact HWF]].
   - (* OpMove *)
     destruct (take_nth slot g) as [[a rest]|] eqn:TN; [|discriminate].
@@ -687,9 +720,8 @@ Proof.
     inversion T; subst.
     destruct (take_nth_Forall2 _ _ _ _ _ _ M TN) as (v & rest_vs & TV & HV & MR).
     destruct (take_nth_mass _ _ _ _ TV) as (M1 & M2 & M3 & M4 & M5 & M6).
-    cbn [exec_op]; rewrite TV; cbn [safe_mstate].
-    exists ga, rho, ar, e', (a :: rest), e', (Some (a :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op]; rewrite TV; cbn [op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [exact HV | exact MR]|].
     split; [exact HK|].
     eapply heap_wf_same_counters; [| | | | | |exact HWF];
@@ -700,9 +732,8 @@ Proof.
     inversion T; subst; inversion M as [|v ? rest_vs ? HV MR]; subst.
     destruct (droppable_zero _ _ _ _ _ HV (copy_implies_drop _ CP))
       as (Z1 & Z2 & Z3 & Z4 & Z5 & Z6).
-    cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (a :: a :: rest), e', (Some (a :: a :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [exact HV | constructor; [exact HV | exact MR]]|].
     split; [exact HK|].
     eapply heap_wf_same_counters; [| | | | | |exact HWF];
@@ -712,9 +743,8 @@ Proof.
     destruct (droppable a) eqn:DR; [|discriminate].
     inversion T; subst; inversion M as [|v ? rest_vs ? HV MR]; subst.
     destruct (droppable_zero _ _ _ _ _ HV DR) as (Z1 & Z2 & Z3 & Z4 & Z5 & Z6).
-    cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', g', e', (Some g').
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [exact MR|]. split; [exact HK|].
     eapply heap_wf_same_counters; [| | | | | |exact HWF];
       intro x; cbn; [rewrite Z1 | rewrite Z2 | rewrite Z3 | rewrite Z4 | rewrite Z5 | rewrite Z6]; lia.
@@ -726,10 +756,8 @@ Proof.
     destruct HVR as (BA & fr_id & vsnap & -> & HF & HN & HVS).
     destruct (droppable_zero _ _ _ _ _ HVS (copy_implies_drop _ CP))
       as (Z1 & Z2 & Z3 & Z4 & Z5 & Z6).
-    cbn [exec_op]; rewrite HN; cbn [safe_mstate].
-    exists ga, rho, ar, e', (tr :: TRef fid tr :: rest), e',
-           (Some (tr :: TRef fid tr :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op]; rewrite HN; cbn [op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [exact HVS|].
       constructor; [split; [exact BA|]; exists fr_id, vsnap; auto | exact MR].
@@ -737,7 +765,7 @@ Proof.
       eapply heap_wf_same_counters; [| | | | | |exact HWF];
         intro x; cbn; [rewrite Z1 | rewrite Z2 | rewrite Z3 | rewrite Z4 | rewrite Z5 | rewrite Z6]; lia.
   - (* OpArenaNew *)
-    inversion T; subst; cbn [exec_op safe_mstate].
+    inversion T; subst; cbn [exec_op op_post_k].
     set (gid := length (arenas h)).
     set (ga' := ga ++ [[]]).
     set (rho' := upd_reg rho (st_reg e) gid).
@@ -751,9 +779,7 @@ Proof.
       - intros g0 cs E; exists cs.
         rewrite nth_error_app1; [exact E | apply nth_error_Some; congruence].
       - intros r0 oc E; exists oc; exact E. }
-    exists ga', rho', ar, (inc_reg e), (TArena (st_reg e) false :: g),
-           (inc_reg e), (Some (TArena (st_reg e) false :: g)).
-    split; [exact W'|]. split; [constructor|].
+    split; [reflexivity|]. exists ga', rho'.
     split.
     + constructor.
       * exists gid, []; repeat split; auto.
@@ -762,9 +788,9 @@ Proof.
       * eapply ctx_matches_grow; [exact HG|].
         eapply ctx_matches_ext; [exact W | exact AG | apply ga_ext_snoc | exact M].
     + split.
-      * eapply typed_k_mono_now; [|exact LE_op].
-        eapply typed_k_grow; [exact HG|].
-        eapply typed_k_ext; [exact HK | exact AG | apply ga_ext_snoc].
+      * eapply (kc_mono_now _ _ KC); [|exact LE_op].
+        eapply (kc_grow _ _ KC); [exact HG|].
+        eapply (kc_ext _ _ KC); [exact HK | exact AG | apply ga_ext_snoc].
       * destruct HWF as [HP HAR HRN HRO HCAP HGL HGC HBF].
         constructor; cbn; auto.
         -- intro x; cbn. rewrite length_app; cbn. rewrite Nat.add_1_r.
@@ -820,10 +846,8 @@ Proof.
         + exists (cells ++ [v]); apply nth_error_update_eq; rewrite <- HGL; exact GLT.
         + exists cs; rewrite nth_error_update_neq by exact NE; exact E.
       - intros r0 oc E; exists oc; exact E. }
-    cbn [exec_op]; rewrite HN; cbn [safe_mstate].
-    exists ga', rho, ar, e', (TPtr reg a :: TArena reg false :: rest),
-           e', (Some (TPtr reg a :: TArena reg false :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op]; rewrite HN; cbn [op_post_k].
+    split; [reflexivity|]. exists ga', rho.
     split.
     + constructor.
       * split; [exact RS|]. exists gid, (length cells), (tys ++ [a]).
@@ -834,7 +858,7 @@ Proof.
         -- exists gid, (cells ++ [v]); repeat split; auto.
            unfold h'; cbn; apply nth_error_update_eq; rewrite <- HGL; exact GLT.
         -- eapply ctx_matches_grow; eassumption.
-    + split; [eapply typed_k_grow; eassumption|].
+    + split; [eapply (kc_grow _ _ KC); eassumption|].
       constructor; cbn; auto.
       * intro i; specialize (HP i); cbn in HP |- *; rewrite Z1 in HP; exact HP.
       * intro x; specialize (HAR x); cbn in HAR |- *; rewrite Z3 in HAR; rewrite length_update_nth; exact HAR.
@@ -874,7 +898,7 @@ Proof.
       pose proof (stack_locked_le_arena rest_vs gid).
       pose proof (k_locked_le_arena k gid). lia. }
     destruct ZC_all as [ZC_s ZC_k].
-    cbn [exec_op]; rewrite HN; cbn [safe_mstate].
+    cbn [exec_op]; rewrite HN; cbn [op_post_k].
     set (ar1 := update_nth gid None (arenas h)).
     set (gid' := length ar1).
     set (ga' := ga ++ [[]]).
@@ -885,12 +909,9 @@ Proof.
     assert (AG : val_agree e rho rho') by apply val_agree_upd_reg.
     assert (MR_mid : ctx_matches ga' rho h_mid rest_vs rest)
       by exact (ctx_matches_kill_arena ga rho h gid [Some []] [[]] rest_vs rest ZA_s ZC_s MR).
-    assert (HK_mid : typed_k ret ga' rho h_mid e ar (inc_reg e)
-                       (Some (TArena (st_reg e) false :: rest)) k)
-      by exact (typed_k_kill_arena ret ga rho h gid [Some []] [[]] e ar (inc_reg e) _ k ZA_k ZC_k HK).
-    exists ga', rho', ar, (inc_reg e), (TArena (st_reg e) false :: rest),
-           (inc_reg e), (Some (TArena (st_reg e) false :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    assert (HK_mid : K ga' rho h_mid e)
+      by exact (kc_kill_arena _ _ KC ga rho h gid [Some []] [[]] e ZA_k ZC_k HK).
+    split; [reflexivity|]. exists ga', rho'.
     split.
     + constructor.
       * exists gid', []; repeat split; auto.
@@ -898,8 +919,8 @@ Proof.
         -- unfold h_mid, gid'; cbn; apply nth_error_snoc_eq.
       * eapply ctx_matches_ext; [exact WR | exact AG | | exact MR_mid]; auto.
     + split.
-      * eapply typed_k_mono_now; [|exact LE_op].
-        eapply typed_k_ext; [exact HK_mid | exact AG | auto].
+      * eapply (kc_mono_now _ _ KC); [|exact LE_op].
+        eapply (kc_ext _ _ KC); [exact HK_mid | exact AG | auto].
       * constructor; cbn; auto.
         -- intro x; cbn. unfold gid', ar1.
            rewrite length_app, !length_update_nth; cbn; rewrite Nat.add_1_r.
@@ -946,12 +967,11 @@ Proof.
       pose proof (stack_locked_le_arena rest_vs gid).
       pose proof (k_locked_le_arena k gid). lia. }
     destruct ZC_all as [ZC_s ZC_k].
-    cbn [exec_op]; rewrite HN; cbn [safe_mstate].
+    cbn [exec_op]; rewrite HN; cbn [op_post_k].
     pose proof (ctx_matches_kill_arena ga rho h gid [] [] rest_vs rest ZA_s ZC_s MR) as MR'.
-    pose proof (typed_k_kill_arena ret ga rho h gid [] [] e' ar e' (Some (TUnit :: rest)) k ZA_k ZC_k HK) as HK'.
+    pose proof (kc_kill_arena _ _ KC ga rho h gid [] [] e' ZA_k ZC_k HK) as HK'.
     rewrite !app_nil_r in MR', HK'.
-    exists ga, rho, ar, e', (TUnit :: rest), e', (Some (TUnit :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [reflexivity | exact MR']|].
     split; [exact HK'|].
     constructor; cbn; auto.
@@ -986,10 +1006,8 @@ Proof.
     destruct (Forall2_nth_error_r _ _ _ _ _ HF2 HTO) as (vcell & HNC & _ & _ & HV_cell).
     destruct (droppable_zero _ _ _ _ _ HV_cell (copy_implies_drop _ CP))
       as (Z1 & Z2 & Z3 & Z4 & Z5 & Z6).
-    cbn [exec_op]. rewrite Nat.eqb_refl, HN, HNC. cbn [safe_mstate].
-    exists ga, rho, ar, e', (pt :: TPtr reg pt :: TRegionCap reg :: rest),
-           e', (Some (pt :: TPtr reg pt :: TRegionCap reg :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op]. rewrite Nat.eqb_refl, HN, HNC. cbn [op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [exact HV_cell|].
       constructor; [split; [exact RS|]; exists gid, ofs, tys; auto|].
@@ -1024,7 +1042,7 @@ Proof.
     assert (GLT : gid < length (arenas h)) by (apply nth_error_Some; congruence).
     destruct (droppable_zero _ _ _ _ _ HVV (storable_implies_drop _ RS))
       as (Z1 & Z2 & Z3 & Z4 & Z5 & Z6).
-    cbn [exec_op]. rewrite Nat.eqb_refl, HN, OLT. cbn [safe_mstate].
+    cbn [exec_op]. rewrite Nat.eqb_refl, HN, OLT. cbn [op_post_k].
     set (h' := Heap (next_pkt h) (retired_pkts h)
                     (update_nth gid (Some (update_nth ofs vv cells)) (arenas h))
                     (retired_arenas h) (rings h) (retired_rings h)
@@ -1036,16 +1054,14 @@ Proof.
         + exists (update_nth ofs vv cells); now apply nth_error_update_eq.
         + exists cs; rewrite nth_error_update_neq by exact NE; exact E.
       - intros r0 oc E; exists oc; exact E. }
-    exists ga, rho, ar, e', (TPtr reg pt :: TRegionCap reg :: rest),
-           e', (Some (TPtr reg pt :: TRegionCap reg :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [split; [exact RS|]; exists gid, ofs, tys; auto|].
       constructor.
       * exists gid, (update_nth ofs vv cells); repeat split; auto.
         unfold h'; cbn; now apply nth_error_update_eq.
       * eapply ctx_matches_grow; eassumption.
-    + split; [eapply typed_k_grow; eassumption|].
+    + split; [eapply (kc_grow _ _ KC); eassumption|].
       constructor; cbn; auto.
       * intro i; specialize (HP i); cbn in HP |- *; rewrite Z1 in HP; exact HP.
       * intro x; specialize (HAR x); cbn in HAR |- *; rewrite Z3 in HAR; rewrite length_update_nth; exact HAR.
@@ -1070,7 +1086,7 @@ Proof.
            exists ts; split; [exact Hgt|].
            eapply ga_cells_preserve; [apply Nat.le_refl | auto | exact Hga_id | exact HF_other].
   - (* OpRingCreate *)
-    inversion T; subst; cbn [exec_op safe_mstate].
+    inversion T; subst; cbn [exec_op op_post_k].
     set (rid := length (rings h)).
     set (rho' := upd_ring rho (st_ring e) rid).
     set (h' := Heap (next_pkt h) (retired_pkts h) (arenas h) (retired_arenas h)
@@ -1083,9 +1099,7 @@ Proof.
       - intros g0 cls E; exists cls; exact E.
       - intros r0 oc E; exists oc.
         rewrite nth_error_app1; [exact E | apply nth_error_Some; congruence]. }
-    exists ga, rho', ar, (inc_ring e), (TRing (st_ring e) :: g),
-           (inc_ring e), (Some (TRing (st_ring e) :: g)).
-    split; [exact W'|]. split; [constructor|].
+    split; [reflexivity|]. exists ga, rho'.
     split.
     + constructor.
       * exists rid, 0; repeat split; auto.
@@ -1094,9 +1108,9 @@ Proof.
       * eapply ctx_matches_grow; [exact HG|].
         eapply ctx_matches_ext; [exact W | exact AG | | exact M]; auto.
     + split.
-      * eapply typed_k_mono_now; [|exact LE_op].
-        eapply typed_k_grow; [exact HG|].
-        eapply typed_k_ext; [exact HK | exact AG | auto].
+      * eapply (kc_mono_now _ _ KC); [|exact LE_op].
+        eapply (kc_grow _ _ KC); [exact HG|].
+        eapply (kc_ext _ _ KC); [exact HK | exact AG | auto].
       * destruct HWF as [HP HAR HRN HRO HCAP HGL HGC HBF].
         constructor; cbn; auto.
         -- intro r0; cbn. rewrite length_app; cbn; rewrite Nat.add_1_r.
@@ -1130,7 +1144,7 @@ Proof.
     inversion M as [|vr ? rest_vs ? HVR MR]; subst.
     destruct HVR as (rid & outc & -> & HR & HN).
     cbn [exec_op]; rewrite HN.
-    destruct b; cbn [safe_mstate].
+    destruct b; cbn [op_post_k].
     + set (tid := next_pkt h).
       set (h' := Heap (S tid) (retired_pkts h) (arenas h) (retired_arenas h)
                       (update_nth rid (RingEntry true (S outc)) (rings h))
@@ -1143,9 +1157,7 @@ Proof.
         - intros r0 oc E. destruct (Nat.eq_dec rid r0) as [-> | NE].
           + exists (S outc); now apply nth_error_update_eq.
           + exists oc; rewrite nth_error_update_neq by exact NE; exact E. }
-      exists ga, rho, ar, e', (TOptional (TPkt ring (PSLive false)) :: TRing ring :: rest),
-             e', (Some (TOptional (TPkt ring (PSLive false)) :: TRing ring :: rest)).
-      split; [exact W'|]. split; [constructor|].
+      split; [reflexivity|]. exists ga, rho.
       split.
       * constructor.
         -- right; exists (VPkt tid rid true false); split; [reflexivity|].
@@ -1155,7 +1167,7 @@ Proof.
            ++ exists rid, (S outc); repeat split; auto.
               unfold h'; cbn; now apply nth_error_update_eq.
            ++ eapply ctx_matches_grow; eassumption.
-      * split; [eapply typed_k_grow; eassumption|].
+      * split; [eapply (kc_grow _ _ KC); eassumption|].
         destruct HWF as [HP HAR HRN HRO HCAP HGL HGC HBF].
         constructor; cbn; auto.
         -- intro i. exact (ledger_issue_step (stack_pkt (VRing rid true :: rest_vs))
@@ -1174,9 +1186,7 @@ Proof.
            exists tys; split; [exact Hgt|].
            eapply ga_cells_preserve; [apply Nat.le_refl | auto | | exact HF2].
            intros gx ts Ex; exists ts; split; auto.
-    + exists ga, rho, ar, e', (TOptional (TPkt ring (PSLive false)) :: TRing ring :: rest),
-             e', (Some (TOptional (TPkt ring (PSLive false)) :: TRing ring :: rest)).
-      split; [exact W'|]. split; [constructor|].
+    + split; [reflexivity|]. exists ga, rho.
       split.
       * constructor; [left; reflexivity | constructor; [exists rid, outc; auto | exact MR]].
       * split; [exact HK | same_hwf HWF].
@@ -1186,10 +1196,8 @@ Proof.
     inversion T; subst.
     inversion M as [|vp ? rest_vs ? HVP MR]; subst.
     destruct HVP as (tid & rid & lv & cs & -> & HR & -> & HC & outc & HN).
-    cbn [exec_op]; rewrite HN; cbn [safe_mstate].
-    exists ga, rho, ar, e', (TInt :: TPkt ring (PSLive csum) :: rest),
-           e', (Some (TInt :: TPkt ring (PSLive csum) :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op]; rewrite HN; cbn [op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [exists 1; reflexivity|].
       constructor; [exists tid, rid, true, cs; repeat split; auto; exists outc; exact HN | exact MR].
@@ -1200,10 +1208,8 @@ Proof.
     inversion T; subst.
     inversion M as [|vp ? rest_vs ? HVP MR]; subst.
     destruct HVP as (tid & rid & lv & cs & -> & HR & -> & _ & outc & HN).
-    cbn [exec_op]; rewrite HN; cbn [safe_mstate].
-    exists ga, rho, ar, e', (TPkt ring (PSLive false) :: rest),
-           e', (Some (TPkt ring (PSLive false) :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op]; rewrite HN; cbn [op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [exists tid, rid, true, false; repeat split; auto; exists outc; exact HN | exact MR].
     + split; [exact HK | same_hwf HWF].
@@ -1213,10 +1219,8 @@ Proof.
     inversion T; subst.
     inversion M as [|vp ? rest_vs ? HVP MR]; subst.
     destruct HVP as (tid & rid & lv & cs & -> & HR & -> & _ & outc & HN).
-    cbn [exec_op]; rewrite HN; cbn [safe_mstate].
-    exists ga, rho, ar, e', (TPkt ring (PSLive true) :: rest),
-           e', (Some (TPkt ring (PSLive true) :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op]; rewrite HN; cbn [op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [exists tid, rid, true, true; repeat split; auto; exists outc; exact HN | exact MR].
     + split; [exact HK | same_hwf HWF].
@@ -1240,7 +1244,7 @@ Proof.
       unfold mhit in HRO; rewrite Nat.eqb_refl in HRO.
       destruct outc; [lia | exists outc; reflexivity]. }
     destruct OUT_POS as [outc' ->].
-    cbn [exec_op]; rewrite Nat.eqb_refl, HN; cbn [safe_mstate].
+    cbn [exec_op]; rewrite Nat.eqb_refl, HN; cbn [op_post_k].
     set (h' := Heap (next_pkt h) (tid :: retired_pkts h)
                     (arenas h) (retired_arenas h)
                     (update_nth rrid (RingEntry true outc') (rings h))
@@ -1252,16 +1256,14 @@ Proof.
       - intros r0 oc E. destruct (Nat.eq_dec rrid r0) as [-> | NE].
         + exists outc'; now apply nth_error_update_eq.
         + exists oc; rewrite nth_error_update_neq by exact NE; exact E. }
-    exists ga, rho, ar, e', (TPkt ring PSSpent :: TRing ring :: rest),
-           e', (Some (TPkt ring PSSpent :: TRing ring :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [exists tid, rrid, false, false; auto|].
       constructor.
       * exists rrid, outc'; repeat split; auto.
         unfold h'; cbn; now apply nth_error_update_eq.
       * eapply ctx_matches_grow; eassumption.
-    + split; [eapply typed_k_grow; eassumption|].
+    + split; [eapply (kc_grow _ _ KC); eassumption|].
       constructor; cbn; auto.
       * intro i. exact (ledger_retire_step (stack_pkt (VRing rrid true :: rest_vs))
                           (k_pkt k) (count_uses (retired_pkts h)) (next_pkt h) tid i (HP i)).
@@ -1308,10 +1310,9 @@ Proof.
     assert (AG : val_agree e rho rho') by apply val_agree_upd_step.
     assert (MR_ext : ctx_matches ga rho' h rest_vs rest)
       by (eapply ctx_matches_ext; [exact WR | exact AG | | exact MR]; auto).
-    assert (HK_ext : typed_k ret ga rho' h e ar (inc_step e)
-                       (Some (TRes (st_step e) :: TPkt ring (PSPending (st_step e) true) :: TRing ring :: rest)) k)
-      by (eapply typed_k_ext; [exact HK | exact AG | auto]).
-    destruct b; cbn [safe_mstate].
+    assert (HK_ext : K ga rho' h e)
+      by (eapply (kc_ext _ _ KC); [exact HK | exact AG | auto]).
+    destruct b; cbn [op_post_k].
     + set (h' := Heap (next_pkt h) (tid :: retired_pkts h)
                       (arenas h) (retired_arenas h)
                       (update_nth rrid (RingEntry true outc') (rings h))
@@ -1324,11 +1325,7 @@ Proof.
           + exists outc'; now apply nth_error_update_eq.
           + exists oc; rewrite nth_error_update_neq by exact NE; exact E.
         - intros d b0 E; rewrite nth_error_app1; [exact E | apply nth_error_Some; congruence]. }
-      exists ga, rho', ar, (inc_step e),
-             (TRes (st_step e) :: TPkt ring (PSPending (st_step e) true) :: TRing ring :: rest),
-             (inc_step e),
-             (Some (TRes (st_step e) :: TPkt ring (PSPending (st_step e) true) :: TRing ring :: rest)).
-      split; [exact W'|]. split; [constructor|].
+      split; [reflexivity|]. exists ga, rho'.
       split.
       * constructor.
         -- exists dstep, true; repeat split; auto.
@@ -1344,8 +1341,8 @@ Proof.
                  unfold h'; cbn; now apply nth_error_update_eq.
               ** eapply ctx_matches_grow; eassumption.
       * split.
-        -- eapply typed_k_mono_now; [|exact LE_op].
-           eapply typed_k_grow; [exact HG | exact HK_ext].
+        -- eapply (kc_mono_now _ _ KC); [|exact LE_op].
+           eapply (kc_grow _ _ KC); [exact HG | exact HK_ext].
         -- constructor; cbn; auto.
            ++ intro i. exact (ledger_retire_step (stack_pkt (VRing rrid true :: rest_vs))
                                 (k_pkt k) (count_uses (retired_pkts h)) (next_pkt h) tid i (HP i)).
@@ -1373,11 +1370,7 @@ Proof.
         - intros g0 cls E; exists cls; exact E.
         - intros r0 oc E; exists oc; exact E.
         - intros d b0 E; rewrite nth_error_app1; [exact E | apply nth_error_Some; congruence]. }
-      exists ga, rho', ar, (inc_step e),
-             (TRes (st_step e) :: TPkt ring (PSPending (st_step e) true) :: TRing ring :: rest),
-             (inc_step e),
-             (Some (TRes (st_step e) :: TPkt ring (PSPending (st_step e) true) :: TRing ring :: rest)).
-      split; [exact W'|]. split; [constructor|].
+      split; [reflexivity|]. exists ga, rho'.
       split.
       * constructor.
         -- exists dstep, false; repeat split; auto.
@@ -1391,8 +1384,8 @@ Proof.
               ** exists (S outc'); exact HN.
            ++ constructor; [exists rrid, (S outc'); auto | eapply ctx_matches_grow; eassumption].
       * split.
-        -- eapply typed_k_mono_now; [|exact LE_op].
-           eapply typed_k_grow; [exact HG | exact HK_ext].
+        -- eapply (kc_mono_now _ _ KC); [|exact LE_op].
+           eapply (kc_grow _ _ KC); [exact HG | exact HK_ext].
         -- constructor; cbn; auto.
            intros g0 cls E.
            destruct (HGC _ _ E) as (tys & Hgt & HF2).
@@ -1402,9 +1395,8 @@ Proof.
            ++ intros gx ts Ex; exists ts; split; auto.
   - (* OpVecNew *)
     destruct (wf_ty e elem && surface_ty elem); [|discriminate].
-    inversion T; subst; cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (TVec elem true :: g), e', (Some (TVec elem true :: g)).
-    split; [exact W'|]. split; [constructor|].
+    inversion T; subst; cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [constructor; [exists []; repeat split; auto | exact M]|].
     split; [exact HK | same_hwf HWF].
   - (* OpVecPush *)
@@ -1417,9 +1409,8 @@ Proof.
     inversion M as [|vv ? vs1 ? HVV M1]; subst.
     inversion M1 as [|vvec ? rest_vs ? HVEC MR]; subst.
     destruct HVEC as (elems & -> & _ & HF).
-    cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', (TVec vt false :: rest), e', (Some (TVec vt false :: rest)).
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split.
     + constructor; [|exact MR].
       exists (vv :: elems); repeat split; auto; [discriminate|].
@@ -1438,10 +1429,35 @@ Proof.
     inversion M as [|vvec ? rest_vs ? HVEC MR]; subst.
     destruct HVEC as (elems & -> & HKE & _).
     pose proof (HKE eq_refl) as ->.
-    cbn [exec_op safe_mstate].
-    exists ga, rho, ar, e', g', e', (Some g').
-    split; [exact W'|]. split; [constructor|].
+    cbn [exec_op op_post_k].
+    split; [reflexivity|]. exists ga, rho.
     split; [exact MR | split; [exact HK | same_hwf HWF]].
+Qed.
+
+
+Lemma exec_op_safe ret b o ga rho ar e g e' g' k vs h :
+  forallb (wf_ty e) g = true ->
+  transfer_op e o g = Some (e', g') ->
+  ctx_matches ga rho h vs g ->
+  typed_k ret ga rho h e ar e' (Some g') k ->
+  heap_wf ga rho e vs k h ->
+  safe_mstate ret (exec_op b o k vs h).
+Proof.
+  intros W T M HK HWF.
+  destruct (transfer_op_wf _ _ _ _ _ W T) as (_ & _ & W').
+  assert (KC : k_closed k (fun ga0 rho0 h0 e0 => typed_k ret ga0 rho0 h0 e0 ar e' (Some g') k)).
+  { constructor.
+    - intros; eapply typed_k_mono_now; eassumption.
+    - intros; eapply typed_k_ext; eassumption.
+    - intros; eapply typed_k_grow; eassumption.
+    - intros; eapply typed_k_kill_arena; eassumption. }
+  pose proof (exec_op_post _ b o ga rho e g e' g' k vs h KC W T M HK HWF) as HP.
+  destruct (exec_op b o k vs h) as [s k' vs' h' | v' h' | |]; cbn in HP |- *; try exact HP; try contradiction.
+  destruct s; try contradiction.
+  destruct HP as [-> (ga' & rho' & M' & HK' & HWF')].
+  exists ga', rho', ar, e', g', e', (Some g').
+  split; [exact W'|]. split; [constructor|].
+  split; [exact M' | split; [exact HK' | exact HWF']].
 Qed.
 
 (** Main type preservation theorem across all small-step transitions. *)
