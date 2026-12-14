@@ -6,7 +6,7 @@
     {
       "id": "C2200",
       "name": "literal-first-member",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:U{a:7}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -33,7 +33,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -41,12 +41,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -54,12 +54,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -70,7 +70,7 @@
     {
       "id": "C2201",
       "name": "reordered-initializers",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{payload:U{b:7},tag:1};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{payload:U{b:7},tag:1};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -97,7 +97,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -105,12 +105,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -118,12 +118,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -134,7 +134,7 @@
     {
       "id": "C2202",
       "name": "wrong-active-member",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:U{b:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:U{b:7}};}",
       "seed_exit": 1,
       "host": false,
       "scope": "implemented",
@@ -142,12 +142,12 @@
         "moves": {
           "phase": 8,
           "code": 12,
-          "at": 177
+          "at": 186
         },
         "checked": {
           "phase": 8,
           "code": 12,
-          "at": 177
+          "at": 186
         },
         "metadata": {
           "tagged": [
@@ -161,7 +161,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -169,12 +169,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -182,12 +182,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -198,7 +198,7 @@
     {
       "id": "C2203",
       "name": "tag-outside-relation",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:2,payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:2,payload:U{a:7}};}",
       "seed_exit": 1,
       "host": false,
       "scope": "implemented",
@@ -206,12 +206,12 @@
         "moves": {
           "phase": 8,
           "code": 12,
-          "at": 177
+          "at": 186
         },
         "checked": {
           "phase": 8,
           "code": 12,
-          "at": 177
+          "at": 186
         },
         "metadata": {
           "tagged": [
@@ -225,7 +225,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -233,12 +233,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -246,12 +246,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -262,7 +262,7 @@
     {
       "id": "C2204",
       "name": "variable-tag-remains-scope",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let t:u8=0;let v=V{tag:t,payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let t:u8=0;let v=V{tag:t,payload:U{a:7}};}",
       "seed_exit": 2,
       "host": false,
       "scope": "literal-tag-boundary",
@@ -270,12 +270,12 @@
         "moves": {
           "phase": 8,
           "code": 10,
-          "at": 188
+          "at": 197
         },
         "checked": {
           "phase": 8,
           "code": 10,
-          "at": 188
+          "at": 197
         },
         "metadata": {
           "tagged": [
@@ -289,7 +289,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -297,12 +297,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -310,12 +310,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -326,7 +326,7 @@
     {
       "id": "C2205",
       "name": "arithmetic-tag-remains-scope",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0+0,payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0+0,payload:U{a:7}};}",
       "seed_exit": 2,
       "host": false,
       "scope": "literal-tag-boundary",
@@ -334,12 +334,12 @@
         "moves": {
           "phase": 8,
           "code": 10,
-          "at": 177
+          "at": 186
         },
         "checked": {
           "phase": 8,
           "code": 10,
-          "at": 177
+          "at": 186
         },
         "metadata": {
           "tagged": [
@@ -353,7 +353,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -361,12 +361,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -374,12 +374,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -390,7 +390,7 @@
     {
       "id": "C2206",
       "name": "parenthesized-literal-tag",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:(0),payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:(0),payload:U{a:7}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -417,7 +417,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -425,12 +425,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -438,12 +438,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -454,7 +454,7 @@
     {
       "id": "C2207",
       "name": "negative-zero-tag",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:-0,payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:-0,payload:U{a:7}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -481,7 +481,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -489,12 +489,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -502,12 +502,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -518,731 +518,7 @@
     {
       "id": "C2208",
       "name": "signed-minimum-tag",
-      "source": "union U{a:i32,b:i32}class V{priv tag:i32,priv payload:U,invariant((self.tag==-2147483648&&active(self.payload.a))||(self.tag==2147483647&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:-2147483648,payload:U{a:7}};}",
-      "seed_exit": 0,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "checked": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 56
-            }
-          ],
-          "cases": [
-            {
-              "value": 2147483648,
-              "negative": true,
-              "member": 0,
-              "at": 78,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 172,
-                  "end": 173
-                }
-              }
-            },
-            {
-              "value": 2147483647,
-              "negative": false,
-              "member": 1,
-              "at": 126,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 176,
-                  "end": 177
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2209",
-      "name": "index-maximum-tag",
-      "source": "union U{a:i32,b:i32}class V{priv tag:usize,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==18446744073709551615&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:18446744073709551615,payload:U{b:7}};}",
-      "seed_exit": 0,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "checked": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 58
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 79,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 174,
-                  "end": 175
-                }
-              }
-            },
-            {
-              "value": 18446744073709551615,
-              "negative": false,
-              "member": 1,
-              "at": 118,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 178,
-                  "end": 179
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2210",
-      "name": "known-local-payload",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let u=U{a:7};let v=V{tag:0,payload:u};}",
-      "seed_exit": 0,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "checked": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2211",
-      "name": "unknown-call-payload",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn make()->U{return U{a:7};}fn main(){let v=V{tag:0,payload:make()};}",
-      "seed_exit": 1,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 8,
-          "code": 12,
-          "at": 205
-        },
-        "checked": {
-          "phase": 8,
-          "code": 12,
-          "at": 205
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2212",
-      "name": "unknown-parameter-payload",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn wrap(u:U)->V{return V{tag:0,payload:u};}fn main(){}",
-      "seed_exit": 1,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 8,
-          "code": 12,
-          "at": 184
-        },
-        "checked": {
-          "phase": 8,
-          "code": 12,
-          "at": 184
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2213",
-      "name": "same-member-branch-join",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn wrap(c:bool)->V{let mut u=U{a:1};if c{u=U{a:2};}else{u=U{a:3};}return V{tag:0,payload:u};}fn main(){let v=wrap(true);}",
-      "seed_exit": 0,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "checked": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2214",
-      "name": "different-member-branch-join",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn wrap(c:bool)->V{let mut u=U{a:1};if c{u=U{a:2};}else{u=U{b:3};}return V{tag:0,payload:u};}fn main(){}",
-      "seed_exit": 1,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 8,
-          "code": 12,
-          "at": 234
-        },
-        "checked": {
-          "phase": 8,
-          "code": 12,
-          "at": 234
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2215",
-      "name": "closed-parameter-whole-move",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn id(v:V)->V{return v;}fn main(){let v=id(V{tag:0,payload:U{a:7}});}",
-      "seed_exit": 0,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "checked": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2216",
-      "name": "closed-call-whole-move",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn make()->V{return V{tag:1,payload:U{b:7}};}fn main(){let v=make();let w=v;}",
-      "seed_exit": 0,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "checked": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2217",
-      "name": "closed-whole-replacement",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v=V{tag:1,payload:U{b:8}};}",
-      "seed_exit": 0,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "checked": {
-          "phase": 0,
-          "code": 0,
-          "at": 0
-        },
-        "metadata": {
-          "tagged": [
-            {
-              "owner": 1,
-              "tag": 2,
-              "payload": 3,
-              "payload_owner": 0,
-              "cases": {
-                "start": 0,
-                "count": 2
-              },
-              "public_match": true,
-              "at": 55
-            }
-          ],
-          "cases": [
-            {
-              "value": 0,
-              "negative": false,
-              "member": 0,
-              "at": 76,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 152,
-                  "end": 153
-                }
-              }
-            },
-            {
-              "value": 1,
-              "negative": false,
-              "member": 1,
-              "at": 115,
-              "name": {
-                "Some": {
-                  "kind": 1,
-                  "start": 156,
-                  "end": 157
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "id": "C2218",
-      "name": "protected-tag-write",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v.tag=1;}",
-      "seed_exit": 2,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 6,
-          "code": 10,
-          "at": 205
-        },
-        "checked": {
-          "phase": 6,
-          "code": 10,
-          "at": 205
-        },
-        "metadata": null
-      }
-    },
-    {
-      "id": "C2219",
-      "name": "protected-payload-write",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v.payload=U{b:8};}",
-      "seed_exit": 2,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 6,
-          "code": 10,
-          "at": 205
-        },
-        "checked": {
-          "phase": 6,
-          "code": 10,
-          "at": 205
-        },
-        "metadata": null
-      }
-    },
-    {
-      "id": "C2220",
-      "name": "protected-member-write",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v.payload.b=8;}",
-      "seed_exit": 2,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 6,
-          "code": 10,
-          "at": 205
-        },
-        "checked": {
-          "phase": 6,
-          "code": 10,
-          "at": 205
-        },
-        "metadata": null
-      }
-    },
-    {
-      "id": "C2221",
-      "name": "protected-nested-payload-write",
-      "source": "struct P{x:i32}union U{a:P,b:P}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:P{x:7}}};v.payload.a.x=8;}",
-      "seed_exit": 2,
-      "host": false,
-      "scope": "implemented",
-      "expected": {
-        "moves": {
-          "phase": 6,
-          "code": 10,
-          "at": 221
-        },
-        "checked": {
-          "phase": 6,
-          "code": 10,
-          "at": 221
-        },
-        "metadata": null
-      }
-    },
-    {
-      "id": "C2222",
-      "name": "unrelated-extra-field-write",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,extra:i32,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7},extra:1};v.extra=9;}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:i32,priv payload:U,invariant((self.tag==-2147483648&&active(self.payload.a))||(self.tag==2147483647&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:-2147483648,payload:U{a:7}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -1274,15 +550,143 @@
           ],
           "cases": [
             {
-              "value": 0,
-              "negative": false,
+              "value": 2147483648,
+              "negative": true,
               "member": 0,
-              "at": 86,
+              "at": 87,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 162,
-                  "end": 163
+                  "start": 181,
+                  "end": 182
+                }
+              }
+            },
+            {
+              "value": 2147483647,
+              "negative": false,
+              "member": 1,
+              "at": 135,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 185,
+                  "end": 186
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2209",
+      "name": "index-maximum-tag",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:usize,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==18446744073709551615&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:18446744073709551615,payload:U{b:7}};}",
+      "seed_exit": 0,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 67
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 88,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 183,
+                  "end": 184
+                }
+              }
+            },
+            {
+              "value": 18446744073709551615,
+              "negative": false,
+              "member": 1,
+              "at": 127,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 187,
+                  "end": 188
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2210",
+      "name": "known-local-payload",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let u=U{a:7};let v=V{tag:0,payload:u};}",
+      "seed_exit": 0,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -1290,12 +694,608 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 125,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 166,
-                  "end": 167
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2211",
+      "name": "unknown-call-payload",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn make()->U{return U{a:7};}fn main(){let v=V{tag:0,payload:make()};}",
+      "seed_exit": 1,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 8,
+          "code": 12,
+          "at": 214
+        },
+        "checked": {
+          "phase": 8,
+          "code": 12,
+          "at": 214
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 124,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2212",
+      "name": "unknown-parameter-payload",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn wrap(u:U)->V{return V{tag:0,payload:u};}fn main(){}",
+      "seed_exit": 1,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 8,
+          "code": 12,
+          "at": 193
+        },
+        "checked": {
+          "phase": 8,
+          "code": 12,
+          "at": 193
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 124,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2213",
+      "name": "same-member-branch-join",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn wrap(c:bool)->V{let mut u=U{a:1};if c{u=U{a:2};}else{u=U{a:3};}return V{tag:0,payload:u};}fn main(){let v=wrap(true);}",
+      "seed_exit": 0,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 124,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2214",
+      "name": "different-member-branch-join",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn wrap(c:bool)->V{let mut u=U{a:1};if c{u=U{a:2};}else{u=U{b:3};}return V{tag:0,payload:u};}fn main(){}",
+      "seed_exit": 1,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 8,
+          "code": 12,
+          "at": 243
+        },
+        "checked": {
+          "phase": 8,
+          "code": 12,
+          "at": 243
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 124,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2215",
+      "name": "closed-parameter-whole-move",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn id(v:V)->V{return v;}fn main(){let v=id(V{tag:0,payload:U{a:7}});}",
+      "seed_exit": 0,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 124,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2216",
+      "name": "closed-call-whole-move",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn make()->V{return V{tag:1,payload:U{b:7}};}fn main(){let v=make();let w=v;}",
+      "seed_exit": 0,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 124,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2217",
+      "name": "closed-whole-replacement",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v=V{tag:1,payload:U{b:8}};}",
+      "seed_exit": 0,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 64
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 85,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 161,
+                  "end": 162
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 124,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 165,
+                  "end": 166
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2218",
+      "name": "protected-tag-write",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v.tag=1;}",
+      "seed_exit": 2,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 6,
+          "code": 10,
+          "at": 214
+        },
+        "checked": {
+          "phase": 6,
+          "code": 10,
+          "at": 214
+        },
+        "metadata": null
+      }
+    },
+    {
+      "id": "C2219",
+      "name": "protected-payload-write",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v.payload=U{b:8};}",
+      "seed_exit": 2,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 6,
+          "code": 10,
+          "at": 214
+        },
+        "checked": {
+          "phase": 6,
+          "code": 10,
+          "at": 214
+        },
+        "metadata": null
+      }
+    },
+    {
+      "id": "C2220",
+      "name": "protected-member-write",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7}};v.payload.b=8;}",
+      "seed_exit": 2,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 6,
+          "code": 10,
+          "at": 214
+        },
+        "checked": {
+          "phase": 6,
+          "code": 10,
+          "at": 214
+        },
+        "metadata": null
+      }
+    },
+    {
+      "id": "C2221",
+      "name": "protected-nested-payload-write",
+      "source": "type P = {x:i32};type U = union {a:P,b:P};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:P{x:7}}};v.payload.a.x=8;}",
+      "seed_exit": 2,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 6,
+          "code": 10,
+          "at": 232
+        },
+        "checked": {
+          "phase": 6,
+          "code": 10,
+          "at": 232
+        },
+        "metadata": null
+      }
+    },
+    {
+      "id": "C2222",
+      "name": "unrelated-extra-field-write",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,extra:i32,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7},extra:1};v.extra=9;}",
+      "seed_exit": 0,
+      "host": false,
+      "scope": "implemented",
+      "expected": {
+        "moves": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "checked": {
+          "phase": 0,
+          "code": 0,
+          "at": 0
+        },
+        "metadata": {
+          "tagged": [
+            {
+              "owner": 1,
+              "tag": 2,
+              "payload": 3,
+              "payload_owner": 0,
+              "cases": {
+                "start": 0,
+                "count": 2
+              },
+              "public_match": true,
+              "at": 74
+            }
+          ],
+          "cases": [
+            {
+              "value": 0,
+              "negative": false,
+              "member": 0,
+              "at": 95,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 171,
+                  "end": 172
+                }
+              }
+            },
+            {
+              "value": 1,
+              "negative": false,
+              "member": 1,
+              "at": 134,
+              "name": {
+                "Some": {
+                  "kind": 1,
+                  "start": 175,
+                  "end": 176
                 }
               }
             }
@@ -1306,7 +1306,7 @@
     {
       "id": "C2223",
       "name": "unrelated-extra-descendant-write",
-      "source": "struct P{x:i32}union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,extra:P,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7},extra:P{x:1}};v.extra.x=9;}",
+      "source": "type P = {x:i32};type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,extra:P,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let mut v=V{tag:0,payload:U{a:7},extra:P{x:1}};v.extra.x=9;}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -1333,7 +1333,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 78
+              "at": 89
             }
           ],
           "cases": [
@@ -1341,12 +1341,12 @@
               "value": 0,
               "negative": false,
               "member": 1,
-              "at": 99,
+              "at": 110,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 175,
-                  "end": 176
+                  "start": 186,
+                  "end": 187
                 }
               }
             },
@@ -1354,12 +1354,12 @@
               "value": 1,
               "negative": false,
               "member": 2,
-              "at": 138,
+              "at": 149,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 179,
-                  "end": 180
+                  "start": 190,
+                  "end": 191
                 }
               }
             }
@@ -1370,7 +1370,7 @@
     {
       "id": "C2224",
       "name": "nested-whole-replacement",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Outer{v:V,n:i32}fn main(){let mut o=Outer{v:V{tag:0,payload:U{a:7}},n:0};o.v=V{tag:1,payload:U{b:8}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Outer = {v:V,n:i32};fn main(){let mut o=Outer{v:V{tag:0,payload:U{a:7}},n:0};o.v=V{tag:1,payload:U{b:8}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -1397,7 +1397,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -1405,12 +1405,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -1418,12 +1418,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -1434,7 +1434,7 @@
     {
       "id": "C2225",
       "name": "nested-protected-write",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Outer{v:V,n:i32}fn main(){let mut o=Outer{v:V{tag:0,payload:U{a:7}},n:0};o.v.tag=1;}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Outer = {v:V,n:i32};fn main(){let mut o=Outer{v:V{tag:0,payload:U{a:7}},n:0};o.v.tag=1;}",
       "seed_exit": 2,
       "host": false,
       "scope": "implemented",
@@ -1442,12 +1442,12 @@
         "moves": {
           "phase": 6,
           "code": 10,
-          "at": 241
+          "at": 252
         },
         "checked": {
           "phase": 6,
           "code": 10,
-          "at": 241
+          "at": 252
         },
         "metadata": null
       }
@@ -1455,7 +1455,7 @@
     {
       "id": "C2226",
       "name": "transparent-union-alias-canonical-fields",
-      "source": "union A{a:i32,b:i32}union B{a:i32,b:i32}class V{priv tag:u8,priv payload:B,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:A{a:7}};}",
+      "source": "type A = union {a:i32,b:i32};type B = union {a:i32,b:i32};class V{priv tag:u8,priv payload:B,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:A{a:7}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -1482,7 +1482,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 75
+              "at": 93
             }
           ],
           "cases": [
@@ -1490,12 +1490,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 96,
+              "at": 114,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 172,
-                  "end": 173
+                  "start": 190,
+                  "end": 191
                 }
               }
             },
@@ -1503,12 +1503,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 135,
+              "at": 153,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 176,
-                  "end": 177
+                  "start": 194,
+                  "end": 195
                 }
               }
             }
@@ -1519,7 +1519,7 @@
     {
       "id": "C2227",
       "name": "nominal-classes-have-distinct-relations",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}class W{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.b))||(self.tag==1&&active(self.payload.a)))pub match{A:b,B:a}}fn main(){let v=V{tag:0,payload:U{a:7}};let w=W{tag:0,payload:U{b:8}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}class W{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.b))||(self.tag==1&&active(self.payload.a)))pub match{A:b,B:a}}fn main(){let v=V{tag:0,payload:U{a:7}};let w=W{tag:0,payload:U{b:8}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -1546,7 +1546,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             },
             {
               "owner": 2,
@@ -1558,7 +1558,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 196
+              "at": 205
             }
           ],
           "cases": [
@@ -1566,12 +1566,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -1579,12 +1579,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             },
@@ -1592,12 +1592,12 @@
               "value": 0,
               "negative": false,
               "member": 1,
-              "at": 217,
+              "at": 226,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 293,
-                  "end": 294
+                  "start": 302,
+                  "end": 303
                 }
               }
             },
@@ -1605,12 +1605,12 @@
               "value": 1,
               "negative": false,
               "member": 0,
-              "at": 256,
+              "at": 265,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 297,
-                  "end": 298
+                  "start": 306,
+                  "end": 307
                 }
               }
             }
@@ -1621,7 +1621,7 @@
     {
       "id": "C2228",
       "name": "other-class-relation-cannot-prove-constructor",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}class W{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.b))||(self.tag==1&&active(self.payload.a)))pub match{A:b,B:a}}fn main(){let w=W{tag:0,payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}class W{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.b))||(self.tag==1&&active(self.payload.a)))pub match{A:b,B:a}}fn main(){let w=W{tag:0,payload:U{a:7}};}",
       "seed_exit": 1,
       "host": false,
       "scope": "implemented",
@@ -1629,12 +1629,12 @@
         "moves": {
           "phase": 8,
           "code": 12,
-          "at": 318
+          "at": 327
         },
         "checked": {
           "phase": 8,
           "code": 12,
-          "at": 318
+          "at": 327
         },
         "metadata": {
           "tagged": [
@@ -1648,7 +1648,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             },
             {
               "owner": 2,
@@ -1660,7 +1660,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 196
+              "at": 205
             }
           ],
           "cases": [
@@ -1668,12 +1668,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -1681,12 +1681,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             },
@@ -1694,12 +1694,12 @@
               "value": 0,
               "negative": false,
               "member": 1,
-              "at": 217,
+              "at": 226,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 293,
-                  "end": 294
+                  "start": 302,
+                  "end": 303
                 }
               }
             },
@@ -1707,12 +1707,12 @@
               "value": 1,
               "negative": false,
               "member": 0,
-              "at": 256,
+              "at": 265,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 297,
-                  "end": 298
+                  "start": 306,
+                  "end": 307
                 }
               }
             }
@@ -1723,7 +1723,7 @@
     {
       "id": "C2229",
       "name": "class-field-order-does-not-change-relation",
-      "source": "union U{a:i32,b:i32}class V{priv payload:U,priv tag:u8,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:U{a:7}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv payload:U,priv tag:u8,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let v=V{tag:0,payload:U{a:7}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -1750,7 +1750,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -1758,12 +1758,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -1771,12 +1771,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -1787,7 +1787,7 @@
     {
       "id": "C2230",
       "name": "nested-tagged-constructors",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}union W{c:V,d:V}class Outer{priv tag:u8,priv payload:W,invariant((self.tag==0&&active(self.payload.c))||(self.tag==1&&active(self.payload.d)))pub match{A:c,B:d}}fn main(){let o=Outer{tag:1,payload:W{d:V{tag:0,payload:U{a:7}}}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type W = union {c:V,d:V};class Outer{priv tag:u8,priv payload:W,invariant((self.tag==0&&active(self.payload.c))||(self.tag==1&&active(self.payload.d)))pub match{A:c,B:d}}fn main(){let o=Outer{tag:1,payload:W{d:V{tag:0,payload:U{a:7}}}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -1814,7 +1814,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             },
             {
               "owner": 3,
@@ -1826,7 +1826,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 216
+              "at": 234
             }
           ],
           "cases": [
@@ -1834,12 +1834,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -1847,12 +1847,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             },
@@ -1860,12 +1860,12 @@
               "value": 0,
               "negative": false,
               "member": 4,
-              "at": 237,
+              "at": 255,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 313,
-                  "end": 314
+                  "start": 331,
+                  "end": 332
                 }
               }
             },
@@ -1873,12 +1873,12 @@
               "value": 1,
               "negative": false,
               "member": 5,
-              "at": 276,
+              "at": 294,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 317,
-                  "end": 318
+                  "start": 335,
+                  "end": 336
                 }
               }
             }
@@ -1889,7 +1889,7 @@
     {
       "id": "C2231",
       "name": "inner-constructor-must-also-close",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}union W{c:V,d:V}class Outer{priv tag:u8,priv payload:W,invariant((self.tag==0&&active(self.payload.c))||(self.tag==1&&active(self.payload.d)))pub match{A:c,B:d}}fn main(){let o=Outer{tag:1,payload:W{d:V{tag:0,payload:U{b:7}}}};}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type W = union {c:V,d:V};class Outer{priv tag:u8,priv payload:W,invariant((self.tag==0&&active(self.payload.c))||(self.tag==1&&active(self.payload.d)))pub match{A:c,B:d}}fn main(){let o=Outer{tag:1,payload:W{d:V{tag:0,payload:U{b:7}}}};}",
       "seed_exit": 1,
       "host": false,
       "scope": "implemented",
@@ -1897,12 +1897,12 @@
         "moves": {
           "phase": 8,
           "code": 12,
-          "at": 362
+          "at": 380
         },
         "checked": {
           "phase": 8,
           "code": 12,
-          "at": 362
+          "at": 380
         },
         "metadata": {
           "tagged": [
@@ -1916,7 +1916,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             },
             {
               "owner": 3,
@@ -1928,7 +1928,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 216
+              "at": 234
             }
           ],
           "cases": [
@@ -1936,12 +1936,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -1949,12 +1949,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             },
@@ -1962,12 +1962,12 @@
               "value": 0,
               "negative": false,
               "member": 4,
-              "at": 237,
+              "at": 255,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 313,
-                  "end": 314
+                  "start": 331,
+                  "end": 332
                 }
               }
             },
@@ -1975,12 +1975,12 @@
               "value": 1,
               "negative": false,
               "member": 5,
-              "at": 276,
+              "at": 294,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 317,
-                  "end": 318
+                  "start": 335,
+                  "end": 336
                 }
               }
             }
@@ -1991,7 +1991,7 @@
     {
       "id": "C2232",
       "name": "partial-payload-cannot-close",
-      "source": "class Item{}struct Pair{x:Item,y:Item}union U{a:Pair,b:Pair}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let u=U{a:Pair{x:Item{},y:Item{}}};let x=u.a.x;let v=V{tag:0,payload:u};}",
+      "source": "class Item{}type Pair = {x:Item,y:Item};type U = union {a:Pair,b:Pair};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn main(){let u=U{a:Pair{x:Item{},y:Item{}}};let x=u.a.x;let v=V{tag:0,payload:u};}",
       "seed_exit": 1,
       "host": false,
       "scope": "implemented",
@@ -1999,12 +1999,12 @@
         "moves": {
           "phase": 8,
           "code": 1,
-          "at": 280
+          "at": 291
         },
         "checked": {
           "phase": 8,
           "code": 1,
-          "at": 280
+          "at": 291
         },
         "metadata": {
           "tagged": [
@@ -2018,7 +2018,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 95
+              "at": 106
             }
           ],
           "cases": [
@@ -2026,12 +2026,12 @@
               "value": 0,
               "negative": false,
               "member": 2,
-              "at": 116,
+              "at": 127,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 192,
-                  "end": 193
+                  "start": 203,
+                  "end": 204
                 }
               }
             },
@@ -2039,12 +2039,12 @@
               "value": 1,
               "negative": false,
               "member": 3,
-              "at": 155,
+              "at": 166,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 196,
-                  "end": 197
+                  "start": 207,
+                  "end": 208
                 }
               }
             }
@@ -2055,7 +2055,7 @@
     {
       "id": "C2233",
       "name": "linear-payload-is-transferred-and-consumed",
-      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};clear(v.payload.ticket);}",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);type U = union {empty:void,ticket:T +Live};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};clear(v.payload.ticket);}",
       "seed_exit": 0,
       "host": true,
       "scope": "implemented",
@@ -2082,7 +2082,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 153
+              "at": 162
             }
           ],
           "cases": [
@@ -2090,12 +2090,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 174,
+              "at": 183,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 259,
-                  "end": 260
+                  "start": 268,
+                  "end": 269
                 }
               }
             },
@@ -2103,12 +2103,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 217,
+              "at": 226,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 267,
-                  "end": 268
+                  "start": 276,
+                  "end": 277
                 }
               }
             }
@@ -2119,7 +2119,7 @@
     {
       "id": "C2234",
       "name": "linear-payload-with-wrong-tag",
-      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let v=V{tag:0,payload:U{ticket:issue()}};clear(v.payload.ticket);}",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);type U = union {empty:void,ticket:T +Live};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let v=V{tag:0,payload:U{ticket:issue()}};clear(v.payload.ticket);}",
       "seed_exit": 1,
       "host": true,
       "scope": "implemented",
@@ -2127,12 +2127,12 @@
         "moves": {
           "phase": 8,
           "code": 12,
-          "at": 293
+          "at": 302
         },
         "checked": {
           "phase": 8,
           "code": 12,
-          "at": 293
+          "at": 302
         },
         "metadata": {
           "tagged": [
@@ -2146,7 +2146,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 153
+              "at": 162
             }
           ],
           "cases": [
@@ -2154,12 +2154,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 174,
+              "at": 183,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 259,
-                  "end": 260
+                  "start": 268,
+                  "end": 269
                 }
               }
             },
@@ -2167,12 +2167,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 217,
+              "at": 226,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 267,
-                  "end": 268
+                  "start": 276,
+                  "end": 277
                 }
               }
             }
@@ -2183,7 +2183,7 @@
     {
       "id": "C2235",
       "name": "tag-proof-does-not-retire-ticket",
-      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};return;}",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);type U = union {empty:void,ticket:T +Live};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let v=V{tag:1,payload:U{ticket:issue()}};return;}",
       "seed_exit": 1,
       "host": true,
       "scope": "implemented",
@@ -2196,7 +2196,7 @@
         "checked": {
           "phase": 9,
           "code": 2,
-          "at": 328
+          "at": 337
         },
         "metadata": {
           "tagged": [
@@ -2210,7 +2210,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 153
+              "at": 162
             }
           ],
           "cases": [
@@ -2218,12 +2218,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 174,
+              "at": 183,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 259,
-                  "end": 260
+                  "start": 268,
+                  "end": 269
                 }
               }
             },
@@ -2231,12 +2231,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 217,
+              "at": 226,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 267,
-                  "end": 268
+                  "start": 276,
+                  "end": 277
                 }
               }
             }
@@ -2247,7 +2247,7 @@
     {
       "id": "C2236",
       "name": "whole-replacement-keeps-old-obligations",
-      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);union U{empty:void,ticket:T +Live}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let mut v=V{tag:1,payload:U{ticket:issue()}};v=V{tag:0,payload:U{empty:()}};}",
+      "source": "linear concept Live{}class T{}extern fn issue()->T +Live;extern fn clear(t:T ~Live);type U = union {empty:void,ticket:T +Live};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.ticket)))pub match{A:empty,B:ticket}}fn main(){let mut v=V{tag:1,payload:U{ticket:issue()}};v=V{tag:0,payload:U{empty:()}};}",
       "seed_exit": 1,
       "host": true,
       "scope": "implemented",
@@ -2260,7 +2260,7 @@
         "checked": {
           "phase": 9,
           "code": 2,
-          "at": 332
+          "at": 341
         },
         "metadata": {
           "tagged": [
@@ -2274,7 +2274,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 153
+              "at": 162
             }
           ],
           "cases": [
@@ -2282,12 +2282,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 174,
+              "at": 183,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 259,
-                  "end": 260
+                  "start": 268,
+                  "end": 269
                 }
               }
             },
@@ -2295,12 +2295,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 217,
+              "at": 226,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 267,
-                  "end": 268
+                  "start": 276,
+                  "end": 277
                 }
               }
             }
@@ -2311,7 +2311,7 @@
     {
       "id": "C2237",
       "name": "external-symbol-is-not-a-binding-grant",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}extern fn forge()->V;fn main(){let v=forge();}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}extern fn forge()->V;fn main(){let v=forge();}",
       "seed_exit": 0,
       "host": false,
       "scope": "single-file-grant-boundary",
@@ -2324,7 +2324,7 @@
         "checked": {
           "phase": 9,
           "code": 5,
-          "at": 171
+          "at": 180
         },
         "metadata": {
           "tagged": [
@@ -2338,7 +2338,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -2346,12 +2346,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -2359,12 +2359,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -2375,7 +2375,7 @@
     {
       "id": "C2238",
       "name": "direct-tag-branch-refinement",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn read(v:V)->i32{if v.tag==0{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn read(v:V)->i32{if v.tag==0{return v.payload.a;}else{return v.payload.b;}}fn main(){}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -2402,7 +2402,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -2410,12 +2410,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -2423,12 +2423,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -2439,7 +2439,7 @@
     {
       "id": "C2239",
       "name": "unknown-returned-tagged-member",
-      "source": "union U{a:i32,b:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn make()->V{return V{tag:0,payload:U{a:7}};}fn main()->i32{return make().payload.a;}",
+      "source": "type U = union {a:i32,b:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}fn make()->V{return V{tag:0,payload:U{a:7}};}fn main()->i32{return make().payload.a;}",
       "seed_exit": 1,
       "host": false,
       "scope": "implemented",
@@ -2447,12 +2447,12 @@
         "moves": {
           "phase": 8,
           "code": 11,
-          "at": 228
+          "at": 237
         },
         "checked": {
           "phase": 8,
           "code": 11,
-          "at": 228
+          "at": 237
         },
         "metadata": {
           "tagged": [
@@ -2466,7 +2466,7 @@
                 "count": 2
               },
               "public_match": true,
-              "at": 55
+              "at": 64
             }
           ],
           "cases": [
@@ -2474,12 +2474,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 76,
+              "at": 85,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 152,
-                  "end": 153
+                  "start": 161,
+                  "end": 162
                 }
               }
             },
@@ -2487,12 +2487,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 115,
+              "at": 124,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 156,
-                  "end": 157
+                  "start": 165,
+                  "end": 166
                 }
               }
             }
@@ -2505,7 +2505,7 @@
     {
       "id": "seventieth-constructor",
       "name": "wide-canonical-member",
-      "source": "union U{m0:i32,m1:i32,m2:i32,m3:i32,m4:i32,m5:i32,m6:i32,m7:i32,m8:i32,m9:i32,m10:i32,m11:i32,m12:i32,m13:i32,m14:i32,m15:i32,m16:i32,m17:i32,m18:i32,m19:i32,m20:i32,m21:i32,m22:i32,m23:i32,m24:i32,m25:i32,m26:i32,m27:i32,m28:i32,m29:i32,m30:i32,m31:i32,m32:i32,m33:i32,m34:i32,m35:i32,m36:i32,m37:i32,m38:i32,m39:i32,m40:i32,m41:i32,m42:i32,m43:i32,m44:i32,m45:i32,m46:i32,m47:i32,m48:i32,m49:i32,m50:i32,m51:i32,m52:i32,m53:i32,m54:i32,m55:i32,m56:i32,m57:i32,m58:i32,m59:i32,m60:i32,m61:i32,m62:i32,m63:i32,m64:i32,m65:i32,m66:i32,m67:i32,m68:i32,m69:i32}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.m0))||(self.tag==1&&active(self.payload.m1))||(self.tag==2&&active(self.payload.m2))||(self.tag==3&&active(self.payload.m3))||(self.tag==4&&active(self.payload.m4))||(self.tag==5&&active(self.payload.m5))||(self.tag==6&&active(self.payload.m6))||(self.tag==7&&active(self.payload.m7))||(self.tag==8&&active(self.payload.m8))||(self.tag==9&&active(self.payload.m9))||(self.tag==10&&active(self.payload.m10))||(self.tag==11&&active(self.payload.m11))||(self.tag==12&&active(self.payload.m12))||(self.tag==13&&active(self.payload.m13))||(self.tag==14&&active(self.payload.m14))||(self.tag==15&&active(self.payload.m15))||(self.tag==16&&active(self.payload.m16))||(self.tag==17&&active(self.payload.m17))||(self.tag==18&&active(self.payload.m18))||(self.tag==19&&active(self.payload.m19))||(self.tag==20&&active(self.payload.m20))||(self.tag==21&&active(self.payload.m21))||(self.tag==22&&active(self.payload.m22))||(self.tag==23&&active(self.payload.m23))||(self.tag==24&&active(self.payload.m24))||(self.tag==25&&active(self.payload.m25))||(self.tag==26&&active(self.payload.m26))||(self.tag==27&&active(self.payload.m27))||(self.tag==28&&active(self.payload.m28))||(self.tag==29&&active(self.payload.m29))||(self.tag==30&&active(self.payload.m30))||(self.tag==31&&active(self.payload.m31))||(self.tag==32&&active(self.payload.m32))||(self.tag==33&&active(self.payload.m33))||(self.tag==34&&active(self.payload.m34))||(self.tag==35&&active(self.payload.m35))||(self.tag==36&&active(self.payload.m36))||(self.tag==37&&active(self.payload.m37))||(self.tag==38&&active(self.payload.m38))||(self.tag==39&&active(self.payload.m39))||(self.tag==40&&active(self.payload.m40))||(self.tag==41&&active(self.payload.m41))||(self.tag==42&&active(self.payload.m42))||(self.tag==43&&active(self.payload.m43))||(self.tag==44&&active(self.payload.m44))||(self.tag==45&&active(self.payload.m45))||(self.tag==46&&active(self.payload.m46))||(self.tag==47&&active(self.payload.m47))||(self.tag==48&&active(self.payload.m48))||(self.tag==49&&active(self.payload.m49))||(self.tag==50&&active(self.payload.m50))||(self.tag==51&&active(self.payload.m51))||(self.tag==52&&active(self.payload.m52))||(self.tag==53&&active(self.payload.m53))||(self.tag==54&&active(self.payload.m54))||(self.tag==55&&active(self.payload.m55))||(self.tag==56&&active(self.payload.m56))||(self.tag==57&&active(self.payload.m57))||(self.tag==58&&active(self.payload.m58))||(self.tag==59&&active(self.payload.m59))||(self.tag==60&&active(self.payload.m60))||(self.tag==61&&active(self.payload.m61))||(self.tag==62&&active(self.payload.m62))||(self.tag==63&&active(self.payload.m63))||(self.tag==64&&active(self.payload.m64))||(self.tag==65&&active(self.payload.m65))||(self.tag==66&&active(self.payload.m66))||(self.tag==67&&active(self.payload.m67))||(self.tag==68&&active(self.payload.m68))||(self.tag==69&&active(self.payload.m69)))pub match{N0:m0,N1:m1,N2:m2,N3:m3,N4:m4,N5:m5,N6:m6,N7:m7,N8:m8,N9:m9,N10:m10,N11:m11,N12:m12,N13:m13,N14:m14,N15:m15,N16:m16,N17:m17,N18:m18,N19:m19,N20:m20,N21:m21,N22:m22,N23:m23,N24:m24,N25:m25,N26:m26,N27:m27,N28:m28,N29:m29,N30:m30,N31:m31,N32:m32,N33:m33,N34:m34,N35:m35,N36:m36,N37:m37,N38:m38,N39:m39,N40:m40,N41:m41,N42:m42,N43:m43,N44:m44,N45:m45,N46:m46,N47:m47,N48:m48,N49:m49,N50:m50,N51:m51,N52:m52,N53:m53,N54:m54,N55:m55,N56:m56,N57:m57,N58:m58,N59:m59,N60:m60,N61:m61,N62:m62,N63:m63,N64:m64,N65:m65,N66:m66,N67:m67,N68:m68,N69:m69}}fn main(){let v=V{tag:69,payload:U{m69:7}};}",
+      "source": "type U = union {m0:i32,m1:i32,m2:i32,m3:i32,m4:i32,m5:i32,m6:i32,m7:i32,m8:i32,m9:i32,m10:i32,m11:i32,m12:i32,m13:i32,m14:i32,m15:i32,m16:i32,m17:i32,m18:i32,m19:i32,m20:i32,m21:i32,m22:i32,m23:i32,m24:i32,m25:i32,m26:i32,m27:i32,m28:i32,m29:i32,m30:i32,m31:i32,m32:i32,m33:i32,m34:i32,m35:i32,m36:i32,m37:i32,m38:i32,m39:i32,m40:i32,m41:i32,m42:i32,m43:i32,m44:i32,m45:i32,m46:i32,m47:i32,m48:i32,m49:i32,m50:i32,m51:i32,m52:i32,m53:i32,m54:i32,m55:i32,m56:i32,m57:i32,m58:i32,m59:i32,m60:i32,m61:i32,m62:i32,m63:i32,m64:i32,m65:i32,m66:i32,m67:i32,m68:i32,m69:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.m0))||(self.tag==1&&active(self.payload.m1))||(self.tag==2&&active(self.payload.m2))||(self.tag==3&&active(self.payload.m3))||(self.tag==4&&active(self.payload.m4))||(self.tag==5&&active(self.payload.m5))||(self.tag==6&&active(self.payload.m6))||(self.tag==7&&active(self.payload.m7))||(self.tag==8&&active(self.payload.m8))||(self.tag==9&&active(self.payload.m9))||(self.tag==10&&active(self.payload.m10))||(self.tag==11&&active(self.payload.m11))||(self.tag==12&&active(self.payload.m12))||(self.tag==13&&active(self.payload.m13))||(self.tag==14&&active(self.payload.m14))||(self.tag==15&&active(self.payload.m15))||(self.tag==16&&active(self.payload.m16))||(self.tag==17&&active(self.payload.m17))||(self.tag==18&&active(self.payload.m18))||(self.tag==19&&active(self.payload.m19))||(self.tag==20&&active(self.payload.m20))||(self.tag==21&&active(self.payload.m21))||(self.tag==22&&active(self.payload.m22))||(self.tag==23&&active(self.payload.m23))||(self.tag==24&&active(self.payload.m24))||(self.tag==25&&active(self.payload.m25))||(self.tag==26&&active(self.payload.m26))||(self.tag==27&&active(self.payload.m27))||(self.tag==28&&active(self.payload.m28))||(self.tag==29&&active(self.payload.m29))||(self.tag==30&&active(self.payload.m30))||(self.tag==31&&active(self.payload.m31))||(self.tag==32&&active(self.payload.m32))||(self.tag==33&&active(self.payload.m33))||(self.tag==34&&active(self.payload.m34))||(self.tag==35&&active(self.payload.m35))||(self.tag==36&&active(self.payload.m36))||(self.tag==37&&active(self.payload.m37))||(self.tag==38&&active(self.payload.m38))||(self.tag==39&&active(self.payload.m39))||(self.tag==40&&active(self.payload.m40))||(self.tag==41&&active(self.payload.m41))||(self.tag==42&&active(self.payload.m42))||(self.tag==43&&active(self.payload.m43))||(self.tag==44&&active(self.payload.m44))||(self.tag==45&&active(self.payload.m45))||(self.tag==46&&active(self.payload.m46))||(self.tag==47&&active(self.payload.m47))||(self.tag==48&&active(self.payload.m48))||(self.tag==49&&active(self.payload.m49))||(self.tag==50&&active(self.payload.m50))||(self.tag==51&&active(self.payload.m51))||(self.tag==52&&active(self.payload.m52))||(self.tag==53&&active(self.payload.m53))||(self.tag==54&&active(self.payload.m54))||(self.tag==55&&active(self.payload.m55))||(self.tag==56&&active(self.payload.m56))||(self.tag==57&&active(self.payload.m57))||(self.tag==58&&active(self.payload.m58))||(self.tag==59&&active(self.payload.m59))||(self.tag==60&&active(self.payload.m60))||(self.tag==61&&active(self.payload.m61))||(self.tag==62&&active(self.payload.m62))||(self.tag==63&&active(self.payload.m63))||(self.tag==64&&active(self.payload.m64))||(self.tag==65&&active(self.payload.m65))||(self.tag==66&&active(self.payload.m66))||(self.tag==67&&active(self.payload.m67))||(self.tag==68&&active(self.payload.m68))||(self.tag==69&&active(self.payload.m69)))pub match{N0:m0,N1:m1,N2:m2,N3:m3,N4:m4,N5:m5,N6:m6,N7:m7,N8:m8,N9:m9,N10:m10,N11:m11,N12:m12,N13:m13,N14:m14,N15:m15,N16:m16,N17:m17,N18:m18,N19:m19,N20:m20,N21:m21,N22:m22,N23:m23,N24:m24,N25:m25,N26:m26,N27:m27,N28:m28,N29:m29,N30:m30,N31:m31,N32:m32,N33:m33,N34:m34,N35:m35,N36:m36,N37:m37,N38:m38,N39:m39,N40:m40,N41:m41,N42:m42,N43:m43,N44:m44,N45:m45,N46:m46,N47:m47,N48:m48,N49:m49,N50:m50,N51:m51,N52:m52,N53:m53,N54:m54,N55:m55,N56:m56,N57:m57,N58:m58,N59:m59,N60:m60,N61:m61,N62:m62,N63:m63,N64:m64,N65:m65,N66:m66,N67:m67,N68:m68,N69:m69}}fn main(){let v=V{tag:69,payload:U{m69:7}};}",
       "seed_exit": 0,
       "host": false,
       "scope": "implemented",
@@ -2532,7 +2532,7 @@
                 "count": 70
               },
               "public_match": true,
-              "at": 593
+              "at": 602
             }
           ],
           "cases": [
@@ -2540,12 +2540,12 @@
               "value": 0,
               "negative": false,
               "member": 0,
-              "at": 614,
+              "at": 623,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3532,
-                  "end": 3534
+                  "start": 3541,
+                  "end": 3543
                 }
               }
             },
@@ -2553,12 +2553,12 @@
               "value": 1,
               "negative": false,
               "member": 1,
-              "at": 654,
+              "at": 663,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3538,
-                  "end": 3540
+                  "start": 3547,
+                  "end": 3549
                 }
               }
             },
@@ -2566,12 +2566,12 @@
               "value": 2,
               "negative": false,
               "member": 2,
-              "at": 694,
+              "at": 703,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3544,
-                  "end": 3546
+                  "start": 3553,
+                  "end": 3555
                 }
               }
             },
@@ -2579,12 +2579,12 @@
               "value": 3,
               "negative": false,
               "member": 3,
-              "at": 734,
+              "at": 743,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3550,
-                  "end": 3552
+                  "start": 3559,
+                  "end": 3561
                 }
               }
             },
@@ -2592,12 +2592,12 @@
               "value": 4,
               "negative": false,
               "member": 4,
-              "at": 774,
+              "at": 783,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3556,
-                  "end": 3558
+                  "start": 3565,
+                  "end": 3567
                 }
               }
             },
@@ -2605,12 +2605,12 @@
               "value": 5,
               "negative": false,
               "member": 5,
-              "at": 814,
+              "at": 823,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3562,
-                  "end": 3564
+                  "start": 3571,
+                  "end": 3573
                 }
               }
             },
@@ -2618,12 +2618,12 @@
               "value": 6,
               "negative": false,
               "member": 6,
-              "at": 854,
+              "at": 863,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3568,
-                  "end": 3570
+                  "start": 3577,
+                  "end": 3579
                 }
               }
             },
@@ -2631,12 +2631,12 @@
               "value": 7,
               "negative": false,
               "member": 7,
-              "at": 894,
+              "at": 903,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3574,
-                  "end": 3576
+                  "start": 3583,
+                  "end": 3585
                 }
               }
             },
@@ -2644,12 +2644,12 @@
               "value": 8,
               "negative": false,
               "member": 8,
-              "at": 934,
+              "at": 943,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3580,
-                  "end": 3582
+                  "start": 3589,
+                  "end": 3591
                 }
               }
             },
@@ -2657,12 +2657,12 @@
               "value": 9,
               "negative": false,
               "member": 9,
-              "at": 974,
+              "at": 983,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3586,
-                  "end": 3588
+                  "start": 3595,
+                  "end": 3597
                 }
               }
             },
@@ -2670,12 +2670,12 @@
               "value": 10,
               "negative": false,
               "member": 10,
-              "at": 1014,
+              "at": 1023,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3592,
-                  "end": 3595
+                  "start": 3601,
+                  "end": 3604
                 }
               }
             },
@@ -2683,12 +2683,12 @@
               "value": 11,
               "negative": false,
               "member": 11,
-              "at": 1056,
+              "at": 1065,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3600,
-                  "end": 3603
+                  "start": 3609,
+                  "end": 3612
                 }
               }
             },
@@ -2696,12 +2696,12 @@
               "value": 12,
               "negative": false,
               "member": 12,
-              "at": 1098,
+              "at": 1107,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3608,
-                  "end": 3611
+                  "start": 3617,
+                  "end": 3620
                 }
               }
             },
@@ -2709,12 +2709,12 @@
               "value": 13,
               "negative": false,
               "member": 13,
-              "at": 1140,
+              "at": 1149,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3616,
-                  "end": 3619
+                  "start": 3625,
+                  "end": 3628
                 }
               }
             },
@@ -2722,12 +2722,12 @@
               "value": 14,
               "negative": false,
               "member": 14,
-              "at": 1182,
+              "at": 1191,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3624,
-                  "end": 3627
+                  "start": 3633,
+                  "end": 3636
                 }
               }
             },
@@ -2735,12 +2735,12 @@
               "value": 15,
               "negative": false,
               "member": 15,
-              "at": 1224,
+              "at": 1233,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3632,
-                  "end": 3635
+                  "start": 3641,
+                  "end": 3644
                 }
               }
             },
@@ -2748,12 +2748,12 @@
               "value": 16,
               "negative": false,
               "member": 16,
-              "at": 1266,
+              "at": 1275,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3640,
-                  "end": 3643
+                  "start": 3649,
+                  "end": 3652
                 }
               }
             },
@@ -2761,12 +2761,12 @@
               "value": 17,
               "negative": false,
               "member": 17,
-              "at": 1308,
+              "at": 1317,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3648,
-                  "end": 3651
+                  "start": 3657,
+                  "end": 3660
                 }
               }
             },
@@ -2774,12 +2774,12 @@
               "value": 18,
               "negative": false,
               "member": 18,
-              "at": 1350,
+              "at": 1359,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3656,
-                  "end": 3659
+                  "start": 3665,
+                  "end": 3668
                 }
               }
             },
@@ -2787,12 +2787,12 @@
               "value": 19,
               "negative": false,
               "member": 19,
-              "at": 1392,
+              "at": 1401,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3664,
-                  "end": 3667
+                  "start": 3673,
+                  "end": 3676
                 }
               }
             },
@@ -2800,12 +2800,12 @@
               "value": 20,
               "negative": false,
               "member": 20,
-              "at": 1434,
+              "at": 1443,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3672,
-                  "end": 3675
+                  "start": 3681,
+                  "end": 3684
                 }
               }
             },
@@ -2813,12 +2813,12 @@
               "value": 21,
               "negative": false,
               "member": 21,
-              "at": 1476,
+              "at": 1485,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3680,
-                  "end": 3683
+                  "start": 3689,
+                  "end": 3692
                 }
               }
             },
@@ -2826,12 +2826,12 @@
               "value": 22,
               "negative": false,
               "member": 22,
-              "at": 1518,
+              "at": 1527,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3688,
-                  "end": 3691
+                  "start": 3697,
+                  "end": 3700
                 }
               }
             },
@@ -2839,12 +2839,12 @@
               "value": 23,
               "negative": false,
               "member": 23,
-              "at": 1560,
+              "at": 1569,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3696,
-                  "end": 3699
+                  "start": 3705,
+                  "end": 3708
                 }
               }
             },
@@ -2852,12 +2852,12 @@
               "value": 24,
               "negative": false,
               "member": 24,
-              "at": 1602,
+              "at": 1611,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3704,
-                  "end": 3707
+                  "start": 3713,
+                  "end": 3716
                 }
               }
             },
@@ -2865,12 +2865,12 @@
               "value": 25,
               "negative": false,
               "member": 25,
-              "at": 1644,
+              "at": 1653,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3712,
-                  "end": 3715
+                  "start": 3721,
+                  "end": 3724
                 }
               }
             },
@@ -2878,12 +2878,12 @@
               "value": 26,
               "negative": false,
               "member": 26,
-              "at": 1686,
+              "at": 1695,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3720,
-                  "end": 3723
+                  "start": 3729,
+                  "end": 3732
                 }
               }
             },
@@ -2891,12 +2891,12 @@
               "value": 27,
               "negative": false,
               "member": 27,
-              "at": 1728,
+              "at": 1737,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3728,
-                  "end": 3731
+                  "start": 3737,
+                  "end": 3740
                 }
               }
             },
@@ -2904,12 +2904,12 @@
               "value": 28,
               "negative": false,
               "member": 28,
-              "at": 1770,
+              "at": 1779,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3736,
-                  "end": 3739
+                  "start": 3745,
+                  "end": 3748
                 }
               }
             },
@@ -2917,12 +2917,12 @@
               "value": 29,
               "negative": false,
               "member": 29,
-              "at": 1812,
+              "at": 1821,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3744,
-                  "end": 3747
+                  "start": 3753,
+                  "end": 3756
                 }
               }
             },
@@ -2930,12 +2930,12 @@
               "value": 30,
               "negative": false,
               "member": 30,
-              "at": 1854,
+              "at": 1863,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3752,
-                  "end": 3755
+                  "start": 3761,
+                  "end": 3764
                 }
               }
             },
@@ -2943,12 +2943,12 @@
               "value": 31,
               "negative": false,
               "member": 31,
-              "at": 1896,
+              "at": 1905,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3760,
-                  "end": 3763
+                  "start": 3769,
+                  "end": 3772
                 }
               }
             },
@@ -2956,12 +2956,12 @@
               "value": 32,
               "negative": false,
               "member": 32,
-              "at": 1938,
+              "at": 1947,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3768,
-                  "end": 3771
+                  "start": 3777,
+                  "end": 3780
                 }
               }
             },
@@ -2969,12 +2969,12 @@
               "value": 33,
               "negative": false,
               "member": 33,
-              "at": 1980,
+              "at": 1989,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3776,
-                  "end": 3779
+                  "start": 3785,
+                  "end": 3788
                 }
               }
             },
@@ -2982,12 +2982,12 @@
               "value": 34,
               "negative": false,
               "member": 34,
-              "at": 2022,
+              "at": 2031,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3784,
-                  "end": 3787
+                  "start": 3793,
+                  "end": 3796
                 }
               }
             },
@@ -2995,12 +2995,12 @@
               "value": 35,
               "negative": false,
               "member": 35,
-              "at": 2064,
+              "at": 2073,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3792,
-                  "end": 3795
+                  "start": 3801,
+                  "end": 3804
                 }
               }
             },
@@ -3008,12 +3008,12 @@
               "value": 36,
               "negative": false,
               "member": 36,
-              "at": 2106,
+              "at": 2115,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3800,
-                  "end": 3803
+                  "start": 3809,
+                  "end": 3812
                 }
               }
             },
@@ -3021,12 +3021,12 @@
               "value": 37,
               "negative": false,
               "member": 37,
-              "at": 2148,
+              "at": 2157,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3808,
-                  "end": 3811
+                  "start": 3817,
+                  "end": 3820
                 }
               }
             },
@@ -3034,12 +3034,12 @@
               "value": 38,
               "negative": false,
               "member": 38,
-              "at": 2190,
+              "at": 2199,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3816,
-                  "end": 3819
+                  "start": 3825,
+                  "end": 3828
                 }
               }
             },
@@ -3047,12 +3047,12 @@
               "value": 39,
               "negative": false,
               "member": 39,
-              "at": 2232,
+              "at": 2241,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3824,
-                  "end": 3827
+                  "start": 3833,
+                  "end": 3836
                 }
               }
             },
@@ -3060,12 +3060,12 @@
               "value": 40,
               "negative": false,
               "member": 40,
-              "at": 2274,
+              "at": 2283,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3832,
-                  "end": 3835
+                  "start": 3841,
+                  "end": 3844
                 }
               }
             },
@@ -3073,12 +3073,12 @@
               "value": 41,
               "negative": false,
               "member": 41,
-              "at": 2316,
+              "at": 2325,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3840,
-                  "end": 3843
+                  "start": 3849,
+                  "end": 3852
                 }
               }
             },
@@ -3086,12 +3086,12 @@
               "value": 42,
               "negative": false,
               "member": 42,
-              "at": 2358,
+              "at": 2367,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3848,
-                  "end": 3851
+                  "start": 3857,
+                  "end": 3860
                 }
               }
             },
@@ -3099,12 +3099,12 @@
               "value": 43,
               "negative": false,
               "member": 43,
-              "at": 2400,
+              "at": 2409,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3856,
-                  "end": 3859
+                  "start": 3865,
+                  "end": 3868
                 }
               }
             },
@@ -3112,12 +3112,12 @@
               "value": 44,
               "negative": false,
               "member": 44,
-              "at": 2442,
+              "at": 2451,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3864,
-                  "end": 3867
+                  "start": 3873,
+                  "end": 3876
                 }
               }
             },
@@ -3125,12 +3125,12 @@
               "value": 45,
               "negative": false,
               "member": 45,
-              "at": 2484,
+              "at": 2493,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3872,
-                  "end": 3875
+                  "start": 3881,
+                  "end": 3884
                 }
               }
             },
@@ -3138,12 +3138,12 @@
               "value": 46,
               "negative": false,
               "member": 46,
-              "at": 2526,
+              "at": 2535,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3880,
-                  "end": 3883
+                  "start": 3889,
+                  "end": 3892
                 }
               }
             },
@@ -3151,12 +3151,12 @@
               "value": 47,
               "negative": false,
               "member": 47,
-              "at": 2568,
+              "at": 2577,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3888,
-                  "end": 3891
+                  "start": 3897,
+                  "end": 3900
                 }
               }
             },
@@ -3164,12 +3164,12 @@
               "value": 48,
               "negative": false,
               "member": 48,
-              "at": 2610,
+              "at": 2619,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3896,
-                  "end": 3899
+                  "start": 3905,
+                  "end": 3908
                 }
               }
             },
@@ -3177,12 +3177,12 @@
               "value": 49,
               "negative": false,
               "member": 49,
-              "at": 2652,
+              "at": 2661,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3904,
-                  "end": 3907
+                  "start": 3913,
+                  "end": 3916
                 }
               }
             },
@@ -3190,12 +3190,12 @@
               "value": 50,
               "negative": false,
               "member": 50,
-              "at": 2694,
+              "at": 2703,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3912,
-                  "end": 3915
+                  "start": 3921,
+                  "end": 3924
                 }
               }
             },
@@ -3203,12 +3203,12 @@
               "value": 51,
               "negative": false,
               "member": 51,
-              "at": 2736,
+              "at": 2745,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3920,
-                  "end": 3923
+                  "start": 3929,
+                  "end": 3932
                 }
               }
             },
@@ -3216,12 +3216,12 @@
               "value": 52,
               "negative": false,
               "member": 52,
-              "at": 2778,
+              "at": 2787,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3928,
-                  "end": 3931
+                  "start": 3937,
+                  "end": 3940
                 }
               }
             },
@@ -3229,12 +3229,12 @@
               "value": 53,
               "negative": false,
               "member": 53,
-              "at": 2820,
+              "at": 2829,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3936,
-                  "end": 3939
+                  "start": 3945,
+                  "end": 3948
                 }
               }
             },
@@ -3242,12 +3242,12 @@
               "value": 54,
               "negative": false,
               "member": 54,
-              "at": 2862,
+              "at": 2871,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3944,
-                  "end": 3947
+                  "start": 3953,
+                  "end": 3956
                 }
               }
             },
@@ -3255,12 +3255,12 @@
               "value": 55,
               "negative": false,
               "member": 55,
-              "at": 2904,
+              "at": 2913,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3952,
-                  "end": 3955
+                  "start": 3961,
+                  "end": 3964
                 }
               }
             },
@@ -3268,12 +3268,12 @@
               "value": 56,
               "negative": false,
               "member": 56,
-              "at": 2946,
+              "at": 2955,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3960,
-                  "end": 3963
+                  "start": 3969,
+                  "end": 3972
                 }
               }
             },
@@ -3281,12 +3281,12 @@
               "value": 57,
               "negative": false,
               "member": 57,
-              "at": 2988,
+              "at": 2997,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3968,
-                  "end": 3971
+                  "start": 3977,
+                  "end": 3980
                 }
               }
             },
@@ -3294,12 +3294,12 @@
               "value": 58,
               "negative": false,
               "member": 58,
-              "at": 3030,
+              "at": 3039,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3976,
-                  "end": 3979
+                  "start": 3985,
+                  "end": 3988
                 }
               }
             },
@@ -3307,12 +3307,12 @@
               "value": 59,
               "negative": false,
               "member": 59,
-              "at": 3072,
+              "at": 3081,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3984,
-                  "end": 3987
+                  "start": 3993,
+                  "end": 3996
                 }
               }
             },
@@ -3320,12 +3320,12 @@
               "value": 60,
               "negative": false,
               "member": 60,
-              "at": 3114,
+              "at": 3123,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 3992,
-                  "end": 3995
+                  "start": 4001,
+                  "end": 4004
                 }
               }
             },
@@ -3333,12 +3333,12 @@
               "value": 61,
               "negative": false,
               "member": 61,
-              "at": 3156,
+              "at": 3165,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4000,
-                  "end": 4003
+                  "start": 4009,
+                  "end": 4012
                 }
               }
             },
@@ -3346,12 +3346,12 @@
               "value": 62,
               "negative": false,
               "member": 62,
-              "at": 3198,
+              "at": 3207,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4008,
-                  "end": 4011
+                  "start": 4017,
+                  "end": 4020
                 }
               }
             },
@@ -3359,12 +3359,12 @@
               "value": 63,
               "negative": false,
               "member": 63,
-              "at": 3240,
+              "at": 3249,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4016,
-                  "end": 4019
+                  "start": 4025,
+                  "end": 4028
                 }
               }
             },
@@ -3372,12 +3372,12 @@
               "value": 64,
               "negative": false,
               "member": 64,
-              "at": 3282,
+              "at": 3291,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4024,
-                  "end": 4027
+                  "start": 4033,
+                  "end": 4036
                 }
               }
             },
@@ -3385,12 +3385,12 @@
               "value": 65,
               "negative": false,
               "member": 65,
-              "at": 3324,
+              "at": 3333,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4032,
-                  "end": 4035
+                  "start": 4041,
+                  "end": 4044
                 }
               }
             },
@@ -3398,12 +3398,12 @@
               "value": 66,
               "negative": false,
               "member": 66,
-              "at": 3366,
+              "at": 3375,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4040,
-                  "end": 4043
+                  "start": 4049,
+                  "end": 4052
                 }
               }
             },
@@ -3411,12 +3411,12 @@
               "value": 67,
               "negative": false,
               "member": 67,
-              "at": 3408,
+              "at": 3417,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4048,
-                  "end": 4051
+                  "start": 4057,
+                  "end": 4060
                 }
               }
             },
@@ -3424,12 +3424,12 @@
               "value": 68,
               "negative": false,
               "member": 68,
-              "at": 3450,
+              "at": 3459,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4056,
-                  "end": 4059
+                  "start": 4065,
+                  "end": 4068
                 }
               }
             },
@@ -3437,12 +3437,12 @@
               "value": 69,
               "negative": false,
               "member": 69,
-              "at": 3492,
+              "at": 3501,
               "name": {
                 "Some": {
                   "kind": 1,
-                  "start": 4064,
-                  "end": 4067
+                  "start": 4073,
+                  "end": 4076
                 }
               }
             }

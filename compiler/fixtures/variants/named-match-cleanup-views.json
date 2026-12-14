@@ -6,13 +6,13 @@
     {
       "id": "C3180",
       "name": "explicit discard retains member and both surrounding fields",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
-      "source_sha256": "db34a6fb78576a7c431f6d61d062a588daa1d2876f609c55e8aec804617d8744",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{},Right(_)=>{}};}",
+      "source_sha256": "dc8378fd055b05644922d24031e171b56db242458cdefd6b0e2e0f15014b845b",
       "fuel": 50000000,
       "expected": [
         [
-          286,
-          294,
+          297,
+          305,
           false,
           true,
           true,
@@ -34,24 +34,24 @@
           ],
           [
             [
-              52,
+              62,
               2,
               2
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -62,12 +62,12 @@
           ],
           [
             [
-              52,
+              62,
               true,
               true
             ],
             [
-              64,
+              74,
               false,
               false
             ]
@@ -79,8 +79,8 @@
           ]
         ],
         [
-          286,
-          306,
+          297,
+          317,
           false,
           true,
           true,
@@ -102,24 +102,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              64,
+              74,
               2,
               2
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -130,12 +130,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              64,
+              74,
               true,
               true
             ]
@@ -151,13 +151,13 @@
     {
       "id": "C3181",
       "name": "binding moves only member before residual cleanup",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},Right(y)=>{}};}",
-      "source_sha256": "dd2e0c547945dc7394e2b604002d5046bedfea8a1840627cfe362bb315a882eb",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},Right(y)=>{}};}",
+      "source_sha256": "4ea7d25672bbe864be9f2d1e162f62d16a8f40787cbb6ee90efa7a6509b1c149",
       "fuel": 50000000,
       "expected": [
         [
-          286,
-          294,
+          297,
+          305,
           true,
           true,
           true,
@@ -179,24 +179,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -207,12 +207,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              64,
+              74,
               false,
               false
             ]
@@ -224,8 +224,8 @@
           ]
         ],
         [
-          286,
-          306,
+          297,
+          317,
           true,
           true,
           true,
@@ -247,24 +247,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -275,12 +275,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              64,
+              74,
               false,
               false
             ]
@@ -296,13 +296,13 @@
     {
       "id": "C3182",
       "name": "single wildcard shares two runtime selections",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}};}",
-      "source_sha256": "b1da4d82e1b7fb2b42304c370179dba7359ff0a9a4ce68d01c6217eb45a37f5f",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}};}",
+      "source_sha256": "5789d60d5a24c5558e288015031b389dba713d6b8e5555d61841bffa641e65c3",
       "fuel": 50000000,
       "expected": [
         [
-          286,
-          294,
+          297,
+          305,
           false,
           true,
           true,
@@ -324,24 +324,24 @@
           ],
           [
             [
-              52,
+              62,
               1,
               1
             ],
             [
-              64,
+              74,
               1,
               1
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -352,12 +352,12 @@
           ],
           [
             [
-              52,
+              62,
               true,
               true
             ],
             [
-              64,
+              74,
               true,
               true
             ]
@@ -373,13 +373,13 @@
     {
       "id": "C3183",
       "name": "known left excludes trailing wildcard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}};}",
-      "source_sha256": "b76054db214a9d872c402be4a09543220829d9f3081e04aec183b4c5a5da53e1",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}};}",
+      "source_sha256": "9319476588422356e9e1d07403520d6d5618fcb510657195cc9d99e18a8d52d4",
       "fuel": 50000000,
       "expected": [
         [
-          354,
-          362,
+          365,
+          373,
           false,
           true,
           true,
@@ -401,24 +401,24 @@
           ],
           [
             [
-              52,
+              62,
               2,
               2
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -429,12 +429,12 @@
           ],
           [
             [
-              52,
+              62,
               true,
               true
             ],
             [
-              64,
+              74,
               false,
               false
             ]
@@ -446,7 +446,596 @@
           ]
         ],
         [
-          354,
+          365,
+          385,
+          false,
+          false,
+          false,
+          false,
+          true,
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            [
+              62,
+              0,
+              0
+            ],
+            [
+              74,
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              101,
+              0,
+              0
+            ],
+            [
+              147,
+              0,
+              0
+            ]
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            [
+              62,
+              false,
+              false
+            ],
+            [
+              74,
+              false,
+              false
+            ]
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "C3184",
+      "name": "unknown mixed binding and wildcard discard",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},_=>{}};}",
+      "source_sha256": "15226fc06a37c434db282a69eb873ee718d69a601dba4dd3662464c65b4c2ada",
+      "fuel": 50000000,
+      "expected": [
+        [
+          297,
+          305,
+          true,
+          true,
+          true,
+          true,
+          true,
+          [
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            [
+              62,
+              0,
+              0
+            ],
+            [
+              74,
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              101,
+              2,
+              2
+            ],
+            [
+              147,
+              2,
+              2
+            ]
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            [
+              62,
+              false,
+              false
+            ],
+            [
+              74,
+              false,
+              false
+            ]
+          ],
+          [
+            2,
+            2,
+            2
+          ]
+        ],
+        [
+          297,
+          317,
+          false,
+          true,
+          true,
+          true,
+          true,
+          [
+            2,
+            2,
+            0,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              0,
+              0
+            ],
+            [
+              74,
+              2,
+              2
+            ]
+          ],
+          [
+            [
+              101,
+              2,
+              2
+            ],
+            [
+              147,
+              2,
+              2
+            ]
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              false,
+              false
+            ],
+            [
+              74,
+              true,
+              true
+            ]
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "C3185",
+      "name": "void member also remains a residual initialized path",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:void,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left=>{},Right(_)=>{}};}",
+      "source_sha256": "96e5e44eba0e15fb4b9fe55ff11ba0ca1a02f6d909718864f7536bd43eeda818",
+      "fuel": 50000000,
+      "expected": [
+        [
+          295,
+          303,
+          false,
+          true,
+          true,
+          true,
+          true,
+          [
+            2,
+            2,
+            0,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              2,
+              2
+            ],
+            [
+              72,
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              99,
+              2,
+              2
+            ],
+            [
+              145,
+              2,
+              2
+            ]
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              true,
+              true
+            ],
+            [
+              72,
+              false,
+              false
+            ]
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ],
+        [
+          295,
+          312,
+          false,
+          true,
+          true,
+          true,
+          true,
+          [
+            2,
+            2,
+            0,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              0,
+              0
+            ],
+            [
+              72,
+              2,
+              2
+            ]
+          ],
+          [
+            [
+              99,
+              2,
+              2
+            ],
+            [
+              145,
+              2,
+              2
+            ]
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              false,
+              false
+            ],
+            [
+              72,
+              true,
+              true
+            ]
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "C3186",
+      "name": "all returns skip normal scope exit and join",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{return;},Right(_)=>{return;}};}",
+      "source_sha256": "abaf238e457ba6e57ecd72078fffda150c5251d9fce709616c53150aee5e2d3a",
+      "fuel": 50000000,
+      "expected": [
+        [
+          297,
+          305,
+          false,
+          true,
+          true,
+          false,
+          false,
+          [
+            2,
+            2,
+            0,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              2,
+              2
+            ],
+            [
+              74,
+              0,
+              0
+            ]
+          ],
+          [
+            [
+              101,
+              2,
+              2
+            ],
+            [
+              147,
+              2,
+              2
+            ]
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              true,
+              true
+            ],
+            [
+              74,
+              false,
+              false
+            ]
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ],
+        [
+          297,
+          324,
+          false,
+          true,
+          true,
+          false,
+          false,
+          [
+            2,
+            2,
+            0,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              0,
+              0
+            ],
+            [
+              74,
+              2,
+              2
+            ]
+          ],
+          [
+            [
+              101,
+              2,
+              2
+            ],
+            [
+              147,
+              2,
+              2
+            ]
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              false,
+              false
+            ],
+            [
+              74,
+              true,
+              true
+            ]
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "C3187",
+      "name": "shared wildcard return has no normal join",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{return;}};}",
+      "source_sha256": "08fdf9f9820cf428f0ca0aa4a918c932ab0c0908647058c75f377c809d7e0efa",
+      "fuel": 50000000,
+      "expected": [
+        [
+          297,
+          305,
+          false,
+          true,
+          true,
+          false,
+          false,
+          [
+            2,
+            2,
+            0,
+            0
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              1,
+              1
+            ],
+            [
+              74,
+              1,
+              1
+            ]
+          ],
+          [
+            [
+              101,
+              2,
+              2
+            ],
+            [
+              147,
+              2,
+              2
+            ]
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            [
+              62,
+              true,
+              true
+            ],
+            [
+              74,
+              true,
+              true
+            ]
+          ],
+          [
+            255,
+            255,
+            255
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "C3188",
+      "name": "known right reaches only wildcard",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:1,payload:U{right:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}};}",
+      "source_sha256": "e50f91728187926b22a9a1f9e3077fe9ec4f5852afc6f5f68311a619b20e97a5",
+      "fuel": 50000000,
+      "expected": [
+        [
+          366,
           374,
           false,
           false,
@@ -469,262 +1058,40 @@
           ],
           [
             [
-              52,
-              0,
-              0
-            ],
-            [
-              64,
-              0,
-              0
-            ]
-          ],
-          [
-            [
-              90,
-              0,
-              0
-            ],
-            [
-              136,
-              0,
-              0
-            ]
-          ],
-          [
-            0,
-            0
-          ],
-          [
-            [
-              52,
-              false,
-              false
-            ],
-            [
-              64,
-              false,
-              false
-            ]
-          ],
-          [
-            255,
-            255,
-            255
-          ]
-        ]
-      ]
-    },
-    {
-      "id": "C3184",
-      "name": "unknown mixed binding and wildcard discard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{},_=>{}};}",
-      "source_sha256": "437e98243a9c9556478b89dc6ebd672ed782510815637ee6cfc8bc0a3295da44",
-      "fuel": 50000000,
-      "expected": [
-        [
-          286,
-          294,
-          true,
-          true,
-          true,
-          true,
-          true,
-          [
-            1,
-            1,
-            0,
-            0
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            0,
-            0
-          ],
-          [
-            [
-              52,
-              0,
-              0
-            ],
-            [
-              64,
-              0,
-              0
-            ]
-          ],
-          [
-            [
-              90,
-              2,
-              2
-            ],
-            [
-              136,
-              2,
-              2
-            ]
-          ],
-          [
-            0,
-            0
-          ],
-          [
-            [
-              52,
-              false,
-              false
-            ],
-            [
-              64,
-              false,
-              false
-            ]
-          ],
-          [
-            2,
-            2,
-            2
-          ]
-        ],
-        [
-          286,
-          306,
-          false,
-          true,
-          true,
-          true,
-          true,
-          [
-            2,
-            2,
-            0,
-            0
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              0,
-              0
-            ],
-            [
-              64,
-              2,
-              2
-            ]
-          ],
-          [
-            [
-              90,
-              2,
-              2
-            ],
-            [
-              136,
-              2,
-              2
-            ]
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              false,
-              false
-            ],
-            [
-              64,
-              true,
-              true
-            ]
-          ],
-          [
-            255,
-            255,
-            255
-          ]
-        ]
-      ]
-    },
-    {
-      "id": "C3185",
-      "name": "void member also remains a residual initialized path",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:void,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left=>{},Right(_)=>{}};}",
-      "source_sha256": "e36360aa9c16be113f99aeeda164c5dc7e4a2a0ee48c5d30e83d87ab9006c446",
-      "fuel": 50000000,
-      "expected": [
-        [
-          284,
-          292,
-          false,
-          true,
-          true,
-          true,
-          true,
-          [
-            2,
-            2,
-            0,
-            0
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              2,
-              2
-            ],
-            [
               62,
               0,
               0
+            ],
+            [
+              74,
+              0,
+              0
             ]
           ],
           [
             [
-              88,
-              2,
-              2
+              101,
+              0,
+              0
             ],
             [
-              134,
-              2,
-              2
+              147,
+              0,
+              0
             ]
           ],
           [
-            2,
-            2
+            0,
+            0
           ],
           [
-            [
-              52,
-              true,
-              true
-            ],
             [
               62,
+              false,
+              false
+            ],
+            [
+              74,
               false,
               false
             ]
@@ -736,8 +1103,8 @@
           ]
         ],
         [
-          284,
-          301,
+          366,
+          386,
           false,
           true,
           true,
@@ -758,25 +1125,25 @@
             2
           ],
           [
-            [
-              52,
-              0,
-              0
-            ],
             [
               62,
+              0,
+              0
+            ],
+            [
+              74,
               2,
               2
             ]
           ],
           [
             [
-              88,
+              101,
               2,
               2
             ],
             [
-              134,
+              147,
               2,
               2
             ]
@@ -786,380 +1153,13 @@
             2
           ],
           [
-            [
-              52,
-              false,
-              false
-            ],
             [
               62,
-              true,
-              true
-            ]
-          ],
-          [
-            255,
-            255,
-            255
-          ]
-        ]
-      ]
-    },
-    {
-      "id": "C3186",
-      "name": "all returns skip normal scope exit and join",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(_)=>{return;},Right(_)=>{return;}};}",
-      "source_sha256": "3f7ee9bed46fc7815db28e0ac575139a8add10c3f42aaddeef12badf3e0d49d7",
-      "fuel": 50000000,
-      "expected": [
-        [
-          286,
-          294,
-          false,
-          true,
-          true,
-          false,
-          false,
-          [
-            2,
-            2,
-            0,
-            0
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              2,
-              2
-            ],
-            [
-              64,
-              0,
-              0
-            ]
-          ],
-          [
-            [
-              90,
-              2,
-              2
-            ],
-            [
-              136,
-              2,
-              2
-            ]
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              true,
-              true
-            ],
-            [
-              64,
-              false,
-              false
-            ]
-          ],
-          [
-            255,
-            255,
-            255
-          ]
-        ],
-        [
-          286,
-          313,
-          false,
-          true,
-          true,
-          false,
-          false,
-          [
-            2,
-            2,
-            0,
-            0
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              0,
-              0
-            ],
-            [
-              64,
-              2,
-              2
-            ]
-          ],
-          [
-            [
-              90,
-              2,
-              2
-            ],
-            [
-              136,
-              2,
-              2
-            ]
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
               false,
               false
             ],
             [
-              64,
-              true,
-              true
-            ]
-          ],
-          [
-            255,
-            255,
-            255
-          ]
-        ]
-      ]
-    },
-    {
-      "id": "C3187",
-      "name": "shared wildcard return has no normal join",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{return;}};}",
-      "source_sha256": "12cbc93f51682bf1ff1d2bca7fe6f29e0b76723c80686d90dd0e5c7e5d0ad735",
-      "fuel": 50000000,
-      "expected": [
-        [
-          286,
-          294,
-          false,
-          true,
-          true,
-          false,
-          false,
-          [
-            2,
-            2,
-            0,
-            0
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              1,
-              1
-            ],
-            [
-              64,
-              1,
-              1
-            ]
-          ],
-          [
-            [
-              90,
-              2,
-              2
-            ],
-            [
-              136,
-              2,
-              2
-            ]
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              true,
-              true
-            ],
-            [
-              64,
-              true,
-              true
-            ]
-          ],
-          [
-            255,
-            255,
-            255
-          ]
-        ]
-      ]
-    },
-    {
-      "id": "C3188",
-      "name": "known right reaches only wildcard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(){let v=V{before:Marker{},tag:1,payload:U{right:Marker{}},after:Marker{}};match v{Left(_)=>{},_=>{}};}",
-      "source_sha256": "d3659bbc63e0537e56e35ae818cbf463144f1fce46ee4139d30017498ecda01d",
-      "fuel": 50000000,
-      "expected": [
-        [
-          355,
-          363,
-          false,
-          false,
-          false,
-          false,
-          true,
-          [
-            0,
-            0,
-            0,
-            0
-          ],
-          [
-            0,
-            0
-          ],
-          [
-            0,
-            0
-          ],
-          [
-            [
-              52,
-              0,
-              0
-            ],
-            [
-              64,
-              0,
-              0
-            ]
-          ],
-          [
-            [
-              90,
-              0,
-              0
-            ],
-            [
-              136,
-              0,
-              0
-            ]
-          ],
-          [
-            0,
-            0
-          ],
-          [
-            [
-              52,
-              false,
-              false
-            ],
-            [
-              64,
-              false,
-              false
-            ]
-          ],
-          [
-            255,
-            255,
-            255
-          ]
-        ],
-        [
-          355,
-          375,
-          false,
-          true,
-          true,
-          true,
-          true,
-          [
-            2,
-            2,
-            0,
-            0
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              0,
-              0
-            ],
-            [
-              64,
-              2,
-              2
-            ]
-          ],
-          [
-            [
-              90,
-              2,
-              2
-            ],
-            [
-              136,
-              2,
-              2
-            ]
-          ],
-          [
-            2,
-            2
-          ],
-          [
-            [
-              52,
-              false,
-              false
-            ],
-            [
-              64,
+              74,
               true,
               true
             ]
@@ -1175,13 +1175,13 @@
     {
       "id": "C3189",
       "name": "real declaration order differs from usual layout",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv after:Marker,priv payload:U,priv before:Marker,priv tag:u8,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}};}",
-      "source_sha256": "c08234f0864d3d1ad72cd7e92469fe908a8c4481c81fcfb0481ae0eee404f482",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv after:Marker,priv payload:U,priv before:Marker,priv tag:u8,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{_=>{}};}",
+      "source_sha256": "1316c2d3dcc205146689478e11243beb61f20696fbf3435e0c9f1febc1e8ded4",
       "fuel": 50000000,
       "expected": [
         [
-          286,
-          294,
+          297,
+          305,
           false,
           true,
           true,
@@ -1203,24 +1203,24 @@
           ],
           [
             [
-              52,
+              62,
               1,
               1
             ],
             [
-              64,
+              74,
               1,
               1
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              123,
+              134,
               2,
               2
             ]
@@ -1231,12 +1231,12 @@
           ],
           [
             [
-              52,
+              62,
               true,
               true
             ],
             [
-              64,
+              74,
               true,
               true
             ]
@@ -1252,13 +1252,13 @@
     {
       "id": "C3190",
       "name": "partial payload move in body leaves binding partial at scope exit",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Pair,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let moved=x.a;},Right(_)=>{}};}",
-      "source_sha256": "beb5867310f09e6554460c6090deabb62ae582c4aa9621b3a86d20c02652755e",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Pair,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{let moved=x.a;},Right(_)=>{}};}",
+      "source_sha256": "f7e83db8485ebb6112a67544da654d1448ee66531aa7b050d7d049b392f938fb",
       "fuel": 50000000,
       "expected": [
         [
-          284,
-          292,
+          295,
+          303,
           true,
           true,
           true,
@@ -1280,24 +1280,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              62,
+              72,
               0,
               0
             ]
           ],
           [
             [
-              88,
+              99,
               2,
               2
             ],
             [
-              134,
+              145,
               2,
               2
             ]
@@ -1308,12 +1308,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              62,
+              72,
               false,
               false
             ]
@@ -1325,8 +1325,8 @@
           ]
         ],
         [
-          284,
-          318,
+          295,
+          329,
           false,
           true,
           true,
@@ -1348,24 +1348,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              62,
+              72,
               2,
               2
             ]
           ],
           [
             [
-              88,
+              99,
               2,
               2
             ],
             [
-              134,
+              145,
               2,
               2
             ]
@@ -1376,12 +1376,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              62,
+              72,
               true,
               true
             ]
@@ -1397,13 +1397,13 @@
     {
       "id": "C3191",
       "name": "one return arm contributes no normal scope exit",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{return;},Right(_)=>{}};}",
-      "source_sha256": "1f16079c38e230c65c53d54e1d2594879510d28261e621f60a7589e33efce032",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){match v{Left(x)=>{return;},Right(_)=>{}};}",
+      "source_sha256": "b948a56722215ec56075aeca7d5cd5eb7408d166096c1929232acebc9f4641e7",
       "fuel": 50000000,
       "expected": [
         [
-          286,
-          294,
+          297,
+          305,
           true,
           true,
           true,
@@ -1425,24 +1425,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -1453,12 +1453,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              64,
+              74,
               false,
               false
             ]
@@ -1470,8 +1470,8 @@
           ]
         ],
         [
-          286,
-          313,
+          297,
+          324,
           false,
           true,
           true,
@@ -1493,24 +1493,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              64,
+              74,
               2,
               2
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -1521,12 +1521,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              64,
+              74,
               true,
               true
             ]
@@ -1542,13 +1542,13 @@
     {
       "id": "C3192",
       "name": "unreachable match exports no residual obligations",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){if false{match v{Left(_)=>{},Right(_)=>{}};}}",
-      "source_sha256": "6db70ebba858020ae7911b1be9e3e4c76bee88023e688366e214c1f938b14798",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V){if false{match v{Left(_)=>{},Right(_)=>{}};}}",
+      "source_sha256": "be269f1d8d7d4c1746e68bf2269a528b63c89dcdd19b3928a624a947ee06c37f",
       "fuel": 50000000,
       "expected": [
         [
-          295,
-          303,
+          306,
+          314,
           false,
           false,
           false,
@@ -1570,24 +1570,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               0,
               0
             ],
             [
-              136,
+              147,
               0,
               0
             ]
@@ -1598,12 +1598,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              64,
+              74,
               false,
               false
             ]
@@ -1615,8 +1615,8 @@
           ]
         ],
         [
-          295,
-          315,
+          306,
+          326,
           false,
           false,
           false,
@@ -1638,24 +1638,24 @@
           ],
           [
             [
-              52,
+              62,
               0,
               0
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               0,
               0
             ],
             [
-              136,
+              147,
               0,
               0
             ]
@@ -1666,12 +1666,12 @@
           ],
           [
             [
-              52,
+              62,
               false,
               false
             ],
             [
-              64,
+              74,
               false,
               false
             ]
@@ -1687,13 +1687,13 @@
     {
       "id": "C3193",
       "name": "loop reconstructs before each wildcard discard",
-      "source": "class Marker{}struct Pair{a:Marker,b:Marker}union U{left:Marker,right:Marker}class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(b:bool){while b{let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{_=>{}};}}",
-      "source_sha256": "b8de6d4300167fd151e81f141c2c28d3479028f53d2129fb0810fdbed4d47f80",
+      "source": "class Marker{}type Pair = {a:Marker,b:Marker};type U = union {left:Marker,right:Marker};class V{priv before:Marker,priv tag:u8,priv payload:U,priv after:Marker,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(b:bool){while b{let v=V{before:Marker{},tag:0,payload:U{left:Marker{}},after:Marker{}};match v{_=>{}};}}",
+      "source_sha256": "cccb8a0ff15bd384184c31d7db3a45ec99f59c8a953f854e825f18e9841b8d0c",
       "fuel": 50000000,
       "expected": [
         [
-          368,
-          376,
+          379,
+          387,
           false,
           true,
           true,
@@ -1715,24 +1715,24 @@
           ],
           [
             [
-              52,
+              62,
               2,
               2
             ],
             [
-              64,
+              74,
               0,
               0
             ]
           ],
           [
             [
-              90,
+              101,
               2,
               2
             ],
             [
-              136,
+              147,
               2,
               2
             ]
@@ -1743,12 +1743,12 @@
           ],
           [
             [
-              52,
+              62,
               true,
               true
             ],
             [
-              64,
+              74,
               false,
               false
             ]

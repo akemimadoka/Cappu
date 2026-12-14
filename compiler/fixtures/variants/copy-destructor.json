@@ -76,8 +76,8 @@
     {
       "id": "C4405",
       "name": "invalid inner definition remains rejected",
-      "source": "class G{pub n:i32,copy,drop(&mut self){}}struct R{g:G}fn f(){}",
-      "source_sha256": "51494af23308fd80e0b300afa512c349de034892d05ab9109f93871279c80082",
+      "source": "class G{pub n:i32,copy,drop(&mut self){}}type R = {g:G};fn f(){}",
+      "source_sha256": "a7b648f3a782c93e48cb10779b23e1ffdea7a3a710d0a0fe43500ff5bdfa9545",
       "stage0_exit": 1,
       "expected": {
         "phase": 4,

@@ -6,8 +6,8 @@
     {
       "id": "C4200",
       "name": "arm-statement-preserves-outer-argument",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){sink(Carrier{a:N{x:1},b:2}.b,match v{A(n)=>{mark(7);n},B(n)=>n});}",
-      "source_sha256": "7e4cd660ecfe70e70bf6bf5d7586e4eb90700da73086d049895bbb59c0895afc",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){sink(Carrier{a:N{x:1},b:2}.b,match v{A(n)=>{mark(7);n},B(n)=>n});}",
+      "source_sha256": "2892a8490f05acfb401e74d6bc00ac0b683a8e82dba2f3fcb25e47650c08231d",
       "queries": [
         {
           "site": {
@@ -116,8 +116,8 @@
     {
       "id": "C4201",
       "name": "tail-projection-retires-surplus-after-reservation",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V)->N{return match v{A(_)=>Pair{a:N{x:3},b:N{x:4}}.a,B(n)=>n};}",
-      "source_sha256": "c7e813333f0b211da0946813c65cc0a409747c80fd5c72d5acb4aa0d440ae70e",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V)->N{return match v{A(_)=>Pair{a:N{x:3},b:N{x:4}}.a,B(n)=>n};}",
+      "source_sha256": "833a5a87dcd9f41c43725148b80d0361ecd15ece1a2067d944d62ef60741d2a7",
       "queries": [
         {
           "site": {
@@ -215,8 +215,8 @@
     {
       "id": "C4202",
       "name": "operand-wrapper-retirement-excludes-outer-argument",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){sink(Carrier{a:N{x:5},b:6}.b,match (Wrap{side:N{x:7},value:v}).value{A(n)=>n,B(n)=>n});}",
-      "source_sha256": "e6a311532323da5b7e964d0907b11938b0014ed639b8e13c2d8d6cac4a1e102e",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){sink(Carrier{a:N{x:5},b:6}.b,match (Wrap{side:N{x:7},value:v}).value{A(n)=>n,B(n)=>n});}",
+      "source_sha256": "6cbd09efdb1d4bad1aa8874f4082045977c6e88004ca66e70ce1fec8d180ed6b",
       "queries": [
         {
           "site": {
@@ -290,8 +290,8 @@
     {
       "id": "C4203",
       "name": "mid-expression-return-retires-abandoned-outer-argument",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V)->usize{sink(Carrier{a:N{x:8},b:9}.b,match v{A(_)=>{return 0;},B(n)=>n});return 9;}",
-      "source_sha256": "6fbd09e539a469928e67f3edee917ef77595f9f2f0fe7d126c3ca3de657e66c3",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V)->usize{sink(Carrier{a:N{x:8},b:9}.b,match v{A(_)=>{return 0;},B(n)=>n});return 9;}",
+      "source_sha256": "76fe5c684a2f4dcc7d7cdeed643f49498be0df3ffa8289c28876ce42b4f8b493",
       "queries": [
         {
           "site": {
@@ -358,8 +358,8 @@
     {
       "id": "C4204",
       "name": "nested-result-lives-outside-inner-arm",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,w:V)->N{return match v{A(_)=>{let k=N{x:10};match w{A(n)=>{mark(1);n},B(n)=>n}},B(n)=>n};}",
-      "source_sha256": "b43b3718fbda4abea14de7e9e80551cfad786bb36dac20a6d33f983d9c9e079b",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,w:V)->N{return match v{A(_)=>{let k=N{x:10};match w{A(n)=>{mark(1);n},B(n)=>n}},B(n)=>n};}",
+      "source_sha256": "0f77cf3e26f99db70c523e56062f1acdd1014fab682b663139d9ae684dbad0a3",
       "queries": [
         {
           "site": {
@@ -480,8 +480,8 @@
     {
       "id": "C4205",
       "name": "short-circuit-reuses-case-and-result-effects",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn yes(n:N)->bool{return true;}fn f(v:V,b:bool){let x=b&&yes(match v{A(n)=>n,B(n)=>n});}",
-      "source_sha256": "ffbe9272f27eda86723e36d8422f04d92548b62002bf318cb68c92f4abbd3fbe",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn yes(n:N)->bool{return true;}fn f(v:V,b:bool){let x=b&&yes(match v{A(n)=>n,B(n)=>n});}",
+      "source_sha256": "1a511874a73dbde3630a56fb2c106a1f71dcaab5b58d4d48ada5078e9f13996e",
       "queries": [
         {
           "site": {
@@ -536,8 +536,8 @@
     {
       "id": "C4206",
       "name": "loop-revisit-keeps-one-result-transfer",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,repeat:bool){let mut current=v;while repeat{let n=match current{A(n)=>n,B(n)=>n};current=V{tag:0,payload:U{a:n}};}}",
-      "source_sha256": "65e14c6a975f2b00187c78d1252f92825fb35d77d3773baf03c792c293c628c5",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,repeat:bool){let mut current=v;while repeat{let n=match current{A(n)=>n,B(n)=>n};current=V{tag:0,payload:U{a:n}};}}",
+      "source_sha256": "87f5c9ede63e544dd5bce88890f064287810d95e02dac0beaf43d4a39fab1bc0",
       "queries": [
         {
           "site": {
@@ -631,8 +631,8 @@
     {
       "id": "C4207",
       "name": "nested-operand-result-retirement-has-its-own-owner",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,w:V){sink(Carrier{a:N{x:11},b:12}.b,match (match v{A(n)=>{let k=N{x:13};Wrap{side:k,value:w}},B(n)=>Wrap{side:n,value:w}}).value{A(n)=>{mark(2);n},B(n)=>n});}",
-      "source_sha256": "61783c6812924cb9b6884113ec0adafda5bb99927d19dd7877fdce4e751656da",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V,w:V){sink(Carrier{a:N{x:11},b:12}.b,match (match v{A(n)=>{let k=N{x:13};Wrap{side:k,value:w}},B(n)=>Wrap{side:n,value:w}}).value{A(n)=>{mark(2);n},B(n)=>n});}",
+      "source_sha256": "6e46ea651886d00da681016a86f43266f02a0d86ae440da0e766bf9ca44964cb",
       "queries": [
         {
           "site": {
@@ -704,8 +704,8 @@
     {
       "id": "C4208",
       "name": "void-arm-has-no-result-init-but-retires-tail-scope",
-      "source": "class N{pub x:usize}union U{a:N,b:N}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}struct Pair{a:N,b:N}struct Carrier{a:N,b:usize}struct Wrap{side:N,value:V}fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){let x:void=match v{A(_)=>{let k=N{x:14};},B(_)=>{}};}",
-      "source_sha256": "3202670e5d32a5bfefbbe50f2106b9f781398a275eb33a9bf2c76381b19a0d4d",
+      "source": "class N{pub x:usize}type U = union {a:N,b:N};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}type Pair = {a:N,b:N};type Carrier = {a:N,b:usize};type Wrap = {side:N,value:V};fn mark(x:usize){}fn sink(a:usize,b:N){}fn f(v:V){let x:void=match v{A(_)=>{let k=N{x:14};},B(_)=>{}};}",
+      "source_sha256": "72ceb994bcb4523f6a291a618f7cdfe868162086e0db7f10b14ab506abf711d2",
       "queries": [
         {
           "site": {
