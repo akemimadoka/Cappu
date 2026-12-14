@@ -62,7 +62,7 @@ EMPTY_LEDGER = dict(issued=[], consumed=[], capabilities_consumed=[], choices_us
 # Domain errors in expression shapes the fixtures do not cover; the expected
 # position comes from the Stage 0 reference run, not from the emitter.
 PRELUDE = ('extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
-           'struct P{a:usize,b:usize}')
+           'type P = {a:usize,b:usize};')
 TRAP_PROBES = {
     'trap-parenthesized': 'fn main(){let n=Note{tag:1};let a:usize=1;let b:usize=0;observe((a+1)/b);}',
     'trap-projection': 'fn main(){let n=Note{tag:1};let p=P{a:1,b:0};observe(p.a/p.b);}',
@@ -72,7 +72,7 @@ TRAP_PROBES = {
 # A large Copy type that is declared but never used must not grow the
 # cleanup stack: the receiver copy lives in a heap cell, not a cap_value local.
 SCALE_PROBE = ('scale-receiver', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
-               'struct Big0{a:u32}' + ''.join(f'struct Big{i}{{a:Big{i-1},b:Big{i-1}}}' for i in range(1, 21))
+               'type Big0 = {a:u32};' + ''.join(f'type Big{i} = {{a:Big{i-1},b:Big{i-1}}};' for i in range(1, 21))
                + 'fn main(){let n=Note{tag:7};}')
 # Flag mutations of generated C and the flagged cases whose observed cleanup
 # they must change, derived from each prior's control flow:
@@ -91,7 +91,7 @@ FLAG_SILENT = ('C911',)
 # A void field has no C storage; the struct and its JSON printer must still
 # compile under -Werror, and the program must match Stage 0.
 VOID_PROBE = ('void-field', 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
-              'struct Marker{a:void}fn unit(){}fn main(){let m=Marker{a:unit()};let n=Note{tag:7};}')
+              'type Marker = {a:void};fn unit(){}fn main(){let m=Marker{a:unit()};let n=Note{tag:7};}')
 # Ledger probes, compared byte for byte with the Stage 0 run under the same
 # bindings: capabilities declared out of name order (masks and JSON follow the
 # sorted order), partial consumption returning the remaining capabilities,
@@ -103,7 +103,7 @@ LEDGER_PRELUDE = ('extern fn observe(tag:usize);linear concept Zeta{}linear conc
 LEDGER_BINDINGS = {'observe': 'observe', 'issue': 'issue', 'spend': 'consume', 'release': 'consume', 'tick': 'unit'}
 LEDGER_PROBES = {
     'ledger-sorted-partial': 'fn main(){let a=issue();let b=issue();let c=spend(b);release(c);let d=spend(a);observe(3);release(d);}',
-    'ledger-through-aggregate': ('struct Pair{t:Ticket +Zeta,n:usize}fn wrap(t:Ticket +Zeta)->Pair{return Pair{t:t,n:5};}'
+    'ledger-through-aggregate': ('type Pair = {t:Ticket +Zeta,n:usize};fn wrap(t:Ticket +Zeta)->Pair{return Pair{t:t,n:5};}'
                                  'fn main(){let p=wrap(spend(issue()));let q=spend(issue());release(q);observe(p.n);release(p.t);}'),
     'ledger-unit': 'extern fn tick();fn main(){tick();let a=spend(issue());tick();release(a);}',
 }
@@ -120,7 +120,7 @@ LEDGER_MUTATIONS = {
 # including negative tags, aggregate members and a tagged class nested in
 # another payload; Copy-only unions need no witness.
 TAGGED_PRELUDE = ('extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
-                  'union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,'
+                  'type U = union {a:Note,b:usize};class V{priv tag:u8,priv payload:U,'
                   'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
                   'fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}}};}return V{tag:1,payload:U{b:9}};}')
 NOTE = 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
@@ -128,37 +128,37 @@ TAGGED_PROBES = {
     'tagged-whole-a': (TAGGED_PRELUDE + 'fn main(){let v=mk(true);observe(7);}', [7, 5]),
     'tagged-whole-b': (TAGGED_PRELUDE + 'fn main(){let v=mk(false);observe(7);}', [7]),
     'tagged-moved-into-call': (TAGGED_PRELUDE + 'fn eat(v:V){observe(3);}fn main(){let v=mk(true);eat(v);observe(7);}', [3, 5, 7]),
-    'tagged-struct-field': (TAGGED_PRELUDE + 'struct W{v:V,n:Note}fn main(){let w=W{v:mk(true),n:Note{tag:8}};observe(7);}', [7, 8, 5]),
+    'tagged-struct-field': (TAGGED_PRELUDE + 'type W = {v:V,n:Note};fn main(){let w=W{v:mk(true),n:Note{tag:8}};observe(7);}', [7, 8, 5]),
     'tagged-reassign': (TAGGED_PRELUDE + 'fn main(){let mut v=mk(true);v=mk(false);observe(7);v=mk(true);observe(6);}', [5, 7, 6, 5]),
-    'tagged-negative': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:i32,priv payload:U,'
+    'tagged-negative': (NOTE + 'type U = union {a:Note,b:usize};class V{priv tag:i32,priv payload:U,'
                         'invariant((self.tag==-1&&active(self.payload.a))||(self.tag==2&&active(self.payload.b)))pub match{A:a,B:b}}'
                         'fn main(){let v=V{tag:-1,payload:U{a:Note{tag:5}}};let w=V{tag:2,payload:U{b:3}};observe(7);}', [7, 5]),
-    'tagged-aggregate-member': (NOTE + 'struct Two{x:Note,y:Note}union U{a:Two,b:Note}class V{priv tag:u8,priv payload:U,'
+    'tagged-aggregate-member': (NOTE + 'type Two = {x:Note,y:Note};type U = union {a:Two,b:Note};class V{priv tag:u8,priv payload:U,'
                                 'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
                                 'fn main(){let v=V{tag:0,payload:U{a:Two{x:Note{tag:1},y:Note{tag:2}}}};'
                                 'let w=V{tag:1,payload:U{b:Note{tag:3}}};observe(7);}', [7, 3, 2, 1]),
-    'tagged-nested': (TAGGED_PRELUDE + 'union O{v:V,n:usize}class W{priv tag:u8,priv payload:O,'
+    'tagged-nested': (TAGGED_PRELUDE + 'type O = union {v:V,n:usize};class W{priv tag:u8,priv payload:O,'
                       'invariant((self.tag==3&&active(self.payload.v))||(self.tag==4&&active(self.payload.n)))pub match{Inner:v,Num:n}}'
                       'fn main(){let w=W{tag:3,payload:O{v:mk(true)}};let x=W{tag:4,payload:O{n:1}};observe(7);}', [7, 5]),
     # Case values are typed constants of the tag's own type: the u32 / usize
     # high values below must neither warn under -Werror nor compare as signed.
-    'tagged-usize-max': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:usize,priv payload:U,'
+    'tagged-usize-max': (NOTE + 'type U = union {a:Note,b:usize};class V{priv tag:usize,priv payload:U,'
                          'invariant((self.tag==18446744073709551615&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
                          'fn main(){let v=V{tag:18446744073709551615,payload:U{a:Note{tag:5}}};observe(7);}', [7, 5]),
-    'tagged-usize-high-inactive': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:usize,priv payload:U,'
+    'tagged-usize-high-inactive': (NOTE + 'type U = union {a:Note,b:usize};class V{priv tag:usize,priv payload:U,'
                                    'invariant((self.tag==9223372036854775808&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
                                    'fn main(){let v=V{tag:1,payload:U{b:3}};observe(7);}', [7]),
-    'tagged-u32-max': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:u32,priv payload:U,'
+    'tagged-u32-max': (NOTE + 'type U = union {a:Note,b:usize};class V{priv tag:u32,priv payload:U,'
                        'invariant((self.tag==4294967295&&active(self.payload.a))||(self.tag==0&&active(self.payload.b)))pub match{A:a,B:b}}'
                        'fn main(){let v=V{tag:4294967295,payload:U{a:Note{tag:5}}};let w=V{tag:0,payload:U{b:2}};observe(7);}', [7, 5]),
-    'copy-union': ('extern fn observe(tag:usize);union U{x:usize,y:usize}fn main(){let u=U{y:4};observe(u.y);}', [4]),
+    'copy-union': ('extern fn observe(tag:usize);type U = union {x:usize,y:usize};fn main(){let u=U{y:4};observe(u.y);}', [4]),
 }
 # Statement match probes: (source, prior observe events), each also equal to
 # the Stage 0 run. B12 cleans the residual before the arm body; the arm's B2
 # cleans locals, then the binding. They cover a field read and a Copy payload
 # through a binding, a nested match, negative i32 tags, and wildcard arms that
 # cover several cases (the case variable).
-TRIPLE_PRELUDE = (NOTE + 'union T{a:Note,b:Note,c:usize}class W{priv tag:u8,priv payload:T,'
+TRIPLE_PRELUDE = (NOTE + 'type T = union {a:Note,b:Note,c:usize};class W{priv tag:u8,priv payload:T,'
                   'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b))'
                   '||(self.tag==2&&active(self.payload.c)))pub match{A:a,B:b,C:c}}'
                   'fn mw(k:usize)->W{if k==0{return W{tag:0,payload:T{a:Note{tag:10}}};}'
@@ -168,7 +168,7 @@ MATCH_PROBES = {
     'match-copy-binding': (TAGGED_PRELUDE + 'fn main(){match mk(false){A(x)=>{observe(1);},B(k)=>{observe(k);}};observe(7);}', [9, 7]),
     'match-nested': (TAGGED_PRELUDE + 'fn main(){match mk(true){A(x)=>{match mk(false){A(y)=>{observe(1);},B(k)=>{observe(k);}};'
                      'observe(2);},B(_)=>{}};observe(7);}', [9, 2, 5, 7]),
-    'match-negative': (NOTE + 'union U{a:Note,b:usize}class V{priv tag:i32,priv payload:U,'
+    'match-negative': (NOTE + 'type U = union {a:Note,b:usize};class V{priv tag:i32,priv payload:U,'
                        'invariant((self.tag==-1&&active(self.payload.a))||(self.tag==2&&active(self.payload.b)))pub match{A:a,B:b}}'
                        'fn main(){let v=V{tag:-1,payload:U{a:Note{tag:5}}};let w=V{tag:2,payload:U{b:3}};'
                        'match w{A(x)=>{observe(1);},B(k)=>{observe(k);}};match v{A(x)=>{observe(2);},B(k)=>{observe(k);}};observe(7);}',
@@ -184,7 +184,7 @@ MATCH_PROBES = {
 # temporary's remainder, aggregates in reverse field order, a moved local, a
 # local's field, and a finite-tagged class by its own tag. Copy values clean
 # nothing.
-DISCARD_PRELUDE = (NOTE + 'struct Pair{a:Note,b:Note}struct Box2{p:Pair,n:Note}struct P{x:usize,y:usize}'
+DISCARD_PRELUDE = (NOTE + 'type Pair = {a:Note,b:Note};type Box2 = {p:Pair,n:Note};type P = {x:usize,y:usize};'
                    'fn mkn(t:usize)->Note{return Note{tag:t};}fn mkp()->Pair{return Pair{a:Note{tag:1},b:Note{tag:2}};}'
                    'fn relay(n:Note)->Note{return n;}fn cp()->P{return P{x:1,y:2};}')
 DISCARD_PROBES = {
@@ -209,7 +209,7 @@ DISCARD_PROBES = {
 # operand.
 VALUE_PRELUDE = (TAGGED_PRELUDE.replace('fn mk(c:bool)->V{if c{return V{tag:0,payload:U{a:Note{tag:5}}};}return V{tag:1,payload:U{b:9}};}',
                  'fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}')
-                 + 'struct Pair{a:Note,b:Note}struct Box{n:Note,m:usize}')
+                 + 'type Pair = {a:Note,b:Note};type Box = {n:Note,m:usize};')
 VALUE_PROBES = {
     'value-let-bound': (VALUE_PRELUDE + 'fn main(){let x=match mkt(true,5){A(n)=>n,B(_)=>Note{tag:2}};observe(9);}', [9, 5]),
     'value-let-constructed': (VALUE_PRELUDE + 'fn main(){let x=match mkt(false,5){A(n)=>n,B(_)=>Note{tag:2}};observe(9);}', [9, 2]),
@@ -233,7 +233,7 @@ VALUE_PROBES = {
 # returns before the later argument exists, a Copy constructor field, an if
 # condition inside a loop body, and a unary operand.
 OPERAND_PRELUDE = (VALUE_PRELUDE + 'fn sink(a:Note,b:Note){observe(a.tag*10+b.tag);}'
-                   'class Bomb{pub tag:usize,drop(&mut self){observe(self.tag);observe(1/(self.tag-7));}}struct BP{a:Note,b:Bomb}')
+                   'class Bomb{pub tag:usize,drop(&mut self){observe(self.tag);observe(1/(self.tag-7));}}type BP = {a:Note,b:Bomb};')
 VALUE_PROBES.update({
     'operand-first-argument-return': (OPERAND_PRELUDE + 'fn g(c:bool){sink(match mkt(c,5){A(n)=>n,B(_)=>{return;}},Note{tag:1});'
                                       'observe(8);}fn main(){g(true);g(false);observe(9);}', [51, 1, 5, 8, 9]),
@@ -432,7 +432,7 @@ VALUE_TRAPS = {
 }
 # A discarded bare union needing cleanup has no active-member witness: the
 # emitter reports it at the union Value, outside this unit.
-DISCARD_UNION = ('discard-bare-union', NOTE + 'union U{a:Note,b:usize}fn main(){U{a:Note{tag:1}};observe(9);}', 'U{a:Note{tag:1}}')
+DISCARD_UNION = ('discard-bare-union', NOTE + 'type U = union {a:Note,b:usize};fn main(){U{a:Note{tag:1}};observe(9);}', 'U{a:Note{tag:1}}')
 # A tag that selects no case reaches the invariant trap (E4003 at the match
 # keyword) before any arm runs.
 MATCH_MUTATION = ('match-binding-field', re.compile(r'(if\(cap_v\[[0-9]+\]\.t[0-9]+\.f[0-9]+==UINT8_C\()[0-9]+\)'), r'\g<1>7)', [])
@@ -441,7 +441,7 @@ MATCH_MUTATION = ('match-binding-field', re.compile(r'(if\(cap_v\[[0-9]+\]\.t[0-
 TAG_MUTATION = ('tagged-whole-a', re.compile(r'(if\(\(\*cap_o\)\.f[0-9]+==UINT8_C\()0\)'), r'\g<1>1)', [7])
 # A union needing cleanup that is not a tagged payload has no active-member
 # witness, even when no value of it is created.
-UNION_SCOPE = ('bare-union-field', NOTE + 'union U{a:Note,b:usize}struct S{u:U}fn main(){observe(7);}')
+UNION_SCOPE = ('bare-union-field', NOTE + 'type U = union {a:Note,b:usize};type S = {u:U};fn main(){observe(7);}')
 # The ledger checks a normal exit only; a resource held by the entry result
 # is outside this unit.
 LEDGER_HELD = ('ledger-held-entry', 'fn main()->Ticket +Zeta{return spend(issue());}')

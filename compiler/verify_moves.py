@@ -18,7 +18,7 @@ from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUI
 
 FIXTURES = ROOT / "compiler/fixtures/aggregate-layout/moves.json"
 DRIVER = """import compiler::moves as moves;import compiler::typed as typed;import compiler::source as text;
-struct Output{accepted:bool,nodes:usize,locals:usize,functions:usize,error:Option<typed::Diagnostic>}
+type Output = {accepted:bool,nodes:usize,locals:usize,functions:usize,error:Option<typed::Diagnostic>};
 fn failed(error:typed::Diagnostic)->Output{return Output{accepted:false,nodes:0,locals:0,functions:0,error:Some(error)};}
 fn main()->Output{
  let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);

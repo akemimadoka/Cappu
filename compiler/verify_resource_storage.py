@@ -75,8 +75,8 @@ def driver(bits=64, *, wide=False):
         # not language restrictions. Inspect them before fixed-row collection.
         helpers.append('fn fits(p:&r::Prepared)->bool{let mut i=0usize;while i<r::place_count(p){if r::place_depth(p,i)>8{return false;}i=i+1;}i=0;while i<r::scope_count(p){if r::scope_statements(p,i).count>8{return false;}i=i+1;}return true;}')
         limits.append('!fits(&p)')
-    view_helpers = ('struct PlaceView{item:r::Place,depth:usize,past_end:Option<usize>,same_self:bool,same_first:bool,same_previous:bool,' + slots + '}'
-        + 'struct ScopeView{item:r::Scope,statements:usize,' + slots + '}'
+    view_helpers = ('type PlaceView = {item:r::Place,depth:usize,past_end:Option<usize>,same_self:bool,same_first:bool,same_previous:bool,' + slots + '};'
+        + 'type ScopeView = {item:r::Scope,statements:usize,' + slots + '};'
         + 'fn step(p:&r::Prepared,i:usize,s:usize)->usize{match r::place_step(p,i,s){Some(v)=>{return v;},None=>{return 0;},};}'
         + 'fn get_place(p:&r::Prepared,i:usize)->PlaceView{let mut previous=0usize;if i!=0{previous=i-1;}return PlaceView{item:r::place_info(p,i),depth:r::place_depth(p,i),past_end:r::place_step(p,i,r::place_depth(p,i)),same_self:r::same_place(p,i,i),same_first:r::same_place(p,i,0),same_previous:r::same_place(p,i,previous),'
         + ','.join(f's{i}:step(p,i,{i})' for i in range(8)) + '};}'
@@ -84,7 +84,7 @@ def driver(bits=64, *, wide=False):
         + 'fn get_scope(p:&r::Prepared,i:usize)->ScopeView{return ScopeView{item:r::scope(p,i),statements:r::scope_statements(p,i).count,'
         + ','.join(f's{i}:statement(p,i,{i})' for i in range(8)) + '};}')
     return ('import compiler::resource_storage as r;import compiler::resource_typed as typed;import compiler::source as text;import compiler::parser as parser;'
-            + ('' if wide else view_helpers) + 'struct Data{' + ','.join(fields) + '}struct Output{data:Option<Data>,error:Option<typed::Diagnostic>}'
+            + ('' if wide else view_helpers) + 'type Data = {' + ','.join(fields) + '};type Output = {data:Option<Data>,error:Option<typed::Diagnostic>};'
             + ''.join(helpers) + 'fn collect(p:&r::Prepared)->Data{return Data{' + ','.join(values) + '};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(typed::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'

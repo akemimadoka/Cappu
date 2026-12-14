@@ -39,8 +39,8 @@ def driver():
     empty = ','.join(f'q{i}:empty()' for i in range(8))
     values = ','.join(f'q{i}:snapshot(&p,&data,&raw,{i})' for i in range(8))
     return '''import compiler::resource_path_state as r;import compiler::resource_storage as storage;import compiler::source as text;
-struct Snapshot{found:bool,reachable:bool,initialized:u8,present:u8,selection:u8,members:usize}
-struct Output{error:Option<r::Diagnostic>,'''+fields+'''}
+type Snapshot = {found:bool,reachable:bool,initialized:u8,present:u8,selection:u8,members:usize};
+type Output = {error:Option<r::Diagnostic>,'''+fields+'''};
 fn empty()->Snapshot{return Snapshot{found:false,reachable:false,initialized:0,present:0,selection:0,members:0};}
 fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)+(vec_get_copy(raw,at+1) as usize)*256+(vec_get_copy(raw,at+2) as usize)*65536+(vec_get_copy(raw,at+3) as usize)*16777216;}
 fn snapshot(p:&storage::Prepared,data:&r::Data,raw:&Vec<u8>,q:usize)->Snapshot{
@@ -98,7 +98,7 @@ def check(case, raw):
 
 def wide_driver():
     return '''import compiler::resource_path_state as r;import compiler::resource_storage as storage;import compiler::source as text;
-struct Output{error:Option<r::Diagnostic>,selected:u8,low:bool,high:bool,count:usize,initialized:u8,present:u8}
+type Output = {error:Option<r::Diagnostic>,selected:u8,low:bool,high:bool,count:usize,initialized:u8,present:u8};
 fn failure(e:r::Diagnostic)->Output{return Output{error:Some(e),selected:0,low:false,high:false,count:0,initialized:0,present:0};}
 fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)+(vec_get_copy(raw,at+1) as usize)*256+(vec_get_copy(raw,at+2) as usize)*65536+(vec_get_copy(raw,at+3) as usize)*16777216;}
 fn main()->Output{let mut raw=vec_new::<u8>();let code=io_read_input(&mut raw);if code!=0 || vec_len(&raw)<345{return failure(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}});}let mut bytes=vec_new::<u8>();let mut i=345usize;while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){None=>{},Some(_)=>{return failure(r::Diagnostic{phase:255,code:252,position:text::Position{byte_offset:0,line:1,column:1}});},};i=i+1;}
