@@ -274,8 +274,12 @@ def map_entry(entry, patterns, omap, where):
         visit(entry, parts, apply_kind)
 
 
-def migrate_file(cappu, rel, write, report, omaps):
+def migrate_file(cappu, rel, write, report, state):
     path = FIXTURES / rel
+    # Every file this run looks at, including owners with nothing left to
+    # rewrite (an already-migrated owner makes its side tables a no-op).
+    state.setdefault('seen', set()).add(rel)
+    omaps = state.setdefault('omaps', {})
     text = path.read_bytes().decode('utf-8')
     data = json.loads(text)
     style = dump_style(text, data)
@@ -302,7 +306,7 @@ def migrate_file(cappu, rel, write, report, omaps):
             entry['migrated'] += 1
     side = 0
     for table, (owner, owner_patterns) in SIDE_TABLES.get(rel, {}).items():
-        if owner not in report['files']:
+        if owner not in state['seen']:
             raise ValueError(f'{rel}: side table {table} needs {owner} in the same run, before it')
         parsed = [parse_pattern(p) for p in owner_patterns]
         for key, row in data[table].items():
@@ -330,9 +334,9 @@ def main(argv=None):
     # Owners of side tables first.
     owners = {owner for tables in SIDE_TABLES.values() for owner, _ in tables.values()}
     names = sorted(names, key=lambda rel: rel not in owners)
-    total, omaps = 0, {}
+    total, state = 0, {}
     for rel in names:
-        total += migrate_file(args.cappu.resolve(), rel, args.write, report, omaps)
+        total += migrate_file(args.cappu.resolve(), rel, args.write, report, state)
     for rel, entry in report['files'].items():
         line = f"{rel}: {entry.get('status')} {entry['migrated']}/{entry['cases']}"
         if entry['unparsed']:
